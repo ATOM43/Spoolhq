@@ -192,6 +192,7 @@ class RunLog:
             ended_at=row[13],
             workspace=self.workspace,
             cache_read_tokens=row[14],
+            prompt_sha256=row[15],
         )
 
     @staticmethod

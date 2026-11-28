@@ -40,10 +40,12 @@ def run_gates(
     *,
     cap_bytes: int = OUTPUT_CAP_BYTES,
     on_gate: Callable[[GateName, tuple[GateResult, ...]], None] | None = None,
+    log_root: Path | None = None,
 ) -> GateRun:
     """Run install, lint and test in ``worktree``; each gate's output goes to
     ``<log_dir>/<gate>.log``. ``on_gate(name, done)`` is called before each gate that
-    runs, with the results so far.
+    runs, with the results so far. An excerpt ends with its log's path, relative to
+    ``log_root`` when given (the workspace).
 
     If install doesn't pass, lint and test are skipped. Lint and test both run even
     if lint fails, so one retry sees every error. A command that isn't set is skipped.
@@ -59,6 +61,7 @@ def run_gates(
             continue
         if on_gate is not None:
             on_gate(name, tuple(results))
+        log_path = log_dir / f"{name}.log"
         results.append(
             _run_gate(
                 name,
@@ -66,8 +69,9 @@ def run_gates(
                 worktree=worktree,
                 env=env,
                 timeout_s=timeouts[name],
-                log_path=log_dir / f"{name}.log",
+                log_path=log_path,
                 cap_bytes=cap_bytes,
+                log_label=(log_path.relative_to(log_root) if log_root else log_path).as_posix(),
             )
         )
     return GateRun(tuple(results))
@@ -118,6 +122,7 @@ def _run_gate(
     log_path: Path,
     cap_bytes: int,
     cancel: threading.Event | None = None,
+    log_label: str = "",
 ) -> GateResult:
     try:
         argv = split_command(command)
@@ -157,8 +162,8 @@ def _run_gate(
     if status is not GateStatus.PASSED:
         # The log is at most the cap (20 MB) plus the cut line.
         output = clean(log_path.read_bytes().decode("utf-8", errors="replace"))
-        excerpt, tests = build_excerpt(output), failing_tests(output)
-        trimmed = excerpt != output
+        excerpt, tests = build_excerpt(output, log=log_label), failing_tests(output)
+        trimmed = not excerpt.startswith(output)
     return GateResult(
         name=name,
         command=command,

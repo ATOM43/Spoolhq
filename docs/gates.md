@@ -21,7 +21,7 @@ Each gate gets a `GateResult`: `name`, `command`, `status`, `exit_code`, `durati
 | `skipped` | Install didn't pass. |
 | `error` | The program wasn't found or couldn't start; `excerpt` holds the message. |
 
-`GateRun` holds the results (in a run, the three plus the built-in [file size](#file-size), [test guard](#test-guard) and [secret scan](#secret-scan)), `passed` (all passed) and `first_failure` (the first gate that failed, timed out or errored). `to_gate_failures()` returns the failed and timed-out gates as plain dicts with the fields of T10's `GateFailure` (`command`, `exit_code`, `timed_out`, `output_excerpt`). Two runs on the same worktree give equal results apart from `duration_s`.
+`GateRun` holds the results (in a run, the three plus the built-in [file size](#file-size), [test guard](#test-guard) and [secret scan](#secret-scan)), `passed` (all passed), `first_failure` (the first gate that failed, timed out or errored) and `failed_commands` (every gate that didn't pass, in run order, comma separated: the block reason's detail). `to_gate_failures()` returns the failed and timed-out gates as plain dicts with the fields of T10's `GateFailure` (`command`, `exit_code`, `timed_out`, `output_excerpt`). Two runs on the same worktree give equal results apart from `duration_s`.
 
 ## File size
 
@@ -134,13 +134,21 @@ On POSIX, anything a command leaves running in its group after it exits is kille
 
 ### The excerpt
 
-At most 8,000 characters, built from:
+Each gate has its own budget of 8,000 characters (`EXCERPT_CHARS`); gates never share one.
 
-1. the first 20 lines,
-2. the window around the first failure line: 30 lines before it, the line itself and as many after it as fit,
-3. the last 40 lines (the summary),
+- **25% slack.** Output up to 10,000 characters (`EXCERPT_CHARS * SLACK`) is kept whole. In the dogfood run a log 23 characters over the old limit lost the errors that blocked its ticket.
+- **Diagnostics first.** Output over that is cut, and the budget goes, in this order, to:
+  1. every diagnostic, each whole or not at all: the line `_priority` matches plus the lines that belong to it (indented lines, ruff's `-->` location and `44 |` source context, `help:` and `note:` lines, up to a blank line, the next diagnostic or 40 lines; an eslint error also keeps the bare path line it sits under),
+  2. the first 20 lines (at most 1,200 characters),
+  3. the last 40 lines (at most 3,000, or the rest of the budget when no line is a failure),
+  4. the 30 lines before the first failure (at most 1,500).
 
-in output order, never overlapping, with `[… N lines cut …]` between parts. Each part has a character budget (head 1,200, the 30 lines before the failure 1,500, the failure line 1,000, tail 3,000; the lines after the failure get the rest), so a few huge lines can't crowd out the others; a single line over its part's budget keeps its start and ends in `…`. Without a failure line the excerpt is the first 20 and the last 40 lines. Output that fits in 8,000 characters is kept unchanged.
+  Only other lines are cut, marked `[… N lines cut …]`; a blank line between two kept diagnostics stays a blank line. Lines of a diagnostic that didn't fit are never used as head or tail filler, so no diagnostic is split. A single huge non-diagnostic line keeps its start and ends in `…`.
+- **The log path.** Every excerpt from a gate with a log ends with `[full log: runs/T01/004/lint.log]`, the path relative to the workspace (`run_gates(…, log_root=)`; the full path without it, as in `spool gates run`). When diagnostics didn't fit, that line is `[… 312 more errors not shown; full log: runs/T01/004/lint.log …]` instead. `excerpt_trimmed` is set only when lines were cut.
+
+`_priority` recognises diagnostics by their shape, not the tool's name: pytest `FAILED`/`ERROR` and `E   ` lines, tracebacks, Vitest and Jest `FAIL`/`×` lines, `error[`, tsc's `path(line,col): error TS…`, mypy's and gcc's `path:line: error:` (and ruff's concise `path:line:col: E501 `), ruff's `rule-name: message` and `  --> path:line:col`, eslint's `  line:col  error  message  rule`, and any `error:`.
+
+The prompt renderer caps each excerpt again at 10,500 characters ([context](context.md)), above the slack and the footer, so a kept log reaches the implementer whole.
 
 ### The first failure line
 

@@ -145,6 +145,8 @@ class Attempt:
     workspace: Path = field(repr=False, compare=False)
     cache_read_tokens: int = 0
     """The part of ``input_tokens`` read from the prompt cache."""
+    prompt_sha256: str | None = None
+    """The SHA-256 of the attempt's ``prompt.md``; ``None`` before it is written."""
 
 
 @dataclass(frozen=True)

@@ -48,6 +48,7 @@ from spoolhq.services.runs import (
     RunLog,
     append_transcript,
     attempt_dir,
+    record_prompt,
     record_run_note,
     redact_attempt,
     write_artifact,
@@ -195,6 +196,7 @@ def send_back(ctx: RunContext, attempt: Attempt, message: str) -> Step:
 def implement(ctx: RunContext, attempt: Attempt) -> tuple[RunResult, str]:
     """Run the implementer with the writing policy; its result and full final text."""
     prompt = implementer_prompt(ctx, attempt.kind)
+    record_prompt(ctx.run_log, attempt, prompt)
     policy = AgentPolicy.for_worktree(
         ctx.worktree.path, ctx.project.commands.for_implementer(), ctx.home
     )
@@ -271,6 +273,7 @@ def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
         ctx.project.gates.timeouts.model_dump(),
         attempt_dir(ctx.workspace, attempt),
         on_gate=started,
+        log_root=ctx.workspace.resolve(),  # attempt_dir is resolved too
     )
     built_in, coverage, found = builtin_gates(ctx, gate_run)
     gate_run = GateRun((*gate_run.results, *built_in))
@@ -427,9 +430,7 @@ def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:
     ctx.step("gates", "passed" if gate_run.passed else "failed", attempt)
     if not gate_run.passed:
         ctx.run_log.finish_attempt(attempt.id, AttemptStatus.GATES_FAILED)
-        first = gate_run.first_failure
-        command = first.command if first is not None else ""
-        return retry_or_block(ctx, AttemptKind.GATE_RETRY, "gates failed", command)
+        return retry_or_block(ctx, AttemptKind.GATE_RETRY, "gates failed", gate_run.failed_commands)
     if ending := interrupted(ctx, attempt):
         return ending
 

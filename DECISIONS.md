@@ -482,3 +482,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 476 · The app installs rustls's ring provider at launch · docs/decisions/desktop.md
 477 · The release builds start the real app and check its daemon · docs/decisions/core.md
 478 · Benchmarks live outside SpoolHQ's repo; only a generic scorer is inside · docs/decisions/core.md
+479 · Gate excerpts keep every diagnostic first, with 25% slack · docs/decisions/runloop.md
+480 · The block reason names every failing gate, in run order · docs/decisions/runloop.md
+481 · Each attempt keeps the prompt it was sent, with its SHA-256 (schema 11) · docs/decisions/runloop.md
+482 · The renderer's gate-excerpt cap is a backstop at 10,500 characters · docs/decisions/runloop.md

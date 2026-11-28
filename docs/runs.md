@@ -37,7 +37,7 @@ An **attempt** is one implementer pass inside a run, together with its gates and
 
 - Every connection sets `journal_mode=WAL`, `synchronous=NORMAL`, `foreign_keys=ON` and `busy_timeout=5000`. A committed transaction survives a crash of the process; a power loss can drop the last few transactions.
 - One connection per `RunLog`, opened with `check_same_thread=False` and guarded by a lock, so a `RunLog` can be shared between threads. `isolation_level=None`: each method is one explicit `BEGIN IMMEDIATE` … `COMMIT`.
-- **Migrations** are an ordered list of SQL scripts in `db.py`, tracked by `PRAGMA user_version`; opening a database runs the scripts it is missing, inside one transaction. This version of SpoolHQ ships schema version 10 (version 10 adds `tracker_sync.failed_at`, when the [tracker sync](tracker.md#the-outbox-and-failures) failed).
+- **Migrations** are an ordered list of SQL scripts in `db.py`, tracked by `PRAGMA user_version`; opening a database runs the scripts it is missing, inside one transaction. This version of SpoolHQ ships schema version 11 (version 10 adds `tracker_sync.failed_at`, when the [tracker sync](tracker.md#the-outbox-and-failures) failed; version 11 adds `attempts.prompt_sha256`, the hash of the attempt's `prompt.md`).
 - A database newer than the code is refused: `state.db: schema version 11 is newer than this SpoolHQ supports (10); upgrade SpoolHQ.`
 - A file that isn't a SQLite database is refused: `state.db: not a SpoolHQ database (file is not a database)`.
 - All SQL takes its values as parameters; ticket text and agent output never become SQL.
@@ -106,6 +106,7 @@ Each attempt has a folder, created by `start_attempt` with the row:
 <workspace>/runs/
   T04/
     001/
+      prompt.md          # the implementer's rendered prompt (record_prompt; its SHA-256 is attempts.prompt_sha256, schema 11)
       transcript.jsonl   # one JSON object per line (append_transcript)
       gates.json         # gate results
       diff.patch         # the attempt's diff

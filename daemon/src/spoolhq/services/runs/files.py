@@ -23,6 +23,7 @@ class ArtifactName(StrEnum):
     GATES = "gates.json"
     DIFF = "diff.patch"
     REVIEW = "review.json"
+    PROMPT = "prompt.md"
 
 
 ARTIFACT_NAMES = frozenset(name.value for name in ArtifactName)

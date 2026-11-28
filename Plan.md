@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **52 tickets in 6 phases, about 115 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **56 tickets in 6 phases, about 124 hours** for one developer.
 
 **What v1 includes**
 
@@ -114,7 +114,11 @@ The CLI and run loop come first, so from Phase 3 on the orchestrator writes its 
 | T51 | Tracker sync in the app | 4 Desktop UI | T24, T33 | 1.5 |
 | T52 | Update check in the app | 4 Desktop UI | T50 | 1.5 |
 | T53 | Dogfood run | 5 Release | T25 | 3 |
-|  | **Total** |  |  | **115** |
+| T54 | Gate feedback the implementer can act on | 5 Release | — | 3 |
+| T55 | The implementer can run the project's own commands | 5 Release | — | 2.5 |
+| T56 | test_guard honours a ticket's declared deletions | 5 Release | — | 2 |
+| T57 | The drawer stops caching the not-ready gates result | 5 Release | — | 1.5 |
+|  | **Total** |  |  | **124** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T33 → T34 → T35 → T36 → T21 → T37 → T22 → T39 → T40 → T23 → T49 → T50 → T52 → T26 (48.5 h).
 
@@ -857,7 +861,7 @@ Done when:
 
 ## Phase 5 — Tracker, dogfood and release
 
-Four tickets connect ClickUp, build a benchmark from the hand-built dashboard, prove the tool on it, and publish v0.1.0 (milestone M2).
+Eight tickets connect ClickUp, build a benchmark from the hand-built dashboard, prove the tool on it, fix what the dogfood run found (T54–T57; T54, T55 and T56 land before it resumes), and publish v0.1.0 (milestone M2).
 
 ### T24 · Tracker adapter and ClickUp
 
@@ -907,6 +911,71 @@ Done when:
 - [ ] The dashboard is built by SpoolHQ and its own tests pass
 - [ ] The hidden suite and the scoring script ran against both apps
 - [ ] Results are published in `docs/benchmarks/dashboard.md`
+
+### T54 · Gate feedback the implementer can act on
+
+A retry sees every error it has to fix, the block reason names every failing gate, and each attempt keeps the prompt it was sent. *Depends on: — · 3 h*
+
+- `build_excerpt` keeps a log within 25% of its 8,000-character budget whole; each gate gets its own budget.
+- When it has to cut: every diagnostic whole first (ruff's `-->` location and source context count as part of it), then the head, then the tail; only other lines are cut, marked `[… N lines cut …]`.
+- `_priority` recognises ruff, mypy, eslint, tsc and pytest diagnostics by their structure.
+- Diagnostics that don't fit are counted in a last line with the full log's path; every excerpt ends with that path, relative to the workspace.
+- The block reason lists every failing gate in run order: `gates failed after 3 retries: just lint, test guard`.
+- The rendered prompt is written to the attempt's `prompt.md`, with its SHA-256 on the attempt row.
+
+Done when:
+
+- [ ] Plan.md lists T54, T55, T56 and T57, with consistent table, totals, critical path and roadmap
+- [ ] T25 and T53 are unchanged in Plan.md
+- [ ] A log within 25% of the budget is never cut
+- [ ] A cut excerpt contains every diagnostic that fits, whole, before any head or tail filler
+- [ ] `_priority` recognises ruff, mypy, eslint, tsc and pytest diagnostics
+- [ ] An over-budget excerpt names how many errors were dropped and where the full log is
+- [ ] The block reason names every failing gate, in run order
+- [ ] Each attempt stores its rendered prompt and a matching SHA-256
+- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+
+### T55 · The implementer can run the project's own commands
+
+The implementer can run the project's install, lint and test commands in the worktree. *Depends on: — · 2.5 h*
+
+- Install runs once in a fresh worktree before the first implement.
+- The sandboxed agent gets a writable cache directory outside the repo and fail-fast offline settings; the network stays disabled.
+- A contract check asserts each backend can run the lint command.
+
+Done when:
+
+- [ ] A fresh worktree is installed before the first implement
+- [ ] A failing install blocks the ticket rather than being retried
+- [ ] Every installed backend can run the project's lint command and get a real exit code
+- [ ] The implementer's network is still disabled (asserted by a test)
+- [ ] The implementer prompt names the commands it can run
+
+### T56 · test_guard honours a ticket's declared deletions
+
+A ticket can declare `allow_deletions` (a list of anchored path globs in its frontmatter), and test_guard permits exactly those deletions. *Depends on: — · 2 h*
+
+- Over-broad globs are refused at save time.
+- The guard's message names the field.
+- The planner emits the globs for scopes that remove files.
+
+Done when:
+
+- [ ] Declared deletions pass the guard
+- [ ] Undeclared deletions still fail, with a message naming the field
+- [ ] Over-broad globs are refused with a field-level error
+- [ ] A ticket file without the field round-trips byte-identically
+
+### T57 · The drawer stops caching the not-ready gates result
+
+The ticket drawer stops caching a not-ready attempt artifact, so a gate result that arrives after the attempt starts is shown without a reload. *Depends on: — · 1.5 h*
+
+Done when:
+
+- [ ] A not-ready artifact is refetched instead of cached as empty
+- [ ] The drawer shows a failed attempt's gate result without a reload
+- [ ] An attempt with no gate step still shows "not run"
+- [ ] Loading, empty and error states are all styled, with status as icon + label
 
 ### T26 · Documentation and release
 

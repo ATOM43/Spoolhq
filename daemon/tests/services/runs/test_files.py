@@ -36,6 +36,7 @@ CONTENT = {
     "gates.json": '{"lint": "passed"}\n',
     "diff.patch": "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new ✓\n",
     "review.json": '{"verdict": "approved"}\n',
+    "prompt.md": "# T04\n\nDo the ticket.\n",
 }
 
 

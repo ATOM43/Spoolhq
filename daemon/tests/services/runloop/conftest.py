@@ -237,6 +237,7 @@ class FakeGates:
         /,
         *,
         on_gate: Callable[[str, tuple[GateResult, ...]], None] | None = None,
+        log_root: Path | None = None,
     ) -> GateRun:
         self.calls.append(worktree)
         return self.runs[min(len(self.calls) - 1, len(self.runs) - 1)]

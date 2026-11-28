@@ -9,7 +9,8 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-GATE_EXCERPT_MAX = 8_000
+# A backstop above the gates' excerpt: 8,000 plus its 25% slack plus the log-path footer.
+GATE_EXCERPT_MAX = 10_500
 GATE_EXCERPT_HEAD = 6_000
 GATE_EXCERPT_TAIL = 2_000
 CLAUDE_MD_CAP = 16_000
@@ -36,7 +37,7 @@ class Trimmed:
 
 
 def cap_excerpt(text: str) -> str:
-    """Cap a gate's output at 8,000 characters: the first 6,000 and the last 2,000."""
+    """Cap a gate's output at 10,500 characters: the first 6,000 and the last 2,000."""
     if len(text) <= GATE_EXCERPT_MAX:
         return text
     cut = len(text) - GATE_EXCERPT_HEAD - GATE_EXCERPT_TAIL

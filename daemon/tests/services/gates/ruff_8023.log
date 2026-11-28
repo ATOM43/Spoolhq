@@ -1,0 +1,152 @@
+uv run --directory backend ruff check
+unsorted-imports: [*] Import block is un-sorted or un-formatted
+ --> app/main.py:3:1
+  |
+1 |   """The FastAPI application."""
+2 |
+3 | / import app.services.simulations.models  # noqa: F401 (registers models on Base.metadata)
+4 | | from fastapi import FastAPI
+5 | |
+6 | | from app.api.routers import health
+  | |__________________________________^
+help: Organize imports
+  |
+2 |
+  - import app.services.simulations.models  # noqa: F401 (registers models on Base.metadata)
+3 | from fastapi import FastAPI
+4 |
+5 + import app.services.simulations.models  # noqa: F401 (registers models on Base.metadata)
+6 | from app.api.routers import health
+  |
+
+line-too-long: Line too long (110 > 100)
+  --> app/services/simulations/models.py:19:101
+   |
+17 |     name: Mapped[str] = mapped_column(String(200), unique=True)
+18 |     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+19 |     components: Mapped[list[Component]] = relationship(back_populates="project", cascade="all, delete-orphan")
+   |                                                                                                     ^^^^^^^^^^
+20 |     revisions: Mapped[list[Revision]] = relationship(back_populates="project", cascade="all, delete-orphan")
+21 |     demands: Mapped[list[Demand]] = relationship(back_populates="project")
+   |
+
+line-too-long: Line too long (108 > 100)
+  --> app/services/simulations/models.py:20:101
+   |
+18 |     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+19 |     components: Mapped[list[Component]] = relationship(back_populates="project", cascade="all, delete-orphan")
+20 |     revisions: Mapped[list[Revision]] = relationship(back_populates="project", cascade="all, delete-orphan")
+   |                                                                                                     ^^^^^^^^
+21 |     demands: Mapped[list[Demand]] = relationship(back_populates="project")
+   |
+
+line-too-long: Line too long (110 > 100)
+  --> app/services/simulations/models.py:32:101
+   |
+30 |     name: Mapped[str] = mapped_column(String(200))
+31 |     project: Mapped[Project] = relationship(back_populates="components")
+32 |     revisions: Mapped[list[Revision]] = relationship(back_populates="component", cascade="all, delete-orphan")
+   |                                                                                                     ^^^^^^^^^^
+33 |     demands: Mapped[list[Demand]] = relationship(back_populates="component")
+   |
+
+line-too-long: Line too long (109 > 100)
+  --> app/services/simulations/models.py:38:101
+   |
+36 | class Revision(Base):
+37 |     __tablename__ = "revisions"
+38 |     __table_args__ = (UniqueConstraint("component_id", "revision_code", name="uq_revisions_component_code"),)
+   |                                                                                                     ^^^^^^^^^
+39 |
+40 |     id: Mapped[int] = mapped_column(primary_key=True)
+   |
+
+line-too-long: Line too long (105 > 100)
+  --> app/services/simulations/models.py:49:101
+   |
+47 |     project: Mapped[Project] = relationship(back_populates="revisions")
+48 |     component: Mapped[Component] = relationship(back_populates="revisions")
+49 |     samples: Mapped[list[Sample]] = relationship(back_populates="revision", cascade="all, delete-orphan")
+   |                                                                                                     ^^^^^
+50 |     summary: Mapped[Summary | None] = relationship(back_populates="revision", cascade="all, delete-orphan", uselist=False)
+51 |     findings: Mapped[list[Finding]] = relationship(back_populates="revision", cascade="all, delete-orphan")
+   |
+
+line-too-long: Line too long (122 > 100)
+  --> app/services/simulations/models.py:50:101
+   |
+48 |     component: Mapped[Component] = relationship(back_populates="revisions")
+49 |     samples: Mapped[list[Sample]] = relationship(back_populates="revision", cascade="all, delete-orphan")
+50 |     summary: Mapped[Summary | None] = relationship(back_populates="revision", cascade="all, delete-orphan", uselist=False)
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^
+51 |     findings: Mapped[list[Finding]] = relationship(back_populates="revision", cascade="all, delete-orphan")
+52 |     demands: Mapped[list[Demand]] = relationship(back_populates="origin_revision")
+   |
+
+line-too-long: Line too long (107 > 100)
+  --> app/services/simulations/models.py:51:101
+   |
+49 |     samples: Mapped[list[Sample]] = relationship(back_populates="revision", cascade="all, delete-orphan")
+50 |     summary: Mapped[Summary | None] = relationship(back_populates="revision", cascade="all, delete-orphan", uselist=False)
+51 |     findings: Mapped[list[Finding]] = relationship(back_populates="revision", cascade="all, delete-orphan")
+   |                                                                                                     ^^^^^^^
+52 |     demands: Mapped[list[Demand]] = relationship(back_populates="origin_revision")
+   |
+
+line-too-long: Line too long (109 > 100)
+  --> app/services/simulations/models.py:57:101
+   |
+55 | class Sample(Base):
+56 |     __tablename__ = "samples"
+57 |     __table_args__ = (UniqueConstraint("revision_id", "frequency_hz", name="uq_samples_revision_frequency"),)
+   |                                                                                                     ^^^^^^^^^
+58 |
+59 |     id: Mapped[int] = mapped_column(primary_key=True)
+   |
+
+line-too-long: Line too long (105 > 100)
+  --> app/services/simulations/models.py:71:101
+   |
+70 |     id: Mapped[int] = mapped_column(primary_key=True)
+71 |     revision_id: Mapped[int] = mapped_column(ForeignKey("revisions.id", ondelete="CASCADE"), unique=True)
+   |                                                                                                     ^^^^^
+72 |     peak_magnitude_mm: Mapped[float] = mapped_column(Float)
+73 |     peak_frequency_hz: Mapped[float] = mapped_column(Float)
+   |
+
+line-too-long: Line too long (107 > 100)
+   --> app/services/simulations/models.py:112:101
+    |
+110 |     description: Mapped[str] = mapped_column(Text)
+111 |     status: Mapped[str] = mapped_column(String(20), default="Open")
+112 |     origin_revision_id: Mapped[int | None] = mapped_column(ForeignKey("revisions.id", ondelete="SET NULL"))
+    |                                                                                                     ^^^^^^^
+113 |     origin_finding_id: Mapped[int | None] = mapped_column(ForeignKey("findings.id", ondelete="SET NULL"))
+114 |     project: Mapped[Project] = relationship(back_populates="demands")
+    |
+
+line-too-long: Line too long (105 > 100)
+   --> app/services/simulations/models.py:113:101
+    |
+111 |     status: Mapped[str] = mapped_column(String(20), default="Open")
+112 |     origin_revision_id: Mapped[int | None] = mapped_column(ForeignKey("revisions.id", ondelete="SET NULL"))
+113 |     origin_finding_id: Mapped[int | None] = mapped_column(ForeignKey("findings.id", ondelete="SET NULL"))
+    |                                                                                                     ^^^^^
+114 |     project: Mapped[Project] = relationship(back_populates="demands")
+115 |     component: Mapped[Component] = relationship(back_populates="demands")
+    |
+
+line-too-long: Line too long (108 > 100)
+  --> tests/test_migrations.py:20:101
+   |
+18 |     command.upgrade(config, "head")
+19 |     tables = set(inspect(engine).get_table_names())
+20 |     expected_tables = {"projects", "components", "revisions", "samples", "summaries", "findings", "demands"}
+   |                                                                                                     ^^^^^^^^
+21 |     assert expected_tables <= tables
+22 |     revision_constraints = inspect(engine).get_unique_constraints("revisions")
+   |
+
+Found 13 errors.
+[*] 1 fixable with `--fix`.
+error: recipe `lint` failed on line 21 with exit code 1

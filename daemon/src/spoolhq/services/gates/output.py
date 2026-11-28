@@ -1,8 +1,12 @@
-"""Gate output: cleaning, the first failure, the excerpt and failing test names (pure)."""
+"""Gate output: cleaning, diagnostics, the first failure, the excerpt and failing test
+names (pure)."""
 
 import re
 
 EXCERPT_CHARS = 8_000
+SLACK = 1.25
+"""Output up to ``EXCERPT_CHARS * SLACK`` is kept whole: cutting 23 characters once hid
+the errors that blocked a ticket."""
 HEAD_LINES = 20
 TAIL_LINES = 40
 BEFORE_FAILURE_LINES = 30
@@ -10,8 +14,10 @@ BEFORE_FAILURE_LINES = 30
 HEAD_CHARS = 1_200
 TAIL_CHARS = 3_000
 BEFORE_FAILURE_CHARS = 1_500
-FAILURE_LINE_CHARS = 1_000
-MARKER_RESERVE = 100  # at most three cut markers
+BLOCK_LINES = 40
+"""The most lines one diagnostic keeps (its location, source context and help)."""
+MARKER_CHARS = 30  # one "[… N lines cut …]" line
+LAST_LINE_CHARS = 60  # "[… N more errors not shown; full log: …]" without the path
 
 # CSI (colours, cursor moves), OSC (titles, links), charset selection and the
 # two-character escapes.
@@ -20,6 +26,17 @@ _ANSI_RE = re.compile(
 )
 _PYTEST_RE = re.compile(r"(?:FAILED|ERROR) (.+)")
 _VITEST_RE = re.compile(r"FAIL +(\S.* > .*\S)")
+# Diagnostic shapes, matched at the line start by structure rather than tool name.
+_LOCATION_RE = re.compile(r"\s+--> \S+:\d+:\d+")  # ruff, rustc: "  --> app/x.py:44:101"
+_DIAGNOSTIC_RES = (
+    re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)+: \S"),  # ruff: "line-too-long: Line too long"
+    _LOCATION_RE,
+    re.compile(r"\S+:\d+(?::\d+)?: (?:error:|[A-Z]+\d+ )"),  # mypy, gcc, ruff concise
+    re.compile(r"\s+\d+:\d+\s+error\s+\S"),  # eslint, under a bare path line
+    re.compile(r"E {2,}\S"),  # pytest's assertion lines
+)
+_ESLINT_RE = _DIAGNOSTIC_RES[3]
+_SOURCE_RE = re.compile(r"\d+ [|+-]")  # ruff's source context: "44 |     code"
 
 
 def clean(text: str) -> str:
@@ -45,6 +62,8 @@ def _priority(line: str) -> int | None:
         return 2
     if "error[" in line or " error TS" in line or ": error:" in line:
         return 3
+    if any(pattern.match(line) for pattern in _DIAGNOSTIC_RES):
+        return 3
     if "error:" in line:
         return 4
     return None
@@ -66,57 +85,120 @@ def _clip(line: str, size: int) -> str:
     return line if len(line) <= size else line[: max(size - 1, 0)] + "…"
 
 
-def build_excerpt(text: str, limit: int = EXCERPT_CHARS) -> str:
-    """The head, the window around the first failure and the tail, at most ``limit`` chars.
+def _continues(line: str) -> bool:
+    """``line`` belongs to the diagnostic above it (indented, source context, a note)."""
+    return bool(line.strip()) and (
+        line[0].isspace()
+        or line.startswith(("help:", "note:", "|"))
+        or ": note:" in line
+        or _SOURCE_RE.match(line) is not None
+    )
 
-    Parts never overlap, stay in output order and are separated by ``[… N lines cut …]``.
-    Output that fits is returned unchanged.
-    """
-    if len(text) <= limit:
+
+def _eslint_file(lines: list[str], index: int) -> list[int]:
+    """The bare path line an eslint error at ``index`` sits under, if any."""
+    if not _ESLINT_RE.match(lines[index]):
+        return []
+    start = index - 1
+    while start >= 0 and lines[start][:1].isspace():
+        start -= 1
+    return [start] if start >= 0 and lines[start].strip() else []
+
+
+def diagnostic_blocks(lines: list[str]) -> list[list[int]]:
+    """Each diagnostic's line indices, in output order: the line ``_priority`` matches,
+    then the lines that belong to it up to a blank line or the next diagnostic."""
+    blocks: list[list[int]] = []
+    for index, line in enumerate(lines):
+        diagnostic = _priority(line) is not None
+        last = blocks[-1] if blocks else None
+        if (
+            last is not None
+            and last[-1] == index - 1
+            and len(last) < BLOCK_LINES
+            and _continues(line)
+            and (not diagnostic or _LOCATION_RE.match(line))
+        ):
+            last.append(index)
+        elif diagnostic:
+            blocks.append([*_eslint_file(lines, index), index])
+    return blocks
+
+
+def _with_footer(text: str, footer: str) -> str:
+    if not footer:
         return text
+    return text + ("" if not text or text.endswith("\n") else "\n") + footer
+
+
+def build_excerpt(text: str, limit: int = EXCERPT_CHARS, log: str = "") -> str:
+    """One gate's output for the next prompt; at most ``limit`` chars once it is cut.
+
+    Output up to ``limit * SLACK`` is returned whole. Otherwise the budget goes, in this
+    order, to every diagnostic with its lines (``diagnostic_blocks``, each whole or not
+    at all), the head, the tail and the lines before the first failure; only other lines
+    are cut, marked ``[… N lines cut …]``. The last line names ``log`` (the full log)
+    when it is set, and how many diagnostics didn't fit.
+    """
+    footer = f"[full log: {log}]" if log else ""
+    if len(text) <= limit * SLACK:
+        return _with_footer(text, footer)
     lines = split_lines(text)
     count = len(lines)
     chosen: dict[int, str] = {}
+    dropped: set[int] = set()  # lines of diagnostics that didn't fit: never filler
+    room = limit - LAST_LINE_CHARS - len(log)
 
     def take(indices: range | list[int], budget: int) -> int:
         """Add lines in ``indices`` order until one doesn't fit; returns the chars used."""
         used = 0
+        budget -= MARKER_CHARS
         for index in indices:
-            if index in chosen:
+            if index in chosen or index in dropped:
                 continue
             cost = len(lines[index]) + 1
             if used + cost > budget:
-                if used == 0:  # one huge line: keep its start
+                if used == 0 and budget > 1:  # one huge line: keep its start
                     chosen[index] = _clip(lines[index], budget - 1)
                     used = budget
                 break
             chosen[index] = lines[index]
             used += cost
-        return used
+        return used + MARKER_CHARS if used else 0
 
-    used = take(range(min(HEAD_LINES, count)), HEAD_CHARS)
+    used = left_out = 0
+    for block in diagnostic_blocks(lines):
+        cost = sum(len(lines[i]) + 1 for i in block if i not in chosen) + MARKER_CHARS
+        if used + cost > room:
+            left_out += 1
+            dropped.update(i for i in block if i not in chosen)  # a shared eslint path stays
+            continue
+        chosen.update((i, lines[i]) for i in block)
+        used += cost
+    used += take(range(min(HEAD_LINES, count)), min(HEAD_CHARS, room - used))
     failure = first_failure(lines)
-    if failure is None:
-        tail_budget = limit - used - MARKER_RESERVE
-        take(list(reversed(range(max(count - TAIL_LINES, 0), count))), tail_budget)
-    else:
-        used += take(list(reversed(range(max(count - TAIL_LINES, 0), count))), TAIL_CHARS)
-        used += take([failure], FAILURE_LINE_CHARS)
-        used += take(
-            list(reversed(range(max(failure - BEFORE_FAILURE_LINES, 0), failure))),
-            BEFORE_FAILURE_CHARS,
-        )
-        take(range(failure + 1, count), limit - used - MARKER_RESERVE)
+    tail_room = room - used if failure is None else min(TAIL_CHARS, room - used)
+    used += take(list(reversed(range(max(count - TAIL_LINES, 0), count))), tail_room)
+    if failure is not None:
+        window = reversed(range(max(failure - BEFORE_FAILURE_LINES, 0), failure))
+        take(list(window), min(BEFORE_FAILURE_CHARS, room - used))
 
     parts: list[str] = []
     previous = -1
     for index in sorted(chosen):
-        if index > previous + 1:
+        if index == previous + 2 and not lines[index - 1].strip():
+            parts.append(lines[index - 1])  # the blank line between two diagnostics
+        elif index > previous + 1:
             parts.append(f"[… {index - previous - 1} lines cut …]")
         parts.append(chosen[index])
         previous = index
     if previous < count - 1:
         parts.append(f"[… {count - 1 - previous} lines cut …]")
+    if left_out:
+        where = f"; full log: {log}" if log else ""
+        parts.append(f"[… {left_out} more errors not shown{where} …]")
+    elif footer:
+        parts.append(footer)
     return "\n".join(parts)
 
 

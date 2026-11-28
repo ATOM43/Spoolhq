@@ -159,7 +159,12 @@ _V10 = """
 ALTER TABLE tracker_sync ADD COLUMN failed_at TEXT;
 """
 
-MIGRATIONS: tuple[str, ...] = (_V1, _V2, _V3, _V4, _V5, _V6, _V7, _V8, _V9, _V10)
+# Gate feedback (T54): the SHA-256 of the prompt.md the implementer was sent.
+_V11 = """
+ALTER TABLE attempts ADD COLUMN prompt_sha256 TEXT;
+"""
+
+MIGRATIONS: tuple[str, ...] = (_V1, _V2, _V3, _V4, _V5, _V6, _V7, _V8, _V9, _V10, _V11)
 """Migration ``n`` (1-based) takes the database from version ``n - 1`` to ``n``."""
 
 SCHEMA_VERSION = len(MIGRATIONS)

@@ -254,8 +254,7 @@ class LocalIntegrator:
             gate_run = run_gates(ctx, approved, f"{tid} · integrate")
             if not gate_run.passed:
                 self._abandon(ctx, journal, restore=False)
-                first = gate_run.first_failure
-                return _result(IntegrationStatus.GATES_FAILED, first.command if first else "")
+                return _result(IntegrationStatus.GATES_FAILED, gate_run.failed_commands)
 
         changed = start_squash(path, main_sha)
         # A build-junk path that main already tracks is the project's own file: kept.

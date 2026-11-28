@@ -1,5 +1,7 @@
 """The state machine end to end: fake runners, fake gates, a real git repo and run log."""
 
+import dataclasses
+import hashlib
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -8,6 +10,8 @@ import pytest
 
 from spoolhq.services.agents import AgentPolicy, Budget, FakeRunner, RunResult
 from spoolhq.services.agents.claude_config import build_argv
+from spoolhq.services.gates import GateRun, GateStatus
+from spoolhq.services.gates.output import _priority, build_excerpt
 from spoolhq.services.projects import Budget as ProjectBudget
 from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runloop import Delivery, HoldForIntegration, RunLoop, next_kind
@@ -23,6 +27,7 @@ from spoolhq.services.runs import (
 )
 from spoolhq.services.tickets import load_ticket
 from tests.conftest import run_git
+from tests.services.gates.test_output import ruff_log
 from tests.services.runloop.conftest import (
     PASSING,
     Hooked,
@@ -30,6 +35,7 @@ from tests.services.runloop.conftest import (
     Merging,
     Transcripts,
     failing,
+    gate_result,
 )
 
 
@@ -475,3 +481,56 @@ def test_the_implementer_may_not_run_installs(
     assert "Bash(just install" not in rules
     assert "Bash(just lint)" in rules and "Bash(just test *)" in rules
     assert "just install" not in prompt  # not offered in the prompt either
+
+
+# Gate feedback (T54) ------------------------------------------------------------------
+
+
+def test_the_block_reason_names_every_failing_gate_in_run_order(
+    make_loop: LoopFactory, transcripts: Transcripts, registry: RunRegistry
+) -> None:
+    both = GateRun(
+        (
+            gate_result("install", GateStatus.PASSED),
+            gate_result("lint", GateStatus.FAILED),
+            gate_result("test", GateStatus.FAILED, ["tests/t.py::test_a"]),
+        )
+    )
+    loop, _ = make_loop([transcripts.implement() for _ in range(4)], gates=[both])
+
+    run = run_once(loop)
+
+    final = log_of(registry).get_run(run.id)
+    assert final.reason == "gates failed after 3 retries: just lint, just test"
+
+
+def test_each_attempt_keeps_the_prompt_it_was_sent_and_its_hash(
+    make_loop: LoopFactory, transcripts: Transcripts, registry: RunRegistry, project: Path
+) -> None:
+    text = ruff_log(400)
+    lint = dataclasses.replace(
+        gate_result("lint", GateStatus.FAILED),
+        excerpt=build_excerpt(text, log="runs/T01/001/lint.log"),
+    )
+    gate_run = GateRun((gate_result("install", GateStatus.PASSED), lint))
+    loop, _ = make_loop(
+        [transcripts.implement(), transcripts.implement()],
+        [transcripts.review("approve")],
+        gates=[gate_run, PASSING],
+    )
+
+    run = run_once(loop)
+
+    log = log_of(registry)
+    attempts = log.list_attempts(run.id)
+    sent = [call[0] for call in loop.agents.implementer.calls]  # type: ignore[attr-defined]
+    assert len(attempts) == len(sent) == 2
+    for attempt, prompt in zip(attempts, sent, strict=True):
+        stored = (project / attempt.dir / "prompt.md").read_bytes()
+        assert stored.decode("utf-8") == prompt
+        assert attempt.prompt_sha256 == hashlib.sha256(stored).hexdigest()
+    # gates.json → previous_attempt() → the retry's prompt keeps every kept diagnostic.
+    kept = [line for line in lint.excerpt.split("\n") if _priority(line) is not None]
+    assert len(kept) > 40
+    assert all(line in sent[1] for line in kept)
+    assert "more errors not shown; full log: runs/T01/001/lint.log" in sent[1]

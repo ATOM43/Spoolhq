@@ -32,6 +32,7 @@ def gates(tmp_path: Path, *, install: str = PASS, lint: str = PASS, test: str = 
         {"install": install, "lint": lint, "test": test},
         DEFAULT_TIMEOUTS,
         tmp_path / "logs",
+        log_root=tmp_path,
     )
 
 
@@ -72,8 +73,9 @@ def test_timeout(tmp_path: Path) -> None:
         {"install": PASS, "lint": PASS, "test": fake_tool_cmd("sleep")},
         {**DEFAULT_TIMEOUTS, "test": 1},
         tmp_path / "logs",
-    )
+    )  # no log_root: the footer names the full path
     result = run.results[2]
+    footer = f"[full log: {(tmp_path / 'logs' / 'test.log').as_posix()}]"
 
     assert time.monotonic() - start < 10
     assert result.status is GateStatus.TIMED_OUT
@@ -83,7 +85,7 @@ def test_timeout(tmp_path: Path) -> None:
             "command": result.command,
             "exit_code": None,
             "timed_out": True,
-            "output_excerpt": "sleeping\n",
+            "output_excerpt": f"sleeping\n{footer}",
         },
     )
 
@@ -97,7 +99,7 @@ def test_fifty_thousand_lines_keep_the_first_failure(tmp_path: Path) -> None:
     assert len(result.excerpt) <= EXCERPT_CHARS
     assert "FAILED tests/test_big.py::test_first - assert 1 == 2" in result.excerpt
     assert "lines cut …]" in result.excerpt
-    assert result.excerpt.endswith("2 failed, 49998 passed")
+    assert result.excerpt.endswith("2 failed, 49998 passed\n[full log: logs/test.log]")
     assert result.failing_tests == (
         "tests/test_big.py::test_first",
         "tests/test_big.py::test_second",
@@ -171,7 +173,10 @@ def test_shell_syntax_is_an_error_even_unvalidated(tmp_path: Path) -> None:
 def test_ansi_and_invalid_utf8_in_the_excerpt(tmp_path: Path) -> None:
     result = gates(tmp_path, test=fake_tool_cmd("ansi")).results[2]
 
-    assert result.excerpt == "FAILED tests/a.py::test_red - boom\nbad � byte\ndone\n"
+    assert result.excerpt == (
+        "FAILED tests/a.py::test_red - boom\nbad � byte\ndone\n[full log: logs/test.log]"
+    )
+    assert result.excerpt_trimmed is False
     assert result.failing_tests == ("tests/a.py::test_red",)
 
 

@@ -87,6 +87,11 @@ class GateRun:
             None,
         )
 
+    @property
+    def failed_commands(self) -> str:
+        """Every gate that didn't pass, in run order: ``"just lint, test guard"``."""
+        return ", ".join(r.command for r in self.results if r.status not in GATE_OK)
+
     def to_gate_failures(self) -> tuple[GateFailureData, ...]:
         """The failed and timed-out gates, shaped like T10's ``GateFailure``."""
         return tuple(
