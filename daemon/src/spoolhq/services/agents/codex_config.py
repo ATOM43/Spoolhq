@@ -160,6 +160,8 @@ def permission_profile(policy: AgentPolicy, install: Path | None = None) -> str:
     folder, readable in a read-only profile so Codex can start its sandbox helper.
     """
     entries = [f'{_toml(path)}="deny"' for path in policy.denied_read_paths]
+    if policy.scratch_dir is not None and not policy.read_only:
+        entries.append(f'{_toml(str(policy.scratch_dir))}="write"')
     head = ""
     if policy.read_only:
         confined = ['":root"="deny"', '":minimal"="read"', '":workspace_roots"={"."="read"}']

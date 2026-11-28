@@ -1,5 +1,6 @@
 """AgentPolicy validation and the permission rules it produces."""
 
+import dataclasses
 from pathlib import Path
 
 import pytest
@@ -135,3 +136,16 @@ def test_token_is_denied_even_before_it_exists(home: Path) -> None:
 
 def test_budget_defaults_to_thirty_minutes() -> None:
     assert Budget(max_turns=30, max_usd=None, max_tokens=None).timeout_s == 1800
+
+
+def test_the_tool_env_is_offline_uv_with_its_cache_in_the_scratch_folder(
+    worktree: Path, home: Path, tmp_path: Path
+) -> None:
+    policy = AgentPolicy.for_worktree(worktree, {"lint": "just lint"}, home)
+    assert policy.tool_env() == {}
+    scratch = tmp_path / "scratch"
+    assert dataclasses.replace(policy, scratch_dir=scratch).tool_env() == {
+        "UV_OFFLINE": "1",
+        "UV_FROZEN": "1",
+        "UV_CACHE_DIR": str(scratch),
+    }

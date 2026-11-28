@@ -106,6 +106,7 @@ def requested_tools(policy: AgentPolicy) -> tuple[str, ...]:
 
 def sandbox_settings(policy: AgentPolicy) -> dict[str, Any]:
     """The ``--settings`` object: a required OS sandbox, no network, no hooks."""
+    writable = [str(policy.scratch_dir)] if policy.scratch_dir is not None else []
     return {
         "sandbox": {
             "enabled": True,
@@ -120,6 +121,8 @@ def sandbox_settings(policy: AgentPolicy) -> dict[str, Any]:
             "credentials": {
                 "files": [{"path": path, "mode": "deny"} for path in policy.denied_read_paths]
             },
+            # Besides the worktree and Claude Code's own $TMPDIR (T55).
+            "filesystem": {"allowWrite": writable},
         },
         "disableAllHooks": True,
     }

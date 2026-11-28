@@ -22,6 +22,8 @@ You are implementing one ticket in this repository. The repository is checked ou
 - git log (read-only)
 - git show (read-only)
 
+Check your work with `just lint` and `just test`: they run in your working directory. The project's packages are already installed and there is no network, so don't install or download anything.
+
 ## The ticket
 
 <ticket>

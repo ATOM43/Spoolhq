@@ -20,7 +20,7 @@ from spoolhq.services.agents import (
 )
 from spoolhq.services.agents.runner import EventCallback, RawCallback
 from spoolhq.services.gates import GateName, GateResult, GateRun, GateStatus
-from spoolhq.services.projects import init_project
+from spoolhq.services.projects import init_project, load_project, save_project
 from spoolhq.services.runloop import (
     Agents,
     IntegrationResult,
@@ -31,7 +31,7 @@ from spoolhq.services.runloop import (
 )
 from spoolhq.services.runs import RunRegistry
 from spoolhq.services.scheduler import apply_transition
-from tests.conftest import commit_file, run_git
+from tests.conftest import commit_file, fake_tool_cmd, run_git
 
 RESET_EPOCH = 1792317600  # 2026-10-18T10:00:00Z
 RESET_AT = datetime.fromtimestamp(RESET_EPOCH, UTC)
@@ -341,8 +341,12 @@ def repo(tmp_path: Path, isolated_git: None) -> Path:
 
 @pytest.fixture
 def project(repo: Path, projects_dir: Path) -> Path:
-    """Workspace ``demo`` with ready tickets T01, T02 and T03."""
+    """Workspace ``demo`` with ready tickets T01, T02 and T03; its install command (run
+    before the first implement, outside the fake gates) passes."""
     workspace = init_project("demo", repo, projects_dir=projects_dir).path
+    settings = load_project("demo", projects_dir=projects_dir)
+    settings.commands.install = fake_tool_cmd("pass")
+    save_project(settings, projects_dir=projects_dir)
     (workspace / "tickets").mkdir(exist_ok=True)
     for ticket_id in ("T01", "T02", "T03"):
         write_ticket(workspace, ticket_id)

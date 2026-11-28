@@ -254,7 +254,7 @@ class CodexCliRunner:
         refused = refusal(policy, info.policy_parts)
         if refused is not None:
             raise BackendUnavailableError(refused)
-        env = self._env()
+        env = {**self._env(), **policy.tool_env()}
         in_temp = temp_worktree_refusal(policy.worktree, env)
         if in_temp is not None and not self._allow_temp_worktree:
             raise BackendUnavailableError(in_temp)

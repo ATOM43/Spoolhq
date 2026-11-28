@@ -9,7 +9,9 @@ Adding an adapter means adding one ``AdapterCase``; its scenarios are the record
 (``tests/fixtures/agents/codex/``).
 """
 
+import dataclasses
 import json
+import re
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -33,6 +35,7 @@ from spoolhq.services.agents import (
     PermissionDenied,
     RunResult,
     Started,
+    ToolCall,
     Usage,
 )
 from tests.conftest import (
@@ -247,3 +250,77 @@ def test_usage_is_reported_and_weighted(
     budget = Budget(max_turns=30, max_usd=None, max_tokens=500)
     result, _ = run(adapter.make(tmp_path, scenario, True), policy, budget)
     assert result.outcome is Outcome.BUDGET_EXHAUSTED
+
+
+# --- the project's own commands (T55) -------------------------------------------------
+
+LINT = "just lint"
+EXIT_CODE_RE = re.compile(r"exit(?:ed with)? code -?\d+", re.IGNORECASE)
+
+
+def lint_failure(
+    backend: str, command: str, result: RunResult, events: list[AgentEvent]
+) -> str | None:
+    """Why the agent couldn't run ``command`` and see its real exit code, or None.
+
+    The contract every backend must meet for the implementer to check its own work.
+    """
+    prefix = f"backend '{backend}' fails the command contract: "
+    if result.outcome is not Outcome.COMPLETED:
+        return prefix + f"the run ended {result.outcome}: {result.error}"
+    if any(command in denial.input_summary for denial in result.denials):
+        return prefix + f"`{command}` was denied"
+    if not any(isinstance(e, ToolCall) and command in e.input_summary for e in events):
+        return prefix + f"`{command}` never ran"
+    if EXIT_CODE_RE.search(result.summary) is None:
+        return prefix + f"no exit code for `{command}` came back"
+    return None
+
+
+def test_the_agent_can_run_the_lint_command(
+    adapter: AdapterCase, tmp_path: Path, policy: AgentPolicy
+) -> None:
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    runner = adapter.make(tmp_path, adapter.scenario("runs_lint"), False)
+    result, events = run(runner, dataclasses.replace(policy, scratch_dir=scratch))
+    assert lint_failure(adapter.name, LINT, result, events) is None
+
+
+def test_a_policy_without_commands_fails_the_command_contract(worktree: Path, home: Path) -> None:
+    policy = AgentPolicy.read_only_for(worktree, home)
+    result, events = run(FakeRunner(AGENT_FIXTURES / "runs_lint.jsonl"), policy)
+    failure = lint_failure("fake", LINT, result, events)
+    assert failure is not None
+    assert failure.startswith("backend 'fake' fails the command contract: the run ended error")
+    assert "policy not enforced" in failure
+
+
+SUBPROCESS_ADAPTERS = [param for param in ADAPTERS if param.values[0].name != "fake"]
+
+
+@pytest.mark.parametrize("case", SUBPROCESS_ADAPTERS, ids=lambda case: case.name)
+def test_each_adapter_gets_the_offline_uv_settings_and_their_writable_folder(
+    case: AdapterCase, tmp_path: Path, policy: AgentPolicy
+) -> None:
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    runner = case.make(tmp_path, case.scenario("success_writes_file"), False)
+    run(runner, dataclasses.replace(policy, scratch_dir=scratch))
+    record = json.loads((tmp_path / "record.json").read_text(encoding="utf-8"))
+    env = record["uv"] if "uv" in record else record["env"]
+    assert {name: env[name] for name in ("UV_OFFLINE", "UV_FROZEN", "UV_CACHE_DIR")} == {
+        "UV_OFFLINE": "1",
+        "UV_FROZEN": "1",
+        "UV_CACHE_DIR": str(scratch),
+    }
+    assert not scratch.is_relative_to(policy.worktree)
+    argv: list[str] = record["argv"]
+    if case.name == "codex-cli":
+        profile = next(arg for arg in argv if arg.startswith("permissions.spoolhq="))
+        assert f'{json.dumps(str(scratch))}="write"' in profile
+        assert profile.endswith("network={enabled=false}}")
+    else:
+        settings = json.loads(argv[argv.index("--settings") + 1])
+        assert settings["sandbox"]["filesystem"] == {"allowWrite": [str(scratch)]}
+        assert settings["sandbox"]["network"] == {"allowedDomains": [], "strictAllowlist": True}

@@ -22,6 +22,11 @@ You are implementing one ticket in this repository. The repository is checked ou
 {% for command in read_only_git %}
 - {{ command }} (read-only)
 {% endfor %}
+{% set checks = commands | selectattr("0", "in", ["lint", "test"]) | map(attribute="1") | list %}
+{% if checks %}
+
+Check your work with {% for command in checks %}{{ command | code }}{{ " and " if not loop.last }}{% endfor %}: {{ "they run" if checks | length > 1 else "it runs" }} in your working directory. The project's packages are already installed and there is no network, so don't install or download anything.
+{% endif %}
 {% if previous %}
 
 ## Previous attempt

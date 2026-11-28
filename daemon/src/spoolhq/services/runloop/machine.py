@@ -8,8 +8,10 @@ never counts. See ``docs/run-loop.md``.
 
 import dataclasses
 import json
+import tempfile
 from datetime import datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 from spoolhq.services.agents import (
@@ -36,6 +38,7 @@ from spoolhq.services.runloop.guards import (
 )
 from spoolhq.services.runloop.integrator import IntegrationStatus
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext, record_step
+from spoolhq.services.runloop.preinstall import install_worktree
 from spoolhq.services.runloop.prompting import implementer_prompt
 from spoolhq.services.runloop.quality import builtin_gates
 from spoolhq.services.runloop.transcript import Recorder
@@ -219,14 +222,16 @@ def implement(ctx: RunContext, attempt: Attempt) -> tuple[RunResult, str]:
             final.append(message["result"])
         append_transcript(attempt, message)
 
-    result = ctx.agents.implementer.run(
-        prompt,
-        policy,
-        Budget(max_turns=IMPLEMENTER_MAX_TURNS, max_usd=usd_left, max_tokens=left),
-        on_event=Recorder(ctx.run_log, attempt),
-        on_raw=on_raw,
-        cancel=ctx.flags.cancel,
-    )
+    # The tool caches' per-run folder, outside the repository (AgentPolicy.scratch_dir).
+    with tempfile.TemporaryDirectory(prefix="spoolhq-cache-", ignore_cleanup_errors=True) as tmp:
+        result = ctx.agents.implementer.run(
+            prompt,
+            dataclasses.replace(policy, scratch_dir=Path(tmp)),
+            Budget(max_turns=IMPLEMENTER_MAX_TURNS, max_usd=usd_left, max_tokens=left),
+            on_event=Recorder(ctx.run_log, attempt),
+            on_raw=on_raw,
+            cancel=ctx.flags.cancel,
+        )
     ctx.run_log.record_usage(
         attempt.id,
         result.input_tokens,
@@ -382,6 +387,8 @@ def check_resolved(ctx: RunContext, attempt: Attempt, conflicted: tuple[str, ...
 def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:
     """One attempt: implement, commit, gates, review. The next step of the run."""
     label = f"{ctx.ticket_id} attempt {attempt.number}"
+    if ending := install_worktree(ctx, attempt, label):
+        return ending
     ctx.phase("implement", f"{label} · implement ({attempt.kind})", attempt)
     ctx.step("implement", "running", attempt)
     resolving = attempt.kind is AttemptKind.CONFLICT_RETRY

@@ -1,7 +1,8 @@
 """A stand-in lint/test tool for the gate tests: ``python fake_tool.py <mode> [arg]``.
 
 Modes: pass, fail-test, lint-error, sleep, sleep-with-child <pid file>, flood,
-print-env, ansi, marker <file>, echo-fail <text>. Standard library only.
+print-env, ansi, marker <file>, append <file> (a line per run), echo-fail <text>.
+Standard library only.
 """
 
 import os
@@ -79,6 +80,10 @@ def main() -> int:
         return 1
     if mode == "marker":
         Path(sys.argv[2]).write_text("ran", encoding="utf-8")
+        return 0
+    if mode == "append":
+        with Path(sys.argv[2]).open("a", encoding="utf-8") as file:
+            file.write("ran\n")
         return 0
     raise SystemExit(f"unknown mode {mode!r}")
 

@@ -27,6 +27,7 @@ Each phase change is a `run.phase` event whose `text` is the line `spool run` pr
 ```text
 T04 · Project workspace · run 12
 T04 · worktree · /home/u/.spoolhq/worktrees/demo/T04
+T04 attempt 1 · install · just install
 T04 attempt 1 · implement (initial)
 T04 attempt 1 · commit · 3f2a9c1 (3 files)
 T04 attempt 1 · gates · ✗ test (2 failing)
@@ -37,6 +38,8 @@ T04 attempt 2 · review · approve
 T04 · integrate · merged 3f2a9c1 · ticket/T04
 T04 · done
 ```
+
+**Install before the first implement** (T55). The implementer checks its work offline in its sandbox, so a fresh worktree gets the project's dependencies first: before the first implement, `commands.install` runs in the worktree exactly as the install gate does (outside the sandbox, with the network, scrubbed environment, its timeout), logged to `<attempt>/preinstall/install.log`. When it passes, SpoolHQ writes the command to `spoolhq-installed` in the worktree's own git folder (`git rev-parse --git-path spoolhq-installed`: never tracked, removed with the worktree); later attempts and resumed runs whose stamp names the same command skip it. A failure finishes the attempt as `error` and blocks the ticket (`the install command `just install` exited with code 1 before the first implement; fix it in project.yaml or the repository`) without starting the implementer: no agent edit can fix it. A project without an install command skips the step.
 
 The attempt folder `runs/<ticket>/<NNN>/` holds `prompt.md` (the implementer's rendered prompt), `transcript.jsonl` (the implementer's and then the reviewer's raw stream), `gates.json` and the gate logs, `diff.patch` and `review.json`. Token usage is recorded per attempt, so `run_usage` sums it per run.
 

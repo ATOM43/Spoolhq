@@ -119,6 +119,9 @@ class AgentPolicy:
     """Only the read tools (Read, Glob, Grep): no Bash, Edit or Write. For the reviewer."""
     role: str = "implementer"
     """The role the policy is for, named when a backend refuses it."""
+    scratch_dir: Path | None = None
+    """A per-run folder outside the repository that the agent's commands may write: the
+    tool caches (``UV_CACHE_DIR``). The one path added to the sandbox's writable set."""
 
     @classmethod
     def for_worktree(cls, worktree: Path, commands: Mapping[str, str], home: Path) -> "AgentPolicy":
@@ -159,6 +162,13 @@ class AgentPolicy:
     def commands(self) -> tuple[str, ...]:
         """Every command the agent may run: stack commands, then read-only git."""
         return (*self.allowed_commands, *self.read_only_git)
+
+    def tool_env(self) -> dict[str, str]:
+        """Variables for the agent's commands: uv uses the installed ``.venv`` offline and
+        fails at once, not on a DNS timeout, when it can't; its cache is ``scratch_dir``."""
+        if self.scratch_dir is None:
+            return {}
+        return {"UV_OFFLINE": "1", "UV_FROZEN": "1", "UV_CACHE_DIR": str(self.scratch_dir)}
 
     def bash_rules(self) -> tuple[str, ...]:
         """Two permission rules per command: exact (``Bash(just test)``) and prefix."""

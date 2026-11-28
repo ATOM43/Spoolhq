@@ -367,7 +367,7 @@ class AgentSdkRunner:
         with tempfile.TemporaryDirectory(
             prefix="spoolhq-sdk-", ignore_cleanup_errors=True
         ) as config_dir:
-            env = self._env(credential[0], config_dir)
+            env = {**self._env(credential[0], config_dir), **policy.tool_env()}
             return self._run(
                 cli, info, prompt, policy, budget, env, model, on_event, on_raw, cancel
             )

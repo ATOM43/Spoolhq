@@ -486,3 +486,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 480 · The block reason names every failing gate, in run order · docs/decisions/runloop.md
 481 · Each attempt keeps the prompt it was sent, with its SHA-256 (schema 11) · docs/decisions/runloop.md
 482 · The renderer's gate-excerpt cap is a backstop at 10,500 characters · docs/decisions/runloop.md
+483 · The implementer's commands get offline uv settings and one writable per-run cache folder · docs/decisions/agents.md
+484 · Install runs before the first implement, outside the sandbox; a failure blocks · docs/decisions/runloop.md
+485 · A stamp in the worktree's git folder decides whether install is skipped · docs/decisions/runloop.md
+486 · Every backend must pass the command contract · docs/decisions/agents.md

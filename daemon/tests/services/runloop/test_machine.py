@@ -91,6 +91,7 @@ def test_happy_path(
     assert phases(log, run.id) == [
         "picked",
         "worktree",
+        "install",
         "implement",
         "commit",
         "gates",

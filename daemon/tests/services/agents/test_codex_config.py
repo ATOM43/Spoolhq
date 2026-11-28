@@ -1,5 +1,6 @@
 """Codex CLI's command line, permission profile, environment and policy parts."""
 
+import dataclasses
 import json
 import tomllib
 from pathlib import Path
@@ -91,6 +92,20 @@ def test_argv_for_the_implementer(policy: AgentPolicy) -> None:
     assert profile["network"] == {"enabled": False}
     assert profile["filesystem"] == {path: "deny" for path in policy.denied_read_paths}
     assert set(CREDENTIAL_PATHS) <= set(profile["filesystem"])
+
+
+def test_the_scratch_folder_is_the_one_writable_path_added_and_the_network_stays_off(
+    policy: AgentPolicy, tmp_path: Path
+) -> None:
+    profile = profile_of(build_argv(["codex"], dataclasses.replace(policy, scratch_dir=tmp_path)))
+    assert profile["network"] == {"enabled": False}
+    assert profile["extends"] == ":workspace"
+    writable = {path for path, mode in profile["filesystem"].items() if mode != "deny"}
+    assert writable == {str(tmp_path)}
+    # A read-only role gets no writable folder, scratch or not.
+    reviewer = AgentPolicy.read_only_for(policy.worktree, Path("/nonexistent-home"))
+    reviewer = dataclasses.replace(reviewer, scratch_dir=tmp_path)
+    assert str(tmp_path) not in profile_of(build_argv(["codex"], reviewer))["filesystem"]
 
 
 def test_argv_for_a_read_only_role(worktree: Path, home: Path) -> None:

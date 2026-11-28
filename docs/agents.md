@@ -190,9 +190,22 @@ Because the agent writes the tests that `just test` runs, the allowlist alone is
 - **macOS** uses Seatbelt, which is built in.
 - `failIfUnavailable: true` backs this up inside Claude Code: if the sandbox can't start, Claude Code refuses to run instead of running unsandboxed.
 
-Network: none for the agent's commands in v1 (`allowedDomains: []`, `strictAllowlist: true`). Installs are run by the gates as code, outside the agent.
+Network: none for the agent's commands in v1 (`allowedDomains: []`, `strictAllowlist: true`). Installs are run by the run loop and the gates as code, outside the agent ([the project's own commands](#the-projects-own-commands)).
 
 The worktree must not be, or contain, the user's home folder or the SpoolHQ home, and must not overlap a denied path, since sandboxed commands may write anywhere in it.
+
+## The project's own commands
+
+The implementer may run the project's lint and test commands (and read-only git) in the worktree, and its prompt says so: it names them, says the packages are already installed and that there is no network (T55). What makes that work offline:
+
+- **Dependencies are installed first**, by the run loop, outside the sandbox, before the first implement ([run loop](run-loop.md#the-state-machine)). The implementer itself never runs `commands.install` and still can't download anything.
+- **uv works offline against the installed `.venv`.** Each implement gets a fresh per-run folder in the system temp folder (`spoolhq-cache-*`, never in the repository, removed after the run). The agent's environment gets `UV_OFFLINE=1`, `UV_FROZEN=1` and `UV_CACHE_DIR=<that folder>`, and the folder is the one path added to the sandbox's writable set: `sandbox.filesystem.allowWrite` for Claude Code and the Agent SDK, `"<folder>"="write"` in Codex's profile (writing roles only). uv writes its cache (a lock, interpreter info) even when the `.venv` is complete, and fails with `Could not acquire lock` when it can't; offline, it fails at once with `Network connectivity is disabled, but the requested data wasn't found in the cache` instead of on a DNS timeout.
+- **pnpm needs nothing more**: with `node_modules` installed and `npm_config_verify_deps_before_run=false`, `pnpm exec` and `pnpm run` work offline with a read-only home.
+- **The network stays off** for every role (`network={enabled=false}`, `allowedDomains: []`); a test asserts it.
+
+Checked on 2026-11-28 with a synced uv project and a lint error: Codex 0.166.0 without the cache folder got exit code 2 (uv couldn't lock `~/.cache/uv`), with it the real exit code 1. Claude Code 2.1.332 reported exit code 1 either way (its sandbox already let uv write its default cache); the settings are the same for it so the two behave alike.
+
+The contract suite checks it for every adapter (`test_the_agent_can_run_the_lint_command`): the agent runs `just lint`, isn't denied and reports an exit code, or the backend fails the contract with the reason. `tests/services/agents/test_real_commands.py` runs it on the real backends in their real sandboxes (opt-in: `SPOOLHQ_REAL_BACKENDS=claude,codex uv run --directory daemon pytest -m real_agent tests/services/agents/test_real_commands.py`).
 
 ## The environment allowlist
 

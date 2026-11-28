@@ -271,7 +271,7 @@ class ClaudeCliRunner:
         cmd = self._command()
         if not info.usable or cmd is None:
             raise BackendUnavailableError(info.reason or "Claude Code is not available")
-        env = self._env(info.billing)
+        env = {**self._env(info.billing), **policy.tool_env()}
         policy = with_config_dir(policy, env)
         check_worktree(policy, self._home)
         if len(prompt.encode("utf-8")) > MAX_PROMPT_BYTES:

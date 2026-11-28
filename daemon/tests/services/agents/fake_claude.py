@@ -99,6 +99,7 @@ def main() -> int:
         "base_url": os.environ.get("ANTHROPIC_BASE_URL"),
         "auth_token": os.environ.get("ANTHROPIC_AUTH_TOKEN"),
         "codex_token": os.environ.get("SPOOLHQ_ENDPOINT_TOKEN_CODEX_CLI"),
+        "uv": {name: os.environ.get(name) for name in ("UV_OFFLINE", "UV_FROZEN", "UV_CACHE_DIR")},
         "cwd": os.getcwd(),
         "stdin": stdin,
         "pid": os.getpid(),
