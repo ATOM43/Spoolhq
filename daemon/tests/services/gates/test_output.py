@@ -1,5 +1,6 @@
 """Cleaning output, the first failure, the excerpt and failing test names."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -230,27 +231,42 @@ def test_one_gate_under_the_total_is_unchanged() -> None:
     assert fit_excerpts([excerpt]) == [excerpt]
 
 
-def test_the_largest_excerpt_shrinks_and_the_short_one_stays_whole() -> None:
-    lint = build_excerpt(ruff_log(33), log="runs/T01/003/lint.log")
-    total = 6_000
+SMALL = "test guard: removed tests\n" + "- tests/test_models.py::test_unique_revision\n" * 8
 
-    fitted = fit_excerpts([lint, GUARD], total)
 
-    assert fitted[1] == GUARD
+def test_the_largest_excerpt_shrinks_and_a_small_one_stays_whole() -> None:
+    lint = full_excerpt("lint")
+    assert 350 < len(SMALL) < 450
+
+    fitted = fit_excerpts([lint, SMALL], 6_000)
+
+    assert fitted[1] == SMALL
+    assert fitted[0].startswith(
+        "[shrunk to fit alongside 1 other failing gate; full log: runs/T01/003/lint.log]\n"
+    )
     assert len(fitted[0]) < len(lint)
-    assert sum(map(len, fitted)) <= total
+    assert sum(map(len, fitted)) <= 6_000
+    assert not any(text.startswith("[output left out") for text in fitted)
 
 
-def test_a_shrunk_excerpt_keeps_whole_diagnostics_and_its_last_line() -> None:
+def test_a_shrunk_excerpt_labels_its_cuts_and_keeps_whole_diagnostics() -> None:
     lint = build_excerpt(ruff_log(400), log="runs/T01/004/lint.log")  # already cut once
     before = int(lint.rsplit("\n", 1)[1].split()[1])
     blocks = [RUFF_BLOCK.format(n=n, m=n + 1).rstrip("\n") for n in range(400)]
 
     shrunk = fit_excerpts([lint, GUARD], 4_000)[0]
 
+    lines = shrunk.split("\n")
+    assert lines[0] == (
+        "[shrunk to fit alongside 1 other failing gate; full log: runs/T01/004/lint.log]"
+    )
+    assert re.search(r"^\[… \d+ excerpt lines cut to fit, not log lines …\]$", shrunk, re.M)
+    # Log-line markers are only the ones the stored excerpt already had.
+    log_markers = r"\[… \d+ lines cut …\]"
+    assert set(re.findall(log_markers, shrunk)) <= set(re.findall(log_markers, lint))
     kept = headers(shrunk)
     assert 0 < len(kept) < len(headers(lint))
-    assert shrunk.split("\n")[1] == "line-too-long: Line too long (109 > 100)"
+    assert lines[2] == "line-too-long: Line too long (109 > 100)"
     assert sum(1 for block in blocks if block + "\n" in shrunk) == len(kept)
     assert shrunk.endswith(
         f"[… {400 - len(kept)} more errors not shown; full log: runs/T01/004/lint.log …]"
@@ -258,28 +274,52 @@ def test_a_shrunk_excerpt_keeps_whole_diagnostics_and_its_last_line() -> None:
     assert 400 - len(kept) > before
 
 
+def test_an_unshrunk_excerpt_keeps_the_log_line_markers() -> None:
+    lint = build_excerpt(ruff_log(400), log="runs/T01/004/lint.log")
+    assert re.search(r"^\[… \d+ lines cut …\]$", lint, re.M)
+    assert "excerpt lines cut" not in lint and "shrunk to fit" not in lint
+    assert fit_excerpts([lint, GUARD]) == [lint, GUARD]
+
+
 def test_four_full_gates_fit_the_total() -> None:
-    excerpts = [full_excerpt(gate) for gate in ("lint", "test", "typecheck", "build")]
+    gates = ("lint", "test", "typecheck", "build")
+    excerpts = [full_excerpt(gate) for gate in gates]
 
     fitted = fit_excerpts(excerpts)
 
     assert sum(map(len, fitted)) <= EXCERPTS_TOTAL
-    for gate, text in zip(("lint", "test", "typecheck", "build"), fitted, strict=True):
+    for gate, text in zip(gates, fitted, strict=True):
+        assert text.startswith(
+            f"[shrunk to fit alongside 3 other failing gates; full log: runs/T01/003/{gate}.log]"
+        )
         assert headers(text)
         assert text.endswith(f"full log: runs/T01/003/{gate}.log …]")
 
 
-def test_too_many_gates_are_each_one_summary_line() -> None:
-    excerpts = [full_excerpt("lint"), GUARD, "file too long: app/x.py (612 lines)"]
+def test_only_the_gate_under_the_floor_becomes_a_summary() -> None:
+    lint, typecheck = full_excerpt("lint"), full_excerpt("typecheck")
+    # Shared by both, the share is under the floor; the longest gives way first.
+    fitted = fit_excerpts([lint, GUARD, typecheck], 1_900)
+
+    assert fitted[0].startswith("[shrunk to fit alongside 2 other failing gates;")
+    assert headers(fitted[0])
+    assert fitted[1] == GUARD
+    # 33 ruff errors and the "error: recipe" line.
+    assert fitted[2] == (
+        "[output left out for room: 34 diagnostics; full log: runs/T01/003/typecheck.log]"
+    )
+    assert sum(map(len, fitted)) <= 1_900
+
+
+def test_every_gate_under_the_floor_makes_all_summaries() -> None:
+    excerpts = [full_excerpt(gate) for gate in ("lint", "test", "typecheck")]
 
     fitted = fit_excerpts(excerpts, 1_000)
 
-    assert fitted == [
-        # 33 ruff errors and the "error: recipe" line.
-        "[output left out for room: 34 diagnostics; full log: runs/T01/003/lint.log]",
-        "[output left out for room: 0 diagnostics; full log: runs/T01/003/guard.log]",
-        "[output left out for room: 0 diagnostics]",
-    ]
+    assert fitted == [excerpt_summary(excerpt) for excerpt in excerpts]
+    assert fitted[0] == (
+        "[output left out for room: 34 diagnostics; full log: runs/T01/003/lint.log]"
+    )
 
 
 def test_a_summary_counts_the_diagnostics_already_left_out() -> None:

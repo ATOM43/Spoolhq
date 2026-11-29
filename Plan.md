@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **57 tickets in 6 phases, about 125 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **58 tickets in 6 phases, about 126.5 hours** for one developer.
 
 **What v1 includes**
 
@@ -119,7 +119,8 @@ The CLI and run loop come first, so from Phase 3 on the orchestrator writes its 
 | T56 | test_guard honours a ticket's declared deletions | 5 Release | — | 2 |
 | T57 | The drawer stops caching the not-ready gates result | 5 Release | — | 1.5 |
 | T58 | Cap gate excerpts across all gates | 5 Release | — | 1 |
-|  | **Total** |  |  | **125** |
+| T59 | Per-gate floor, honest cut counts, and a CI retry | 5 Release | — | 1.5 |
+|  | **Total** |  |  | **126.5** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T33 → T34 → T35 → T36 → T21 → T37 → T22 → T39 → T40 → T23 → T49 → T50 → T52 → T26 (48.5 h).
 
@@ -862,7 +863,7 @@ Done when:
 
 ## Phase 5 — Tracker, dogfood and release
 
-Nine tickets connect ClickUp, build a benchmark from the hand-built dashboard, prove the tool on it, fix what the dogfood run found (T54–T58; T54, T55 and T56 land before it resumes), and publish v0.1.0 (milestone M2).
+Ten tickets connect ClickUp, build a benchmark from the hand-built dashboard, prove the tool on it, fix what the dogfood run found (T54–T59; T54, T55 and T56 land before it resumes), and publish v0.1.0 (milestone M2).
 
 ### T24 · Tracker adapter and ClickUp
 
@@ -993,6 +994,22 @@ Done when:
 - [ ] A gate failure can never raise `ContextBudgetError`; the prompt always builds
 - [ ] A single under-cap gate produces byte-identical output to T54
 - [ ] The prompt-hash limitation is recorded as a decision with an index line
+
+### T59 · Per-gate floor, honest cut counts, and a CI retry
+
+The total cap never costs a short gate its excerpt, a shrunk excerpt can't be mistaken for one cut from the log, and a PyPI hiccup doesn't turn CI red. *Depends on: — · 1.5 h*
+
+- The 1,000-character floor applies per gate: only a gate that can't keep it becomes its summary line; every gate does only when none can.
+- A shrunk excerpt starts with a line saying it was shrunk to fit alongside the other failing gates, naming its log, and its new cut markers say they count excerpt lines; an unshrunk excerpt is unchanged.
+- The CI step that installs `just` tries three times with a short backoff, in a plain `bash` loop on every runner.
+
+Done when:
+
+- [ ] A small gate keeps its real excerpt when a large gate is shrunk
+- [ ] Only gates under the floor become summaries; all-under still collapses all
+- [ ] A shrunk excerpt's cut markers are unmistakably distinct from T54's, and it names its log path
+- [ ] An unshrunk excerpt is byte-identical to T58's output
+- [ ] The `just` install retries three times before failing a CI job, on all three runners
 
 ### T26 · Documentation and release
 

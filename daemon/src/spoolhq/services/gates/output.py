@@ -21,7 +21,11 @@ LAST_LINE_CHARS = 60  # "[… N more errors not shown; full log: …]" without t
 EXCERPTS_TOTAL = 21_000
 """All of an attempt's gate excerpts together: two gates at their full size."""
 MIN_EXCERPT = 1_000
-"""Below this share per gate, every gate gets only its one-line summary."""
+"""A gate whose share would be under this gets only its one-line summary."""
+CUT = "[… {} lines cut …]"
+"""Marks lines of the log left out."""
+SHRUNK_CUT = "[… {} excerpt lines cut to fit, not log lines …]"
+"""Marks lines of a stored excerpt left out when it was shrunk for the total."""
 
 # CSI (colours, cursor moves), OSC (titles, links), charset selection and the
 # two-character escapes.
@@ -151,13 +155,14 @@ def build_excerpt(
     *,
     left_out_before: int = 0,
     slack: float = SLACK,
+    cut: str = CUT,
 ) -> str:
     """One gate's output for the next prompt; at most ``limit`` chars once it is cut.
 
     Output up to ``limit * SLACK`` is returned whole. Otherwise the budget goes, in this
     order, to every diagnostic with its lines (``diagnostic_blocks``, each whole or not
     at all), the head, the tail and the lines before the first failure; only other lines
-    are cut, marked ``[… N lines cut …]``. The last line names ``log`` (the full log)
+    are cut, marked with ``cut`` (``[… N lines cut …]``). The last line names ``log`` (the full log)
     when it is set, and how many diagnostics didn't fit (plus ``left_out_before``, those an
     earlier cut already left out).
     """
@@ -168,11 +173,12 @@ def build_excerpt(
     chosen: dict[int, str] = {}
     dropped: set[int] = set()  # lines of diagnostics that didn't fit: never filler
     room = limit - LAST_LINE_CHARS - len(log)
+    marker_chars = max(MARKER_CHARS, len(cut.format(99_999)) + 1)
 
     def take(indices: range | list[int], budget: int) -> int:
         """Add lines in ``indices`` order until one doesn't fit; returns the chars used."""
         used = 0
-        budget -= MARKER_CHARS
+        budget -= marker_chars
         for index in indices:
             if index in chosen or index in dropped:
                 continue
@@ -184,11 +190,11 @@ def build_excerpt(
                 break
             chosen[index] = lines[index]
             used += cost
-        return used + MARKER_CHARS if used else 0
+        return used + marker_chars if used else 0
 
     used, left_out = 0, left_out_before
     for block in diagnostic_blocks(lines):
-        cost = sum(len(lines[i]) + 1 for i in block if i not in chosen) + MARKER_CHARS
+        cost = sum(len(lines[i]) + 1 for i in block if i not in chosen) + marker_chars
         if used + cost > room:
             left_out += 1
             dropped.update(i for i in block if i not in chosen)  # a shared eslint path stays
@@ -209,11 +215,11 @@ def build_excerpt(
         if index == previous + 2 and not lines[index - 1].strip():
             parts.append(lines[index - 1])  # the blank line between two diagnostics
         elif index > previous + 1:
-            parts.append(f"[… {index - previous - 1} lines cut …]")
+            parts.append(cut.format(index - previous - 1))
         parts.append(chosen[index])
         previous = index
     if previous < count - 1:
-        parts.append(f"[… {count - 1 - previous} lines cut …]")
+        parts.append(cut.format(count - 1 - previous))
     if footer := _last_line(left_out, log):
         parts.append(footer)
     return "\n".join(parts)
@@ -238,30 +244,58 @@ def excerpt_summary(excerpt: str) -> str:
     return f"[output left out for room: {count} diagnostics{where}]"
 
 
+def _share(sizes: list[int], room: int) -> int | None:
+    """The most each excerpt may keep so ``sizes`` fit ``room``, the short ones whole;
+    ``None`` when all fit already."""
+    left = len(sizes)
+    for size in sorted(sizes):
+        share = room // left
+        if size > share:
+            return share
+        room, left = room - size, left - 1
+    return None
+
+
 def fit_excerpts(excerpts: list[str], total: int = EXCERPTS_TOTAL) -> list[str]:
     """``excerpts`` within ``total`` characters together, no gate left out.
 
-    The longest are cut first, each to the same share, so a short one stays whole; a cut
-    one is rebuilt by ``build_excerpt`` from what it kept, keeping its diagnostics and
-    last line. When the share would be under ``MIN_EXCERPT``, each is its summary.
+    The longest are cut first, each to the same share, so a short one stays whole. While
+    that share is under ``MIN_EXCERPT``, the longest gate still to cut becomes its summary
+    and the rest share the room again; so only gates that can't keep ``MIN_EXCERPT`` lose
+    their excerpt. A cut one is rebuilt by ``_recut`` from what it kept.
     """
     if sum(map(len, excerpts)) <= total:
         return excerpts
-    share, left = total, len(excerpts)
-    for size in sorted(map(len, excerpts)):
-        share = total // left
-        if size > share:
+    summaries: dict[int, str] = {}
+    while True:
+        rest = [i for i in range(len(excerpts)) if i not in summaries]
+        room = total - sum(map(len, summaries.values()))
+        share = _share([len(excerpts[i]) for i in rest], room)
+        if share is None or share >= MIN_EXCERPT:
             break
-        total, left = total - size, left - 1
-    if share < MIN_EXCERPT:
-        return [excerpt_summary(excerpt) for excerpt in excerpts]
-    # shortcut: "[… N lines cut …]" counts re-cut lines of the excerpt, not of the log.
-    return [excerpt if len(excerpt) <= share else _recut(excerpt, share) for excerpt in excerpts]
+        longest = max(rest, key=lambda i: len(excerpts[i]))
+        summaries[longest] = excerpt_summary(excerpts[longest])
+    others = len(excerpts) - 1
+    return [
+        summaries[i]
+        if i in summaries
+        else excerpt
+        if share is None or len(excerpt) <= share
+        else _recut(excerpt, share, others)
+        for i, excerpt in enumerate(excerpts)
+    ]
 
 
-def _recut(excerpt: str, limit: int) -> str:
+def _recut(excerpt: str, limit: int, others: int) -> str:
+    """``excerpt`` cut again to ``limit``: the log isn't read, so its new cut markers count
+    excerpt lines (``SHRUNK_CUT``), and a first line says so and names the log."""
     body, dropped, log = _split_footer(excerpt)
-    return build_excerpt(body, limit, log, left_out_before=dropped, slack=1.0)
+    gates = "gate" if others == 1 else "gates"
+    where = f"; full log: {log}" if log else ""
+    header = f"[shrunk to fit alongside {others} other failing {gates}{where}]"
+    limit -= len(header) + 1
+    cut = build_excerpt(body, limit, log, left_out_before=dropped, slack=1.0, cut=SHRUNK_CUT)
+    return f"{header}\n{cut}"
 
 
 def failing_tests(text: str) -> tuple[str, ...]:

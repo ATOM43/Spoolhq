@@ -493,3 +493,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 487 · All of an attempt's gate excerpts together are capped at 21,000 characters · docs/decisions/runloop.md
 488 · A gate failure never makes the next prompt fail to build · docs/decisions/runloop.md
 489 · A matching prompt hash doesn't prove what the agent was told · docs/decisions/runloop.md
+490 · The 1,000-character floor is per gate · docs/decisions/runloop.md
+491 · A shrunk excerpt says it was shrunk, and its new cut markers count excerpt lines · docs/decisions/runloop.md
