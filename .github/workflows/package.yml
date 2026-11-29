@@ -48,7 +48,15 @@ jobs:
             daemon/uv.lock
             .github/workflows/package.yml
           cache-suffix: package
-      - run: uv tool install rust-just==1.59.0
+      # PyPI sometimes refuses a connection: three tries, 10 s then 20 s apart.
+      - name: Install just
+        shell: bash
+        run: |
+          for try in 1 2 3; do
+            uv tool install rust-just==1.59.0 && exit 0
+            if [ "$try" -lt 3 ]; then sleep $((try * 10)); fi
+          done
+          exit 1
       # Builds, then fails if spoolhq.devtools is in the binary; prints its size.
       - run: just build-daemon
       - name: Smoke test

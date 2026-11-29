@@ -495,3 +495,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 489 · A matching prompt hash doesn't prove what the agent was told · docs/decisions/runloop.md
 490 · The 1,000-character floor is per gate · docs/decisions/runloop.md
 491 · A shrunk excerpt says it was shrunk, and its new cut markers count excerpt lines · docs/decisions/runloop.md
+492 · CI tries the `just` install three times · docs/decisions/core.md

@@ -647,3 +647,12 @@ T29 made `spool run status` show `last merged: ticket · short sha · ticket/id`
 - Tests: Rust (newer → available with notes and `minimum_version`, same → up to date, malformed feed and closed port → quiet failure, checks off → no request, install order with an app-started or external daemon, refused during a run or without an answer, a package signed by another key refused with nothing installed and the trusted key accepted, a failed install restarting the daemon, the dev feed ignored in release builds and anything but `http://127.0.0.1`, AppImage vs package); pytest (`check_updates` saved alone, glibc 2.31 passes and 2.39 fails, a lightweight or empty tag fails with the fixed text); Vitest (the top-bar notice, About's states, notes as inert text, the disabled reason during a run, no install button for packages, the General toggle re-checking).
 - Launch crash from T50 fixed: the updater's `rustls-no-provider` reached the app's own reqwest client, which panicked at launch; the ring provider is installed first (regression test).
 - Docs: `packaging.md` (Updating the app, supported Linux versions, the glibc check, annotated tags); DECISIONS 469–476.
+
+## App launch test
+
+- CI first: main's latest runs (T52 fixes) were green; nothing to fix.
+- `scripts/smoke_app.py` (standard library only): starts the built app on a temp `SPOOLHQ_HOME`, projects folder and free `SPOOLHQ_PORT`; passes when its daemon answers `GET /api/health` with `service: "spoolhq"` within 60 s and the app is alive 10 s later; fails on an early exit, `panicked` in the output, no health or another service, printing the app's output and the daemon log; then `POST /api/shutdown`, stops the app and fails if a new `*spoolhq*` process is left after 15 s.
+- `release.yml`: a "Launch test of the app" step after each OS's bundle checks (the AppImage under `xvfb-run` and `dbus-run-session` with `APPIMAGE_EXTRACT_AND_RUN=1`, the app the silent setup installed, the app in the mounted `.dmg`); `xvfb` added to the Linux packages; a weekly dry run (Monday 06:00 UTC, `schedule`), with `DRY_RUN` true for scheduled runs.
+- Local: the pre-fix T50 AppImage fails it with "the app panicked" and the rustls message in the output, leaving no process behind.
+- Tests: pytest in `tests/test_layout.py` (clean run; early exit, panic, no health, wrong `service` and leftover processes each fail with a fixed message; the process listing).
+- Docs: `packaging.md` (launch test, weekly dry run); DECISIONS 477.

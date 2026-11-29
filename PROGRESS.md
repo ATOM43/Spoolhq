@@ -4,7 +4,7 @@ Newest entries at the bottom. One entry per merged ticket.
 
 ## What exists
 
-Built: T01–T25, T27–T52, T54, T55, T58 and the T43 and T48 follow-ups. Older entries are in [docs/progress-archive.md](docs/progress-archive.md); code layout in [docs/architecture.md](docs/architecture.md).
+Built: T01–T25, T27–T52, T54, T55, T58, T59 and the T43 and T48 follow-ups. Older entries are in [docs/progress-archive.md](docs/progress-archive.md); code layout in [docs/architecture.md](docs/architecture.md).
 
 - **Tooling and CI**: monorepo (`daemon/`, `desktop/`, `templates/`, `docs/`), `justfile` (`install`, `lint`, `test`, `dev`), CI split into lint, daemon, frontend and Rust workflows with path filters (daemon tests and Rust on Linux, macOS and Windows); ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% daemon coverage.
 - **Core** (`core/`): config from `config.toml` and `SPOOLHQ_*`, bearer token, JSON logs, single-instance lock, ticket ids and `slugify`, the agent environment allowlist.
@@ -32,15 +32,6 @@ Built: T01–T25, T27–T52, T54, T55, T58 and the T43 and T48 follow-ups. Older
 - **Packaging** (`scripts/build_sidecar.py`, `desktop/src-tauri/src/sidecar.rs`): the `spool` CLI as one PyInstaller binary shipped as a Tauri sidecar (no dev tools, refuses the fake runner, smoke-tested per OS in `package.yml`); the app uses a running daemon or starts its own (a process group on Unix, a kill-on-close Job Object on Windows); closing the window hides it while `desktop.keep_running` is on, a tray icon shows the run state with Open and Quit, a second launch shows the window, and Quit shuts an app-started daemon down through `POST /api/shutdown` (runs cancelled), confirming first when a run is going; `spool serve` appends the usual agent install folders and `extra_path` to `PATH`; `release.yml` builds installers on `v*` tags (AppImage, `.deb`, `.rpm`, NSIS, `.dmg` for macOS arm64 and x86_64), each smoke-testing its bundled daemon, with a signed `latest.json` for Tauri's updater (Rust only) in a draft release, the Linux build on `ubuntu-22.04` checked for glibc 2.35, and annotated tags required; `just set-version` keeps the three version files together; the app checks the feed from Rust at launch and every 6 h (`desktop.check_updates`), shows "Update available" on Home and in Settings → About, and installs with **Install and restart** (never during a run; verify, then `POST /api/shutdown` for its own daemon, then install; `.deb`/`.rpm` get a download notice) ([docs/packaging.md](docs/packaging.md)).
 - **Benchmarks** (`scripts/bench_score.py`, [docs/benchmarks/README.md](docs/benchmarks/README.md)): benchmarks live outside the repo (the dashboard's in `~/spoolhq-bench/dashboard/`, frozen); `just bench-score <app> <adapter> <suite> [--project]` scores an app: the hidden suite per requirement, the app's lint, tests and coverage, file sizes, and a SpoolHQ project's process numbers from its run log.
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
-
-## App launch test
-
-- CI first: main's latest runs (T52 fixes) were green; nothing to fix.
-- `scripts/smoke_app.py` (standard library only): starts the built app on a temp `SPOOLHQ_HOME`, projects folder and free `SPOOLHQ_PORT`; passes when its daemon answers `GET /api/health` with `service: "spoolhq"` within 60 s and the app is alive 10 s later; fails on an early exit, `panicked` in the output, no health or another service, printing the app's output and the daemon log; then `POST /api/shutdown`, stops the app and fails if a new `*spoolhq*` process is left after 15 s.
-- `release.yml`: a "Launch test of the app" step after each OS's bundle checks (the AppImage under `xvfb-run` and `dbus-run-session` with `APPIMAGE_EXTRACT_AND_RUN=1`, the app the silent setup installed, the app in the mounted `.dmg`); `xvfb` added to the Linux packages; a weekly dry run (Monday 06:00 UTC, `schedule`), with `DRY_RUN` true for scheduled runs.
-- Local: the pre-fix T50 AppImage fails it with "the app panicked" and the rustls message in the output, leaving no process behind.
-- Tests: pytest in `tests/test_layout.py` (clean run; early exit, panic, no health, wrong `service` and leftover processes each fail with a fixed message; the process listing).
-- Docs: `packaging.md` (launch test, weekly dry run); DECISIONS 477.
 
 ## T25 · Dogfood benchmark setup
 
@@ -84,3 +75,13 @@ Built: T01–T25, T27–T52, T54, T55, T58 and the T43 and T48 follow-ups. Older
 - Measured (this repo's notes, a 6,000-character ticket, four gates at full size, 120,000 budget): excerpts 39,630 → 18,750; before, `PROGRESS.md` and `DECISIONS.md` were left out; after, only `DECISIONS.md` was trimmed.
 - Tests: one gate unchanged, the larger of two shrunk and the short one whole, a shrunk excerpt's diagnostics and last line, four full gates within the total, too many gates as summaries, summary counts; the renderer's summary fallback and a still-too-big ticket; four full gates through the run loop.
 - Docs: `gates.md` (total across gates), `context.md`, `runs.md` (the prompt hash covers the redacted file); DECISIONS 487–489.
+
+## T59 · Per-gate floor, honest cut counts, and a CI retry
+
+- CI first: main's T58 runs were green (Lint, Package; Daemon tests finishing); nothing to fix.
+- Plan: T59 added (Phase 5, 1.5 h, no dependencies); 58 tickets, 126.5 h; critical path unchanged. T25 and T53 untouched.
+- Gates: `fit_excerpts` applies the 1,000-character floor per gate: while the share is under it, the longest gate still to cut becomes its summary and the rest share the room again; all become summaries only when none can keep 1,000. A shrunk excerpt (`_recut`) starts with `[shrunk to fit alongside N other failing gates; full log: …]` and its new markers read `[… N excerpt lines cut to fit, not log lines …]` (`build_excerpt`'s new `cut`); unshrunk excerpts are unchanged. The log is still not read at prompt time.
+- Measured as in T58 (four full gates, this repo's notes, 120,000 budget): 17,642 characters of gate output (T58: 18,750), still only `DECISIONS.md` trimmed.
+- CI: the `just` install in all six workflows is a three-try `bash` loop (10 s, 20 s); checked locally under `bash -eo pipefail` for a pass on the third try and a fail after three.
+- Tests: a 400-character gate stays whole beside a shrunk one, only the gate under the floor becomes a summary, all under the floor gives exactly the summaries, shrunk wording and log line, unshrunk markers unchanged, four full gates within the total.
+- Docs: `gates.md`, `context.md`, `architecture.md` (CI); DECISIONS 490–492.
