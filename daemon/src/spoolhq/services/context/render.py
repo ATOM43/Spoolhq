@@ -8,6 +8,7 @@ copy of that block's closing tag inside the value is escaped here, before render
 so an override cannot forget it.
 """
 
+import dataclasses
 import re
 from collections.abc import Callable, Mapping
 from importlib import resources
@@ -304,7 +305,23 @@ def build_implementer_prompt(
         "decision_areas": list(inputs.decision_areas),
         **{name: None for name, _, _ in slots},
     }
+    cuts: list[str] = []
     current = len(template.render(variables))
+    if (
+        inputs.max_chars - current < MIN_CONTEXT_ROOM
+        and inputs.previous
+        and inputs.previous.gate_failures
+    ):
+        # Fail soft: a gate failure must never stop the retry, so each gate is cut to its
+        # summary line.
+        minimal = [
+            dataclasses.replace(failure, output_excerpt=failure.summary or "[output left out]")
+            for failure in inputs.previous.gate_failures
+        ]
+        previous = dataclasses.replace(inputs.previous, gate_failures=tuple(minimal))
+        variables["previous"] = _previous_vars(previous)
+        current = len(template.render(variables))
+        cuts.append("gate output: [trimmed: summaries only, no room]")
     if inputs.max_chars - current < MIN_CONTEXT_ROOM:
         raise ContextBudgetError(
             f"ticket {inputs.ticket.id} needs {current:,} characters before any context; "
@@ -313,7 +330,6 @@ def build_implementer_prompt(
 
     ticket_words = words(f"{inputs.ticket.title}\n{inputs.ticket.body}")
     sources = _slot_sources(inputs)
-    cuts: list[str] = []
     for name, label, trim in slots:
         raw = sources[name]
         if raw is None:

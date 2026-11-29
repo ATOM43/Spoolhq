@@ -64,7 +64,7 @@ The repository is untrusted, so an area path is read only if it is relative, has
 
 The whole rendered prompt must fit in `context.max_chars` characters (`project.yaml`, default 120,000, allowed 20,000 to 2,000,000). The budget counts characters, not tokens, so there is no tokenizer.
 
-- **Never trimmed:** the template text, the ticket block, the commands and the previous-attempt block. The one exception is gate output: each excerpt is capped at 10,500 characters (a backstop above the gates' own 8,000-character excerpt, its 25% slack and log-path line; [gates](gates.md#the-excerpt)), the first 6,000 and the last 2,000 with `[… 42,000 characters cut …]` between them. Failing tests and review notes are never cut.
+- **Never trimmed:** the template text, the ticket block, the commands and the previous-attempt block. The one exception is gate output: each excerpt is capped at 10,500 characters (a backstop above the gates' own 8,000-character excerpt, its 25% slack and log-path line; [gates](gates.md#the-excerpt)), the first 6,000 and the last 2,000 with `[… 42,000 characters cut …]` between them; all of them together stay within 21,000 ([gates](gates.md#the-excerpt)). If the untrimmable part still leaves under 2,000 characters for context, each gate's output becomes its summary line (diagnostic count and log path) rather than failing with a budget error. Failing tests and review notes are never cut.
 - **The rest of the room** is `max_chars` minus the prompt rendered without the five trimmable inputs. Below 2,000 characters it is an error:
 
   ```text

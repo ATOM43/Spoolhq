@@ -119,6 +119,7 @@ Each attempt has a folder, created by `start_attempt` with the row:
 - The folder is `runs/<ticket>/<NNN>` (three digits, zero-padded), stored in the row's `dir` relative to the workspace, so the row alone finds the files. The ticket id is checked against the ticket id pattern (`T` + 2–3 digits) before it is used in a path.
 - Only the four names above can be written; any other name (including anything with `/`, `\` or `..`) raises `ValueError`. `write_artifact` writes atomically (a temp file in the same folder, then `os.replace`); `append_transcript` appends one line and `fsync`s it.
 - `attempt_files(workspace, attempt)` returns the allowed files that exist. A `dir` that resolves outside `<workspace>/runs/` (an edited `../../etc`, an absolute path, a symlink pointing out) raises `ValueError`.
+- **`prompt.md` and its hash are the redacted prompt.** `write_artifact` redacts known secrets, and `attempts.prompt_sha256` hashes the bytes written, so when redaction fired the file and its hash agree with each other but not with the string the agent was sent. A matching hash shows the file wasn't changed since; it doesn't prove what the agent was told (decision 489).
 - If the daemon dies between creating the folder and committing the row, the empty folder is reused by the next attempt with that number; a folder that already has files is never reused (`FileExistsError`).
 
 ## Events

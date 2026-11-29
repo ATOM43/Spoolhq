@@ -18,6 +18,10 @@ BLOCK_LINES = 40
 """The most lines one diagnostic keeps (its location, source context and help)."""
 MARKER_CHARS = 30  # one "[… N lines cut …]" line
 LAST_LINE_CHARS = 60  # "[… N more errors not shown; full log: …]" without the path
+EXCERPTS_TOTAL = 21_000
+"""All of an attempt's gate excerpts together: two gates at their full size."""
+MIN_EXCERPT = 1_000
+"""Below this share per gate, every gate gets only its one-line summary."""
 
 # CSI (colours, cursor moves), OSC (titles, links), charset selection and the
 # two-character escapes.
@@ -37,6 +41,8 @@ _DIAGNOSTIC_RES = (
 )
 _ESLINT_RE = _DIAGNOSTIC_RES[3]
 _SOURCE_RE = re.compile(r"\d+ [|+-]")  # ruff's source context: "44 |     code"
+_LOG_RE = re.compile(r"\[full log: (.+)\]")
+_DROPPED_RE = re.compile(r"\[… (\d+) more errors not shown(?:; full log: (.+))? …\]")
 
 
 def clean(text: str) -> str:
@@ -131,18 +137,32 @@ def _with_footer(text: str, footer: str) -> str:
     return text + ("" if not text or text.endswith("\n") else "\n") + footer
 
 
-def build_excerpt(text: str, limit: int = EXCERPT_CHARS, log: str = "") -> str:
+def _last_line(left_out: int, log: str) -> str:
+    if left_out:
+        where = f"; full log: {log}" if log else ""
+        return f"[… {left_out} more errors not shown{where} …]"
+    return f"[full log: {log}]" if log else ""
+
+
+def build_excerpt(
+    text: str,
+    limit: int = EXCERPT_CHARS,
+    log: str = "",
+    *,
+    left_out_before: int = 0,
+    slack: float = SLACK,
+) -> str:
     """One gate's output for the next prompt; at most ``limit`` chars once it is cut.
 
     Output up to ``limit * SLACK`` is returned whole. Otherwise the budget goes, in this
     order, to every diagnostic with its lines (``diagnostic_blocks``, each whole or not
     at all), the head, the tail and the lines before the first failure; only other lines
     are cut, marked ``[… N lines cut …]``. The last line names ``log`` (the full log)
-    when it is set, and how many diagnostics didn't fit.
+    when it is set, and how many diagnostics didn't fit (plus ``left_out_before``, those an
+    earlier cut already left out).
     """
-    footer = f"[full log: {log}]" if log else ""
-    if len(text) <= limit * SLACK:
-        return _with_footer(text, footer)
+    if len(text) <= limit * slack:
+        return _with_footer(text, _last_line(left_out_before, log))
     lines = split_lines(text)
     count = len(lines)
     chosen: dict[int, str] = {}
@@ -166,7 +186,7 @@ def build_excerpt(text: str, limit: int = EXCERPT_CHARS, log: str = "") -> str:
             used += cost
         return used + MARKER_CHARS if used else 0
 
-    used = left_out = 0
+    used, left_out = 0, left_out_before
     for block in diagnostic_blocks(lines):
         cost = sum(len(lines[i]) + 1 for i in block if i not in chosen) + MARKER_CHARS
         if used + cost > room:
@@ -194,12 +214,54 @@ def build_excerpt(text: str, limit: int = EXCERPT_CHARS, log: str = "") -> str:
         previous = index
     if previous < count - 1:
         parts.append(f"[… {count - 1 - previous} lines cut …]")
-    if left_out:
-        where = f"; full log: {log}" if log else ""
-        parts.append(f"[… {left_out} more errors not shown{where} …]")
-    elif footer:
+    if footer := _last_line(left_out, log):
         parts.append(footer)
     return "\n".join(parts)
+
+
+def _split_footer(excerpt: str) -> tuple[str, int, str]:
+    """An excerpt's body, the diagnostics its last line says were left out, and its log."""
+    body, _, last = excerpt.rpartition("\n")
+    if match := _LOG_RE.fullmatch(last):
+        return body, 0, match[1]
+    if match := _DROPPED_RE.fullmatch(last):
+        return body, int(match[1]), match[2] or ""
+    return excerpt, 0, ""
+
+
+def excerpt_summary(excerpt: str) -> str:
+    """The one line left of an excerpt when there is no room for it: its diagnostic count
+    and log."""
+    body, dropped, log = _split_footer(excerpt)
+    count = len(diagnostic_blocks(split_lines(body))) + dropped
+    where = f"; full log: {log}" if log else ""
+    return f"[output left out for room: {count} diagnostics{where}]"
+
+
+def fit_excerpts(excerpts: list[str], total: int = EXCERPTS_TOTAL) -> list[str]:
+    """``excerpts`` within ``total`` characters together, no gate left out.
+
+    The longest are cut first, each to the same share, so a short one stays whole; a cut
+    one is rebuilt by ``build_excerpt`` from what it kept, keeping its diagnostics and
+    last line. When the share would be under ``MIN_EXCERPT``, each is its summary.
+    """
+    if sum(map(len, excerpts)) <= total:
+        return excerpts
+    share, left = total, len(excerpts)
+    for size in sorted(map(len, excerpts)):
+        share = total // left
+        if size > share:
+            break
+        total, left = total - size, left - 1
+    if share < MIN_EXCERPT:
+        return [excerpt_summary(excerpt) for excerpt in excerpts]
+    # shortcut: "[… N lines cut …]" counts re-cut lines of the excerpt, not of the log.
+    return [excerpt if len(excerpt) <= share else _recut(excerpt, share) for excerpt in excerpts]
+
+
+def _recut(excerpt: str, limit: int) -> str:
+    body, dropped, log = _split_footer(excerpt)
+    return build_excerpt(body, limit, log, left_out_before=dropped, slack=1.0)
 
 
 def failing_tests(text: str) -> tuple[str, ...]:

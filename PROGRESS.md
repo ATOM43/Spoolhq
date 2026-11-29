@@ -4,7 +4,7 @@ Newest entries at the bottom. One entry per merged ticket.
 
 ## What exists
 
-Built: T01–T25, T27–T52, T54, T55 and the T43 and T48 follow-ups. Older entries are in [docs/progress-archive.md](docs/progress-archive.md); code layout in [docs/architecture.md](docs/architecture.md).
+Built: T01–T25, T27–T52, T54, T55, T58 and the T43 and T48 follow-ups. Older entries are in [docs/progress-archive.md](docs/progress-archive.md); code layout in [docs/architecture.md](docs/architecture.md).
 
 - **Tooling and CI**: monorepo (`daemon/`, `desktop/`, `templates/`, `docs/`), `justfile` (`install`, `lint`, `test`, `dev`), CI split into lint, daemon, frontend and Rust workflows with path filters (daemon tests and Rust on Linux, macOS and Windows); ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% daemon coverage.
 - **Core** (`core/`): config from `config.toml` and `SPOOLHQ_*`, bearer token, JSON logs, single-instance lock, ticket ids and `slugify`, the agent environment allowlist.
@@ -32,17 +32,6 @@ Built: T01–T25, T27–T52, T54, T55 and the T43 and T48 follow-ups. Older entr
 - **Packaging** (`scripts/build_sidecar.py`, `desktop/src-tauri/src/sidecar.rs`): the `spool` CLI as one PyInstaller binary shipped as a Tauri sidecar (no dev tools, refuses the fake runner, smoke-tested per OS in `package.yml`); the app uses a running daemon or starts its own (a process group on Unix, a kill-on-close Job Object on Windows); closing the window hides it while `desktop.keep_running` is on, a tray icon shows the run state with Open and Quit, a second launch shows the window, and Quit shuts an app-started daemon down through `POST /api/shutdown` (runs cancelled), confirming first when a run is going; `spool serve` appends the usual agent install folders and `extra_path` to `PATH`; `release.yml` builds installers on `v*` tags (AppImage, `.deb`, `.rpm`, NSIS, `.dmg` for macOS arm64 and x86_64), each smoke-testing its bundled daemon, with a signed `latest.json` for Tauri's updater (Rust only) in a draft release, the Linux build on `ubuntu-22.04` checked for glibc 2.35, and annotated tags required; `just set-version` keeps the three version files together; the app checks the feed from Rust at launch and every 6 h (`desktop.check_updates`), shows "Update available" on Home and in Settings → About, and installs with **Install and restart** (never during a run; verify, then `POST /api/shutdown` for its own daemon, then install; `.deb`/`.rpm` get a download notice) ([docs/packaging.md](docs/packaging.md)).
 - **Benchmarks** (`scripts/bench_score.py`, [docs/benchmarks/README.md](docs/benchmarks/README.md)): benchmarks live outside the repo (the dashboard's in `~/spoolhq-bench/dashboard/`, frozen); `just bench-score <app> <adapter> <suite> [--project]` scores an app: the hidden suite per requirement, the app's lint, tests and coverage, file sizes, and a SpoolHQ project's process numbers from its run log.
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
-
-## T52 · Update check in the app
-
-- CI first: main's latest runs (T50 fixes) were green; nothing to fix. The release public key (`~/.tauri/spoolhq.key.pub`) is in `plugins.updater.pubkey`; both signing secrets exist.
-- Rust: `update.rs` (status, `check`, `install` order behind `InstallSteps`, `dev_feed`, `install_kind`) and `update_app.rs` (state, launch + 6 h timer started after the daemon is up, `update_status` and `update_install` commands, the real steps); `quit::read_desktop_flag` reads `keep_running` and `check_updates`; the capability gains only the two commands' permissions.
-- Daemon: `desktop.check_updates` (default true) in `DesktopSettings`; `PUT /api/settings/desktop` writes only the keys sent. TS client regenerated.
-- Desktop: `entities/update` (status read every 60 s, Check now, install); Home's top-bar `UpdateNotice`; Settings → About's `UpdateSection` (up to date, quiet failure, off, available with notes as plain text, Install and restart with the run reason, the external-daemon line, the package notice); Settings → General's Check for updates.
-- Release: Linux builds on `ubuntu-22.04` (the oldest offered); `scripts/check_glibc.py` fails above 2.35 (AppImage and the sidecar's bundled libraries; a local Fedora build of the sidecar already reads 2.35); `release.py check-tag` refuses a tag that isn't annotated with a message.
-- Tests: Rust (newer → available with notes and `minimum_version`, same → up to date, malformed feed and closed port → quiet failure, checks off → no request, install order with an app-started or external daemon, refused during a run or without an answer, a package signed by another key refused with nothing installed and the trusted key accepted, a failed install restarting the daemon, the dev feed ignored in release builds and anything but `http://127.0.0.1`, AppImage vs package); pytest (`check_updates` saved alone, glibc 2.31 passes and 2.39 fails, a lightweight or empty tag fails with the fixed text); Vitest (the top-bar notice, About's states, notes as inert text, the disabled reason during a run, no install button for packages, the General toggle re-checking).
-- Launch crash from T50 fixed: the updater's `rustls-no-provider` reached the app's own reqwest client, which panicked at launch; the ring provider is installed first (regression test).
-- Docs: `packaging.md` (Updating the app, supported Linux versions, the glibc check, annotated tags); DECISIONS 469–476.
 
 ## App launch test
 
@@ -84,3 +73,14 @@ Built: T01–T25, T27–T52, T54, T55 and the T43 and T48 follow-ups. Older entr
 - Prompt: the implementer is told it can run the lint and test commands, packages are installed and there is no network.
 - Tests: contract (`runs_lint` for every adapter, a read-only policy failing the contract, each adapter's uv env and writable folder), the Codex profile's network and writable set, `tool_env`, install once and skipped on retry, a failing install blocking, the prompt line; opt-in `test_real_commands.py` (passed on Claude Code and Codex).
 - Docs: `agents.md` (the project's own commands), `run-loop.md`; DECISIONS 483–486.
+
+## T58 · Cap gate excerpts across all gates
+
+- CI first: main's T55 daemon tests had failed on macOS only, a PyPI connection error installing `just`; rerun.
+- Plan: T58 added (Phase 5, 1 h, no dependencies); 57 tickets, 125 h; critical path unchanged. T25 and T53 untouched.
+- Gates: `fit_excerpts` keeps all of an attempt's gate excerpts within `EXCERPTS_TOTAL` (21,000, two gates at full size): over it each gate gets an equal share, short ones first, so only the longest are cut, rebuilt by `build_excerpt` (new `left_out_before`, `slack`) with whole diagnostics first, the summed dropped count and the log path; under 1,000 per gate each is `excerpt_summary`'s one line (diagnostic count, log). `GATE_EXCERPT_MAX` stays 10,500.
+- Run loop: `previous_attempt` fits the stored excerpts and passes each gate's summary (`GateFailure.summary`).
+- Context: when the untrimmable part leaves under 2,000 characters, the renderer swaps each gate's output for its summary (cut `gate output: [trimmed: summaries only, no room]`) instead of raising; only a ticket too big on its own still raises.
+- Measured (this repo's notes, a 6,000-character ticket, four gates at full size, 120,000 budget): excerpts 39,630 → 18,750; before, `PROGRESS.md` and `DECISIONS.md` were left out; after, only `DECISIONS.md` was trimmed.
+- Tests: one gate unchanged, the larger of two shrunk and the short one whole, a shrunk excerpt's diagnostics and last line, four full gates within the total, too many gates as summaries, summary counts; the renderer's summary fallback and a still-too-big ticket; four full gates through the run loop.
+- Docs: `gates.md` (total across gates), `context.md`, `runs.md` (the prompt hash covers the redacted file); DECISIONS 487–489.

@@ -51,6 +51,8 @@ class GateFailure:
     """``None`` when the command timed out, and for the built-in gates."""
     timed_out: bool
     output_excerpt: str
+    summary: str = ""
+    """One line standing in for ``output_excerpt`` when the prompt has no room for it."""
 
 
 @dataclass(frozen=True)

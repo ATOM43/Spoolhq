@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **56 tickets in 6 phases, about 124 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **57 tickets in 6 phases, about 125 hours** for one developer.
 
 **What v1 includes**
 
@@ -118,7 +118,8 @@ The CLI and run loop come first, so from Phase 3 on the orchestrator writes its 
 | T55 | The implementer can run the project's own commands | 5 Release | — | 2.5 |
 | T56 | test_guard honours a ticket's declared deletions | 5 Release | — | 2 |
 | T57 | The drawer stops caching the not-ready gates result | 5 Release | — | 1.5 |
-|  | **Total** |  |  | **124** |
+| T58 | Cap gate excerpts across all gates | 5 Release | — | 1 |
+|  | **Total** |  |  | **125** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T33 → T34 → T35 → T36 → T21 → T37 → T22 → T39 → T40 → T23 → T49 → T50 → T52 → T26 (48.5 h).
 
@@ -861,7 +862,7 @@ Done when:
 
 ## Phase 5 — Tracker, dogfood and release
 
-Eight tickets connect ClickUp, build a benchmark from the hand-built dashboard, prove the tool on it, fix what the dogfood run found (T54–T57; T54, T55 and T56 land before it resumes), and publish v0.1.0 (milestone M2).
+Nine tickets connect ClickUp, build a benchmark from the hand-built dashboard, prove the tool on it, fix what the dogfood run found (T54–T58; T54, T55 and T56 land before it resumes), and publish v0.1.0 (milestone M2).
 
 ### T24 · Tracker adapter and ClickUp
 
@@ -976,6 +977,22 @@ Done when:
 - [ ] The drawer shows a failed attempt's gate result without a reload
 - [ ] An attempt with no gate step still shows "not run"
 - [ ] Loading, empty and error states are all styled, with status as icon + label
+
+### T58 · Cap gate excerpts across all gates
+
+All of an attempt's gate excerpts together stay within a total cap, and a gate failure never makes the next prompt fail to build. *Depends on: — · 1 h*
+
+- A total cap above the per-gate one: over it, the longest excerpt is cut first until all fit, so a short gate is never lost to a long log; a cut excerpt keeps its diagnostics first, its dropped-count line and its log path.
+- When even that can't fit, each gate is one summary line (diagnostic count and log path) under its command and exit code, instead of a `ContextBudgetError`.
+- The prompt hash covers the redacted `prompt.md`, not the string sent; recorded as a decision.
+
+Done when:
+
+- [ ] Combined gate excerpts are bounded by a stated total cap
+- [ ] Over the cap, the largest excerpt shrinks first and no gate disappears
+- [ ] A gate failure can never raise `ContextBudgetError`; the prompt always builds
+- [ ] A single under-cap gate produces byte-identical output to T54
+- [ ] The prompt-hash limitation is recorded as a decision with an index line
 
 ### T26 · Documentation and release
 

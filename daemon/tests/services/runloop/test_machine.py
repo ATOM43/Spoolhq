@@ -11,7 +11,7 @@ import pytest
 from spoolhq.services.agents import AgentPolicy, Budget, FakeRunner, RunResult
 from spoolhq.services.agents.claude_config import build_argv
 from spoolhq.services.gates import GateRun, GateStatus
-from spoolhq.services.gates.output import _priority, build_excerpt
+from spoolhq.services.gates.output import EXCERPTS_TOTAL, _priority, build_excerpt
 from spoolhq.services.projects import Budget as ProjectBudget
 from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runloop import Delivery, HoldForIntegration, RunLoop, next_kind
@@ -535,3 +535,31 @@ def test_each_attempt_keeps_the_prompt_it_was_sent_and_its_hash(
     assert len(kept) > 40
     assert all(line in sent[1] for line in kept)
     assert "more errors not shown; full log: runs/T01/001/lint.log" in sent[1]
+
+
+def test_four_failing_gates_at_full_size_fit_the_retry_prompt(
+    make_loop: LoopFactory, transcripts: Transcripts, registry: RunRegistry
+) -> None:
+    names = ("lint", "test", "typecheck", "build")
+    failed = [
+        dataclasses.replace(
+            gate_result(name, GateStatus.FAILED),  # type: ignore[arg-type]
+            excerpt=build_excerpt(ruff_log(33), log=f"runs/T01/001/{name}.log"),
+        )
+        for name in names
+    ]
+    gate_run = GateRun((gate_result("install", GateStatus.PASSED), *failed))
+    loop, _ = make_loop(
+        [transcripts.implement(), transcripts.implement()],
+        [transcripts.review("approve")],
+        gates=[gate_run, PASSING],
+    )
+
+    run_once(loop)
+
+    retry = loop.agents.implementer.calls[1][0]  # type: ignore[attr-defined]
+    for name in names:
+        assert f"full log: runs/T01/001/{name}.log …]" in retry
+    four_whole = sum(len(result.excerpt) for result in failed)
+    assert four_whole > EXCERPTS_TOTAL
+    assert retry.count("line-too-long: ") < 4 * 33

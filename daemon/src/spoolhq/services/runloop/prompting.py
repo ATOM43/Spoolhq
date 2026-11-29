@@ -19,6 +19,7 @@ from spoolhq.services.context import (
     build_implementer_prompt,
     read_repo_docs,
 )
+from spoolhq.services.gates import excerpt_summary, fit_excerpts
 from spoolhq.services.git import conflict_files, run_git
 from spoolhq.services.projects import Project, has_spec
 from spoolhq.services.runloop.model import RunContext
@@ -108,6 +109,8 @@ def previous_attempt(ctx: RunContext, kind: AttemptKind) -> PreviousAttempt | No
             f"The reviewer stopped before giving a verdict ({reviewed['stopped']}). "
             'Check your work against every "Done when" item.'
         )
+    failures = gates.get("failures", [])
+    fitted = fit_excerpts([failure["output_excerpt"] for failure in failures])
     tests = [name for result in gates.get("results", []) for name in result["failing_tests"]]
     feedback: dict[str, Any] = {}
     if kind is AttemptKind.PR_CHANGES:  # stored by polling.py or approval.reject
@@ -119,7 +122,13 @@ def previous_attempt(ctx: RunContext, kind: AttemptKind) -> PreviousAttempt | No
         kind=kind.value,
         number=last.number,
         failing_tests=tuple(dict.fromkeys(tests)),
-        gate_failures=tuple(GateFailure(**failure) for failure in gates.get("failures", [])),
+        gate_failures=tuple(
+            GateFailure(
+                **{**failure, "output_excerpt": text},
+                summary=excerpt_summary(failure["output_excerpt"]),
+            )
+            for failure, text in zip(failures, fitted, strict=True)
+        ),
         review_notes=tuple(
             ReviewNote(item["item"], item["met"], item["reason"])
             for item in reviewed.get("items", [])

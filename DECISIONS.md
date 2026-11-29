@@ -490,3 +490,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 484 · Install runs before the first implement, outside the sandbox; a failure blocks · docs/decisions/runloop.md
 485 · A stamp in the worktree's git folder decides whether install is skipped · docs/decisions/runloop.md
 486 · Every backend must pass the command contract · docs/decisions/agents.md
+487 · All of an attempt's gate excerpts together are capped at 21,000 characters · docs/decisions/runloop.md
+488 · A gate failure never makes the next prompt fail to build · docs/decisions/runloop.md
+489 · A matching prompt hash doesn't prove what the agent was told · docs/decisions/runloop.md

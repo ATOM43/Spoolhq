@@ -6,13 +6,16 @@ import pytest
 
 from spoolhq.services.gates.output import (
     EXCERPT_CHARS,
+    EXCERPTS_TOTAL,
     SLACK,
     _priority,
     build_excerpt,
     clean,
     diagnostic_blocks,
+    excerpt_summary,
     failing_tests,
     first_failure,
+    fit_excerpts,
 )
 
 
@@ -206,3 +209,83 @@ def test_filler_never_splits_a_dropped_diagnostic() -> None:
         f"[… {400 - len(headers(excerpt))} more errors not shown …]"
     )
     assert "\n\nline-too-long: " in excerpt  # kept blocks keep their blank line
+
+
+# The total across gates (T58) --------------------------------------------------------
+
+GUARD = (
+    "test guard: tests/test_models.py lost test_unique_revision\n[full log: runs/T01/003/guard.log]"
+)
+
+
+def full_excerpt(gate: str) -> str:
+    """A gate excerpt at its full per-gate size: just under the slack, kept whole."""
+    excerpt = build_excerpt(ruff_log(33), log=f"runs/T01/003/{gate}.log")
+    assert 9_800 < len(excerpt) <= EXCERPT_CHARS * SLACK + 40
+    return excerpt
+
+
+def test_one_gate_under_the_total_is_unchanged() -> None:
+    excerpt = build_excerpt(ruff_log(400), log="runs/T01/004/lint.log")
+    assert fit_excerpts([excerpt]) == [excerpt]
+
+
+def test_the_largest_excerpt_shrinks_and_the_short_one_stays_whole() -> None:
+    lint = build_excerpt(ruff_log(33), log="runs/T01/003/lint.log")
+    total = 6_000
+
+    fitted = fit_excerpts([lint, GUARD], total)
+
+    assert fitted[1] == GUARD
+    assert len(fitted[0]) < len(lint)
+    assert sum(map(len, fitted)) <= total
+
+
+def test_a_shrunk_excerpt_keeps_whole_diagnostics_and_its_last_line() -> None:
+    lint = build_excerpt(ruff_log(400), log="runs/T01/004/lint.log")  # already cut once
+    before = int(lint.rsplit("\n", 1)[1].split()[1])
+    blocks = [RUFF_BLOCK.format(n=n, m=n + 1).rstrip("\n") for n in range(400)]
+
+    shrunk = fit_excerpts([lint, GUARD], 4_000)[0]
+
+    kept = headers(shrunk)
+    assert 0 < len(kept) < len(headers(lint))
+    assert shrunk.split("\n")[1] == "line-too-long: Line too long (109 > 100)"
+    assert sum(1 for block in blocks if block + "\n" in shrunk) == len(kept)
+    assert shrunk.endswith(
+        f"[… {400 - len(kept)} more errors not shown; full log: runs/T01/004/lint.log …]"
+    )
+    assert 400 - len(kept) > before
+
+
+def test_four_full_gates_fit_the_total() -> None:
+    excerpts = [full_excerpt(gate) for gate in ("lint", "test", "typecheck", "build")]
+
+    fitted = fit_excerpts(excerpts)
+
+    assert sum(map(len, fitted)) <= EXCERPTS_TOTAL
+    for gate, text in zip(("lint", "test", "typecheck", "build"), fitted, strict=True):
+        assert headers(text)
+        assert text.endswith(f"full log: runs/T01/003/{gate}.log …]")
+
+
+def test_too_many_gates_are_each_one_summary_line() -> None:
+    excerpts = [full_excerpt("lint"), GUARD, "file too long: app/x.py (612 lines)"]
+
+    fitted = fit_excerpts(excerpts, 1_000)
+
+    assert fitted == [
+        # 33 ruff errors and the "error: recipe" line.
+        "[output left out for room: 34 diagnostics; full log: runs/T01/003/lint.log]",
+        "[output left out for room: 0 diagnostics; full log: runs/T01/003/guard.log]",
+        "[output left out for room: 0 diagnostics]",
+    ]
+
+
+def test_a_summary_counts_the_diagnostics_already_left_out() -> None:
+    lint = build_excerpt(ruff_log(400), log="runs/T01/004/lint.log")
+    summary = excerpt_summary(lint)
+    assert summary == "[output left out for room: 401 diagnostics; full log: runs/T01/004/lint.log]"
+    assert excerpt_summary("[… 3 more errors not shown …]") == (
+        "[output left out for room: 3 diagnostics]"
+    )

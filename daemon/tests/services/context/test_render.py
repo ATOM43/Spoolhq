@@ -350,3 +350,33 @@ def test_the_prompt_lists_the_projects_decision_areas() -> None:
     text = build_implementer_prompt(inputs).text
     assert "- Each `area` is one of: backend, web-ui." in text
     assert "Never edit `PROGRESS.md`, `DECISIONS.md`" in text
+
+
+# Gate output that leaves no room (T58) -----------------------------------------------
+
+
+def test_gate_output_with_no_room_falls_back_to_summaries() -> None:
+    failures = tuple(
+        GateFailure(f"just {gate}", 1, False, gate_output(10_000), summary=f"[{gate}: 3 errors]")
+        for gate in ("lint", "test", "typecheck")
+    )
+    builtin = GateFailure("test guard", None, False, gate_output(10_000))
+    inputs = fixture_inputs(previous=gate_retry(gate_failures=(*failures, builtin)))
+    with_room = build_implementer_prompt(dataclasses.replace(inputs, max_chars=10_000_000))
+    max_chars = with_room.chars - 20_000
+
+    prompt = build_implementer_prompt(dataclasses.replace(inputs, max_chars=max_chars))
+
+    assert prompt.chars <= max_chars
+    assert gate_output(10_000) not in prompt.text
+    for gate in ("lint", "test", "typecheck"):
+        assert f"`just {gate}` exited with code 1:\n\n```\n[{gate}: 3 errors]\n```" in prompt.text
+    assert "The built-in gate (test guard) failed:\n\n```\n[output left out]\n```" in prompt.text
+    assert prompt.cuts[0] == "gate output: [trimmed: summaries only, no room]"
+
+
+def test_a_ticket_too_big_even_without_gate_output_is_still_a_budget_error() -> None:
+    previous = gate_retry(gate_failures=(GateFailure("just lint", 1, False, "x", summary="s"),))
+    inputs = fixture_inputs(ticket=fixture_ticket(body="word " * 400_000), previous=previous)
+    with pytest.raises(ContextBudgetError):
+        build_implementer_prompt(inputs)
