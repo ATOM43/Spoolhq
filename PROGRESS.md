@@ -4,7 +4,7 @@ Newest entries at the bottom. One entry per merged ticket.
 
 ## What exists
 
-Built: T01–T25, T27–T52, T54–T56, T58–T62 and the T43 and T48 follow-ups. Older entries are in [docs/progress-archive.md](docs/progress-archive.md); code layout in [docs/architecture.md](docs/architecture.md).
+Built: T01–T25, T27–T52, T54–T62 and the T43 and T48 follow-ups. Older entries are in [docs/progress-archive.md](docs/progress-archive.md); code layout in [docs/architecture.md](docs/architecture.md).
 
 - **Tooling and CI**: monorepo (`daemon/`, `desktop/`, `templates/`, `docs/`), `justfile` (`install`, `lint`, `test`, `dev`), CI split into lint, daemon, frontend and Rust workflows with path filters (daemon tests and Rust on Linux, macOS and Windows); ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% daemon coverage.
 - **Core** (`core/`): config from `config.toml` and `SPOOLHQ_*`, bearer token, JSON logs, single-instance lock, ticket ids and `slugify`, the agent environment allowlist.
@@ -32,16 +32,6 @@ Built: T01–T25, T27–T52, T54–T56, T58–T62 and the T43 and T48 follow-ups
 - **Packaging** (`scripts/build_sidecar.py`, `desktop/src-tauri/src/sidecar.rs`): the `spool` CLI as one PyInstaller binary shipped as a Tauri sidecar (no dev tools, refuses the fake runner, smoke-tested per OS in `package.yml`); the app uses a running daemon or starts its own (a process group on Unix, a kill-on-close Job Object on Windows); closing the window hides it while `desktop.keep_running` is on, a tray icon shows the run state with Open and Quit, a second launch shows the window, and Quit shuts an app-started daemon down through `POST /api/shutdown` (runs cancelled), confirming first when a run is going; `spool serve` appends the usual agent install folders and `extra_path` to `PATH`; `release.yml` builds installers on `v*` tags (AppImage, `.deb`, `.rpm`, NSIS, `.dmg` for macOS arm64 and x86_64), each smoke-testing its bundled daemon, with a signed `latest.json` for Tauri's updater (Rust only) in a draft release, the Linux build on `ubuntu-22.04` checked for glibc 2.35, and annotated tags required; `just set-version` keeps the three version files together; the app checks the feed from Rust at launch and every 6 h (`desktop.check_updates`), shows "Update available" on Home and in Settings → About, and installs with **Install and restart** (never during a run; verify, then `POST /api/shutdown` for its own daemon, then install; `.deb`/`.rpm` get a download notice) ([docs/packaging.md](docs/packaging.md)).
 - **Benchmarks** (`scripts/bench_score.py`, [docs/benchmarks/README.md](docs/benchmarks/README.md)): benchmarks live outside the repo (the dashboard's in `~/spoolhq-bench/dashboard/`, frozen); `just bench-score <app> <adapter> <suite> [--project]` scores an app: the hidden suite per requirement, the app's lint, tests and coverage, file sizes, and a SpoolHQ project's process numbers from its run log.
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
-
-## T59 · Per-gate floor, honest cut counts, and a CI retry
-
-- CI first: main's T58 runs were green (Lint, Package; Daemon tests finishing); nothing to fix.
-- Plan: T59 added (Phase 5, 1.5 h, no dependencies); 58 tickets, 126.5 h; critical path unchanged. T25 and T53 untouched.
-- Gates: `fit_excerpts` applies the 1,000-character floor per gate: while the share is under it, the longest gate still to cut becomes its summary and the rest share the room again; all become summaries only when none can keep 1,000. A shrunk excerpt (`_recut`) starts with `[shrunk to fit alongside N other failing gates; full log: …]` and its new markers read `[… N excerpt lines cut to fit, not log lines …]` (`build_excerpt`'s new `cut`); unshrunk excerpts are unchanged. The log is still not read at prompt time.
-- Measured as in T58 (four full gates, this repo's notes, 120,000 budget): 17,642 characters of gate output (T58: 18,750), still only `DECISIONS.md` trimmed.
-- CI: the `just` install in all six workflows is a three-try `bash` loop (10 s, 20 s); checked locally under `bash -eo pipefail` for a pass on the third try and a fail after three.
-- Tests: a 400-character gate stays whole beside a shrunk one, only the gate under the floor becomes a summary, all under the floor gives exactly the summaries, shrunk wording and log line, unshrunk markers unchanged, four full gates within the total.
-- Docs: `gates.md`, `context.md`, `architecture.md` (CI); DECISIONS 490–492.
 
 ## T56 · test_guard honours a ticket's declared deletions
 
@@ -82,3 +72,14 @@ Built: T01–T25, T27–T52, T54–T56, T58–T62 and the T43 and T48 follow-ups
 - Desktop: a drafted ticket's form has a "Test files it may delete" control (`DeletionGlobs`): add, edit and remove globs, each one's problem shown under it as it is typed (`globProblem`, mirroring the daemon's `glob_problem`) and counted on Save and the draft's tab; correcting or removing the entry clears it.
 - Tests: `Done when` naming a deleted file, a removed Python or JS test or a skipped test now fails, with the pointing message; the named file declared in `allow_deletions` passes; an unrelated item keeps the plain hint. T56 and T60 guard tests unchanged. Vitest: `globProblem` per rule; a glob added in the form is saved; a bad one shows on its entry and blocks Save until corrected in place; removing it clears it; a split draft's tab and Save all.
 - Docs: `gates.md`, `ticket-format.md`; DECISIONS 502–504.
+
+## T57 · Drawer refetch, planner prompts, and one shared glob fixture
+
+- CI first: main's T62 runs (Lint, Daemon tests, Frontend tests, Package) were green; nothing to fix.
+- Plan: T57's entry got its scope bullets at 2.5 h (was 1.5); 61 tickets, 136.5 h; critical path unchanged. `check_plan`'s `NO_SCOPE` exemption is gone; no other ticket lacked scope bullets.
+- Desktop: `useArtifact` caches a 404 `not_ready` as a `NOT_READY` marker with `staleTime: 0` and a report with `Infinity`. The drawer's checks for the running attempt read its live events (`useLiveStamps`; the run view's stamp rule moved into `entities/run` as `artifactStamps`), and the gates and review lines say "waiting for the result" (spinner), "not run" once the attempt ended without the step, or the result.
+- Planner: both prompts say a ticket removing a test function from a kept file, or adding a skip marker to one, declares that file in `allow_deletions`; snapshot regenerated.
+- Glob rules: `shared/glob-cases.json` (17 cases) drives a daemon test against `glob_problem` and a Vitest test against `globProblem`; a deliberately wrong case (`*/x.py` valid) failed both and was removed, and dropping the `.` rule from the form alone failed the frontend test. `daemon.yml` and `frontend.yml` also run on `shared/**`.
+- PROGRESS.md: no stray T55 lines were on main at T57's start; T61's archiving was done by hand, not by the notes code.
+- Tests: the not-ready answer refetched without a remount, a report never refetched, the stamps; the drawer waiting then showing a result on a new stamp, and "not run" for an ended attempt; `gatesLine`'s three states; the in-file removal draft and both prompts; the shared cases on both sides.
+- Docs: `planner.md`, `architecture.md` (CI paths); DECISIONS 501 (amended), 505–506.

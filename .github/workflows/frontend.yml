@@ -5,6 +5,7 @@ on:
     paths:
       - desktop/**
       - "!desktop/src-tauri/**"
+      - shared/**
       - justfile
       - .github/workflows/**
       - scripts/**
@@ -15,6 +16,7 @@ on:
     paths:
       - desktop/**
       - "!desktop/src-tauri/**"
+      - shared/**
       - justfile
       - .github/workflows/**
       - scripts/**

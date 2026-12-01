@@ -225,8 +225,8 @@ Five GitHub Actions workflows in `.github/workflows/` run side by side on every 
 | Workflow | Runs on | Steps | Runs when these change |
 | --- | --- | --- | --- |
 | `lint.yml` | Linux | `just lint-daemon lint-desktop` | anything |
-| `daemon.yml` | Linux, macOS, Windows | `just test-daemon` (pytest with xdist and coverage) | `daemon/**`, `templates/**` |
-| `frontend.yml` | Linux | `just test-desktop` (Vitest) | `desktop/**` except `desktop/src-tauri/**` |
+| `daemon.yml` | Linux, macOS, Windows | `just test-daemon` (pytest with xdist and coverage) | `daemon/**`, `templates/**`, `shared/**` |
+| `frontend.yml` | Linux | `just test-desktop` (Vitest) | `desktop/**` except `desktop/src-tauri/**`, `shared/**` |
 | `rust.yml` | Linux, macOS, Windows | `just sidecar-placeholder`, `just lint-rust test-rust`, then a debug `cargo build` | `desktop/src-tauri/**`, `rust-toolchain.toml` |
 | `package.yml` | Linux, macOS, Windows | `just build-daemon` (the PyInstaller sidecar), then `scripts/smoke_sidecar.py` on it ([packaging.md](packaging.md)) | `daemon/**`, the two sidecar scripts, the workflow; `v*` tags |
 

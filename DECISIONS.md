@@ -509,3 +509,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 503 · A blocked removal that `Done when` names says it looks intended and points at `allow_deletions` · docs/decisions/runloop.md
 504 · A draft's `allow_deletions` is edited in its form, each glob checked as it is typed · docs/decisions/desktop.md
 505 · A not-ready attempt artifact is never cached; a written one is cached forever · docs/decisions/desktop.md
+506 · One `shared/glob-cases.json` pins the `allow_deletions` glob rules for both copies · docs/decisions/core.md

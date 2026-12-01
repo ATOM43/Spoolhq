@@ -1,0 +1,22 @@
+{
+  "about": "Every allow_deletions glob rule (T56, T62), read by the daemon's glob_problem test and the draft form's globProblem test so the two copies cannot drift. problem: the expected code, or null when valid. Codes: empty, no_directory, not_relative, wildcard_first.",
+  "cases": [
+    { "glob": "backend/tests/test_items*.py", "valid": true, "problem": null },
+    { "glob": "backend/tests/items/**", "valid": true, "problem": null },
+    { "glob": "backend/tests/test_x.py", "valid": true, "problem": null },
+    { "glob": "*", "valid": false, "problem": "no_directory" },
+    { "glob": "**", "valid": false, "problem": "no_directory" },
+    { "glob": "*.py", "valid": false, "problem": "no_directory" },
+    { "glob": "test_*.py", "valid": false, "problem": "no_directory" },
+    { "glob": "**/tests/x.py", "valid": false, "problem": "wildcard_first" },
+    { "glob": "*/tests/x.py", "valid": false, "problem": "wildcard_first" },
+    { "glob": "[ab]/x.py", "valid": false, "problem": "wildcard_first" },
+    { "glob": "/abs/tests/x.py", "valid": false, "problem": "not_relative" },
+    { "glob": "backend/../x.py", "valid": false, "problem": "not_relative" },
+    { "glob": "backend/./x.py", "valid": false, "problem": "not_relative" },
+    { "glob": "backend//x.py", "valid": false, "problem": "not_relative" },
+    { "glob": "backend/tests/", "valid": false, "problem": "not_relative" },
+    { "glob": "backend\\tests/x.py", "valid": false, "problem": "not_relative" },
+    { "glob": "", "valid": false, "problem": "empty" }
+  ]
+}

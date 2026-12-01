@@ -699,3 +699,13 @@ T29 made `spool run status` show `last merged: ticket · short sha · ticket/id`
 - Measured (this repo's notes, a 6,000-character ticket, four gates at full size, 120,000 budget): excerpts 39,630 → 18,750; before, `PROGRESS.md` and `DECISIONS.md` were left out; after, only `DECISIONS.md` was trimmed.
 - Tests: one gate unchanged, the larger of two shrunk and the short one whole, a shrunk excerpt's diagnostics and last line, four full gates within the total, too many gates as summaries, summary counts; the renderer's summary fallback and a still-too-big ticket; four full gates through the run loop.
 - Docs: `gates.md` (total across gates), `context.md`, `runs.md` (the prompt hash covers the redacted file); DECISIONS 487–489.
+
+## T59 · Per-gate floor, honest cut counts, and a CI retry
+
+- CI first: main's T58 runs were green (Lint, Package; Daemon tests finishing); nothing to fix.
+- Plan: T59 added (Phase 5, 1.5 h, no dependencies); 58 tickets, 126.5 h; critical path unchanged. T25 and T53 untouched.
+- Gates: `fit_excerpts` applies the 1,000-character floor per gate: while the share is under it, the longest gate still to cut becomes its summary and the rest share the room again; all become summaries only when none can keep 1,000. A shrunk excerpt (`_recut`) starts with `[shrunk to fit alongside N other failing gates; full log: …]` and its new markers read `[… N excerpt lines cut to fit, not log lines …]` (`build_excerpt`'s new `cut`); unshrunk excerpts are unchanged. The log is still not read at prompt time.
+- Measured as in T58 (four full gates, this repo's notes, 120,000 budget): 17,642 characters of gate output (T58: 18,750), still only `DECISIONS.md` trimmed.
+- CI: the `just` install in all six workflows is a three-try `bash` loop (10 s, 20 s); checked locally under `bash -eo pipefail` for a pass on the third try and a fail after three.
+- Tests: a 400-character gate stays whole beside a shrunk one, only the gate under the floor becomes a summary, all under the floor gives exactly the summaries, shrunk wording and log line, unshrunk markers unchanged, four full gates within the total.
+- Docs: `gates.md`, `context.md`, `architecture.md` (CI); DECISIONS 490–492.
