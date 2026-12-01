@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **58 tickets in 6 phases, about 126.5 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **58 tickets in 6 phases, about 127 hours** for one developer.
 
 **What v1 includes**
 
@@ -116,11 +116,11 @@ The CLI and run loop come first, so from Phase 3 on the orchestrator writes its 
 | T53 | Dogfood run | 5 Release | T25 | 3 |
 | T54 | Gate feedback the implementer can act on | 5 Release | — | 3 |
 | T55 | The implementer can run the project's own commands | 5 Release | — | 2.5 |
-| T56 | test_guard honours a ticket's declared deletions | 5 Release | — | 2 |
+| T56 | test_guard honours a ticket's declared deletions | 5 Release | — | 2.5 |
 | T57 | The drawer stops caching the not-ready gates result | 5 Release | — | 1.5 |
 | T58 | Cap gate excerpts across all gates | 5 Release | — | 1 |
 | T59 | Per-gate floor, honest cut counts, and a CI retry | 5 Release | — | 1.5 |
-|  | **Total** |  |  | **126.5** |
+|  | **Total** |  |  | **127** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T33 → T34 → T35 → T36 → T21 → T37 → T22 → T39 → T40 → T23 → T49 → T50 → T52 → T26 (48.5 h).
 
@@ -955,11 +955,12 @@ Done when:
 
 ### T56 · test_guard honours a ticket's declared deletions
 
-A ticket can declare `allow_deletions` (a list of anchored path globs in its frontmatter), and test_guard permits exactly those deletions. *Depends on: — · 2 h*
+A ticket can declare `allow_deletions` (a list of anchored path globs in its frontmatter), and test_guard permits exactly those deletions. *Depends on: — · 2.5 h*
 
-- Over-broad globs are refused at save time.
-- The guard's message names the field.
-- The planner emits the globs for scopes that remove files.
+- Over-broad globs (`*`, `**`, no folder, a wildcard first folder) are refused at save time with a field-level error; a glob matching no tracked file is a warning.
+- The guard's message names the field; nothing else (setting or prose) can authorise a deletion.
+- The planner emits the globs for scopes that remove files; the ticket drawer lists them under Scope.
+- Install before the first implement also re-runs when the project's lockfiles change (the stamp holds their hash).
 
 Done when:
 
@@ -967,6 +968,7 @@ Done when:
 - [ ] Undeclared deletions still fail, with a message naming the field
 - [ ] Over-broad globs are refused with a field-level error
 - [ ] A ticket file without the field round-trips byte-identically
+- [ ] A changed lockfile makes install run again; an unchanged one still skips it
 
 ### T57 · The drawer stops caching the not-ready gates result
 

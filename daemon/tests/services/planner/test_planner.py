@@ -425,3 +425,44 @@ def test_a_backend_that_cant_exclude_the_repos_settings_is_refused(
     ):
         plan(leaky, projects_dir, home)
     assert leaky.calls == []
+
+
+def test_a_planned_ticket_that_removes_tests_gets_its_globs_in_the_file(
+    plan_project: Path, projects_dir: Path, home: Path, tmp_path: Path
+) -> None:
+    globs = ["backend/tests/test_items*.py", "backend/tests/items/**"]
+    ticket = {
+        "id": "T01",
+        "title": "Remove the items example",
+        "phase": 0,
+        "purpose": "Drop unused code.",
+        "estimate_h": 2,
+        "scope": ["Remove the unused items example and its tests"],
+        "done_when": ["items is gone"],
+        "allow_deletions": globs,
+    }
+    runner = FakeRunner(plan_transcript(tmp_path / "rm.jsonl", {"tickets": [ticket]}))
+    result = plan(runner, projects_dir, home)
+    assert result.error is None, result.error
+    [written] = list_tickets("demo", projects_dir=projects_dir).tickets
+    assert written.meta.allow_deletions == globs
+
+
+def test_a_planned_ticket_with_a_broad_glob_is_refused(
+    plan_project: Path, projects_dir: Path, home: Path, tmp_path: Path
+) -> None:
+    ticket = {
+        "id": "T01",
+        "title": "Remove tests",
+        "phase": 0,
+        "purpose": "Oops.",
+        "estimate_h": 2,
+        "scope": ["remove"],
+        "done_when": ["gone"],
+        "allow_deletions": ["**"],
+    }
+    bad = plan_transcript(tmp_path / "bad.jsonl", {"tickets": [ticket]})
+    result = plan(FakeRunner([bad, bad]), projects_dir, home)
+    assert result.error is not None
+    assert "allow_deletions" in result.error
+    assert list_tickets("demo", projects_dir=projects_dir).tickets == []

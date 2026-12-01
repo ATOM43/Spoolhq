@@ -51,6 +51,7 @@ export function ReadSections({
   );
   const statusOf = new Map(all.map((t) => [t.id, t.meta.status]));
   const dependsOn = ticket.meta.depends_on ?? [];
+  const deletions = ticket.meta.allow_deletions ?? [];
   const blocks = all.filter((t) =>
     (t.meta.depends_on ?? []).includes(ticket.id),
   );
@@ -84,6 +85,20 @@ export function ReadSections({
         ) : (
           <Markdown source={scope} />
         )}
+        {deletions.length > 0 ? (
+          <>
+            <p className="text-xs text-ink-muted">
+              May delete these test files
+            </p>
+            <ul aria-label="Allowed deletions" className="flex flex-col gap-1">
+              {deletions.map((glob) => (
+                <li key={glob} className="font-mono text-sm">
+                  {glob}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
       </Section>
       <Section title="Done when">
         {doneWhen.length === 0 ? (

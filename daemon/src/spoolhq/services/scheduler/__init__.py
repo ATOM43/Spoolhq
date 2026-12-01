@@ -14,6 +14,7 @@ from spoolhq.services.scheduler.create import (
     TicketProblem,
     create_ticket,
     create_tickets,
+    deletion_warnings,
     ticket_problems,
     tickets_lock,
 )
@@ -73,6 +74,7 @@ __all__ = [
     "create_ticket",
     "tickets_lock",
     "create_tickets",
+    "deletion_warnings",
     "edit_ticket",
     "explain_idle",
     "id_key",

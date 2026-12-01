@@ -204,6 +204,7 @@ A ticket can be edited while it is `draft`, `ready` or `blocked`; while it is `r
 | `estimate_h` | default 1 |
 | `review_required` | default false |
 | `phase` | default: the highest phase the project has (0 without tickets) |
+| `allow_deletions` | anchored globs of test files the ticket may delete, default none ([rules](ticket-format.md#allow_deletions)); written only when given |
 
 There is no `id` field (sending one is 422 `id`). The daemon takes the number after the highest one in `tickets/` (`T43` after `T42`), counting files that don't load, so a gap is never filled; with `T01`, `T02` and `T05` the next is `T06`. The file is `<id>-<slug>.md`, the slug built from the title like a branch name. The id is taken and the file written under the project's edit lock, so two requests at once get different ids.
 
@@ -216,6 +217,9 @@ Refusals are 422 `validation_error` with the field, and nothing is written:
 | a dependency that doesn't exist | `depends_on` | `depends on T99, which does not exist` |
 | a dependency that sits in a cycle | `depends_on` | `cycle: T01 → T03 → T01` |
 | no "Done when" items | `done_when` | `“Done when” needs at least one checklist item` |
+| an over-broad deletion glob | `allow_deletions` | `allow_deletions: Value error, '*.py' has no directory: …` |
+
+The answer's `warnings` (also after `PUT …/tickets/{id}` and in a batch's tickets; null when a ticket is only read) lists each `allow_deletions` glob that matches no file tracked in the repo yet, like `allow_deletions: 'backend/tests/gone/**' matches no file in the repo yet`; the ticket is saved anyway.
 
 A project needs no spec to run such a ticket: `next_ticket` names it, and `run/next` starts it (the `test` command is still required).
 
@@ -239,9 +243,10 @@ A project needs no spec to run such a ticket: `next_ticket` names it, and `run/n
 | `done_when` | a list of items; the last is `` `<test command>` passes `` |
 | `depends_on` | existing ticket ids and other drafts' refs |
 | `estimate_h`, `review_required`, `phase` | as the model gave them |
+| `allow_deletions` | anchored globs of the test files the draft's scope removes; empty by default |
 | `problems` | `{code, message, field}` each; empty when the draft can be saved as is |
 
-Problem codes: `schema` (a field missing or of the wrong type, or an unknown key: the field is left empty), `unknown_dependency`, `cycle` (through other drafts or existing tickets), `missing_done_when` and `estimate_too_high` (over 4 h). A problem never fails the job. Nothing is written to `tickets/`; the job's usage is recorded as a run of kind `draft`, which `GET …/runs?kind=ticket` (the past-runs table) leaves out.
+Problem codes: `schema` (a field missing or of the wrong type, or an unknown key: the field is left empty), `unknown_dependency`, `cycle` (through other drafts or existing tickets), `missing_done_when`, `estimate_too_high` (over 4 h) and `broad_glob` (an `allow_deletions` glob that isn't [anchored](ticket-format.md#allow_deletions)). A problem never fails the job. Nothing is written to `tickets/`; the job's usage is recorded as a run of kind `draft`, which `GET …/runs?kind=ticket` (the past-runs table) leaves out.
 
 ### Saving drafts together
 

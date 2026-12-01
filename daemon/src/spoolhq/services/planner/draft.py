@@ -40,7 +40,13 @@ from spoolhq.services.projects import (
     project_dir,
 )
 from spoolhq.services.scheduler import TicketProblem, ticket_problems
-from spoolhq.services.tickets import Ticket, TicketError, list_tickets
+from spoolhq.services.tickets import (
+    ALLOW_DELETIONS,
+    Ticket,
+    TicketError,
+    glob_problem,
+    list_tickets,
+)
 
 REQUEST_MAX = 2_000
 MAX_DRAFTS = 3
@@ -58,6 +64,7 @@ _FIELDS: dict[str, tuple[Callable[[Any], Any], Any]] = {
     "estimate_h": (TypeAdapter(float, config={"allow_inf_nan": False}).validate_python, None),
     "review_required": (TypeAdapter(bool, config={"strict": True}).validate_python, False),
     "phase": (TypeAdapter(int, config={"strict": True}).validate_python, None),
+    "allow_deletions": (_STRINGS.validate_python, []),
 }
 _EMPTY = {"title": "", "scope": "", "done_when": [], "estimate_h": 0.0, "phase": 0}
 
@@ -81,6 +88,8 @@ class Draft:
     estimate_h: float
     review_required: bool
     phase: int
+    allow_deletions: tuple[str, ...]
+    """Test files the drafted scope removes, as anchored globs."""
     problems: tuple[TicketProblem, ...]
 
 
@@ -178,6 +187,12 @@ def check_drafts(
             problems.append(TicketProblem("schema", "estimate_h: must be over 0", "estimate_h"))
         if values["phase"] < 0:
             problems.append(TicketProblem("schema", "phase: must be 0 or more", "phase"))
+        values[ALLOW_DELETIONS] = [glob.strip() for glob in values[ALLOW_DELETIONS]]
+        problems += [
+            TicketProblem("broad_glob", f"{ALLOW_DELETIONS}: {problem}", ALLOW_DELETIONS)
+            for glob in values[ALLOW_DELETIONS]
+            if (problem := glob_problem(glob))
+        ]
         read.append((item["ref"], values, problems))
 
     graph = {
@@ -198,6 +213,7 @@ def check_drafts(
             estimate_h=values["estimate_h"],
             review_required=values["review_required"],
             phase=values["phase"],
+            allow_deletions=tuple(values[ALLOW_DELETIONS]),
             problems=(*problems, *found[ref]),
         )
         for ref, values, problems in read

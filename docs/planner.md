@@ -29,6 +29,7 @@ A fresh `claude` process with the reviewer's read-only policy (`AgentPolicy.read
 - One ticket is one branch and one merge; every ticket adds or updates tests.
 - The last "Done when" item is exactly `` `<test command>` passes ``, with `project.yaml`'s test command.
 - `review_required: true` for migrations, authentication, CI, security-sensitive code or anything destructive.
+- A ticket whose scope removes test files lists them in `allow_deletions` as [anchored globs](ticket-format.md#allow_deletions) (`backend/tests/test_items*.py`); the schema refuses an over-broad one like any other field, and drafts get a `broad_glob` problem.
 - With a template, its setup counts as done and the plan starts at the real work.
 - The ids to use: the kept tickets' ids are taken, the replaced drafts' ids may be reused, and new ids continue from the first number after every existing ticket.
 
@@ -68,7 +69,7 @@ The final message must end with one `<plan>…</plan>` block holding JSON; with 
 
 It is checked in this order, and every problem is reported at once:
 
-1. **Schema** (Pydantic, strict, unknown keys refused): `id` is `T` and 2 or 3 digits; `phase` 0 or more; `estimate_h` from 1.5 to 4; `scope` and `done_when` non-empty; `depends_on` and `review_required` optional. Errors name the ticket: `T07: estimate_h: Input should be less than or equal to 4`.
+1. **Schema** (Pydantic, strict, unknown keys refused): `id` is `T` and 2 or 3 digits; `phase` 0 or more; `estimate_h` from 1.5 to 4; `scope` and `done_when` non-empty; `depends_on`, `review_required` and `allow_deletions` (anchored globs) optional. Errors name the ticket: `T07: estimate_h: Input should be less than or equal to 4`.
 2. **Cleaning**: `title`, `purpose` and every item become one line (whitespace runs become one space, control and format characters are removed); titles are cut to 80 characters. A title with a newline and 120 characters becomes one clean line of at most 80. An item that is empty after cleaning is an error.
 3. **Ids**: unique (`T01: the id appears more than once`), not a kept ticket's (`T05: the id belongs to a kept ticket`), and either a replaced draft's id or after every existing one (`T01: new ids continue from T06`).
 4. **The ticket store**: each ticket is rendered as a draft file and parsed back, so the file rules apply (`depends_on: T01 cannot depend on itself`).

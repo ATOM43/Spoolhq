@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from spoolhq.core.daemon_lock import LockHeld, acquire_lock
 from spoolhq.core.ids import TICKET_ID_RE, slugify
@@ -20,10 +20,12 @@ from spoolhq.services.scheduler.graph import find_cycles
 from spoolhq.services.tickets import (
     MAX_ESTIMATE_H,
     Ticket,
+    glob_problem,
     list_tickets,
     parse_done_when,
     parse_ticket,
     tickets_dir,
+    unmatched_globs,
 )
 from spoolhq.services.tickets.store import FILE_NAME_RE
 
@@ -49,6 +51,15 @@ class NewTicket(BaseModel):
     review_required: bool = False
     phase: int | None = Field(default=None, ge=0)
     """Defaults to the highest phase the project has (0 without tickets)."""
+    allow_deletions: list[str] = Field(default_factory=list)
+    """Test files the ticket may delete (anchored globs); written only when not empty."""
+
+    @field_validator("allow_deletions")
+    @classmethod
+    def _anchored_globs(cls, value: list[str]) -> list[str]:
+        if problems := [problem for glob in value if (problem := glob_problem(glob))]:
+            raise ValueError("; ".join(problems))
+        return value
 
 
 class DraftTicket(NewTicket):
@@ -135,6 +146,19 @@ def _used_ids(project: str, workspace: Path, *, projects_dir: Path) -> list[str]
     return used
 
 
+def deletion_warnings(project: str, globs: Sequence[str], *, projects_dir: Path) -> list[str]:
+    """A warning for each ``allow_deletions`` glob that matches no file tracked in the
+    project's repo; none when there are no globs or the repo can't be read."""
+    if not globs:
+        return []
+    try:
+        repo = load_project(project, projects_dir=projects_dir).repo_path
+        files = run_git(["ls-files", "-z"], repo).check().stdout.split("\0")
+    except (ProjectError, GitError):
+        return []
+    return unmatched_globs(globs, files)
+
+
 def create_ticket(project: str, new: NewTicket, *, projects_dir: Path) -> Ticket:
     """Write a new ticket file with the number after the highest one in ``tickets/``
     (invalid files count too), the repo's ``ticket/TNN`` tags and the run log, so an id
@@ -203,6 +227,8 @@ def _create(
                 "estimate_h": int(estimate) if float(estimate).is_integer() else estimate,
                 "review_required": item.review_required,
             }
+            if item.allow_deletions:
+                frontmatter["allow_deletions"] = item.allow_deletions
             text = f"---\n{dump(to_node(frontmatter))}---\n\n{_body(item)}"
             file_name = f"{ids[n]}-{slugify(item.title)}.md"
             tickets.append(parse_ticket(text, file_name))  # every TicketMeta rule, first

@@ -2,7 +2,8 @@
 
 Test files match ``gates.test_paths``. Tests are found by name: ``def test…`` in Python,
 a named ``it(``/``test(`` in JS/TS. A removal or added marker passes only when a "Done
-when" item names that exact test file or test name. The caller reads the changes from
+when" item names that exact test file or test name; a deleted test file also passes when
+it matches one of the ticket's ``allow_deletions`` globs. The caller reads the changes from
 git (``FileChange``), so this package stays git-free. See ``docs/gates.md#test-guard``.
 """
 
@@ -13,6 +14,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from spoolhq.core.globs import glob_matches
 from spoolhq.services.gates.model import FileChange, GateName, GateResult, GateStatus
 from spoolhq.services.gates.size import is_exempt
 
@@ -76,7 +78,11 @@ def _text(data: bytes | None) -> str:
 
 
 def _file_problems(
-    worktree: Path, change: FileChange, test_paths: Sequence[str], done_when: Sequence[str]
+    worktree: Path,
+    change: FileChange,
+    test_paths: Sequence[str],
+    done_when: Sequence[str],
+    allow_deletions: Sequence[str],
 ) -> list[str]:
     old_path = change.old_path or change.path
     was_test, is_test = is_exempt(old_path, test_paths), is_exempt(change.path, test_paths)
@@ -84,8 +90,13 @@ def _file_problems(
         return []
     before = Counter(name for _, name in _tests(old_path, _text(change.before)))
     if change.deleted:
+        if any(glob_matches(glob, change.path) for glob in allow_deletions):
+            return []
         if was_test and (not before or not all(_named(name, done_when) for name in before)):
-            return [f"Deleted test file {change.path}"]
+            return [
+                f"Deleted test file {change.path}; add it to the ticket's allow_deletions"
+                " if this removal is intended"
+            ]
         return []
     target = worktree / change.path
     after_text = "" if target.is_symlink() or not target.is_file() else _text(target.read_bytes())
@@ -114,14 +125,16 @@ def check_tests(
     test_paths: Sequence[str],
     done_when: Sequence[str],
     coverage: Coverage,
+    allow_deletions: Sequence[str] = (),
 ) -> GateResult:
-    """Fail on a deleted test file, a removed test, an added skip or focus marker, or a
-    coverage total more than ``COVERAGE_DROP`` points below main's."""
+    """Fail on a deleted test file (unless an ``allow_deletions`` glob matches it), a
+    removed test, an added skip or focus marker, or a coverage total more than
+    ``COVERAGE_DROP`` points below main's."""
     start = time.monotonic()
     problems = [
         problem
         for change in changes
-        for problem in _file_problems(worktree, change, test_paths, done_when)
+        for problem in _file_problems(worktree, change, test_paths, done_when, allow_deletions)
     ]
     if coverage.problem:
         problems.append(coverage.problem)

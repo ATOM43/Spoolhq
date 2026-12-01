@@ -50,12 +50,12 @@ The fifth gate, `test_guard` ("Test guard" in the app), keeps a ticket from maki
 - adds a skip or focus marker on an added line of a test file: `pytest.mark.skip` (so `skipif` too), `pytest.skip(`, `unittest.skip`, `xfail`, `xdescribe(`, `xit(`, `.skip(`, `.only(`;
 - lowers coverage (below).
 
-**Allowed:** a "Done when" item that names the exact test file (its repo path) or the exact test name allows the removal or marker. A marker belongs to the test on its line, a few lines below it (a decorator) or else the nearest one above. Ticket text can only allow; it never runs anything.
+**Allowed:** a deleted test file matching one of the ticket's [`allow_deletions`](ticket-format.md#allow_deletions) globs passes. A "Done when" item that names the exact test file (its repo path) or the exact test name allows the removal or marker. A marker belongs to the test on its line, a few lines below it (a decorator) or else the nearest one above. Ticket text can only allow; it never runs anything.
 
 Messages name the file and test, one per line:
 
 ```text
-Deleted test file backend/tests/test_old.py
+Deleted test file backend/tests/test_old.py; add it to the ticket's allow_deletions if this removal is intended
 Removed test test_limit_at_50hz in backend/tests/test_review.py
 Added pytest.mark.skip in backend/tests/test_review.py:12 (test_limit_at_50hz)
 Coverage fell from 91.2% to 88.4%

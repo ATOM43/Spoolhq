@@ -37,6 +37,8 @@ class DraftView(BaseModel):
     estimate_h: float
     review_required: bool
     phase: int
+    allow_deletions: list[str]
+    """Test files the drafted scope removes, as anchored globs."""
     problems: list[ProblemView]
     """Empty when the draft can be saved as it is."""
 

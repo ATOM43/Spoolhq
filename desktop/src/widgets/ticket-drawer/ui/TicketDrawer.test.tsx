@@ -303,6 +303,27 @@ describe("primary action by status", () => {
     expect(others.filter((b) => b.textContent !== action)).toEqual([]);
   });
 
+  it("lists the ticket's declared deletions under Scope, only when it has some", async () => {
+    const [first] = state.tickets;
+    if (first) {
+      first.meta.allow_deletions = ["backend/tests/test_items*.py"];
+    }
+    const { drawer } = show("T01");
+    const list = await drawer.findByRole("list", {
+      name: "Allowed deletions",
+    });
+    expect(list).toHaveTextContent("backend/tests/test_items*.py");
+    expect(drawer.getByText("May delete these test files")).toBeVisible();
+  });
+
+  it("shows no deletions list for a ticket without any", async () => {
+    const { drawer } = show("T02");
+    await drawer.findByRole("button", { name: "Run this ticket" });
+    expect(
+      drawer.queryByRole("list", { name: "Allowed deletions" }),
+    ).toBeNull();
+  });
+
   it("says what an unmet dependency waits for, with chips", async () => {
     const { drawer } = show("T03");
     const run = await drawer.findByRole("button", { name: "Run this ticket" });

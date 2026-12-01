@@ -55,7 +55,14 @@ def builtin_gates(
     )
     coverage = _coverage(ctx, commands)
     done_when = [item.text for item in ctx.ticket.done_when]
-    guard = check_tests(ctx.worktree.path, changes, settings.test_paths, done_when, coverage)
+    guard = check_tests(
+        ctx.worktree.path,
+        changes,
+        settings.test_paths,
+        done_when,
+        coverage,
+        ctx.ticket.meta.allow_deletions,
+    )
     secrets = scan_secrets(changes, settings.secret_scan_allow)
     found = set()
     if secrets.status is GateStatus.FAILED:

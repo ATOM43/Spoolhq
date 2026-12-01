@@ -17,7 +17,7 @@ from spoolhq.api.schemas.drafts import (
 from spoolhq.api.schemas.tickets import TicketView
 from spoolhq.api.security import bearer_scheme
 from spoolhq.services.runloop import DraftJobs, NotFoundError
-from spoolhq.services.scheduler import create_tickets
+from spoolhq.services.scheduler import create_tickets, deletion_warnings
 
 router = APIRouter(prefix="/api/projects/{name}/tickets", dependencies=[Security(bearer_scheme)])
 
@@ -59,4 +59,13 @@ def save_batch(name: ProjectName, body: TicketBatch, request: Request) -> Ticket
     workspace(request, name)
     with service_errors():
         tickets = create_tickets(name, body.tickets, projects_dir=settings(request).projects_dir)
-    return TicketsSaved(tickets=[TicketView.of(ticket) for ticket in tickets])
+    projects_dir = settings(request).projects_dir
+    return TicketsSaved(
+        tickets=[
+            TicketView.of(
+                t,
+                warnings=deletion_warnings(name, t.meta.allow_deletions, projects_dir=projects_dir),
+            )
+            for t in tickets
+        ]
+    )

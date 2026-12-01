@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from spoolhq.core.ids import TICKET_ID_RE, TICKET_ID_RULE
 from spoolhq.services.agents import Outcome
 from spoolhq.services.scheduler import PlanProblem
+from spoolhq.services.tickets import glob_problem
 
 MIN_ESTIMATE_H = 1.5
 MAX_ESTIMATE_H = 4
@@ -77,6 +78,8 @@ class PlannedTicket(BaseModel):
     review_required: bool = False
     scope: tuple[str, ...] = Field(min_length=1)
     done_when: tuple[str, ...] = Field(min_length=1)
+    allow_deletions: tuple[str, ...] = ()
+    """Test files the ticket's scope removes, as anchored globs."""
 
     @field_validator("id")
     @classmethod
@@ -102,6 +105,13 @@ class PlannedTicket(BaseModel):
         if not all(items):
             raise ValueError("items must not be empty")
         return items
+
+    @field_validator("allow_deletions")
+    @classmethod
+    def _globs(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if problems := [problem for glob in value if (problem := glob_problem(glob))]:
+            raise ValueError("; ".join(problems))
+        return value
 
 
 class PlanOutput(BaseModel):

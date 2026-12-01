@@ -29,7 +29,7 @@ from spoolhq.api.security import bearer_scheme
 from spoolhq.services.projects import EditConflict, load_project, read_with_etag, write_if_match
 from spoolhq.services.runloop import GitHubPoller, RunLoop, ticket_runs
 from spoolhq.services.runs import ticket_activity
-from spoolhq.services.scheduler import NewTicket, create_ticket, edit_ticket
+from spoolhq.services.scheduler import NewTicket, create_ticket, deletion_warnings, edit_ticket
 from spoolhq.services.tickets import (
     TicketStatus,
     find_ticket_file,
@@ -68,6 +68,13 @@ def post_ticket(
     with service_errors():
         ticket = create_ticket(name, body, projects_dir=settings(request).projects_dir)
     view, response.headers["ETag"] = _read(name, ticket.id, request)
+    return _warned(name, view, request)
+
+
+def _warned(name: str, view: TicketView, request: Request) -> TicketView:
+    """``view`` with a warning for each ``allow_deletions`` glob matching no repo file."""
+    globs = view.meta.allow_deletions
+    view.warnings = deletion_warnings(name, globs, projects_dir=settings(request).projects_dir)
     return view
 
 
@@ -121,7 +128,7 @@ def put_ticket(
             raise ApiError(
                 412, "edit_conflict", str(exc), etag=exc.etag, current=current.model_dump()
             ) from exc
-    return _read(name, ticket_id, request)[0]
+    return _warned(name, _read(name, ticket_id, request)[0], request)
 
 
 @router.post("/{ticket_id}/unblock")

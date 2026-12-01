@@ -9,11 +9,14 @@ from spoolhq.services.tickets.checklist import parse_done_when
 from spoolhq.services.tickets.editor import TicketEdit, editor_command, run_editor, start_edit
 from spoolhq.services.tickets.errors import TicketError, TicketValidationError
 from spoolhq.services.tickets.model import (
+    ALLOW_DELETIONS,
     MAX_ESTIMATE_H,
     TICKET_STATUSES,
     DoneItem,
     TicketMeta,
     TicketStatus,
+    glob_problem,
+    unmatched_globs,
 )
 from spoolhq.services.tickets.store import (
     InvalidTicket,
@@ -30,6 +33,7 @@ from spoolhq.services.tickets.store import (
 )
 
 __all__ = [
+    "ALLOW_DELETIONS",
     "MAX_ESTIMATE_H",
     "TICKET_STATUSES",
     "DoneItem",
@@ -43,6 +47,7 @@ __all__ = [
     "TicketValidationError",
     "editor_command",
     "find_ticket_file",
+    "glob_problem",
     "list_tickets",
     "load_ticket",
     "parse_done_when",
@@ -53,4 +58,5 @@ __all__ = [
     "save_ticket",
     "start_edit",
     "tickets_dir",
+    "unmatched_globs",
 ]

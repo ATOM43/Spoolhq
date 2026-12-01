@@ -65,6 +65,8 @@ def render_draft(planned: PlannedTicket, test_command: str) -> str:
         "estimate_h": int(estimate) if estimate.is_integer() else estimate,
         "review_required": planned.review_required,
     }
+    if planned.allow_deletions:
+        frontmatter["allow_deletions"] = list(planned.allow_deletions)
     lines = ["## Purpose", planned.purpose, "", "## Scope"]
     lines += [f"- {item}" for item in planned.scope]
     lines += ["", "## Done when"]

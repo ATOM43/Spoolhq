@@ -36,15 +36,24 @@ class TicketView(BaseModel):
     """Everything after the frontmatter, exactly as stored."""
     activity: TicketActivityView | None = None
     """In the list only: the ticket's runs so far; null before its first run."""
+    warnings: list[str] | None = None
+    """After a save only (null otherwise): the ``allow_deletions`` globs that match no
+    file in the repo yet."""
 
     @classmethod
-    def of(cls, ticket: Ticket, activity: TicketActivity | None = None) -> "TicketView":
+    def of(
+        cls,
+        ticket: Ticket,
+        activity: TicketActivity | None = None,
+        warnings: list[str] | None = None,
+    ) -> "TicketView":
         return cls(
             id=ticket.id,
             file_name=ticket.file_name,
             meta=ticket.meta,
             body=ticket.body,
             activity=TicketActivityView.of(activity) if activity else None,
+            warnings=warnings,
         )
 
 

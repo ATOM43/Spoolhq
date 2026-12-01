@@ -135,6 +135,26 @@ def test_each_problem_code(project: Path, projects_dir: Path) -> None:
     ]
 
 
+def test_a_draft_that_removes_a_test_file_carries_an_anchored_glob() -> None:
+    globs = ["backend/tests/test_items*.py"]
+    [found] = check_drafts(
+        [draft(scope=["Remove the items example and its tests"], allow_deletions=globs)],
+        [],
+        "just test",
+    )
+    assert found.allow_deletions == tuple(globs)
+    assert found.problems == ()
+    [plain] = check_drafts([draft()], [], "just test")
+    assert plain.allow_deletions == ()
+
+
+def test_a_broad_glob_in_a_draft_is_a_problem_on_the_field() -> None:
+    [found] = check_drafts([draft(allow_deletions=["*.py"])], [], "just test")
+    assert codes(found) == [("broad_glob", "allow_deletions")]
+    [found] = check_drafts([draft(allow_deletions="backend/x.py")], [], "just test")
+    assert codes(found) == [("schema", "allow_deletions")]
+
+
 def test_a_cycle_between_drafts_is_reported_on_each() -> None:
     found = check_drafts(
         [draft(depends_on=["D2"]), draft(ref="D2", depends_on=["D1"])], [], "just test"

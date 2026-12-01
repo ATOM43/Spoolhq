@@ -496,3 +496,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 490 · The 1,000-character floor is per gate · docs/decisions/runloop.md
 491 · A shrunk excerpt says it was shrunk, and its new cut markers count excerpt lines · docs/decisions/runloop.md
 492 · CI tries the `just` install three times · docs/decisions/core.md
+493 · A ticket declares the test files it may delete in `allow_deletions`, as anchored globs · docs/decisions/projects-tickets.md
+494 · The test guard lets through only deleted test files an `allow_deletions` glob matches · docs/decisions/runloop.md

@@ -5,10 +5,12 @@ never silently falls back to a default. Only single files are checked here; unkn
 dependencies and cycles are checks on the whole plan.
 """
 
+from collections.abc import Iterable, Sequence
 from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
+from spoolhq.core.globs import glob_matches
 from spoolhq.core.ids import TICKET_ID_RE, TICKET_ID_RULE
 
 TicketStatus = Literal["draft", "ready", "running", "awaiting_approval", "blocked", "done"]
@@ -18,6 +20,33 @@ MAX_ESTIMATE_H = 40
 
 # Set as validation context by the store, so `id` must match the file-name prefix.
 FILE_ID_CONTEXT = "file_id"
+
+ALLOW_DELETIONS = "allow_deletions"
+_WILDCARDS = frozenset("*?[")
+
+
+def glob_problem(glob: str) -> str | None:
+    """Why ``glob`` may not go in ``allow_deletions``, or None. It must start with a
+    literal directory and may wildcard only below it, so it can never wave every test
+    file through (``*``, ``**``, ``*.py``, ``test_*.py``, ``**/tests/x.py``)."""
+    parts = glob.split("/")
+    if "/" not in glob:
+        return f"{glob!r} has no directory: name the folder, like backend/tests/{glob}"
+    if glob.startswith("/") or "\\" in glob or "" in parts or {".", ".."} & set(parts):
+        return f"{glob!r} must be a relative path with no empty, '.' or '..' parts"
+    if _WILDCARDS & set(parts[0]):
+        return f"{glob!r} must start with a directory name, not a wildcard"
+    return None
+
+
+def unmatched_globs(globs: Iterable[str], files: Sequence[str]) -> list[str]:
+    """Warnings for the globs that match none of ``files`` (the repo's tracked files);
+    not an error, since the file may come later."""
+    return [
+        f"{ALLOW_DELETIONS}: {glob!r} matches no file in the repo yet"
+        for glob in globs
+        if not any(glob_matches(glob, file) for file in files)
+    ]
 
 
 class TicketMeta(BaseModel):
@@ -33,6 +62,8 @@ class TicketMeta(BaseModel):
     estimate_h: float = Field(gt=0, le=MAX_ESTIMATE_H, allow_inf_nan=False)
     review_required: bool = False
     tracker_ref: str | None = None
+    allow_deletions: list[str] = Field(default_factory=list)
+    """Test files the ticket may delete: anchored path globs (``glob_problem``)."""
 
     @field_validator("id")
     @classmethod
@@ -74,6 +105,14 @@ class TicketMeta(BaseModel):
             seen.add(dep)
         if problems:
             raise ValueError("; ".join(dict.fromkeys(problems)))
+        return value
+
+    @field_validator("allow_deletions")
+    @classmethod
+    def _anchored_globs(cls, value: list[str]) -> list[str]:
+        problems = [problem for glob in value if (problem := glob_problem(glob))]
+        if problems:
+            raise ValueError("; ".join(problems))
         return value
 
 

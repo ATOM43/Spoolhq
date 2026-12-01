@@ -1238,6 +1238,8 @@ export interface components {
             review_required: boolean;
             /** Phase */
             phase?: number | null;
+            /** Allow Deletions */
+            allow_deletions?: string[];
             /** Ref */
             ref: string;
         };
@@ -1262,6 +1264,8 @@ export interface components {
             review_required: boolean;
             /** Phase */
             phase: number;
+            /** Allow Deletions */
+            allow_deletions: string[];
             /** Problems */
             problems: components["schemas"]["ProblemView"][];
         };
@@ -1470,6 +1474,8 @@ export interface components {
             review_required: boolean;
             /** Phase */
             phase?: number | null;
+            /** Allow Deletions */
+            allow_deletions?: string[];
         };
         /** Note */
         Note: {
@@ -1974,6 +1980,8 @@ export interface components {
             /** Body */
             body: string;
             activity?: components["schemas"]["TicketActivityView"] | null;
+            /** Warnings */
+            warnings?: string[] | null;
             run: components["schemas"]["RunView"] | null;
             /** Attempts */
             attempts: components["schemas"]["TicketAttemptView"][];
@@ -2038,6 +2046,8 @@ export interface components {
             review_required: boolean;
             /** Tracker Ref */
             tracker_ref?: string | null;
+            /** Allow Deletions */
+            allow_deletions?: string[];
         };
         /** TicketUpdate */
         TicketUpdate: {
@@ -2055,6 +2065,8 @@ export interface components {
             /** Body */
             body: string;
             activity?: components["schemas"]["TicketActivityView"] | null;
+            /** Warnings */
+            warnings?: string[] | null;
         };
         /** TicketsSaved */
         TicketsSaved: {

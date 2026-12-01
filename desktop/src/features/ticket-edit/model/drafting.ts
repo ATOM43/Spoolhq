@@ -19,6 +19,9 @@ export interface Drafted {
   notes: string[];
   /** Null when the planner's phase had a problem: the daemon then picks it. */
   phase: number | null;
+  /** The test files the draft may delete; empty when the planner's globs had a
+   * problem (left out, like the phase). */
+  allowDeletions: string[];
 }
 
 /** Start drafting from `request`; resolves to the job's id, or rejects with the
@@ -63,6 +66,7 @@ export function draftsOf(job: DraftJob): Drafted[] {
     const problems: Problems = {};
     const notes: string[] = [];
     let phase: number | null = view.phase;
+    let allowDeletions = [...view.allow_deletions];
     for (const problem of view.problems) {
       const field = FIELDS[problem.field];
       if (field === undefined || field === "form") {
@@ -70,6 +74,9 @@ export function draftsOf(job: DraftJob): Drafted[] {
         notes.push(`Left out: ${problem.message}`);
         if (problem.field === "phase") {
           phase = null;
+        }
+        if (problem.field === "allow_deletions") {
+          allowDeletions = [];
         }
       } else {
         const before = problems[field];
@@ -91,6 +98,7 @@ export function draftsOf(job: DraftJob): Drafted[] {
       problems,
       notes,
       phase,
+      allowDeletions,
     };
   });
 }
@@ -123,7 +131,7 @@ export async function saveDrafts(project: string, drafts: Drafted[]) {
     api.POST("/api/projects/{name}/tickets/batch", {
       params: { path: { name: project } },
       body: {
-        tickets: drafts.map(({ ref, draft, phase }) => ({
+        tickets: drafts.map(({ ref, draft, phase, allowDeletions }) => ({
           ref,
           title: draft.title,
           scope: draft.scope,
@@ -132,6 +140,7 @@ export async function saveDrafts(project: string, drafts: Drafted[]) {
           estimate_h: Number(draft.estimate),
           review_required: draft.reviewRequired,
           phase,
+          allow_deletions: allowDeletions,
         })),
       },
     }),

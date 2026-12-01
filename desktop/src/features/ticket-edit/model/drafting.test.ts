@@ -21,6 +21,7 @@ const job = (problems: { code: string; message: string; field: string }[]) =>
         estimate_h: 2,
         review_required: false,
         phase: -1,
+        allow_deletions: ["backend/tests/test_items*.py"],
         problems,
       },
     ],
@@ -50,6 +51,23 @@ describe("draftsOf", () => {
     });
     expect(d?.notes).toEqual(["Left out: phase: must be 0 or more"]);
     expect(d?.phase).toBeNull();
+    expect(d?.allowDeletions).toEqual(["backend/tests/test_items*.py"]);
+  });
+
+  it("leaves the globs out when the daemon found a problem with them", () => {
+    const [d] = draftsOf(
+      job([
+        {
+          code: "broad_glob",
+          message: "allow_deletions: '*.py' has no directory",
+          field: "allow_deletions",
+        },
+      ]),
+    );
+    expect(d?.allowDeletions).toEqual([]);
+    expect(d?.notes).toEqual([
+      "Left out: allow_deletions: '*.py' has no directory",
+    ]);
   });
 });
 

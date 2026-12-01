@@ -9,6 +9,7 @@ from spoolhq.services.gates import (
     DEFAULT_TEST_PATHS,
     Coverage,
     FileChange,
+    GateResult,
     GateStatus,
     check_tests,
 )
@@ -139,3 +140,36 @@ def test_a_coverage_problem_fails_the_guard(tmp_path: Path) -> None:
     problem = "Coverage report coverage.xml wasn't written; the test command must write it"
     coverage = Coverage(stored=91.2, problem=problem)
     assert guard(tmp_path, [], coverage=coverage) == (GateStatus.FAILED, problem)
+
+
+# allow_deletions: a ticket may declare the test files it removes ------------------------
+
+ITEMS = ("backend/tests/test_items.py", "backend/tests/test_items_api.py")
+
+
+def declared(tmp_path: Path, paths: tuple[str, ...], globs: tuple[str, ...]) -> GateResult:
+    changes = [FileChange(path, PY.encode(), deleted=True) for path in paths]
+    return check_tests(tmp_path, changes, DEFAULT_TEST_PATHS, (), Coverage(), globs)
+
+
+def test_declared_deletions_pass(tmp_path: Path) -> None:
+    result = declared(tmp_path, ITEMS, ("backend/tests/test_items*.py",))
+    assert (result.status, result.excerpt) == (GateStatus.PASSED, "")
+
+
+def test_an_undeclared_deletion_still_fails_and_names_the_field(tmp_path: Path) -> None:
+    paths = (*ITEMS, "backend/tests/test_users.py")
+    result = declared(tmp_path, paths, ("backend/tests/test_items*.py",))
+    assert result.status is GateStatus.FAILED
+    assert result.excerpt == (
+        "Deleted test file backend/tests/test_users.py; add it to the ticket's"
+        " allow_deletions if this removal is intended"
+    )
+
+
+def test_without_allow_deletions_every_deletion_fails_as_before(tmp_path: Path) -> None:
+    result = declared(tmp_path, ITEMS, ())
+    assert result.status is GateStatus.FAILED
+    assert [line.split(";")[0] for line in result.excerpt.splitlines()] == [
+        f"Deleted test file {path}" for path in ITEMS
+    ]

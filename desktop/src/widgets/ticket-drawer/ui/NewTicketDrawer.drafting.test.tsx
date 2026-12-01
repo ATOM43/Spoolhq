@@ -49,6 +49,7 @@ const draft = (ref: string, more: Record<string, unknown> = {}) => ({
   estimate_h: 2,
   review_required: false,
   phase: 0,
+  allow_deletions: [] as string[],
   problems: [] as Problem[],
   ...more,
 });

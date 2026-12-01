@@ -60,6 +60,23 @@ Unknown keys are errors, so a typo never silently falls back to a default. Value
 | `estimate_h` | yes | | Hours: a number above 0 and at most 40. |
 | `review_required` | no | `false` | `true` or `false`. |
 | `tracker_ref` | no | `null` | The ticket's id in an external tracker, or `null`. |
+| `allow_deletions` | no | `[]` | Test files the ticket may delete, as path globs (see [below](#allow_deletions)). Written only when not empty. |
+
+### allow_deletions
+
+The [test guard](gates.md#test-guard) blocks a ticket that deletes a test file. A ticket whose scope really removes tests declares them:
+
+```yaml
+allow_deletions: [backend/tests/test_items*.py, backend/tests/items/**]
+```
+
+A deleted test file matching one of the globs passes the guard; every other deletion is still blocked. Globs are matched against repo paths part by part: `*`, `?` and `[...]` stay within one folder, `**` spans any number of folders. Each glob must:
+
+- contain a `/`: `*`, `**`, `*.py` and `test_*.py` are refused;
+- start with a literal folder name, not a wildcard (`**/tests/x.py` is refused);
+- be relative, with no empty, `.` or `..` parts and no backslash.
+
+So a glob always names a folder and may only wildcard below it. A refused glob is a `validation_error` on the `allow_deletions` field (`meta.allow_deletions` when editing, `tickets.<n>.allow_deletions` in a batch). A glob that matches no file tracked in the repo is only a warning (the API's `warnings` after a save): the file may not exist yet. Only this field authorises a deletion; the ticket's prose never does, and no setting turns the guard off.
 
 Only single files are checked here. Whether every `depends_on` id exists, whether the dependencies form a cycle, and which status changes are allowed are checks on the whole plan: see [scheduler.md](scheduler.md).
 
@@ -91,6 +108,7 @@ Every problem is reported at once, one line each, as `tickets/<file>: <field>: <
 | Self-dependency | `tickets/T04-x.md: depends_on: T04 cannot depend on itself` |
 | Duplicate dependency | `tickets/T04-x.md: depends_on: T02 is listed more than once` |
 | Dependency not an id | `tickets/T04-x.md: depends_on: 't2' is not a ticket id (must be T followed by 2 or 3 digits, like T04)` |
+| Over-broad deletion glob | `tickets/T04-x.md: allow_deletions: '*.py' has no directory: name the folder, like backend/tests/*.py` |
 | Estimate out of range | `tickets/T04-x.md: estimate_h: must be greater than 0` (or `must be at most 40`) |
 | Wrong type | `tickets/T04-x.md: phase: input should be a valid integer` |
 | No frontmatter | `tickets/T04-x.md: line 1: the file must start with a '---' line opening the frontmatter` |
