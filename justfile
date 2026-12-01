@@ -31,6 +31,7 @@ lint-daemon:
     uv run --directory daemon lint-imports
     uv run --directory daemon python ../scripts/check_line_limit.py
     uv run --directory daemon python ../scripts/check_decisions.py
+    uv run --directory daemon python ../scripts/check_plan.py
     uv run --directory daemon pytest -q -p no:cacheprovider --no-cov tests/api/test_openapi.py tests/test_layout.py tests/services/scheduler/test_scheduler.py tests/services/projects/test_task_example.py
 
 lint-desktop:

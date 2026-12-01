@@ -503,3 +503,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 497 · A draft's bad phase is still left out with a note; only globs block · docs/decisions/projects-tickets.md
 498 · The test guard counts a kept Python file's tests and skip markers with `ast` · docs/decisions/runloop.md
 499 · JS/TS test files keep the textual marker check; it is a heuristic · docs/decisions/runloop.md
+500 · Plan.md is an index; each ticket is its own file under `docs/plan/` · docs/decisions/core.md
+501 · T57's file is exempt from the scope-bullets check by name · docs/decisions/core.md

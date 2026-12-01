@@ -133,6 +133,121 @@ def test_a_rust_file_over_the_limit_fails(tmp_path: Path) -> None:
     assert found == [("desktop/src-tauri/src/long.rs", 501)]
 
 
+# Plan.md and docs/plan/ (scripts/check_plan.py, run by `just lint`).
+
+
+def _ticket(tid: str, estimate: str = "2", done_when: bool = True) -> str:
+    body = f"### {tid} · Title\n\nPurpose. *Depends on: — · {estimate} h*\n\n- Scope.\n"
+    return body + ("\nDone when:\n\n- [ ] Done\n" if done_when else "")
+
+
+def _plan(
+    root: Path,
+    rows: list[tuple[str, str, str]],
+    files: dict[str, str] | None = None,
+    stated: tuple[int, str] | None = None,
+    critical: str = "T01 → T02",
+) -> Path:
+    """A Plan.md with `rows` of (id, depends, estimate) and docs/plan/<name> files."""
+    total = sum(float(est) for _, _, est in rows)
+    count, hours = stated or (len(rows), f"{total:g}")
+    table = "".join(
+        f"| [{tid}](docs/plan/{tid}-title.md) | Title | 5 Release | {dep} | {est} |\n"
+        for tid, dep, est in rows
+    )
+    (root / "Plan.md").write_text(
+        f"# Plan\n\nv1 is **{count} tickets in 6 phases, about {hours} hours**.\n\n"
+        "| ID | Ticket | Phase | Depends on | Est. \\[h\\] |\n| --- | --- | --- | --- | --- |\n"
+        f"{table}|  | **Total** |  |  | **{hours}** |\n\n"
+        f"Critical path, if tickets ran in parallel: {critical} (4 h).\n",
+        encoding="utf-8",
+    )
+    folder = root / "docs" / "plan"
+    folder.mkdir(parents=True)
+    if files is None:
+        files = {f"{tid}-title.md": _ticket(tid, est) for tid, _, est in rows}
+    for name, text in files.items():
+        (folder / name).write_text(text, encoding="utf-8")
+    return root
+
+
+GOOD_ROWS = [("T01", "—", "2"), ("T02", "T01", "2")]
+
+
+def _check_plan(root: Path) -> list[str]:
+    found: list[str] = _script("check_plan").problems(root)
+    return found
+
+
+def test_the_repo_plan_is_consistent() -> None:
+    assert _check_plan(TESTS_DIR.parents[1]) == []
+
+
+def test_a_consistent_plan_passes(tmp_path: Path) -> None:
+    assert _check_plan(_plan(tmp_path, GOOD_ROWS)) == []
+
+
+def test_a_row_with_no_file_fails(tmp_path: Path) -> None:
+    root = _plan(tmp_path, GOOD_ROWS, files={"T01-title.md": _ticket("T01")})
+    assert _check_plan(root) == ["Plan.md: T02 has no docs/plan/T02-*.md file"]
+
+
+def test_a_file_with_no_row_fails(tmp_path: Path) -> None:
+    files = {f"{tid}-title.md": _ticket(tid) for tid in ("T01", "T02", "T03")}
+    root = _plan(tmp_path, GOOD_ROWS, files=files)
+    assert _check_plan(root) == ["docs/plan/T03-title.md: T03 has no row in Plan.md"]
+
+
+def test_two_files_sharing_a_prefix_fail(tmp_path: Path) -> None:
+    files = {f"{tid}-title.md": _ticket(tid) for tid in ("T01", "T02")}
+    root = _plan(tmp_path, GOOD_ROWS, files={**files, "T02-old-title.md": _ticket("T02")})
+    assert "docs/plan: T02 has 2 files: T02-old-title.md, T02-title.md" in _check_plan(root)
+
+
+def test_an_id_listed_twice_fails(tmp_path: Path) -> None:
+    root = _plan(tmp_path, [*GOOD_ROWS, ("T02", "T01", "2")], stated=(2, "6"))
+    assert "Plan.md: T02 is listed 2 times" in _check_plan(root)
+
+
+def test_a_file_estimate_that_differs_from_its_row_fails(tmp_path: Path) -> None:
+    files = {"T01-title.md": _ticket("T01"), "T02-title.md": _ticket("T02", "3.5")}
+    root = _plan(tmp_path, GOOD_ROWS, files=files)
+    assert _check_plan(root) == ["T02: file estimate 3.5 h != Plan.md row 2 h"]
+
+
+def test_a_stated_total_that_differs_from_the_column_fails(tmp_path: Path) -> None:
+    root = _plan(tmp_path, GOOD_ROWS, stated=(2, "5"))
+    assert "Plan.md: Total row says 5 h, Est. column sums to 4 h" in _check_plan(root)
+
+
+def test_a_stated_count_that_differs_from_the_rows_fails(tmp_path: Path) -> None:
+    root = _plan(tmp_path, GOOD_ROWS, stated=(3, "4"))
+    assert _check_plan(root) == ["Plan.md: overview says 3 tickets, table has 2"]
+
+
+def test_a_critical_path_naming_an_unknown_id_fails(tmp_path: Path) -> None:
+    root = _plan(tmp_path, GOOD_ROWS, critical="T01 → T09")
+    assert _check_plan(root) == ["Plan.md: critical path names T09, which has no row"]
+
+
+def test_a_depends_cell_naming_an_unknown_id_fails(tmp_path: Path) -> None:
+    root = _plan(tmp_path, [("T01", "—", "2"), ("T02", "T01, T08", "2")])
+    assert _check_plan(root) == ["Plan.md: T02 depends on T08, which has no row"]
+
+
+def test_a_file_missing_its_done_when_fails(tmp_path: Path) -> None:
+    files = {"T01-title.md": _ticket("T01"), "T02-title.md": _ticket("T02", done_when=False)}
+    root = _plan(tmp_path, GOOD_ROWS, files=files)
+    assert _check_plan(root) == ["T02: no `Done when:` checklist"]
+
+
+def test_a_file_missing_its_purpose_and_scope_fails(tmp_path: Path) -> None:
+    files = {"T01-title.md": _ticket("T01"), "T02-title.md": "### T02 · Title\n\nDone when:\n"}
+    found = _check_plan(_plan(tmp_path, GOOD_ROWS, files=files))
+    assert "T02: no purpose line ending in `*Depends on: … · N h*`" in found
+    assert "T02: no scope bullets before `Done when:`" in found
+
+
 def _progress(root: Path, entries: int) -> Path:
     body = "".join(f"## Entry {n}\n\nDone.\n\n" for n in range(entries))
     (root / "PROGRESS.md").write_text(

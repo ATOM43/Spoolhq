@@ -17,6 +17,7 @@ Rules for coding agents (and humans) changing SpoolHQ. Details live in the linke
 - **Work directly on main. No branches, no pull requests.** See `CONTRIBUTING.md`.
 - **No source file over 500 lines** (tests exempt); `just lint` runs `scripts/check_line_limit.py`.
 - **Decisions**: record notable choices as a new entry at the bottom of the matching `docs/decisions/<area>.md`, plus one line in the `DECISIONS.md` index (how is at its top; `just lint` checks both agree).
+- **Plan**: `Plan.md` is an index; each ticket's detail is its own file, `docs/plan/T<NN>-<slug>.md`. Adding a ticket means one new file there plus one row in the index; a ticket edits only its own file and row. `just lint` (`scripts/check_plan.py`) checks they agree ([format](docs/plan/README.md)).
 - **Progress**: add a `PROGRESS.md` entry for each finished ticket. Agents started by SpoolHQ leave `PROGRESS.md` alone: SpoolHQ adds the entry from their `<progress>` block when it merges.
 
 ## Saving tokens
