@@ -1,12 +1,16 @@
 """The test guard: a ticket may not delete, remove, skip or focus tests, or lower coverage.
 
-Test files match ``gates.test_paths``. Tests are found by name: ``def test…`` in Python,
-a named ``it(``/``test(`` in JS/TS. A removal or added marker passes only when a "Done
-when" item names that exact test file or test name; a deleted test file also passes when
-it matches one of the ticket's ``allow_deletions`` globs. The caller reads the changes from
-git (``FileChange``), so this package stays git-free. See ``docs/gates.md#test-guard``.
+Test files match ``gates.test_paths``. A Python file that parses before and after is read
+with ``ast``: fewer ``test_`` functions (module level or in classes) or more skip markers
+fail. Anything else (JS/TS, or Python that doesn't parse) gets the textual heuristic:
+tests found by name (``def test…``, a named ``it(``/``test(``) and markers on added lines.
+A removal or added marker passes only when a "Done when" item names that exact test file
+or test name; a file matching one of the ticket's ``allow_deletions`` globs is exempt from
+all of it. The caller reads the changes from git (``FileChange``), so this package stays
+git-free. See ``docs/gates.md#test-guard``.
 """
 
+import ast
 import re
 import time
 from collections import Counter
@@ -24,15 +28,32 @@ COVERAGE_DROP = 0.5
 """How many points below main's total a ticket's total may fall."""
 # The most specific first: the first marker found on a line is the one reported.
 MARKERS = (
+    "pytest.mark.skipif",
     "pytest.mark.skip",
     "pytest.skip(",
     "unittest.skip",
+    "unittest.expectedFailure",
     "xfail",
     "xdescribe(",
     "xit(",
     ".skip(",
     ".only(",
 )
+# Python markers by the last two parts of their dotted name (``@mark.skip`` counts too);
+# a renamed import (``import pytest as pt``) is not followed.
+PY_MARKERS = {
+    ("mark", "skip"): "pytest.mark.skip",
+    ("mark", "skipif"): "pytest.mark.skipif",
+    ("mark", "xfail"): "pytest.mark.xfail",
+    ("pytest", "skip"): "pytest.skip(",
+    ("unittest", "skip"): "unittest.skip",
+    ("unittest", "skipIf"): "unittest.skipIf",
+    ("unittest", "skipUnless"): "unittest.skipUnless",
+    ("unittest", "expectedFailure"): "unittest.expectedFailure",
+}
+# Decorators imported by name (``from unittest import skip``).
+PY_BARE_MARKERS = {"skip", "skipIf", "skipUnless", "expectedFailure", "xfail"}
+HINT = "; add the file to the ticket's allow_deletions if this is intended"
 JS_SUFFIXES = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts")
 _PY_TEST = re.compile(r"^[ \t]*(?:async[ \t]+)?def[ \t]+(test\w*)[ \t]*\(", re.MULTILINE)
 _JS_TEST = re.compile(r"""\b(?:it|test)(?:\.\w+)*\s*\(\s*(["'`])(.+?)\1""")
@@ -77,6 +98,82 @@ def _text(data: bytes | None) -> str:
     return "" if data is None else data.decode("utf-8", errors="replace")
 
 
+def _parse(text: str) -> ast.Module | None:
+    try:
+        return ast.parse(text)
+    except (SyntaxError, ValueError):
+        return None
+
+
+def _py_tests(body: list[ast.stmt]) -> list[str]:
+    """The ``test_`` functions at this level and in classes, at any depth."""
+    names: list[str] = []
+    for node in body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            names += [node.name] if node.name.startswith("test_") else []
+        elif isinstance(node, ast.ClassDef):
+            names += _py_tests(node.body)
+    return names
+
+
+def _last_two(node: ast.Attribute) -> tuple[str, str]:
+    inner = node.value
+    prefix = (
+        inner.id
+        if isinstance(inner, ast.Name)
+        else inner.attr
+        if isinstance(inner, ast.Attribute)
+        else ""
+    )
+    return prefix, node.attr
+
+
+def _py_markers(tree: ast.Module) -> list[tuple[int, str]]:
+    """Each skip or xfail marker in ``tree`` as (line number, label)."""
+    found: list[tuple[int, str]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and _last_two(node) in PY_MARKERS:
+            found.append((node.lineno, PY_MARKERS[_last_two(node)]))
+        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            for decorator in node.decorator_list:
+                target = decorator.func if isinstance(decorator, ast.Call) else decorator
+                if isinstance(target, ast.Name) and target.id in PY_BARE_MARKERS:
+                    found.append((decorator.lineno, target.id))
+    return found
+
+
+def _python_problems(
+    path: str,
+    old_path: str,
+    before: ast.Module,
+    after: ast.Module,
+    after_text: str,
+    added_lines: set[int],
+    done_when: Sequence[str],
+) -> list[str]:
+    """Fewer ``test_`` functions (counted, so a rename passes) or more skip markers."""
+    problems: list[str] = []
+    old_tests, new_tests = _py_tests(before.body), _py_tests(after.body)
+    gone = Counter(old_tests) - Counter(new_tests)
+    if len(new_tests) < len(old_tests) and not all(_named(name, done_when) for name in gone):
+        problems.append(
+            f"Removed tests in {old_path}: {len(old_tests)} test functions before,"
+            f" {len(new_tests)} after (no longer found: {', '.join(sorted(gone))}){HINT}"
+        )
+    old_markers = Counter(label for _, label in _py_markers(before))
+    markers = _py_markers(after)
+    tests = _tests(path, after_text)
+    for label in sorted(set(Counter(label for _, label in markers) - old_markers)):
+        lines = sorted(line for line, found in markers if found == label)
+        # The new ones are on added lines; if git paired them oddly, report them all.
+        for line in [line for line in lines if line in added_lines] or lines:
+            test = _test_at(tests, line)
+            if test is None or not _named(test, done_when):
+                where = f" ({test})" if test else ""
+                problems.append(f"Added {label} in {path}:{line}{where}{HINT}")
+    return problems
+
+
 def _file_problems(
     worktree: Path,
     change: FileChange,
@@ -88,10 +185,11 @@ def _file_problems(
     was_test, is_test = is_exempt(old_path, test_paths), is_exempt(change.path, test_paths)
     if not (was_test or is_test) or _named(old_path, done_when) or _named(change.path, done_when):
         return []
-    before = Counter(name for _, name in _tests(old_path, _text(change.before)))
+    if any(glob_matches(glob, p) for glob in allow_deletions for p in {old_path, change.path}):
+        return []
+    before_text = _text(change.before)
+    before = Counter(name for _, name in _tests(old_path, before_text))
     if change.deleted:
-        if any(glob_matches(glob, change.path) for glob in allow_deletions):
-            return []
         if was_test and (not before or not all(_named(name, done_when) for name in before)):
             return [
                 f"Deleted test file {change.path}; add it to the ticket's allow_deletions"
@@ -100,9 +198,17 @@ def _file_problems(
         return []
     target = worktree / change.path
     after_text = "" if target.is_symlink() or not target.is_file() else _text(target.read_bytes())
+    if is_test and change.path.endswith(".py") and change.before is not None:
+        old_tree, new_tree = _parse(before_text), _parse(after_text)
+        if old_tree is not None and new_tree is not None:
+            added_lines = {line for line, _ in change.added}
+            return _python_problems(
+                change.path, old_path, old_tree, new_tree, after_text, added_lines, done_when
+            )
+    # The textual heuristic: JS/TS, a new file, or Python that doesn't parse on either side.
     tests = _tests(change.path, after_text)
     problems = [
-        f"Removed test {name} in {old_path}"
+        f"Removed test {name} in {old_path}{HINT}"
         for name in before - Counter(name for _, name in tests)
         if not _named(name, done_when)
     ]
@@ -115,7 +221,7 @@ def _file_problems(
             if test is not None and _named(test, done_when):
                 continue
             where = f" ({test})" if test else ""
-            problems.append(f"Added {marker} in {change.path}:{line}{where}")
+            problems.append(f"Added {marker} in {change.path}:{line}{where}{HINT}")
     return problems
 
 
@@ -127,9 +233,9 @@ def check_tests(
     coverage: Coverage,
     allow_deletions: Sequence[str] = (),
 ) -> GateResult:
-    """Fail on a deleted test file (unless an ``allow_deletions`` glob matches it), a
-    removed test, an added skip or focus marker, or a coverage total more than
-    ``COVERAGE_DROP`` points below main's."""
+    """Fail on a deleted test file, a removed test, an added skip or focus marker (none
+    of them in a file an ``allow_deletions`` glob matches), or a coverage total more
+    than ``COVERAGE_DROP`` points below main's."""
     start = time.monotonic()
     problems = [
         problem

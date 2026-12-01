@@ -501,3 +501,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 495 · The install stamp includes a hash of the tracked lockfiles · docs/decisions/runloop.md
 496 · A draft whose `allow_deletions` has a problem can't be saved; its globs are never dropped · docs/decisions/projects-tickets.md
 497 · A draft's bad phase is still left out with a note; only globs block · docs/decisions/projects-tickets.md
+498 · The test guard counts a kept Python file's tests and skip markers with `ast` · docs/decisions/runloop.md
+499 · JS/TS test files keep the textual marker check; it is a heuristic · docs/decisions/runloop.md

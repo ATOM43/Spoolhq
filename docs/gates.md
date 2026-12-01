@@ -46,18 +46,25 @@ A failure goes back to the implementer like any gate failure ("The built-in gate
 The fifth gate, `test_guard` ("Test guard" in the app), keeps a ticket from making its tests pass by having fewer of them. It is code (`check_tests` in `services/gates/testguard.py`), given the ticket's changes against the same merge base as the file-size gate (`ticket_changes` in `services/runloop/guards.py`: every added, changed, renamed and deleted file with its content before the ticket and its added lines from `git diff -U0`). It looks only at test files, those matching `gates.test_paths` (default `**/tests/**`, `**/test_*.py`, `**/*_test.py`, `**/*.test.*`, `**/*.spec.*`). It fails when the ticket:
 
 - deletes a test file;
-- removes a test: a `def test…` in a `.py` file, or a named `it("…")` / `test("…")` (any `.skip`/`.only` suffix) in a JS/TS file, present before and gone after; a rename git detects keeps its tests, so moving a file passes;
-- adds a skip or focus marker on an added line of a test file: `pytest.mark.skip` (so `skipif` too), `pytest.skip(`, `unittest.skip`, `xfail`, `xdescribe(`, `xit(`, `.skip(`, `.only(`;
+- removes tests from a test file it keeps, or adds a skip or focus marker to one (below);
 - lowers coverage (below).
 
-**Allowed:** a deleted test file matching one of the ticket's [`allow_deletions`](ticket-format.md#allow_deletions) globs passes. A "Done when" item that names the exact test file (its repo path) or the exact test name allows the removal or marker. A marker belongs to the test on its line, a few lines below it (a decorator) or else the nearest one above. Ticket text can only allow; it never runs anything.
+**Python test files** that parse before and after are read with the standard library's `ast`, never run:
 
-Messages name the file and test, one per line:
+- The guard counts functions whose name starts with `test_` (`def` and `async def`, at module level and inside classes, nested classes too; not functions nested in other functions). Fewer after than before fails. Counting rather than comparing names means renaming a test passes: that is refactoring, deleting is not.
+- It counts skip markers: `pytest.mark.skip`, `pytest.mark.skipif`, `pytest.mark.xfail`, `pytest.skip(…)` (so a module-level one, as an attribute anywhere in the file), `unittest.skip`, `skipIf`, `skipUnless` and `expectedFailure`, matched by the last two parts of the dotted name so `from pytest import mark` / `@mark.skip` and `pytestmark = mark.skip` count, plus `skip`, `skipIf`, `skipUnless`, `expectedFailure` and `xfail` used bare as decorators. A label found more often after than before fails, reported at its added lines. A marker already in the base, also one that moved with its test, passes. A renamed import (`import pytest as pt`) isn't followed.
+
+**JS/TS test files, and Python that doesn't parse** on either side (a new file is never compared), get the older textual check, which is a heuristic: a test is a `def test…`, or a named `it("…")` / `test("…")` (any `.skip`/`.only` suffix), present before and gone after (so here a rename fails); a marker is one of `pytest.mark.skipif`, `pytest.mark.skip`, `pytest.skip(`, `unittest.skip`, `unittest.expectedFailure`, `xfail`, `xdescribe(`, `xit(`, `.skip(`, `.only(` anywhere on an added line, so `it.skip(`, `test.only(` and `describe.skip(` fail, and so does a comment containing one. `.only` counts because it silently stops every other test in the file. A Python file that no longer parses doesn't crash the guard; it is checked this way, and the lint and test gates report the syntax error. A rename git detects keeps its tests, so moving a file passes.
+
+**Allowed:** a test file matching one of the ticket's [`allow_deletions`](ticket-format.md#allow_deletions) globs is exempt from all of the above: a ticket allowed to delete the file is allowed to gut it. A "Done when" item that names the exact test file (its repo path) or the exact test name allows the removal or marker. A marker belongs to the test on its line, a few lines below it (a decorator) or else the nearest one above. Ticket text can only allow; it never runs anything.
+
+Messages name the file, what was found and the way out, one per line:
 
 ```text
 Deleted test file backend/tests/test_old.py; add it to the ticket's allow_deletions if this removal is intended
-Removed test test_limit_at_50hz in backend/tests/test_review.py
-Added pytest.mark.skip in backend/tests/test_review.py:12 (test_limit_at_50hz)
+Removed tests in backend/tests/test_review.py: 2 test functions before, 1 after (no longer found: test_limit_at_50hz); add the file to the ticket's allow_deletions if this is intended
+Added pytest.mark.skip in backend/tests/test_review.py:12 (test_limit_at_50hz); add the file to the ticket's allow_deletions if this is intended
+Removed test adds two in src/sum.test.ts; add the file to the ticket's allow_deletions if this is intended
 Coverage fell from 91.2% to 88.4%
 ```
 

@@ -50,7 +50,11 @@ def test_a_removed_python_test_fails_with_its_name(tmp_path: Path) -> None:
     after = "def test_other():\n    pass\n"
     status, text = guard(tmp_path, [changed(tmp_path, "backend/tests/test_review.py", PY, after)])
     assert status is GateStatus.FAILED
-    assert "Removed test test_limit_at_50hz in backend/tests/test_review.py" in text
+    assert text == (
+        "Removed tests in backend/tests/test_review.py: 2 test functions before, 1 after"
+        " (no longer found: test_limit_at_50hz); add the file to the ticket's"
+        " allow_deletions if this is intended"
+    )
 
 
 def test_a_removed_js_test_fails(tmp_path: Path) -> None:
@@ -79,7 +83,10 @@ def test_an_added_skip_or_focus_marker_fails(
 def test_a_skip_marker_names_its_test(tmp_path: Path) -> None:
     after = "import pytest\n@pytest.mark.skip\n" + PY
     _, text = guard(tmp_path, [changed(tmp_path, "tests/test_a.py", PY, after)])
-    assert text == "Added pytest.mark.skip in tests/test_a.py:2 (test_limit_at_50hz)"
+    assert text == (
+        "Added pytest.mark.skip in tests/test_a.py:2 (test_limit_at_50hz); add the file"
+        " to the ticket's allow_deletions if this is intended"
+    )
 
 
 @pytest.mark.parametrize(

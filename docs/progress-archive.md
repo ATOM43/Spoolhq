@@ -666,3 +666,14 @@ T29 made `spool run status` show `last merged: ticket · short sha · ticket/id`
 - `scripts/bench_score.py` and `just bench-score <app> <adapter> <suite>`: runs on a temporary copy of the app; the suite per requirement and its measurements, `just`/`make` lint and test, optional `--coverage`, SpoolHQ's file-size gate, and with `--project` the run log's tickets, first-try passes, retries, verdicts, blocked tickets, approvals, unblocks, tokens, cost and time. Reference: lint and tests pass, coverage 99% (with pytest-cov added for the run), 0 of 163 files over 500 lines.
 - Tests: `tests/test_layout.py` (the JUnit report by requirement, the process numbers from a fake run log, the summary's lines, the coverage total, and an end-to-end run on a tiny suite and app).
 - Docs: `docs/benchmarks/README.md` (rules, the folder, scoring), `docs/README.md`; DECISIONS 478.
+
+## T54 · Gate feedback the implementer can act on
+
+- Plan (with the ticket): T54–T57 added (Phase 5, no dependencies; 56 tickets, 124 h); critical path unchanged (48.5 h); T25 and T53 untouched.
+- CI first: main's latest runs (T25) were green; nothing to fix.
+- Gates: `build_excerpt` keeps output within 25% of the 8,000-character budget whole; over that, whole diagnostics first (`diagnostic_blocks`), then head, tail and the window before the first failure, never splitting a dropped one; `_priority` knows ruff, mypy, eslint, tsc and pytest shapes; every excerpt from a log ends with its path relative to the workspace, or the count of diagnostics left out (`run_gates(…, log_root=)`).
+- On the dogfood logs: 9,308 chars, 4 → 15 of 15 diagnostics; 8,023 chars, 4 → 13 of 13.
+- Run loop: the block reason lists every failing gate in run order (`GateRun.failed_commands`, also for gates on merged code); each attempt writes `prompt.md` before the agent runs, with its SHA-256 in `attempts.prompt_sha256` (schema 11, `services/runs/prompts.py`).
+- Context: the render-side cap (`GATE_EXCERPT_MAX`) is 10,500 so the slack survives rendering (asked of the user).
+- Tests: the two dogfood logs as fixtures, a 120,000-character log with 400 diagnostics, each diagnostic shape, the recipe-only log, eslint file lines, filler never splitting a diagnostic, two failing gates in the reason, `prompt.md` and its hash per attempt, and the round trip from `gates.json` into the retry prompt.
+- Docs: `gates.md` (the excerpt), `run-loop.md`, `runs.md`, `context.md`; DECISIONS 479–482.

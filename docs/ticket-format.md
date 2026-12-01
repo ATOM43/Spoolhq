@@ -70,7 +70,7 @@ The [test guard](gates.md#test-guard) blocks a ticket that deletes a test file. 
 allow_deletions: [backend/tests/test_items*.py, backend/tests/items/**]
 ```
 
-A deleted test file matching one of the globs passes the guard; every other deletion is still blocked. Globs are matched against repo paths part by part: `*`, `?` and `[...]` stay within one folder, `**` spans any number of folders. Each glob must:
+A deleted test file matching one of the globs passes the guard, and so does a kept test file matching one that loses tests or gains skip markers; every other deletion is still blocked. Globs are matched against repo paths part by part: `*`, `?` and `[...]` stay within one folder, `**` spans any number of folders. Each glob must:
 
 - contain a `/`: `*`, `**`, `*.py` and `test_*.py` are refused;
 - start with a literal folder name, not a wildcard (`**/tests/x.py` is refused);
