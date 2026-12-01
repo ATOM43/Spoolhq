@@ -97,7 +97,7 @@ The built-in templates are checked in SpoolHQ's CI on Linux, macOS and Windows (
 3. Add `{{_copier_conf.answers_file}}.jinja` containing `{{ _copier_answers|to_nice_yaml -}}`, so the answers file is written.
 4. Set `_exclude` to keep `spoolhq-template.yaml` out of the project. `_exclude` replaces Copier's defaults, so repeat them (`copier.yml`, `~*`, `*.py[co]`, `__pycache__`, `.git`, `.DS_Store`).
 5. No `_tasks`, `_migrations` or `_jinja_extensions`. Lockfiles belong in the template, so `install` can run locked.
-6. Start the [notes layout](#the-notes-layout): `PROGRESS.md` with the empty markers, a `DECISIONS.md` index header, `docs/decisions/.gitkeep`, and a `CLAUDE.md` with rules only.
+6. Start the [notes layout](#the-notes-layout): `PROGRESS.md` with the empty markers, `docs/progress/.gitkeep`, a `DECISIONS.md` index header, `docs/decisions/.gitkeep`, and a `CLAUDE.md` with rules only.
 7. Write `spoolhq-template.yaml`. Make the description say what exists and where new work goes: the planner treats the template's setup as done.
 8. Run `spool templates check <folder>` until it passes.
 
@@ -105,10 +105,11 @@ The built-in templates are checked in SpoolHQ's CI on Linux, macOS and Windows (
 
 A generated project starts in the split layout SpoolHQ writes at each merge ([notes files](integration.md#notes-files)), so its first merge has nothing to convert:
 
-- `PROGRESS.md`: a `# Progress` title, a short `## What exists` summary for people to keep up to date, then the empty `<!-- spoolhq:recent:start -->` and `<!-- spoolhq:recent:end -->` markers SpoolHQ puts entries between.
+- `PROGRESS.md`: a `# Progress` title, a short `## What exists` summary for people to keep up to date, then the empty `<!-- spoolhq:recent:start -->` and `<!-- spoolhq:recent:end -->` markers SpoolHQ puts each ticket's summary of at most 80 words between (the five newest; the oldest is deleted, never archived).
+- `docs/progress/.gitkeep`, so the folder for each ticket's full note (`docs/progress/T<NN>.md`) exists before the first merge. There is no `docs/progress-archive.md`.
 - `DECISIONS.md`: the index header (what the index is and that SpoolHQ adds the lines), no entries. Keep lines in it from starting with `N. `, `- ` or `* `, or the first merge would read them as old flat entries.
 - `docs/decisions/.gitkeep`, so the folder exists before the first decision.
-- `CLAUDE.md`: rules only. It says progress and decisions go in the run note, never into the notes files.
+- `CLAUDE.md`: rules only. It says progress and decisions go in the run note, never into the notes files, that a ticket's full note ends up in `docs/progress/T<NN>.md` and its 80-word summary in `PROGRESS.md`, and that nothing is archived.
 - `project.yaml` (written by SpoolHQ, not the template) lists every setting with its default, including `notes.decision_areas`, `gates.max_file_lines` and, from the contract, `gates.coverage_report`.
 
 A template keeps its own line check if it has one; SpoolHQ's built-in [file-size gate](gates.md#file-size) runs in every project anyway.

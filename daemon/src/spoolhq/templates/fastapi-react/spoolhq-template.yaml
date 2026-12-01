@@ -14,7 +14,8 @@ description: >
   model, migration, service, router, entity, feature, widget, page and tests; GET
   /api/health exists. The justfile has install, dev, lint (including a 500-line limit
   on source files) and test; CI runs them on GitHub Actions. CLAUDE.md holds the rules;
-  PROGRESS.md (a summary plus SpoolHQ's recent entries), the DECISIONS.md index and
+  PROGRESS.md (a summary plus the five newest 80-word entries), docs/progress/ (one
+  full note per ticket), the DECISIONS.md index and
   docs/decisions/ are written by SpoolHQ at each merge. Build new work as new domains and slices following the items
   example; remove or replace the items example when the spec has no use for it.
 commands:

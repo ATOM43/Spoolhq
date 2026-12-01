@@ -4,17 +4,13 @@ The five newest entries, newest at the bottom, each at most 80 words. A ticket's
 
 ## What exists
 
-Built: T01–T25, T27–T52, T54–T63 and the T43 and T48 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
+Built: T01–T25, T27–T52, T54–T64 and the T43 and T48 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
 
 - **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, file size, test guard, coverage, secret scan), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, optional Graphify code map.
 - **API and CLI**: REST with one error format, ETags and WebSocket events with replay; `spool serve`, `init`, `project`, `tickets`, `plan`, `run`, `runs`, `review`, `gates`, `prompt`, `templates`, `agents`, `worktrees`, `github`, `secrets`, `tracker`.
 - **Desktop** (`desktop/`, Tauri 2 + React): Home with Needs you, the New project dialog, Settings, and the project panel (Spec, Tickets with plan review and the ticket drawer, Run with live run, gates, review, diff and past runs, Settings), Add ticket with planner drafts, the tracker sync line.
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
-
-## T60 · Refuse bad deletion globs, and guard tests removed inside kept files
-
-A draft's `broad_glob` problem now keeps the planner's globs and blocks Save until fixed, and a single draft saved through Add ticket sends its globs. For a kept Python test file the test guard counts `test_` functions and skip markers with `ast`, so a drop fails and a rename passes; JS/TS keeps the textual check. Decisions 496–499. Full note: [T60](docs/plan/T60-refuse-bad-deletion-globs-and-guard-tests-removed-inside-kept-files.md).
 
 ## T61 · Split Plan.md into an index and one file per ticket
 
@@ -31,3 +27,7 @@ The drawer refetches a not-ready attempt artifact and shows "waiting for the res
 ## T63 · Progress notes live in ticket files; PROGRESS.md gets short entries
 
 All 80 progress entries moved verbatim into their tickets' plan files under `## Progress`, or into `docs/plan/unticketed.md`; a throwaway script found each byte for byte, exactly once. `docs/progress-archive.md` is gone: the oldest entry is now deleted. `scripts/check_plan.py` checks the entry count, the 80-word cap and each ticket's `## Progress` section. Generated projects keep their old layout. Decisions 507–509. Full note: [T63](docs/plan/T63-progress-notes-live-in-ticket-files.md).
+
+## T64 · The same notes layout in managed projects
+
+Managed projects now match SpoolHQ's own layout: at merge the run note's full text goes to `docs/progress/T<NN>.md` and its new required summary, at most 80 words, becomes the `PROGRESS.md` entry; a sixth entry deletes the oldest, and nothing is archived. A missing or long summary is a retry naming the limit and count. The notes check enforces five entries, 80 words and each progress file. The fastapi-react template starts this way. Decisions 510–513. Full note: [T64](docs/plan/T64-the-same-notes-layout-in-managed-projects.md).

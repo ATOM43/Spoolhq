@@ -20,3 +20,15 @@ Done when:
 - [ ] T46's flat-project conversion is unchanged
 - [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
 
+## Progress
+
+## T64 · The same notes layout in managed projects
+
+- CI first: main's T63 runs were green; nothing to fix.
+- Plan: T64 added (Phase 5, 2 h, no dependencies); 63 tickets, 140.5 h; critical path unchanged.
+- Run note: `summary` is required next to `progress`. `parse_run_note` collapses it to one cleaned line; none gets "The run note has no summary: add one of at most 80 words", over 80 gets "The run note's summary has 81 words, over the 80-word limit; shorten it". Both go back through `send_back` as a retry, never a block. The implementer prompt asks for both fields. The summary is stored on the run (`runs.progress_summary`, schema version 12).
+- Writer: `write_notes` checks the ticket id, writes `docs/progress/T<NN>.md` (`# T<NN> · title (date)` and the full note), then the summary as the newest `PROGRESS.md` entry; a sixth entry deletes the oldest. The archive constant stays only so agents still may not edit an old archive; it is never read or written. `docs/progress/` is a notes path.
+- Check: `notes_problems` now checks `PROGRESS.md` first: at most five entries (naming the oldest), at most 80 words each, each heading naming a ticket with a `docs/progress/T<NN>.md`; no markers means no entries; broken markers are reported; the archive is ignored.
+- Template: `PROGRESS.md` text, `docs/progress/.gitkeep`, a `CLAUDE.md` rule, the contract description. `spool templates check fastapi-react` passes with no `notes:` line.
+- T46's flat conversion is untouched; `test_a_flat_project_is_converted_on_its_first_merge` passes unchanged.
+- Decisions 510–513 (513 closes the T63 mismatch, superseding 509).
