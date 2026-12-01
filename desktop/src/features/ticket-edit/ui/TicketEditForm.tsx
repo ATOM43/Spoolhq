@@ -17,6 +17,7 @@ import {
   draftOf,
   EMPTY_DRAFT,
   fixFirst,
+  globProblemCount,
   problemCount,
   sameDraft,
   saveError,
@@ -26,6 +27,7 @@ import {
   type Problems,
   type SaveError,
 } from "../model/form";
+import { DeletionGlobs } from "./DeletionGlobs";
 
 /**
  * The drawer in edit mode: title, Scope and "Done when" as markdown, dependencies,
@@ -48,6 +50,7 @@ export function TicketEditForm({
   drafted = {},
   batch = false,
   allowDeletions,
+  onAllowDeletionsChange,
   onDone,
   onReload,
   onDirtyChange,
@@ -72,6 +75,8 @@ export function TicketEditForm({
   batch?: boolean;
   /** A planner draft's declared deletions, saved with a new ticket. */
   allowDeletions?: string[] | undefined;
+  /** With it, the form edits `allowDeletions`; each bad glob blocks Save. */
+  onAllowDeletionsChange?: (globs: string[]) => void;
   /** Leave edit mode: saved (with the ticket's id), or cancelled. */
   onDone: (saved?: string) => void;
   /** Read the ticket from disk again (this form is then remounted). */
@@ -127,7 +132,8 @@ export function TicketEditForm({
     );
   };
   const left =
-    Object.keys(drafted).length > 0 ? problemCount(draft, drafted) : 0;
+    (Object.keys(drafted).length > 0 ? problemCount(draft, drafted) : 0) +
+    globProblemCount(allowDeletions ?? []);
   const reason = save.isPending
     ? "Waiting for the daemon to answer"
     : left > 0
@@ -292,6 +298,12 @@ export function TicketEditForm({
             Review required
           </label>
         </div>
+        {allowDeletions && onAllowDeletionsChange ? (
+          <DeletionGlobs
+            globs={allowDeletions}
+            onChange={onAllowDeletionsChange}
+          />
+        ) : null}
         <FieldError id={`${id}-form`}>{fieldError("form")}</FieldError>
         {batch ? null : (
           <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-surface py-3">

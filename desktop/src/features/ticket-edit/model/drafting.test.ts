@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DaemonError } from "@/shared/api";
 
 import { batchError, draftsOf, type DraftJob } from "./drafting";
+import { globProblem } from "./form";
 
 const job = (problems: { code: string; message: string; field: string }[]) =>
   ({
@@ -54,7 +55,7 @@ describe("draftsOf", () => {
     expect(d?.allowDeletions).toEqual(["backend/tests/test_items*.py"]);
   });
 
-  it("keeps the globs and blocks saving when the daemon found a problem with them", () => {
+  it("keeps the globs when the daemon found a problem with them; the form checks each", () => {
     const [d] = draftsOf(
       job([
         {
@@ -65,10 +66,42 @@ describe("draftsOf", () => {
       ]),
     );
     expect(d?.allowDeletions).toEqual(["backend/tests/test_items*.py"]);
-    expect(d?.problems).toEqual({
-      form: "allow_deletions: '*.py' has no directory",
-    });
+    expect(d?.problems).toEqual({});
     expect(d?.notes).toEqual([]);
+  });
+});
+
+describe("globProblem", () => {
+  it.each([
+    ["backend/tests/test_items*.py", null],
+    ["backend/tests/**", null],
+    ["", "Type a glob like backend/tests/test_items*.py, or remove this entry"],
+    [
+      "*.py",
+      "'*.py' has no directory: name the folder, like backend/tests/*.py",
+    ],
+    [
+      "/abs/x.py",
+      "'/abs/x.py' must be a relative path with no empty, '.' or '..' parts",
+    ],
+    [
+      "a/../x.py",
+      "'a/../x.py' must be a relative path with no empty, '.' or '..' parts",
+    ],
+    [
+      "a\\b/x.py",
+      "'a\\b/x.py' must be a relative path with no empty, '.' or '..' parts",
+    ],
+    [
+      "**/tests/x.py",
+      "'**/tests/x.py' must start with a directory name, not a wildcard",
+    ],
+    [
+      "[ab]/x.py",
+      "'[ab]/x.py' must start with a directory name, not a wildcard",
+    ],
+  ])("%s", (glob, problem) => {
+    expect(globProblem(glob)).toBe(problem);
   });
 });
 

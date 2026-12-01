@@ -67,6 +67,34 @@ export type Problems = Partial<Record<FieldName, string>>;
 export const problemCount = (draft: Draft, drafted: Problems) =>
   Object.keys({ ...checkDraft(draft), ...drafted }).length;
 
+/** Why `glob` may not go in `allow_deletions`, or null: the daemon's `glob_problem`
+ * (`services/tickets/model.py`), mirrored so each entry shows its problem as it is
+ * typed. The daemon still validates on save. */
+export function globProblem(glob: string): string | null {
+  const parts = glob.split("/");
+  if (glob.trim() === "") {
+    return "Type a glob like backend/tests/test_items*.py, or remove this entry";
+  }
+  if (!glob.includes("/")) {
+    return `'${glob}' has no directory: name the folder, like backend/tests/${glob}`;
+  }
+  if (
+    glob.startsWith("/") ||
+    glob.includes("\\") ||
+    parts.some((part) => part === "" || part === "." || part === "..")
+  ) {
+    return `'${glob}' must be a relative path with no empty, '.' or '..' parts`;
+  }
+  if (/[*?[]/.test(parts[0] ?? "")) {
+    return `'${glob}' must start with a directory name, not a wildcard`;
+  }
+  return null;
+}
+
+/** How many of `globs` have a problem. */
+export const globProblemCount = (globs: readonly string[]) =>
+  globs.filter((glob) => globProblem(glob) !== null).length;
+
 export const fixFirst = (count: number) =>
   `Fix ${String(count)} problem${count === 1 ? "" : "s"} first`;
 

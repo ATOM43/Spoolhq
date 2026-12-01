@@ -298,11 +298,14 @@ describe("Drafting in the Add ticket form", () => {
       }),
     ];
     await drawUp();
+    expect(await screen.findByRole("textbox", { name: "Glob 1" })).toHaveValue(
+      "**/tests/x.py",
+    );
     expect(
-      await screen.findByText(
-        "allow_deletions: '**/tests/x.py' must start with a directory name, not a wildcard",
-      ),
-    ).toBeVisible();
+      screen.getByRole("textbox", { name: "Glob 1" }),
+    ).toHaveAccessibleDescription(
+      "'**/tests/x.py' must start with a directory name, not a wildcard",
+    );
     const save = screen.getByRole("button", { name: "Save" });
     expect(save).toBeDisabled();
     expect(save).toHaveAccessibleDescription("Fix 1 problem first");
@@ -312,6 +315,92 @@ describe("Drafting in the Add ticket form", () => {
       "/api/projects/{name}/tickets",
       expect.anything(),
     );
+  });
+
+  it("a glob added in the form is saved with the draft", async () => {
+    await drawUp();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Add glob" }),
+    );
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "Glob 1" }),
+      "backend/tests/test_items*.py",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(POST).toHaveBeenCalledWith(
+      "/api/projects/{name}/tickets",
+      expect.objectContaining({
+        body: expect.objectContaining({
+          allow_deletions: ["backend/tests/test_items*.py"],
+        }) as unknown,
+      }),
+    );
+  });
+
+  it("a bad glob shows its problem on its entry until corrected in place", async () => {
+    state.drafts = [draft("D1", { allow_deletions: ["backend/tests/a.py"] })];
+    await drawUp();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Add glob" }),
+    );
+    const entry = screen.getByRole("textbox", { name: "Glob 2" });
+    await userEvent.type(entry, "*.py");
+    expect(entry).toHaveAttribute("aria-invalid", "true");
+    expect(entry).toHaveAccessibleDescription(
+      "'*.py' has no directory: name the folder, like backend/tests/*.py",
+    );
+    expect(screen.getByRole("textbox", { name: "Glob 1" })).toHaveAttribute(
+      "aria-invalid",
+      "false",
+    );
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription("Fix 1 problem first");
+    await userEvent.clear(entry);
+    await userEvent.type(entry, "backend/tests/b.py");
+    expect(entry).toHaveAttribute("aria-invalid", "false");
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(POST).toHaveBeenCalledWith(
+      "/api/projects/{name}/tickets",
+      expect.objectContaining({
+        body: expect.objectContaining({
+          allow_deletions: ["backend/tests/a.py", "backend/tests/b.py"],
+        }) as unknown,
+      }),
+    );
+  });
+
+  it("removing a bad glob clears its problem", async () => {
+    state.drafts = [draft("D1", { allow_deletions: ["**/tests/x.py"] })];
+    await drawUp();
+    expect(await screen.findByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Remove glob 1" }),
+    );
+    expect(screen.queryByRole("textbox", { name: "Glob 1" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(POST).toHaveBeenCalledWith(
+      "/api/projects/{name}/tickets",
+      expect.objectContaining({
+        body: expect.not.objectContaining({
+          allow_deletions: expect.anything() as unknown,
+        }) as unknown,
+      }),
+    );
+  });
+
+  it("a bad glob in a split draft marks its tab and blocks Save all", async () => {
+    state.drafts = [draft("D1"), draft("D2", { allow_deletions: ["tests"] })];
+    await drawUp();
+    const saveAll = await screen.findByRole("button", { name: "Save all" });
+    expect(saveAll).toHaveAccessibleDescription("Fix 1 problem first");
+    expect(screen.getByRole("tab", { name: "D2, 1 problem" })).toBeVisible();
+    await userEvent.click(screen.getByRole("tab", { name: "D2, 1 problem" }));
+    const entry = screen.getByRole("textbox", { name: "Glob 1" });
+    await userEvent.type(entry, "/test_x.py");
+    expect(screen.getByRole("button", { name: "Save all" })).toBeEnabled();
   });
 
   it("three drafts show as tabs; removing D1 drops it from D2's dependencies", async () => {

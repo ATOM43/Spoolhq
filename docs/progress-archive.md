@@ -688,3 +688,14 @@ T29 made `spool run status` show `last merged: ticket · short sha · ticket/id`
 - Prompt: the implementer is told it can run the lint and test commands, packages are installed and there is no network.
 - Tests: contract (`runs_lint` for every adapter, a read-only policy failing the contract, each adapter's uv env and writable folder), the Codex profile's network and writable set, `tool_env`, install once and skipped on retry, a failing install blocking, the prompt line; opt-in `test_real_commands.py` (passed on Claude Code and Codex).
 - Docs: `agents.md` (the project's own commands), `run-loop.md`; DECISIONS 483–486.
+
+## T58 · Cap gate excerpts across all gates
+
+- CI first: main's T55 daemon tests had failed on macOS only, a PyPI connection error installing `just`; rerun.
+- Plan: T58 added (Phase 5, 1 h, no dependencies); 57 tickets, 125 h; critical path unchanged. T25 and T53 untouched.
+- Gates: `fit_excerpts` keeps all of an attempt's gate excerpts within `EXCERPTS_TOTAL` (21,000, two gates at full size): over it each gate gets an equal share, short ones first, so only the longest are cut, rebuilt by `build_excerpt` (new `left_out_before`, `slack`) with whole diagnostics first, the summed dropped count and the log path; under 1,000 per gate each is `excerpt_summary`'s one line (diagnostic count, log). `GATE_EXCERPT_MAX` stays 10,500.
+- Run loop: `previous_attempt` fits the stored excerpts and passes each gate's summary (`GateFailure.summary`).
+- Context: when the untrimmable part leaves under 2,000 characters, the renderer swaps each gate's output for its summary (cut `gate output: [trimmed: summaries only, no room]`) instead of raising; only a ticket too big on its own still raises.
+- Measured (this repo's notes, a 6,000-character ticket, four gates at full size, 120,000 budget): excerpts 39,630 → 18,750; before, `PROGRESS.md` and `DECISIONS.md` were left out; after, only `DECISIONS.md` was trimmed.
+- Tests: one gate unchanged, the larger of two shrunk and the short one whole, a shrunk excerpt's diagnostics and last line, four full gates within the total, too many gates as summaries, summary counts; the renderer's summary fallback and a still-too-big ticket; four full gates through the run loop.
+- Docs: `gates.md` (total across gates), `context.md`, `runs.md` (the prompt hash covers the redacted file); DECISIONS 487–489.

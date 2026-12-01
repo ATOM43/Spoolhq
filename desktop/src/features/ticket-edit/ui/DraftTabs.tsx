@@ -13,7 +13,7 @@ import {
   withoutDraft,
   type Drafted,
 } from "../model/drafting";
-import { fixFirst, problemCount } from "../model/form";
+import { fixFirst, globProblemCount, problemCount } from "../model/form";
 import { TicketEditForm } from "./TicketEditForm";
 
 /**
@@ -79,7 +79,8 @@ export function DraftTabs({
   if (current === undefined) {
     return null;
   }
-  const count = (d: Drafted) => problemCount(d.draft, d.problems);
+  const count = (d: Drafted) =>
+    problemCount(d.draft, d.problems) + globProblemCount(d.allowDeletions);
   const left = drafts.reduce((sum, d) => sum + count(d), 0);
   const form = (
     <>
@@ -100,6 +101,9 @@ export function DraftTabs({
         drafted={current.problems}
         batch={split}
         allowDeletions={current.allowDeletions}
+        onAllowDeletionsChange={(allowDeletions) => {
+          update(current.ref, (d) => ({ ...d, allowDeletions }));
+        }}
         onChange={(draft, field) => {
           const problems = { ...current.problems };
           // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- clears only the edited field
