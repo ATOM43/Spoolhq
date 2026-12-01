@@ -517,3 +517,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 511 · The run note's summary is required and at most 80 words; a missing or long one is a retry · docs/decisions/core.md
 512 · The notes check counts PROGRESS.md entries between the markers and needs each ticket's progress file · docs/decisions/core.md
 513 · The notes-layout mismatch T63 opened is closed; recent-plus-archive projects are not converted · docs/decisions/core.md
+514 · A client that leaves before its auth message is a disconnect, not a 4401 · docs/decisions/api.md
+515 · Every close in the events router goes through `_close`, which tolerates a vanished client · docs/decisions/api.md

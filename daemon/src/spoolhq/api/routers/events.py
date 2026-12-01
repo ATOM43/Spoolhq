@@ -16,7 +16,6 @@ socket. Each client has a bounded queue; when it is full the client is dropped w
 """
 
 import asyncio
-import contextlib
 import hmac
 import logging
 from collections.abc import Callable
@@ -85,13 +84,30 @@ class _Envelopes:
         return envelope.model_dump(mode="json")
 
 
-async def _authenticate(websocket: WebSocket, token: str) -> bool:
+async def _authenticate(websocket: WebSocket, token: str) -> bool | None:
+    """True or False for the token, or None if the client left before sending one."""
     try:
         raw = await asyncio.wait_for(websocket.receive_text(), AUTH_TIMEOUT_S)
+    except (WebSocketDisconnect, RuntimeError):  # RuntimeError: the disconnect was seen
+        return None
+    except (TimeoutError, KeyError):
+        return False
+    try:
         message = AuthMessage.model_validate_json(raw)
-    except (TimeoutError, ValidationError, WebSocketDisconnect, KeyError, RuntimeError):
+    except ValidationError:
         return False
     return hmac.compare_digest(message.token.encode(), token.encode())
+
+
+async def _close(websocket: WebSocket, code: int, reason: str = "") -> None:
+    """Close, unless the client has already gone: then there is nobody to tell."""
+    try:
+        await websocket.close(code=code, reason=reason)
+    except (WebSocketDisconnect, RuntimeError, OSError):
+        logger.debug(
+            "event stream client was already gone at close",
+            extra={"path": websocket.url.path, "close_code": code},
+        )
 
 
 @router.websocket("/api/projects/{name}/events")
@@ -102,11 +118,18 @@ async def events(websocket: WebSocket, name: str, since: int = 0) -> None:
         logger.warning(
             "refused an event stream from another origin", extra={"origin": origin[:200]}
         )
-        await websocket.close(code=1008)  # before accept: the handshake gets 403
+        await _close(websocket, 1008)  # before accept: the handshake gets 403
         return
     await websocket.accept()
-    if not await _authenticate(websocket, state.token):
-        await websocket.close(code=CLOSE_UNAUTHORIZED, reason="unauthorized")
+    authenticated = await _authenticate(websocket, state.token)
+    if authenticated is None:  # e.g. the app unsubscribed mid-handshake: not an auth failure
+        logger.debug(
+            "event stream client disconnected before authenticating",
+            extra={"path": websocket.url.path},
+        )
+        return
+    if not authenticated:
+        await _close(websocket, CLOSE_UNAUTHORIZED, "unauthorized")
         return
     try:
         folder = project_dir(name, state.settings.projects_dir)
@@ -115,7 +138,7 @@ async def events(websocket: WebSocket, name: str, since: int = 0) -> None:
     except Exception:  # an invalid name, or a run log that won't open
         runs = None
     if runs is None:
-        await websocket.close(code=CLOSE_NOT_FOUND, reason="unknown project")
+        await _close(websocket, CLOSE_NOT_FOUND, "unknown project")
         return
     await _stream(websocket, state.streams, runs.run_log, runs.bus.subscribe, since)
 
@@ -166,8 +189,7 @@ async def _stream(
         logger.warning("event stream failed", extra={"error": type(sender.exception()).__name__})
     code = CLOSE_TOO_SLOW if too_slow.is_set() else CLOSE_GOING_AWAY if stop.is_set() else None
     if code is not None and not gone:
-        with contextlib.suppress(Exception):
-            await websocket.close(code=code, reason="too_slow" if code == CLOSE_TOO_SLOW else "")
+        await _close(websocket, code, "too_slow" if code == CLOSE_TOO_SLOW else "")
 
 
 async def _send(

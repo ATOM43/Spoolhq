@@ -4,17 +4,13 @@ The five newest entries, newest at the bottom, each at most 80 words. A ticket's
 
 ## What exists
 
-Built: T01–T25, T27–T52, T54–T64 and the T43 and T48 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
+Built: T01–T25, T27–T52, T54–T65 and the T43 and T48 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
 
 - **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, file size, test guard, coverage, secret scan), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, optional Graphify code map.
 - **API and CLI**: REST with one error format, ETags and WebSocket events with replay; `spool serve`, `init`, `project`, `tickets`, `plan`, `run`, `runs`, `review`, `gates`, `prompt`, `templates`, `agents`, `worktrees`, `github`, `secrets`, `tracker`.
 - **Desktop** (`desktop/`, Tauri 2 + React): Home with Needs you, the New project dialog, Settings, and the project panel (Spec, Tickets with plan review and the ticket drawer, Run with live run, gates, review, diff and past runs, Settings), Add ticket with planner drafts, the tracker sync line.
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
-
-## T61 · Split Plan.md into an index and one file per ticket
-
-Every ticket section moved verbatim from `Plan.md` to its own `docs/plan/T<NN>-<slug>.md`, each row's ID linking to it; `Plan.md` went from 1,109 to 203 lines, and a throwaway script confirmed the move byte for byte. `scripts/check_plan.py`, in `just lint`, keeps rows, files, estimates, totals and dependencies in step. Decisions 500–501. Full note: [T61](docs/plan/T61-split-plan-md-into-an-index-and-one-file-per-ticket.md).
 
 ## T62 · allow_deletions is the only route, and a bad glob is fixable
 
@@ -31,3 +27,7 @@ All 80 progress entries moved verbatim into their tickets' plan files under `## 
 ## T64 · The same notes layout in managed projects
 
 Managed projects now match SpoolHQ's own layout: at merge the run note's full text goes to `docs/progress/T<NN>.md` and its new required summary, at most 80 words, becomes the `PROGRESS.md` entry; a sixth entry deletes the oldest, and nothing is archived. A missing or long summary is a retry naming the limit and count. The notes check enforces five entries, 80 words and each progress file. The fastapi-react template starts this way. Decisions 510–513. Full note: [T64](docs/plan/T64-the-same-notes-layout-in-managed-projects.md).
+
+## T65 · A disconnected websocket must not raise on close
+
+Leaving a project mid-handshake made Rust drop the accepted socket before its auth message; the daemon counted that as a bad token, closed 4401 on a gone socket, and the close raised. Now a pre-auth disconnect is a debug-level disconnect, and every close in the events router tolerates a vanished client. Bad tokens still get 4401. Restarts keep the token, and Rust re-reads it per connection, so streams reconnect. Decisions 514–515. Full note: [T65](docs/plan/T65-a-disconnected-websocket-must-not-raise-on-close.md).

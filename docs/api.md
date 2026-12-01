@@ -317,7 +317,7 @@ The `agent.*` events are the implementer's, recorded on its attempt; the reviewe
 
 `ws://127.0.0.1:<port>/api/projects/{name}/events?since=<seq>`
 
-**Auth.** A browser can't set headers on a WebSocket, and query strings end up in logs, so the client sends `{"type": "auth", "token": "..."}` as its first message, within 5 s. A wrong, missing or late token closes the socket with 4401 (compared with `hmac.compare_digest`).
+**Auth.** A browser can't set headers on a WebSocket, and query strings end up in logs, so the client sends `{"type": "auth", "token": "..."}` as its first message, within 5 s. A wrong, missing or late token closes the socket with 4401 (compared with `hmac.compare_digest`). A client that disconnects before sending anything is not an auth failure: the daemon logs it at debug and closes nothing. Every close the daemon sends tolerates a client that has already gone (logged at debug with the path and the intended code), so neither case reaches the error log.
 
 **Origin.** A browser's `Origin` must be one of `allowed_origins` (setting; default the Tauri webview origins `tauri://localhost`, `http://tauri.localhost`, `https://tauri.localhost` and Vite's `http://localhost:1420`); any other is refused before the handshake completes (403). No `Origin` (a non-browser client) is allowed; the token still applies.
 

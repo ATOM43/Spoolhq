@@ -3,6 +3,7 @@ duplicates, a slow client that never slows the run, and shutdown."""
 
 import asyncio
 import json
+import logging
 import threading
 import time
 from collections.abc import Iterator
@@ -255,3 +256,127 @@ def test_a_client_receives_agent_events_redacted(
         received = receive(ws, 3)
     assert key not in json.dumps(received)
     assert "[redacted: Anthropic key]" in json.dumps(received)
+
+
+# --- a client that has already gone (T65) ------------------------------------------------
+
+REAL_CLOSE = WebSocket.close
+
+
+@pytest.fixture
+def gone_at_close(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Make every server close fail as uvicorn's does once the client has gone (the close
+    frame still reaches the test client, so it doesn't hang); returns the codes tried."""
+    codes: list[int] = []
+
+    async def close(self: WebSocket, code: int = 1000, reason: str | None = None) -> None:
+        codes.append(code)
+        await REAL_CLOSE(self, code, reason)
+        raise WebSocketDisconnect(1006)
+
+    monkeypatch.setattr(WebSocket, "close", close)
+    return codes
+
+
+def gone_logs(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+    return [r for r in caplog.records if r.getMessage().startswith("event stream client")]
+
+
+def assert_logged_gone(caplog: pytest.LogCaptureFixture, path: str, code: int) -> None:
+    [record] = [r for r in gone_logs(caplog) if getattr(r, "close_code", None) == code]
+    assert record.levelno == logging.DEBUG
+    assert record.path == path  # type: ignore[attr-defined]
+
+
+def test_navigating_away_mid_handshake_is_a_disconnect_not_an_auth_failure(
+    client: TestClient, workspace: Path, gone_at_close: list[int], caplog: pytest.LogCaptureFixture
+) -> None:
+    """The app unsubscribes while Rust is still connecting: the socket is accepted, then
+    dropped before the auth message. Before T65 this closed 4401 and the close raised."""
+    caplog.set_level(logging.DEBUG, logger=events.logger.name)
+    with client.websocket_connect(ws_url(client)) as ws:
+        ws.close()
+    for _ in range(200):
+        if gone_logs(caplog):
+            break
+        time.sleep(0.01)
+    [record] = gone_logs(caplog)
+    assert record.getMessage() == "event stream client disconnected before authenticating"
+    assert record.levelno == logging.DEBUG
+    assert record.path == URL  # type: ignore[attr-defined]
+    assert gone_at_close == []  # no unauthorized close was attempted
+
+
+def test_a_bad_or_missing_token_still_closes_4401_when_the_close_fails(
+    client: TestClient,
+    workspace: Path,
+    gone_at_close: list[int],
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger=events.logger.name)
+    monkeypatch.setattr(events, "AUTH_TIMEOUT_S", 0.2)
+    with client.websocket_connect(ws_url(client)) as ws:
+        ws.send_json({"type": "auth", "token": "wrong"})
+        assert close_code(ws) == 4401
+    with client.websocket_connect(ws_url(client)) as ws:
+        assert close_code(ws) == 4401  # missing: nothing within the timeout
+    assert gone_at_close == [4401, 4401]
+    assert len([r for r in gone_logs(caplog) if r.close_code == 4401]) == 2  # type: ignore[attr-defined]
+
+
+def test_a_bad_token_is_not_logged_as_a_disconnect(
+    client: TestClient, workspace: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, logger=events.logger.name)
+    with client.websocket_connect(ws_url(client)) as ws:
+        ws.send_json({"type": "auth", "token": "wrong"})
+        assert close_code(ws) == 4401
+    assert gone_logs(caplog) == []
+
+
+def test_every_close_path_survives_a_client_that_has_gone(
+    client: TestClient,
+    token: str,
+    workspace: Path,
+    gone_at_close: list[int],
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger=events.logger.name)
+    with pytest.raises(WebSocketDisconnect):  # 1008 before accept
+        client.websocket_connect(
+            ws_url(client), headers={"Origin": "https://evil.example"}
+        ).__enter__()
+    assert_logged_gone(caplog, URL, 1008)
+
+    with client.websocket_connect(ws_url(client)) as ws:  # 4401
+        ws.send_json({"type": "auth", "token": "wrong"})
+        assert close_code(ws) == 4401
+    assert_logged_gone(caplog, URL, 4401)
+
+    nope = "/api/projects/nope/events"
+    with client.websocket_connect(ws_url(client, nope)) as ws:  # 4404
+        ws.send_json({"type": "auth", "token": token})
+        assert close_code(ws) == 4404
+    assert_logged_gone(caplog, nope, 4404)
+
+    with connect(client, token) as ws:  # 1001 on shutdown
+        client.app.state.streams.close_all()  # type: ignore[attr-defined]
+        assert close_code(ws) == 1001
+    assert_logged_gone(caplog, URL, 1001)
+
+    log = run_log(client, workspace)
+    run = log.start_run("T01")
+
+    async def stuck(_self: WebSocket, _data: Any, mode: str = "text") -> None:
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(events, "QUEUE_SIZE", 10)
+    monkeypatch.setattr(WebSocket, "send_json", stuck)
+    with connect(client, token, since=log.last_event_id()) as ws:  # 4408 too slow
+        emit(log, run.id, 50).join()
+        assert close_code(ws) == 4408
+    assert_logged_gone(caplog, URL, 4408)
+    assert gone_at_close == [1008, 4401, 4404, 1001, 4408]
