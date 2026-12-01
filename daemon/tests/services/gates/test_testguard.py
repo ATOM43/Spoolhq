@@ -1,5 +1,6 @@
-"""The test guard: deleted, removed, skipped or focused tests fail unless a "Done when"
-item names them; coverage may fall at most half a point."""
+"""The test guard: deleted, removed, skipped or focused tests fail unless the ticket's
+allow_deletions covers the file (a "Done when" item naming them only changes the message);
+coverage may fall at most half a point."""
 
 from pathlib import Path
 
@@ -89,27 +90,61 @@ def test_a_skip_marker_names_its_test(tmp_path: Path) -> None:
     )
 
 
+INTENDED = (
+    "; the ticket's Done when names it, so this looks intended, but it must be declared"
+    " in the ticket's allow_deletions to be permitted"
+)
+
+
 @pytest.mark.parametrize(
     "item",
     ["Remove `test_limit_at_50hz`, it tests the old limit", "Delete backend/tests/test_review.py"],
 )
-def test_the_same_removal_passes_when_done_when_names_it(tmp_path: Path, item: str) -> None:
+def test_done_when_naming_a_removed_test_no_longer_exempts_it(tmp_path: Path, item: str) -> None:
     after = "def test_other():\n    pass\n"
     removed = changed(tmp_path, "backend/tests/test_review.py", PY, after)
-    assert guard(tmp_path, [removed], (item,))[0] is GateStatus.PASSED
+    status, text = guard(tmp_path, [removed], (item,))
+    assert status is GateStatus.FAILED
+    assert text.endswith(INTENDED)
 
 
-def test_a_deleted_file_passes_when_done_when_names_it(tmp_path: Path) -> None:
+def test_done_when_naming_a_deleted_file_no_longer_exempts_it(tmp_path: Path) -> None:
     change = FileChange("backend/tests/test_review.py", PY.encode(), deleted=True)
     named = ("Remove backend/tests/test_review.py",)
-    assert guard(tmp_path, [change], named)[0] is GateStatus.PASSED
-    assert guard(tmp_path, [change], ("Remove tests/test_review.py",))[0] is GateStatus.FAILED
+    status, text = guard(tmp_path, [change], named)
+    assert status is GateStatus.FAILED
+    assert text == f"Deleted test file backend/tests/test_review.py{INTENDED}"
+    assert "allow_deletions" in text
 
 
-def test_a_skip_passes_when_done_when_names_the_test(tmp_path: Path) -> None:
+def test_the_named_deletion_passes_once_declared_in_allow_deletions(tmp_path: Path) -> None:
+    change = FileChange("backend/tests/test_review.py", PY.encode(), deleted=True)
+    named = ("Remove backend/tests/test_review.py",)
+    result = check_tests(
+        tmp_path, [change], DEFAULT_TEST_PATHS, named, Coverage(), ("backend/tests/test_review.py",)
+    )
+    assert (result.status, result.excerpt) == (GateStatus.PASSED, "")
+
+
+def test_an_unrelated_done_when_keeps_the_plain_hint(tmp_path: Path) -> None:
+    change = FileChange("backend/tests/test_review.py", PY.encode(), deleted=True)
+    _, text = guard(tmp_path, [change], ("Remove tests/test_review.py",))
+    assert INTENDED not in text and text.endswith("if this removal is intended")
+
+
+def test_done_when_naming_a_skipped_test_no_longer_exempts_it(tmp_path: Path) -> None:
     after = "import pytest\n@pytest.mark.skip\n" + PY
     change = changed(tmp_path, "tests/test_a.py", PY, after)
-    assert guard(tmp_path, [change], ("Skip test_limit_at_50hz until T12",))[0] is GateStatus.PASSED
+    status, text = guard(tmp_path, [change], ("Skip test_limit_at_50hz until T12",))
+    assert status is GateStatus.FAILED
+    assert text.endswith(INTENDED)
+
+
+def test_done_when_naming_a_js_test_no_longer_exempts_its_removal(tmp_path: Path) -> None:
+    change = changed(tmp_path, "web/sum.test.ts", JS, 'test("keeps one", () => {});\n')
+    status, text = guard(tmp_path, [change], ('Remove the "adds two" test',))
+    assert status is GateStatus.FAILED
+    assert text == f"Removed test adds two in web/sum.test.ts{INTENDED}"
 
 
 def test_renaming_a_test_file_without_removing_tests_passes(tmp_path: Path) -> None:

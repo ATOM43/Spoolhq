@@ -505,3 +505,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 499 · JS/TS test files keep the textual marker check; it is a heuristic · docs/decisions/runloop.md
 500 · Plan.md is an index; each ticket is its own file under `docs/plan/` · docs/decisions/core.md
 501 · T57's file is exempt from the scope-bullets check by name · docs/decisions/core.md
+502 · `allow_deletions` is the only route past the test guard; a "Done when" item never exempts · docs/decisions/runloop.md
+503 · A blocked removal that `Done when` names says it looks intended and points at `allow_deletions` · docs/decisions/runloop.md

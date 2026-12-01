@@ -56,7 +56,7 @@ The fifth gate, `test_guard` ("Test guard" in the app), keeps a ticket from maki
 
 **JS/TS test files, and Python that doesn't parse** on either side (a new file is never compared), get the older textual check, which is a heuristic: a test is a `def test…`, or a named `it("…")` / `test("…")` (any `.skip`/`.only` suffix), present before and gone after (so here a rename fails); a marker is one of `pytest.mark.skipif`, `pytest.mark.skip`, `pytest.skip(`, `unittest.skip`, `unittest.expectedFailure`, `xfail`, `xdescribe(`, `xit(`, `.skip(`, `.only(` anywhere on an added line, so `it.skip(`, `test.only(` and `describe.skip(` fail, and so does a comment containing one. `.only` counts because it silently stops every other test in the file. A Python file that no longer parses doesn't crash the guard; it is checked this way, and the lint and test gates report the syntax error. A rename git detects keeps its tests, so moving a file passes.
 
-**Allowed:** a test file matching one of the ticket's [`allow_deletions`](ticket-format.md#allow_deletions) globs is exempt from all of the above: a ticket allowed to delete the file is allowed to gut it. A "Done when" item that names the exact test file (its repo path) or the exact test name allows the removal or marker. A marker belongs to the test on its line, a few lines below it (a decorator) or else the nearest one above. Ticket text can only allow; it never runs anything.
+**Allowed:** a test file matching one of the ticket's [`allow_deletions`](ticket-format.md#allow_deletions) globs is exempt from all of the above: a ticket allowed to delete the file is allowed to gut it. Nothing else allows a removal: a "Done when" item that names the test file or the test no longer exempts it (T62), since `Done when` is ticket text the planner writes and only the validated field can authorise a deletion. When one does name it (the exact repo path or test name), the message says the removal looks intended and points at `allow_deletions`. A marker belongs to the test on its line, a few lines below it (a decorator) or else the nearest one above. Ticket text is only matched, never run.
 
 Messages name the file, what was found and the way out, one per line:
 
@@ -64,6 +64,7 @@ Messages name the file, what was found and the way out, one per line:
 Deleted test file backend/tests/test_old.py; add it to the ticket's allow_deletions if this removal is intended
 Removed tests in backend/tests/test_review.py: 2 test functions before, 1 after (no longer found: test_limit_at_50hz); add the file to the ticket's allow_deletions if this is intended
 Added pytest.mark.skip in backend/tests/test_review.py:12 (test_limit_at_50hz); add the file to the ticket's allow_deletions if this is intended
+Deleted test file backend/tests/test_old.py; the ticket's Done when names it, so this looks intended, but it must be declared in the ticket's allow_deletions to be permitted
 Removed test adds two in src/sum.test.ts; add the file to the ticket's allow_deletions if this is intended
 Coverage fell from 91.2% to 88.4%
 ```

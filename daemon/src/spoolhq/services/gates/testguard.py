@@ -4,10 +4,11 @@ Test files match ``gates.test_paths``. A Python file that parses before and afte
 with ``ast``: fewer ``test_`` functions (module level or in classes) or more skip markers
 fail. Anything else (JS/TS, or Python that doesn't parse) gets the textual heuristic:
 tests found by name (``def test…``, a named ``it(``/``test(``) and markers on added lines.
-A removal or added marker passes only when a "Done when" item names that exact test file
-or test name; a file matching one of the ticket's ``allow_deletions`` globs is exempt from
-all of it. The caller reads the changes from git (``FileChange``), so this package stays
-git-free. See ``docs/gates.md#test-guard``.
+A file matching one of the ticket's ``allow_deletions`` globs is exempt from all of it;
+nothing else is. A "Done when" item naming the file or test only changes the message: it
+says the removal looks intended and must be declared in ``allow_deletions``. The caller
+reads the changes from git (``FileChange``), so this package stays git-free.
+See ``docs/gates.md#test-guard``.
 """
 
 import ast
@@ -54,6 +55,10 @@ PY_MARKERS = {
 # Decorators imported by name (``from unittest import skip``).
 PY_BARE_MARKERS = {"skip", "skipIf", "skipUnless", "expectedFailure", "xfail"}
 HINT = "; add the file to the ticket's allow_deletions if this is intended"
+INTENDED = (
+    "; the ticket's Done when names it, so this looks intended, but it must be declared"
+    " in the ticket's allow_deletions to be permitted"
+)
 JS_SUFFIXES = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts")
 _PY_TEST = re.compile(r"^[ \t]*(?:async[ \t]+)?def[ \t]+(test\w*)[ \t]*\(", re.MULTILINE)
 _JS_TEST = re.compile(r"""\b(?:it|test)(?:\.\w+)*\s*\(\s*(["'`])(.+?)\1""")
@@ -84,6 +89,12 @@ def _tests(path: str, text: str) -> list[tuple[int, str]]:
 def _named(name: str, done_when: Sequence[str]) -> bool:
     pattern = re.compile(rf"(?<![\w/]){re.escape(name)}(?![\w/])")
     return any(pattern.search(item) for item in done_when)
+
+
+def _hint(names: Iterable[str], done_when: Sequence[str]) -> str:
+    """The message's ending: ``Done when`` naming any of ``names`` never exempts, but it
+    means a person meant it, so point them at ``allow_deletions`` as the only route."""
+    return INTENDED if any(_named(name, done_when) for name in names) else HINT
 
 
 def _test_at(tests: list[tuple[int, str]], line: int) -> str | None:
@@ -155,10 +166,12 @@ def _python_problems(
     problems: list[str] = []
     old_tests, new_tests = _py_tests(before.body), _py_tests(after.body)
     gone = Counter(old_tests) - Counter(new_tests)
-    if len(new_tests) < len(old_tests) and not all(_named(name, done_when) for name in gone):
+    files = (old_path, path)
+    if len(new_tests) < len(old_tests):
         problems.append(
             f"Removed tests in {old_path}: {len(old_tests)} test functions before,"
-            f" {len(new_tests)} after (no longer found: {', '.join(sorted(gone))}){HINT}"
+            f" {len(new_tests)} after (no longer found: {', '.join(sorted(gone))})"
+            f"{_hint((*files, *gone), done_when)}"
         )
     old_markers = Counter(label for _, label in _py_markers(before))
     markers = _py_markers(after)
@@ -168,9 +181,9 @@ def _python_problems(
         # The new ones are on added lines; if git paired them oddly, report them all.
         for line in [line for line in lines if line in added_lines] or lines:
             test = _test_at(tests, line)
-            if test is None or not _named(test, done_when):
-                where = f" ({test})" if test else ""
-                problems.append(f"Added {label} in {path}:{line}{where}{HINT}")
+            where = f" ({test})" if test else ""
+            hint = _hint((*files, *([test] if test else [])), done_when)
+            problems.append(f"Added {label} in {path}:{line}{where}{hint}")
     return problems
 
 
@@ -183,19 +196,21 @@ def _file_problems(
 ) -> list[str]:
     old_path = change.old_path or change.path
     was_test, is_test = is_exempt(old_path, test_paths), is_exempt(change.path, test_paths)
-    if not (was_test or is_test) or _named(old_path, done_when) or _named(change.path, done_when):
+    if not (was_test or is_test):
         return []
     if any(glob_matches(glob, p) for glob in allow_deletions for p in {old_path, change.path}):
         return []
     before_text = _text(change.before)
     before = Counter(name for _, name in _tests(old_path, before_text))
     if change.deleted:
-        if was_test and (not before or not all(_named(name, done_when) for name in before)):
-            return [
-                f"Deleted test file {change.path}; add it to the ticket's allow_deletions"
-                " if this removal is intended"
-            ]
-        return []
+        if not was_test:
+            return []
+        if _named(old_path, done_when) or any(_named(name, done_when) for name in before):
+            return [f"Deleted test file {change.path}{INTENDED}"]
+        return [
+            f"Deleted test file {change.path}; add it to the ticket's allow_deletions"
+            " if this removal is intended"
+        ]
     target = worktree / change.path
     after_text = "" if target.is_symlink() or not target.is_file() else _text(target.read_bytes())
     if is_test and change.path.endswith(".py") and change.before is not None:
@@ -207,10 +222,10 @@ def _file_problems(
             )
     # The textual heuristic: JS/TS, a new file, or Python that doesn't parse on either side.
     tests = _tests(change.path, after_text)
+    files = (old_path, change.path)
     problems = [
-        f"Removed test {name} in {old_path}{HINT}"
+        f"Removed test {name} in {old_path}{_hint((*files, name), done_when)}"
         for name in before - Counter(name for _, name in tests)
-        if not _named(name, done_when)
     ]
     if is_test:
         for line, text in change.added:
@@ -218,10 +233,9 @@ def _file_problems(
             if marker is None:
                 continue
             test = _test_at(tests, line)
-            if test is not None and _named(test, done_when):
-                continue
             where = f" ({test})" if test else ""
-            problems.append(f"Added {marker} in {change.path}:{line}{where}{HINT}")
+            hint = _hint((*files, *([test] if test else [])), done_when)
+            problems.append(f"Added {marker} in {change.path}:{line}{where}{hint}")
     return problems
 
 

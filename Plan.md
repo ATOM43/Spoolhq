@@ -124,7 +124,7 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T59](docs/plan/T59-per-gate-floor-honest-cut-counts-and-a-ci-retry.md) | Per-gate floor, honest cut counts, and a CI retry | 5 Release | — | 1.5 |
 | [T60](docs/plan/T60-refuse-bad-deletion-globs-and-guard-tests-removed-inside-kept-files.md) | Refuse bad deletion globs, and guard tests removed inside kept files | 5 Release | — | 3.5 |
 | [T61](docs/plan/T61-split-plan-md-into-an-index-and-one-file-per-ticket.md) | Split Plan.md into an index and one file per ticket | 5 Release | — | 3 |
-| [T62](docs/plan/T62-to-be-specified.md) | To be specified | 5 Release | — | 2 |
+| [T62](docs/plan/T62-allow-deletions-is-the-only-route-and-a-bad-glob-is-fixable.md) | allow_deletions is the only route, and a bad glob is fixable | 5 Release | — | 2 |
 |  | **Total** |  |  | **135.5** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T33 → T34 → T35 → T36 → T21 → T37 → T22 → T39 → T40 → T23 → T49 → T50 → T52 → T26 (48.5 h).
