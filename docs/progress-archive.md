@@ -656,3 +656,13 @@ T29 made `spool run status` show `last merged: ticket · short sha · ticket/id`
 - Local: the pre-fix T50 AppImage fails it with "the app panicked" and the rustls message in the output, leaving no process behind.
 - Tests: pytest in `tests/test_layout.py` (clean run; early exit, panic, no health, wrong `service` and leftover processes each fail with a fixed message; the process listing).
 - Docs: `packaging.md` (launch test, weekly dry run); DECISIONS 477.
+
+## T25 · Dogfood benchmark setup
+
+- Plan (own commit): T25 is now Dogfood benchmark setup (2.5 h); new T53 · Dogfood run (Phase 5, 3 h, depends on T25); T26 depends on T53; 52 tickets, 115 h; critical path unchanged (48.5 h; T25 → T53 → T26 is 46.5 h).
+- CI first: main's latest runs (app launch test) were green; nothing to fix.
+- Benchmark (`~/spoolhq-bench/dashboard/`, its own git repo, no remote, not in this repo): `spec/` (the task and `Inputs/` with `p100/`), `requirements.md` (R01–R66: 43 API-checkable, each with a hidden test; 23 UI-only, in `suite/ui-checklist.md`), `suite/` (46 pytest tests over HTTP through `adapter_api.py`), `adapters/reference.py` and `stub.py`, `meta/` checks, `FROZEN.txt` and `check_frozen.py`.
+- Against the hand-built reference (run on temporary databases and inputs, its folder unchanged): 46 of 46 passed; p100 import 0.46 s, comparison of all 100 revisions 0.03 s. The stub adapter fails all 46, none skipped or erroring.
+- `scripts/bench_score.py` and `just bench-score <app> <adapter> <suite>`: runs on a temporary copy of the app; the suite per requirement and its measurements, `just`/`make` lint and test, optional `--coverage`, SpoolHQ's file-size gate, and with `--project` the run log's tickets, first-try passes, retries, verdicts, blocked tickets, approvals, unblocks, tokens, cost and time. Reference: lint and tests pass, coverage 99% (with pytest-cov added for the run), 0 of 163 files over 500 lines.
+- Tests: `tests/test_layout.py` (the JUnit report by requirement, the process numbers from a fake run log, the summary's lines, the coverage total, and an end-to-end run on a tiny suite and app).
+- Docs: `docs/benchmarks/README.md` (rules, the folder, scoring), `docs/README.md`; DECISIONS 478.

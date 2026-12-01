@@ -498,3 +498,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 492 · CI tries the `just` install three times · docs/decisions/core.md
 493 · A ticket declares the test files it may delete in `allow_deletions`, as anchored globs · docs/decisions/projects-tickets.md
 494 · The test guard lets through only deleted test files an `allow_deletions` glob matches · docs/decisions/runloop.md
+495 · The install stamp includes a hash of the tracked lockfiles · docs/decisions/runloop.md

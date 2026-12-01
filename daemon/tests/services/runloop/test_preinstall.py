@@ -3,9 +3,10 @@
 from pathlib import Path
 
 from spoolhq.services.projects import load_project, save_project
-from spoolhq.services.runloop.preinstall import LOG_DIR
+from spoolhq.services.runloop import RunLoop
+from spoolhq.services.runloop.preinstall import LOG_DIR, stamp_text
 from spoolhq.services.runs import AttemptStatus, RunRegistry, RunStatus, attempt_dir
-from tests.conftest import fake_tool_cmd
+from tests.conftest import commit_file, fake_tool_cmd
 from tests.services.runloop.conftest import PASSING, LoopFactory, Transcripts, failing
 from tests.services.runloop.test_machine import log_of, phases, run_once, ticket_status
 
@@ -79,3 +80,69 @@ def test_a_failing_install_blocks_without_starting_the_implementer(
     assert attempt.status is AttemptStatus.ERROR
     assert "implement" not in phases(log, run.id)
     assert ticket_status(projects_dir) == "blocked"
+
+
+def _two_attempts(
+    make_loop: LoopFactory, transcripts: Transcripts, files: dict[str, str]
+) -> RunLoop:
+    """A loop whose first attempt writes ``files`` and fails the gates, so a second
+    attempt runs in the same worktree."""
+    loop, _ = make_loop(
+        [transcripts.implement(files), transcripts.implement()],
+        [transcripts.review("approve")],
+        gates=[failing("tests/t.py::test_a"), PASSING],
+    )
+    return loop
+
+
+def test_a_changed_lockfile_runs_install_again_on_the_next_attempt(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    projects_dir: Path,
+    project: Path,
+    repo: Path,
+    tmp_path: Path,
+) -> None:
+    (repo / "backend").mkdir()
+    commit_file(repo, "backend/uv.lock", "version = 1\n", "add lockfile")
+    ran = tmp_path / "installs.txt"
+    set_install(projects_dir, fake_tool_cmd("append", ran.as_posix()))
+    loop = _two_attempts(make_loop, transcripts, {"backend/uv.lock": "version = 1\n# +httpx\n"})
+
+    run_once(loop)
+
+    assert ran.read_text(encoding="utf-8") == "ran\nran\n"
+
+
+def test_an_unchanged_lockfile_and_command_still_skip_install(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    projects_dir: Path,
+    project: Path,
+    repo: Path,
+    tmp_path: Path,
+) -> None:
+    (repo / "backend").mkdir()
+    commit_file(repo, "backend/uv.lock", "version = 1\n", "add lockfile")
+    ran = tmp_path / "installs.txt"
+    set_install(projects_dir, fake_tool_cmd("append", ran.as_posix()))
+    loop = _two_attempts(make_loop, transcripts, {"hello.py": "x = 1\n"})
+
+    run_once(loop)
+
+    assert ran.read_text(encoding="utf-8") == "ran\n"
+
+
+def test_the_stamp_is_the_bare_command_without_a_lockfile(repo: Path) -> None:
+    assert stamp_text(repo, "just install") == "just install"
+    (repo / "frontend").mkdir()
+    commit_file(repo, "frontend/pnpm-lock.yaml", "lockfileVersion: 9\n", "lock")
+    first = stamp_text(repo, "just install")
+    assert first.startswith("just install\n") and len(first.splitlines()[1]) == 64
+    (repo / "frontend" / "pnpm-lock.yaml").write_text("lockfileVersion: 10\n", encoding="utf-8")
+    changed = stamp_text(repo, "just install")
+    assert changed != first
+    # Other files, untracked lockfiles and look-alike names don't count.
+    (repo / "yarn.lock").write_text("untracked\n", encoding="utf-8")
+    commit_file(repo, "uv.lock.txt", "nope\n", "not a lockfile")
+    assert stamp_text(repo, "just install") == changed
