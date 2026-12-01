@@ -50,9 +50,11 @@ SpoolHQ-Run: 12
 
 ## Notes files
 
-SpoolHQ is the only writer of a project's notes files: `PROGRESS.md`, `docs/progress-archive.md`, `DECISIONS.md` and `docs/decisions/*.md`. The implementer hands its progress entry and decisions back in its [run note](context.md#the-run-note); the squash commit writes them, under the project's run lock, after the merge policy decided (so they don't count toward the diff size). Everything outside what SpoolHQ adds keeps its bytes, and files are read and written as bytes, so line endings and undecodable bytes survive. `CLAUDE.md` is never written. The code is `services/notes/` (`write_notes`, `notes_problems`), which imports no other service.
+SpoolHQ is the only writer of a project's notes files: `PROGRESS.md`, `docs/progress/T<NN>.md`, `DECISIONS.md` and `docs/decisions/*.md` (and agents may not touch an old `docs/progress-archive.md` either). The implementer hands its full note, summary and decisions back in its [run note](context.md#the-run-note); the squash commit writes them, under the project's run lock, after the merge policy decided (so they don't count toward the diff size). Everything outside what SpoolHQ adds keeps its bytes, and files are read and written as bytes, so line endings and undecodable bytes survive. `CLAUDE.md` is never written. The code is `services/notes/` (`write_notes`, `notes_problems`), which imports no other service.
 
-**PROGRESS.md.** The newest entries sit between two marker lines, newest first:
+**The full note** (the run note's `progress`) goes to `docs/progress/T<NN>.md`, `# T07 · Parse slugs (2026-11-20)` then the text; the folder is created when missing. The ticket id is checked (`T` and 2 or 3 digits) before it becomes a path.
+
+**PROGRESS.md.** The newest entries, each the run note's summary of at most 80 words, sit between two marker lines, newest first:
 
 ```markdown
 <!-- spoolhq:recent:start -->
@@ -68,7 +70,7 @@ Added slug parsing.
 <!-- spoolhq:recent:end -->
 ```
 
-The new entry goes at the top. The newest 5 stay; older ones move, word for word, to the end of `docs/progress-archive.md` (created with a heading when missing), oldest first. Text inside the markers before the first `### ` entry is kept. A file without the markers gets them at its end on the first merge, everything above untouched; a missing file is created with a `# Progress` heading. A file with only one marker, two of either, or the end before the start blocks the ticket ("The notes files don't match: PROGRESS.md needs exactly one spoolhq:recent start and end marker"). Code never rewrites anything outside the markers.
+The new entry goes at the top. The newest 5 stay; a sixth deletes the oldest, whose full note is already in its own file. Nothing is archived: `docs/progress-archive.md`, which projects from before T64 may have, is never read or written. Text inside the markers before the first `### ` entry is kept. A file without the markers gets them at its end on the first merge, everything above untouched; a missing file is created with a `# Progress` heading. A file with only one marker, two of either, or the end before the start blocks the ticket ("The notes files don't match: PROGRESS.md needs exactly one spoolhq:recent start and end marker"). Code never rewrites anything outside the markers.
 
 **Decisions** (the split layout): each decision is appended to `docs/decisions/<area>.md` (created with `# Decisions · <area>`) in the format the [context pack](context.md#a-split-decisionsmd) reads, and its index line to `DECISIONS.md`:
 
@@ -90,7 +92,7 @@ The new entry goes at the top. The newest 5 stay; older ones move, word for word
 
 A `DECISIONS.md` with index lines, or with only a heading and intro, is already in the split layout and isn't touched; so a hand-written intro must not start lines with `N. `, `- ` or `* `. The notes check below runs after the conversion, so numbers with a gap block the ticket with its usual message.
 
-**The notes check.** Before the commit, `notes_problems` compares the index with the area files: every index line has exactly one entry in `docs/decisions/*.md` and the reverse, numbers run 1..N without gaps or duplicates, each line names the file its entry is in, and each title is its entry's heading (`N. title`, or the bold part of `N. **title** …`). A `DECISIONS.md` without index lines passes. The first problem blocks the ticket: "The notes files don't match: DECISIONS.md: 2 is missing". A notes file that resolves outside the repository (a symlink) is refused the same way.
+**The notes check.** Before the commit, `notes_problems` checks `PROGRESS.md`, then compares the index with the area files. Between the markers there are at most 5 entries ("PROGRESS.md has 6 entries, at most 5; the oldest is '### T01 · …'"), each at most 80 words below its heading ("PROGRESS.md: '### T02 · …' has 81 words, at most 80"), and each heading names a ticket whose full note exists ("PROGRESS.md: '### T02 · …' has no docs/progress/T02.md"), which is what makes deleting the oldest safe. A file without markers has no entries; an archive file is ignored. Projects on the old recent-plus-archive layout are not converted and fail this check until recreated (decision 513). For decisions: every index line has exactly one entry in `docs/decisions/*.md` and the reverse, numbers run 1..N without gaps or duplicates, each line names the file its entry is in, and each title is its entry's heading (`N. title`, or the bold part of `N. **title** …`). A `DECISIONS.md` without index lines passes. The first problem blocks the ticket: "The notes files don't match: DECISIONS.md: 2 is missing". A notes file that resolves outside the repository (a symlink) is refused the same way.
 
 **Agents can't edit them.** After each attempt's commit, a branch that adds, changes, deletes or renames a notes file fails the `policy` step with "The agent edited notes files: <file>; put progress and decisions in the run note instead". Unlike [planted agent settings](agents.md#repo-safety), this is not a security issue, so it goes back to the agent as a gate retry. The diff runs from the merge base with the newest commit on the branch that no attempt made (SpoolHQ's squash on a pull request branch, a merge of main), or the branch's base: main or SpoolHQ changing the notes meanwhile never counts.
 

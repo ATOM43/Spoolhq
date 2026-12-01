@@ -118,6 +118,8 @@ class Run:
     """The latest merge-policy decision (T18): ``mode`` and ``rules`` (``rule``, ``detail``)."""
     decisions: list[dict[str, str]] | None = None
     """The latest run note's decisions (``area``, ``title``, ``text``), written at merge."""
+    progress_summary: str | None = None
+    """The latest run note's summary of at most 80 words, PROGRESS.md's entry (T64)."""
 
 
 @dataclass(frozen=True)

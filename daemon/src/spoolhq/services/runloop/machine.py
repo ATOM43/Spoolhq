@@ -428,7 +428,7 @@ def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:
     if isinstance(note, str):
         return send_back(ctx, attempt, note)
     decisions = [dataclasses.asdict(decision) for decision in note.decisions]
-    ctx.run = record_run_note(ctx.run_log, ctx.run.id, note.progress, decisions)
+    ctx.run = record_run_note(ctx.run_log, ctx.run.id, note.progress, note.summary, decisions)
     if ending := interrupted(ctx, attempt):
         return ending
 

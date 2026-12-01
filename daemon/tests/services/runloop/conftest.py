@@ -116,6 +116,7 @@ class Transcripts:
         files: Mapping[str, str] | None = None,
         *,
         note: str = "Added hello.",
+        summary: str | None = "Hello added.",
         decisions: Sequence[Mapping[str, str]] = (),
         final: str | None = None,
         tokens: int = 1000,
@@ -124,7 +125,8 @@ class Transcripts:
     ) -> Path:
         """An implementer run writing ``files``; ``outcome``: success, usage_limit,
         error, policy_violation or max_turns. The final message ends with a run note of
-        ``note`` and ``decisions``, unless ``final`` replaces the whole message."""
+        ``note``, ``summary`` (left out if None) and ``decisions``, unless ``final``
+        replaces the whole message."""
         if outcome == "policy_violation":
             return self._write([{**_init([*INIT_TOOLS, "WebFetch"])}])
         writes = [
@@ -146,7 +148,8 @@ class Transcripts:
         elif outcome == "max_turns":
             lines.append(_result("", tokens, "error_max_turns"))
         else:
-            body = json.dumps({"progress": note, "decisions": list(decisions)})
+            fields = {"progress": note, "summary": summary, "decisions": list(decisions)}
+            body = json.dumps({k: v for k, v in fields.items() if v is not None})
             text = f"Done.\n<run-note>{body}</run-note>" if final is None else final
             lines.append(_result(text, tokens, cache_reads=cache_reads))
         return self._write(lines)

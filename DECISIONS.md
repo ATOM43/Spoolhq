@@ -513,3 +513,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 507 · A ticket's full progress note lives in its plan file; PROGRESS.md keeps five short entries and no archive · docs/decisions/core.md
 508 · check_plan.py owns the PROGRESS.md rules; check_decisions.py is for decisions only · docs/decisions/core.md
 509 · SpoolHQ's own repo and the projects it generates use different notes layouts, on purpose · docs/decisions/core.md
+510 · Managed projects keep each ticket's full note in docs/progress/T<NN>.md and five short entries in PROGRESS.md · docs/decisions/core.md
+511 · The run note's summary is required and at most 80 words; a missing or long one is a retry · docs/decisions/core.md
+512 · The notes check counts PROGRESS.md entries between the markers and needs each ticket's progress file · docs/decisions/core.md
+513 · The notes-layout mismatch T63 opened is closed; recent-plus-archive projects are not converted · docs/decisions/core.md

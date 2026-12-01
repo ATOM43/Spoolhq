@@ -1,4 +1,4 @@
-"""Writing a merged ticket's notes: PROGRESS.md's managed part, the archive, decisions."""
+"""Writing a merged ticket's notes: the full note, PROGRESS.md's managed part, decisions."""
 
 from datetime import date
 from pathlib import Path
@@ -20,12 +20,16 @@ DAY = date(2026, 11, 20)
 
 
 def merge(repo: Path, n: int, *decisions: Decision) -> list[str]:
-    note = RunNote(f"Added part {n}.\nIt has a second line.", decisions)
+    note = RunNote(f"Added part {n}.\nIt has a second line.", f"Part {n} added.", decisions)
     return write_notes(repo, f"T{n:02d}", f"Part {n}", note, DAY)
 
 
 def entry(n: int) -> str:
-    return f"### T{n:02d} · Part {n} (2026-11-20)\n\nAdded part {n}.\nIt has a second line.\n"
+    return f"### T{n:02d} · Part {n} (2026-11-20)\n\nPart {n} added.\n"
+
+
+def full_note(n: int) -> str:
+    return f"# T{n:02d} · Part {n} (2026-11-20)\n\nAdded part {n}.\nIt has a second line.\n"
 
 
 def test_a_fresh_repo_gets_progress_markers_and_a_split_index(tmp_path: Path) -> None:
@@ -36,6 +40,7 @@ def test_a_fresh_repo_gets_progress_markers_and_a_split_index(tmp_path: Path) ->
         Decision("data", "SQLite", ""),
     )
     assert written == [
+        "docs/progress/T01.md",
         "PROGRESS.md",
         "DECISIONS.md",
         "docs/decisions/api.md",
@@ -43,6 +48,7 @@ def test_a_fresh_repo_gets_progress_markers_and_a_split_index(tmp_path: Path) ->
     ]
     progress = (tmp_path / "PROGRESS.md").read_text(encoding="utf-8")
     assert progress == f"# Progress\n\n{START}\n\n{entry(1)}\n{END}\n"
+    assert (tmp_path / "docs/progress/T01.md").read_text(encoding="utf-8") == full_note(1)
     assert (tmp_path / "DECISIONS.md").read_text(encoding="utf-8") == (
         "# Decisions\n\n"
         "001 · Routes are plural · docs/decisions/api.md\n"
@@ -69,7 +75,7 @@ def test_numbers_continue_after_the_highest_index_line(tmp_path: Path) -> None:
     )
 
 
-def test_seven_merges_keep_the_newest_five_and_archive_the_rest(tmp_path: Path) -> None:
+def test_seven_merges_keep_the_newest_five_and_delete_the_rest(tmp_path: Path) -> None:
     above = "# Our log\r\n\r\nHand-written *summary*  kept as is.\n\xff\n"
     below = "\n## Footer\nAlso kept.\n"
     (tmp_path / "PROGRESS.md").write_bytes(
@@ -86,9 +92,36 @@ def test_seven_merges_keep_the_newest_five_and_archive_the_rest(tmp_path: Path) 
     assert data.endswith(END.encode() + after)
     managed = data.decode("utf-8", "surrogateescape").split(START)[1].split(END)[0]
     assert managed == "\n\n" + "\n".join(entry(n) for n in (7, 6, 5, 4, 3)) + "\n"
-    archive = (tmp_path / "docs/progress-archive.md").read_text(encoding="utf-8")
-    assert archive.endswith(f"\n{entry(1)}\n{entry(2)}")
-    assert archive.count("### ") == 2
+    assert not (tmp_path / "docs/progress-archive.md").exists()
+    # The deleted entries' full notes stay in their own files.
+    for n in range(1, 8):
+        assert (tmp_path / f"docs/progress/T{n:02d}.md").read_text(encoding="utf-8") == (
+            full_note(n)
+        )
+
+
+def test_a_sixth_entry_deletes_the_oldest_and_leaves_an_old_archive_alone(
+    tmp_path: Path,
+) -> None:
+    archive = tmp_path / "docs/progress-archive.md"
+    archive.parent.mkdir()
+    archive.write_bytes(b"# Progress archive\r\n\n### T00 \xff old\n")
+    for n in range(1, 6):
+        merge(tmp_path, n)
+    assert merge(tmp_path, 6) == ["docs/progress/T06.md", "PROGRESS.md"]
+    managed = (tmp_path / "PROGRESS.md").read_text(encoding="utf-8").split(START)[1]
+    assert managed == "\n\n" + "\n".join(entry(n) for n in (6, 5, 4, 3, 2)) + "\n" + END + "\n"
+    assert archive.read_bytes() == b"# Progress archive\r\n\n### T00 \xff old\n"
+    assert notes_problems(tmp_path) == []
+
+
+@pytest.mark.parametrize("ticket_id", ["../T01", "T1", "T01/../../x", "t01"])
+def test_a_ticket_id_that_is_not_one_is_refused_before_writing(
+    tmp_path: Path, ticket_id: str
+) -> None:
+    with pytest.raises(NotesError, match="invalid ticket id"):
+        write_notes(tmp_path, ticket_id, "Bad", RunNote("Full.", "Short."), DAY)
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_progress_without_markers_gets_them_at_the_end(tmp_path: Path) -> None:
@@ -119,12 +152,12 @@ def test_text_inside_the_markers_before_the_entries_is_kept(tmp_path: Path) -> N
 
 def test_without_decisions_an_existing_decisions_file_is_not_touched(tmp_path: Path) -> None:
     (tmp_path / "DECISIONS.md").write_bytes(b"# Why\n\n1. Because.")
-    assert merge(tmp_path, 1) == ["PROGRESS.md"]
+    assert merge(tmp_path, 1) == ["docs/progress/T01.md", "PROGRESS.md"]
     assert (tmp_path / "DECISIONS.md").read_bytes() == b"# Why\n\n1. Because."
 
 
 def test_a_missing_decisions_file_is_created_even_without_decisions(tmp_path: Path) -> None:
-    assert merge(tmp_path, 1) == ["PROGRESS.md", "DECISIONS.md"]
+    assert merge(tmp_path, 1) == ["docs/progress/T01.md", "PROGRESS.md", "DECISIONS.md"]
     assert (tmp_path / "DECISIONS.md").read_text(encoding="utf-8") == "# Decisions\n"
 
 

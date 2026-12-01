@@ -164,7 +164,14 @@ _V11 = """
 ALTER TABLE attempts ADD COLUMN prompt_sha256 TEXT;
 """
 
-MIGRATIONS: tuple[str, ...] = (_V1, _V2, _V3, _V4, _V5, _V6, _V7, _V8, _V9, _V10, _V11)
+# Per-ticket progress files (T64): the run note's short summary, the PROGRESS.md entry.
+_V12 = """
+ALTER TABLE runs ADD COLUMN progress_summary TEXT;
+"""
+
+MIGRATIONS: tuple[str, ...] = (
+    _V1, _V2, _V3, _V4, _V5, _V6, _V7, _V8, _V9, _V10, _V11, _V12,
+)  # fmt: skip
 """Migration ``n`` (1-based) takes the database from version ``n - 1`` to ``n``."""
 
 SCHEMA_VERSION = len(MIGRATIONS)

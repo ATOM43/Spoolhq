@@ -43,7 +43,10 @@ def done(**usage: int) -> dict[str, Any]:
     return {"type": "turn.completed", "usage": usage}
 
 
-RUN_NOTE = '<run-note>{"progress": "Added hello.txt.", "decisions": []}</run-note>'
+RUN_NOTE = (
+    '<run-note>{"progress": "Added hello.txt.", "summary": "Hello.txt added.", '
+    '"decisions": []}</run-note>'
+)
 START = {"type": "thread.started", "thread_id": "t"}
 
 

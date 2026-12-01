@@ -177,6 +177,7 @@ def test_main_moving_on_the_remote_redoes_the_integration(
     assert git(bare, "show", "--format=", "--name-only", sha).split() == [
         "DECISIONS.md",
         "PROGRESS.md",
+        "docs/progress/T01.md",
         "hello.py",
     ]
     assert status(projects_dir) == "done"

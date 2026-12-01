@@ -84,7 +84,7 @@ def test_two_decisions_land_in_their_area_files_with_index_lines(
     merge_one(make_loop, transcripts, clock, transcripts.implement(decisions=decisions))
     progress = show(repo, "PROGRESS.md").decode("utf-8")
     managed = progress.split(START)[1]
-    assert managed.startswith("\n\n### T01 · Say hello T01 (2026-10-18)\n\nAdded hello.\n")
+    assert managed.startswith("\n\n### T01 · Say hello T01 (2026-10-18)\n\nHello added.\n")
     assert show(repo, "DECISIONS.md").decode("utf-8") == (
         "# Decisions\n\n"
         "001 · Routes are plural · docs/decisions/api.md\n"
@@ -96,6 +96,51 @@ def test_two_decisions_land_in_their_area_files_with_index_lines(
     assert data.endswith("002. Dates in UTC\n    Always.\n")
     changed = run_git(repo, "show", "--name-only", "--format=", "main").split()
     assert {"PROGRESS.md", "DECISIONS.md", "docs/decisions/api.md"} <= set(changed)
+
+
+@pytest.mark.integration
+def test_a_merge_writes_the_full_note_and_the_summary_in_one_commit(
+    make_loop: LoopFactory, transcripts: Transcripts, clock: ManualClock, repo: Path
+) -> None:
+    note = transcripts.implement(note="Added hello.\nWith all the detail.", summary="Hello.")
+    merge_one(make_loop, transcripts, clock, note)
+    assert show(repo, "docs/progress/T01.md").decode("utf-8") == (
+        "# T01 · Say hello T01 (2026-10-18)\n\nAdded hello.\nWith all the detail.\n"
+    )
+    managed = show(repo, "PROGRESS.md").decode("utf-8").split(START)[1]
+    assert managed == f"\n\n### T01 · Say hello T01 (2026-10-18)\n\nHello.\n\n{END}\n"
+    changed = run_git(repo, "show", "--name-only", "--format=", "main").split()
+    assert {"PROGRESS.md", "docs/progress/T01.md"} <= set(changed)
+    assert "docs/progress-archive.md" not in changed
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("summary", "message"),
+    [
+        (None, "The run note has no summary: add one of at most 80 words"),
+        (
+            " ".join(["word"] * 81),
+            "The run note's summary has 81 words, over the 80-word limit; shorten it",
+        ),
+    ],
+)
+def test_a_missing_or_long_summary_goes_back_to_the_implementer(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    clock: ManualClock,
+    registry: RunRegistry,
+    summary: str | None,
+    message: str,
+) -> None:
+    bad = transcripts.implement(summary=summary)
+    loop = merge_one(make_loop, transcripts, clock, bad, transcripts.implement())
+    assert outcome(registry) == (
+        RunStatus.DONE,
+        None,
+        [("initial", "error"), ("gate_retry", "approved")],
+    )
+    assert message in loop_prompts(loop)[1]
 
 
 @pytest.mark.integration
@@ -135,7 +180,14 @@ def test_a_missing_note_is_retried_then_blocks_with_the_fixed_message(
 
 @pytest.mark.integration
 @pytest.mark.parametrize(
-    "path", ["PROGRESS.md", "DECISIONS.md", "docs/progress-archive.md", "docs/decisions/api.md"]
+    "path",
+    [
+        "PROGRESS.md",
+        "DECISIONS.md",
+        "docs/progress-archive.md",
+        "docs/progress/T01.md",
+        "docs/decisions/api.md",
+    ],
 )
 def test_an_agent_editing_a_notes_file_goes_back_to_the_agent(
     make_loop: LoopFactory,

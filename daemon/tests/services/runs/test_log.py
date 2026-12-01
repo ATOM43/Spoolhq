@@ -50,7 +50,7 @@ def test_fresh_database_has_the_latest_version_and_all_tables(workspace: Path) -
 
     conn = raw(workspace)
     try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 11
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 12
         tables = {
             name for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
         }
@@ -78,7 +78,7 @@ def test_opening_twice_is_idempotent(workspace: Path) -> None:
         assert [run.ticket_id for run in log.list_runs()] == ["T04"]
     conn = raw(workspace)
     try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 11
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 12
     finally:
         conn.close()
 
@@ -87,15 +87,15 @@ def test_newer_schema_is_refused(workspace: Path) -> None:
     with RunLog(workspace, daemon_instance="A"):
         pass
     conn = raw(workspace)
-    conn.execute("PRAGMA user_version = 12")
+    conn.execute("PRAGMA user_version = 13")
     conn.close()
 
     with pytest.raises(RunLogError) as info:
         RunLog(workspace, daemon_instance="A")
     assert str(info.value) == (
-        "state.db: schema version 12 is newer than this SpoolHQ supports (11); upgrade SpoolHQ."
+        "state.db: schema version 13 is newer than this SpoolHQ supports (12); upgrade SpoolHQ."
     )
-    with pytest.raises(RunLogError, match="schema version 12 is newer"):
+    with pytest.raises(RunLogError, match="schema version 13 is newer"):
         RunLog.open_read_only(workspace)
 
 
@@ -607,8 +607,9 @@ def test_the_run_note_is_stored_on_the_run(run_log: RunLog) -> None:
     run = run_log.start_run("T04")
     assert (run.progress_note, run.decisions) == (None, None)
     decision = {"area": "api", "title": "Ü", "text": "why"}
-    stored = record_run_note(run_log, run.id, "Added X.", [decision])
+    stored = record_run_note(run_log, run.id, "Added X.", "X.", [decision])
     assert (stored.progress_note, stored.decisions) == ("Added X.", [decision])
+    assert stored.progress_summary == "X."
     assert run_log.get_run(run.id).decisions == [decision]
 
 

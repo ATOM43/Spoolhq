@@ -366,7 +366,9 @@ class LocalIntegrator:
         blocked (or None) and what the conversion changed, for the commit body."""
         path, run = ctx.worktree.path, ctx.run
         decisions = tuple(Decision(**item) for item in run.decisions or [])
-        note = RunNote(run.progress_note or NO_PROGRESS, decisions)
+        note = RunNote(
+            run.progress_note or NO_PROGRESS, run.progress_summary or NO_PROGRESS, decisions
+        )
         merged_on = self.clock().astimezone(UTC).date()
         try:
             converted, changes = convert_notes(path)

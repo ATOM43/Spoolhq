@@ -66,3 +66,65 @@ def test_an_entry_in_another_area_file_is_caught(tmp_path: Path) -> None:
     assert notes_problems(tmp_path) == [
         "DECISIONS.md: 2 points to docs/decisions/api.md, but it is in docs/decisions/general.md"
     ]
+
+
+START, END = "<!-- spoolhq:recent:start -->", "<!-- spoolhq:recent:end -->"
+
+
+def progress(repo: Path, *tickets: int, words: int = 5, files: bool = True) -> None:
+    """PROGRESS.md with one entry per ticket, newest first, and their full-note files."""
+    body = "\n".join(f"### T{n:02d} · Part {n} (2026-12-01)\n\n{'w ' * words}\n" for n in tickets)
+    (repo / "PROGRESS.md").write_text(f"# Progress\n\n{START}\n\n{body}\n{END}\n", "utf-8")
+    if files:
+        (repo / "docs/progress").mkdir(parents=True, exist_ok=True)
+        for n in tickets:
+            (repo / f"docs/progress/T{n:02d}.md").write_text("Full.\n", encoding="utf-8")
+
+
+def test_five_entries_with_their_files_pass_and_an_archive_is_ignored(tmp_path: Path) -> None:
+    progress(tmp_path, 5, 4, 3, 2, 1, words=80)
+    (tmp_path / "docs/progress-archive.md").write_text("### T00 · way too long\n" * 99)
+    assert notes_problems(tmp_path) == []
+
+
+def test_a_sixth_entry_fails_naming_the_oldest(tmp_path: Path) -> None:
+    progress(tmp_path, 6, 5, 4, 3, 2, 1)
+    assert notes_problems(tmp_path) == [
+        "PROGRESS.md has 6 entries, at most 5; the oldest is '### T01 · Part 1 (2026-12-01)'"
+    ]
+
+
+def test_an_entry_over_80_words_fails_naming_it(tmp_path: Path) -> None:
+    progress(tmp_path, 2, words=81)
+    assert notes_problems(tmp_path) == [
+        "PROGRESS.md: '### T02 · Part 2 (2026-12-01)' has 81 words, at most 80"
+    ]
+
+
+def test_an_entry_without_its_progress_file_fails_naming_it(tmp_path: Path) -> None:
+    progress(tmp_path, 3, 2)
+    (tmp_path / "docs/progress/T02.md").unlink()
+    assert notes_problems(tmp_path) == [
+        "PROGRESS.md: '### T02 · Part 2 (2026-12-01)' has no docs/progress/T02.md"
+    ]
+
+
+def test_an_entry_naming_no_ticket_fails(tmp_path: Path) -> None:
+    text = f"{START}\n### Hand written\n\nHi.\n{END}\n"
+    (tmp_path / "PROGRESS.md").write_text(text, encoding="utf-8")
+    assert notes_problems(tmp_path) == ["PROGRESS.md: '### Hand written' names no ticket"]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("# Progress\n\n## T01\n\nOld, flat, no markers.\n", []),
+        (
+            f"{END}\n{START}\n",
+            ["PROGRESS.md needs exactly one spoolhq:recent start and end marker"],
+        ),
+    ],
+)
+def test_markers_decide_what_is_checked(tmp_path: Path, text: str, expected: list[str]) -> None:
+    (tmp_path / "PROGRESS.md").write_text(text, encoding="utf-8")
+    assert notes_problems(tmp_path) == expected

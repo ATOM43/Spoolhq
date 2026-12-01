@@ -1,23 +1,28 @@
 """Writing a merged ticket's notes into the repository, byte-exact outside what is added.
 
-``PROGRESS.md``: the newest entries sit between the ``spoolhq:recent`` markers, newest
-first; a sixth is moved, word for word, to the end of ``docs/progress-archive.md``.
-Nothing outside the markers is rewritten. Decisions: each goes to
-``docs/decisions/<area>.md`` as ``NNN. title`` with its text indented, plus an index line
-in ``DECISIONS.md`` (a flat one is converted first, ``convert.py``).
+``PROGRESS.md``: the newest entries, each a heading and the run note's short summary,
+sit between the ``spoolhq:recent`` markers, newest first; a sixth deletes the oldest, whose
+full note is already in ``docs/progress/T<NN>.md``. Nothing outside the markers is
+rewritten, and ``docs/progress-archive.md`` (the old layout) is never read or written.
+Decisions: each goes to ``docs/decisions/<area>.md`` as ``NNN. title`` with its text
+indented, plus an index line in ``DECISIONS.md`` (a flat one is converted first,
+``convert.py``).
 Files are read and written as bytes (``surrogateescape``), so undecodable bytes and line
 endings survive. See ``docs/integration.md``.
 """
 
 import re
+from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
+from spoolhq.core.ids import check_ticket_id
 from spoolhq.services.notes.note import Decision, RunNote, clean_title
 
 PROGRESS = "PROGRESS.md"
 DECISIONS = "DECISIONS.md"
 ARCHIVE = "docs/progress-archive.md"
+PROGRESS_DIR = "docs/progress"
 DECISIONS_DIR = "docs/decisions"
 START = "<!-- spoolhq:recent:start -->"
 END = "<!-- spoolhq:recent:end -->"
@@ -26,7 +31,6 @@ INDEX_LINE = re.compile(r"(\d+) · (.*) · ([^·]+\.md)")
 ENTRY_LINE = re.compile(r"(\d+)\. (.*)")
 
 _PROGRESS_HEADING = "# Progress\n"
-_ARCHIVE_HEADING = "# Progress archive\n\nOlder PROGRESS.md entries, oldest first.\n"
 _DECISIONS_HEADING = "# Decisions\n"
 
 
@@ -60,10 +64,27 @@ def _append(text: str, added: str) -> str:
 def write_notes(
     repo: Path, ticket_id: str, title: str, note: RunNote, merged_on: date
 ) -> list[str]:
-    """Write the ticket's progress entry and decisions; the repo-relative paths changed."""
-    heading = f"### {ticket_id} · {clean_title(title)} ({merged_on.isoformat()})"
-    written = _progress(repo, f"{heading}\n\n{note.progress}\n")
+    """Write the ticket's full note, its progress entry and its decisions; the
+    repo-relative paths changed. ``ticket_id`` becomes a path, so it is checked first."""
+    try:
+        check_ticket_id(ticket_id)
+    except ValueError as exc:
+        raise NotesError(str(exc)) from None
+    heading = f"{ticket_id} · {clean_title(title)} ({merged_on.isoformat()})"
+    full = f"{PROGRESS_DIR}/{ticket_id}.md"
+    write_note_file(repo, full, f"# {heading}\n\n{note.progress}\n")
+    written = [full, *_progress(repo, f"### {heading}\n\n{note.summary}\n")]
     return written + _decisions(repo, note.decisions)
+
+
+def managed_span(lines: Sequence[str]) -> tuple[int, int]:
+    """The indexes of ``PROGRESS.md``'s start and end marker lines; NotesError unless there
+    is exactly one of each, in order."""
+    starts = [i for i, line in enumerate(lines) if line.strip() == START]
+    ends = [i for i, line in enumerate(lines) if line.strip() == END]
+    if len(starts) != 1 or len(ends) != 1 or starts[0] > ends[0]:
+        raise NotesError("PROGRESS.md needs exactly one spoolhq:recent start and end marker")
+    return starts[0], ends[0]
 
 
 def _progress(repo: Path, entry: str) -> list[str]:
@@ -71,26 +92,16 @@ def _progress(repo: Path, entry: str) -> list[str]:
     if not any(line.strip() in (START, END) for line in text.splitlines()):
         text = _append(text, f"\n{START}\n{END}\n")
     lines = text.splitlines(keepends=True)
-    starts = [i for i, line in enumerate(lines) if line.strip() == START]
-    ends = [i for i, line in enumerate(lines) if line.strip() == END]
-    if len(starts) != 1 or len(ends) != 1 or starts[0] > ends[0]:
-        raise NotesError("PROGRESS.md needs exactly one spoolhq:recent start and end marker")
-    first, last = starts[0], ends[0]
-    head, entries = _entries(lines[first + 1 : last])
-    entries.insert(0, entry)
-    kept, moved = entries[:RECENT], entries[RECENT:]
-    managed = "\n".join([*head, *kept])
+    first, last = managed_span(lines)
+    head, entries = split_entries(lines[first + 1 : last])
+    managed = "\n".join([*head, entry, *entries[: RECENT - 1]])  # the oldest past five goes
     write_note_file(
         repo, PROGRESS, "".join(lines[: first + 1]) + "\n" + managed + "\n" + "".join(lines[last:])
     )
-    if not moved:
-        return [PROGRESS]
-    archive = read_note_file(repo, ARCHIVE) or _ARCHIVE_HEADING
-    write_note_file(repo, ARCHIVE, _append(archive, "".join(f"\n{old}" for old in reversed(moved))))
-    return [PROGRESS, ARCHIVE]
+    return [PROGRESS]
 
 
-def _entries(lines: list[str]) -> tuple[list[str], list[str]]:
+def split_entries(lines: Sequence[str]) -> tuple[list[str], list[str]]:
     """The managed part's text before the first entry (kept if not blank) and its
     ``### `` entries, each without trailing blank lines."""
     chunks: list[list[str]] = [[]]

@@ -10,7 +10,11 @@ from spoolhq.services.notes import NO_NOTE, Decision, RunNoteError, parse_run_no
 AREAS = ["general", "api"]
 
 
-def final(note: Any) -> str:
+def final(note: Any, summary: bool = True) -> str:
+    """The final message with ``note`` (given a summary unless it has one or ``summary``
+    is False)."""
+    if summary and isinstance(note, dict):
+        note = {"summary": "Done.", **note}
     return f"All done.\n<run-note>\n{json.dumps(note)}\n</run-note>\n"
 
 
@@ -32,7 +36,8 @@ def test_a_note_with_two_decisions_is_read() -> None:
 
 def test_the_last_block_wins_and_fences_inside_it_are_ignored() -> None:
     text = (
-        final({"progress": "First."}) + '<RUN-NOTE>```json\n{"progress": "Second."}\n```</run-note>'
+        final({"progress": "First."})
+        + '<RUN-NOTE>```json\n{"progress": "Second.", "summary": "S."}\n```</run-note>'
     )
     assert parse_run_note(text, AREAS).progress == "Second."
 
@@ -102,3 +107,40 @@ def test_every_field_is_cleaned() -> None:
     assert "\n" not in decision.title and " · " not in decision.title
     # Blank lines would end the entry for the context-pack reader, so they go.
     assert decision.text == "Why.\n ## Sub\n  # indented already\nend"
+
+
+def test_a_summary_of_exactly_80_words_passes_as_one_line() -> None:
+    words = ["word"] * 80
+    note = {"progress": "Full.", "summary": "\n".join(words)}
+    parsed = parse_run_note(final(note), AREAS)
+    assert parsed.summary == " ".join(words)
+
+
+def test_an_81_word_summary_goes_back_naming_the_limit_and_the_count() -> None:
+    note = {"progress": "Full.", "summary": " ".join(["word"] * 81)}
+    with pytest.raises(RunNoteError) as info:
+        parse_run_note(final(note), AREAS)
+    assert str(info.value) == (
+        "The run note's summary has 81 words, over the 80-word limit; shorten it"
+    )
+
+
+@pytest.mark.parametrize("summary", [None, "", " \n\x07 "])
+def test_a_missing_summary_goes_back_naming_the_limit(summary: str | None) -> None:
+    note: dict[str, Any] = {"progress": "Full."}
+    if summary is not None:
+        note["summary"] = summary
+    with pytest.raises(RunNoteError) as info:
+        parse_run_note(final(note, summary=False), AREAS)
+    assert str(info.value) == "The run note has no summary: add one of at most 80 words"
+
+
+def test_a_summary_that_is_not_text_gets_the_fixed_message() -> None:
+    with pytest.raises(RunNoteError) as info:
+        parse_run_note(final({"progress": "Full.", "summary": ["a"]}), AREAS)
+    assert str(info.value) == NO_NOTE
+
+
+def test_a_summary_starting_with_a_heading_is_indented() -> None:
+    parsed = parse_run_note(final({"progress": "Full.", "summary": "### T99 · Fake"}), AREAS)
+    assert parsed.summary == " ### T99 · Fake"

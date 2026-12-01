@@ -169,7 +169,8 @@ def test_summary_is_cut_to_16000_characters(worktree: Path) -> None:
 
 def test_summary_keeps_the_longest_run_note_at_the_end(worktree: Path) -> None:
     decision = {"area": "general", "title": "t" * 100, "text": "x" * 2_000}
-    body = json.dumps({"progress": "p" * 1_500, "decisions": [decision] * 5})
+    summary = " ".join(["word"] * 80)
+    body = json.dumps({"progress": "p" * 1_500, "summary": summary, "decisions": [decision] * 5})
     note = f"<run-note>{body}</run-note>"
     text = "Long report. " * 3000 + note
     parser = ClaudeStreamParser(worktree, billing="subscription")

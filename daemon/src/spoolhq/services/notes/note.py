@@ -1,7 +1,8 @@
 """The run note the implementer ends its final message with, read and cleaned.
 
-The note is a ``<run-note>`` block holding JSON: ``progress`` (one entry) and up to five
-``decisions`` (``area``, ``title``, ``text``). It is agent output that later agents read
+The note is a ``<run-note>`` block holding JSON: ``progress`` (the full note),
+``summary`` (at most 80 words, the ``PROGRESS.md`` entry) and up to five ``decisions``
+(``area``, ``title``, ``text``). It is agent output that later agents read
 from the notes files, so every field is cleaned before it is used: control characters
 go, a title is one line without `` · `` (the index separator), and a line starting with
 ``#`` or ``<!--`` gets a leading space so it can't add a heading or a marker.
@@ -15,6 +16,7 @@ from typing import Any
 
 NO_NOTE = "The agent didn't return its run note"
 MAX_PROGRESS = 1_500
+MAX_SUMMARY_WORDS = 80
 MAX_DECISIONS = 5
 MAX_TITLE = 100
 MAX_TEXT = 2_000
@@ -37,6 +39,7 @@ class Decision:
 @dataclass(frozen=True)
 class RunNote:
     progress: str
+    summary: str
     decisions: tuple[Decision, ...] = ()
 
 
@@ -75,6 +78,24 @@ def _string(value: Any) -> str:
     return value
 
 
+def _summary(value: Any) -> str:
+    """One line of at most MAX_SUMMARY_WORDS words; a missing or long one is sent back."""
+    if value is not None and not isinstance(value, str):
+        raise RunNoteError(NO_NOTE)
+    summary = clean_text(" ".join(_no_controls(value or "").split()))
+    words = len(summary.split())
+    if not words:
+        raise RunNoteError(
+            f"The run note has no summary: add one of at most {MAX_SUMMARY_WORDS} words"
+        )
+    if words > MAX_SUMMARY_WORDS:
+        raise RunNoteError(
+            f"The run note's summary has {words} words, over the {MAX_SUMMARY_WORDS}-word "
+            "limit; shorten it"
+        )
+    return summary
+
+
 def parse_run_note(final_text: str, areas: list[str]) -> RunNote:
     """The last ``<run-note>`` block of ``final_text``, cleaned and checked against
     ``areas``; RunNoteError with the message for the agent otherwise."""
@@ -90,6 +111,7 @@ def parse_run_note(final_text: str, areas: list[str]) -> RunNote:
         raise RunNoteError(f"{NO_NOTE}: progress must be 1 to {MAX_PROGRESS:,} characters")
     if len(raw) > MAX_DECISIONS:
         raise RunNoteError(f"{NO_NOTE}: at most {MAX_DECISIONS} decisions")
+    summary = _summary(data.get("summary"))
     decisions = []
     for item in raw:
         area = _no_controls(_string(item.get("area"))).strip()
@@ -104,4 +126,4 @@ def parse_run_note(final_text: str, areas: list[str]) -> RunNote:
                 f"{NO_NOTE}: a decision text must be at most {MAX_TEXT:,} characters"
             )
         decisions.append(Decision(area, title, text))
-    return RunNote(progress, tuple(decisions))
+    return RunNote(progress, summary, tuple(decisions))

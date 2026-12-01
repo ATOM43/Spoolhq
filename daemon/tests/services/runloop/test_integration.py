@@ -128,11 +128,12 @@ def test_three_tickets_give_three_squash_commits_with_green_gates(
         assert git(repo, "rev-parse", f"ticket/{tid}^{{commit}}") == sha
         files = git(repo, "show", "--name-only", "--format=", sha).split()
         notes = ["DECISIONS.md", "PROGRESS.md"] if n == 1 else ["PROGRESS.md"]
-        assert sorted(files) == [*notes, f"mod{n}.py", f"test_mod{n}.py"]
+        expected = [*notes, f"docs/progress/{tid}.md", f"mod{n}.py", f"test_mod{n}.py"]
+        assert sorted(files) == expected
         progress = git(repo, "show", f"{sha}:PROGRESS.md")
         assert progress.count("\n### ") == n
         assert progress.startswith("# Progress\n")
-        newest = f"### {tid} · Say hello {tid} (2026-10-18)\n\nAdded mod{n} and its test.\n"
+        newest = f"### {tid} · Say hello {tid} (2026-10-18)\n\nHello added.\n"
         assert f"<!-- spoolhq:recent:start -->\n\n{newest}" in progress
         parent = sha
 
@@ -190,6 +191,7 @@ def test_main_moved_before_integration_is_merged_in_and_gated(
     assert sorted(git(repo, "show", "--name-only", "--format=", head).split()) == [
         "DECISIONS.md",
         "PROGRESS.md",
+        "docs/progress/T01.md",
         "hello.py",
     ]
     assert (repo / "other.py").is_file() and (repo / "hello.py").is_file()
@@ -432,7 +434,13 @@ def test_build_junk_is_left_out_and_listed(
     log = log_of(registry)
     assert log.get_run(run_id).status is RunStatus.DONE
     committed = git(repo, "show", "--name-only", "--format=", "main").split()
-    assert sorted(committed) == [".env.example", "DECISIONS.md", "PROGRESS.md", "hello.py"]
+    assert sorted(committed) == [
+        ".env.example",
+        "DECISIONS.md",
+        "PROGRESS.md",
+        "docs/progress/T01.md",
+        "hello.py",
+    ]
     listed = [e.payload for e in log.events_since(0, run_id=run_id) if e.kind is EventKind.LOG]
     assert listed == [
         {
@@ -460,7 +468,7 @@ def test_untracked_graphify_out_is_left_out(
 
     assert log_of(registry).get_run(run_id).status is RunStatus.DONE
     committed = git(repo, "show", "--name-only", "--format=", "main").split()
-    assert sorted(committed) == ["DECISIONS.md", "PROGRESS.md", "hello.py"]
+    assert sorted(committed) == ["DECISIONS.md", "PROGRESS.md", "docs/progress/T01.md", "hello.py"]
 
 
 def test_a_tracked_file_in_a_build_folder_is_committed_and_logged(
@@ -486,6 +494,7 @@ def test_a_tracked_file_in_a_build_folder_is_committed_and_logged(
     assert sorted(committed) == [
         "DECISIONS.md",
         "PROGRESS.md",
+        "docs/progress/T01.md",
         "graphify-out/x.json",
         "hello.py",
     ]
@@ -693,6 +702,7 @@ def test_the_pnpm_store_symlink_from_m1_is_left_out(
     assert sorted(committed) == [
         "DECISIONS.md",
         "PROGRESS.md",
+        "docs/progress/T01.md",
         "docs/readme",
         "hello.py",
     ]  # inside: allowed

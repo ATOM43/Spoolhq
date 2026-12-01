@@ -73,7 +73,7 @@ def test_a_flat_file_becomes_an_index_and_general_md_word_for_word(tmp_path: Pat
 def test_the_next_decision_is_numbered_after_the_converted_ones(tmp_path: Path) -> None:
     write(tmp_path, "DECISIONS.md", FLAT)
     convert_notes(tmp_path)
-    note = RunNote("Did it.", (Decision("api", "Paged lists", "Cursor based."),))
+    note = RunNote("Did it.", "Done.", (Decision("api", "Paged lists", "Cursor based."),))
     write_notes(tmp_path, "T09", "Lists", note, date(2026, 11, 20))
     assert read(tmp_path, "DECISIONS.md").endswith(
         "004 · No ORM events · docs/decisions/general.md\n"

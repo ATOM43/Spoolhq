@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **62 tickets in 6 phases, about 138.5 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **63 tickets in 6 phases, about 140.5 hours** for one developer.
 
 **What v1 includes**
 
@@ -126,7 +126,8 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T61](docs/plan/T61-split-plan-md-into-an-index-and-one-file-per-ticket.md) | Split Plan.md into an index and one file per ticket | 5 Release | — | 3 |
 | [T62](docs/plan/T62-allow-deletions-is-the-only-route-and-a-bad-glob-is-fixable.md) | allow_deletions is the only route, and a bad glob is fixable | 5 Release | — | 2 |
 | [T63](docs/plan/T63-progress-notes-live-in-ticket-files.md) | Progress notes live in ticket files; PROGRESS.md gets short entries | 5 Release | — | 2 |
-|  | **Total** |  |  | **138.5** |
+| [T64](docs/plan/T64-the-same-notes-layout-in-managed-projects.md) | The same notes layout in managed projects | 5 Release | — | 2 |
+|  | **Total** |  |  | **140.5** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T33 → T34 → T35 → T36 → T21 → T37 → T22 → T39 → T40 → T23 → T49 → T50 → T52 → T26 (48.5 h).
 
@@ -156,7 +157,7 @@ Twenty-three tickets put a minimal face on the daemon, package it and keep it up
 
 ## Phase 5 — Tracker, dogfood and release
 
-Fourteen tickets connect ClickUp, build a benchmark from the hand-built dashboard, prove the tool on it, fix what the dogfood run found (T54–T60; T54, T55 and T56 land before it resumes), split this plan into one file per ticket (T61), move progress notes into those files (T63), and publish v0.1.0 (milestone M2).
+Fifteen tickets connect ClickUp, build a benchmark from the hand-built dashboard, prove the tool on it, fix what the dogfood run found (T54–T60; T54, T55 and T56 land before it resumes), split this plan into one file per ticket (T61), move progress notes into those files (T63), give managed projects the same notes layout (T64), and publish v0.1.0 (milestone M2).
 
 ## Later phases
 
