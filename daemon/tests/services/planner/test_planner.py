@@ -466,3 +466,27 @@ def test_a_planned_ticket_with_a_broad_glob_is_refused(
     assert result.error is not None
     assert "allow_deletions" in result.error
     assert list_tickets("demo", projects_dir=projects_dir).tickets == []
+
+
+IN_FILE_RULE = "removes a test function from a test file it keeps, or adds a skip marker to one"
+
+
+def test_a_planned_ticket_that_removes_a_test_inside_a_kept_file_declares_that_file(
+    plan_project: Path, projects_dir: Path, home: Path, tmp_path: Path
+) -> None:
+    ticket = {
+        "id": "T01",
+        "title": "Rewrite the items tests",
+        "phase": 0,
+        "purpose": "Replace the old items tests.",
+        "estimate_h": 2,
+        "scope": ["Remove test_old_listing from backend/tests/test_items.py, keeping the file"],
+        "done_when": ["the old test is gone"],
+        "allow_deletions": ["backend/tests/test_items.py"],
+    }
+    runner = FakeRunner(plan_transcript(tmp_path / "kept.jsonl", {"tickets": [ticket]}))
+    result = plan(runner, projects_dir, home)
+    assert result.error is None, result.error
+    assert IN_FILE_RULE in runner.calls[0][0]
+    [written] = list_tickets("demo", projects_dir=projects_dir).tickets
+    assert written.meta.allow_deletions == ["backend/tests/test_items.py"]

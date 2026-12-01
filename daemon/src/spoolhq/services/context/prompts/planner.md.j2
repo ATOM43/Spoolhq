@@ -10,7 +10,7 @@ You are planning a software project: turn the spec below into a list of tickets 
 - The last "Done when" item of every ticket is exactly: {{ test_item | code }}
 - Set `review_required: true` for database migrations, authentication, CI, security-sensitive code or anything destructive; `false` otherwise.
 - `depends_on` lists the ids a ticket needs to be done first. No cycles. Order the work so the earliest tickets unblock the most.
-- When a ticket's scope removes test files, list them in `allow_deletions` as path globs that start with a literal folder and wildcard only below it, like `backend/tests/test_items*.py` or `backend/tests/items/**` (never `*`, `**` or a bare file pattern); otherwise leave it out, since the test guard blocks every undeclared test deletion.
+- When a ticket's scope deletes a test file, removes a test function from a test file it keeps, or adds a skip marker to one, list each such file in `allow_deletions` as a path glob that starts with a literal folder and wildcards only below it, like `backend/tests/test_items*.py` or `backend/tests/items/**` (never `*`, `**` or a bare file pattern). Otherwise leave it out: the test guard blocks every undeclared removal, including a test removed or skipped inside a file that stays.
 - `phase` groups tickets into stages of the project, from 0.
 - Titles are one short line, at most 80 characters.
 {% if template %}

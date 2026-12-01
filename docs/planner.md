@@ -29,7 +29,7 @@ A fresh `claude` process with the reviewer's read-only policy (`AgentPolicy.read
 - One ticket is one branch and one merge; every ticket adds or updates tests.
 - The last "Done when" item is exactly `` `<test command>` passes ``, with `project.yaml`'s test command.
 - `review_required: true` for migrations, authentication, CI, security-sensitive code or anything destructive.
-- A ticket whose scope removes test files lists them in `allow_deletions` as [anchored globs](ticket-format.md#allow_deletions) (`backend/tests/test_items*.py`); the schema refuses an over-broad one like any other field, and drafts get a `broad_glob` problem. In the app that problem blocks saving the draft ("Fix 1 problem first"); the globs are kept as the planner wrote them, never dropped.
+- A ticket whose scope deletes a test file, removes a test function from a kept one or adds a skip marker to one lists that file in `allow_deletions` as [anchored globs](ticket-format.md#allow_deletions) (`backend/tests/test_items*.py`); the schema refuses an over-broad one like any other field, and drafts get a `broad_glob` problem. In the app that problem blocks saving the draft ("Fix 1 problem first"); the globs are kept as the planner wrote them, never dropped.
 - With a template, its setup counts as done and the plan starts at the real work.
 - The ids to use: the kept tickets' ids are taken, the replaced drafts' ids may be reused, and new ids continue from the first number after every existing ticket.
 

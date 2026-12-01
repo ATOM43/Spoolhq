@@ -196,6 +196,7 @@ def test_the_prompt_has_the_request_and_titles_and_leaves_out_a_starter_spec(
     assert "- T01 · Login (ready, phase 1)" in prompt
     assert "## The spec" not in prompt
     assert TEST_ITEM in prompt
+    assert "removes a test function from a test file it keeps, or adds a skip marker" in prompt
 
 
 def test_a_real_spec_is_in_the_prompt_within_the_budget() -> None:
