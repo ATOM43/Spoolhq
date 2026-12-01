@@ -110,7 +110,16 @@ export function saveError(error: unknown): SaveError {
 export function useSaveDraft(project: string, ticket: TicketDetail | null) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ draft, etag }: { draft: Draft; etag: string }) => {
+    mutationFn: async ({
+      draft,
+      etag,
+      allowDeletions = [],
+    }: {
+      draft: Draft;
+      etag: string;
+      /** A planner draft's declared deletions (new tickets only). */
+      allowDeletions?: string[] | undefined;
+    }) => {
       if (ticket === null) {
         return createTicket(project, {
           title: draft.title,
@@ -119,6 +128,7 @@ export function useSaveDraft(project: string, ticket: TicketDetail | null) {
           depends_on: draft.dependsOn,
           estimate_h: Number(draft.estimate),
           review_required: draft.reviewRequired,
+          ...(allowDeletions.length > 0 && { allow_deletions: allowDeletions }),
         });
       }
       const meta: TicketMeta = {

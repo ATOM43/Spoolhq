@@ -499,3 +499,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 493 · A ticket declares the test files it may delete in `allow_deletions`, as anchored globs · docs/decisions/projects-tickets.md
 494 · The test guard lets through only deleted test files an `allow_deletions` glob matches · docs/decisions/runloop.md
 495 · The install stamp includes a hash of the tracked lockfiles · docs/decisions/runloop.md
+496 · A draft whose `allow_deletions` has a problem can't be saved; its globs are never dropped · docs/decisions/projects-tickets.md
+497 · A draft's bad phase is still left out with a note; only globs block · docs/decisions/projects-tickets.md

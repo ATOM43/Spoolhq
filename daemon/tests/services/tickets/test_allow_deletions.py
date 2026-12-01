@@ -74,3 +74,24 @@ def test_a_ticket_without_the_field_round_trips_byte_identically(projects_dir: P
     assert "allow_deletions:" in path.read_text(encoding="utf-8")
     reloaded = load_ticket("demo", "T01", projects_dir=projects_dir)
     assert reloaded.meta.allow_deletions == ["backend/tests/test_items*.py"]
+
+
+@pytest.mark.parametrize(
+    "globs",
+    [
+        '["backend/tests/test_items*.py", "backend/tests/items/**"]',
+        "\n  - backend/tests/test_items*.py\n  - 'backend/tests/items/**'  # gone",
+    ],
+    ids=["flow", "block"],
+)
+def test_a_ticket_with_the_field_round_trips_byte_identically(
+    projects_dir: Path, globs: str
+) -> None:
+    tickets = projects_dir / "demo" / "tickets"
+    tickets.mkdir(parents=True)
+    path = tickets / "T01-x.md"
+    path.write_bytes(text(globs).encode())
+    ticket = load_ticket("demo", "T01", projects_dir=projects_dir)
+    assert ticket.meta.allow_deletions == ["backend/tests/test_items*.py", "backend/tests/items/**"]
+    save_ticket("demo", ticket, projects_dir=projects_dir)
+    assert path.read_bytes() == text(globs).encode()

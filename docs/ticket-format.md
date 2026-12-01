@@ -76,7 +76,7 @@ A deleted test file matching one of the globs passes the guard; every other dele
 - start with a literal folder name, not a wildcard (`**/tests/x.py` is refused);
 - be relative, with no empty, `.` or `..` parts and no backslash.
 
-So a glob always names a folder and may only wildcard below it. A refused glob is a `validation_error` on the `allow_deletions` field (`meta.allow_deletions` when editing, `tickets.<n>.allow_deletions` in a batch). A glob that matches no file tracked in the repo is only a warning (the API's `warnings` after a save): the file may not exist yet. Only this field authorises a deletion; the ticket's prose never does, and no setting turns the guard off.
+So a glob always names a folder and may only wildcard below it. A refused glob is a `validation_error` on the `allow_deletions` field (`meta.allow_deletions` when editing, `tickets.<n>.allow_deletions` in a batch). A planner draft with a refused glob can't be saved until it's gone; the app never saves it without its globs. A glob that matches no file tracked in the repo is only a warning (the API's `warnings` after a save): the file may not exist yet. Only this field authorises a deletion; the ticket's prose never does, and no setting turns the guard off.
 
 Only single files are checked here. Whether every `depends_on` id exists, whether the dependencies form a cycle, and which status changes are allowed are checks on the whole plan: see [scheduler.md](scheduler.md).
 

@@ -99,6 +99,7 @@ export function DraftTabs({
         value={current.draft}
         drafted={current.problems}
         batch={split}
+        allowDeletions={current.allowDeletions}
         onChange={(draft, field) => {
           const problems = { ...current.problems };
           // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- clears only the edited field

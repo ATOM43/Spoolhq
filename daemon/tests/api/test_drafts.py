@@ -161,3 +161,30 @@ def test_an_invalid_batch_writes_nothing(
     assert [p.name for p in (run_project / "tickets").iterdir()] == ["T07-parse-slug.md"]
     too_many = {"tickets": [batch_item(f"D{n}", "x") for n in (1, 2, 3, 3)]}
     assert client.post(f"{BASE}/batch", json=too_many, headers=auth(token)).status_code == 422
+
+
+def test_a_draft_with_a_broad_glob_is_refused_on_its_field(
+    make_client: Factory, token: str, run_project: Path
+) -> None:
+    client = make_client()
+    bad = {**batch_item("D2", "b"), "allow_deletions": ["**/tests/x.py"]}
+    body = {"tickets": [batch_item("D1", "a"), bad]}
+    response = client.post(f"{BASE}/batch", json=body, headers=auth(token))
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert (error["code"], error["field"]) == ("validation_error", "tickets.1.allow_deletions")
+    assert [p.name for p in (run_project / "tickets").iterdir()] == ["T07-parse-slug.md"]
+
+
+def test_a_draft_with_valid_globs_keeps_them(
+    make_client: Factory, token: str, run_project: Path
+) -> None:
+    client = make_client()
+    globs = ["backend/tests/test_items*.py", "backend/tests/items/**"]
+    body = {"tickets": [{**batch_item("D1", "a"), "allow_deletions": globs}]}
+    response = client.post(f"{BASE}/batch", json=body, headers=auth(token))
+    assert response.status_code == 201
+    [saved] = response.json()["tickets"]
+    assert saved["meta"]["allow_deletions"] == globs
+    text = (run_project / "tickets" / str(saved["file_name"])).read_text(encoding="utf-8")
+    assert "allow_deletions: [backend/tests/test_items*.py, backend/tests/items/**]\n" in text

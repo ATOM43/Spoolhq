@@ -54,7 +54,7 @@ describe("draftsOf", () => {
     expect(d?.allowDeletions).toEqual(["backend/tests/test_items*.py"]);
   });
 
-  it("leaves the globs out when the daemon found a problem with them", () => {
+  it("keeps the globs and blocks saving when the daemon found a problem with them", () => {
     const [d] = draftsOf(
       job([
         {
@@ -64,10 +64,11 @@ describe("draftsOf", () => {
         },
       ]),
     );
-    expect(d?.allowDeletions).toEqual([]);
-    expect(d?.notes).toEqual([
-      "Left out: allow_deletions: '*.py' has no directory",
-    ]);
+    expect(d?.allowDeletions).toEqual(["backend/tests/test_items*.py"]);
+    expect(d?.problems).toEqual({
+      form: "allow_deletions: '*.py' has no directory",
+    });
+    expect(d?.notes).toEqual([]);
   });
 });
 

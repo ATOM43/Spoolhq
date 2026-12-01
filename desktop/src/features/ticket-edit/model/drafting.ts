@@ -19,8 +19,8 @@ export interface Drafted {
   notes: string[];
   /** Null when the planner's phase had a problem: the daemon then picks it. */
   phase: number | null;
-  /** The test files the draft may delete; empty when the planner's globs had a
-   * problem (left out, like the phase). */
+  /** The test files the draft may delete, as the planner wrote them; a problem with
+   * them blocks saving (on `problems.form`), they are never dropped. */
   allowDeletions: string[];
 }
 
@@ -66,17 +66,21 @@ export function draftsOf(job: DraftJob): Drafted[] {
     const problems: Problems = {};
     const notes: string[] = [];
     let phase: number | null = view.phase;
-    let allowDeletions = [...view.allow_deletions];
+    const allowDeletions = [...view.allow_deletions];
     for (const problem of view.problems) {
-      const field = FIELDS[problem.field];
-      if (field === undefined || field === "form") {
+      const mapped = FIELDS[problem.field];
+      // The form can't edit the globs, but a bad one must still block saving.
+      const field =
+        problem.field === "allow_deletions"
+          ? "form"
+          : mapped === "form"
+            ? undefined
+            : mapped;
+      if (field === undefined) {
         // The form can't edit it, so it mustn't block saving: say what was left out.
         notes.push(`Left out: ${problem.message}`);
         if (problem.field === "phase") {
           phase = null;
-        }
-        if (problem.field === "allow_deletions") {
-          allowDeletions = [];
         }
       } else {
         const before = problems[field];

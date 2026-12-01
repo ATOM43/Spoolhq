@@ -267,6 +267,53 @@ describe("Drafting in the Add ticket form", () => {
     });
   });
 
+  it("one draft's globs are saved with it", async () => {
+    state.drafts = [
+      draft("D1", { allow_deletions: ["backend/tests/test_items*.py"] }),
+    ];
+    await drawUp();
+    await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+    expect(POST).toHaveBeenCalledWith(
+      "/api/projects/{name}/tickets",
+      expect.objectContaining({
+        body: expect.objectContaining({
+          allow_deletions: ["backend/tests/test_items*.py"],
+        }) as unknown,
+      }),
+    );
+  });
+
+  it("a draft with a bad glob can't be saved, and keeps the glob", async () => {
+    state.drafts = [
+      draft("D1", {
+        allow_deletions: ["**/tests/x.py"],
+        problems: [
+          {
+            code: "broad_glob",
+            message:
+              "allow_deletions: '**/tests/x.py' must start with a directory name, not a wildcard",
+            field: "allow_deletions",
+          },
+        ],
+      }),
+    ];
+    await drawUp();
+    expect(
+      await screen.findByText(
+        "allow_deletions: '**/tests/x.py' must start with a directory name, not a wildcard",
+      ),
+    ).toBeVisible();
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription("Fix 1 problem first");
+    await userEvent.type(screen.getByRole("textbox", { name: "Title" }), "!");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(POST).not.toHaveBeenCalledWith(
+      "/api/projects/{name}/tickets",
+      expect.anything(),
+    );
+  });
+
   it("three drafts show as tabs; removing D1 drops it from D2's dependencies", async () => {
     state.drafts = [
       draft("D1"),

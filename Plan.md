@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **58 tickets in 6 phases, about 127 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **59 tickets in 6 phases, about 130.5 hours** for one developer.
 
 **What v1 includes**
 
@@ -120,7 +120,8 @@ The CLI and run loop come first, so from Phase 3 on the orchestrator writes its 
 | T57 | The drawer stops caching the not-ready gates result | 5 Release | — | 1.5 |
 | T58 | Cap gate excerpts across all gates | 5 Release | — | 1 |
 | T59 | Per-gate floor, honest cut counts, and a CI retry | 5 Release | — | 1.5 |
-|  | **Total** |  |  | **127** |
+| T60 | Refuse bad deletion globs, and guard tests removed inside kept files | 5 Release | — | 3.5 |
+|  | **Total** |  |  | **130.5** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T33 → T34 → T35 → T36 → T21 → T37 → T22 → T39 → T40 → T23 → T49 → T50 → T52 → T26 (48.5 h).
 
@@ -863,7 +864,7 @@ Done when:
 
 ## Phase 5 — Tracker, dogfood and release
 
-Ten tickets connect ClickUp, build a benchmark from the hand-built dashboard, prove the tool on it, fix what the dogfood run found (T54–T59; T54, T55 and T56 land before it resumes), and publish v0.1.0 (milestone M2).
+Eleven tickets connect ClickUp, build a benchmark from the hand-built dashboard, prove the tool on it, fix what the dogfood run found (T54–T60; T54, T55 and T56 land before it resumes), and publish v0.1.0 (milestone M2).
 
 ### T24 · Tracker adapter and ClickUp
 
@@ -1012,6 +1013,26 @@ Done when:
 - [ ] A shrunk excerpt's cut markers are unmistakably distinct from T54's, and it names its log path
 - [ ] An unshrunk excerpt is byte-identical to T58's output
 - [ ] The `just` install retries three times before failing a CI job, on all three runners
+
+### T60 · Refuse bad deletion globs, and guard tests removed inside kept files
+
+A planner draft with a bad `allow_deletions` glob can't be saved instead of losing the field, and the test guard also catches tests removed or skipped inside a test file the ticket keeps. *Depends on: — · 3.5 h*
+
+- A named test proves a ticket file round-trips byte-identically with and without `allow_deletions`.
+- A `broad_glob` problem on a draft blocks saving it, on its item and field; the globs are never dropped. The bad-phase behaviour is unchanged.
+- In kept Python test files, the guard counts `test_` functions (module level and in classes, `async` too) with `ast` and blocks a drop; a rename passes. Added skip markers (`pytest.mark.skip`, `skipif`, `xfail`, module-level `pytest.skip(…)`, `unittest.skip`, `unittest.expectedFailure`) block; ones already in the base don't.
+- In JS and TS test files, added `.skip(` and `.only(` block (a textual heuristic).
+- A file matching the ticket's `allow_deletions` is exempt from all of it.
+
+Done when:
+
+- [ ] A ticket file with and without `allow_deletions` round-trips byte-identically, proven by a named test
+- [ ] A draft with an invalid glob refuses to save with its problem shown, and never loses the field silently
+- [ ] A kept Python test file that loses a test function blocks, with both counts in the message
+- [ ] A renamed test does not block
+- [ ] Each listed Python skip marker blocks when added, and does not block when pre-existing
+- [ ] `.skip(` and `.only(` added in a JS or TS test file block
+- [ ] A file covered by `allow_deletions` is exempt from all of it
 
 ### T26 · Documentation and release
 

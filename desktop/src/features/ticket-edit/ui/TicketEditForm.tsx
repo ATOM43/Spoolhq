@@ -47,6 +47,7 @@ export function TicketEditForm({
   onChange,
   drafted = {},
   batch = false,
+  allowDeletions,
   onDone,
   onReload,
   onDirtyChange,
@@ -69,6 +70,8 @@ export function TicketEditForm({
   drafted?: Problems;
   /** Part of a Save all: no Save or Cancel of its own. */
   batch?: boolean;
+  /** A planner draft's declared deletions, saved with a new ticket. */
+  allowDeletions?: string[] | undefined;
   /** Leave edit mode: saved (with the ticket's id), or cancelled. */
   onDone: (saved?: string) => void;
   /** Read the ticket from disk again (this form is then remounted). */
@@ -110,7 +113,7 @@ export function TicketEditForm({
   };
   const submit = (over: string) => {
     save.mutate(
-      { draft, etag: over },
+      { draft, etag: over, allowDeletions },
       {
         onSuccess: (id) => {
           setError(null);
