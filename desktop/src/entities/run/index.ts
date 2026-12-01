@@ -20,8 +20,12 @@ export { useRunHistory, type RunRow } from "./model/history";
 export { runOutcome } from "./model/outcome";
 export { Outcome } from "./ui/Outcome";
 export {
+  artifactStamps,
   gateLabel,
+  NOT_READY,
   useArtifact,
+  useLiveStamps,
+  type ArtifactStamps,
   type DiffFile,
   type DiffReport,
   type GateReport,

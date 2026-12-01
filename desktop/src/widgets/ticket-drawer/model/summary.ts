@@ -22,15 +22,21 @@ export function attemptSummary(
   return attempt ? `Attempt ${String(attempt.number)}: ${reason}` : reason;
 }
 
-export type CheckTone = "passed" | "failed" | "waiting" | "none";
+export type CheckTone = "passed" | "failed" | "waiting" | "pending" | "none";
 
-/** "Gates: 2 of 3 passed · test failed"; skipped gates (not set) don't count. */
-export function gatesLine(report: GatesReport | null): {
+/** "Gates: 2 of 3 passed · test failed"; skipped gates (not set) don't count. No
+ * report yet means pending while the attempt runs, and not run once it has ended. */
+export function gatesLine(
+  report: GatesReport | null,
+  running: boolean,
+): {
   tone: CheckTone;
   text: string;
 } {
   if (report === null) {
-    return { tone: "none", text: "Gates: not run" };
+    return running
+      ? { tone: "pending", text: "Gates: waiting for the result" }
+      : { tone: "none", text: "Gates: not run" };
   }
   if (report.stopped) {
     return { tone: "none", text: "Gates: not run (the agent stopped early)" };
@@ -59,12 +65,17 @@ const VERDICT = {
 } as const;
 
 /** "Review: changes requested · 4 of 5 met". */
-export function reviewLine(report: ReviewReport | null): {
+export function reviewLine(
+  report: ReviewReport | null,
+  running: boolean,
+): {
   tone: CheckTone;
   text: string;
 } {
   if (report === null) {
-    return { tone: "none", text: "Review: not run" };
+    return running
+      ? { tone: "pending", text: "Review: waiting for the result" }
+      : { tone: "none", text: "Review: not run" };
   }
   if (report.verdict == null) {
     return { tone: "none", text: "Review: stopped early" };

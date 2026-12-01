@@ -3,11 +3,16 @@ import {
   CircleDashed,
   CircleX,
   Eye,
+  LoaderCircle,
   RotateCw,
   type LucideIcon,
 } from "lucide-react";
 
-import { useArtifact } from "@/entities/run";
+import {
+  useArtifact,
+  useLiveStamps,
+  type ArtifactStamps,
+} from "@/entities/run";
 import type { TicketAttempt } from "@/entities/ticket";
 import { cn } from "@/shared/lib";
 import { Button } from "@/shared/ui";
@@ -18,19 +23,56 @@ const LOOK: Record<CheckTone, { icon: LucideIcon; tone: string }> = {
   passed: { icon: CircleCheck, tone: "text-success" },
   failed: { icon: CircleX, tone: "text-danger" },
   waiting: { icon: Eye, tone: "text-warning" },
+  pending: {
+    icon: LoaderCircle,
+    tone: "text-ink-muted motion-safe:animate-spin",
+  },
   none: { icon: CircleDashed, tone: "text-ink-muted" },
 };
 
-/** An attempt's gate and review summary, one line each (icon + text). */
-export function AttemptChecks({
-  project,
-  attempt,
-}: {
+const NO_STAMPS: ArtifactStamps = { gates: 0, review: 0, diff: 0 };
+
+interface Props {
   project: string;
   attempt: TicketAttempt;
-}) {
-  const gates = useArtifact("gates", project, attempt.run_id, attempt.number);
-  const review = useArtifact("review", project, attempt.run_id, attempt.number);
+}
+
+/** An attempt's gate and review summary, one line each (icon + text). The running
+ * attempt follows its live events, so a report written later replaces "waiting". */
+export function AttemptChecks(props: Props) {
+  return props.attempt.status === "running" ? (
+    <LiveChecks {...props} />
+  ) : (
+    <Checks {...props} stamps={NO_STAMPS} />
+  );
+}
+
+function LiveChecks(props: Props) {
+  const { project, attempt } = props;
+  const stamps = useLiveStamps(project, attempt.run_id, attempt.number);
+  return <Checks {...props} stamps={stamps} />;
+}
+
+function Checks({
+  project,
+  attempt,
+  stamps,
+}: Props & { stamps: ArtifactStamps }) {
+  const running = attempt.status === "running";
+  const gates = useArtifact(
+    "gates",
+    project,
+    attempt.run_id,
+    attempt.number,
+    stamps.gates,
+  );
+  const review = useArtifact(
+    "review",
+    project,
+    attempt.run_id,
+    attempt.number,
+    stamps.review,
+  );
   if (gates.isPending || review.isPending) {
     return <p className="text-xs text-ink-muted">Loading the checks…</p>;
   }
@@ -59,17 +101,18 @@ export function AttemptChecks({
       aria-label={`Attempt ${String(attempt.number)} checks`}
       className="flex flex-col gap-0.5 text-xs"
     >
-      {[gatesLine(gates.data ?? null), reviewLine(review.data ?? null)].map(
-        ({ tone, text }) => {
-          const { icon: Icon, tone: colour } = LOOK[tone];
-          return (
-            <li key={text} className="flex items-center gap-1.5">
-              <Icon aria-hidden className={cn("size-3.5 shrink-0", colour)} />
-              {text}
-            </li>
-          );
-        },
-      )}
+      {[
+        gatesLine(gates.data ?? null, running),
+        reviewLine(review.data ?? null, running),
+      ].map(({ tone, text }) => {
+        const { icon: Icon, tone: colour } = LOOK[tone];
+        return (
+          <li key={text} className="flex items-center gap-1.5">
+            <Icon aria-hidden className={cn("size-3.5 shrink-0", colour)} />
+            {text}
+          </li>
+        );
+      })}
     </ul>
   );
 }

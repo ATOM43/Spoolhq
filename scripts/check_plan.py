@@ -23,10 +23,6 @@ CRITICAL = re.compile(r"Critical path\b.*?:(.*)")
 FILE_ID = re.compile(r"(T\d+)-.*\.md")
 DEPENDS = re.compile(r"(.*\S) \*Depends on: (.+) · ([\d.]+) h\*")
 IDS = re.compile(r"\bT\d+\b")
-# Ticket ID -> why its file may have no scope bullets.
-NO_SCOPE: dict[str, str] = {
-    "T57": "written with no scope bullets before this check existed; T61 moved text only",
-}
 
 
 def file_problems(tid: str, text: str) -> list[str]:
@@ -45,7 +41,7 @@ def file_problems(tid: str, text: str) -> list[str]:
         checks = [line for line in lines[scope_end:] if line.startswith(("- [ ] ", "- [x] "))]
         if not checks:
             found.append(f"{tid}: `Done when:` has no `- [ ]` items")
-    if tid not in NO_SCOPE and not any(line.startswith("- ") for line in lines[:scope_end]):
+    if not any(line.startswith("- ") for line in lines[:scope_end]):
         found.append(f"{tid}: no scope bullets before `Done when:`")
     return found
 

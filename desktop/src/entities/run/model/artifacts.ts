@@ -1,6 +1,9 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 
 import { api, body, DaemonError, type Schemas } from "@/shared/api";
+
+import { useRunEvents, type RunEvent } from "./events";
 
 export type GatesReport = Schemas["GatesReport"];
 export type GateReport = Schemas["GateReport"];
@@ -21,13 +24,16 @@ const PATHS = {
   diff: "/api/projects/{name}/runs/{run_id}/attempts/{number}/diff",
 } as const;
 
-/** null while the step hasn't written it (404 `not_ready`). */
+/** The daemon's 404 `not_ready`: the step hasn't written the report yet. A marker of
+ * its own, not null, so the cache can tell it from a report and never keep it. */
+export const NOT_READY = "not_ready";
+
 async function load<A extends Artifact>(
   artifact: A,
   project: string,
   runId: number,
   attempt: number,
-): Promise<Report<A> | null> {
+): Promise<Report<A> | typeof NOT_READY> {
   try {
     // One path type for the call: the three share their parameters.
     const path = PATHS[artifact] as (typeof PATHS)["gates"];
@@ -43,7 +49,7 @@ async function load<A extends Artifact>(
       error.detail.kind === "api" &&
       error.detail.code === "not_ready"
     ) {
-      return null;
+      return NOT_READY;
     }
     throw error;
   }
@@ -67,7 +73,10 @@ export function useArtifact<A extends Artifact>(
     queryFn: () => load(artifact, project, runId ?? 0, attempt ?? 0),
     enabled: runId !== null && attempt !== null,
     placeholderData: keepPreviousData,
-    staleTime: Infinity,
+    // A written report never changes; a not-ready answer is stale at once, so any
+    // mount, focus or invalidation asks again.
+    staleTime: (query) => (query.state.data === NOT_READY ? 0 : Infinity),
+    select: (data) => (data === NOT_READY ? null : data),
     retry: false,
   });
 }
@@ -80,3 +89,46 @@ const BUILT_IN: Record<string, string> = {
 
 /** How a gate is named in the UI: the command gates by name, the built-in ones in words. */
 export const gateLabel = (name: string): string => BUILT_IN[name] ?? name;
+
+export interface ArtifactStamps {
+  gates: number;
+  review: number;
+  diff: number;
+}
+
+const ENDED = new Set(["passed", "failed", "skipped"]);
+
+/** The `seq` after which each report last changed (0: none yet): a gates or review
+ * `step` ending rewrites its report, and the commit's `run.phase` writes the diff. */
+export function artifactStamps(events: readonly RunEvent[]): ArtifactStamps {
+  const stamps = { gates: 0, review: 0, diff: 0 };
+  for (const { type, data, seq } of events) {
+    if (type === "run.phase" && data.phase === "commit") {
+      stamps.diff = seq;
+    } else if (type === "step" && ENDED.has(String(data.state))) {
+      if (data.step === "gates") {
+        stamps.gates = seq;
+      } else if (data.step === "review") {
+        stamps.review = seq;
+      }
+    }
+  }
+  return stamps;
+}
+
+/** A running attempt's report stamps from its live events, for a view that shows its
+ * reports without the run view open (the ticket drawer). */
+export function useLiveStamps(
+  project: string,
+  runId: number,
+  attempt: number,
+): ArtifactStamps {
+  const { events } = useRunEvents({
+    project,
+    runId,
+    startAttempt: attempt,
+    since: 0,
+    live: true,
+  });
+  return useMemo(() => artifactStamps(events), [events]);
+}

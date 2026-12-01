@@ -504,7 +504,8 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 498 · The test guard counts a kept Python file's tests and skip markers with `ast` · docs/decisions/runloop.md
 499 · JS/TS test files keep the textual marker check; it is a heuristic · docs/decisions/runloop.md
 500 · Plan.md is an index; each ticket is its own file under `docs/plan/` · docs/decisions/core.md
-501 · T57's file is exempt from the scope-bullets check by name · docs/decisions/core.md
+501 · No ticket file is exempt from the scope-bullets check · docs/decisions/core.md
 502 · `allow_deletions` is the only route past the test guard; a "Done when" item never exempts · docs/decisions/runloop.md
 503 · A blocked removal that `Done when` names says it looks intended and points at `allow_deletions` · docs/decisions/runloop.md
 504 · A draft's `allow_deletions` is edited in its form, each glob checked as it is typed · docs/decisions/desktop.md
+505 · A not-ready attempt artifact is never cached; a written one is cached forever · docs/decisions/desktop.md
