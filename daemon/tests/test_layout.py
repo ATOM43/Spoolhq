@@ -162,6 +162,7 @@ def _plan(
         f"Critical path, if tickets ran in parallel: {critical} (4 h).\n",
         encoding="utf-8",
     )
+    (root / "PROGRESS.md").write_text("# Progress\n\n## What exists\n\nStuff.\n", "utf-8")
     folder = root / "docs" / "plan"
     folder.mkdir(parents=True)
     if files is None:
@@ -248,25 +249,96 @@ def test_a_file_missing_its_purpose_and_scope_fails(tmp_path: Path) -> None:
     assert "T02: no scope bullets before `Done when:`" in found
 
 
-def _progress(root: Path, entries: int) -> Path:
-    body = "".join(f"## Entry {n}\n\nDone.\n\n" for n in range(entries))
+# PROGRESS.md's short entries (also scripts/check_plan.py).
+
+SIX = [(f"T0{n}", "—", "2") for n in range(1, 7)]
+WITH_NOTES = {f"{tid}-title.md": _ticket(tid) + "\n## Progress\n\nFull note.\n" for tid, *_ in SIX}
+
+
+def _entry(heading: str, words: int = 10, link: str = "") -> str:
+    """A `## heading` entry of `words` words below it, the last one being `link`."""
+    link = link or f"docs/plan/{heading[:3]}-title.md"
+    return f"\n## {heading}\n\n{'word ' * (words - 1)}{link}\n"
+
+
+def _notes(root: Path, entries: list[str], files: dict[str, str] | None = None) -> Path:
+    _plan(root, SIX, files=WITH_NOTES if files is None else files, critical="T01")
     (root / "PROGRESS.md").write_text(
-        f"# Progress\n\n## What exists\n\nStuff.\n\n{body}", encoding="utf-8"
+        "# Progress\n\n## What exists\n\nStuff.\n" + "".join(entries), encoding="utf-8"
     )
     return root
 
 
-def test_the_repo_progress_holds_at_most_five_recent_entries() -> None:
-    assert _check_decisions().progress_problems(TESTS_DIR.parents[1]) == []
+FIVE = [_entry(f"T0{n} · Title") for n in range(1, 6)]
 
 
-def test_five_recent_progress_entries_pass(tmp_path: Path) -> None:
-    assert _check_decisions().progress_problems(_progress(tmp_path, 5)) == []
+def test_five_short_linked_entries_pass(tmp_path: Path) -> None:
+    assert _check_plan(_notes(tmp_path, FIVE)) == []
 
 
-def test_six_recent_progress_entries_fail(tmp_path: Path) -> None:
-    assert _check_decisions().progress_problems(_progress(tmp_path, 6)) == [
-        "PROGRESS.md has 6 recent entries; move the oldest to docs/progress-archive.md"
+def test_a_surviving_archive_fails(tmp_path: Path) -> None:
+    root = _notes(tmp_path, FIVE)
+    (root / "docs" / "progress-archive.md").write_text("# Progress archive\n", "utf-8")
+    assert _check_plan(root) == [
+        "docs/progress-archive.md exists; delete it: full notes live in each ticket's file"
+    ]
+
+
+def test_a_sixth_entry_fails(tmp_path: Path) -> None:
+    root = _notes(tmp_path, [*FIVE, _entry("T06 · Title")])
+    assert _check_plan(root) == [
+        "PROGRESS.md has 6 entries, at most 5; delete the oldest, 'T01 · Title'"
+    ]
+
+
+def test_an_entry_of_81_words_fails(tmp_path: Path) -> None:
+    root = _notes(tmp_path, [_entry("T01 · Title", words=81)])
+    assert _check_plan(root) == ["PROGRESS.md: 'T01 · Title' has 81 words, at most 80"]
+
+
+def test_an_entry_of_exactly_80_words_passes(tmp_path: Path) -> None:
+    assert _check_plan(_notes(tmp_path, [_entry("T01 · Title", words=80)])) == []
+
+
+def test_an_entry_whose_ticket_has_no_progress_section_fails(tmp_path: Path) -> None:
+    root = _notes(tmp_path, FIVE, files={**WITH_NOTES, "T03-title.md": _ticket("T03")})
+    assert _check_plan(root) == [
+        "PROGRESS.md: 'T03 · Title': docs/plan/T03-title.md has no `## Progress` section"
+    ]
+
+
+def test_an_entry_whose_ticket_has_no_plan_file_fails(tmp_path: Path) -> None:
+    root = _notes(tmp_path, [_entry("T09 · Title")])
+    assert _check_plan(root) == [
+        "PROGRESS.md: 'T09 · Title' names T09, which has no docs/plan file"
+    ]
+
+
+def test_an_entry_not_linking_its_ticket_file_fails(tmp_path: Path) -> None:
+    root = _notes(tmp_path, [_entry("T01 · Title", link="docs/plan/T02-title.md")])
+    assert _check_plan(root) == ["PROGRESS.md: 'T01 · Title' doesn't link docs/plan/T01-title.md"]
+
+
+def test_an_unticketed_entry_linking_unticketed_md_passes(tmp_path: Path) -> None:
+    files = {f"{tid}-title.md": _ticket(tid) for tid, *_ in SIX}  # no `## Progress` anywhere
+    root = _notes(tmp_path, [_entry("App launch test", link="docs/plan/unticketed.md")], files)
+    assert _check_plan(root) == []
+
+
+def test_an_entry_naming_no_ticket_and_not_linking_unticketed_md_fails(tmp_path: Path) -> None:
+    root = _notes(tmp_path, [_entry("App launch test", link="docs/x.md")])
+    assert _check_plan(root) == [
+        "PROGRESS.md: 'App launch test' names no ticket; link docs/plan/unticketed.md"
+    ]
+
+
+def test_a_ticket_entry_mentioning_unticketed_md_still_needs_its_progress_section(
+    tmp_path: Path,
+) -> None:
+    files = {**WITH_NOTES, "T01-title.md": _ticket("T01")}
+    entry = _entry("T01 · Title", link="docs/plan/T01-title.md docs/plan/unticketed.md")
+    assert _check_plan(_notes(tmp_path, [entry], files)) == [
+        "PROGRESS.md: 'T01 · Title': docs/plan/T01-title.md has no `## Progress` section"
     ]
 
 

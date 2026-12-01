@@ -1,0 +1,114 @@
+# Unticketed work
+
+Progress notes for work that has no ticket file in `docs/plan/`, oldest first, moved word for word from the old `PROGRESS.md` and `docs/progress-archive.md`.
+
+## Restructure (before T04)
+
+Structure only; no routes, commands, UI or security rules changed.
+
+- Backend: `config`, `auth` and `logs` moved to `spoolhq/core/`; the API split into `api/routers/` (`health.py`, `version.py`) and `api/schemas/` (Pydantic `Health`, `Version`); empty `services/` packages for projects, tickets, scheduler, runs, git, agents, gates and tracker; `cli/` unchanged apart from imports.
+- import-linter (dev only) checks three contracts — the layers, `core` importing nothing above it, and services free of FastAPI/Starlette/Typer/uvicorn — in `just lint`.
+- Frontend: Feature-Sliced Design under `desktop/src/` — `app/` (entry, Query provider, router, global styles), `pages/home` and `pages/project-panel`, `widgets/top-bar` and `widgets/daemon-down-panel`, `features/daemon-status` and `features/open-settings`, `entities/daemon` (plus empty `project`, `ticket`, `run`), and `shared/` (`api`, `ui`, `lib`, `config`, `styles`). Every slice has an `index.ts`; tests sit next to their code.
+- `eslint-plugin-boundaries` (dev only) enforces public-API-only, downward-only and no-sideways imports in `just lint`.
+- Docs: `docs/architecture.md`; "Code structure" in `CLAUDE.md`; work directly on `main` (no branches or pull requests) in `CLAUDE.md` and `CONTRIBUTING.md`.
+
+## Fixes
+
+- git: SpoolHQ's git calls never run repository hooks (`-c core.hooksPath=<home>/hooks-disabled`, which must stay empty) and never sign (`commit.gpgsign`, `tag.gpgsign`, `tag.forceSignAnnotated` all false), closing a sandbox escape through a tracked hooks folder the agent can edit and a hang on signing prompts (DECISIONS 84–85).
+- CLI forces UTF-8 on stdout/stderr: `spool` no longer crashes with `UnicodeEncodeError` on Windows when output is redirected (`spool plan check > out.txt`); the console script now points at `spoolhq.cli:main`, which reconfigures the streams before Typer runs (DECISIONS 58). Subprocess tests run the real CLI with `PYTHONIOENCODING=cp1252`.
+
+## Chores
+
+- graph: Graphify 0.9.92 code graph committed in `graphify-out/` (`GRAPH_REPORT.md`, `graph.json`, `graph.html`), with a "Code graph" section in `CLAUDE.md` (DECISIONS 86).
+- tests: daemon tests moved (`git mv`) into folders mirroring `src/spoolhq/`, `services/git` fixtures in their own `conftest.py`, `FIXTURES_DIR` for shared data, `tests/test_layout.py` guarding the layout; 570 → 573 tests, no test logic changed (DECISIONS 87).
+- audit: interrupted runs keep their worktrees, `~/.claude`, `~/.claude.json` and `CLAUDE_CONFIG_DIR` are denied to the agent's commands, `default_branch` must be a branch name, the event bus starts at the last stored id, the run summary keeps the end of the final message, proxy and CA variables reach `claude`, `spool serve --port` is gone, the CLI names a non-SpoolHQ server, Ctrl-C in `spool tickets edit` restores the file, shared helpers have one copy, and the stop sequence is tested (DECISIONS 118–126).
+- refactor: `claude_cli.py` split into `claude_cli.py` + `claude_config.py`, `runs/log.py` into `log.py` + `rows.py`; `just lint` fails on a source file over 500 lines (`scripts/check_line_limit.py`, no exemptions) (DECISIONS 127).
+
+## Chore · M1 findings
+
+- The implementer no longer gets `install` (`Commands.for_implementer()`); the diff guard drops `.pnpm-store/`, `.npm/` and `.yarn/cache/` and blocks symlinks pointing outside the repo; the reviewer ignores sandbox placeholder files (with a new prompt snapshot); `.gitignore` ignores `.pnpm-store/`; DECISIONS 195–199.
+
+## T29 · Show the commit and tag in spool run status after a merge (2026-10-24)
+
+T29 made `spool run status` show `last merged: ticket · short sha · ticket/id` under `no active run in 'project'`. The data comes from the newest finished row in the integration journal (`last_integration` → `last_merged` → `Current.last_merged`), and `runs/current` returns it as `last_merged`. A CLI test after a real merge covers it.
+
+## Chore · Cut tokens per ticket
+
+- The token budget counts weighted tokens (cache reads at a tenth), with `cache_read_tokens` stored per attempt (schema 4) and the weighted total in `spool runs list|show`; the implementer prompt asks for fewer, larger turns; the prompt keeps the newest 3 `PROGRESS.md` entries and 20 `DECISIONS.md` lines (`context.progress_entries`, `context.decisions_lines`); the implementer's env sets `npm_config_verify_deps_before_run=false`; DECISIONS 202–205.
+- Real run (the T13 hello ticket): 1 attempt, 6 model calls, 60,551 in (49,447 cache reads) and 1,848 out, 17,896 weighted. Before (T13): 47,383 in and 1,627 out, cache reads and calls not recorded.
+
+## Chore · Real Codex check
+
+- Checked against real Codex CLI 0.166.0 (ChatGPT login, Fedora, bubblewrap 0.12.0). The opt-in real test passes (one turn, 15,036 weighted tokens, ~6 s); a scratch ticket merged with Codex as implementer and Claude Code as reviewer (one attempt, gates passed, approved).
+- Fixes: Codex's own install under `~/.codex/packages` stays runnable while the rest of `~/.codex` is denied (`denials_except`), and read-only profiles can read it; `--strict-config`; browser, computer use, remote plugins and other default-on features off; network failures count as denials. A Codex reviewer or planner gets a read-only shell warning in `spool agents` and at run start.
+- Found, documented: filesystem denials don't appear in Codex's `--json` (enforced, not logged); `files_changed` is best effort; the token budget applies only after Codex's single turn; Codex may write anywhere in `/tmp`.
+- `task.md`: OpenAI terms for a ChatGPT login driven by a third-party tool is a v0.1.0 release blocker (DECISIONS 272 stays unclear). DECISIONS 273–274; a redacted real stream in `tests/fixtures/agents/codex/recorded/`.
+
+## Chore · Codex worktree guard and known limits
+
+- `CodexCliRunner.run()` refuses a worktree inside `/tmp`, `/var/tmp`, `$TMPDIR` or `tempfile.gettempdir()` (symlinks resolved) before anything starts; `spool agents` shows a `worktrees` line for `worktrees_dir`. Tests opt out with the `allow_temp_worktree` constructor argument, which `make_runner` never sets.
+- `docs/agents.md` "Codex: known limits": unreported filesystem denials, the token budget acting only after the turn, the npm install unchecked. DECISIONS 275.
+
+## Chore · Docs split
+
+- `DECISIONS.md` is now an index (`NNN · title · area file`); the 329 entries moved word for word into `docs/decisions/<area>.md`: core, projects-tickets, runloop, agents, git-github, api, desktop, codegraph, tracker (empty).
+- `PROGRESS.md` starts with a "What exists" summary and keeps the last 5 entries; older ones moved word for word to `docs/progress-archive.md`.
+- `CLAUDE.md` holds rules only and says what to read first; the Graphify rebuild steps moved to `docs/codegraph.md`.
+- `scripts/check_decisions.py` (in `just lint`): every index number has exactly one entry and the reverse, no gaps or duplicates, titles match the entry headings, each line names the right file. Tests in `daemon/tests/test_layout.py`.
+- `task.md`'s example `merge_policy` already used the model's keys (`max_diff_lines`, `protected_paths`; fixed in 7b4f640), so it is unchanged.
+- DECISIONS 330.
+
+## Chore · Context pack reads split decisions
+
+- `services/context/decisions.py`: `read_repo_docs(repo, count)` reads `CLAUDE.md`, `PROGRESS.md` and `DECISIONS.md`; a decisions index is expanded to the newest `count` full entries from their area files, in number order. The run loop and `spool prompt show` use it.
+- Area paths from the index are read only inside the repo (no absolute, `..`, drive or symlink-out paths); a missing file or entry keeps its index line with one warning.
+- A full `DECISIONS.md` renders byte-identical to before (checked against the existing snapshot).
+- `task.md`: the example `project.yaml` has the `template` block and a valid `git.remote`; a test validates it against the model.
+- DECISIONS 331.
+
+## Chore · Dev fake runner
+
+- Daemon: `SPOOLHQ_DEV_FAKE_RUNNER=<scenario>`, read once by `spool serve`, gives every role a `FakeRunner` whatever `project.yaml` says and logs `Fake runner active: <scenario>`; refused (exit 1, `SPOOLHQ_DEV_FAKE_RUNNER is for development only`) when `sys.frozen` is set or the scenario is unknown. Scenarios `happy`, `gate-retry`, `review-changes`, `blocked`, `plan` in `spoolhq/devtools/scenarios/` (transcripts) and `devtools/fake_runner.py` (name table, reviewer verdict built from the prompt's "Done when" list). `FakeRunner` gained `delay_s` (0.5 s in dev), `cycle` and `render`; a `Write` outside the worktree is now a policy error that blocks the run (was skipped). `GET /api/agents` adds `fake_runner`. TS client regenerated.
+- Desktop: Settings → Agents shows "Fake runner (dev): <scenario>" first in amber; Home's top bar an amber **Fake runner** chip with the scenario as its tooltip; an active fake runner counts as a ready backend.
+- `just dev-fake scenario=happy` (or `just dev-fake happy`).
+- Live: `just dev-fake scenario=happy` on `test` (plan approved first): T01 implemented in about 4 s with its messages, tool calls and results 0.5 s apart, the real `just install/lint/test` gates passed in 11 s, the reviewer approved, merged as `1f3693e` with tag `ticket/T01`.
+- Tests: daemon (each scenario end to end through the API with a real pytest test gate: done in 1, done in 2, done after one review retry, blocked after 4 attempts, a 3-ticket draft plan with no problems; a scenario writing outside the worktree blocks; frozen and unknown refused; the warning and agents passed; `/api/agents` reports it; `cycle`, `render`, cancel during the delay), Vitest (Settings line and no blocker, Home chip and its absence).
+- Docs: `testing.md` ("Watching a run without a model"), `agents.md`; DECISIONS 372.
+
+## Faster CI
+
+- Baseline (last 5 green runs on main): `check` took 9.0 min on Linux, 13.6 on macOS and 22.8 on Windows on average (about 31 min wall-clock with queueing); the slowest steps were `just test` on Windows (18.4 min, 17 of them pytest), on macOS (10.3) and on Linux (5.6).
+- CI: `ci.yml` became `lint.yml` (Linux), `daemon.yml` (3 OS), `frontend.yml` (Linux) and `rust.yml` (3 OS: fmt, Clippy, `cargo test`, debug build), each with a `paths` filter and a per-workflow, per-branch `concurrency` group; uv, pnpm-store and Rust caches; `just` from the pinned `rust-just` wheel through uv instead of a GitHub download; `Swatinem/rust-cache` v2.9.3 added, pinned to its SHA.
+- justfile: `install`, `lint` and `test` split into `-daemon`, `-desktop` and `-rust` parts; `lint-daemon` also runs the daemon tests that read `docs/`, `task.md` or the desktop sources; `test-daemon` runs `pytest -n auto` (`pytest-xdist==3.8.0`, 3 green full runs locally, ~43 s each); `just t <path>` runs one daemon or desktop test path quickly.
+- `graphify-out/` is no longer tracked (ignored, files kept locally); `CLAUDE.md` lost the rebuild rule and gained "Saving tokens".
+- Docs: `architecture.md` ("CI"), `codegraph.md`; DECISIONS 395–398.
+
+## Windows git config race
+
+- Cause (Windows daemon job of run 44615500626, attempt 1): `tests/cli/test_run.py::test_integrate_merges_a_held_ticket` failed with "git show-ref failed (exit 128): warning: unable to access '.git/config': Permission denied". The project load's `default_branch` check (`has_local_branch`, `git show-ref`) read `.git/config` while the resumed run's worktree teardown ran `git branch -D` on the ticket branch, which rewrites the config to drop the branch section and its SpoolHQ marker.
+- `services/git/runner.py`: `run_git` holds an in-process lock per repository while git runs, keyed by `git rev-parse --git-common-dir` (cached per path; a repo and its worktrees share one lock; outside a repo the folder is the key). On Windows a call whose stderr shows git couldn't read or lock the config (`could not lock config file`, `unable to access` or `Permission denied` with `config` on the same line) is tried up to 3 times, 100 ms then 300 ms apart, logging "git config busy; retrying git <subcommand>"; any other failure returns at once.
+- Tests: two threads on one repo never overlap, two repos do (a barrier), a repo, its worktree and a subfolder share one lock, each config message retried then succeeding, three failures returning the error, other failures and Linux/macOS not retried, a stress test (20 threads, 100 `branch -D` and 100 config/ref reads on one repo) on every OS.
+- Docs: DECISIONS 399.
+
+## Copier failure test flake
+
+- Cause: `tests/services/templates/test_generate.py::test_a_copier_failure_is_reported` asserted that `render` left no folder after a Jinja error. `render` passes `cleanup_on_error=False` (the caller cleans up), and Copier walks the template with unsorted `os.scandir`, so whether `README.md` was written before `bad.txt.jinja` failed depended on directory order: never on tmpfs (newest entry first, so it passed locally), always on btrfs (creation order, 5/5 failures), by name hash on ext4 (CI's Ubuntu). No product bug: the creation job records the repo folder before rendering and its rollback removes it (paths it can't delete go in `rollback.left`); `check_template` removes its temp folder in a `finally`.
+- Tests: the broken file sits in `sub/`, which Copier always creates first (it yields folders before their contents), and the test asserts the partial output is left to the caller; new `test_job.py::test_a_copier_failure_rolls_back` runs a real job on that template and checks the repo folder and workspace are gone with nothing left over (it fails if the repo isn't recorded for rollback).
+
+## Model per role
+
+- Format: `agents.planner|implementer|reviewer` is a backend name as before, or `{backend: <name or default>, model: <name>}`; parsed into `RoleSettings` either way and dumped as the plain name when it has no model, so existing files stay byte-identical and the settings route writes a mapping only for roles with a model. A run's model: the role's, else the backend's, else the backend's own default (`Agents.model_for`); `base_url` stays per backend.
+- Validation: model names (role and backend) are 1 to 100 of `A–Z a–z 0–9 . _ : / -`, not starting with `-`; a bad one is 422 with `agents.<role>.model`. They reach each CLI as their own argument, as before.
+- `spool agents --project` prints each role's model and its source: `model: claude-opus-x (from role)`, `(from backend)`, or `default`.
+- Desktop: the Settings tab has a model field per role ("Leave empty to use the backend's model"); each backend's model and base URL moved under Advanced as "<backend> defaults". An untouched mapping is sent back as the file spelled it.
+- Tests: plain role names round-trip byte-identically; mapping round trip; precedence; planner and implementer on Claude Code with their own `--model` each; bad (`-rf`, a space, 101 characters) and good (`claude-sonnet-x.y`, `qwen2.5-coder:7b`) names, through `project.yaml` and the settings route (422 field); the route writing a mapping as only its new lines; `spool agents` sources; Vitest (a model field per role, mappings only for roles with a model, an untouched mapping kept, the role model's 422 on its field, backend defaults under Advanced).
+- Docs: `agents.md`, `project-yaml.md`; DECISIONS 425.
+
+## App launch test
+
+- CI first: main's latest runs (T52 fixes) were green; nothing to fix.
+- `scripts/smoke_app.py` (standard library only): starts the built app on a temp `SPOOLHQ_HOME`, projects folder and free `SPOOLHQ_PORT`; passes when its daemon answers `GET /api/health` with `service: "spoolhq"` within 60 s and the app is alive 10 s later; fails on an early exit, `panicked` in the output, no health or another service, printing the app's output and the daemon log; then `POST /api/shutdown`, stops the app and fails if a new `*spoolhq*` process is left after 15 s.
+- `release.yml`: a "Launch test of the app" step after each OS's bundle checks (the AppImage under `xvfb-run` and `dbus-run-session` with `APPIMAGE_EXTRACT_AND_RUN=1`, the app the silent setup installed, the app in the mounted `.dmg`); `xvfb` added to the Linux packages; a weekly dry run (Monday 06:00 UTC, `schedule`), with `DRY_RUN` true for scheduled runs.
+- Local: the pre-fix T50 AppImage fails it with "the app panicked" and the rustls message in the output, leaving no process behind.
+- Tests: pytest in `tests/test_layout.py` (clean run; early exit, panic, no health, wrong `service` and leftover processes each fail with a fixed message; the process listing).
+- Docs: `packaging.md` (launch test, weekly dry run); DECISIONS 477.

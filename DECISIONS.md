@@ -510,3 +510,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 504 · A draft's `allow_deletions` is edited in its form, each glob checked as it is typed · docs/decisions/desktop.md
 505 · A not-ready attempt artifact is never cached; a written one is cached forever · docs/decisions/desktop.md
 506 · One `shared/glob-cases.json` pins the `allow_deletions` glob rules for both copies · docs/decisions/core.md
+507 · A ticket's full progress note lives in its plan file; PROGRESS.md keeps five short entries and no archive · docs/decisions/core.md
+508 · check_plan.py owns the PROGRESS.md rules; check_decisions.py is for decisions only · docs/decisions/core.md
+509 · SpoolHQ's own repo and the projects it generates use different notes layouts, on purpose · docs/decisions/core.md

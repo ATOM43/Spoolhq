@@ -17,3 +17,13 @@ Done when:
 - [ ] Plan.md lists T61 and T62, with consistent table, totals, critical path and roadmap
 - [ ] CLAUDE.md and the plan-format docs tell a future session to edit only its own ticket file plus one row
 - [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+
+## Progress
+
+## T61 · Split Plan.md into an index and one file per ticket
+
+- CI first: main's T60 runs (Lint, Daemon tests, Frontend tests, Package) were green; nothing to fix.
+- Plan: T61 (3 h) and T62 (2 h, a placeholder titled "To be specified") added to Phase 5 with no dependencies; 61 tickets, 135.5 h; critical path unchanged. Then every ticket section moved verbatim to `docs/plan/T<NN>-<slug>.md` (61 files) and each row's ID links to its file; Plan.md went from 1,109 to 203 lines. A throwaway script outside the repo compared each section of Plan.md at the parent commit with its file: 59 of 59 identical byte for byte (61 of 61 against the plan with T61 and T62 added). T25, T53 and the done tickets are moved and otherwise untouched.
+- Lint: `scripts/check_plan.py` in `just lint` fails, naming the ID, on a row without a file or a file without a row, a shared prefix or repeated row, a row not linking to its file, an estimate differing from its row, a stated count or total differing from the table, an unknown ID in the critical path or a Depends on cell, and a file missing its heading, purpose, Depends on · estimate line, scope or Done when. T57 has no scope bullets and is exempt by name.
+- Tests: in `tests/test_layout.py`, fixture trees for a consistent plan and each failure, plus the real repository.
+- Docs: `docs/plan/README.md` (the format), `CLAUDE.md` (one file plus one row; edit only your own), `docs/README.md`; DECISIONS 500–501.

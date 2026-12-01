@@ -17,3 +17,15 @@ Done when:
 - [ ] An invalid entry shows its problem against that entry and can be corrected in place
 - [ ] `Plan.md`'s T62 entry matches what was built, and no other ticket's file or row changed
 - [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+
+## Progress
+
+## T62 · allow_deletions is the only route, and a bad glob is fixable
+
+- CI first: main's T61 runs (Lint, Frontend tests, Package, Rust) were green; nothing to fix.
+- Plan: T62's placeholder replaced by its real entry (2 h, no dependencies), file renamed to `T62-allow-deletions-is-the-only-route-and-a-bad-glob-is-fixable.md` and its row relinked; totals, critical path and roadmap unchanged.
+- Gates: the test guard's "Done when" exemption is gone; a deleted test file, a removed test and an added skip or focus marker pass only under an `allow_deletions` glob. When `Done when` names the file or test, the message says the removal looks intended and must be declared in `allow_deletions`; every other message is unchanged.
+- Blast radius: no ticket file, test fixture or template in this repository has a `Done when` item that relied on the exemption.
+- Desktop: a drafted ticket's form has a "Test files it may delete" control (`DeletionGlobs`): add, edit and remove globs, each one's problem shown under it as it is typed (`globProblem`, mirroring the daemon's `glob_problem`) and counted on Save and the draft's tab; correcting or removing the entry clears it.
+- Tests: `Done when` naming a deleted file, a removed Python or JS test or a skipped test now fails, with the pointing message; the named file declared in `allow_deletions` passes; an unrelated item keeps the plain hint. T56 and T60 guard tests unchanged. Vitest: `globProblem` per rule; a glob added in the form is saved; a bad one shows on its entry and blocks Save until corrected in place; removing it clears it; a split draft's tab and Save all.
+- Docs: `gates.md`, `ticket-format.md`; DECISIONS 502–504.

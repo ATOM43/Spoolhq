@@ -15,3 +15,15 @@ Done when:
 - [ ] A full fake run plays live with no reload
 - [ ] Opening the Run tab mid-run shows the attempt from its start, with no gaps or duplicates
 - [ ] The result panel names the outcome and its next action
+
+## Progress
+
+## T22 · Live run
+
+- Plan: T22 split into T22 · Live run (this, 2 h, depends on T37), T39 · Run details (2 h, depends on T22) and T40 · Past runs and replay (2 h, depends on T39); T23 and T25 depend on T40; 39 tickets, 91 h; critical path T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T33 → T34 → T35 → T36 → T21 → T37 → T22 → T39 → T40 → T23 → T26 (44 h).
+- Agents: `ToolResult` (id, text, is_error) from the Claude stream parser; `FileEdit.added`/`removed` from the Edit, MultiEdit and Write input (Codex: neither).
+- Daemon: the implementer's events stored on its attempt (`services/runloop/transcript.py`): `agent.message`, `agent.tool_call`, `agent.tool_result` (first 200 lines and the count), `agent.file_edit`, `agent.usage`, `agent.denied`, `agent.rate_limit`, `agent.warning`. `step` events (`worktree`, `implement`, `gates`, `review`, `policy`, `integrate`; `running`/`passed`/`failed`; the attempt number). `GET …/runs/{run_id}/events?attempt=&after=&limit=` (500 default, 2,000 max, `next_after`; an attempt's window by `seq`, with its run-level events). TS client regenerated.
+- Desktop: `entities/run` (`useRun`, `useRunEvents`, `mergeEvents`), `widgets/run-view` (header with ticket chip and title, "Attempt n of N", backend, elapsed, usage; step indicator; transcript with Markdown messages, collapsed tool rows with duration and at most 200 lines, red denied rows, file edits with `+n −m`, muted notes, Jump to latest, last 500 rows with Show earlier; Gates/Review/Diff labels for T39; result panel for merged with View next, blocked with Unblock, needs approval with Review, usage-limit pause, cancelled and interrupted with Run next; Last run, No runs yet, a finished `?attempt=N` with Show current run), `pages/project` `RunTab`.
+- Not run live: the daemon has no setting to use the fake runner in `just dev`, so no fake ticket ran through the app; the tests play fake runs instead.
+- Tests: daemon (steps of a happy run in order, a gate failure then attempt 2 at implement, the transcript on its attempt with counts and results, payload cuts, a recorder that can't write, the events route paging 1,200 events as 500/500/200, a limit over 2,000, attempt windows, 404), Vitest (a full run live to "Merged as …" with one load, mid-run open with no gap or duplicate, failed gates red then attempt 2, denied row and "Showing 200 of 450 lines", inert script/image/`javascript:`, Jump to latest, View T16, each result kind and its action, the no-run states, a finished and a running `?attempt=N`, loading and Retry).
+- Docs: `api.md` (the events route, every event type), `architecture.md`; DECISIONS 367–371.

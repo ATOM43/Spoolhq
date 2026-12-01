@@ -1,12 +1,17 @@
 """Fail when Plan.md (the ticket index) and docs/plan/T<NN>-*.md (one file per ticket)
-disagree.
+disagree, or when PROGRESS.md's short entries break their rules.
 
 Run by `just lint`. Files match rows on the `T<NN>` prefix alone, so a file's slug is
 cosmetic. Checks: every row has exactly one file and every file a row; no ID is listed
 twice; each row links to its file; a file's estimate equals its row's; the stated ticket
 count and hours match the table; every ID in the critical path and the Depends on cells
 has a row; each file has its heading, purpose line, Depends on · estimate line, scope
-and Done when checklist. Standard library only, so it runs before any dependency is
+and Done when checklist. PROGRESS.md's entries are its `## ` headings after the "What
+exists" summary: at most 5, each at most 80 words below its heading, each naming its
+ticket as `## T<NN> · ` and linking that ticket's file, which must have a `## Progress`
+section holding the full note (so the oldest entry can simply be deleted); an entry
+whose heading names no ticket must link docs/plan/unticketed.md instead. There is no
+docs/progress-archive.md. Standard library only, so it runs before any dependency is
 installed.
 """
 
@@ -23,6 +28,11 @@ CRITICAL = re.compile(r"Critical path\b.*?:(.*)")
 FILE_ID = re.compile(r"(T\d+)-.*\.md")
 DEPENDS = re.compile(r"(.*\S) \*Depends on: (.+) · ([\d.]+) h\*")
 IDS = re.compile(r"\bT\d+\b")
+ENTRY_ID = re.compile(r"## (T\d+)\b")
+MAX_ENTRIES = 5
+MAX_WORDS = 80
+ARCHIVE = "docs/progress-archive.md"
+UNTICKETED = "docs/plan/unticketed.md"
 
 
 def file_problems(tid: str, text: str) -> list[str]:
@@ -43,6 +53,46 @@ def file_problems(tid: str, text: str) -> list[str]:
             found.append(f"{tid}: `Done when:` has no `- [ ]` items")
     if not any(line.startswith("- ") for line in lines[:scope_end]):
         found.append(f"{tid}: no scope bullets before `Done when:`")
+    return found
+
+
+def entries(text: str) -> list[tuple[str, str]]:
+    """PROGRESS.md's entries as (heading without `## `, body), in file order."""
+    found: list[tuple[str, list[str]]] = []
+    for line in text.splitlines():
+        if line.startswith("## "):
+            found.append((line[3:], []))
+        elif found:
+            found[-1][1].append(line)
+    return [(head, "\n".join(body)) for head, body in found if head != "What exists"]
+
+
+def progress_problems(root: Path, files: dict[str, list[Path]]) -> list[str]:
+    found: list[str] = []
+    if (root / ARCHIVE).exists():
+        found.append(f"{ARCHIVE} exists; delete it: full notes live in each ticket's file")
+    listed = entries((root / "PROGRESS.md").read_text(encoding="utf-8"))
+    if len(listed) > MAX_ENTRIES:
+        found.append(
+            f"PROGRESS.md has {len(listed)} entries, at most {MAX_ENTRIES}; "
+            f"delete the oldest, {listed[0][0]!r}"
+        )
+    for heading, body in listed:
+        if (words := len(body.split())) > MAX_WORDS:
+            found.append(f"PROGRESS.md: {heading!r} has {words} words, at most {MAX_WORDS}")
+        if not (match := ENTRY_ID.match(f"## {heading}")):
+            if UNTICKETED not in body:
+                found.append(f"PROGRESS.md: {heading!r} names no ticket; link {UNTICKETED}")
+            continue
+        tid = match[1]
+        if tid not in files:
+            found.append(f"PROGRESS.md: {heading!r} names {tid}, which has no docs/plan file")
+            continue
+        path = files[tid][0].relative_to(root).as_posix()
+        if "## Progress" not in (root / path).read_text(encoding="utf-8").splitlines():
+            found.append(f"PROGRESS.md: {heading!r}: {path} has no `## Progress` section")
+        if path not in body:
+            found.append(f"PROGRESS.md: {heading!r} doesn't link {path}")
     return found
 
 
@@ -107,7 +157,7 @@ def problems(root: Path) -> list[str]:
         for tid in IDS.findall(match[1]):
             if tid not in rows:
                 found.append(f"Plan.md: critical path names {tid}, which has no row")
-    return found
+    return found + progress_problems(root, files)
 
 
 def main() -> int:
