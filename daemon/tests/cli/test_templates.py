@@ -57,3 +57,22 @@ def test_check_an_unknown_template() -> None:
         "error: unknown template 'nope'; spool templates list shows the built-in ones"
         in result.output
     )
+
+
+@pytest.mark.integration
+def test_check_fails_naming_the_template_and_the_smoke_command(tmp_path: Path) -> None:
+    command = fake_tool_cmd("fail-test")
+    template = make_template(tmp_path / "tpl", contract=fixture_contract(smoke=command))
+    result = runner.invoke(app, ["templates", "check", str(template)])
+    assert result.exit_code == 1
+    assert f"✗ smoke  {command}  exit 1" in result.output
+    assert "template 'fixture' fails its contract" in result.output
+
+
+@pytest.mark.integration
+def test_check_prints_a_start_problem(tmp_path: Path) -> None:
+    contract = fixture_contract(start=fake_tool_cmd("exit-soon"))
+    template = make_template(tmp_path / "tpl", contract=contract)
+    result = runner.invoke(app, ["templates", "check", str(template)])
+    assert result.exit_code == 1
+    assert "error: template 'fixture': commands.start exited after " in result.output

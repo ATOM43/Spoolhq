@@ -78,6 +78,7 @@ run:
 | `commands.install` | no | | Non-empty command the gates run to install dependencies. It runs without a shell ([gates](gates.md#no-shell)): no `&&`, `\|\|`, `\|`, `;`, `>`, `<`, `` ` `` or `$(`; put anything longer in a justfile recipe. |
 | `commands.lint` | no | | Non-empty lint command; same rules. |
 | `commands.test` | no | | Non-empty test command; same rules. Without it the project can't plan or run tickets ("Set the stack commands in project.yaml first"). The planner ends every ticket's "Done when" with `` `<test command>` passes ``. |
+| `commands.format`, `commands.smoke`, `commands.start` | no | | Non-empty commands; same rules. `smoke` is the [smoke gate](gates.md#smoke)'s command; `format` and `start` (long-running) are checked by the template contract check. |
 | `agents.default` | no | `claude-code-cli` | A known backend: `claude-code-cli`, `codex-cli` or `claude-agent-sdk` ([agents](agents.md#roles-and-backends)). |
 | `agents.planner`, `agents.implementer`, `agents.reviewer` | no | `agents.default` | Per-role override: a backend name (same values as `agents.default`), or a mapping `{backend, model}` with `backend` a name or `default` (the default when left out) and `model` the role's own model. `agents.planner` is the backend of the [planner](planner.md). `spool agents --project <name>` shows what each role uses. |
 | `agents.<role>.model` | no | | The role's model, used instead of its backend's: two roles on one backend can use different models. A model name is 1 to 100 characters from `A–Z a–z 0–9 . _ : / @ -` and doesn't start with `-`. A role written from the app is a mapping only when it has a model. |
@@ -97,6 +98,8 @@ run:
 | `context.decisions_lines` | no | `20` | Whole number from 1 to 10,000: how many of the newest non-blank `DECISIONS.md` lines the implementer's prompt includes. |
 | `context.code_map_chars` | no | `8000` | Whole number from 0 to 100,000: the cap on the Graphify code map in the implementer's and planner's prompts; `0` leaves it out and never runs Graphify ([code graph](codegraph.md)). |
 | `notes.decision_areas` | no | `[general, api, data, ui, infra, testing]` | 1 to 30 unique names, each 1–40 lowercase letters, digits or hyphens, starting with a letter or digit. The implementer picks one per decision; each area is a file `docs/decisions/<area>.md` ([notes files](integration.md#notes-files)). |
+| `gates.smoke.enabled` | no | `true` | `false` records the smoke gate as `skipped` without running it. |
+| `gates.smoke.timeout_s` | no | `300` | Whole number of seconds from 1 to 7,200; past it the smoke gate fails. |
 | `gates.timeouts.install`, `gates.timeouts.lint`, `gates.timeouts.test` | no | `600`, `300`, `900` | Whole number of seconds from 10 to 7,200. When it passes, the gate's whole process tree is stopped ([gates](gates.md#timeouts)). |
 | `gates.max_file_lines` | no | `500` | Whole number from 0 to 1,000,000: no text file a ticket adds or changes may end up longer, unless it was already longer before the ticket and didn't grow ([file size](gates.md#file-size)). `0` turns the gate off. |
 | `gates.max_file_lines_exempt` | no | `["**/*.lock", "**/*-lock.*", "**/*.min.*"]` | Repo-relative globs the file-size gate skips (lockfiles and minified files by default); replaces the default list, so repeat what you want to keep. `**/` also matches at the top level. |

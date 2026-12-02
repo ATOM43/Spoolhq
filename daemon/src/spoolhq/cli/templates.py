@@ -55,7 +55,8 @@ def check_command(
     source: Annotated[str, typer.Argument(help="Built-in name, local folder or git URL.")],
     ref: RefOption = None,
 ) -> None:
-    """Generate the template into a temp folder and run its install, lint and test."""
+    """Generate the template into a temp folder and run its install, lint, test and the
+    optional format, smoke and start commands it declares."""
     log_dir = Path(tempfile.mkdtemp(prefix="spoolhq-template-check-logs-"))
     typer.echo(f"logs: {log_dir}")
     started = time.monotonic()
@@ -71,6 +72,8 @@ def check_command(
     print_run(result.run)
     for problem in result.notes:
         typer.echo(f"notes: {problem}")
+    for problem in result.problems:
+        typer.echo(f"error: {problem}")
     verdict = "passes" if result.passed else "fails"
     elapsed = time.monotonic() - started
     typer.echo(f"template '{result.contract.name}' {verdict} its contract ({elapsed:.0f} s)")

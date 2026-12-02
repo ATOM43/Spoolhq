@@ -46,6 +46,7 @@ coverage_report: backend/coverage.xml   # optional
 | `description` | yes | Non-empty plain text, at most 2,000 characters. Saved as the workspace's `TEMPLATE.md`; the planner reads it. |
 | `commands.install`, `commands.lint`, `commands.test` | yes | Copied into `project.yaml`'s `commands`. Same rule as there: no shell syntax (`&&`, pipes, redirects…), see [gates](gates.md#no-shell). |
 | `commands.dev` | no | Same rule. Documentation only: SpoolHQ never runs it and `project.yaml` doesn't store it. |
+| `commands.format`, `commands.smoke`, `commands.start` | no | Same rule. Checked by the [contract check](#the-contract-check) when declared. `smoke` is the [smoke gate](gates.md#smoke)'s command; `start` starts the app in a non-reload mode and keeps running until stopped. |
 | `coverage_report` | no | The report the `test` command writes (Cobertura XML or a JSON summary), a repo-relative path without `..`. Copied into `project.yaml` as `gates.coverage_report`, so the [test guard](gates.md#coverage) compares totals from the first ticket. |
 
 Unknown keys are errors. Every problem is reported at once, one line each, in `project.yaml`'s style:
@@ -87,6 +88,8 @@ spool templates check <source> [--ref REF]
 ```
 
 Generates the template into a temp folder (project name: the template's `name`), runs `git init` and stages the files (no commit, so no identity is needed), then runs the declared `install`, `lint` and `test` as [gates](gates.md), with the default timeouts, and then the [notes check](integration.md#notes-files) a merge runs (`notes_problems`), so a freshly generated project is known to pass it before any ticket runs. It prints the log folder, the source, each gate like `spool gates run` (and the failures' excerpts), each notes problem as `notes: <problem>`, and `template '<name>' passes its contract (<seconds> s)`. Exit 0 only when all three gates and the notes check pass. The temp folder is removed afterwards; the logs stay.
+
+The optional commands are checked only when declared, after the gates pass: `smoke` runs as the [smoke gate](gates.md#smoke) and must pass; `format` must exit 0; `start` must still be running after 5 seconds, and its process group is then stopped. Failures print as `error: <problem>`, for example `error: template 'x': commands.start exited after 1.2s; it must keep running`, and the template fails its contract. A template that declares none of them still passes.
 
 The built-in templates are checked in SpoolHQ's CI on Linux, macOS and Windows (`daemon/tests/services/templates/test_fastapi_react.py`).
 

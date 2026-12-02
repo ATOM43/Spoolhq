@@ -3,7 +3,8 @@
 It sits at the template root (and is never copied into the generated project): the
 template's name, a description for the planner and the ``install``, ``lint`` and
 ``test`` commands the gates run, with the same no-shell rule as ``project.yaml``, and
-optionally the coverage report its test command writes.
+optionally the coverage report its test command writes and its ``format``, ``smoke``
+and ``start`` commands.
 """
 
 from collections.abc import Mapping
@@ -63,10 +64,15 @@ class TemplateCommands(_Strict):
     lint: Command
     test: Command
     dev: Command | None = None
+    format: Command | None = None
+    smoke: Command | None = None
+    start: Command | None = None
+    """Starts the app without reload and keeps running until stopped."""
 
     def gates(self) -> dict[str, str]:
         """The commands the gates run, as ``project.yaml``'s ``commands``."""
-        return {name: getattr(self, name) for name in REQUIRED_COMMANDS}
+        names = (*REQUIRED_COMMANDS, "smoke") if self.smoke else REQUIRED_COMMANDS
+        return {name: getattr(self, name) for name in names}
 
 
 class TemplateContract(_Strict):

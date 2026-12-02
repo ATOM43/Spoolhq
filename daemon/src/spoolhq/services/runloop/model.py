@@ -26,7 +26,8 @@ if TYPE_CHECKING:
 class GatesFn(Protocol):
     """``run_gates(worktree, commands, timeouts, log_dir)``; tests pass a fake.
     ``on_gate(name, done)`` is called as each gate starts, with the results so far;
-    excerpts name their log relative to ``log_root``."""
+    excerpts name their log relative to ``log_root``; ``smoke_enabled`` is
+    ``gates.smoke.enabled``."""
 
     def __call__(
         self,
@@ -38,6 +39,7 @@ class GatesFn(Protocol):
         *,
         on_gate: Callable[[str, tuple[GateResult, ...]], None] | None = None,
         log_root: Path | None = None,
+        smoke_enabled: bool = True,
     ) -> GateRun: ...
 
 

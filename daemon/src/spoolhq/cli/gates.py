@@ -1,4 +1,4 @@
-"""`spool gates run`: run a project's install, lint and test gates in a folder.
+"""`spool gates run`: run a project's install, lint, test and smoke gates in a folder.
 
 It calls the service directly, like the other local commands. The logs go to a new
 temporary folder, whose path is printed.
@@ -11,7 +11,7 @@ from typing import Annotated
 import typer
 
 from spoolhq.cli.common import fail, settings
-from spoolhq.services.gates import GateResult, GateRun, GateStatus, run_gates
+from spoolhq.services.gates import GATE_OK, GateResult, GateRun, GateStatus, run_gates
 from spoolhq.services.projects import ProjectError, load_project
 
 gates_app = typer.Typer(
@@ -25,6 +25,8 @@ def describe(result: GateResult) -> str:
     """``✓ lint  just lint  4.2 s`` or ``✗ test  just test  exit 1  12.8 s``."""
     if result.status is GateStatus.SKIPPED:
         return f"- {result.name}  {result.command}  skipped"
+    if result.status is GateStatus.NOT_CHECKED:
+        return f"- {result.name}  not checked (no command declared)"
     if result.status is GateStatus.PASSED:
         return f"✓ {result.name}  {result.command}  {result.duration_s:.1f} s"
     detail = {
@@ -43,7 +45,7 @@ def run_command(
         typer.Option(help="Folder to run the gates in (default: the project's repository)."),
     ] = None,
 ) -> None:
-    """Run install, lint and test; exit 1 unless all pass."""
+    """Run install, lint, test and smoke; exit 1 unless all pass."""
     try:
         project_settings = load_project(project, projects_dir=settings().projects_dir)
     except ProjectError as exc:
@@ -57,8 +59,9 @@ def run_command(
     run = run_gates(
         folder,
         project_settings.commands.model_dump(),
-        project_settings.gates.timeouts.model_dump(),
+        project_settings.gates.command_timeouts(),
         log_dir,
+        smoke_enabled=project_settings.gates.smoke.enabled,
     )
     print_run(run)
     if not run.passed:
@@ -70,7 +73,7 @@ def print_run(run: GateRun) -> None:
     for result in run.results:
         typer.echo(describe(result))
     for result in run.results:
-        if result.status in (GateStatus.PASSED, GateStatus.SKIPPED):
+        if result.status in GATE_OK:
             continue
         typer.echo(f"\n── {result.name} ──\n{result.excerpt}")
         if result.failing_tests:

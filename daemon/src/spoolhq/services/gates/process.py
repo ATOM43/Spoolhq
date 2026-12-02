@@ -1,5 +1,5 @@
 """Run one gate command: no shell, output streamed to a capped log, process tree stopped
-on timeout."""
+on timeout. ``seconds_alive`` checks a long-running command keeps running."""
 
 import codecs
 import os
@@ -134,6 +134,38 @@ def run_process(
         output_lines=lines,
         output_truncated=log.truncated,
     )
+
+
+def seconds_alive(
+    argv: Sequence[str], *, cwd: Path, env: Mapping[str, str], hold_s: float
+) -> float | None:
+    """Start ``argv`` (output discarded) and stop its process tree after ``hold_s``.
+
+    Returns how many seconds it ran if it exited before then, else ``None``. Raises
+    ``OSError`` if the program can't start.
+    """
+    options: dict[str, Any] = {}
+    if sys.platform != "win32":
+        options["start_new_session"] = True
+    started = time.monotonic()
+    proc = subprocess.Popen(  # noqa: S603 - argument list from shlex, no shell
+        list(argv),
+        cwd=cwd,
+        env=dict(env),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        **options,
+    )
+    try:
+        proc.wait(timeout=hold_s)
+        exited_after: float | None = time.monotonic() - started
+    except subprocess.TimeoutExpired:
+        exited_after = None
+        _stop_tree(proc)
+    if sys.platform != "win32":
+        _signal_group(proc.pid, signal.SIGKILL)  # anything it left behind
+    return exited_after
 
 
 def _wait(proc: "subprocess.Popen[bytes]", deadline: float, cancel: threading.Event | None) -> None:

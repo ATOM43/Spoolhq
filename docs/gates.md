@@ -6,9 +6,9 @@ The code is `services/gates/`: the results in `model.py`, command splitting and 
 
 ## What runs
 
-`run_gates(worktree, commands, timeouts, log_dir)` runs **install → lint → test** in `worktree`:
+`run_gates(worktree, commands, timeouts, log_dir)` runs **install → lint → test → [smoke](#smoke)** in `worktree`:
 
-- If install fails, times out or can't start, lint and test are `skipped`.
+- If install fails, times out or can't start, lint, test and smoke are `skipped`.
 - Lint and test both run even if lint fails, so one retry sees every error.
 
 Each gate gets a `GateResult`: `name`, `command`, `status`, `exit_code`, `duration_s`, `excerpt`, `failing_tests`, `output_lines`, `output_truncated` and `log_path` (`<log_dir>/<gate>.log`, or `None` if the command never ran).
@@ -18,10 +18,43 @@ Each gate gets a `GateResult`: `name`, `command`, `status`, `exit_code`, `durati
 | `passed` | Exit code 0. |
 | `failed` | Any other exit code. |
 | `timed_out` | The timeout passed; `exit_code` is `None`. |
-| `skipped` | Install didn't pass. |
+| `skipped` | Install didn't pass, the command isn't set, or (smoke) the gate is turned off. |
 | `error` | The program wasn't found or couldn't start; `excerpt` holds the message. |
+| `not_checked` | Smoke only: the project declares no smoke command. Not a pass. |
 
-`GateRun` holds the results (in a run, the three plus the built-in [file size](#file-size), [test guard](#test-guard) and [secret scan](#secret-scan)), `passed` (all passed), `first_failure` (the first gate that failed, timed out or errored) and `failed_commands` (every gate that didn't pass, in run order, comma separated: the block reason's detail). `to_gate_failures()` returns the failed and timed-out gates as plain dicts with the fields of T10's `GateFailure` (`command`, `exit_code`, `timed_out`, `output_excerpt`). Two runs on the same worktree give equal results apart from `duration_s`.
+`GateRun` holds the results (in a run, the four plus the built-in [file size](#file-size), [test guard](#test-guard) and [secret scan](#secret-scan)), `passed` (none failed, timed out or errored; `skipped` and `not_checked` don't fail a run), `first_failure` (the first gate that failed, timed out or errored) and `failed_commands` (every gate that didn't pass, in run order, comma separated: the block reason's detail). `to_gate_failures()` returns the failed and timed-out gates as plain dicts with the fields of T10's `GateFailure` (`command`, `exit_code`, `timed_out`, `output_excerpt`). Two runs on the same worktree give equal results apart from `duration_s`.
+
+## Smoke
+
+Every other gate checks the code. The `smoke` gate checks the product: it runs the project's own `commands.smoke`, which starts the app and asks whether it works. **SpoolHQ holds no knowledge of any stack**: no browser, no HTTP client, no frontend detection. It runs a command and reads its exit code. The template declares the command ([templates](templates.md#the-contract-spoolhq-templateyaml)); `fastapi-react`'s comes in T68.
+
+It runs right after `test` and before the built-in gates, in the worktree, without a shell, like the others, and gives the same `GateResult`, its excerpt trimmed to the same budgets. Its four outcomes, and only one is a pass:
+
+| Outcome | When |
+| --- | --- |
+| `passed` | The command exited 0. |
+| `failed` | It exited non-zero, or ran past `gates.smoke.timeout_s`. A timeout is a failure, not an absence: the excerpt starts ``gate 'smoke': `<command>` timed out after its <n> s limit``. |
+| `skipped` | A command is declared but `gates.smoke.enabled` is `false`; it never runs. |
+| `not_checked` | No `commands.smoke` is declared. |
+
+`skipped` and `not_checked` don't fail the attempt or block the merge: the attempt goes on to review as before. Both are stored in the attempt's `gates.json`, so a later merge-policy rule can act on them. Until the Run tab's Gates panel gets its own "Smoke" row (T39), it shows `not_checked` as skipped; `gates.json` keeps the real outcome.
+
+The command runs in its own process group (POSIX), stopped as a whole on a timeout or cancel, and anything it leaves in its group is killed when it exits, so no server it started outlives the gate ([timeouts](#timeouts)).
+
+Settings in [`project.yaml`](project-yaml.md):
+
+```yaml
+commands:
+  format: just format   # optional; the template contract check runs it
+  smoke: just smoke     # optional; the smoke gate runs it
+  start: just start     # optional; starts the app without reload and keeps running
+gates:
+  smoke:
+    enabled: true       # default
+    timeout_s: 300      # default; 1-7,200
+```
+
+`format` and `start` are declared commands no gate runs yet; the [template contract check](templates.md#the-contract-check) checks them, and the implementer is offered `format` and `smoke` but never `start`, which doesn't exit.
 
 ## File size
 
@@ -127,7 +160,7 @@ Gates run code the agent wrote, so they get a scrubbed environment:
 
 ## Timeouts
 
-`gates.timeouts` in `project.yaml` sets each gate's limit in seconds (each 10–7,200; defaults install 600, lint 300, test 900). When it passes, the whole process tree is stopped:
+`gates.timeouts` in `project.yaml` sets each gate's limit in seconds (each 10–7,200; defaults install 600, lint 300, test 900); the smoke gate's is `gates.smoke.timeout_s` (1–7,200, default 300). When it passes, the whole process tree is stopped:
 
 - **POSIX:** the command starts in its own session (process group); SIGTERM goes to the group, then SIGKILL after 5 s.
 - **Windows:** `taskkill /T /F /PID <pid>`, as an argument list.

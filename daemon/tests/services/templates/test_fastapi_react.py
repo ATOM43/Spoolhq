@@ -77,7 +77,7 @@ def test_init_generates_one_commit_and_fills_the_commands(
     assert not (repo / "spoolhq-template.yaml").exists()
 
     project = load_project("demo", projects_dir=projects_dir)
-    assert project.commands.model_dump() == {
+    assert project.commands.model_dump(exclude_none=True) == {
         "install": "just install",
         "lint": "just lint",
         "test": "just test",

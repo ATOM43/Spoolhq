@@ -2,7 +2,9 @@
 
 No agent is involved: a template passes when the project it generates installs, lints
 and tests clean with the commands its ``spoolhq-template.yaml`` declares, and its notes
-files pass the notes check a merge runs (``services/notes``).
+files pass the notes check a merge runs (``services/notes``). Of the optional commands,
+``smoke`` runs as its gate, ``format`` must exit 0, and ``start`` must still be running
+after ``START_HOLD_S`` (its process group is then stopped).
 """
 
 import tempfile
@@ -10,12 +12,21 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from spoolhq.services.gates import DEFAULT_TIMEOUTS, GateRun, run_gates
+from spoolhq.services.gates import (
+    DEFAULT_TIMEOUTS,
+    GateRun,
+    GateStatus,
+    check_start,
+    run_gates,
+    try_command,
+)
 from spoolhq.services.git import GitError, remove_path
 from spoolhq.services.notes import notes_problems
 from spoolhq.services.templates.contract import TemplateContract, TemplateError, load_contract
 from spoolhq.services.templates.generate import check_safe, init_repo, render
 from spoolhq.services.templates.sources import ResolvedTemplate, open_template
+
+HOW = {GateStatus.FAILED: "exited {code}", GateStatus.TIMED_OUT: "timed out"}
 
 
 @dataclass(frozen=True)
@@ -24,10 +35,12 @@ class CheckResult:
     run: GateRun
     notes: tuple[str, ...] = ()
     """The notes check's problems in the generated project."""
+    problems: tuple[str, ...] = ()
+    """Why a declared ``format`` or ``start`` command fails its check."""
 
     @property
     def passed(self) -> bool:
-        return self.run.passed and not self.notes
+        return self.run.passed and not self.notes and not self.problems
 
 
 def check_template(
@@ -58,6 +71,23 @@ def check_template(
             }
             run = run_gates(project, contract.commands.gates(), timeouts, log_dir)
             notes = tuple(notes_problems(project))
+            problems = _optional_problems(contract, project) if run.passed else ()
         finally:
             remove_path(work)
-    return CheckResult(contract=contract, run=run, notes=notes)
+    return CheckResult(contract=contract, run=run, notes=notes, problems=problems)
+
+
+def _optional_problems(contract: TemplateContract, project: Path) -> tuple[str, ...]:
+    """``format`` must exit 0 and ``start`` must keep running; run once the gates passed."""
+    commands, prefix = contract.commands, f"template {contract.name!r}"
+    problems = []
+    if commands.format:
+        result = try_command("format", commands.format, project, DEFAULT_TIMEOUTS["lint"])
+        if result.status is not GateStatus.PASSED:
+            how = HOW.get(result.status, "couldn't run").format(code=result.exit_code)
+            problems.append(
+                f"{prefix}: commands.format `{commands.format}` {how}\n{result.excerpt}"
+            )
+    if commands.start and (problem := check_start(commands.start, project)):
+        problems.append(f"{prefix}: commands.start {problem}")
+    return tuple(problems)

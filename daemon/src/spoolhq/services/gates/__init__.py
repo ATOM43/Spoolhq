@@ -1,11 +1,12 @@
-"""Gates: a project's install, lint and test commands, run in a worktree.
+"""Gates: a project's install, lint, test and smoke commands, run in a worktree.
 
 ``run_gates`` runs them in order without a shell, in a scrubbed environment, with a
 timeout that stops the whole process tree, streams each one's output to a capped log
 and returns structured results with a trimmed excerpt and the failing test names.
 ``check_file_sizes``, ``check_tests`` (the test guard, with the coverage total) and
 ``scan_secrets`` are the built-in gates the run loop adds after them.
-``try_command`` runs one command once, for the app's **Test** button.
+``try_command`` runs one command once, for the app's **Test** button; ``check_start``
+checks a long-running command keeps running (the template contract check).
 ``check_done_when`` maps "Done when" items naming a configured command to its gate.
 This package imports no other service. See ``docs/gates.md``.
 """
@@ -19,6 +20,8 @@ from spoolhq.services.gates.command import (
 from spoolhq.services.gates.coverage import read_total, store_total, stored_total
 from spoolhq.services.gates.model import (
     GATE_NAMES,
+    GATE_OK,
+    SMOKE,
     DoneWhenCheck,
     FileChange,
     GateFailureData,
@@ -35,7 +38,9 @@ from spoolhq.services.gates.output import (
 )
 from spoolhq.services.gates.runner import (
     DEFAULT_TIMEOUTS,
+    START_HOLD_S,
     check_done_when,
+    check_start,
     run_gates,
     try_command,
 )
@@ -88,6 +93,10 @@ __all__ = [
     "is_exempt",
     "DEFAULT_TIMEOUTS",
     "GATE_NAMES",
+    "GATE_OK",
+    "SMOKE",
+    "START_HOLD_S",
+    "check_start",
     "SHELL_SYNTAX_ERROR",
     "DoneWhenCheck",
     "FileChange",

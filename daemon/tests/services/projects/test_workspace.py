@@ -18,6 +18,7 @@ from spoolhq.services.projects import (
     template_description,
 )
 from spoolhq.services.projects import workspace as workspace_module
+from spoolhq.services.projects.model import GatesSettings
 from spoolhq.services.projects.yaml_io import parse
 from tests.conftest import AGENT_FIXTURES, FakeBackend
 
@@ -148,8 +149,30 @@ def test_stack_commands_are_optional(projects_dir: Path, git_repo: Path) -> None
     del data["commands"]
     write_project(projects_dir, data)
     project = load_project("demo", projects_dir=projects_dir)
-    assert project.commands.model_dump() == {"install": None, "lint": None, "test": None}
+    assert project.commands.model_dump(exclude_none=True) == {}
     assert project.commands.for_implementer() == {}
+
+
+def test_new_commands_and_smoke_settings(projects_dir: Path, git_repo: Path) -> None:
+    data = valid_data(git_repo)
+    data["commands"] = {"test": "just test", "format": "just fmt", "smoke": "just smoke"}
+    data["commands"]["start"] = "just start"
+    data["gates"] = {"smoke": {"enabled": False, "timeout_s": 60}}
+    write_project(projects_dir, data)
+    project = load_project("demo", projects_dir=projects_dir)
+    # start never exits, so the implementer isn't offered it.
+    assert project.commands.for_implementer() == {
+        "test": "just test",
+        "format": "just fmt",
+        "smoke": "just smoke",
+    }
+    assert project.gates.smoke.enabled is False
+    assert project.gates.command_timeouts()["smoke"] == 60
+
+
+def test_smoke_settings_default_on_with_300_s() -> None:
+    gates = GatesSettings()
+    assert (gates.smoke.enabled, gates.smoke.timeout_s) == (True, 300)
 
 
 def test_a_workspace_can_be_written_before_its_repo(projects_dir: Path, tmp_path: Path) -> None:
@@ -245,6 +268,16 @@ def test_missing_required_field_is_named(projects_dir: Path, git_repo: Path, fie
         ("commands.test", "just test && rm -rf /", SHELL_SYNTAX),
         ("commands.test", "just test | tee x", SHELL_SYNTAX),
         ("commands.lint", "echo `id`", SHELL_SYNTAX),
+        ("commands.format", "just fmt; rm -rf /", SHELL_SYNTAX),
+        ("commands.smoke", "just smoke | tee x", SHELL_SYNTAX),
+        ("commands.start", " ", "must not be empty"),
+        (
+            "gates.smoke.enabled",
+            "sometimes",
+            "input should be a valid boolean, unable to interpret input",
+        ),
+        ("gates.smoke.timeout_s", 0, "must be at least 1"),
+        ("gates.smoke.timeout_s", 7_201, "must be at most 7200"),
         (
             "commands.install",
             'pip install "x',
@@ -571,7 +604,7 @@ def test_init_with_template_settings(projects_dir: Path, git_repo: Path) -> None
         template={"name": "t", "source": "/srv/t", "ref": None},
         template_description="Made from t.",
     )
-    assert result.project.commands.model_dump() == commands
+    assert result.project.commands.model_dump(exclude_none=True) == commands
     assert result.project.template is not None
     assert result.project.template.model_dump() == {"name": "t", "source": "/srv/t", "ref": None}
     text = (projects_dir / "demo" / "project.yaml").read_text(encoding="utf-8")

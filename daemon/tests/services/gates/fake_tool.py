@@ -55,6 +55,20 @@ def main() -> int:
         Path(sys.argv[2]).write_text(str(child.pid), encoding="utf-8")
         time.sleep(60)
         return 0
+    if mode == "long-fail":
+        # 2,000 lines, the failure on line 3.
+        lines = ["starting app", "loading data", "ERROR smoke: /api/items returned 500"]
+        lines += [f"teardown step {n}" for n in range(1_997)]
+        sys.stdout.write("\n".join(lines) + "\n")
+        return 1
+    if mode == "orphan":
+        # A child that outlives this process, in its process group; it holds the pipe.
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])  # noqa: S603
+        Path(sys.argv[2]).write_text(f"{os.getpid()} {child.pid}", encoding="utf-8")
+        return 0
+    if mode == "exit-soon":
+        time.sleep(0.2)
+        return 0
     if mode == "flood":
         # 50,002 lines: a header, 49,998 passing, two failures and the summary.
         lines = ["collected 50000 items"]

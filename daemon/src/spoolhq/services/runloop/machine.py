@@ -275,10 +275,11 @@ def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
     gate_run = ctx.gates(
         ctx.worktree.path,
         commands,
-        ctx.project.gates.timeouts.model_dump(),
+        ctx.project.gates.command_timeouts(),
         attempt_dir(ctx.workspace, attempt),
         on_gate=started,
         log_root=ctx.workspace.resolve(),  # attempt_dir is resolved too
+        smoke_enabled=ctx.project.gates.smoke.enabled,
     )
     built_in, coverage, found = builtin_gates(ctx, gate_run)
     gate_run = GateRun((*gate_run.results, *built_in))

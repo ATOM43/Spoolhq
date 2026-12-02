@@ -5,11 +5,16 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Literal, TypedDict
 
-GateName = Literal["install", "lint", "test", "file_size", "test_guard", "secret_scan"]
-"""The three command gates, plus the built-in ones: file size (``size.py``), the test
-guard (``test_guard.py``) and the secret scan (``secrets.py``)."""
+GateName = Literal[
+    "install", "lint", "test", "smoke", "format", "file_size", "test_guard", "secret_scan"
+]
+"""The command gates, plus the built-in ones: file size (``size.py``), the test guard
+(``test_guard.py``) and the secret scan (``secrets.py``). ``format`` is never a gate;
+only the template contract check runs it."""
 GATE_NAMES: tuple[GateName, ...] = ("install", "lint", "test")
-"""The command gates, in the order they run."""
+"""The stack commands every project sets, in the order they run."""
+SMOKE: GateName = "smoke"
+"""The optional gate that runs the project's own smoke command, right after ``test``."""
 
 
 class GateStatus(StrEnum):
@@ -19,10 +24,13 @@ class GateStatus(StrEnum):
     SKIPPED = "skipped"
     ERROR = "error"
     """The program wasn't found or couldn't start."""
+    NOT_CHECKED = "not_checked"
+    """The smoke gate of a project that declares no smoke command: not a pass."""
 
 
-GATE_OK = (GateStatus.PASSED, GateStatus.SKIPPED)
-"""A skipped gate is one whose command isn't set (or install failed, which fails the run)."""
+GATE_OK = (GateStatus.PASSED, GateStatus.SKIPPED, GateStatus.NOT_CHECKED)
+"""The statuses that don't fail the run. A skipped gate is one whose command isn't set,
+or is turned off (or install failed, which fails the run)."""
 
 
 class GateFailureData(TypedDict):
@@ -79,11 +87,7 @@ class GateRun:
     @property
     def first_failure(self) -> GateResult | None:
         return next(
-            (
-                result
-                for result in self.results
-                if result.status not in (GateStatus.PASSED, GateStatus.SKIPPED)
-            ),
+            (result for result in self.results if result.status not in GATE_OK),
             None,
         )
 

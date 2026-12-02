@@ -44,8 +44,9 @@ def test_passing_gates_exit_0(workspace: Path, tmp_path: Path) -> None:
     lines = result.stdout.splitlines()
     assert lines[0].startswith("logs: ")
     assert Path(lines[0].removeprefix("logs: "), "test.log").is_file()
-    assert len(lines) == 4
-    for line, name in zip(lines[1:], ("install", "lint", "test"), strict=True):
+    assert len(lines) == 5
+    assert lines[4] == "- smoke  not checked (no command declared)"
+    for line, name in zip(lines[1:4], ("install", "lint", "test"), strict=True):
         assert line.startswith(f"✓ {name}  {commands[name]}  ")
         assert line.endswith(" s")
 

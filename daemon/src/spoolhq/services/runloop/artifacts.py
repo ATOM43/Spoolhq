@@ -77,6 +77,9 @@ class DiffReport:
 def _state(status: str) -> GateState:
     if status in ("passed", "timed_out", "skipped"):
         return status  # type: ignore[return-value]
+    if status == "not_checked":
+        # shortcut: the Run tab has no not_checked row yet; T39 gives the panel one.
+        return "skipped"
     return "failed"  # failed, and error: the program couldn't start
 
 

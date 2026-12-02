@@ -1,5 +1,8 @@
 """services/templates/check.py: generate a template into a temp folder and run its gates."""
 
+import re
+import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -7,6 +10,7 @@ import pytest
 from spoolhq.services.gates import GateStatus
 from spoolhq.services.templates import TemplateError, check_template
 from tests.conftest import fake_tool_cmd, fixture_contract, make_template
+from tests.services.gates.test_process import alive
 
 pytestmark = pytest.mark.integration  # the gates start subprocesses
 
@@ -16,7 +20,7 @@ def test_a_passing_template(tmp_path: Path) -> None:
     seen = []
     result = check_template(str(template), log_dir=tmp_path / "logs", on_resolved=seen.append)
     assert result.run.passed
-    assert [r.name for r in result.run.results] == ["install", "lint", "test"]
+    assert [r.name for r in result.run.results] == ["install", "lint", "test", "smoke"]
     assert result.contract.name == "fixture"
     assert [t.label for t in seen] == ["tpl"]
     assert (tmp_path / "logs" / "test.log").is_file()
@@ -52,3 +56,76 @@ def test_notes_files_that_dont_match_fail_the_check(tmp_path: Path) -> None:
     assert result.run.passed
     assert result.notes == ("DECISIONS.md: 1 has no entry in docs/decisions/",)
     assert not result.passed
+
+
+def no_check_folders(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    temp = tmp_path / "tmp"
+    temp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(temp))
+    return temp
+
+
+def test_declared_format_smoke_and_start_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    temp = no_check_folders(monkeypatch, tmp_path)
+    pids = tmp_path / "start.pid"
+    contract = fixture_contract(
+        format=fake_tool_cmd("pass"),
+        smoke=fake_tool_cmd("pass"),
+        start=fake_tool_cmd("sleep-with-child", pids.as_posix()),
+    )
+    template = make_template(tmp_path / "tpl", contract=contract)
+    result = check_template(str(template), log_dir=tmp_path / "logs")
+    assert result.passed, result.problems
+    assert result.run.results[3].status is GateStatus.PASSED
+    # start kept running and its process group was stopped afterwards.
+    child = int(pids.read_text(encoding="utf-8"))
+    deadline = time.monotonic() + 5
+    while alive(child) and time.monotonic() < deadline:
+        time.sleep(0.1)
+    assert not alive(child)
+    assert list(temp.iterdir()) == []
+
+
+def test_a_failing_smoke_rejects_the_template_and_leaves_no_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    temp = no_check_folders(monkeypatch, tmp_path)
+    contract = fixture_contract(smoke=fake_tool_cmd("fail-test"))
+    template = make_template(tmp_path / "tpl", contract=contract)
+    result = check_template(str(template), log_dir=tmp_path / "logs")
+    assert not result.passed
+    smoke = result.run.results[3]
+    assert (smoke.name, smoke.status) == ("smoke", GateStatus.FAILED)
+    assert list(temp.iterdir()) == []
+
+
+def test_a_start_that_exits_rejects_the_template(tmp_path: Path) -> None:
+    contract = fixture_contract(start=fake_tool_cmd("exit-soon"))
+    template = make_template(tmp_path / "tpl", contract=contract)
+    result = check_template(str(template), log_dir=tmp_path / "logs")
+    assert result.run.passed
+    assert not result.passed
+    (problem,) = result.problems
+    assert re.fullmatch(
+        r"template 'fixture': commands\.start exited after \d+\.\ds; it must keep running",
+        problem,
+    )
+
+
+def test_a_failing_format_rejects_the_template(tmp_path: Path) -> None:
+    command = fake_tool_cmd("lint-error")
+    template = make_template(tmp_path / "tpl", contract=fixture_contract(format=command))
+    result = check_template(str(template), log_dir=tmp_path / "logs")
+    assert not result.passed
+    (problem,) = result.problems
+    assert problem.startswith(f"template 'fixture': commands.format `{command}` exited 1\n")
+    assert "Name 'x' is not defined" in problem
+
+
+def test_no_optional_commands_still_passes(tmp_path: Path) -> None:
+    result = check_template(str(make_template(tmp_path / "tpl")), log_dir=tmp_path / "logs")
+    assert result.passed
+    assert result.problems == ()
+    assert result.run.results[3].status is GateStatus.NOT_CHECKED

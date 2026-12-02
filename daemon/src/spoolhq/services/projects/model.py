@@ -119,16 +119,26 @@ NO_TEST_COMMAND = "Set the stack commands in project.yaml first"
 
 
 class Commands(_Strict):
-    """Each optional; a project without ``test`` can't run tickets (NO_TEST_COMMAND)."""
+    """Each optional; a project without ``test`` can't run tickets (NO_TEST_COMMAND).
+    ``smoke`` is the smoke gate's command; ``format`` and ``start`` (long-running, no
+    reload) are declared for the template contract and later tickets."""
 
     install: GateCommand | None = None
     lint: GateCommand | None = None
     test: GateCommand | None = None
+    format: GateCommand | None = None
+    smoke: GateCommand | None = None
+    start: GateCommand | None = None
 
     def for_implementer(self) -> dict[str, str]:
         """The commands the implementer may run: the set ones but ``install``, which only
-        the gates run, outside the sandbox (DECISIONS 91)."""
-        return {name: cmd for name, cmd in self.model_dump().items() if name != "install" and cmd}
+        the gates run, outside the sandbox (DECISIONS 91), and ``start``, which never
+        exits."""
+        return {
+            name: cmd
+            for name, cmd in self.model_dump().items()
+            if name not in ("install", "start") and cmd
+        }
 
 
 class Budget(_Strict):
@@ -335,8 +345,16 @@ class GateTimeouts(_Strict):
     test: int = Field(default=DEFAULT_TIMEOUTS["test"], ge=10, le=7_200)
 
 
+class SmokeSettings(_Strict):
+    """The smoke gate: ``enabled: false`` records it as skipped without running it."""
+
+    enabled: bool = True
+    timeout_s: int = Field(default=DEFAULT_TIMEOUTS["smoke"], ge=1, le=7_200)
+
+
 class GatesSettings(_Strict):
     timeouts: GateTimeouts = Field(default_factory=GateTimeouts)
+    smoke: SmokeSettings = Field(default_factory=SmokeSettings)
     max_file_lines: int = Field(default=DEFAULT_MAX_FILE_LINES, ge=0, le=1_000_000)
     """The file-size gate's limit for files a ticket adds or changes; 0 turns it off."""
     max_file_lines_exempt: list[PathPattern] = Field(default_factory=lambda: list(DEFAULT_EXEMPT))
@@ -347,6 +365,10 @@ class GatesSettings(_Strict):
     """The coverage report the test command writes (Cobertura XML or a JSON summary)."""
     secret_scan_allow: list[PathPattern] = Field(default_factory=list)
     """Globs the secret scan skips."""
+
+    def command_timeouts(self) -> dict[str, int]:
+        """Each command gate's timeout, as ``run_gates`` takes them."""
+        return {**self.timeouts.model_dump(), "smoke": self.smoke.timeout_s}
 
 
 class RunSettings(_Strict):

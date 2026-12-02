@@ -1,4 +1,5 @@
-"""Run a project's install, lint and test gates in a worktree, and check "Done when" items."""
+"""Run a project's install, lint, test and smoke gates in a worktree, and check "Done when"
+items."""
 
 import os
 import re
@@ -14,6 +15,7 @@ from spoolhq.services.gates.command import gate_env, resolve_program, split_comm
 from spoolhq.services.gates.model import (
     GATE_NAMES,
     GATE_OK,
+    SMOKE,
     DoneWhenCheck,
     GateName,
     GateResult,
@@ -21,11 +23,15 @@ from spoolhq.services.gates.model import (
     GateStatus,
 )
 from spoolhq.services.gates.output import build_excerpt, clean, failing_tests
-from spoolhq.services.gates.process import OUTPUT_CAP_BYTES, run_process
+from spoolhq.services.gates.process import OUTPUT_CAP_BYTES, run_process, seconds_alive
 from spoolhq.services.gates.secrets import redact_file
 
 # Seconds; project.yaml's gates.timeouts defaults.
-DEFAULT_TIMEOUTS: dict[GateName, int] = {"install": 600, "lint": 300, "test": 900}
+DEFAULT_TIMEOUTS: dict[GateName, int] = {"install": 600, "lint": 300, "test": 900, "smoke": 300}
+START_HOLD_S = 5.0
+"""How long a template's ``start`` command must keep running in the contract check."""
+NOT_CHECKED_NOTE = "not checked: project.yaml declares no commands.smoke"
+DISABLED_NOTE = "skipped: gates.smoke.enabled is false"
 # "`just test` passes": a backticked command followed by the word "passes".
 # A test run's output is only shown trimmed, so its log stays small.
 TRY_CAP_BYTES = 1_000_000
@@ -41,39 +47,50 @@ def run_gates(
     cap_bytes: int = OUTPUT_CAP_BYTES,
     on_gate: Callable[[GateName, tuple[GateResult, ...]], None] | None = None,
     log_root: Path | None = None,
+    smoke_enabled: bool = True,
 ) -> GateRun:
-    """Run install, lint and test in ``worktree``; each gate's output goes to
+    """Run install, lint, test and smoke in ``worktree``; each gate's output goes to
     ``<log_dir>/<gate>.log``. ``on_gate(name, done)`` is called before each gate that
     runs, with the results so far. An excerpt ends with its log's path, relative to
     ``log_root`` when given (the workspace).
 
     If install doesn't pass, lint and test are skipped. Lint and test both run even
-    if lint fails, so one retry sees every error. A command that isn't set is skipped.
+    if lint fails, so one retry sees every error. A command that isn't set is skipped,
+    except smoke: it is ``not_checked``, which doesn't fail the run but isn't a pass.
+    A smoke command that times out fails, naming its limit.
     """
     log_dir.mkdir(parents=True, exist_ok=True)
     env = gate_env(os.environ, platform=sys.platform)
     results: list[GateResult] = []
-    for name in GATE_NAMES:
+    for name in (*GATE_NAMES, SMOKE):
         command = commands.get(name) or ""
         install_failed = results and results[0].status not in GATE_OK
+        if name == SMOKE and not command:
+            results.append(_not_run(name, "", GateStatus.NOT_CHECKED, NOT_CHECKED_NOTE))
+            continue
         if not command or install_failed:
             results.append(_not_run(name, command, GateStatus.SKIPPED, ""))
+            continue
+        if name == SMOKE and not smoke_enabled:
+            results.append(_not_run(name, command, GateStatus.SKIPPED, DISABLED_NOTE))
             continue
         if on_gate is not None:
             on_gate(name, tuple(results))
         log_path = log_dir / f"{name}.log"
-        results.append(
-            _run_gate(
-                name,
-                command,
-                worktree=worktree,
-                env=env,
-                timeout_s=timeouts[name],
-                log_path=log_path,
-                cap_bytes=cap_bytes,
-                log_label=(log_path.relative_to(log_root) if log_root else log_path).as_posix(),
-            )
+        result = _run_gate(
+            name,
+            command,
+            worktree=worktree,
+            env=env,
+            timeout_s=timeouts[name],
+            log_path=log_path,
+            cap_bytes=cap_bytes,
+            log_label=(log_path.relative_to(log_root) if log_root else log_path).as_posix(),
         )
+        if name == SMOKE and result.status is GateStatus.TIMED_OUT:
+            limit = f"gate 'smoke': `{command}` timed out after its {timeouts[name]:g} s limit"
+            result = replace(result, status=GateStatus.FAILED, excerpt=f"{limit}\n{result.excerpt}")
+        results.append(result)
     return GateRun(tuple(results))
 
 
@@ -106,6 +123,26 @@ def try_command(
             output = clean(log_path.read_bytes().decode("utf-8", errors="replace"))
             result = replace(result, excerpt=build_excerpt(output))
     return replace(result, log_path=None)
+
+
+def check_start(command: str, cwd: Path, hold_s: float = START_HOLD_S) -> str | None:
+    """Start a long-running command (a template's ``start``) and stop its process group
+    after ``hold_s``. Returns why it fails the check, or ``None`` if it kept running."""
+    env = gate_env(os.environ, platform=sys.platform)
+    try:
+        argv = split_command(command)
+    except ValueError as exc:
+        return str(exc)
+    program = resolve_program(argv[0], env)
+    if program is None:
+        return f"program '{argv[0]}' not found on PATH"
+    try:
+        exited_after = seconds_alive([program, *argv[1:]], cwd=cwd, env=env, hold_s=hold_s)
+    except OSError as exc:
+        return f"couldn't start '{argv[0]}': {exc.strerror or exc}"
+    if exited_after is None:
+        return None
+    return f"exited after {exited_after:.1f}s; it must keep running"
 
 
 def _not_run(name: GateName, command: str, status: GateStatus, message: str) -> GateResult:

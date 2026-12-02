@@ -41,7 +41,7 @@ def test_all_passing(tmp_path: Path) -> None:
 
     assert run.passed
     assert run.first_failure is None
-    assert [r.status for r in run.results] == [GateStatus.PASSED] * 3
+    assert [r.status for r in run.results] == [*[GateStatus.PASSED] * 3, GateStatus.NOT_CHECKED]
     assert run.results[2].log_path == tmp_path / "logs" / "test.log"
     assert run.results[2].output_lines == 1
     assert run.to_gate_failures() == ()
@@ -116,6 +116,7 @@ def test_failing_install_skips_lint_and_test(tmp_path: Path) -> None:
         GateStatus.FAILED,
         GateStatus.SKIPPED,
         GateStatus.SKIPPED,
+        GateStatus.NOT_CHECKED,
     ]
     assert run.results[1].log_path is None
 
@@ -127,6 +128,7 @@ def test_failing_lint_still_runs_test(tmp_path: Path) -> None:
         GateStatus.PASSED,
         GateStatus.FAILED,
         GateStatus.FAILED,
+        GateStatus.NOT_CHECKED,
     ]
     assert [f["command"] for f in run.to_gate_failures()] == [
         run.results[1].command,
@@ -258,6 +260,7 @@ def test_an_unset_command_is_skipped_and_the_run_still_passes(tmp_path: Path) ->
         GateStatus.SKIPPED,
         GateStatus.SKIPPED,
         GateStatus.PASSED,
+        GateStatus.NOT_CHECKED,
     ]
     assert run.passed
 
