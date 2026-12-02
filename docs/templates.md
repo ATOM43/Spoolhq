@@ -40,6 +40,7 @@ commands:
   smoke: just smoke # optional
   start: just start # optional
 coverage_report: backend/coverage.xml   # optional
+sample_data: Inputs                     # optional
 ```
 
 | Key | Required | Rules |
@@ -50,6 +51,7 @@ coverage_report: backend/coverage.xml   # optional
 | `commands.dev` | no | Same rule. Documentation only: SpoolHQ never runs it and `project.yaml` doesn't store it. |
 | `commands.format`, `commands.smoke`, `commands.start` | no | Same rule. Checked by the [contract check](#the-contract-check) when declared, and copied into a generated project's `project.yaml` when declared (only the template sets them; the New project form doesn't). `smoke` is the [smoke gate](gates.md#smoke)'s command; `start` starts the app in a non-reload mode on the port given as its last argument and keeps running until stopped. |
 | `coverage_report` | no | The report the `test` command writes (Cobertura XML or a JSON summary), a repo-relative path without `..`. Copied into `project.yaml` as `gates.coverage_report`, so the [test guard](gates.md#coverage) compares totals from the first ticket. |
+| `sample_data` | no | The folder of sample data the template ships, a repo-relative path without `..`. Copied into `project.yaml` as `context.sample_data_dir`, so the [planner](planner.md#inputs) anchors criteria to its values. |
 
 Unknown keys are errors. Every problem is reported at once, one line each, in `project.yaml`'s style:
 

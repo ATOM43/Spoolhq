@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 
 from spoolhq.api.schemas.runs import RunView
 from spoolhq.services.planner import PlanOverview, PlanState
+from spoolhq.services.scheduler import PlanProblem
 
 
 class GeneratePlan(BaseModel):
@@ -22,11 +23,17 @@ class PlanApproved(BaseModel):
 
 class PlanProblemView(BaseModel):
     code: str
-    """``cycle``, ``unknown_dependency``, ``duplicate_id``, ``missing_done_when`` or
-    ``invalid_ticket``."""
+    """``cycle``, ``unknown_dependency``, ``duplicate_id``, ``missing_done_when``,
+    ``invalid_ticket`` or, as a warning only, ``unanchored_criteria``."""
     message: str
     ticket_ids: list[str]
     """The tickets it is about; a cycle's members in work order."""
+
+
+def _view(problem: PlanProblem) -> PlanProblemView:
+    return PlanProblemView(
+        code=problem.code, message=problem.message, ticket_ids=list(problem.ticket_ids)
+    )
 
 
 class PlanView(BaseModel):
@@ -36,6 +43,9 @@ class PlanView(BaseModel):
     """The drafts while ``state`` is ``draft``, else every ticket."""
     total_h: float
     problems: list[PlanProblemView]
+    """What stops approval."""
+    warnings: list[PlanProblemView]
+    """``unanchored_criteria`` per ticket: shown, never blocking approval."""
 
     @classmethod
     def of(cls, plan: PlanOverview) -> "PlanView":
@@ -44,8 +54,6 @@ class PlanView(BaseModel):
             generated_at=plan.generated_at,
             ticket_count=plan.ticket_count,
             total_h=plan.total_h,
-            problems=[
-                PlanProblemView(code=p.code, message=p.message, ticket_ids=list(p.ticket_ids))
-                for p in plan.problems
-            ],
+            problems=[_view(p) for p in plan.problems],
+            warnings=[_view(p) for p in plan.warnings],
         )

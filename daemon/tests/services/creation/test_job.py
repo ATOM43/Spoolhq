@@ -106,6 +106,24 @@ def test_a_template_s_format_smoke_and_start_reach_project_yaml(
     assert commands.model_dump(exclude_none=True) == {**PASS, **optional}
 
 
+def test_a_template_s_sample_data_reaches_project_yaml(
+    tmp_path: Path, projects_dir: Path, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "builtins"
+    make_template(root / "fixture", contract=fixture_contract() + "sample_data: Inputs\n")
+    monkeypatch.setattr(sources, "builtin_root", lambda: root)
+    job = create(
+        projects_dir,
+        home,
+        source="template",
+        repo_path=str(tmp_path / "new"),
+        template="fixture",
+        commands=PASS,
+    )
+    assert job.state == "succeeded"
+    assert load_project("demo", projects_dir=projects_dir).context.sample_data_dir == "Inputs"
+
+
 @pytest.mark.usefixtures("builtin_fixture")
 def test_a_template_without_them_leaves_smoke_not_checked(
     tmp_path: Path, projects_dir: Path, home: Path

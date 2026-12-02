@@ -17,7 +17,8 @@ import { approvalSummary, hours } from "../model/groups";
 const plural = (n: number, word: string) =>
   `${String(n)} ${word}${n === 1 ? "" : "s"}`;
 
-/** The draft banner: size, problems as links, Approve plan (D4) and Re-plan. */
+/** The draft banner: size, problems and unanchored-criteria warnings as links,
+ * Approve plan (D4) and Re-plan. */
 export function PlanBanner({
   project,
   plan,
@@ -34,6 +35,8 @@ export function PlanBanner({
   const generate = useGeneratePlan(project);
   const agent = useAgentBlocker();
   const problems = plan.problems;
+  // Never blocking: a ticket whose criteria name no concrete value (T69).
+  const warnings = plan.warnings;
   const count = plural(plan.ticket_count, "ticket");
   const summary = approvalSummary(tickets);
 
@@ -92,6 +95,36 @@ export function PlanBanner({
             No problems. Review the tickets, then approve to make them Ready.
           </p>
         )}
+        {warnings.length > 0 ? (
+          <>
+            <p className="mt-2">
+              {plural(warnings.length, "ticket")} with no concrete expected
+              value in Done when. You can still approve; add values while you
+              review:
+            </p>
+            <ul
+              aria-label="Unanchored criteria"
+              className="mt-1 flex flex-col gap-1"
+            >
+              {warnings.map((warning) => (
+                <li key={warning.message}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const first = warning.ticket_ids[0];
+                      if (first) {
+                        onOpen(first);
+                      }
+                    }}
+                    className="text-left text-accent underline"
+                  >
+                    {warning.message}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
       </div>
       <div className="flex items-start gap-2">
         <ReasonButton

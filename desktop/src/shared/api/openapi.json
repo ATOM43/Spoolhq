@@ -4694,6 +4694,13 @@
             },
             "type": "array",
             "title": "Problems"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/PlanProblemView"
+            },
+            "type": "array",
+            "title": "Warnings"
           }
         },
         "type": "object",
@@ -4702,7 +4709,8 @@
           "generated_at",
           "ticket_count",
           "total_h",
-          "problems"
+          "problems",
+          "warnings"
         ],
         "title": "PlanView"
       },
@@ -6501,6 +6509,22 @@
             },
             "type": "array",
             "title": "Allow Deletions"
+          },
+          "needs_examples": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Needs Examples"
+          },
+          "unanchored_criteria": {
+            "type": "boolean",
+            "title": "Unanchored Criteria",
+            "default": false
           }
         },
         "additionalProperties": false,

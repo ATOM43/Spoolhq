@@ -12,10 +12,11 @@ The code is `services/planner/`: the plan schema in `model.py`, parsing and chec
 | A template description | `--template-description FILE` (the API's `template_description`); without one, the workspace's `TEMPLATE.md`, written by `spool init --template` ([templates](templates.md)); otherwise none | no |
 | The kept tickets | Every ticket the plan must not touch (see [re-planning](#re-planning)), with its body | no |
 | A code map | The Graphify summary of the project's checkout, built through the daemon's plan jobs when Graphify is installed and `context.code_map_chars` isn't 0, cut to that cap ([code graph](codegraph.md)); `spool plan generate` without the daemon has none | no |
+| Evidence | Concrete values from the project's own files, from `collect_evidence` (`services/planner/evidence.py`), most useful first: each file under `context.sample_data_dir` when it is set (path, headers or top-level keys, row or record count, the first and last three records; nothing is guessed when it isn't), then, for a repo not made from a template that has a test command, the assertion lines with a number or quoted string in its tracked test files (`gates.test_paths`). Capped at `context.evidence_chars` and at what the spec and code map leave of `context.max_chars`; whole sources are dropped from the end, and a note names them (`[trimmed: kept the first 2 of 5 evidence sources; left out: …]`). No sources is an empty inventory and no block | no |
 | The planning rules | The prompt template | yes |
 | The test command | `commands.test` in `project.yaml` | yes |
 
-Untrusted text is only ever a variable in the sandboxed template, never template source, and sits in its own tag block (`<spec>`, `<template>`, `<kept_tickets>`, `<code_map>`) with its closing tag escaped inside it, as for the implementer ([context](context.md#untrusted-text)). A spec containing `{{ 7*7 }}` or `</spec>` renders as plain text.
+Untrusted text is only ever a variable in the sandboxed template, never template source, and sits in its own tag block (`<spec>`, `<template>`, `<kept_tickets>`, `<code_map>`, `<evidence>`) with its closing tag escaped inside it, as for the implementer ([context](context.md#untrusted-text)). A spec containing `{{ 7*7 }}` or `</spec>` renders as plain text.
 
 Invalid ticket files stop the planner before it starts (`some ticket files are invalid; fix them first (spool plan check): …`), since it can't tell which tickets to keep.
 
@@ -30,6 +31,7 @@ A fresh `claude` process with the reviewer's read-only policy (`AgentPolicy.read
 - The last "Done when" item is exactly `` `<test command>` passes ``, with `project.yaml`'s test command.
 - `review_required: true` for migrations, authentication, CI, security-sensitive code or anything destructive.
 - A ticket whose scope deletes a test file, removes a test function from a kept one or adds a skip marker to one lists that file in `allow_deletions` as [anchored globs](ticket-format.md#allow_deletions) (`backend/tests/test_items*.py`); the schema refuses an over-broad one like any other field, and drafts get a `broad_glob` problem. In the app that problem blocks saving the draft ("Fix 1 problem first"); the globs are kept as the planner wrote them, never dropped.
+- Every ticket whose scope touches data, an endpoint that reads it, or any behaviour with a determinable result has at least one "Done when" item stating a concrete expected value, written as an assertion and taken from `<evidence>` or the spec's worked examples, never invented. The prompt carries two worked examples and two counter-examples from dogfood run 2. With no value to use, the planner sets the ticket's `needs_examples` to one line saying what is missing; it is stored in the ticket's frontmatter.
 - With a template, its setup counts as done and the plan starts at the real work.
 - The ids to use: the kept tickets' ids are taken, the replaced drafts' ids may be reused, and new ids continue from the first number after every existing ticket.
 
@@ -44,6 +46,7 @@ A project can override the prompt with `<workspace>/prompts/planner.md.j2`, rend
 | `next_id` | The first id after every existing ticket, like `T19` |
 | `test_item` | `` `just test` passes `` |
 | `previous_errors` | `None`, or the list of validation errors on a retry |
+| `evidence` | `None`, or `text` (the inventory) and `note` (what was trimmed, or `None`) |
 
 ## The output
 
@@ -69,7 +72,7 @@ The final message must end with one `<plan>…</plan>` block holding JSON; with 
 
 It is checked in this order, and every problem is reported at once:
 
-1. **Schema** (Pydantic, strict, unknown keys refused): `id` is `T` and 2 or 3 digits; `phase` 0 or more; `estimate_h` from 1.5 to 4; `scope` and `done_when` non-empty; `depends_on`, `review_required` and `allow_deletions` (anchored globs) optional. Errors name the ticket: `T07: estimate_h: Input should be less than or equal to 4`.
+1. **Schema** (Pydantic, strict, unknown keys refused): `id` is `T` and 2 or 3 digits; `phase` 0 or more; `estimate_h` from 1.5 to 4; `scope` and `done_when` non-empty; `depends_on`, `review_required`, `allow_deletions` (anchored globs) and `needs_examples` (one line, blank dropped) optional. Errors name the ticket: `T07: estimate_h: Input should be less than or equal to 4`.
 2. **Cleaning**: `title`, `purpose` and every item become one line (whitespace runs become one space, control and format characters are removed); titles are cut to 80 characters. A title with a newline and 120 characters becomes one clean line of at most 80. An item that is empty after cleaning is an error.
 3. **Ids**: unique (`T01: the id appears more than once`), not a kept ticket's (`T05: the id belongs to a kept ticket`), and either a replaced draft's id or after every existing one (`T01: new ids continue from T06`).
 4. **The ticket store**: each ticket is rendered as a draft file and parsed back, so the file rules apply (`depends_on: T01 cannot depend on itself`).
@@ -132,6 +135,8 @@ A missing or unreadable `plan.json` records nothing, so every draft is kept. If 
 ## Approval
 
 `spool plan approve <project>` checks the whole plan again (invalid ticket files, the scheduler's plan validation, and a "Done when" checklist on every ticket that isn't done) and refuses with every problem named, for example `cannot approve the plan: cycle: T01 → T02 → T03 → T01`. Otherwise it moves every draft to `ready` through the [transition table](scheduler.md#status-transitions), in one step: only the `status` line of each file changes, and the files are swapped in the same all-or-nothing way. With no drafts it says `nothing to approve` (exit 1).
+
+**`unanchored_criteria` never blocks.** The plan overview (and the API's `warnings`) reports it per open ticket whose title and body above `## Done when` contain a checkable word (endpoint, CSV, returns, count, `GET`…) while no "Done when" item but the test-command one contains a numeric literal or a quoted string. The Tickets tab's banner lists those tickets with the planner's `needs_examples` text. Each draft gets `unanchored_criteria: true` in its frontmatter when written, recomputed at approval so it reflects your edits, and it stays on the approved ticket. The rule can't tell a meaningful value from an incidental one (`1.5 hours` counts); it is a prompt for you, not a proof.
 
 ## Commands
 

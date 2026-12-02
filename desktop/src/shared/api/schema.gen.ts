@@ -1529,6 +1529,8 @@ export interface components {
             total_h: number;
             /** Problems */
             problems: components["schemas"]["PlanProblemView"][];
+            /** Warnings */
+            warnings: components["schemas"]["PlanProblemView"][];
         };
         /**
          * PolicyView
@@ -2048,6 +2050,13 @@ export interface components {
             tracker_ref?: string | null;
             /** Allow Deletions */
             allow_deletions?: string[];
+            /** Needs Examples */
+            needs_examples?: string | null;
+            /**
+             * Unanchored Criteria
+             * @default false
+             */
+            unanchored_criteria: boolean;
         };
         /** TicketUpdate */
         TicketUpdate: {

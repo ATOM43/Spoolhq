@@ -1,5 +1,5 @@
 """The plan as the Tickets tab reviews it: its state, its size and every problem that
-stops it from being approved."""
+stops it from being approved, plus warnings that don't."""
 
 import json
 from dataclasses import dataclass
@@ -7,6 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
+from spoolhq.services.planner.criteria import criteria_warnings
 from spoolhq.services.planner.store import PLAN_FILE, plan_problems
 from spoolhq.services.projects import project_dir
 from spoolhq.services.scheduler import PlanProblem
@@ -24,6 +25,8 @@ class PlanOverview:
     """The drafts while the plan is a draft (what approving moves), else every ticket."""
     total_h: float
     problems: tuple[PlanProblem, ...]
+    warnings: tuple[PlanProblem, ...] = ()
+    """``unanchored_criteria`` per ticket: shown in the banner, never blocking approval."""
 
 
 def _generated_at(workspace: Path) -> str | None:
@@ -49,4 +52,5 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
         ticket_count=len(counted),
         total_h=float(hours),
         problems=tuple(plan_problems(listing.tickets, listing.invalid)),
+        warnings=tuple(criteria_warnings(listing.tickets)),
     )

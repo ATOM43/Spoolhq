@@ -615,6 +615,8 @@ def test_parse_ticket_parts() -> None:
         "review_required": False,
         "tracker_ref": None,
         "allow_deletions": [],
+        "needs_examples": None,
+        "unanchored_criteria": False,
     }
     assert ticket.done_when == [DoneItem(text="It works", checked=False)]
 

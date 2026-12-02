@@ -57,6 +57,7 @@ const ticket = (
     status,
     estimate_h: 2,
     review_required: false,
+    unanchored_criteria: false,
   },
   body: "## Scope\n\n- do it\n\n## Done when\n\n- [ ] works\n",
   activity: null,

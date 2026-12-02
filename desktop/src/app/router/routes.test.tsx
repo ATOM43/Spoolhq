@@ -98,6 +98,7 @@ const BODIES: Record<string, string> = {
     ticket_count: 0,
     total_h: 0,
     problems: [],
+    warnings: [],
   }),
 };
 

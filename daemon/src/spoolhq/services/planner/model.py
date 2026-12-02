@@ -80,6 +80,8 @@ class PlannedTicket(BaseModel):
     done_when: tuple[str, ...] = Field(min_length=1)
     allow_deletions: tuple[str, ...] = ()
     """Test files the ticket's scope removes, as anchored globs."""
+    needs_examples: str | None = None
+    """What the planner lacked to state a concrete expected value, when it had none."""
 
     @field_validator("id")
     @classmethod
@@ -105,6 +107,11 @@ class PlannedTicket(BaseModel):
         if not all(items):
             raise ValueError("items must not be empty")
         return items
+
+    @field_validator("needs_examples")
+    @classmethod
+    def _needs(cls, value: str | None) -> str | None:
+        return one_line(value) or None if value is not None else None
 
     @field_validator("allow_deletions")
     @classmethod

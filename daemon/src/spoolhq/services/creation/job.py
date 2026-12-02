@@ -252,6 +252,8 @@ class Runner:
             description = contract.description
             if contract.coverage_report is not None:
                 extra["gates"] = {"coverage_report": contract.coverage_report}
+            if contract.sample_data is not None:
+                extra["context"] = {"sample_data_dir": contract.sample_data}
             # The checked gates come from the request; these only from the template.
             for name in OPTIONAL_COMMANDS:
                 if value := getattr(contract.commands, name):

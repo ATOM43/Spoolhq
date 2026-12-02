@@ -314,6 +314,12 @@ class ContextSettings(_Strict):
     code_map_chars: int = Field(default=8_000, ge=0, le=100_000)
     """The cap on the Graphify code map in the implementer's and planner's prompts;
     0 leaves it out (see docs/codegraph.md)."""
+    evidence_chars: int = Field(default=8_000, ge=0, le=100_000)
+    """The cap on the planner's evidence block (sample data, asserted test literals);
+    0 leaves it out (see docs/planner.md)."""
+    sample_data_dir: PathPattern | None = None
+    """The repo folder holding the project's sample data, if it declares one; the
+    planner inventories it. Nothing is guessed when it is unset."""
 
 
 DecisionArea = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")]

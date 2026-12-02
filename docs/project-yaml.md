@@ -49,6 +49,8 @@ context:
   progress_entries: 3                         # optional: newest PROGRESS.md entries in the prompt
   decisions_lines: 20                         # optional: newest DECISIONS.md lines in the prompt
   code_map_chars: 8000                        # optional: the Graphify code map's cap, 0 = off
+  evidence_chars: 8000                        # optional: the planner's evidence block cap, 0 = off
+  sample_data_dir: Inputs                     # optional: the repo folder of sample data
 notes:
   decision_areas: [general, api, data, ui, infra, testing]   # optional
 gates:
@@ -97,6 +99,8 @@ run:
 | `context.progress_entries` | no | `3` | Whole number from 1 to 1,000: how many of the newest `PROGRESS.md` entries the implementer's prompt includes. |
 | `context.decisions_lines` | no | `20` | Whole number from 1 to 10,000: how many of the newest non-blank `DECISIONS.md` lines the implementer's prompt includes. |
 | `context.code_map_chars` | no | `8000` | Whole number from 0 to 100,000: the cap on the Graphify code map in the implementer's and planner's prompts; `0` leaves it out and never runs Graphify ([code graph](codegraph.md)). |
+| `context.evidence_chars` | no | `8000` | Whole number from 0 to 100,000: the cap on the planner's evidence block ([planner](planner.md#inputs)); `0` leaves it out. |
+| `context.sample_data_dir` | no | none | A repo-relative folder without `..`: the project's sample data, which the planner inventories. Set from a template's `sample_data`; never guessed. |
 | `notes.decision_areas` | no | `[general, api, data, ui, infra, testing]` | 1 to 30 unique names, each 1–40 lowercase letters, digits or hyphens, starting with a letter or digit. The implementer picks one per decision; each area is a file `docs/decisions/<area>.md` ([notes files](integration.md#notes-files)). |
 | `gates.smoke.enabled` | no | `true` | `false` records the smoke gate as `skipped` without running it. |
 | `gates.smoke.timeout_s` | no | `300` | Whole number of seconds from 1 to 7,200; past it the smoke gate fails. |

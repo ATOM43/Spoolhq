@@ -16,6 +16,7 @@ from spoolhq.services.context import (
     keep_head,
     render_template,
 )
+from spoolhq.services.planner.evidence import trim_evidence
 from spoolhq.services.planner.store import Existing
 from spoolhq.services.planner.validate import next_id
 from spoolhq.services.tickets import Ticket
@@ -49,6 +50,17 @@ def _code_map(code_map: str | None, chars: int) -> dict[str, Any] | None:
     return {"text": trimmed.text, "note": trimmed.note} if trimmed.text.strip() else None
 
 
+def _evidence(parts: Sequence[tuple[str, str]], chars: int) -> dict[str, Any] | None:
+    """The inventory's parts (untrusted) that fit in ``chars``, least useful cut first."""
+    if not parts or chars <= 0:
+        return None
+    text, note = trim_evidence(list(parts), chars)
+    if not text:
+        return None
+    note = escape_closing_tag(note, "evidence") if note else None
+    return {"text": escape_closing_tag(text, "evidence"), "note": note}
+
+
 def render_planner_prompt(
     spec: str,
     existing: Existing,
@@ -59,9 +71,12 @@ def render_planner_prompt(
     override_dir: Path | None = None,
     code_map: str | None = None,
     code_map_chars: int = 0,
+    evidence: Sequence[tuple[str, str]] = (),
+    evidence_chars: int = 0,
 ) -> str:
     """The planner's prompt; ``override_dir`` is the workspace's ``prompts/`` folder.
-    ``code_map`` (untrusted) is cut to ``code_map_chars``, least connected parts first."""
+    ``code_map`` (untrusted) is cut to ``code_map_chars``, least connected parts first;
+    ``evidence`` (``collect_evidence``'s parts) to ``evidence_chars``, last parts first."""
     variables: dict[str, Any] = {
         "spec": escape_closing_tag(spec, "spec"),
         "template": (
@@ -73,6 +88,7 @@ def render_planner_prompt(
         "test_item": f"`{test_command}` passes",
         "previous_errors": list(previous_errors) if previous_errors else None,
         "code_map": _code_map(code_map, code_map_chars),
+        "evidence": _evidence(evidence, evidence_chars),
     }
     text, _ = render_template(PLANNER_TEMPLATE, variables, override_dir=override_dir)
     return text

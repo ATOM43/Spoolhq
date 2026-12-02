@@ -40,6 +40,7 @@ function ticket(
       status,
       estimate_h: 2,
       review_required: false,
+      unanchored_criteria: false,
       ...extra,
     },
     body: "## Done when\n\n- [ ] works\n",
@@ -53,6 +54,7 @@ const PLAN: Plan = {
   ticket_count: 0,
   total_h: 0,
   problems: [],
+  warnings: [],
 };
 
 let tickets: Ticket[];
@@ -277,6 +279,7 @@ describe("Tickets tab", () => {
           ticket_ids: ["T12"],
         },
       ],
+      warnings: [],
     };
     show();
 
@@ -300,6 +303,35 @@ describe("Tickets tab", () => {
       screen.getByRole("button", { name: "T12 has no 'Done when'" }),
     );
     expect(onOpen).toHaveBeenLastCalledWith("T12");
+  });
+
+  it("lists unanchored criteria without blocking Approve", async () => {
+    tickets = [ticket("T01", "draft"), ticket("T02", "draft")];
+    plan = {
+      ...PLAN,
+      state: "draft",
+      ticket_count: 2,
+      total_h: 4,
+      warnings: [
+        {
+          code: "unanchored_criteria",
+          message:
+            "T02: no 'Done when' item names a concrete value; the planner needs: the peak delta for rev1 to rev2",
+          ticket_ids: ["T02"],
+        },
+      ],
+    };
+    show();
+
+    const banner = await screen.findByRole("region", { name: "Draft plan" });
+    expect(banner).toHaveTextContent(
+      "1 ticket with no concrete expected value in Done when",
+    );
+    expect(screen.getByRole("button", { name: "Approve plan" })).toBeEnabled();
+    await userEvent.click(
+      screen.getByRole("button", { name: /the planner needs: the peak delta/ }),
+    );
+    expect(onOpen).toHaveBeenLastCalledWith("T02");
   });
 
   it("approves a clean plan through the confirm", async () => {

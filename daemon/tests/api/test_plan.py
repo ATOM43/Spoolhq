@@ -120,6 +120,7 @@ def test_plan_summary_none_draft_and_approved(
         "ticket_count": 0,
         "total_h": 0.0,
         "problems": [],
+        "warnings": [],
     }
     response = plan_client.post("/api/projects/demo/plan/generate", headers=auth(token))
     assert response.status_code == 202

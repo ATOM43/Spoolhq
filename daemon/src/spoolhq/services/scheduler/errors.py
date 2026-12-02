@@ -3,9 +3,14 @@
 from dataclasses import dataclass
 from typing import Literal
 
-# The planner adds the last two when it reviews a plan (``services.planner.overview``).
+# The planner adds the last three when it reviews a plan (``services.planner.overview``).
 ProblemCode = Literal[
-    "unknown_dependency", "cycle", "duplicate_id", "missing_done_when", "invalid_ticket"
+    "unknown_dependency",
+    "cycle",
+    "duplicate_id",
+    "missing_done_when",
+    "invalid_ticket",
+    "unanchored_criteria",
 ]
 
 

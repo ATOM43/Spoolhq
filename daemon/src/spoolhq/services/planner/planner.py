@@ -20,6 +20,7 @@ from spoolhq.services.agents import (
     repo_settings_refusal,
 )
 from spoolhq.services.agents.runner import RawCallback
+from spoolhq.services.planner.evidence import collect_evidence
 from spoolhq.services.planner.model import InvalidPlan, PlannerError, PlanResult
 from spoolhq.services.planner.prompt import render_planner_prompt
 from spoolhq.services.planner.store import load_existing, write_plan
@@ -66,7 +67,8 @@ def generate_plan(
 
     ``home`` is the SpoolHQ home (denied to the agent). Without ``template_description``
     the workspace's ``TEMPLATE.md`` is used, if there is one. ``code_map`` is the code
-    graph's summary, cut to ``context.code_map_chars``. Raises PlannerError before the
+    graph's summary, cut to ``context.code_map_chars``; the evidence inventory
+    (``collect_evidence``) is cut to ``context.evidence_chars``. Raises PlannerError before the
     agent starts (bad project, invalid ticket files, no spec) and whatever
     ``runner.run`` raises then; everything after the agent started is in the result.
     """
@@ -86,6 +88,11 @@ def generate_plan(
     policy = AgentPolicy.read_only_for(settings.repo_path, home, role="planner")
     if refused := repo_settings_refusal(runner, settings.repo_path):
         raise PlannerError(refused)
+    evidence = collect_evidence(settings)
+    context = settings.context
+    # Counted against the context budget: what the spec and code map leave, at most the cap.
+    used = len(spec) + (min(len(code_map), context.code_map_chars) if code_map else 0)
+    evidence_chars = max(0, min(context.evidence_chars, context.max_chars - used))
     limit = settings.agents.budget_per_ticket
     results: list[RunResult] = []
     errors: list[str] = []
@@ -136,6 +143,8 @@ def generate_plan(
             override_dir=workspace / PROMPTS_DIR,
             code_map=code_map,
             code_map_chars=settings.context.code_map_chars,
+            evidence=evidence,
+            evidence_chars=evidence_chars,
         )
         result = runner.run(
             prompt,

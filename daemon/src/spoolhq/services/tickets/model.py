@@ -64,6 +64,10 @@ class TicketMeta(BaseModel):
     tracker_ref: str | None = None
     allow_deletions: list[str] = Field(default_factory=list)
     """Test files the ticket may delete: anchored path globs (``glob_problem``)."""
+    needs_examples: str | None = None
+    """What the planner says it lacked to write a criterion with a concrete value."""
+    unanchored_criteria: bool = False
+    """No "Done when" item names a concrete value though the scope is checkable."""
 
     @field_validator("id")
     @classmethod

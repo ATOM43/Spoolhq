@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from spoolhq.core.ids import TICKET_ID_RE, id_key, slugify
+from spoolhq.services.planner.criteria import ticket_unanchored, unanchored
 from spoolhq.services.planner.model import PlanInvalid, PlannedTicket, PlannerError
 from spoolhq.services.projects import project_dir
 from spoolhq.services.projects.yaml_io import dump, to_node
@@ -67,6 +68,11 @@ def render_draft(planned: PlannedTicket, test_command: str) -> str:
     }
     if planned.allow_deletions:
         frontmatter["allow_deletions"] = list(planned.allow_deletions)
+    if planned.needs_examples:
+        frontmatter["needs_examples"] = planned.needs_examples
+    scope = "\n".join([planned.title, planned.purpose, *planned.scope])
+    if unanchored(scope, done_when_items(planned, test_command)):
+        frontmatter["unanchored_criteria"] = True
     lines = ["## Purpose", planned.purpose, "", "## Scope"]
     lines += [f"- {item}" for item in planned.scope]
     lines += ["", "## Done when"]
@@ -206,7 +212,8 @@ def plan_problems(
     tickets: Sequence[Ticket], invalid: Sequence[InvalidTicket] = ()
 ) -> list[PlanProblem]:
     """Invalid files, the scheduler's graph problems, then open tickets with no "Done
-    when" items (the reviewer has nothing to check them against)."""
+    when" items (the reviewer has nothing to check them against). These block approval;
+    ``criteria_warnings`` are the ones that don't."""
     problems = [_invalid_problem(ticket) for ticket in invalid]
     problems += validate_plan(tickets)
     problems += [
@@ -220,6 +227,7 @@ def plan_problems(
 def approve_plan(project: str, *, projects_dir: Path) -> tuple[str, ...]:
     """Move every draft to ``ready`` in one step, after checking the whole plan.
 
+    ``unanchored_criteria`` never blocks; the flag is stored on each approved ticket.
     Raises PlanInvalid listing every ``plan_problems`` problem, else PlannerError for
     refused transitions or ``nothing to approve`` when there are no drafts; then
     nothing changes. Returns the approved ids.
@@ -246,6 +254,8 @@ def approve_plan(project: str, *, projects_dir: Path) -> tuple[str, ...]:
     writes: dict[Path, str] = {}
     for ticket in drafts:
         ticket.meta.status = "ready"
+        # Recomputed so the flag on the approved ticket reflects the user's edits.
+        ticket.meta.unanchored_criteria = ticket_unanchored(ticket)
         writes[folder / ticket.file_name] = render_ticket(ticket)
     try:
         _replace_all(writes, [])

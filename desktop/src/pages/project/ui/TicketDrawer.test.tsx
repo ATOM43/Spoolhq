@@ -46,6 +46,7 @@ const T01: Ticket = {
     status: "done",
     estimate_h: 1.5,
     review_required: false,
+    unanchored_criteria: false,
   },
   body: "## Scope\n\n- CI on three systems\n\n## Done when\n\n- [ ] CI is green\n",
   activity: null,
@@ -62,6 +63,7 @@ const T04: Ticket = {
     status: "blocked",
     estimate_h: 2,
     review_required: true,
+    unanchored_criteria: false,
   },
   body: [
     "## Purpose",
@@ -221,6 +223,7 @@ describe("ticket drawer", () => {
             ticket_count: 3,
             total_h: 5.5,
             problems: [],
+            warnings: [],
           });
         case "/api/projects/{name}/runs/{run_id}":
           return ok({
@@ -332,6 +335,7 @@ describe("ticket drawer", () => {
                   ticket_ids: ["T05"],
                 },
               ],
+              warnings: [],
             })
           : original(path, init))(GET.getMockImplementation() as Handler),
     );

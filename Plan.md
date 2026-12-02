@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **76 tickets in 6 phases, about 174.5 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **76 tickets in 6 phases, about 175 hours** for one developer.
 
 **What v1 includes**
 
@@ -130,7 +130,7 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T65](docs/plan/T65-a-disconnected-websocket-must-not-raise-on-close.md) | A disconnected websocket must not raise on close | 5 Release | — | 1.5 |
 | [T67](docs/plan/T67-run-the-declared-smoke-command-as-a-gate.md) | Run the declared smoke command as a gate | 5 Release | T16 | 3 |
 | [T68](docs/plan/T68-the-fastapi-react-template-s-smoke-recipe.md) | The fastapi-react template's smoke recipe | 5 Release | T67 | 3 |
-| [T69](docs/plan/T69-the-planner-reads-the-sample-data.md) | The planner reads the sample data | 5 Release | T15 | 3 |
+| [T69](docs/plan/T69-the-planner-writes-criteria-anchored-to-real-values.md) | The planner writes criteria anchored to real values | 5 Release | T15 | 3.5 |
 | [T70](docs/plan/T70-acceptance-tests-land-before-the-implementer.md) | Acceptance tests land before the implementer | 5 Release | T67, T69 | 3.5 |
 | [T71](docs/plan/T71-classify-failures-stop-on-no-progress-format-by-code.md) | Classify failures, stop on no progress, format by code | 5 Release | T13, T67 | 3.5 |
 | [T72](docs/plan/T72-the-reviewer-reviews-scope-and-code-decides-the-verdict.md) | The reviewer reviews scope, and code decides the verdict | 5 Release | T12 | 2.5 |
@@ -140,7 +140,7 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T76](docs/plan/T76-unattended-mode.md) | Unattended mode | 5 Release | T67, T70, T71, T72 | 3.5 |
 | [T78](docs/plan/T78-a-locally-hosted-model-through-the-codex-backend.md) | A locally hosted model through the Codex backend | 3 Planner and Git | T27, T30 | 2 |
 | [T79](docs/plan/T79-codex-is-the-only-supported-backend.md) | Codex is the only supported backend | 3 Planner and Git | T27, T30 | 2 |
-|  | **Total** |  |  | **174.5** |
+|  | **Total** |  |  | **175** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T33 → T34 → T35 → T36 → T21 → T37 → T22 → T39 → T40 → T23 → T49 → T50 → T52 → T26 (48.5 h).
 
