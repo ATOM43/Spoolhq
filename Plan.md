@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **64 tickets in 6 phases, about 142 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **73 tickets in 6 phases, about 166 hours** for one developer.
 
 **What v1 includes**
 
@@ -128,7 +128,16 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T63](docs/plan/T63-progress-notes-live-in-ticket-files.md) | Progress notes live in ticket files; PROGRESS.md gets short entries | 5 Release | — | 2 |
 | [T64](docs/plan/T64-the-same-notes-layout-in-managed-projects.md) | The same notes layout in managed projects | 5 Release | — | 2 |
 | [T65](docs/plan/T65-a-disconnected-websocket-must-not-raise-on-close.md) | A disconnected websocket must not raise on close | 5 Release | — | 1.5 |
-|  | **Total** |  |  | **142** |
+| [T67](docs/plan/T67-real-data-smoke-gate.md) | Real-data smoke gate | 5 Release | — | 2.5 |
+| [T68](docs/plan/T68-render-smoke-gate.md) | Render smoke gate | 5 Release | T67 | 2.5 |
+| [T69](docs/plan/T69-the-planner-reads-the-sample-data.md) | The planner reads the sample data | 5 Release | T15 | 3 |
+| [T70](docs/plan/T70-acceptance-tests-land-before-the-implementer.md) | Acceptance tests land before the implementer | 5 Release | T69 | 3.5 |
+| [T71](docs/plan/T71-classify-failures-stop-on-no-progress-format-by-code.md) | Classify failures, stop on no progress, format by code | 5 Release | T13 | 3.5 |
+| [T72](docs/plan/T72-the-reviewer-reviews-scope-and-code-decides-the-verdict.md) | The reviewer reviews scope, and code decides the verdict | 5 Release | T12 | 2.5 |
+| [T73](docs/plan/T73-coverage-ratchet-tolerance.md) | Coverage ratchet tolerance | 5 Release | T48 | 1.5 |
+| [T74](docs/plan/T74-reserved-names-and-the-permission-line-in-the-context-pack.md) | Reserved names, and the permission line where the agent reads it | 5 Release | T46 | 2 |
+| [T75](docs/plan/T75-the-agent-can-run-the-project-s-own-tests-in-the-sandbox.md) | The agent can run the project's tests in its sandbox | 5 Release | T55 | 3 |
+|  | **Total** |  |  | **166** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T33 → T34 → T35 → T36 → T21 → T37 → T22 → T39 → T40 → T23 → T49 → T50 → T52 → T26 (48.5 h).
 
@@ -158,7 +167,7 @@ Twenty-three tickets put a minimal face on the daemon, package it and keep it up
 
 ## Phase 5 — Tracker, dogfood and release
 
-Sixteen tickets connect ClickUp, build a benchmark from the hand-built dashboard, prove the tool on it, fix what the dogfood run found (T54–T60; T54, T55 and T56 land before it resumes), split this plan into one file per ticket (T61), move progress notes into those files (T63), give managed projects the same notes layout (T64), keep a vanished event-stream client out of the error log (T65), and publish v0.1.0 (milestone M2).
+Twenty-five tickets connect ClickUp, build a benchmark from the hand-built dashboard, prove the tool on it, fix what the dogfood run found (T54–T60; T54, T55 and T56 land before it resumes), split this plan into one file per ticket (T61), move progress notes into those files (T63), give managed projects the same notes layout (T64), keep a vanished event-stream client out of the error log (T65), and publish v0.1.0 (milestone M2). Dogfood run 2 then produced a second fix wave (T67–T75): two gates that run the product rather than the code (T67, T68), acceptance tests written from the project's own data before the implementer starts (T69, T70), failure classification and a no-progress stop in the run loop (T71), a reviewer that checks scope with the verdict computed by code (T72), and four smaller corrections (T73–T75). These land before M2.
 
 ## Later phases
 
