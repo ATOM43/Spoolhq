@@ -131,7 +131,7 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T67](docs/plan/T67-run-the-declared-smoke-command-as-a-gate.md) | Run the declared smoke command as a gate | 5 Release | T16 | 2 |
 | [T68](docs/plan/T68-the-fastapi-react-template-s-smoke-recipe.md) | The fastapi-react template's smoke recipe | 5 Release | T67 | 3 |
 | [T69](docs/plan/T69-the-planner-reads-the-sample-data.md) | The planner reads the sample data | 5 Release | T15 | 3 |
-| [T70](docs/plan/T70-acceptance-tests-land-before-the-implementer.md) | Acceptance tests land before the implementer | 5 Release | T69 | 3.5 |
+| [T70](docs/plan/T70-acceptance-tests-land-before-the-implementer.md) | Acceptance tests land before the implementer | 5 Release | T67, T69 | 3.5 |
 | [T71](docs/plan/T71-classify-failures-stop-on-no-progress-format-by-code.md) | Classify failures, stop on no progress, format by code | 5 Release | T13, T67 | 3.5 |
 | [T72](docs/plan/T72-the-reviewer-reviews-scope-and-code-decides-the-verdict.md) | The reviewer reviews scope, and code decides the verdict | 5 Release | T12 | 2.5 |
 | [T73](docs/plan/T73-coverage-ratchet-tolerance.md) | Coverage ratchet tolerance | 5 Release | T48 | 1.5 |
@@ -167,7 +167,7 @@ Twenty-three tickets put a minimal face on the daemon, package it and keep it up
 
 ## Phase 5 — Tracker, dogfood and release
 
-Twenty-five tickets connect ClickUp, build a benchmark from the hand-built dashboard, prove the tool on it, fix what the dogfood run found (T54–T60; T54, T55 and T56 land before it resumes), split this plan into one file per ticket (T61), move progress notes into those files (T63), give managed projects the same notes layout (T64), keep a vanished event-stream client out of the error log (T65), and publish v0.1.0 (milestone M2). Dogfood run 2 then produced a second fix wave (T67–T75): two gates that run the product rather than the code (T67, T68), acceptance tests written from the project's own data before the implementer starts (T69, T70), failure classification and a no-progress stop in the run loop (T71), a reviewer that checks scope with the verdict computed by code (T72), and four smaller corrections (T73–T75). These land before M2.
+Twenty-five tickets connect ClickUp, build a benchmark from the hand-built dashboard, prove the tool on it, fix what the dogfood run found (T54–T60; T54, T55 and T56 land before it resumes), split this plan into one file per ticket (T61), move progress notes into those files (T63), give managed projects the same notes layout (T64), keep a vanished event-stream client out of the error log (T65), and publish v0.1.0 (milestone M2). Dogfood run 2 then produced a second fix wave (T67–T75): a stack-neutral smoke gate and the first template recipe that fills it (T67, T68), acceptance tests written from the project's own data before the implementer starts (T69, T70), failure classification and a no-progress stop in the run loop (T71), a reviewer that checks scope with the verdict computed by code (T72), and four smaller corrections (T73–T75). These land before M2.
 
 ## Later phases
 

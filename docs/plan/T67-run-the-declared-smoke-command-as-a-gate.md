@@ -2,10 +2,14 @@
 
 A gate that runs the project's own smoke command, because stack knowledge belongs in the template contract and SpoolHQ only runs commands and reads exit codes. *Depends on: T16 · 2 h*
 
-- The template contract gains two optional commands beside `install`, `lint`
-  and `test`: `format` and `smoke`. T16's contract check covers each one when
-  a template declares it: it must exist and pass on a freshly generated
-  project.
+- The template contract gains three optional commands beside `install`,
+  `lint` and `test`: `format`, `smoke` and `start`. T16's contract check covers
+  each one when a template declares it, on a freshly generated project:
+  `format` and `smoke` must pass; `start` must launch and keep running until
+  stopped.
+- `start` is an argument list that starts the project's app in a non-reload
+  mode suitable for a check. T70's acceptance runner uses it. It is not `dev`,
+  which is reload-mode and long-running.
 - A new `smoke` gate slot runs the project's declared smoke command after
   `test` and before `test_guard`, with a timeout from `gates.smoke.timeout_s`
   in `project.yaml` (default 300). Its output is trimmed per T58's budgets and
@@ -20,8 +24,9 @@ A gate that runs the project's own smoke command, because stack knowledge belong
 
 Done when:
 
-- [ ] A template that declares `format` or `smoke` is contract-checked on both;
-      one that declares neither still passes the contract check
+- [ ] A template that declares `format`, `smoke` or `start` is contract-checked
+      on each one it declares; one that declares none still passes the contract
+      check
 - [ ] A project whose smoke command exits non-zero fails the `smoke` gate, and
       the trimmed output names the first error
 - [ ] A smoke command that outlives `gates.smoke.timeout_s` is stopped and the
