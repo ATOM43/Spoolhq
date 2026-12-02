@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **73 tickets in 6 phases, about 166 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **76 tickets in 6 phases, about 174.5 hours** for one developer.
 
 **What v1 includes**
 
@@ -128,7 +128,7 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T63](docs/plan/T63-progress-notes-live-in-ticket-files.md) | Progress notes live in ticket files; PROGRESS.md gets short entries | 5 Release | — | 2 |
 | [T64](docs/plan/T64-the-same-notes-layout-in-managed-projects.md) | The same notes layout in managed projects | 5 Release | — | 2 |
 | [T65](docs/plan/T65-a-disconnected-websocket-must-not-raise-on-close.md) | A disconnected websocket must not raise on close | 5 Release | — | 1.5 |
-| [T67](docs/plan/T67-run-the-declared-smoke-command-as-a-gate.md) | Run the declared smoke command as a gate | 5 Release | T16 | 2 |
+| [T67](docs/plan/T67-run-the-declared-smoke-command-as-a-gate.md) | Run the declared smoke command as a gate | 5 Release | T16 | 3 |
 | [T68](docs/plan/T68-the-fastapi-react-template-s-smoke-recipe.md) | The fastapi-react template's smoke recipe | 5 Release | T67 | 3 |
 | [T69](docs/plan/T69-the-planner-reads-the-sample-data.md) | The planner reads the sample data | 5 Release | T15 | 3 |
 | [T70](docs/plan/T70-acceptance-tests-land-before-the-implementer.md) | Acceptance tests land before the implementer | 5 Release | T67, T69 | 3.5 |
@@ -137,7 +137,10 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T73](docs/plan/T73-coverage-ratchet-tolerance.md) | Coverage ratchet tolerance | 5 Release | T48 | 1.5 |
 | [T74](docs/plan/T74-reserved-names-and-the-permission-line-in-the-context-pack.md) | Reserved names, and the permission line where the agent reads it | 5 Release | T46 | 2 |
 | [T75](docs/plan/T75-the-agent-can-run-the-project-s-own-tests-in-the-sandbox.md) | The agent can run the project's tests in its sandbox | 5 Release | T55 | 3 |
-|  | **Total** |  |  | **166** |
+| [T76](docs/plan/T76-unattended-mode.md) | Unattended mode | 5 Release | T67, T70, T71, T72 | 3.5 |
+| [T78](docs/plan/T78-a-locally-hosted-model-through-the-codex-backend.md) | A locally hosted model through the Codex backend | 3 Planner and Git | T27, T30 | 2 |
+| [T79](docs/plan/T79-codex-is-the-only-supported-backend.md) | Codex is the only supported backend | 3 Planner and Git | T27, T30 | 2 |
+|  | **Total** |  |  | **174.5** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T33 → T34 → T35 → T36 → T21 → T37 → T22 → T39 → T40 → T23 → T49 → T50 → T52 → T26 (48.5 h).
 
@@ -159,7 +162,7 @@ Gates and review each loop back to the implementer with their findings; only a t
 
 ## Phase 3 — Planner, templates and GitHub delivery
 
-Eleven tickets add the parts around the loop: turning a spec into tickets, starting projects from templates, delivering through GitHub, more agent backends, the code graph, agent notes written by code, that notes layout in templates and old projects with a file-size gate for every project, and quality gates that keep weakened tests, secrets and unreviewed dependencies off main. From here the orchestrator implements its own tickets while you review.
+Thirteen tickets add the parts around the loop: turning a spec into tickets, starting projects from templates, delivering through GitHub, more agent backends, the code graph, agent notes written by code, that notes layout in templates and old projects with a file-size gate for every project, and quality gates that keep weakened tests, secrets and unreviewed dependencies off main. From here the orchestrator implements its own tickets while you review.
 
 ## Phase 4 — Desktop UI (v0 screens)
 
@@ -167,7 +170,7 @@ Twenty-three tickets put a minimal face on the daemon, package it and keep it up
 
 ## Phase 5 — Tracker, dogfood and release
 
-Twenty-five tickets connect ClickUp, build a benchmark from the hand-built dashboard, prove the tool on it, fix what the dogfood run found (T54–T60; T54, T55 and T56 land before it resumes), split this plan into one file per ticket (T61), move progress notes into those files (T63), give managed projects the same notes layout (T64), keep a vanished event-stream client out of the error log (T65), and publish v0.1.0 (milestone M2). Dogfood run 2 then produced a second fix wave (T67–T75): a stack-neutral smoke gate and the first template recipe that fills it (T67, T68), acceptance tests written from the project's own data before the implementer starts (T69, T70), failure classification and a no-progress stop in the run loop (T71), a reviewer that checks scope with the verdict computed by code (T72), and four smaller corrections (T73–T75). These land before M2.
+Twenty-six tickets connect ClickUp, build a benchmark from the hand-built dashboard, prove the tool on it, fix what the dogfood run found (T54–T60; T54, T55 and T56 land before it resumes), split this plan into one file per ticket (T61), move progress notes into those files (T63), give managed projects the same notes layout (T64), keep a vanished event-stream client out of the error log (T65), and publish v0.1.0 (milestone M2). Dogfood run 2 then produced a second fix wave (T67–T75): a stack-neutral smoke gate and the first template recipe that fills it (T67, T68), acceptance tests written from the project's own data before the implementer starts (T69, T70), failure classification and a no-progress stop in the run loop (T71), a reviewer that checks scope with the verdict computed by code (T72), and four smaller corrections (T73–T75). These land before M2.
 
 ## Later phases
 
@@ -181,6 +184,7 @@ Not estimated yet; each gets its own ticket plan after v0.1.0. The v1 interfaces
 | 9 More agents | Aider and other coding agents behind the same runner interface; Antigravity CLI (replaces Gemini CLI, closed source; check its headless mode and sandbox first) | AgentRunner (T09) |
 | 10 Template registry | A shared index of community templates, versioned and contract-checked | Template library (T16) |
 | 11 Full desktop UI | The 16-screen design in screens-prompt.md: Inbox, Overview, History, plan graph, Templates and Settings screens, global run bar | v0 screens (T20–T22) |
+| 12 Claude Code backend | Repair and support, if a second harness is wanted for cross-checking whether a result comes from the model or the harness | AgentRunner (T09) |
 
 ## Definition of done, risks and open questions
 

@@ -1,6 +1,6 @@
 ### T67 · Run the declared smoke command as a gate
 
-A gate that runs the project's own smoke command, because stack knowledge belongs in the template contract and SpoolHQ only runs commands and reads exit codes. *Depends on: T16 · 2 h*
+A gate that runs the project's own smoke command, because stack knowledge belongs in the template contract and SpoolHQ only runs commands and reads exit codes. *Depends on: T16 · 3 h*
 
 - The template contract gains three optional commands beside `install`,
   `lint` and `test`: `format`, `smoke` and `start`. T16's contract check covers
