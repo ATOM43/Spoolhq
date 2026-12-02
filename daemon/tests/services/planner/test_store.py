@@ -48,8 +48,7 @@ def test_a_draft_round_trips_through_the_ticket_store() -> None:
     assert render_ticket(ticket) == text
     assert text.startswith(
         "---\nid: T07\ntitle: Ingestion and sync\nphase: 1\ndepends_on: [T04, T05, T06]\n"
-        "status: draft\nestimate_h: 3\nreview_required: false\nunanchored_criteria: true\n"
-        "---\n\n## Purpose\n"
+        "status: draft\nestimate_h: 3\nreview_required: false\n---\n\n## Purpose\n"
     )
     assert [item.text for item in ticket.done_when] == [
         "Re-running the import changes nothing",

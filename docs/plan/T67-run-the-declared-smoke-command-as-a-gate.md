@@ -33,3 +33,11 @@ Done when:
       distinct from passed and from skipped
 - [ ] The gate runs after `test` and before `test_guard`
 - [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+
+## Progress
+
+`project.yaml`'s `commands` and the template contract (`spoolhq-template.yaml`) gain optional `format`, `smoke` and `start` commands, under the same no-shell rule as the gates. A `smoke` gate runs `commands.smoke` right after `test` and records one of four statuses in `gates.json`: passed; failed (a timeout fails too, with the message naming the `gates.smoke.timeout_s` limit, default 300 s); skipped (`gates.smoke.enabled: false`); or the new `not_checked` (no smoke command declared). `not_checked` doesn't fail the run (it is in `GATE_OK`) but is never reported as a pass: `spool gates run` prints "not checked (no command declared)". The Run tab has no `not_checked` row yet and shows it as skipped, marked as a shortcut for T39.
+
+The template contract check (`spool templates check`) runs a declared `smoke` as its gate, requires `format` to exit 0, and requires `start` to keep running for 5 s (`START_HOLD_S`, through the new `seconds_alive` in `services/gates/process.py`), then stops its process group. `Commands.allowed()` leaves out `start`, since it never exits. New tests: `tests/services/gates/test_smoke.py` and `tests/services/runloop/test_smoke_gate.py`, plus additions to the contract-check, CLI, workspace and artifacts tests. Docs: `gates.md`, `project-yaml.md`, `templates.md`.
+
+Follow-up (`7fb2a80`): the contract check ran `start` without a port, so fastapi-react's `just start` bound 8000 and was reported as "exited after 0.0s" whenever something else held that port. `check_start` now appends a free ephemeral port and reports a port taken in between as such (DECISIONS 516).

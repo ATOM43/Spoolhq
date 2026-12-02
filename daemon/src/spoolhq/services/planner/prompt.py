@@ -16,7 +16,7 @@ from spoolhq.services.context import (
     keep_head,
     render_template,
 )
-from spoolhq.services.planner.evidence import trim_evidence
+from spoolhq.services.planner.evidence import Source, trim_evidence
 from spoolhq.services.planner.store import Existing
 from spoolhq.services.planner.validate import next_id
 from spoolhq.services.tickets import Ticket
@@ -50,7 +50,7 @@ def _code_map(code_map: str | None, chars: int) -> dict[str, Any] | None:
     return {"text": trimmed.text, "note": trimmed.note} if trimmed.text.strip() else None
 
 
-def _evidence(parts: Sequence[tuple[str, str]], chars: int) -> dict[str, Any] | None:
+def _evidence(parts: Sequence[Source], chars: int) -> dict[str, Any] | None:
     """The inventory's parts (untrusted) that fit in ``chars``, least useful cut first."""
     if not parts or chars <= 0:
         return None
@@ -71,7 +71,7 @@ def render_planner_prompt(
     override_dir: Path | None = None,
     code_map: str | None = None,
     code_map_chars: int = 0,
-    evidence: Sequence[tuple[str, str]] = (),
+    evidence: Sequence[Source] = (),
     evidence_chars: int = 0,
 ) -> str:
     """The planner's prompt; ``override_dir`` is the workspace's ``prompts/`` folder.

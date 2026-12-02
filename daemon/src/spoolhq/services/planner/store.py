@@ -9,13 +9,14 @@ error while swapping them in puts the old files back.
 
 import hashlib
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from spoolhq.core.ids import TICKET_ID_RE, id_key, slugify
 from spoolhq.services.planner.criteria import ticket_unanchored, unanchored
+from spoolhq.services.planner.evidence import project_terms
 from spoolhq.services.planner.model import PlanInvalid, PlannedTicket, PlannerError
 from spoolhq.services.projects import project_dir
 from spoolhq.services.projects.yaml_io import dump, to_node
@@ -54,8 +55,9 @@ def draft_file_name(planned: PlannedTicket) -> str:
     return f"{planned.id}-{slugify(planned.title)}.md"
 
 
-def render_draft(planned: PlannedTicket, test_command: str) -> str:
-    """The text of a ``draft`` ticket file that round-trips through the tickets store."""
+def render_draft(planned: PlannedTicket, test_command: str, terms: Iterable[str] = ()) -> str:
+    """The text of a ``draft`` ticket file that round-trips through the tickets store;
+    ``terms`` (the evidence's) decide ``unanchored_criteria``."""
     estimate = planned.estimate_h
     frontmatter = {
         "id": planned.id,
@@ -71,7 +73,7 @@ def render_draft(planned: PlannedTicket, test_command: str) -> str:
     if planned.needs_examples:
         frontmatter["needs_examples"] = planned.needs_examples
     scope = "\n".join([planned.title, planned.purpose, *planned.scope])
-    if unanchored(scope, done_when_items(planned, test_command)):
+    if unanchored(scope, done_when_items(planned, test_command), terms):
         frontmatter["unanchored_criteria"] = True
     lines = ["## Purpose", planned.purpose, "", "## Scope"]
     lines += [f"- {item}" for item in planned.scope]
@@ -251,11 +253,12 @@ def approve_plan(project: str, *, projects_dir: Path) -> tuple[str, ...]:
     if refused:
         raise PlannerError("cannot approve the plan: " + "; ".join(refused))
     folder = tickets_dir(project, projects_dir=projects_dir)
+    terms = project_terms(project, projects_dir=projects_dir)
     writes: dict[Path, str] = {}
     for ticket in drafts:
         ticket.meta.status = "ready"
         # Recomputed so the flag on the approved ticket reflects the user's edits.
-        ticket.meta.unanchored_criteria = ticket_unanchored(ticket)
+        ticket.meta.unanchored_criteria = ticket_unanchored(ticket, terms)
         writes[folder / ticket.file_name] = render_ticket(ticket)
     try:
         _replace_all(writes, [])

@@ -8,6 +8,7 @@ graph (kept tickets plus the new plan) goes through the scheduler's plan validat
 
 import json
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -91,15 +92,19 @@ def _id_errors(output: PlanOutput, existing: Existing) -> list[str]:
     return errors
 
 
-def check_plan(output: PlanOutput, existing: Existing, test_command: str) -> CheckedPlan:
+def check_plan(
+    output: PlanOutput, existing: Existing, test_command: str, terms: Iterable[str] = ()
+) -> CheckedPlan:
     """Check ``output`` against the tickets that exist; raises InvalidPlan listing every
-    problem. New ids may reuse the ids of the drafts being replaced; any other id must
-    come after the highest existing one."""
+    problem. ``terms`` (the evidence's) decide each draft's ``unanchored_criteria``.
+    New ids may reuse the ids of the drafts being replaced; any other id must come after
+    the highest existing one."""
     errors = _id_errors(output, existing)
+    terms = tuple(terms)
     drafts: dict[str, str] = {}
     tickets: list[Ticket] = []
     for planned in sorted(output.tickets, key=lambda planned: id_key(planned.id)):
-        name, text = draft_file_name(planned), render_draft(planned, test_command)
+        name, text = draft_file_name(planned), render_draft(planned, test_command, terms)
         try:
             tickets.append(parse_ticket(text, name))
         except TicketValidationError as exc:

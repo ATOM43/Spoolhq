@@ -34,3 +34,9 @@ Done when:
 - [ ] Playwright appears only in the template's dev dependencies, pinned to an
       exact version
 - [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+
+## Progress
+
+The fastapi-react template declares `smoke: just smoke` and `start: just start` in its contract. `just start port=8000` applies the migrations and runs uvicorn on 127.0.0.1 without reload until stopped. `just smoke` runs `frontend/scripts/smoke.js`, which starts the API through `just start` on a free port with a fresh database, seeds an item through `POST /api/items` and reads it back, builds and serves the frontend, and loads it in headless Chromium. It fails with the step, the URL and the first browser error (a missing item, an uncaught exception or a `console.error`), writes a screenshot to the git-ignored `.smoke/`, and stops everything it started. Playwright 1.65.2 is a pinned dev dependency of the template's frontend, and `just install` fetches the Chromium shell.
+
+Project creation now copies `format`, `smoke` and `start` from the template's contract into `project.yaml` (`OPTIONAL_COMMANDS` in `services/creation/job.py`); the checked gates still come from the request. `tests/templates/test_fastapi_react_smoke.py` (marker `template_smoke`) runs the real recipe on one generated project: the contract check passes, a fresh project passes, and a 500 from a read endpoint, an empty render (with a screenshot), a component that throws on mount, a `console.error` and a backend that never answers each fail as named, with nothing left running after the gate's timeout. A new `Template smoke` workflow runs these on Linux, macOS and Windows. Docs: `templates.md`, `gates.md`.
