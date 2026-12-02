@@ -1,9 +1,10 @@
 ### T71 · Classify failures, stop on no progress, format by code
 
-The three run-loop changes from `claude/run-loop-redesign-notes.md`, which would have saved 27 of the run's 32 rejected attempts. *Depends on: T13 · 3.5 h*
+The three run-loop changes from `claude/run-loop-redesign-notes.md`, which would have saved 27 of the run's 32 rejected attempts. *Depends on: T13, T67 · 3.5 h*
 
-- **Format by code.** `format` becomes a fourth declared template command. The
-  run loop runs it after the implementer finishes and before the gates, and
+- **Format by code.** The run loop runs the project's declared `format`
+  command (an optional template command since T67) after the implementer
+  finishes and before the gates, and
   commits its output as part of the attempt, so the reviewer sees formatted
   code. A template without a `format` command keeps today's behaviour.
 - **Classify before retrying.** A failure is sorted into one of three classes

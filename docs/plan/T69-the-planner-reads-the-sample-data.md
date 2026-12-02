@@ -18,6 +18,10 @@ Acceptance criteria with real values in them, because prose criteria are satisfi
   failure: it surfaces in the Tickets tab's plan banner and blocks
   `plan approve` like any other problem, and the user can override by editing
   the ticket.
+- Anchored items are written so each maps onto one of T70's two stack-neutral
+  case kinds: an HTTP request with an expected status and response, or a
+  command with an expected exit code and output. The planner never names a
+  test framework or a language.
 - The planner's own prompt file stays editable per project, as T15 set up.
 
 Done when:

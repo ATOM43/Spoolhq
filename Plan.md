@@ -128,11 +128,11 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T63](docs/plan/T63-progress-notes-live-in-ticket-files.md) | Progress notes live in ticket files; PROGRESS.md gets short entries | 5 Release | — | 2 |
 | [T64](docs/plan/T64-the-same-notes-layout-in-managed-projects.md) | The same notes layout in managed projects | 5 Release | — | 2 |
 | [T65](docs/plan/T65-a-disconnected-websocket-must-not-raise-on-close.md) | A disconnected websocket must not raise on close | 5 Release | — | 1.5 |
-| [T67](docs/plan/T67-real-data-smoke-gate.md) | Real-data smoke gate | 5 Release | — | 2.5 |
-| [T68](docs/plan/T68-render-smoke-gate.md) | Render smoke gate | 5 Release | T67 | 2.5 |
+| [T67](docs/plan/T67-run-the-declared-smoke-command-as-a-gate.md) | Run the declared smoke command as a gate | 5 Release | T16 | 2 |
+| [T68](docs/plan/T68-the-fastapi-react-template-s-smoke-recipe.md) | The fastapi-react template's smoke recipe | 5 Release | T67 | 3 |
 | [T69](docs/plan/T69-the-planner-reads-the-sample-data.md) | The planner reads the sample data | 5 Release | T15 | 3 |
 | [T70](docs/plan/T70-acceptance-tests-land-before-the-implementer.md) | Acceptance tests land before the implementer | 5 Release | T69 | 3.5 |
-| [T71](docs/plan/T71-classify-failures-stop-on-no-progress-format-by-code.md) | Classify failures, stop on no progress, format by code | 5 Release | T13 | 3.5 |
+| [T71](docs/plan/T71-classify-failures-stop-on-no-progress-format-by-code.md) | Classify failures, stop on no progress, format by code | 5 Release | T13, T67 | 3.5 |
 | [T72](docs/plan/T72-the-reviewer-reviews-scope-and-code-decides-the-verdict.md) | The reviewer reviews scope, and code decides the verdict | 5 Release | T12 | 2.5 |
 | [T73](docs/plan/T73-coverage-ratchet-tolerance.md) | Coverage ratchet tolerance | 5 Release | T48 | 1.5 |
 | [T74](docs/plan/T74-reserved-names-and-the-permission-line-in-the-context-pack.md) | Reserved names, and the permission line where the agent reads it | 5 Release | T46 | 2 |
