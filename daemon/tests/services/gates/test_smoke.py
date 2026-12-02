@@ -1,8 +1,10 @@
 """The smoke gate: its four outcomes, its timeout and its process group."""
 
 import os
+import socket
 import sys
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -14,6 +16,7 @@ from spoolhq.services.gates import (
     GateStatus,
     check_start,
     run_gates,
+    runner,
 )
 from tests.conftest import fake_tool_cmd
 from tests.services.gates.test_process import alive
@@ -143,3 +146,31 @@ def test_check_start_names_a_missing_program_or_a_bad_command(tmp_path: Path) ->
         "program 'no-such-program-xyz' not found on PATH"
     )
     assert check_start('run "x', tmp_path) is not None
+
+
+@pytest.fixture
+def port_8000() -> Iterator[None]:
+    """Another program listening on 8000, the fastapi-react `start` default."""
+    with socket.socket() as sock:
+        try:
+            sock.bind(("127.0.0.1", 8000))
+        except OSError:
+            pass  # something on this machine already holds it, which is the point
+        else:
+            sock.listen()
+        yield
+
+
+@pytest.mark.usefixtures("port_8000")
+def test_check_start_passes_a_free_port_so_8000_in_use_does_not_matter(tmp_path: Path) -> None:
+    assert check_start(fake_tool_cmd("bind"), tmp_path, 1.0) is None
+
+
+@pytest.mark.usefixtures("port_8000")
+def test_check_start_blames_a_taken_port_not_the_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The free port it picked was taken before the command bound it.
+    monkeypatch.setattr(runner, "free_port", lambda port=0: 8000 if port == 0 else 0)
+    problem = check_start(fake_tool_cmd("bind"), tmp_path, 3.0)
+    assert problem == "couldn't be checked: port 8000 was taken by another program; try again"

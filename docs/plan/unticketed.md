@@ -112,3 +112,10 @@ T29 made `spool run status` show `last merged: ticket · short sha · ticket/id`
 - Local: the pre-fix T50 AppImage fails it with "the app panicked" and the rustls message in the output, leaving no process behind.
 - Tests: pytest in `tests/test_layout.py` (clean run; early exit, panic, no health, wrong `service` and leftover processes each fail with a fixed message; the process listing).
 - Docs: `packaging.md` (launch test, weekly dry run); DECISIONS 477.
+
+## Free port for the start contract check
+
+- The contract check ran `start` without a port, so fastapi-react's `just start` bound 8000 and failed as "exited after 0.0s" whenever 8000 was taken; T68's two failing daemon tests were that. `check_start` now appends a free ephemeral port, and reports a port taken in between as such, never as a template that exits early (DECISIONS 516).
+- Tests: `check_start` passes with another listener on 8000 (red without the fix) and blames a taken port, not the command. The real fastapi-react contract tests pass with 8000 held.
+- T68's teardown tests were checked by disabling `killBackend` and `stopBackend` in `smoke.js`: all seven `clean`-fixture cases went red on the leftover uvicorn process, then the script was restored.
+- Plan: T68's file now describes the API seed and `.smoke/` screenshot; T67's Gates panel line moved to T39.

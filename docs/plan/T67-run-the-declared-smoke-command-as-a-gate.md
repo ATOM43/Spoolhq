@@ -14,11 +14,9 @@ A gate that runs the project's own smoke command, because stack knowledge belong
   `test` and before `test_guard`, with a timeout from `gates.smoke.timeout_s`
   in `project.yaml` (default 300). Its output is trimmed per T58's budgets and
   T59's per-gate floor.
-- The Gates panel shows it as its own row, "Smoke".
 - A project that declares no smoke command records the gate as
-  **not_checked**, with that wording, in the run record and the Gates panel.
-  not_checked is never a pass and is visibly distinct from passed and from
-  skipped. Silently passing is how run 2 shipped an app that does not load.
+  **not_checked**, with that wording, in the run record. not_checked is never
+  a pass and is distinct from passed and from skipped. Silently passing is how run 2 shipped an app that does not load.
 - SpoolHQ holds no stack knowledge: no browser, no HTTP client, no OpenAPI
   reading, no frontend detection. It runs a command and reads its exit code.
 
@@ -31,7 +29,7 @@ Done when:
       the trimmed output names the first error
 - [ ] A smoke command that outlives `gates.smoke.timeout_s` is stopped and the
       gate fails with the timeout named
-- [ ] A project with no smoke command records **not_checked** in the run record
-      and the Gates panel, shown differently from passed and from skipped
+- [ ] A project with no smoke command records **not_checked** in the run record,
+      distinct from passed and from skipped
 - [ ] The gate runs after `test` and before `test_guard`
 - [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows

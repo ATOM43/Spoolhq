@@ -1,11 +1,12 @@
 """A stand-in lint/test tool for the gate tests: ``python fake_tool.py <mode> [arg]``.
 
 Modes: pass, fail-test, lint-error, sleep, sleep-with-child <pid file>, flood,
-print-env, ansi, marker <file>, append <file> (a line per run), echo-fail <text>.
+print-env, ansi, marker <file>, append <file> (a line per run), echo-fail <text>, bind [port].
 Standard library only.
 """
 
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -65,6 +66,14 @@ def main() -> int:
         # A child that outlives this process, in its process group; it holds the pipe.
         child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])  # noqa: S603
         Path(sys.argv[2]).write_text(f"{os.getpid()} {child.pid}", encoding="utf-8")
+        return 0
+    if mode == "bind":
+        # Like `just start <port>`: serve on the last argument, 8000 when none is given.
+        port = int(sys.argv[2]) if len(sys.argv) > 2 else 8000
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", port))
+            sock.listen()
+            time.sleep(60)
         return 0
     if mode == "exit-soon":
         time.sleep(0.2)

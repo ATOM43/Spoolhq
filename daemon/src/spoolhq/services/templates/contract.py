@@ -67,7 +67,8 @@ class TemplateCommands(_Strict):
     format: Command | None = None
     smoke: Command | None = None
     start: Command | None = None
-    """Starts the app without reload and keeps running until stopped."""
+    """Starts the app without reload on the port given as its last argument and keeps
+    running until stopped."""
 
     def gates(self) -> dict[str, str]:
         """The commands the gates run, as ``project.yaml``'s ``commands``."""

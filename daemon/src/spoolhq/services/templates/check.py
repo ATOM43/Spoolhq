@@ -3,8 +3,8 @@
 No agent is involved: a template passes when the project it generates installs, lints
 and tests clean with the commands its ``spoolhq-template.yaml`` declares, and its notes
 files pass the notes check a merge runs (``services/notes``). Of the optional commands,
-``smoke`` runs as its gate, ``format`` must exit 0, and ``start`` must still be running
-after ``START_HOLD_S`` (its process group is then stopped).
+``smoke`` runs as its gate, ``format`` must exit 0, and ``start``, given a free port, must
+still be running after ``START_HOLD_S`` (its process group is then stopped).
 """
 
 import tempfile

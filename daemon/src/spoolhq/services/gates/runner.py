@@ -3,6 +3,7 @@ items."""
 
 import os
 import re
+import socket
 import sys
 import tempfile
 import threading
@@ -126,8 +127,9 @@ def try_command(
 
 
 def check_start(command: str, cwd: Path, hold_s: float = START_HOLD_S) -> str | None:
-    """Start a long-running command (a template's ``start``) and stop its process group
-    after ``hold_s``. Returns why it fails the check, or ``None`` if it kept running."""
+    """Start a long-running command (a template's ``start``) with a free port as its last
+    argument and stop its process group after ``hold_s``. Returns why it fails the check,
+    or ``None`` if it kept running."""
     env = gate_env(os.environ, platform=sys.platform)
     try:
         argv = split_command(command)
@@ -137,12 +139,30 @@ def check_start(command: str, cwd: Path, hold_s: float = START_HOLD_S) -> str | 
     if program is None:
         return f"program '{argv[0]}' not found on PATH"
     try:
-        exited_after = seconds_alive([program, *argv[1:]], cwd=cwd, env=env, hold_s=hold_s)
+        port = free_port()
+        exited_after = seconds_alive(
+            [program, *argv[1:], str(port)], cwd=cwd, env=env, hold_s=hold_s
+        )
     except OSError as exc:
         return f"couldn't start '{argv[0]}': {exc.strerror or exc}"
     if exited_after is None:
         return None
+    if not free_port(port):
+        # Another program took the port in between: not the template's fault.
+        return f"couldn't be checked: port {port} was taken by another program; try again"
     return f"exited after {exited_after:.1f}s; it must keep running"
+
+
+def free_port(port: int = 0) -> int:
+    """Bind ``127.0.0.1:port`` (0: any free port) and release it; returns the port, or 0 if
+    it is in use."""
+    with socket.socket() as sock:
+        try:
+            sock.bind(("127.0.0.1", port))
+        except OSError:
+            return 0
+        bound: int = sock.getsockname()[1]
+    return bound
 
 
 def _not_run(name: GateName, command: str, status: GateStatus, message: str) -> GateResult:

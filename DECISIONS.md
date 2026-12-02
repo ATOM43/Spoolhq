@@ -519,3 +519,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 513 · The notes-layout mismatch T63 opened is closed; recent-plus-archive projects are not converted · docs/decisions/core.md
 514 · A client that leaves before its auth message is a disconnect, not a 4401 · docs/decisions/api.md
 515 · Every close in the events router goes through `_close`, which tolerates a vanished client · docs/decisions/api.md
+516 · The contract check gives `start` a free port as its last argument · docs/decisions/projects-tickets.md

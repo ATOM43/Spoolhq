@@ -5,6 +5,9 @@ See why an attempt passed or failed. *Depends on: T22 · 2 h*
 - The right-hand sub-tabs: **Gates** (each command with pass/fail and duration, trimmed output with the first failure highlighted), **Review** (each "Done when" item met or not met with the reviewer's reason, and the verdict) and **Diff** (file list with change counts, unified diff).
 - File-edit rows in the transcript expand to a mini diff.
 - The drawer's gate and reviewer lines.
+- The Gates panel shows the smoke gate (T67) as its own row, "Smoke", and a
+  **not_checked** smoke gate with that wording, visibly distinct from passed and
+  from skipped.
 
 Done when:
 
