@@ -37,6 +37,8 @@ commands:
   lint: just lint
   test: just test
   dev: just dev     # optional
+  smoke: just smoke # optional
+  start: just start # optional
 coverage_report: backend/coverage.xml   # optional
 ```
 
@@ -46,7 +48,7 @@ coverage_report: backend/coverage.xml   # optional
 | `description` | yes | Non-empty plain text, at most 2,000 characters. Saved as the workspace's `TEMPLATE.md`; the planner reads it. |
 | `commands.install`, `commands.lint`, `commands.test` | yes | Copied into `project.yaml`'s `commands`. Same rule as there: no shell syntax (`&&`, pipes, redirects…), see [gates](gates.md#no-shell). |
 | `commands.dev` | no | Same rule. Documentation only: SpoolHQ never runs it and `project.yaml` doesn't store it. |
-| `commands.format`, `commands.smoke`, `commands.start` | no | Same rule. Checked by the [contract check](#the-contract-check) when declared. `smoke` is the [smoke gate](gates.md#smoke)'s command; `start` starts the app in a non-reload mode and keeps running until stopped. |
+| `commands.format`, `commands.smoke`, `commands.start` | no | Same rule. Checked by the [contract check](#the-contract-check) when declared, and copied into a generated project's `project.yaml` when declared (only the template sets them; the New project form doesn't). `smoke` is the [smoke gate](gates.md#smoke)'s command; `start` starts the app in a non-reload mode and keeps running until stopped. |
 | `coverage_report` | no | The report the `test` command writes (Cobertura XML or a JSON summary), a repo-relative path without `..`. Copied into `project.yaml` as `gates.coverage_report`, so the [test guard](gates.md#coverage) compares totals from the first ticket. |
 
 Unknown keys are errors. Every problem is reported at once, one line each, in `project.yaml`'s style:
@@ -121,4 +123,15 @@ A built-in template also goes in `daemon/src/spoolhq/templates/<name>/`; that fo
 
 ## `fastapi-react`
 
-The first built-in: a FastAPI backend (`backend/`: SQLAlchemy 2 on SQLite, Alembic, pytest with an 80% coverage floor writing `backend/coverage.xml` (git-ignored; set as `gates.coverage_report`), ruff with `S` and `PLW1514` (preview limited to that named rule, as in SpoolHQ), mypy strict, `app/api` on top of `app/services/<domain>` on top of `app/core`, enforced by import-linter) and a React frontend (`frontend/`: Vite, strict TypeScript, Vitest and Testing Library, ESLint and Prettier, Feature-Sliced Design enforced by eslint-plugin-boundaries), with an example `items` domain through every layer, a justfile (`install`, `dev`, `lint` with a 500-line check on `backend/app`, `backend/migrations` and `frontend/src`, tests exempt, `test`), GitHub Actions CI, and the [notes layout](#the-notes-layout). The generated project's `README.md` describes its structure. Every dependency is pinned, in `backend/pyproject.toml` and `uv.lock` and in `frontend/package.json` and `pnpm-lock.yaml`.
+The first built-in: a FastAPI backend (`backend/`: SQLAlchemy 2 on SQLite, Alembic, pytest with an 80% coverage floor writing `backend/coverage.xml` (git-ignored; set as `gates.coverage_report`), ruff with `S` and `PLW1514` (preview limited to that named rule, as in SpoolHQ), mypy strict, `app/api` on top of `app/services/<domain>` on top of `app/core`, enforced by import-linter) and a React frontend (`frontend/`: Vite, strict TypeScript, Vitest and Testing Library, ESLint and Prettier, Feature-Sliced Design enforced by eslint-plugin-boundaries), with an example `items` domain through every layer, a justfile (`install`, `dev`, `start`, `lint` with a 500-line check on `backend/app`, `backend/migrations` and `frontend/src`, tests exempt, `test`, `smoke`), GitHub Actions CI, and the [notes layout](#the-notes-layout). The generated project's `README.md` describes its structure. Every dependency is pinned, in `backend/pyproject.toml` and `uv.lock` and in `frontend/package.json` and `pnpm-lock.yaml`.
+
+### Its smoke recipe
+
+`just smoke` (declared as `commands.smoke`; `just start` is `commands.start`) checks the product, not the code. `frontend/scripts/smoke.js` runs it, in order:
+
+1. Starts the API with `just start <port>` (migrations, then uvicorn without reload) on a free port and a fresh database, `.smoke/smoke.db`, and waits up to 60 s for `GET /api/health`.
+2. Seeds one item through `POST /api/items`, then checks it comes back from `GET /api/items` and `GET /api/items/{id}`. No sample files, no fixtures written to the database.
+3. Builds the frontend with Vite, serves the build (`vite preview`, proxying `/api`) and loads `/` in headless Chromium (Playwright, pinned in `frontend/package.json`; `just install` downloads the browser).
+4. Fails unless the page's `main` shows the seeded item, with no uncaught exception and nothing written to `console.error`.
+
+It exits 1 at the first failure and prints one block: the step, the URL or endpoint, the error, the first browser error (a production React build hides a render error behind error #520, so the error's cause is logged too), a screenshot path on a render failure and the backend log's last 20 lines. Everything it writes goes to `.smoke/` (git-ignored): the database, `backend.log` and `failure.png`. It stops what it started on success, failure, its own timeout and SIGINT, SIGTERM or SIGHUP: on POSIX the API runs in its own process group, which it signals; on Windows it runs `taskkill /T /F` on the API's tree. A fresh project takes a few seconds. `daemon/tests/templates/test_fastapi_react_smoke.py` (opt-in, `SPOOLHQ_TEMPLATE_SMOKE=1`) checks each failure, the cleanup and a clean `git status`; the `Template smoke` workflow runs it on Linux, macOS and Windows.

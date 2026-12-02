@@ -278,6 +278,7 @@ addopts = ["--strict-markers", "--strict-config"]
 markers = [
     "integration: starts a real daemon in a subprocess (runs in CI on Linux, macOS and Windows)",
     "real_agent: runs the real claude CLI (opt-in: SPOOLHQ_REAL_AGENT=1, logged in)",
+    "template_smoke: runs a built-in template's just smoke for real (opt-in: SPOOLHQ_TEMPLATE_SMOKE=1)",
 ]
 
 # `just test` adds --cov=spoolhq --cov-fail-under=85. Only TYPE_CHECKING blocks are

@@ -21,9 +21,11 @@ from spoolhq.services.creation import (
     roll_back,
 )
 from spoolhq.services.creation import job as job_module
+from spoolhq.services.gates import DEFAULT_TIMEOUTS, GateStatus, run_gates
 from spoolhq.services.projects import load_project
 from spoolhq.services.projects.yaml_io import parse
-from tests.conftest import fake_tool_cmd, run_git
+from spoolhq.services.templates import sources
+from tests.conftest import fake_tool_cmd, fixture_contract, make_template, run_git
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("git_identity")]
 
@@ -80,6 +82,48 @@ def source_fields(source: str, tmp_path: Path, git_repo: Path) -> dict[str, Any]
 
 def states(job: Job) -> list[str]:
     return [step.state for step in job.steps]
+
+
+def test_a_template_s_format_smoke_and_start_reach_project_yaml(
+    tmp_path: Path, projects_dir: Path, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    optional = {name: fake_tool_cmd("pass", name) for name in ("format", "smoke", "start")}
+    root = tmp_path / "builtins"
+    make_template(root / "fixture", contract=fixture_contract(**optional))
+    monkeypatch.setattr(sources, "builtin_root", lambda: root)
+    job = create(
+        projects_dir,
+        home,
+        source="template",
+        repo_path=str(tmp_path / "new"),
+        template="fixture",
+        commands=PASS,
+    )
+    assert job.state == "succeeded"
+    # Only the gates are checked at creation; the optional commands are copied as-is.
+    assert job.steps[2].passed == ["install", "lint", "test"]
+    commands = load_project("demo", projects_dir=projects_dir).commands
+    assert commands.model_dump(exclude_none=True) == {**PASS, **optional}
+
+
+@pytest.mark.usefixtures("builtin_fixture")
+def test_a_template_without_them_leaves_smoke_not_checked(
+    tmp_path: Path, projects_dir: Path, home: Path
+) -> None:
+    repo = tmp_path / "new"
+    create(
+        projects_dir,
+        home,
+        source="template",
+        repo_path=str(repo),
+        template="fixture",
+        commands=PASS,
+    )
+    commands = load_project("demo", projects_dir=projects_dir).commands
+    assert commands.model_dump(exclude_none=True) == PASS
+    run = run_gates(repo, commands.model_dump(), dict(DEFAULT_TIMEOUTS), tmp_path / "logs")
+    smoke = next(result for result in run.results if result.name == "smoke")
+    assert smoke.status is GateStatus.NOT_CHECKED
 
 
 @pytest.mark.usefixtures("builtin_fixture")

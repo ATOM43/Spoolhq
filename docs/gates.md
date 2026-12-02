@@ -26,7 +26,7 @@ Each gate gets a `GateResult`: `name`, `command`, `status`, `exit_code`, `durati
 
 ## Smoke
 
-Every other gate checks the code. The `smoke` gate checks the product: it runs the project's own `commands.smoke`, which starts the app and asks whether it works. **SpoolHQ holds no knowledge of any stack**: no browser, no HTTP client, no frontend detection. It runs a command and reads its exit code. The template declares the command ([templates](templates.md#the-contract-spoolhq-templateyaml)); `fastapi-react`'s comes in T68.
+Every other gate checks the code. The `smoke` gate checks the product: it runs the project's own `commands.smoke`, which starts the app and asks whether it works. **SpoolHQ holds no knowledge of any stack**: no browser, no HTTP client, no frontend detection. It runs a command and reads its exit code. The command is the template's, not SpoolHQ's: the template declares it ([templates](templates.md#the-contract-spoolhq-templateyaml)), a generated project's `project.yaml` copies it, and what it checks and how it cleans up is the template's business. `fastapi-react`'s is [`just smoke`](templates.md#its-smoke-recipe).
 
 It runs right after `test` and before the built-in gates, in the worktree, without a shell, like the others, and gives the same `GateResult`, its excerpt trimmed to the same budgets. Its four outcomes, and only one is a pass:
 

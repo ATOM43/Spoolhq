@@ -76,6 +76,7 @@ export default defineConfig(
     files: ["**/*.js"],
     extends: [tseslint.configs.disableTypeChecked],
   },
+  { files: ["scripts/**/*.js"], languageOptions: { globals: globals.node } },
 );
 
 /**

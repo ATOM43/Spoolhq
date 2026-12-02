@@ -46,6 +46,8 @@ STEPS = (
     ("commands", "Check commands"),
     ("commit", "Initial commit"),
 )
+OPTIONAL_COMMANDS = ("format", "smoke", "start")
+"""Copied from the template's contract into ``project.yaml``; never checked here."""
 TIMEOUTS_S: dict[GateName, float] = {"install": 600.0, "lint": 300.0, "test": 300.0}
 EMPTY_COMMIT_MESSAGE = "Initial commit (SpoolHQ)"
 CHECKS_WORKTREE = "T00"
@@ -236,6 +238,7 @@ class Runner:
             self.projects_dir.mkdir(parents=True)
             self.created.append((self.projects_dir, "empty_dir"))
         template, description, extra = None, None, checked.settings()
+        commands = dict(checked.commands)
         if request.template is not None:
             try:
                 with open_template(request.template, self.template_ref) as found:
@@ -249,6 +252,10 @@ class Runner:
             description = contract.description
             if contract.coverage_report is not None:
                 extra["gates"] = {"coverage_report": contract.coverage_report}
+            # The checked gates come from the request; these only from the template.
+            for name in OPTIONAL_COMMANDS:
+                if value := getattr(contract.commands, name):
+                    commands[name] = value
         try:
             result = init_project(
                 request.name,
@@ -256,7 +263,7 @@ class Runner:
                 projects_dir=self.projects_dir,
                 branch=checked.branch,
                 remote=request.git_remote,
-                commands=checked.commands,
+                commands=commands,
                 template=template,
                 template_description=description,
                 extra=extra,

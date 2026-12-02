@@ -22,6 +22,9 @@ dist/
 build/
 coverage/
 
+# just smoke: its database, logs and failure screenshot
+.smoke/
+
 # Local databases
 *.db
 *.sqlite

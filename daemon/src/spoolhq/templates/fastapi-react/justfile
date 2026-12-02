@@ -15,6 +15,7 @@ default:
 install:
     uv sync --directory backend --locked
     pnpm --dir frontend install --frozen-lockfile
+    pnpm --dir frontend exec playwright install --only-shell chromium
 
 # Lint, format-check and type-check both packages, and check file sizes.
 lint:
@@ -36,6 +37,19 @@ test:
 # Start the API (with migrations applied) and the Vite dev server; Ctrl-C stops both.
 [parallel]
 dev: backend frontend
+
+# Apply migrations and start the API on http://127.0.0.1:<port> without reload, for
+# checks; runs until stopped.
+start port="8000":
+    uv run --directory backend alembic upgrade head
+    uv run --directory backend uvicorn app.main:app --host 127.0.0.1 --port {{port}}
+
+# Check the product, not just the code: start the API on a fresh database, seed an item
+# through it, read it back, build and serve the frontend and load it in headless
+# Chromium; fails on a missing item, an uncaught exception or a console.error. Writes
+# only to .smoke/ and stops everything it started.
+smoke:
+    node frontend/scripts/smoke.js
 
 # Apply migrations and start the API on http://127.0.0.1:8000 with reload.
 backend:
