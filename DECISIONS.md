@@ -525,3 +525,24 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 519 · Unattended ceilings are cumulative per run, re-read at each resume · docs/decisions/runloop.md
 520 · The unattended summary reports each ticket's status verbatim · docs/decisions/runloop.md
 521 · Unattended mode with `run.integration: hold` warns, once at start and in the summary · docs/decisions/runloop.md
+522 · `not_checked` is a fourth gate status that never fails the run and is never shown as a pass · docs/decisions/runloop.md
+523 · `format` is a contract command, never a gate · docs/decisions/runloop.md
+524 · The Run tab shows `not_checked` as skipped until T39 · docs/decisions/runloop.md
+525 · The contract check holds `start` for 5 seconds, then stops its process group · docs/decisions/projects-tickets.md
+526 · `Commands.allowed()` leaves out `start` · docs/decisions/projects-tickets.md
+527 · Project creation copies `format`, `smoke` and `start` from the template's contract; the checked gates still come from the request · docs/decisions/projects-tickets.md
+528 · `unanchored_criteria` detection is deliberately simple and never blocks approval · docs/decisions/projects-tickets.md
+529 · Plan warnings are a separate list, not problems with a severity · docs/decisions/projects-tickets.md
+530 · The `unanchored_criteria` flag is recomputed at approval · docs/decisions/projects-tickets.md
+531 · Test literals are evidence only for projects without a template · docs/decisions/projects-tickets.md
+532 · `unanchored_criteria` fires only on a non-empty inventory and a term the ticket names · docs/decisions/projects-tickets.md
+533 · Backtick and bold spans count as values; a ticket id never does · docs/decisions/projects-tickets.md
+534 · `unanchored_criteria` means neither a literal nor a stated reason, and applies only to tickets with a `needs_examples` key · docs/decisions/projects-tickets.md
+535 · A hand-written ticket inside a generated plan is exempt until it gets the key · docs/decisions/projects-tickets.md
+536 · Only the sample-data part of the evidence inventory is cached · docs/decisions/projects-tickets.md
+537 · Unattended mode grants `diff_size` but never `hold_mode` · docs/decisions/runloop.md
+538 · In unattended mode a rule not granted holds the ticket in `awaiting_approval` · docs/decisions/runloop.md
+539 · `secret_scan`, `test_guard` and `repo_safety` are accepted in `run.unattended_allow` and grant nothing · docs/decisions/runloop.md
+540 · The unattended grant also applies with a GitHub remote · docs/decisions/runloop.md
+541 · Unattended budgets and the summary apply only to an unattended `run all` · docs/decisions/runloop.md
+542 · The unattended session lives in daemon memory · docs/decisions/runloop.md
