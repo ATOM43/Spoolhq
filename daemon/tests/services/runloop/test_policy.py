@@ -12,6 +12,7 @@ from spoolhq.services.runloop import (
     evaluate,
     path_matches,
 )
+from spoolhq.services.runloop.policy import waive
 
 
 def change(path: str, lines: int = 1, old: str | None = None) -> ChangedFile:
@@ -140,4 +141,38 @@ def test_describe_reads_stored_rules() -> None:
     assert describe([]) == ""
     assert describe([{"rule": "diff_size", "detail": "812 lines > 400"}]) == (
         "needs you: diff_size (812 lines > 400)"
+    )
+
+
+def test_unanchored_criteria_is_a_rule_only_when_asked() -> None:
+    assert decide(change("a.py")).rules == ()
+    hit = RuleHit("unanchored_criteria", "no gate checks its criteria beyond smoke")
+    assert decide(change("a.py"), unanchored=True).rules == (hit,)
+
+
+def test_waive_grants_the_person_only_rules_and_the_allowed_ones() -> None:
+    decision = decide(
+        change(".github/workflows/ci.yml", 500),
+        review_required=True,
+        reviewer_summary="unsure",
+        new_dependencies=["requests"],
+        hold=True,
+    )
+    left, waived = waive(decision, ["new_dependencies"])
+    assert [(w["rule"], w["by"]) for w in waived] == [
+        ("review_required", "unattended"),
+        ("diff_size", "unattended"),
+        ("new_dependencies", "configuration"),
+    ]
+    assert [hit.rule for hit in left.rules] == ["needs_human", "protected_paths", "hold_mode"]
+    assert left.needs_human
+    assert waive(decide(change("a.py"), review_required=True), []) == (
+        PolicyDecision(needs_human=False, rules=()),
+        [
+            {
+                "rule": "review_required",
+                "detail": "the ticket is marked review_required",
+                "by": "unattended",
+            }
+        ],
     )

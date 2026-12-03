@@ -21,6 +21,7 @@ from spoolhq.services.tickets import Ticket, TicketError
 
 if TYPE_CHECKING:
     from spoolhq.services.runloop.integrator import Integrator
+    from spoolhq.services.runloop.unattended import Session
 
 
 class GatesFn(Protocol):
@@ -147,6 +148,8 @@ class RunContext:
     code_map: tuple[str | None, str | None] | None = None
     """``(HEAD it was built at or None if the worktree was dirty, the map or None)``,
     set by ``prompting.code_map``; None until the first attempt."""
+    ceiling: Callable[[], str | None] | None = None
+    """An unattended run's spend check (``Session.watch``): why to pause now, or None."""
 
     @property
     def ticket_id(self) -> str:
@@ -172,6 +175,8 @@ class Active:
     flags: Flags
     thread: threading.Thread | None = None
     lock: DaemonLock | None = None
+    session: "Session | None" = None
+    """Set for an unattended ``run all``, and kept while it is paused."""
 
 
 @dataclass(frozen=True)

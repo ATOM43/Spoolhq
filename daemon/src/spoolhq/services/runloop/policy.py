@@ -24,7 +24,7 @@ SUMMARY_CHARS = 200
 class RuleHit:
     rule: str
     """``review_required``, ``diff_size``, ``protected_paths``, ``new_dependencies``,
-    ``needs_human`` or ``hold_mode``."""
+    ``needs_human``, ``unanchored_criteria`` or ``hold_mode``."""
     detail: str
 
 
@@ -71,11 +71,13 @@ def evaluate(
     reviewer_summary: str | None,
     hold: bool = False,
     new_dependencies: Sequence[str] = (),
+    unanchored: bool = False,
 ) -> PolicyDecision:
     """Apply every rule. ``reviewer_summary`` is set when the reviewer said
     ``needs_human`` (listed first, so a person reads it first); ``hold`` is
     ``run.integration: hold``; ``new_dependencies`` the names the diff adds to its
-    manifests (empty when ``merge_policy.new_dependencies`` is ``allow``)."""
+    manifests (empty when ``merge_policy.new_dependencies`` is ``allow``); ``unanchored``
+    a ticket with ``unanchored_criteria`` in unattended mode."""
     hits: list[RuleHit] = []
     if reviewer_summary is not None:
         summary = " ".join(reviewer_summary.split())[:SUMMARY_CHARS]
@@ -99,9 +101,32 @@ def evaluate(
         hits.append(RuleHit("protected_paths", _listed(matched)))
     if new_dependencies:
         hits.append(RuleHit("new_dependencies", _listed(new_dependencies)))
+    if unanchored:
+        hits.append(RuleHit("unanchored_criteria", "no gate checks its criteria beyond smoke"))
     if hold:
         hits.append(RuleHit("hold_mode", "run.integration is hold"))
     return PolicyDecision(needs_human=bool(hits), rules=tuple(hits))
+
+
+GRANTED_UNATTENDED = ("review_required", "diff_size")
+"""Rules that only ask a person, which unattended mode grants."""
+
+
+def waive(
+    decision: PolicyDecision, allow: Sequence[str]
+) -> tuple[PolicyDecision, list[dict[str, str]]]:
+    """Unattended mode: drop the rules it grants and those ``run.unattended_allow``
+    names; the decision left, and each waived rule with ``by`` (``unattended`` or
+    ``configuration``). ``hold_mode`` is an explicit setting and is never waived."""
+    kept, waived = [], []
+    for hit in decision.rules:
+        by = "unattended" if hit.rule in GRANTED_UNATTENDED else None
+        by = by or ("configuration" if hit.rule in allow else None)
+        if by is None:
+            kept.append(hit)
+        else:
+            waived.append({"rule": hit.rule, "detail": hit.detail, "by": by})
+    return PolicyDecision(needs_human=bool(kept), rules=tuple(kept)), waived
 
 
 def delivery_mode(decision: PolicyDecision, has_remote: bool) -> DeliveryMode:

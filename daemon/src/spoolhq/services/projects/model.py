@@ -36,6 +36,7 @@ from spoolhq.services.git import (
     is_branch_name,
     is_work_tree,
 )
+from spoolhq.services.projects.run_settings import RunSettings
 
 Role = Literal["planner", "implementer", "reviewer"]
 READ_ONLY_ROLES: tuple[Role, ...] = ("planner", "reviewer")
@@ -375,13 +376,6 @@ class GatesSettings(_Strict):
     def command_timeouts(self) -> dict[str, int]:
         """Each command gate's timeout, as ``run_gates`` takes them."""
         return {**self.timeouts.model_dump(), "smoke": self.smoke.timeout_s}
-
-
-class RunSettings(_Strict):
-    """``integration``: ``local`` merges approved tickets into the default branch;
-    ``hold`` waits for ``spool run integrate`` (docs/integration.md)."""
-
-    integration: Literal["local", "hold"] = "local"
 
 
 class StatusMap(_Strict):

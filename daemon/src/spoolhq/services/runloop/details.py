@@ -6,9 +6,18 @@ from typing import Literal
 
 from spoolhq.services.git import GitError, github_repo, ticket_branch
 from spoolhq.services.projects import Project
-from spoolhq.services.runloop.integration import tag_name
+from spoolhq.services.runloop.integration import last_merged, tag_name
 from spoolhq.services.runloop.machine import retries_used
-from spoolhq.services.runs import Attempt, AttemptKind, Run, RunLog, RunStatus, ticket_merge
+from spoolhq.services.runloop.model import Current
+from spoolhq.services.runs import (
+    Attempt,
+    AttemptKind,
+    EventKind,
+    Run,
+    RunLog,
+    RunStatus,
+    ticket_merge,
+)
 
 PrState = Literal["open", "merged", "closed"]
 
@@ -87,4 +96,29 @@ def ticket_runs(
             pr_state=_pr_state(latest),
             pr_checked_at=checked_at if latest and latest.pr_number else None,
         ),
+    )
+
+
+def current(
+    run_log: RunLog, project: str, active: bool, working: bool, run_id: int | None
+) -> Current:
+    """``runs/current``: the active run ``run_id``, else the project's latest run."""
+    runs = [run_log.get_run(run_id)] if run_id is not None else run_log.list_runs(limit=1)
+    run = runs[0] if runs else None
+    if run is None:
+        return Current(project, False, False, None, 0, None, ())
+    events = run_log.events_since(0, run_id=run.id, limit=100_000)
+    return Current(
+        project=project,
+        active=active,
+        working=working,
+        run=run,
+        attempts=len(run_log.list_attempts(run.id)),
+        usage=run_log.run_usage(run.id),
+        phases=tuple(
+            (event.id, str(event.payload.get("text", "")))
+            for event in events
+            if event.kind is EventKind.RUN_PHASE
+        ),
+        last_merged=last_merged(run_log),
     )

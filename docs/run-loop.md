@@ -99,7 +99,19 @@ The loop keeps a record of active runs (which also covers a paused run with no t
 
 ## `run all`
 
-`run all` loops `next_ready()` until no ticket is ready or a ticket doesn't end `done`: blocked, paused, cancelled or held for integration.
+`run all` loops `next_ready()` until no ticket is ready or a ticket doesn't end `done`: blocked, paused, cancelled or held for integration. In [unattended mode](#unattended-mode) it carries on past blocked and held tickets.
+
+## Unattended mode
+
+With `run.unattended: true` ([project.yaml](project-yaml.md)) nobody needs to be at the keyboard:
+
+- **Granted:** the merge policy's pauses that only ask a person, `review_required` and `diff_size`, are waived in `approval.decide` (`policy.waive`). The ticket merges on the evidence a person would have seen; the policy record lists each rule under `waived` with `by: unattended`, and a phase line names it.
+- **Never granted**, unless `run.unattended_allow` names the rule (then `by: configuration`): `protected_paths`, `new_dependencies`, `needs_human`, and `unanchored_criteria` (a rule only in unattended mode, for a ticket carrying T69's flag). The ticket waits in `awaiting_approval` as it would attended, so `spool run approve` still works. The secret scan and test guard are gates, and a repo-safety refusal or agent-settings diff is a guard: they send work back or block in every mode, and naming them in `run.unattended_allow` changes nothing.
+- **`run all` carries on.** A held or blocked ticket is recorded and the run takes the next ticket whose dependencies are done, until none is ready. A ticket waiting on a blocked one is never started.
+- **Ceilings.** `run.budget_tokens` and `run.budget_minutes` are checked before every attempt (`RunContext.ceiling`). Reaching one pauses the run, ticket still `running`, with the ceiling in the reason; `spool run resume` continues it with a new budget, still unattended. A usage limit pauses and auto-resumes as usual.
+- **Summary.** Whenever the worker stops (not at a daemon shutdown), the run's last `run.phase` event is `summary`: every ticket in the plan once as `merged`, `blocked` or `not_reached` with its reason, attempts and weighted tokens, then the ceilings. `spool run all` prints it with the other phase lines.
+
+The session (budget window, runs counted) lives in the daemon's memory. After a daemon restart, `spool run resume` continues the interrupted ticket alone; the last summary written stays in the run log.
 
 ## The integration seam
 

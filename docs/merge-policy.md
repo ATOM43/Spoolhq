@@ -19,7 +19,10 @@ Every rule is evaluated, and every one that holds is recorded, not just the firs
 | `diff_size` | added plus removed lines exceed `merge_policy.max_diff_lines` (default 400). Lockfiles (`uv.lock`, `poetry.lock`, `pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `Cargo.lock`, in any folder) don't count; binary files count as 0 lines | `812 lines > 400` |
 | `protected_paths` | any changed, added, deleted or renamed path (the old or the new name) matches a protected pattern | the matching paths, at most 10, then `and N more` |
 | `new_dependencies` | the diff adds a dependency name to a manifest, and `merge_policy.new_dependencies` is `approve` (the default) | the names, at most 10, then `and N more`; the drawer's chip reads `Adds dependencies: httpx, left-pad` |
+| `unanchored_criteria` | only with `run.unattended: true`: the ticket carries the planner's `unanchored_criteria` flag | `no gate checks its criteria beyond smoke` |
 | `hold_mode` | `run.integration: hold` | `run.integration is hold` |
+
+In [unattended mode](run-loop.md#unattended-mode) `review_required` and `diff_size` are waived, and the others unless `run.unattended_allow` names them; `hold_mode` is never waived.
 
 No rule holds: the ticket goes **direct** (local fast-forward, or a push to GitHub).
 

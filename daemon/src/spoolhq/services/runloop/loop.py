@@ -18,9 +18,8 @@ from spoolhq.services.gates import run_gates
 from spoolhq.services.git import GitError, Worktree, WorktreeManager, ensure_clean
 from spoolhq.services.git import ensure_no_operation_in_progress as ensure_no_operation
 from spoolhq.services.projects import NO_TEST_COMMAND, Project, load_project, project_dir
-from spoolhq.services.runloop import approval
+from spoolhq.services.runloop import approval, details
 from spoolhq.services.runloop.delivery import Delivery
-from spoolhq.services.runloop.integration import last_merged
 from spoolhq.services.runloop.integrator import Integrator
 from spoolhq.services.runloop.lock import active_message, take_run_lock
 from spoolhq.services.runloop.machine import drive, next_kind
@@ -41,9 +40,9 @@ from spoolhq.services.runloop.model import (
     user_errors,
 )
 from spoolhq.services.runloop.resume import ResumeTimer
+from spoolhq.services.runloop.unattended import Session, carries_on
 from spoolhq.services.runs import (
     AttemptKind,
-    EventKind,
     Run,
     RunKind,
     RunLog,
@@ -187,16 +186,19 @@ class RunLoop:
     # --- the worker -------------------------------------------------------------------
 
     def _work(self, active: Active, ctx: RunContext, kind: AttemptKind | None, all_: bool) -> None:
-        ending = Ending(EndKind.STOPPED)
+        ending, session = Ending(EndKind.STOPPED), active.session
         try:
+            if session is not None:
+                session.begin(ctx.run_log)
             while True:
+                ctx.ceiling = session.watch(ctx) if session is not None else None
                 try:
                     ending = drive(ctx, kind)
                 except Exception as exc:
                     logger.exception("the run failed", extra={"run_id": ctx.run.id})
                     ending = Ending(EndKind.BLOCKED, f"internal error: {exc}")
                 self._end(ctx, ending)
-                if not all_ or ending.kind is not EndKind.DONE or active.flags.stop.is_set():
+                if not all_ or not carries_on(ending, session) or active.flags.stop.is_set():
                     break
                 with user_errors():
                     ticket = self._pick(ctx.project.name, None)
@@ -210,6 +212,8 @@ class RunLoop:
         except Exception:
             logger.exception("the run loop failed", extra={"project": ctx.project.name})
         finally:
+            if session is not None:
+                session.finish(ctx, ending)
             self._release(ctx.project.name, active, keep=ending.kind is EndKind.PAUSED)
 
     def _end(self, ctx: RunContext, ending: Ending) -> None:
@@ -289,7 +293,8 @@ class RunLoop:
                 raise
             for warning in settings.agents.shell_warnings():
                 logger.warning(warning, extra={"project": project, "run_id": ctx.run.id})
-            active = Active(ticket.id, ctx.run.id, Flags(), lock=lock)
+            session = Session.for_run(settings, mode)
+            active = Active(ticket.id, ctx.run.id, Flags(), lock=lock, session=session)
             self._active[project] = active
             self._spawn(active, ctx, AttemptKind.INITIAL, mode == "all")
             return ctx.run
@@ -407,11 +412,13 @@ class RunLoop:
                 lock.release()
                 raise
             self.timer.cancel(project)
-            active = Active(ticket.id, found.id, Flags(), lock=lock)
+            paused = self._active.get(project)
+            session = paused.session if paused is not None else None
+            active = Active(ticket.id, found.id, Flags(), lock=lock, session=session)
             self._active[project] = active
             ctx.phase("resumed", f"{ticket.id} · resumed (run {found.id})")
             kind = kind or next_kind(run_log.list_attempts(found.id))
-            self._spawn(active, ctx, kind, False)
+            self._spawn(active, ctx, kind, session is not None)  # an unattended run all goes on
             return ctx.run
 
     def approve(self, project: str, ticket_id: str) -> Run:
@@ -457,25 +464,7 @@ class RunLoop:
             active = self._active.get(project)
             working = active is not None and active.thread is not None
             run_id = active.run_id if active is not None else None
-        runs = [run_log.get_run(run_id)] if run_id is not None else run_log.list_runs(limit=1)
-        run = runs[0] if runs else None
-        if run is None:
-            return Current(project, False, False, None, 0, None, ())
-        events = run_log.events_since(0, run_id=run.id, limit=100_000)
-        return Current(
-            project=project,
-            active=active is not None,
-            working=working,
-            run=run,
-            attempts=len(run_log.list_attempts(run.id)),
-            usage=run_log.run_usage(run.id),
-            phases=tuple(
-                (event.id, str(event.payload.get("text", "")))
-                for event in events
-                if event.kind is EventKind.RUN_PHASE
-            ),
-            last_merged=last_merged(run_log),
-        )
+        return details.current(run_log, project, active is not None, working, run_id)
 
     def wait(self, project: str, timeout: float | None = None) -> None:
         """Wait for the project's worker thread to finish (tests, shutdown)."""

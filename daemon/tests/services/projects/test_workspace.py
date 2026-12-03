@@ -259,6 +259,8 @@ def test_missing_required_field_is_named(projects_dir: Path, git_repo: Path, fie
             "input should be a valid boolean, unable to interpret input",
         ),
         ("run.integration", "github", "must be one of 'local' or 'hold'"),
+        ("run.budget_tokens", 0, "must be at least 1"),
+        ("run.budget_minutes", 0, "must be at least 1"),
         ("context.max_chars", 10000, "must be at least 20000"),
         ("context.max_chars", 2_000_001, "must be at most 2000000"),
         ("context.progress_entries", 0, "must be at least 1"),
@@ -293,6 +295,20 @@ def test_wrong_value_gives_documented_message(
     data = valid_data(git_repo)
     set_path(data, field, value)
     assert errors_for(projects_dir, data) == [f"project.yaml: {field}: {message}"]
+
+
+def test_an_unknown_unattended_allow_rule_names_the_field_and_the_valid_set(
+    projects_dir: Path, git_repo: Path
+) -> None:
+    data = valid_data(git_repo)
+    set_path(data, "run.unattended_allow", ["needs_human", "everything"])
+    rules = (
+        "'protected_paths', 'new_dependencies', 'secret_scan', 'test_guard', "
+        "'repo_safety', 'needs_human' or 'unanchored_criteria'"
+    )
+    assert errors_for(projects_dir, data) == [
+        f"project.yaml: run.unattended_allow[1]: must be one of {rules}"
+    ]
 
 
 @pytest.mark.parametrize(

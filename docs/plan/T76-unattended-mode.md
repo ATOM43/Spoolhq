@@ -1,6 +1,6 @@
 ### T76 · Unattended mode
 
-Run a whole plan with no human in the loop, without making the loop less safe. *Depends on: T67, T70, T71, T72 · 3.5 h*
+Run a whole plan with no human in the loop, without making the loop less safe. *Depends on: T67, T68 · 3.5 h*
 
 - `run.unattended` in `project.yaml`, default false. The config key stays sober even if the mode has a nickname.
 - With it on, every pause that exists only to ask a person is granted automatically: the merge policy's approval pause in local mode, and the `review_required` flag the planner or user set. The ticket merges on the same evidence it would have shown a person.
@@ -28,3 +28,15 @@ Done when:
 - [ ] A run that exceeds `run.budget_tokens` pauses, names the ceiling, and leaves every ticket resumable
 - [ ] The end-of-run summary accounts for every ticket in the plan
 - [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+
+## Progress
+
+`run.unattended`, `run.unattended_allow`, `run.budget_tokens` and `run.budget_minutes` live in a new `services/projects/run_settings.py` (which kept `model.py` under 500 lines). An unknown `unattended_allow` name fails as `run.unattended_allow[1]: must be one of 'protected_paths', …`. In unattended mode `approval.decide` passes the decision through `policy.waive`: `review_required` and `diff_size` are granted (`by: unattended`), a rule `unattended_allow` names is granted (`by: configuration`), and each grant is in the policy record's `waived` list and printed as a phase line. A ticket with T69's flag gets a new `unanchored_criteria` policy rule, only in unattended mode. A rule that is not granted leaves the ticket in `awaiting_approval`, so `spool run approve` still works. `run all` then carries on past held and blocked tickets (`unattended.carries_on`). `unattended.Session` keeps the budget window. `drive` checks it before every attempt and pauses the run when a ceiling is reached; a resume opens a new window and continues `run all`. When the worker stops, the run's last `run.phase` event is the summary: each plan ticket once, then the ceilings. `spool run all` prints it with no CLI change. `RunLoop.current` moved to `details.current` to keep `loop.py` under 500 lines.
+
+Decisions:
+- `diff_size` counts as a person-only pause and is granted. `hold_mode` is not granted: it is an explicit instruction to wait.
+- In unattended mode a blocked policy rule holds the ticket in `awaiting_approval` instead of `blocked`, so a person can still approve it. The summary reports it as blocked.
+- `secret_scan`, `test_guard` and `repo_safety` are valid `unattended_allow` names but grant nothing. They are gates and guards that send work back or block in every mode, and granting them would mean changing a gate.
+- The grant also applies with a GitHub remote: granted rules go direct, and the rules that remain open a pull request.
+- Budgets and the summary apply only to an unattended `run all`. `run next` gets the grants but no session. Tokens are weighted tokens. Minutes count working time and leave out paused time. A ceiling triggers when it is reached (`>=`), matching `budget_per_ticket`.
+- The session lives in daemon memory. After a daemon restart, `resume` continues the interrupted ticket alone, without unattended continuation. Summaries already written stay in the run log; a shutdown writes none.

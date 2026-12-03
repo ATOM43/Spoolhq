@@ -16,7 +16,13 @@ from spoolhq.services.git import staged_changes
 from spoolhq.services.runloop.dependencies import added_dependencies
 from spoolhq.services.runloop.machine import RETRIES_RESET
 from spoolhq.services.runloop.model import NotBlockedError, RunContext, RunLoopError, user_errors
-from spoolhq.services.runloop.policy import DeliveryMode, as_record, delivery_mode, evaluate
+from spoolhq.services.runloop.policy import (
+    DeliveryMode,
+    as_record,
+    delivery_mode,
+    evaluate,
+    waive,
+)
 from spoolhq.services.runs import (
     ArtifactName,
     Attempt,
@@ -72,9 +78,17 @@ def decide(ctx: RunContext, main_sha: str) -> DeliveryMode:
         reviewer_summary=summary,
         hold=project.run.integration == "hold" and not approved,
         new_dependencies=added,
+        unanchored=project.run.unattended and ctx.ticket.meta.unanchored_criteria,
     )
-    mode = delivery_mode(decision, project.git.remote is not None)
     extra: dict[str, Any] = {}
+    if project.run.unattended:
+        decision, waived = waive(decision, project.run.unattended_allow)
+        for hit in waived:
+            extra.setdefault("waived", []).append(hit)
+            how = "unattended mode" if hit["by"] == "unattended" else "run.unattended_allow"
+            text = f"{hit['rule']} ({hit['detail']}) granted by {how}"
+            ctx.phase("policy", f"{ctx.ticket_id} · unattended · {text}")
+    mode = delivery_mode(decision, project.git.remote is not None)
     if approved:
         mode = "direct" if mode == "approval" else mode
         extra["approved_by_user"] = True

@@ -65,6 +65,10 @@ gates:
   secret_scan_allow: []                       # optional: globs the secret scan skips
 run:
   integration: local                          # local | hold
+  unattended: false                           # optional: grant person-only pauses, run all carries on
+  unattended_allow: []                        # optional: never-granted rules to grant anyway
+  budget_tokens: 2000000                      # optional: weighted tokens per unattended run all
+  budget_minutes: 240                         # optional: working minutes per unattended run all
 ```
 
 ## Fields
@@ -111,6 +115,10 @@ run:
 | `gates.coverage_report` | no | none | The coverage report the test command writes, repo-relative (Cobertura XML or a JSON summary with a total). Set: a ticket may not lower the total by more than 0.5 points ([coverage](gates.md#coverage)). |
 | `gates.secret_scan_allow` | no | `[]` | Repo-relative globs the [secret scan](gates.md#secret-scan) skips, such as test fixtures with fake keys. |
 | `run.integration` | no | `local` | `local` merges each approved ticket into the default branch as one commit ([integration](integration.md)); `hold` keeps every ticket in `awaiting_approval` until `spool run approve` (the merge policy's `hold_mode` rule). |
+| `run.unattended` | no | `false` | `true` grants the pauses that only ask a person (`review_required`, `diff_size`) and makes `run all` carry on past a blocked ticket, ending with a summary ([unattended mode](run-loop.md#unattended-mode)). |
+| `run.unattended_allow` | no | `[]` | Never-granted rules unattended mode may grant anyway, each named: `protected_paths`, `new_dependencies`, `secret_scan`, `test_guard`, `repo_safety`, `needs_human`, `unanchored_criteria`. Any other name fails validation. The gate and guard names grant nothing: those block in every mode. |
+| `run.budget_tokens` | no | none | Weighted tokens one unattended `run all` may spend; reaching it pauses the run, and a resume starts a new budget. At least 1. |
+| `run.budget_minutes` | no | none | Minutes one unattended `run all` may work (paused time not counted); reaching it pauses the run like `budget_tokens`. At least 1. |
 | `tracker` | no | none | One-way sync of tickets to an issue tracker ([tracker sync](tracker.md)). Without it nothing is synced. |
 | `tracker.kind` | no | `clickup` | The adapter; only `clickup` for now. |
 | `tracker.list_id` | when `tracker` is set | | Non-empty string; quote it (`"901"`) if it is all digits. |

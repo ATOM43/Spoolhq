@@ -472,6 +472,8 @@ def drive(ctx: RunContext, kind: AttemptKind | None) -> Ending:
     while not isinstance(step, Ending):
         if ending := interrupted(ctx, None):
             return ending
+        if ctx.ceiling is not None and (reason := ctx.ceiling()):
+            return Ending(EndKind.PAUSED, reason)  # the run's budget, not this ticket's
         if reason := over_budget(ctx):
             return Ending(EndKind.BLOCKED, reason)
         attempt = ctx.run_log.start_attempt(ctx.run.id, step, backend=ctx.agents.implementer.name)
