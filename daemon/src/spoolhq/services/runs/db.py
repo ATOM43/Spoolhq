@@ -169,8 +169,14 @@ _V12 = """
 ALTER TABLE runs ADD COLUMN progress_summary TEXT;
 """
 
+# Unattended mode (T76 follow-up): the unattended session a run carries, as JSON, so a
+# daemon restart keeps its budget tally and its plan-wide continuation.
+_V13 = """
+ALTER TABLE runs ADD COLUMN unattended TEXT;
+"""
+
 MIGRATIONS: tuple[str, ...] = (
-    _V1, _V2, _V3, _V4, _V5, _V6, _V7, _V8, _V9, _V10, _V11, _V12,
+    _V1, _V2, _V3, _V4, _V5, _V6, _V7, _V8, _V9, _V10, _V11, _V12, _V13,
 )  # fmt: skip
 """Migration ``n`` (1-based) takes the database from version ``n - 1`` to ``n``."""
 

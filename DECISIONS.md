@@ -520,3 +520,8 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 514 · A client that leaves before its auth message is a disconnect, not a 4401 · docs/decisions/api.md
 515 · Every close in the events router goes through `_close`, which tolerates a vanished client · docs/decisions/api.md
 516 · The contract check gives `start` a free port as its last argument · docs/decisions/projects-tickets.md
+517 · Gates and guards in `run.unattended_allow` fail validation · docs/decisions/runloop.md
+518 · The unattended session is stored on the run it is working on (schema 13) · docs/decisions/runloop.md
+519 · Unattended ceilings are cumulative per run, re-read at each resume · docs/decisions/runloop.md
+520 · The unattended summary reports each ticket's status verbatim · docs/decisions/runloop.md
+521 · Unattended mode with `run.integration: hold` warns, once at start and in the summary · docs/decisions/runloop.md

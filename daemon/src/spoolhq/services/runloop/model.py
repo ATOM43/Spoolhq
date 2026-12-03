@@ -176,7 +176,7 @@ class Active:
     thread: threading.Thread | None = None
     lock: DaemonLock | None = None
     session: "Session | None" = None
-    """Set for an unattended ``run all``, and kept while it is paused."""
+    """Set for an unattended ``run all``; stored on its run (``Session.save``)."""
 
 
 @dataclass(frozen=True)

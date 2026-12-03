@@ -40,3 +40,13 @@ Decisions:
 - The grant also applies with a GitHub remote: granted rules go direct, and the rules that remain open a pull request.
 - Budgets and the summary apply only to an unattended `run all`. `run next` gets the grants but no session. Tokens are weighted tokens. Minutes count working time and leave out paused time. A ceiling triggers when it is reached (`>=`), matching `budget_per_ticket`.
 - The session lives in daemon memory. After a daemon restart, `resume` continues the interrupted ticket alone, without unattended continuation. Summaries already written stay in the run log; a shutdown writes none.
+
+### Follow-up · Persist and bound the unattended session
+
+Six corrections, no new features. Decisions 517–521 supersede three of the decisions above.
+- `secret_scan`, `test_guard` and `repo_safety` in `run.unattended_allow` now fail validation, naming the field: waiving a gate is a change to the gate, not a run setting.
+- The session is stored as JSON on the run it is working on (`runs.unattended`, schema 13), saved before every attempt and when the worker stops. `resume` loads it from a paused or interrupted run, so after a daemon restart an interrupted unattended run resumes as unattended, with its budget tally and `run all` continuation.
+- Budgets are cumulative across resumes. Resume re-reads the ceilings: raise one to continue, otherwise it pauses again before any attempt.
+- Summary rows carry the ticket's real `status`. `awaiting_approval` says `waits for a person: …`; also fixed: `running` was shown as `not_reached`, `ready` as `not_reached`, `done` as `merged`.
+- `run.integration: hold` with unattended mode: a phase line at run start and in the summary (`hold: true`).
+- Tests: gate names refused; cumulative token ceiling (no fresh budget, raising continues); restart via `recover_interrupted` then resume runs all remaining tickets with the tally kept (red without persistence); `budget_minutes` pause with paused time excluded (18.0 worked after an hour paused); hold warning.

@@ -189,7 +189,7 @@ class RunLoop:
         ending, session = Ending(EndKind.STOPPED), active.session
         try:
             if session is not None:
-                session.begin(ctx.run_log)
+                session.begin(ctx)
             while True:
                 ctx.ceiling = session.watch(ctx) if session is not None else None
                 try:
@@ -412,8 +412,7 @@ class RunLoop:
                 lock.release()
                 raise
             self.timer.cancel(project)
-            paused = self._active.get(project)
-            session = paused.session if paused is not None else None
+            session = Session.load(settings, run_log, found)  # stored, so a restart keeps it
             active = Active(ticket.id, found.id, Flags(), lock=lock, session=session)
             self._active[project] = active
             ctx.phase("resumed", f"{ticket.id} · resumed (run {found.id})")

@@ -116,8 +116,8 @@ run:
 | `gates.secret_scan_allow` | no | `[]` | Repo-relative globs the [secret scan](gates.md#secret-scan) skips, such as test fixtures with fake keys. |
 | `run.integration` | no | `local` | `local` merges each approved ticket into the default branch as one commit ([integration](integration.md)); `hold` keeps every ticket in `awaiting_approval` until `spool run approve` (the merge policy's `hold_mode` rule). |
 | `run.unattended` | no | `false` | `true` grants the pauses that only ask a person (`review_required`, `diff_size`) and makes `run all` carry on past a blocked ticket, ending with a summary ([unattended mode](run-loop.md#unattended-mode)). |
-| `run.unattended_allow` | no | `[]` | Never-granted rules unattended mode may grant anyway, each named: `protected_paths`, `new_dependencies`, `secret_scan`, `test_guard`, `repo_safety`, `needs_human`, `unanchored_criteria`. Any other name fails validation. The gate and guard names grant nothing: those block in every mode. |
-| `run.budget_tokens` | no | none | Weighted tokens one unattended `run all` may spend; reaching it pauses the run, and a resume starts a new budget. At least 1. |
+| `run.unattended_allow` | no | `[]` | Never-granted rules unattended mode may grant anyway, each named: `protected_paths`, `new_dependencies`, `needs_human`, `unanchored_criteria`. Any other name fails validation; `secret_scan`, `test_guard` and `repo_safety` fail with `run.unattended_allow: … block in every mode and cannot be listed here; waiving a gate is a change to the gate, not a run setting`. |
+| `run.budget_tokens` | no | none | Weighted tokens one unattended `run all` may spend; counted across every resume; reaching it pauses the run, and raising it lets a resume continue. At least 1. |
 | `run.budget_minutes` | no | none | Minutes one unattended `run all` may work (paused time not counted); reaching it pauses the run like `budget_tokens`. At least 1. |
 | `tracker` | no | none | One-way sync of tickets to an issue tracker ([tracker sync](tracker.md)). Without it nothing is synced. |
 | `tracker.kind` | no | `clickup` | The adapter; only `clickup` for now. |

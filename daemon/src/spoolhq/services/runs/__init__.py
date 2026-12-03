@@ -60,7 +60,7 @@ from spoolhq.services.runs.model import (
     Usage,
 )
 from spoolhq.services.runs.notes import record_run_note
-from spoolhq.services.runs.policy import record_policy
+from spoolhq.services.runs.policy import load_session, record_policy, save_session
 from spoolhq.services.runs.prompts import record_prompt
 from spoolhq.services.runs.pulls import open_pull_requests, set_pull_request
 from spoolhq.services.runs.recovery import INTERRUPTED_REASON, recover_interrupted
@@ -125,6 +125,8 @@ __all__ = [
     "open_pull_requests",
     "pull_request_integration",
     "record_policy",
+    "load_session",
+    "save_session",
     "redact_attempt",
     "record_prompt",
     "record_run_note",

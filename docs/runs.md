@@ -37,7 +37,7 @@ An **attempt** is one implementer pass inside a run, together with its gates and
 
 - Every connection sets `journal_mode=WAL`, `synchronous=NORMAL`, `foreign_keys=ON` and `busy_timeout=5000`. A committed transaction survives a crash of the process; a power loss can drop the last few transactions.
 - One connection per `RunLog`, opened with `check_same_thread=False` and guarded by a lock, so a `RunLog` can be shared between threads. `isolation_level=None`: each method is one explicit `BEGIN IMMEDIATE` … `COMMIT`.
-- **Migrations** are an ordered list of SQL scripts in `db.py`, tracked by `PRAGMA user_version`; opening a database runs the scripts it is missing, inside one transaction. This version of SpoolHQ ships schema version 12 (version 10 adds `tracker_sync.failed_at`, when the [tracker sync](tracker.md#the-outbox-and-failures) failed; version 11 adds `attempts.prompt_sha256`, the hash of the attempt's `prompt.md`; version 12 adds `runs.progress_summary`, the run note's 80-word summary).
+- **Migrations** are an ordered list of SQL scripts in `db.py`, tracked by `PRAGMA user_version`; opening a database runs the scripts it is missing, inside one transaction. This version of SpoolHQ ships schema version 13 (version 10 adds `tracker_sync.failed_at`, when the [tracker sync](tracker.md#the-outbox-and-failures) failed; version 11 adds `attempts.prompt_sha256`, the hash of the attempt's `prompt.md`; version 12 adds `runs.progress_summary`, the run note's 80-word summary; version 13 adds `runs.unattended`, the [unattended session](run-loop.md#unattended-mode) the run carries).
 - A database newer than the code is refused: `state.db: schema version 13 is newer than this SpoolHQ supports (12); upgrade SpoolHQ.`
 - A file that isn't a SQLite database is refused: `state.db: not a SpoolHQ database (file is not a database)`.
 - All SQL takes its values as parameters; ticket text and agent output never become SQL.
@@ -61,7 +61,8 @@ CREATE TABLE runs (
     pr_branch TEXT,                  -- version 6: spoolhq/<id>-<slug> on GitHub
     policy TEXT,                     -- version 7: the latest merge-policy decision, JSON
     decisions TEXT,                  -- version 8: the run note's decisions, JSON
-    progress_summary TEXT            -- version 12: the run note's summary, PROGRESS.md's entry
+    progress_summary TEXT,           -- version 12: the run note's summary, PROGRESS.md's entry
+    unattended TEXT                  -- version 13: the unattended session, JSON
 );
 
 CREATE TABLE attempts (

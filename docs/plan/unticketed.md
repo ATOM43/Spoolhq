@@ -134,3 +134,7 @@ Analysis only; no code changed.
 ## T69 follow-up · Require anchored criteria or a stated reason
 
 `unanchored_criteria` no longer guesses which tickets need values. A generated ticket is flagged when it has neither a literal in "Done when" nor a non-empty `needs_examples`. Ticket files without the key are exempt, and the evidence inventory's sample data is cached on paths and mtimes. Full note, decisions and measurements: [T69](T69-the-planner-writes-criteria-anchored-to-real-values.md#progress).
+
+## T76 follow-up · Persist and bound the unattended session
+
+The unattended session is stored on its run (schema 13), so a restart resumes it as unattended; budgets are cumulative across resumes; gate names in `run.unattended_allow` fail validation; the summary shows each ticket's real status; hold mode is warned about. Full note and decisions: [T76](T76-unattended-mode.md#progress).

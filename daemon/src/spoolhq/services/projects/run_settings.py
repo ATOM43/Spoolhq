@@ -1,19 +1,16 @@
 """``project.yaml``'s ``run`` section: how approved work lands and unattended mode."""
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 UnattendedRule = Literal[
-    "protected_paths",
-    "new_dependencies",
-    "secret_scan",
-    "test_guard",
-    "repo_safety",
-    "needs_human",
-    "unanchored_criteria",
+    "protected_paths", "new_dependencies", "needs_human", "unanchored_criteria"
 ]
 """The checks unattended mode never grants unless ``run.unattended_allow`` names them."""
+
+ALWAYS_BLOCK = ("secret_scan", "test_guard", "repo_safety")
+"""Gates and guards that block in every mode, so no run setting can waive them."""
 
 
 class RunSettings(BaseModel):
@@ -27,10 +24,19 @@ class RunSettings(BaseModel):
     integration: Literal["local", "hold"] = "local"
     unattended: bool = False
     unattended_allow: list[UnattendedRule] = Field(default_factory=list)
-    """Rules unattended mode may grant anyway, one by one. ``secret_scan``,
-    ``test_guard`` and ``repo_safety`` are gates or guards that send work back or block
-    in every mode, so naming them grants nothing."""
+    """Rules unattended mode may grant anyway, one by one. ``ALWAYS_BLOCK`` is refused."""
     budget_tokens: int | None = Field(default=None, ge=1)
     """Weighted tokens one unattended ``run all`` may spend before it pauses."""
     budget_minutes: int | None = Field(default=None, ge=1)
     """Minutes one unattended ``run all`` may work before it pauses."""
+
+    @field_validator("unattended_allow", mode="before")
+    @classmethod
+    def _no_gates(cls, value: Any) -> Any:
+        named = [rule for rule in ALWAYS_BLOCK if isinstance(value, list) and rule in value]
+        if named:
+            raise ValueError(
+                f"{', '.join(named)} block in every mode and cannot be listed here; "
+                "waiving a gate is a change to the gate, not a run setting"
+            )
+        return value

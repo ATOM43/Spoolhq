@@ -302,12 +302,21 @@ def test_an_unknown_unattended_allow_rule_names_the_field_and_the_valid_set(
 ) -> None:
     data = valid_data(git_repo)
     set_path(data, "run.unattended_allow", ["needs_human", "everything"])
-    rules = (
-        "'protected_paths', 'new_dependencies', 'secret_scan', 'test_guard', "
-        "'repo_safety', 'needs_human' or 'unanchored_criteria'"
-    )
+    rules = "'protected_paths', 'new_dependencies', 'needs_human' or 'unanchored_criteria'"
     assert errors_for(projects_dir, data) == [
         f"project.yaml: run.unattended_allow[1]: must be one of {rules}"
+    ]
+
+
+@pytest.mark.parametrize("gate", ["secret_scan", "test_guard", "repo_safety"])
+def test_a_gate_in_unattended_allow_is_refused_as_a_change_to_the_gate(
+    projects_dir: Path, git_repo: Path, gate: str
+) -> None:
+    data = valid_data(git_repo)
+    set_path(data, "run.unattended_allow", ["needs_human", gate])
+    assert errors_for(projects_dir, data) == [
+        f"project.yaml: run.unattended_allow: {gate} block in every mode and cannot be "
+        "listed here; waiving a gate is a change to the gate, not a run setting"
     ]
 
 
