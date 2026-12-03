@@ -20,7 +20,7 @@ from spoolhq.services.agents import (
     repo_settings_refusal,
 )
 from spoolhq.services.agents.runner import RawCallback
-from spoolhq.services.planner.evidence import collect_evidence, evidence_terms
+from spoolhq.services.planner.evidence import collect_evidence
 from spoolhq.services.planner.model import InvalidPlan, PlannerError, PlanResult
 from spoolhq.services.planner.prompt import render_planner_prompt
 from spoolhq.services.planner.store import load_existing, write_plan
@@ -164,7 +164,6 @@ def generate_plan(
                 parse_plan(final[-1] if final else result.summary),
                 existing,
                 test_command,
-                evidence_terms(evidence),
             )
         except InvalidPlan as exc:
             errors = exc.errors

@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from spoolhq.services.agents import FakeRunner
-from spoolhq.services.planner import Existing, generate_plan, render_planner_prompt
+from spoolhq.services.planner import Existing, evidence, generate_plan, render_planner_prompt
 from spoolhq.services.planner.evidence import Source, collect_evidence, trim_evidence
 from spoolhq.services.projects import load_project, save_project
 from tests.conftest import DASHBOARD_PLAN, commit_file
@@ -24,7 +24,7 @@ def texts(sources: list[Source]) -> dict[str, str]:
 
 
 def src(name: str, text: str) -> Source:
-    return Source(name, text, frozenset())
+    return Source(name, text)
 
 
 def configure(projects_dir: Path, **context: Any) -> None:
@@ -82,18 +82,6 @@ def test_declared_sample_data_is_inventoried_and_reaches_the_prompt(
     assert "- records: 2" in parts["data/events.jsonl"]
     assert "- lines: 2" in parts["data/notes.txt"]
     assert "not read: binary" in parts["data/blob.bin"]
-    sources = collect_evidence(load_project("demo", projects_dir=projects_dir))
-    terms = {source.name: source.terms for source in sources}
-    assert terms["data/revs.csv"] == {
-        "data",
-        "data/revs.csv",
-        "revs.csv",
-        "revs",
-        "part",
-        "rev",
-        "peak_mm",
-    }
-    assert {"max_mm", "unit", "limits"} <= terms["data/nested/limits.json"]
 
     prompt = plan_prompt(projects_dir, home)
     assert "<evidence>\n" in prompt
@@ -145,10 +133,6 @@ def test_an_existing_repo_s_asserted_literals_are_collected(
         "tests/test_compare.py": "### Asserted in tests: tests/test_compare.py\n"
         '- 2: assert compare("rev1", "rev2").peak == 2.1'
     }
-    [source] = collect_evidence(load_project("demo", projects_dir=projects_dir))
-    # File names only: never a bare word like "compare" that any scope might use.
-    assert source.terms == {"tests/test_compare.py", "test_compare.py", "compare.py"}
-
     # A generated project's tests are the template's, not values the project vouches for.
     project = load_project("demo", projects_dir=projects_dir)
     template = {"name": "x", "source": "x"}
@@ -168,7 +152,7 @@ def test_a_symlink_out_of_the_folder_is_not_read(
         pytest.skip("symlinks are not available")
     configure(projects_dir, sample_data_dir="data")
 
-    [(_name, text, _terms)] = collect_evidence(load_project("demo", projects_dir=projects_dir))
+    [(_name, text)] = collect_evidence(load_project("demo", projects_dir=projects_dir))
     assert "TOKEN" not in text and "not read" in text
 
 
@@ -217,3 +201,31 @@ def test_the_prompt_with_an_inventory() -> None:
     ]
     prompt = render_planner_prompt(SPEC, NONE, "just test", evidence=parts, evidence_chars=8_000)
     assert_snapshot(prompt, "planner_prompt_evidence.md")
+
+
+def test_sample_data_is_cached_until_a_file_changes(
+    plan_project: Path, git_repo: Path, projects_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sample_data(git_repo)
+    configure(projects_dir, sample_data_dir="data")
+    project = load_project("demo", projects_dir=projects_dir)
+    reads: list[str] = []
+    real = evidence._read
+
+    def counting(path: Path, base: Path) -> str | None:
+        reads.append(path.name)
+        return real(path, base)
+
+    monkeypatch.setattr(evidence, "_read", counting)
+
+    first = collect_evidence(project)
+    assert reads
+    reads.clear()
+    assert collect_evidence(project) == first
+    assert reads == []  # nothing changed: nothing re-read
+
+    revs = git_repo / "data" / "revs.csv"
+    stat = revs.stat()
+    os.utime(revs, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+    assert texts(collect_evidence(project)) == texts(first)
+    assert "revs.csv" in reads  # the mtime changed: read again

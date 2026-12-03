@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Literal
 
 from spoolhq.services.planner.criteria import criteria_warnings
-from spoolhq.services.planner.evidence import project_terms
 from spoolhq.services.planner.store import PLAN_FILE, plan_problems
 from spoolhq.services.projects import project_dir
 from spoolhq.services.scheduler import PlanProblem
@@ -53,7 +52,5 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
         ticket_count=len(counted),
         total_h=float(hours),
         problems=tuple(plan_problems(listing.tickets, listing.invalid)),
-        warnings=tuple(
-            criteria_warnings(listing.tickets, project_terms(project, projects_dir=projects_dir))
-        ),
+        warnings=tuple(criteria_warnings(listing.tickets)),
     )

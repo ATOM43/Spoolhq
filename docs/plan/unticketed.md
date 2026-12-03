@@ -119,3 +119,18 @@ T29 made `spool run status` show `last merged: ticket · short sha · ticket/id`
 - Tests: `check_start` passes with another listener on 8000 (red without the fix) and blames a taken port, not the command. The real fastapi-react contract tests pass with 8000 held.
 - T68's teardown tests were checked by disabling `killBackend` and `stopBackend` in `smoke.js`: all seven `clean`-fixture cases went red on the leftover uvicorn process, then the script was restored.
 - Plan: T68's file now describes the API seed and `.smoke/` screenshot; T67's Gates panel line moved to T39.
+
+## Investigation: Claude Code backend reports "usage limit" (2026-12-03)
+
+Analysis only; no code changed.
+
+- The `claude` CLI (2.1.336) works standalone. It picks up `model: claude-opus-5-5` from `~/.claude/settings.json`.
+- SpoolHQ passes `--setting-sources=` and no `--model`, so that setting is dropped and the CLI uses its built-in default, `claude-fable-5-2`. On this subscription that model needs usage credits. The CLI emits `rate_limit_event` `{status: "rejected", errorCode: "credits_required", resetsAt: 2027-01-01T00:00Z}`, a synthetic assistant message with `error: "rate_limit"`, a 429 result ("Fable 5.2 requires usage credits. Switch to another model…") and exit 1.
+- `ClaudeStreamParser._outcome` does not match the text against `USAGE_LIMIT_RE` ("usage credits" is not "usage limit"). It falls through to `if self._limit_rejected or self._assistant_rate_limited: return Outcome.USAGE_LIMITED`. The run pauses until the start of the next billing month, then hits the same rejection again. `errorCode` is never read, and the exit code and stderr are dropped for non-`ERROR` outcomes.
+- With `model: claude-opus-5-5` set for the backend, the same adapter run completes.
+- The T27 contract suite passes because it replays recorded transcripts through a fake `claude`. The opt-in live `test_real_run.py` (`SPOOLHQ_REAL_AGENT=1`) fails with this exact outcome.
+- Interface: every flag the adapter sends is in `claude --help` except `--max-turns`, which is no longer listed but is still accepted.
+
+## T69 follow-up · Require anchored criteria or a stated reason
+
+`unanchored_criteria` no longer guesses which tickets need values. A generated ticket is flagged when it has neither a literal in "Done when" nor a non-empty `needs_examples`. Ticket files without the key are exempt, and the evidence inventory's sample data is cached on paths and mtimes. Full note, decisions and measurements: [T69](T69-the-planner-writes-criteria-anchored-to-real-values.md#progress).

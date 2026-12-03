@@ -67,7 +67,7 @@ class TicketMeta(BaseModel):
     needs_examples: str | None = None
     """What the planner says it lacked to write a criterion with a concrete value."""
     unanchored_criteria: bool = False
-    """No "Done when" item names a concrete value though the scope is checkable."""
+    """No "Done when" item names a concrete value and ``needs_examples`` is empty."""
 
     @field_validator("id")
     @classmethod

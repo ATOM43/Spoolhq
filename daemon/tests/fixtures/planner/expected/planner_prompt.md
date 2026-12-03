@@ -17,14 +17,20 @@ You are planning a software project: turn the spec below into a list of tickets 
 
 A "Done when" item is only checkable if it names a concrete expected value; prose like "handles errors clearly" is satisfied by wrong code too.
 
-- Every ticket whose scope touches data, an endpoint that reads it, or any behaviour with a determinable result has at least one "Done when" item stating a concrete expected value: a number, a status code, a quoted string, a row count.
-- Write such items as assertions about what happens ("returns 200 with …"), never as intentions ("handle …", "support …", "make sure …").
-- Take the values from the `<evidence>` block (there is none for this project) or from worked examples in the spec. Never invent a value: a made-up number is worse than none.
-- If you cannot find a value for such a ticket, set its `needs_examples` to one line saying what values are missing (for example "the expected peak delta for comparing rev1 to rev2"), and still write its other items. Leave `needs_examples` out when the ticket has its values or no determinable result.
+- Every ticket gives exactly one of these two:
+  1. at least one "Done when" item stating a concrete expected value: a number, a status code, a quoted string, a row count; or
+  2. a non-empty `needs_examples`: one line saying why no value applies to this ticket (for example that it has no data-dependent behaviour), or which values you could not find.
+  A ticket with neither is flagged for the user.
+- Write value items as assertions about what happens ("returns 200 with …"), never as intentions ("handle …", "support …", "make sure …").
+- Take the values from the `<evidence>` block (there is none for this project) or from worked examples in the spec. Never invent a value: a made-up number is worse than none; give `needs_examples` instead.
 
-Worked examples (anchored):
+Worked example of each:
 
-- "GET /api/parts/Bracket/compare?from=rev1&to=rev2 returns 200 with a peak delta of +2.1 mm"
+- With a value: `"done_when": ["GET /api/parts/Bracket/compare?from=rev1&to=rev2 returns 200 with a peak delta of +2.1 mm", ...]` and no `needs_examples`.
+- With a reason: `"done_when": ["The settings page has a dark-mode toggle that persists across restarts", ...], "needs_examples": "UI layout only; no data-dependent behaviour"`.
+
+Another anchored item:
+
 - "Loading the sample run file reports 1,440 rows and a max temperature of 19.9"
 
 Counter-examples (do not write these):
@@ -91,5 +97,5 @@ End your final message with exactly one `<plan>…</plan>` block holding this JS
 }
 ```
 
-- Every key is required except `depends_on` (default `[]`), `review_required` (default `false`), `allow_deletions` (default `[]`) and `needs_examples` (a one-line string, left out by default); no other keys.
+- Every key is required except `depends_on` (default `[]`), `review_required` (default `false`), `allow_deletions` (default `[]`) and `needs_examples` (a one-line string, required when no "Done when" item has a concrete value); no other keys.
 - `scope` and `done_when` are non-empty lists of one-line strings.

@@ -61,8 +61,8 @@ Unknown keys are errors, so a typo never silently falls back to a default. Value
 | `review_required` | no | `false` | `true` or `false`. |
 | `tracker_ref` | no | `null` | The ticket's id in an external tracker, or `null`. |
 | `allow_deletions` | no | `[]` | Test files the ticket may delete, as path globs (see [below](#allow_deletions)). Written only when not empty. |
-| `needs_examples` | no | `null` | One line from the planner: the concrete values it lacked to anchor a "Done when" item ([planner](planner.md#approval)). |
-| `unanchored_criteria` | no | `false` | Set by the planner and at approval: the scope names something the evidence inventory covers and no "Done when" item names a concrete value. Never blocks. |
+| `needs_examples` | no | `null` | One line from the planner: why no concrete value applies, or which values it lacked. The planner always writes this key (empty when it gave no reason). A file without it is exempt from `unanchored_criteria` ([planner](planner.md#approval)). |
+| `unanchored_criteria` | no | `false` | Set by the planner and at approval: the ticket has a `needs_examples` key that is empty, and no "Done when" item names a concrete value. Never blocks. |
 
 ### allow_deletions
 
