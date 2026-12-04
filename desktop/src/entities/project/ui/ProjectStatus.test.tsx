@@ -29,6 +29,7 @@ function project(extra: Partial<ProjectSummary>): ProjectSummary {
     draft: 0,
     remaining_h: 3,
     has_spec: true,
+    unattended: false,
     ...extra,
   };
 }

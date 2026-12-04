@@ -111,6 +111,7 @@ const DETAIL: ProjectDetail = {
   draft: 0,
   remaining_h: 4,
   has_spec: true,
+  unattended: false,
   repo: "/code/demo",
   default_branch: "main",
   remote: null,

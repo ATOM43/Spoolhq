@@ -54,6 +54,8 @@ class ProjectSummary(BaseModel):
     """``CONTEXT.md`` exists and isn't blank."""
     template: str | None = None
     """The stack template the repository was generated from; null for an existing repo."""
+    unattended: bool = False
+    """``run.unattended`` is on: the run grants the pauses that only ask a person."""
     run: RunView | None = None
     """The active run, else the latest one; null before the first run or while
     ``settings_error`` is set."""

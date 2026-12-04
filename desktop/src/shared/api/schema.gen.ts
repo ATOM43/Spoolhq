@@ -1590,6 +1590,11 @@ export interface components {
             has_spec: boolean;
             /** Template */
             template?: string | null;
+            /**
+             * Unattended
+             * @default false
+             */
+            unattended: boolean;
             run?: components["schemas"]["RunView"] | null;
             /** Run Step */
             run_step?: string | null;
@@ -1647,6 +1652,11 @@ export interface components {
             has_spec: boolean;
             /** Template */
             template?: string | null;
+            /**
+             * Unattended
+             * @default false
+             */
+            unattended: boolean;
             run?: components["schemas"]["RunView"] | null;
             /** Run Step */
             run_step?: string | null;

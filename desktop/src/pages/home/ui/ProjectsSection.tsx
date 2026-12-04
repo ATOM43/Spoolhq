@@ -11,6 +11,7 @@ import { Link } from "react-router";
 import {
   ProjectStatus,
   settingsErrorLine,
+  UnattendedBadge,
   useProjectEvents,
   useProjects,
   type ProjectSummary,
@@ -152,7 +153,10 @@ function ProjectCard({ project }: { project: ProjectSummary }) {
           </p>
         ) : null}
         <div className="mt-auto flex items-center justify-between gap-2 text-sm">
-          <ProjectStatus project={project} />
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <ProjectStatus project={project} />
+            {project.unattended ? <UnattendedBadge /> : null}
+          </span>
           <span className="shrink-0 text-ink-muted">
             {[
               active

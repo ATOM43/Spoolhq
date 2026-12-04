@@ -30,6 +30,7 @@ function project(extra: Partial<ProjectDetail> = {}): ProjectDetail {
     latest_seq: 0,
     draft: 0,
     has_spec: true,
+    unattended: false,
     repo: "/code/demo",
     default_branch: "main",
     remote: null,
@@ -281,6 +282,7 @@ describe("the guidance line", () => {
       total: 1,
       remaining_h: 1,
       has_spec: false,
+      unattended: false,
       next_ticket: "T01",
     });
     expect(line(added)).not.toContain("No spec yet");

@@ -17,6 +17,13 @@ import {
   type SettingsFile,
 } from "@/entities/project";
 import { openSettings } from "@/features/settings";
+import {
+  UNATTENDED_FIELDS,
+  UnattendedSection,
+  unattendedFrom,
+  withUnattended,
+  type UnattendedForm,
+} from "@/features/unattended-settings";
 import { queryKeys } from "@/shared/api";
 import { Button, EmptyState, ReasonButton } from "@/shared/ui";
 
@@ -24,7 +31,6 @@ import {
   conflictOf,
   fieldsOf,
   formFrom,
-  isDirty,
   problemOf,
   ROLES,
   withAgents,
@@ -62,7 +68,7 @@ function Loading({ text }: { text: string }) {
   );
 }
 
-/** V2 · Settings tab: the project's own settings; T47 has the Agents section only. */
+/** V2 · Settings tab: the project's own settings, Agents (T47) and Unattended (T80). */
 export function ProjectSettings({ project, onDirtyChange }: Props) {
   const settings = useProjectSettings(project);
   const agents = useAgents();
@@ -125,10 +131,22 @@ function AgentsSection({
   const queryClient = useQueryClient();
   const [saved, setSaved] = useState(loaded);
   const [form, setForm] = useState(() => formFrom(loaded.settings));
+  const [unattended, setUnattended] = useState(() =>
+    unattendedFrom(loaded.settings),
+  );
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [conflict, setConflict] = useState<SettingsFile | null>(null);
-  const dirty = isDirty(saved.settings, form);
+  // Mine applied onto `base`: the other keys stay as `base` has them.
+  const mine = (base: Record<string, unknown>) =>
+    withUnattended(withAgents(base, form), unattended);
+  const dirty =
+    JSON.stringify(mine(saved.settings)) !== JSON.stringify(saved.settings);
+  const take = (file: SettingsFile) => {
+    setSaved(file);
+    setForm(formFrom(file.settings));
+    setUnattended(unattendedFrom(file.settings));
+  };
 
   useEffect(() => {
     onDirtyChange(dirty);
@@ -144,6 +162,10 @@ function AgentsSection({
     setForm(next);
     setProblem(null); // a new edit tries again
   };
+  const editUnattended = (next: UnattendedForm) => {
+    setUnattended(next);
+    setProblem(null);
+  };
   const editBackend = (name: string, fields: Partial<BackendFields>) => {
     edit({
       ...form,
@@ -154,18 +176,12 @@ function AgentsSection({
     });
   };
 
-  // Mine applied onto `base`: the other keys stay as `base` has them.
   const save = async (base: SettingsFile) => {
     setSaving(true);
     setProblem(null);
     try {
-      const next = await saveSettings(
-        project,
-        withAgents(base.settings, form),
-        base.etag,
-      );
-      setSaved(next);
-      setForm(formFrom(next.settings));
+      const next = await saveSettings(project, mine(base.settings), base.etag);
+      take(next);
       queryClient.setQueryData(queryKeys.projectSettings(project), next);
       // The project's settings_error and run controls may change.
       void queryClient.invalidateQueries({
@@ -198,6 +214,7 @@ function AgentsSection({
         `agents.backends.${name}.base_url`,
       ],
     ),
+    ...UNATTENDED_FIELDS,
   ];
   const otherProblem =
     problem && !shownFields.includes(problem.field ?? "") ? problem : null;
@@ -219,8 +236,7 @@ function AgentsSection({
               variant="outline"
               size="sm"
               onClick={() => {
-                setSaved(conflict);
-                setForm(formFrom(conflict.settings));
+                take(conflict);
                 setConflict(null);
                 setProblem(null);
                 queryClient.setQueryData(
@@ -284,6 +300,13 @@ function AgentsSection({
             errorFor={errorFor}
             onChange={editBackend}
           />
+        </section>
+        <UnattendedSection
+          form={unattended}
+          errorFor={errorFor}
+          onChange={editUnattended}
+        />
+        <div className="flex flex-col gap-5">
           {otherProblem ? (
             <p
               role="alert"
@@ -324,7 +347,7 @@ function AgentsSection({
               )}
             </span>
           </div>
-        </section>
+        </div>
         <p className="text-sm text-ink-muted">
           Other project settings come in a later version; for now edit
           project.yaml.

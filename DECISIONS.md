@@ -546,3 +546,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 540 · The unattended grant also applies with a GitHub remote · docs/decisions/runloop.md
 541 · Unattended budgets and the summary apply only to an unattended `run all` · docs/decisions/runloop.md
 542 · The unattended session lives in daemon memory · docs/decisions/runloop.md
+543 · The Unattended section shares the Settings tab's one Save · docs/decisions/desktop.md
+544 · The waivable rules are a list in the app, checked against the daemon's by a test · docs/decisions/desktop.md
+545 · Home's unattended badge comes from `ProjectSummary.unattended` · docs/decisions/desktop.md

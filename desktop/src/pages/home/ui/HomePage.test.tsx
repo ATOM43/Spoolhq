@@ -50,6 +50,7 @@ function project(name: string, extra: Partial<Project> = {}): Project {
     draft: 0,
     remaining_h: 0,
     has_spec: true,
+    unattended: false,
     ...extra,
   };
 }
@@ -311,6 +312,23 @@ describe("Home", () => {
     expect(screen.getByRole("link", { name: /fine/ })).toHaveTextContent(
       "Idle",
     );
+    expect(screen.queryByText(/Unknown/)).toBeNull();
+  });
+
+  it("badges an unattended project beside an unchanged status chip", async () => {
+    projects = [project("auto", { unattended: true }), project("manual")];
+    renderHome();
+    const auto = await screen.findByRole("link", { name: /auto/ });
+    const manual = screen.getByRole("link", { name: /manual/ });
+    expect(within(auto).getByText("Unattended")).toBeInTheDocument();
+    expect(within(manual).queryByText("Unattended")).toBeNull();
+    for (const card of [auto, manual]) {
+      expect(card.querySelector("[data-status]")).toHaveAttribute(
+        "data-status",
+        "idle",
+      );
+      expect(within(card).getByText("Idle")).toBeInTheDocument();
+    }
     expect(screen.queryByText(/Unknown/)).toBeNull();
   });
 

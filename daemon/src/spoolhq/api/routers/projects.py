@@ -125,6 +125,7 @@ def _summary(request: Request, name: str) -> tuple[ProjectSummary, TicketListing
         remaining_h=remaining,
         has_spec=has_spec(name, projects_dir=settings(request).projects_dir),
         template=project.template.name if project and project.template else None,
+        unattended=project.run.unattended if project else False,
         run=run,
         run_step=step,
         last_activity=totals.last_activity if totals else None,

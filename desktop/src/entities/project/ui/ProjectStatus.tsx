@@ -8,6 +8,7 @@ import {
   Hand,
   LoaderCircle,
   Moon,
+  ShieldAlert,
 } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -74,6 +75,19 @@ export function ProjectStatus({ project }: { project: ProjectSummary }) {
     >
       {icon}
       {label}
+    </span>
+  );
+}
+
+/** `run.unattended` is on: a badge beside the status, never a status of its own. */
+export function UnattendedBadge() {
+  return (
+    <span
+      title="Unattended mode: runs merge without asking and carry on past blocked tickets"
+      className="inline-flex items-center gap-1.5 rounded-md border border-warning/40 px-1.5 py-0.5 text-sm font-medium text-warning [&_svg]:size-3.5"
+    >
+      <ShieldAlert aria-hidden />
+      Unattended
     </span>
   );
 }

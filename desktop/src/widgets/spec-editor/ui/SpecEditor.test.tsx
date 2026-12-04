@@ -37,6 +37,7 @@ const PROJECT: ProjectDetail = {
   latest_seq: 0,
   draft: 0,
   has_spec: false,
+  unattended: false,
   repo: "/code/demo",
   default_branch: "main",
   remote: null,

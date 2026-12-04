@@ -45,6 +45,7 @@ def test_list_and_get_projects(run_client: TestClient, token: str, run_project: 
             "remaining_h": 1.0,
             "has_spec": False,
             "template": None,
+            "unattended": False,
             "run": None,
             "run_step": None,
             "last_activity": None,
@@ -303,6 +304,20 @@ def test_summary_sums_usage_and_reports_the_latest_activity(
     assert summary["last_activity"] == log.events_since(0)[-1].ts
     assert summary["run"]["ticket_id"] == "T02"
     assert summary["run_step"] == "gates"
+
+
+def test_the_summary_says_when_unattended_mode_is_on(
+    run_client: TestClient, token: str, run_project: Path
+) -> None:
+    got = run_client.get("/api/projects/demo/settings", headers=auth(token))
+    run = {"unattended": True, "unattended_allow": ["needs_human"], "budget_minutes": 30}
+    saved = run_client.put(
+        "/api/projects/demo/settings",
+        json={"settings": {**got.json()["settings"], "run": run}},
+        headers=auth(token, **{"If-Match": got.headers["ETag"]}),
+    )
+    assert saved.json()["settings"]["run"] == run  # unset budget_tokens stays absent
+    assert run_client.get("/api/projects", headers=auth(token)).json()[0]["unattended"] is True
 
 
 def test_saving_a_roles_backend_and_model_changes_only_those_keys(

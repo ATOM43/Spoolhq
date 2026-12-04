@@ -115,9 +115,9 @@ describe("Settings tab · Agents", () => {
     ).toBeInTheDocument();
     await userEvent.selectOptions(reviewer, "codex-cli");
     expect(screen.getByText("Codex: Not installed")).toBeInTheDocument();
-    expect(screen.getByRole("tooltip")).toHaveTextContent(
-      "codex: command not found",
-    );
+    expect(
+      screen.getByRole("tooltip", { name: "codex: command not found" }),
+    ).toBeInTheDocument();
   });
 
   it("saves only the changed keys with If-Match", async () => {

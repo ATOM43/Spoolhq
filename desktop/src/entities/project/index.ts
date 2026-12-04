@@ -29,4 +29,4 @@ export {
   type ProjectState,
   type ProjectStatusKind,
 } from "./model/status";
-export { ProjectStatus } from "./ui/ProjectStatus";
+export { ProjectStatus, UnattendedBadge } from "./ui/ProjectStatus";

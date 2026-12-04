@@ -91,6 +91,7 @@ const CREATING = {
   repo: null,
   default_branch: null,
   has_spec: false,
+  unattended: false,
 };
 
 function project(extra: Partial<ProjectDetail> = {}): ProjectDetail {
@@ -104,6 +105,7 @@ function project(extra: Partial<ProjectDetail> = {}): ProjectDetail {
     draft: 0,
     remaining_h: 0,
     has_spec: true,
+    unattended: false,
     repo: "/code/demo",
     default_branch: "main",
     remote: null,
