@@ -6,6 +6,7 @@ import pytest
 
 from spoolhq.services.agents import FakeRunner
 from spoolhq.services.gates import SHELL_SYNTAX_ERROR as SHELL_SYNTAX
+from spoolhq.services.git import runner as git_runner
 from spoolhq.services.projects import (
     DEFAULT_PROTECTED_PATHS,
     Project,
@@ -20,7 +21,7 @@ from spoolhq.services.projects import (
 from spoolhq.services.projects import workspace as workspace_module
 from spoolhq.services.projects.model import GatesSettings
 from spoolhq.services.projects.yaml_io import parse
-from tests.conftest import AGENT_FIXTURES, FakeBackend
+from tests.conftest import AGENT_FIXTURES, FakeBackend, patch_module
 
 KNOWN_BACKENDS = "expected one of: claude-code-cli, codex-cli, claude-agent-sdk"
 BAD_MODEL = "must be 1 to 100 characters from A-Z a-z 0-9 . _ : / @ - and not start with -"
@@ -757,7 +758,7 @@ def test_missing_git_is_reported(
     projects_dir: Path, git_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("spoolhq.services.git.runner._git_path", None)
-    monkeypatch.setattr("spoolhq.services.git.runner.shutil.which", lambda name: None)
+    patch_module(monkeypatch, git_runner, "shutil", which=lambda name: None)
     with pytest.raises(ProjectValidationError) as excinfo:
         init_project("demo", git_repo, projects_dir=projects_dir)
     assert excinfo.value.errors == ["repo: git not found on PATH"]

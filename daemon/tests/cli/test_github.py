@@ -1,7 +1,6 @@
 """`spool secrets set github`, `spool github sync`, and PR lines in `run status` and
 `tickets show`."""
 
-import getpass
 from pathlib import Path
 
 import httpx
@@ -14,7 +13,7 @@ from spoolhq.cli import run as run_cli
 from spoolhq.cli.client import ApiClient
 from spoolhq.cli.main import app
 from spoolhq.services.runs import RunLog, RunStatus, set_pull_request
-from tests.conftest import MemoryKeyring
+from tests.conftest import MemoryKeyring, patch_module
 
 runner = CliRunner()
 URL = "https://github.com/acme/demo/pull/3"
@@ -29,7 +28,7 @@ def test_secrets_set_github_reads_a_hidden_prompt(
         prompts.append(prompt)
         return "ghp_from_prompt\n"
 
-    monkeypatch.setattr(getpass, "getpass", fake_getpass)
+    patch_module(monkeypatch, github_cli, "getpass", getpass=fake_getpass)
     result = runner.invoke(app, ["secrets", "set", "github"])
     assert result.exit_code == 0, result.output
     assert prompts == ["GitHub token (input hidden): "]
@@ -42,7 +41,7 @@ def test_secrets_set_refuses_other_names_and_empty_tokens(
     keychain: MemoryKeyring, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert runner.invoke(app, ["secrets", "set", "clickup"]).exit_code == 1
-    monkeypatch.setattr(getpass, "getpass", lambda prompt: "  ")
+    patch_module(monkeypatch, github_cli, "getpass", getpass=lambda prompt: "  ")
     result = runner.invoke(app, ["secrets", "set", "github"])
     assert result.exit_code == 1
     assert "error: the token is empty" in result.output
@@ -58,7 +57,7 @@ def test_secrets_set_endpoint_token(
         prompts.append(prompt)
         return "endpoint-secret"
 
-    monkeypatch.setattr(getpass, "getpass", fake_getpass)
+    patch_module(monkeypatch, github_cli, "getpass", getpass=fake_getpass)
     result = runner.invoke(app, ["secrets", "set", "endpoint:claude-code-cli"])
     assert result.exit_code == 0, result.output
     assert prompts == ["Token for claude-code-cli's custom endpoint (input hidden): "]
@@ -76,7 +75,7 @@ def test_secrets_set_anthropic(keychain: MemoryKeyring, monkeypatch: pytest.Monk
         prompts.append(prompt)
         return "sk-ant-secret"
 
-    monkeypatch.setattr(getpass, "getpass", fake_getpass)
+    patch_module(monkeypatch, github_cli, "getpass", getpass=fake_getpass)
     result = runner.invoke(app, ["secrets", "set", "anthropic"])
     assert result.exit_code == 0, result.output
     assert prompts == ["Anthropic API key (input hidden): "]
@@ -90,7 +89,7 @@ def test_secrets_set_without_a_keychain(monkeypatch: pytest.MonkeyPatch) -> None
     def no_keyring(token: str) -> None:
         raise NoKeyringError("none")
 
-    monkeypatch.setattr(getpass, "getpass", lambda prompt: "t")
+    patch_module(monkeypatch, github_cli, "getpass", getpass=lambda prompt: "t")
     monkeypatch.setattr(github_cli, "store_github_token", no_keyring)
     result = runner.invoke(app, ["secrets", "set", "github"])
     assert result.exit_code == 1

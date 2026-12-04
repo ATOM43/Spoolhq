@@ -14,10 +14,11 @@ from spoolhq.services.runs import (
     RunLog,
     append_transcript,
     attempt_files,
+    files,
     state_db_path,
     write_artifact,
 )
-from tests.conftest import FixedClock
+from tests.conftest import FixedClock, patch_module
 
 
 @pytest.fixture
@@ -71,7 +72,7 @@ def test_failed_write_leaves_no_temp_file(
     def broken_replace(src: str, dst: str) -> None:
         raise OSError("disk full")
 
-    monkeypatch.setattr("spoolhq.services.runs.files.os.replace", broken_replace)
+    patch_module(monkeypatch, files, "os", replace=broken_replace)
     with pytest.raises(OSError, match="disk full"):
         write_artifact(attempt, "gates.json", "{}")
     assert list((workspace / attempt.dir).iterdir()) == []

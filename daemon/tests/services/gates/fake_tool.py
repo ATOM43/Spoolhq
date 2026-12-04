@@ -69,7 +69,7 @@ def main() -> int:
         return 0
     if mode == "bind":
         # Like `just start <port>`: serve on the last argument, 8000 when none is given.
-        port = int(sys.argv[2]) if len(sys.argv) > 2 else 8000
+        port = int(sys.argv[-1]) if len(sys.argv) > 2 else 8000
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", port))
             sock.listen()

@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from spoolhq.services.git import runner
-from tests.conftest import run_git
+from tests.conftest import patch_module, run_git
 
 # The per-repository lock ----------------------------------------------------------------
 
@@ -19,20 +19,22 @@ from tests.conftest import run_git
 def _timed_status(monkeypatch: pytest.MonkeyPatch, inside: Any = None) -> list[tuple[float, float]]:
     """Record (start, end) of every ``git status``; ``inside()`` runs while it is running."""
     spans: list[tuple[float, float]] = []
-    real = runner.subprocess.run
+    real = runner._spawn
 
-    def run(command: list[str], **kwargs: Any) -> Any:
+    # runner._spawn, not subprocess.run: patching the shared module would also catch
+    # git calls from any other thread in this xdist worker.
+    def spawn(command: list[str], *args: Any) -> Any:
         if "status" not in command:
-            return real(command, **kwargs)
+            return real(command, *args)
         start = time.monotonic()
         if inside is not None:
             inside()
-        result = real(command, **kwargs)
+        result = real(command, *args)
         time.sleep(0.02)
         spans.append((start, time.monotonic()))
         return result
 
-    monkeypatch.setattr(runner.subprocess, "run", run)
+    monkeypatch.setattr(runner, "_spawn", spawn)
     return spans
 
 
@@ -100,27 +102,38 @@ CONFIG_BUSY = [
 def _failing(
     monkeypatch: pytest.MonkeyPatch, wt_repo: Path, stderr: str, failures: int
 ) -> tuple[list[list[str]], list[float]]:
-    """git fails ``failures`` times with ``stderr``, then succeeds; sleeps are recorded."""
-    runner.common_dir(wt_repo)  # cache the lock key before git is faked
+    """git fails ``failures`` times with ``stderr``, then succeeds; sleeps are recorded.
+
+    Only names inside ``runner`` are replaced: patching ``runner.time.sleep`` or
+    ``runner.subprocess.run`` would patch the shared modules for every thread."""
+    # As if this were the worker's first git call, so git is looked up on PATH here: the
+    # order xdist hands out tests must not decide whether that happens.
+    monkeypatch.setattr(runner, "_git_path", None)
     calls: list[list[str]] = []
     sleeps: list[float] = []
 
-    def run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+    def spawn(command: list[str], *args: Any) -> subprocess.CompletedProcess[str]:
         calls.append(command)
         if len(calls) <= failures:
             return subprocess.CompletedProcess(command, 128, "", stderr)
         return subprocess.CompletedProcess(command, 0, "ok", "")
 
-    monkeypatch.setattr(runner.subprocess, "run", run)
-    monkeypatch.setattr(runner.time, "sleep", sleeps.append)
+    monkeypatch.setattr(runner, "_spawn", spawn)
+    patch_module(monkeypatch, runner, "time", sleep=sleeps.append)
     return calls, sleeps
+
+
+def _platform(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    """``runner`` sees ``name`` as the platform. Setting ``runner.sys.platform`` would set
+    it for the whole worker: ``shutil.which`` then takes its Windows path and fails."""
+    patch_module(monkeypatch, runner, "sys", platform=name)
 
 
 @pytest.mark.parametrize("stderr", CONFIG_BUSY)
 def test_config_busy_is_retried_on_windows(
     wt_repo: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, stderr: str
 ) -> None:
-    monkeypatch.setattr(runner.sys, "platform", "win32")
+    _platform(monkeypatch, "win32")
     calls, sleeps = _failing(monkeypatch, wt_repo, stderr, failures=2)
 
     with caplog.at_level(logging.WARNING, logger=runner.__name__):
@@ -137,7 +150,7 @@ def test_config_busy_is_retried_on_windows(
 def test_config_busy_three_times_returns_the_error(
     wt_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(runner.sys, "platform", "win32")
+    _platform(monkeypatch, "win32")
     calls, sleeps = _failing(monkeypatch, wt_repo, CONFIG_BUSY[0], failures=3)
 
     result = runner.run_git(["branch", "-D", "x"], wt_repo)
@@ -149,7 +162,7 @@ def test_config_busy_three_times_returns_the_error(
 
 
 def test_other_failures_are_not_retried(wt_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(runner.sys, "platform", "win32")
+    _platform(monkeypatch, "win32")
     calls, sleeps = _failing(
         monkeypatch, wt_repo, "error: open('a.txt'): Permission denied", failures=3
     )
@@ -162,7 +175,7 @@ def test_other_failures_are_not_retried(wt_repo: Path, monkeypatch: pytest.Monke
 def test_nothing_is_retried_off_windows(
     wt_repo: Path, monkeypatch: pytest.MonkeyPatch, platform: str
 ) -> None:
-    monkeypatch.setattr(runner.sys, "platform", platform)
+    _platform(monkeypatch, platform)
     calls, sleeps = _failing(monkeypatch, wt_repo, CONFIG_BUSY[1], failures=3)
 
     assert runner.run_git(["status"], wt_repo).returncode == 128

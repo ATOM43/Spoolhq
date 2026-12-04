@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T69, T76 and the T43 and T48 follow-ups. Code
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
 
-## T67 · Run the declared smoke command as a gate
-
-`project.yaml` and the template contract gain optional `format`, `smoke` and `start`. A smoke gate runs after `test`: passed, failed (a timeout names `gates.smoke.timeout_s`), skipped, or `not_checked` when none is declared, which never fails and is never a pass. The contract check requires `format` to pass and `start` to stay up 5 s. Decisions 522–526. Full note: [T67](docs/plan/T67-run-the-declared-smoke-command-as-a-gate.md).
-
 ## T68 · The fastapi-react template's smoke recipe
 
 fastapi-react declares `smoke` and `start`. `just smoke` starts the API on a free port with a fresh database, seeds and reads back an item, loads the built frontend in headless Chromium, fails naming the first error, screenshots to `.smoke/` and stops what it started. Creation copies the optional commands into `project.yaml`; a workflow runs the recipe on three OSes. Decision 527. Full note: [T68](docs/plan/T68-the-fastapi-react-template-s-smoke-recipe.md).
@@ -31,3 +27,7 @@ The planner gets an evidence inventory (sample data, and an untemplated repo's t
 ## T80 · Unattended mode in project settings
 
 The project Settings tab gains an Unattended section after Agents: a plainly labelled toggle, one confirmed checkbox per rule `run.unattended_allow` accepts, and the two ceilings, whose help says they stop new work, not spend, across a whole unattended Run all. Controls explain why they are disabled; one Save keeps T47's ETag, 412 and 422 handling. Home badges unattended projects beside the status chip. Decisions 543–545. Full note: [T80](docs/plan/T80-unattended-mode-in-project-settings.md).
+
+## Flaky tests · Each test gets its own resources
+
+The four reported flakes came from tests patching `subprocess`, `time` and `sys` for the whole xdist worker, a racy zombie check in a test helper, and the shared port 8000. Each test now patches only its own module (`tests.conftest.patch_module`) and binds an ephemeral port; a lint check blocks new shared-module patches. 100 runs after: no failures. Decisions 546–549. Full note: [unticketed](docs/plan/unticketed.md).

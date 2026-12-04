@@ -10,9 +10,10 @@ from fastapi.testclient import TestClient
 
 from spoolhq.api.routers import projects as projects_router
 from spoolhq.services.agents import FakeRunner
+from spoolhq.services.gates import process as gate_process
 from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runloop import Agents
-from tests.conftest import REVIEW_FIXTURES, FakeBackend, fake_tool_cmd, run_git
+from tests.conftest import REVIEW_FIXTURES, FakeBackend, fake_tool_cmd, patch_module, run_git
 
 
 def auth(token: str, **headers: str) -> dict[str, str]:
@@ -233,7 +234,8 @@ def test_try_a_command_runs_in_the_repo_without_a_shell(
         calls.append((args, kwargs))
         return real_popen(args, **kwargs)  # type: ignore[call-overload]
 
-    monkeypatch.setattr(subprocess, "Popen", recording_popen)
+    # gates/process.py is the only gate module that starts processes.
+    patch_module(monkeypatch, gate_process, "subprocess", Popen=recording_popen)
     marker = tmp_path / "marker"
     refused = try_command(run_client, token, f"{fake_tool_cmd('pass')} && touch {marker}")
     assert refused.status_code == 422  # type: ignore[attr-defined]

@@ -138,3 +138,13 @@ Analysis only; no code changed.
 ## T76 follow-up · Persist and bound the unattended session
 
 The unattended session is stored on its run (schema 13), so a restart resumes it as unattended; budgets are cumulative across resumes; gate names in `run.unattended_allow` fail validation; the summary shows each ticket's real status; hold mode is warned about. Full note and decisions: [T76](T76-unattended-mode.md#progress).
+
+## Flaky tests: give each test its own resources (2026-12-04)
+
+Measured with `just test`'s `-n auto` (CI runs the same `-n auto`), 50 full-suite runs, plus 50 runs of `tests/services/gates` and `tests/services/git` with one CPU burner per core.
+
+- `git/test_runner_lock.py`: 2/50 full, 25/50 loaded (per test up to 8/50). It patched `subprocess.run`, `time.sleep` and `sys.platform` through `runner.*`, which set them for every thread of the xdist worker; a leftover thread then ran `git` the fake way, or the test counted its calls. Whether `runner._git_path` was cached also depended on test order. Now it fakes `runner._spawn`, gives `runner` a private copy of `time`/`sys` (`tests.conftest.patch_module`) and resets `_git_path`. After: 0/50, 0/50 (DECISIONS 546).
+- `gates/test_smoke.py::test_check_start_accepts_a_command_that_keeps_running` (found here, fifth): 2/50 loaded. The test helper `alive()` read `/proc/<pid>/status` of a killed orphan that the system reaper collects at any moment, so it saw a zombie as alive or crashed on the vanished entry. Zombies and vanished entries now count as gone. Test code only: gate cleanup never checks liveness. After: 0/50 (DECISIONS 547).
+- `gates/test_process.py::test_timeout_stops_the_whole_process_tree`: unreproduced in 100 runs (50 full, 50 loaded). It uses the same `alive()`, so it is probably the same race; not confirmed.
+- `gates/test_smoke.py` port 8000 tests: never failed, but every worker shared the real port 8000. They now use an ephemeral listener (DECISIONS 548).
+- 29 patches of shared standard-library modules in 13 test files were changed to `patch_module`; `scripts/check_test_patches.py`, run by `just lint`, fails on new ones (DECISIONS 549).

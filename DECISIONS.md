@@ -549,3 +549,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 543 · The Unattended section shares the Settings tab's one Save · docs/decisions/desktop.md
 544 · The waivable rules are a list in the app, checked against the daemon's by a test · docs/decisions/desktop.md
 545 · Home's unattended badge comes from `ProjectSummary.unattended` · docs/decisions/desktop.md
+546 · A test patches names in the module under test, never a shared module through it · docs/decisions/core.md
+547 · The test helper `alive()` reads only `/proc` on Linux, and a vanished entry means gone · docs/decisions/core.md
+548 · A test that needs a taken port holds an ephemeral one · docs/decisions/core.md
+549 · `scripts/check_test_patches.py` fails lint when a test patches a standard-library module · docs/decisions/core.md

@@ -1,5 +1,6 @@
 """`spool gates run`."""
 
+import functools
 import json
 import tempfile
 from pathlib import Path
@@ -8,7 +9,8 @@ import pytest
 from typer.testing import CliRunner
 
 from spoolhq.cli import app
-from tests.conftest import fake_tool_cmd
+from spoolhq.cli import gates as gates_cli
+from tests.conftest import fake_tool_cmd, patch_module
 
 pytestmark = pytest.mark.integration
 
@@ -18,7 +20,8 @@ runner = CliRunner()
 @pytest.fixture(autouse=True)
 def temp_logs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The command's log folder goes under the test's tmp dir."""
-    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    mkdtemp = functools.partial(tempfile.mkdtemp, dir=tmp_path)
+    patch_module(monkeypatch, gates_cli, "tempfile", mkdtemp=mkdtemp)
 
 
 def set_commands(workspace: Path, test_mode: str) -> dict[str, str]:

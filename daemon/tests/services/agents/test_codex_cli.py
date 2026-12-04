@@ -33,6 +33,7 @@ from tests.conftest import (
     CODEX_FIXTURES,
     MemoryKeyring,
     fake_codex_cmd,
+    patch_module,
     sandbox_which,
 )
 
@@ -357,7 +358,8 @@ def temps(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
         folder.mkdir()
     monkeypatch.setattr(codex_config, "SHARED_TEMP", (str(folders["shared-tmp"]),))
     monkeypatch.setenv("TMPDIR", str(folders["tmpdir"]))
-    monkeypatch.setattr(codex_config.tempfile, "gettempdir", lambda: str(folders["gettempdir"]))
+    gettempdir = str(folders["gettempdir"])
+    patch_module(monkeypatch, codex_config, "tempfile", gettempdir=lambda: gettempdir)
     return folders
 
 

@@ -13,7 +13,7 @@ from spoolhq.cli.main import app
 from spoolhq.services.agents import FakeRunner
 from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runloop import Agents
-from tests.conftest import AGENT_FIXTURES, REVIEW_FIXTURES, run_git
+from tests.conftest import AGENT_FIXTURES, REVIEW_FIXTURES, patch_module, run_git
 
 runner = CliRunner()
 
@@ -143,7 +143,7 @@ def test_ctrl_c_detaches(daemon: TestClient, monkeypatch: pytest.MonkeyPatch) ->
     def interrupt(_seconds: float) -> None:
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(run_cli.time, "sleep", interrupt)
+    patch_module(monkeypatch, run_cli, "time", sleep=interrupt)
     monkeypatch.setattr(
         run_cli,
         "_call",

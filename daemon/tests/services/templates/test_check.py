@@ -1,5 +1,6 @@
 """services/templates/check.py: generate a template into a temp folder and run its gates."""
 
+import functools
 import re
 import tempfile
 import time
@@ -9,7 +10,8 @@ import pytest
 
 from spoolhq.services.gates import GateStatus
 from spoolhq.services.templates import TemplateError, check_template
-from tests.conftest import fake_tool_cmd, fixture_contract, make_template
+from spoolhq.services.templates import check as check_module
+from tests.conftest import fake_tool_cmd, fixture_contract, make_template, patch_module
 from tests.services.gates.test_process import alive
 
 pytestmark = pytest.mark.integration  # the gates start subprocesses
@@ -61,7 +63,9 @@ def test_notes_files_that_dont_match_fail_the_check(tmp_path: Path) -> None:
 def no_check_folders(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     temp = tmp_path / "tmp"
     temp.mkdir()
-    monkeypatch.setattr(tempfile, "tempdir", str(temp))
+    # The check's own work folder; the real tempfile.tempdir stays shared and untouched.
+    mkdtemp = functools.partial(tempfile.mkdtemp, dir=temp)
+    patch_module(monkeypatch, check_module, "tempfile", mkdtemp=mkdtemp)
     return temp
 
 

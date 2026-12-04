@@ -38,13 +38,18 @@ def alive(pid: int) -> bool:
             check=False,
         )
         return str(pid) in listing.stdout
+    if Path("/proc/self/status").exists():
+        # Linux. A killed orphan is a zombie until the system's reaper collects it, which
+        # can happen at any moment: a zombie, a vanished entry and a failed read are gone.
+        try:
+            return "\nState:\tZ" not in Path(f"/proc/{pid}/status").read_text(encoding="utf-8")
+        except OSError:
+            return False
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
-    status = Path(f"/proc/{pid}/status")
-    # A killed child nobody has reaped yet is gone for our purposes.
-    return not (status.exists() and "\nState:\tZ" in status.read_text(encoding="utf-8"))
+    return True
 
 
 def test_output_cap_cuts_the_log_and_drains_the_process(tmp_path: Path) -> None:

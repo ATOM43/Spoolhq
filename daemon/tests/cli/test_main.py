@@ -8,6 +8,7 @@ from typer.testing import CliRunner
 import spoolhq
 from spoolhq.cli import app
 from spoolhq.cli.client import ApiClient, ApiError, DaemonNotRunning
+from tests.conftest import patch_module
 
 runner = CliRunner()
 
@@ -86,7 +87,7 @@ def test_serve_refuses_the_fake_runner_frozen_or_unknown(
 ) -> None:
     monkeypatch.setenv("SPOOLHQ_DEV_FAKE_RUNNER", scenario)
     if frozen:
-        monkeypatch.setattr("sys.frozen", True, raising=False)
+        patch_module(monkeypatch, sys.modules["spoolhq.cli.main"], "sys", frozen=True)
     result = runner.invoke(app, ["serve"])
     assert result.exit_code == 1
     assert "error: SPOOLHQ_DEV_FAKE_RUNNER is for development only" in result.output

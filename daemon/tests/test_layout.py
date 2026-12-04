@@ -133,6 +133,38 @@ def test_a_rust_file_over_the_limit_fails(tmp_path: Path) -> None:
     assert found == [("desktop/src-tauri/src/long.rs", 501)]
 
 
+# Patches of shared modules (scripts/check_test_patches.py, run by `just lint`).
+
+
+def test_no_test_patches_a_shared_module() -> None:
+    assert _script("check_test_patches").violations(TESTS_DIR.parents[1]) == []
+
+
+def test_each_way_of_patching_a_shared_module_fails(tmp_path: Path) -> None:
+    tests = tmp_path / "daemon" / "tests"
+    tests.mkdir(parents=True)
+    (tmp_path / "daemon" / "src" / "spoolhq" / "secrets").mkdir(parents=True)
+    (tmp_path / "daemon" / "src" / "spoolhq" / "git").mkdir()
+    (tmp_path / "daemon" / "src" / "spoolhq" / "git" / "runner.py").write_text("", encoding="utf-8")
+    (tests / "test_x.py").write_text(
+        "import subprocess\nimport sys\n"
+        "def test(monkeypatch, runner):\n"
+        '    monkeypatch.setattr(subprocess, "run", None)\n'
+        '    monkeypatch.setattr(runner.time, "sleep", None)\n'
+        '    monkeypatch.setattr("sys.frozen", True, raising=False)\n'
+        '    monkeypatch.setattr("spoolhq.git.runner.shutil.which", None)\n'
+        '    monkeypatch.setattr(sys, "stdout", None)\n'  # allowed: the process's own output
+        '    monkeypatch.setattr("spoolhq.secrets.store.KEY", 1)\n'  # ours, not stdlib secrets
+        '    monkeypatch.setattr(runner, "_spawn", None)\n',  # a name inside the module: fine
+        encoding="utf-8",
+    )
+    found = _script("check_test_patches").violations(tmp_path)
+    assert [line.split(": ", 1)[1] for line in found] == [
+        f"patches {target} for the whole process"
+        for target in ("subprocess.run", "time.sleep", "sys.frozen", "shutil.which")
+    ]
+
+
 # Plan.md and docs/plan/ (scripts/check_plan.py, run by `just lint`).
 
 

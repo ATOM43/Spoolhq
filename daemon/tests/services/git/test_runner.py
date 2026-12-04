@@ -20,7 +20,7 @@ from spoolhq.services.git import (
     slugify,
 )
 from spoolhq.services.git.repo import status_entries
-from tests.conftest import commit_file, run_git
+from tests.conftest import commit_file, patch_module, run_git
 
 # Runner -------------------------------------------------------------------------------
 
@@ -67,7 +67,7 @@ def test_run_git_sets_options_and_environment(
         return subprocess.CompletedProcess(command, 0, "out", "err")
 
     monkeypatch.setenv("GIT_INDEX_FILE", "/elsewhere/index")
-    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    patch_module(monkeypatch, runner, "subprocess", run=fake_run)
     result = runner.run_git(["status", "--", "a b"], wt_repo, timeout=5)
 
     assert result == GitResult(("status", "--", "a b"), 0, "out", "err")
@@ -116,7 +116,7 @@ def test_hook_and_signing_overrides_come_before_the_subcommand(
         return subprocess.CompletedProcess(command, 0, "", "")
 
     runner.common_dir(wt_repo)  # cache the lock key first: its rev-parse isn't counted
-    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    patch_module(monkeypatch, runner, "subprocess", run=fake_run)
     runner.run_git(["commit", "-m", "x"], wt_repo)
 
     [command] = seen
@@ -144,7 +144,7 @@ def test_non_empty_hooks_dir_stops_git_from_starting(
     hooks = runner.disabled_hooks_dir()
     (hooks / "post-commit").write_text("#!/bin/sh\n", encoding="utf-8")
     calls: list[object] = []
-    monkeypatch.setattr(runner.subprocess, "run", lambda *a, **k: calls.append(a))
+    patch_module(monkeypatch, runner, "subprocess", run=lambda *a, **k: calls.append(a))
 
     with pytest.raises(GitError) as raised:
         runner.run_git(["status"], wt_repo)
@@ -157,7 +157,7 @@ def test_non_empty_hooks_dir_stops_git_from_starting(
 
 def test_missing_git_is_reported(wt_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(runner, "_git_path", None)
-    monkeypatch.setattr(runner.shutil, "which", lambda name: None)
+    patch_module(monkeypatch, runner, "shutil", which=lambda name: None)
     with pytest.raises(GitError, match=r"^git not found on PATH$"):
         runner.run_git(["status"], wt_repo)
 
@@ -171,7 +171,7 @@ def test_git_is_looked_up_once(wt_repo: Path, monkeypatch: pytest.MonkeyPatch) -
         return real_which(name)
 
     monkeypatch.setattr(runner, "_git_path", None)
-    monkeypatch.setattr(runner.shutil, "which", which)
+    patch_module(monkeypatch, runner, "shutil", which=which)
     runner.run_git(["status"], wt_repo)
     runner.run_git(["status"], wt_repo)
     assert calls == ["git"]
@@ -181,7 +181,7 @@ def test_timeout_raises_git_error(wt_repo: Path, monkeypatch: pytest.MonkeyPatch
     def slow(command: list[str], **kwargs: object) -> None:
         raise subprocess.TimeoutExpired(command, 0.5)
 
-    monkeypatch.setattr(runner.subprocess, "run", slow)
+    patch_module(monkeypatch, runner, "subprocess", run=slow)
     with pytest.raises(GitError, match=r"^git fetch did not finish within 0.5 s$"):
         runner.run_git(["fetch"], wt_repo, timeout=0.5)
 

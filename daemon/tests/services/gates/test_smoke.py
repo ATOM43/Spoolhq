@@ -149,28 +149,28 @@ def test_check_start_names_a_missing_program_or_a_bad_command(tmp_path: Path) ->
 
 
 @pytest.fixture
-def port_8000() -> Iterator[None]:
-    """Another program listening on 8000, the fastapi-react `start` default."""
+def taken_port() -> Iterator[int]:
+    """A port another program is listening on, standing in for 8000, the fastapi-react
+    `start` default. Ephemeral, so no other test or xdist worker can free or take it."""
     with socket.socket() as sock:
-        try:
-            sock.bind(("127.0.0.1", 8000))
-        except OSError:
-            pass  # something on this machine already holds it, which is the point
-        else:
-            sock.listen()
-        yield
+        sock.bind(("127.0.0.1", 0))
+        sock.listen()
+        yield sock.getsockname()[1]
 
 
-@pytest.mark.usefixtures("port_8000")
-def test_check_start_passes_a_free_port_so_8000_in_use_does_not_matter(tmp_path: Path) -> None:
-    assert check_start(fake_tool_cmd("bind"), tmp_path, 1.0) is None
+def test_check_start_passes_a_free_port_so_a_taken_default_does_not_matter(
+    tmp_path: Path, taken_port: int
+) -> None:
+    # `bind` serves on its last argument: the taken port, unless check_start appends one.
+    assert check_start(fake_tool_cmd("bind", str(taken_port)), tmp_path, 1.0) is None
 
 
-@pytest.mark.usefixtures("port_8000")
 def test_check_start_blames_a_taken_port_not_the_command(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, taken_port: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The free port it picked was taken before the command bound it.
-    monkeypatch.setattr(runner, "free_port", lambda port=0: 8000 if port == 0 else 0)
+    monkeypatch.setattr(runner, "free_port", lambda port=0: taken_port if port == 0 else 0)
     problem = check_start(fake_tool_cmd("bind"), tmp_path, 3.0)
-    assert problem == "couldn't be checked: port 8000 was taken by another program; try again"
+    assert problem == (
+        f"couldn't be checked: port {taken_port} was taken by another program; try again"
+    )

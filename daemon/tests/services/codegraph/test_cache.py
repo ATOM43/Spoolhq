@@ -12,7 +12,7 @@ from spoolhq.core.daemon_lock import acquire_lock
 from spoolhq.services.codegraph import cache, tool
 from spoolhq.services.codegraph.cache import POINTER, cache_dir, refresh
 from spoolhq.services.codegraph.tool import Graphify, GraphifyError, find_command, probe
-from tests.conftest import FakeGraphify
+from tests.conftest import FakeGraphify, patch_module
 
 
 @pytest.fixture
@@ -141,7 +141,7 @@ def test_a_crash_while_saving_leaves_the_previous_cache(
         raise KeyboardInterrupt  # the process dies between the rename and the pointer
 
     with monkeypatch.context() as patch:
-        patch.setattr(cache.os, "replace", crash)
+        patch_module(patch, cache, "os", replace=crash)
         with pytest.raises(KeyboardInterrupt):
             refresh(source, workspace)
 
@@ -164,7 +164,7 @@ def test_a_save_error_still_returns_the_map(
     def fail(*_args: object) -> None:
         raise OSError("disk full")
 
-    monkeypatch.setattr(cache.os, "replace", fail)
+    patch_module(monkeypatch, cache, "os", replace=fail)
     built = refresh(source, workspace)
     assert built is not None
     assert not (cache_dir(workspace) / POINTER).exists()

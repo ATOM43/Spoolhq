@@ -8,6 +8,7 @@ import sys
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import keyring
@@ -146,6 +147,15 @@ def git_repo(tmp_path: Path) -> Path:
         "initial commit",
     )
     return repo
+
+
+def patch_module(
+    monkeypatch: pytest.MonkeyPatch, owner: ModuleType, name: str, **attrs: Any
+) -> None:
+    """For this test, ``owner`` sees the module it imported as ``name`` with ``attrs``
+    replaced. Only ``owner``: setting ``owner.time.sleep`` would set ``time.sleep`` for
+    every thread in the xdist worker (decision 546; ``scripts/check_test_patches.py``)."""
+    monkeypatch.setattr(owner, name, SimpleNamespace(**{**vars(getattr(owner, name)), **attrs}))
 
 
 @pytest.fixture

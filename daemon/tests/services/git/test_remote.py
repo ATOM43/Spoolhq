@@ -22,6 +22,7 @@ from tests.conftest import (
     GITHUB_URL,
     commit_file,
     make_github_remote,
+    patch_module,
     push_elsewhere,
     run_git,
     set_identity,
@@ -119,7 +120,7 @@ def _ssh_commands(monkeypatch: pytest.MonkeyPatch) -> list[str | None]:
         seen.append(kwargs["env"].get("GIT_SSH_COMMAND"))
         return real(command, **kwargs)
 
-    monkeypatch.setattr(runner.subprocess, "run", spy)
+    patch_module(monkeypatch, runner, "subprocess", run=spy)
     return seen
 
 
