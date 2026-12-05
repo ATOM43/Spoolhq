@@ -4,29 +4,42 @@ acceptance cases (``services/gates/cases.py``) before the ticket first runs.
 The agent reads the repository and answers with one ``<cases>`` block of YAML: the cases,
 and under ``declined`` each item the two case kinds can't check, with why. Code checks
 the answer: valid cases, ``http`` cases only when there is a ``start`` command, and
-command cases only from the implementer's own commands. An item neither covered nor
-declined is declined for it. Declining is a valid answer, not a failure: the ticket
-runs, and its acceptance gate reports those items ``not_checked``. An invalid answer is
-retried once with the errors. Everything the agent wrote is untrusted and parsed with
-the safe loader.
+command cases only from the implementer's own commands and those the ticket's
+``## Interface`` declares, and no literal integer id the ticket doesn't fix. An item
+neither covered nor declined is declined for it. Declining is a valid answer, not a
+failure: the ticket runs, and its acceptance gate reports those items ``not_checked``.
+An invalid answer is retried once with the errors. Everything the agent wrote is
+untrusted and parsed with the safe loader.
 """
 
 import json
 import re
 import threading
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, urlsplit
 
-from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
 from spoolhq.services.agents import AgentEvent, AgentPolicy, AgentRunner, Budget, Outcome, RunResult
 from spoolhq.services.context import escape_closing_tag, keep_head, render_template
-from spoolhq.services.gates import Case, CaseError, Declined, command_refusal, parse_case_file
-from spoolhq.services.planner.criteria import is_test_item
-from spoolhq.services.planner.evidence import Source, collect_evidence, trim_evidence
+from spoolhq.services.gates import (
+    Case,
+    CaseError,
+    Declined,
+    command_refusal,
+    load_yaml,
+    parse_case_file,
+)
+from spoolhq.services.planner.criteria import interface_commands, is_test_item, literal_numbers
+from spoolhq.services.planner.evidence import (
+    Source,
+    collect_evidence,
+    sample_identifiers,
+    trim_evidence,
+)
 from spoolhq.services.projects import Project
 from spoolhq.services.tickets import Ticket
 
@@ -80,7 +93,7 @@ def render_acceptance_prompt(
         "ticket": {
             "id": ticket.id,
             "title": esc(ticket.meta.title),
-            "body": esc(ticket.body),
+            "body": esc(ticket.text),
             "done_when": [esc(item) for item in items],
         },
         "test_item": test_item,
@@ -113,7 +126,7 @@ def check_answer(
         text = fence[1]
     items = [item.text for item in ticket.done_when]
     try:
-        data = YAML(typ="safe", pure=True).load(text)
+        data = load_yaml(text)
     except YAMLError as exc:
         raise CaseError(f"the <cases> block is not valid YAML: {exc}") from None
     if not isinstance(data, dict) or not data or not set(data) <= {"cases", "declined"}:
@@ -137,6 +150,14 @@ def check_answer(
             problems.append(f"{case.name}: no start command, so no http case can run")
         if case.command is not None and (refused := command_refusal(case.command.argv, commands)):
             problems.append(f"{case.name}: {refused}")
+    fixed = literal_numbers(f"{ticket.meta.title}\n{ticket.text}")
+    for case in parsed.cases:
+        for where, value in _literal_ids(case):
+            if value not in fixed:
+                problems.append(
+                    f"{case.name}: the id {value} in its {where} is not fixed by the ticket;"
+                    " take it from an earlier step with {{stepN.id}}, or decline the item"
+                )
     covered = {case.item for case in parsed.cases}
     for item in parsed.declined:
         if not_an_item(item.item) or item.item in covered:
@@ -153,6 +174,34 @@ def check_answer(
     return tuple(parsed.cases), tuple(sorted(declined, key=lambda item: item.item))
 
 
+def _literal_ids(case: Case) -> Iterator[tuple[str, str]]:
+    """Each integer id the case writes literally: a number-only path segment or query
+    value, or an ``id``/``*_id`` field of a body or expected ``json``."""
+    if case.http is None:
+        return
+    steps = [*case.http.before, case.http]
+    for step in steps:
+        url = urlsplit(step.path)
+        values = [*url.path.split("/"), *(v for _k, v in parse_qsl(url.query))]
+        yield from (("path", v) for v in values if v.isdigit())
+        yield from (("body", v) for v in _id_fields(step.body))
+    yield from (("json", v) for v in _id_fields(case.http.json_subset))
+
+
+def _id_fields(value: Any, key: str = "") -> Iterator[str]:
+    if isinstance(value, dict):
+        for name, item in value.items():
+            yield from _id_fields(item, str(name))
+    elif isinstance(value, list):
+        for item in value:
+            yield from _id_fields(item, key)
+    elif key == "id" or key.endswith("_id"):
+        if isinstance(value, int) and not isinstance(value, bool):
+            yield str(value)
+        elif isinstance(value, str) and value.isdigit():
+            yield value
+
+
 def author_cases(
     settings: Project,
     ticket: Ticket,
@@ -165,8 +214,10 @@ def author_cases(
 ) -> Authored:
     """Run the pass for ``ticket``: read-only, in the project's repository, with the spec
     and T69's evidence inventory."""
-    evidence = collect_evidence(settings)
-    commands = list(settings.commands.for_implementer().values())
+    found = sample_identifiers(settings)
+    evidence = [*([found] if found else []), *collect_evidence(settings)]
+    # The ticket's own declared commands may be asserted, not only the implementer's.
+    commands = [*settings.commands.for_implementer().values(), *interface_commands(ticket)]
     has_start = bool(settings.gates.acceptance.start or settings.commands.start)
     policy = AgentPolicy.read_only_for(settings.repo_path, home, role="planner")
     results: list[RunResult] = []

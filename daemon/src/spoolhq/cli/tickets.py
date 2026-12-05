@@ -140,7 +140,7 @@ def show_command(project: ProjectArg, ticket_id: TicketIdArg) -> None:
 
     typer.echo("")
     typer.echo(f"--- {ticket.file_name} ---")
-    typer.echo(ticket.body.replace("\r\n", "\n").strip("\n"))
+    typer.echo(ticket.text.strip("\n"))
     for warning in ticket.warnings:
         typer.echo(f"warning: {warning}", err=True)
 

@@ -76,7 +76,7 @@ def pull_request_body(
 ) -> str:
     """The body from the approved attempt's ``review.json`` and ``gates.json``, starting
     with the policy's ``rules`` (``rule``, ``detail``) that sent it to a person."""
-    purpose = section(ticket.body, "Purpose") or section(ticket.body, "Scope")
+    purpose = section(ticket.text, "Purpose") or section(ticket.text, "Scope")
     why = [f"- **{md_escape(r['rule'])}**: {md_escape(str(r['detail']))}" for r in rules or []]
     parts = [
         "## Why this needs you\n\n" + "\n".join(why) if why else "",

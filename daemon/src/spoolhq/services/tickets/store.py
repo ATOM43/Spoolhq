@@ -52,14 +52,20 @@ class Ticket:
         return self.meta.id
 
     @property
+    def text(self) -> str:
+        """The body with ``\n`` line endings: parse this, never ``body``, so a CRLF file
+        reads the same; ``body`` stays byte for byte for saving."""
+        return self.body.replace("\r\n", "\n").replace("\r", "\n")
+
+    @property
     def done_when(self) -> list[DoneItem]:
         """The checklist under ``## Done when``; empty if the section is missing."""
-        return parse_done_when(self.body)[0]
+        return parse_done_when(self.text)[0]
 
     @property
     def warnings(self) -> list[str]:
         """Problems that do not make the ticket invalid, such as a missing Done-when."""
-        return [f"{source_name(self.file_name)}: {w}" for w in parse_done_when(self.body)[1]]
+        return [f"{source_name(self.file_name)}: {w}" for w in parse_done_when(self.text)[1]]
 
 
 @dataclass(frozen=True)

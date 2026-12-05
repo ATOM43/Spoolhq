@@ -137,6 +137,12 @@ def test_a_step_may_use_only_an_earlier_steps_id(path: str, json: str) -> None:
         parse_cases(text, "T03")
 
 
+def test_a_step_reference_reads_the_same_quoted_or_not() -> None:
+    unquoted = STEPS.replace('"{{step1.id}}"', "{{step1.id}}")
+    assert unquoted != STEPS
+    assert parse_case_file(unquoted, "T03") == parse_case_file(STEPS, "T03")
+
+
 def test_a_file_spoolhq_wrote_is_told_from_one_someone_edited() -> None:
     written = dump_cases("T03", parse_cases(GOOD, "T03"))
     assert written_by_spoolhq(written)

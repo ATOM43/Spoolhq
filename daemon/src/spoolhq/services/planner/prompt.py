@@ -36,7 +36,7 @@ def _kept(tickets: Sequence[Ticket]) -> list[dict[str, Any]]:
             "status": ticket.meta.status,
             "depends_on": ", ".join(ticket.meta.depends_on),
             "estimate_h": f"{ticket.meta.estimate_h:g}",
-            "body": esc(ticket.body),
+            "body": esc(ticket.text),
         }
         for ticket in tickets
     ]

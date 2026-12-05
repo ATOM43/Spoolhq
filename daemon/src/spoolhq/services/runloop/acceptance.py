@@ -43,7 +43,7 @@ from spoolhq.services.gates import (
 )
 from spoolhq.services.git import GitError, commit_file, run_git
 from spoolhq.services.planner import Authored, author_cases
-from spoolhq.services.planner.criteria import is_test_item
+from spoolhq.services.planner.criteria import interface_commands, is_test_item
 from spoolhq.services.projects import CONTEXT_FILE, Project
 from spoolhq.services.runloop.model import Agents, RunContext, record_phase
 from spoolhq.services.runs import EventKind, Run, RunLog, RunStatus, attempt_dir
@@ -337,7 +337,10 @@ def acceptance_gate(ctx: RunContext, commands: GateRun) -> GateResult:
             ctx.worktree.path,
             cases,
             start=settings.acceptance.start or ctx.project.commands.start,
-            allowed=list(ctx.project.commands.for_implementer().values()),
+            allowed=[
+                *ctx.project.commands.for_implementer().values(),
+                *interface_commands(ctx.ticket),
+            ],
             env=gate_env(os.environ, platform=sys.platform),
             timeout_s=settings.acceptance.timeout_s,
             log_path=log,

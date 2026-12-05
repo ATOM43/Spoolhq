@@ -365,3 +365,28 @@ def test_an_answer_invalid_twice_holds_the_ticket(
     status, reason, _ = outcome(registry)
     assert status is RunStatus.AWAITING_APPROVAL
     assert "the authoring pass's answer was invalid: " in (reason or "")
+
+
+def test_a_command_the_tickets_interface_declares_runs_as_a_case(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    clock: ManualClock,
+    registry: RunRegistry,
+    project: Path,
+) -> None:
+    generated(project)
+    declared = fake_tool_cmd("print-env")  # not one of the project's commands
+    path = project / "tickets" / "T01-say-hello.md"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(
+        text.replace("## Done when", f"## Interface\n- `{declared}` → prints it\n\n## Done when")
+    )
+    found = {"name": "env", "item": 1, "command": {"argv": shlex.split(declared), "stdout": "="}}
+    loop, _ = make_loop(
+        [author(transcripts, cases_yaml(found)), transcripts.implement()],
+        [transcripts.review("approve")],
+        integrator=LocalIntegrator(clock=clock),
+    )
+    run(loop)
+    assert outcome(registry)[0] is RunStatus.DONE
+    assert acceptance_row(registry)["status"] == "passed"

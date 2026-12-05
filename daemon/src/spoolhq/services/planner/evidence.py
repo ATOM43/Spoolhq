@@ -13,7 +13,7 @@ import csv
 import json
 import re
 from collections.abc import Iterator
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple
 
 from spoolhq.core.globs import glob_matches
@@ -166,6 +166,22 @@ def _test_parts(settings: Project) -> Iterator[Source]:
         if found:
             body = "\n".join([f"{PART}Asserted in tests: {name}", *found])
             yield Source(name, body)
+
+
+def sample_identifiers(settings: Project) -> Source | None:
+    """The names the sample data gives things: its folder and file names (``rev1``,
+    ``Bracket``), for the authoring pass to fetch or create state by. None without
+    sample data."""
+    # shortcut: names come from paths only, not id columns; add those if a project needs it.
+    folder = (settings.context.sample_data_dir or "").strip("/")
+    names: set[str] = set()
+    for part in _sample_parts(settings.repo_path, folder) if folder else []:
+        path = PurePosixPath(part.name).relative_to(folder)
+        names.update([*path.parent.parts, path.stem])
+    if not names:
+        return None
+    text = f"{PART}Identifiers in the sample data (its folder and file names)"
+    return Source("sample identifiers", f"{text}\n- {', '.join(sorted(names))}")
 
 
 def collect_evidence(settings: Project) -> list[Source]:

@@ -600,3 +600,8 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 594 · `undeclared_interface` is a missing declaration, not detected external behaviour; leaving `interface` out is a warning, not a retry · docs/decisions/projects-tickets.md
 595 · The authoring pass asserts a declared interface even though the repository lacks it · docs/decisions/runloop.md
 596 · The plan banner lists undeclared interfaces apart from unanchored criteria · docs/decisions/desktop.md
+597 · A case may not write an integer id the ticket doesn't fix · docs/decisions/runloop.md
+598 · `{{stepN.id}}` reads the same quoted or unquoted · docs/decisions/runloop.md
+599 · A command the ticket's `## Interface` declares may be a case · docs/decisions/runloop.md
+600 · The authoring pass is told the sample data's folder and file names as identifiers · docs/decisions/runloop.md
+601 · Ticket bodies are parsed through `Ticket.text`, with `\n` line endings; `body` stays byte for byte · docs/decisions/projects-tickets.md

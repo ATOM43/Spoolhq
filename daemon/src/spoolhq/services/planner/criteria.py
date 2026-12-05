@@ -27,13 +27,21 @@ _SPAN_RE = re.compile(r"\"([^\"]+)\"|(?<!\w)'([^'\n]+)'(?!\w)|“([^”]+)”|`(
 _TICKET_ID_RE = re.compile(r"T\d{2,3}")
 # The body of an ``## Interface`` section, up to the next heading.
 _INTERFACE_RE = re.compile(
-    r"^ {0,3}#{1,6}[ \t]+interface[ \t]*#*[ \t]*\r?$(.*?)(?=^ {0,3}#{1,6}[ \t]|\Z)",
+    r"^ {0,3}#{1,6}[ \t]+interface[ \t]*#*[ \t]*$(.*?)(?=^ {0,3}#{1,6}[ \t]|\Z)",
     re.IGNORECASE | re.MULTILINE | re.DOTALL,
 )
 NO_INTERFACE = "No external interface."
 """The item a draft's ``## Interface`` section carries when the planner declared none."""
+_HTTP_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
+# A word that stands for a value in a declared command: <dir>, [--flag X], {id}, ….
+_PLACEHOLDER_RE = re.compile(r"[<\[{…]|\.\.\.")
 # The test-command item every ticket ends with: "`<command>` passes".
 _TEST_ITEM_RE = re.compile(r"^`[^`]+` passes$")
+
+
+def literal_numbers(text: str) -> set[str]:
+    """Every number not glued to a word in ``text``, as written."""
+    return set(_NUMBER_RE.findall(text))
 
 
 def has_literal(text: str) -> bool:
@@ -82,7 +90,26 @@ def ticket_undeclared(ticket: Ticket) -> bool:
     if ticket.meta.needs_examples is None:
         return False
     # shortcut: a heading inside a fenced block still counts; fine for ticket bodies.
-    return not any(section.strip() for section in _INTERFACE_RE.findall(ticket.body))
+    return not any(section.strip() for section in _INTERFACE_RE.findall(ticket.text))
+
+
+def interface_commands(ticket: Ticket) -> list[str]:
+    """The commands the ticket's ``## Interface`` section declares, each cut before its
+    first placeholder or its ``→``: ``uv run app import <dir> → …`` declares
+    ``uv run app import``. Only a line's first backtick span counts; HTTP routes and
+    anything shorter than two words are left out, so a declaration can't allow a bare
+    program."""
+    commands: list[str] = []
+    for section in _INTERFACE_RE.findall(ticket.text):
+        for line in section.splitlines():
+            span = re.search(r"`([^`]+)`", line)  # prose lines declare nothing
+            words = re.split(r"→|->", span[1])[0].split() if span else []
+            if not words or words[0] in _HTTP_METHODS:
+                continue
+            cut = next((i for i, w in enumerate(words) if _PLACEHOLDER_RE.search(w)), len(words))
+            if cut >= 2:
+                commands.append(" ".join(words[:cut]))
+    return commands
 
 
 def interface_warnings(tickets: Sequence[Ticket]) -> list[PlanProblem]:

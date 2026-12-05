@@ -48,6 +48,8 @@ WRITTEN = "# spoolhq-sha256: {digest}\n"
 """The last header line: the hash of the rest. A file whose rest no longer matches was
 edited by someone, and re-authoring keeps it."""
 STEP_REF = re.compile(r"\{\{step(\d+)\.id\}\}")
+_STAND_IN = "__spoolhq_step{}_id__"
+_STAND_IN_RE = re.compile(r"__spoolhq_step(\d+)_id__")
 Text = Annotated[str, StringConstraints(min_length=1, max_length=2_000)]
 
 
@@ -130,6 +132,23 @@ def _errors(exc: ValidationError) -> str:
     )
 
 
+def load_yaml(text: str) -> Any:
+    """``text`` through the safe loader, with ``{{stepN.id}}`` read the same quoted or not:
+    unquoted, its braces would start a flow mapping. Raises YAMLError."""
+    data = YAML(typ="safe", pure=True).load(STEP_REF.sub(lambda m: _STAND_IN.format(m[1]), text))
+    return _restore(data)
+
+
+def _restore(value: Any) -> Any:
+    if isinstance(value, str):
+        return _STAND_IN_RE.sub(lambda m: f"{{{{step{m[1]}.id}}}}", value)
+    if isinstance(value, list):
+        return [_restore(item) for item in value]
+    if isinstance(value, dict):
+        return {_restore(key): _restore(item) for key, item in value.items()}
+    return value
+
+
 def parse_cases(text: str, ticket_id: str) -> tuple[Case, ...]:
     """The cases in ``text``; CaseError if it doesn't parse or names another ticket."""
     return tuple(parse_case_file(text, ticket_id).cases)
@@ -140,7 +159,7 @@ def parse_case_file(text: str, ticket_id: str) -> CaseFile:
     if len(text.encode("utf-8")) > MAX_FILE_BYTES:
         raise CaseError(f"more than {MAX_FILE_BYTES:,} bytes")
     try:
-        data = YAML(typ="safe", pure=True).load(text)
+        data = load_yaml(text)
     except YAMLError as exc:
         raise CaseError(f"not valid YAML: {exc}") from None
     try:
