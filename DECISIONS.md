@@ -588,3 +588,9 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 582 · A command case may only run what the implementer may run · docs/decisions/runloop.md
 583 · The ticket list's case counts read the main checkout's files · docs/decisions/api.md
 584 · The port-8000 test holds 8000 when it is free and accepts it already held · docs/decisions/core.md
+585 · An item the authoring pass declines is recorded in the case file and reported `not_checked`; only a failed pass holds the ticket · docs/decisions/runloop.md
+586 · Cases are written at plan approval, in a background `plan` run; a ticket's first run writes them only if approval didn't · docs/decisions/runloop.md
+587 · A file SpoolHQ writes ends its header with the hash of the rest; re-authoring replaces a file only while it matches · docs/decisions/runloop.md
+588 · Approval's pass and a starting run serialize per ticket on an in-process lock, and re-check the file under it · docs/decisions/runloop.md
+589 · A multi-step HTTP case is `before` requests followed by the case's own request; only `{{stepN.id}}` substitutes · docs/decisions/runloop.md
+590 · The drawer lists the items no acceptance case checks, with why · docs/decisions/desktop.md

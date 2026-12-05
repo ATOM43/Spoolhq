@@ -1,5 +1,6 @@
-"""Acceptance cases through whole runs: written and committed before the worktree, held
-when inexpressible, run as their own gate, and guarded against the implementer."""
+"""Acceptance cases through whole runs: written and committed before the worktree, items
+the pass declines reported not_checked, run as their own gate, and guarded against the
+implementer."""
 
 import json
 import shlex
@@ -120,46 +121,58 @@ def test_a_generated_tickets_cases_are_on_main_before_its_worktree_exists(
     assert run_git(repo, "status", "--porcelain") == ""
 
 
-def test_an_inexpressible_criterion_holds_the_ticket_naming_the_item(
+def test_a_ticket_whose_items_are_all_declined_runs_and_reports_why_not_checked(
     make_loop: LoopFactory,
     transcripts: Transcripts,
+    clock: ManualClock,
     registry: RunRegistry,
     repo: Path,
     project: Path,
-    projects_dir: Path,
-    worktrees: Path,
 ) -> None:
     generated(project)
-    main = run_git(repo, "rev-parse", "main")
-    answer = "inexpressible:\n  item: 2\n  reason: it is about how the tests are written\n"
-    loop, _ = make_loop([author(transcripts, answer)])
+    answer = (
+        "cases: []\ndeclined:\n  - {item: 1, reason: it names no interface}\n"
+        "  - {item: 2, reason: it is about how the tests are written}\n"
+    )
+    loop, _ = make_loop(
+        [author(transcripts, answer), transcripts.implement()],
+        [transcripts.review("approve")],
+        integrator=LocalIntegrator(clock=clock),
+    )
     run(loop)
 
-    status, reason, attempts = outcome(registry)
-    assert status is RunStatus.AWAITING_APPROVAL
-    assert reason is not None
-    assert 'item 2 "A test covers hello": it is about how the tests are written' in reason
-    assert f"write {CASES} on main yourself, then approve it to try again" in reason
-    assert attempts == []
-    assert ticket_status(projects_dir) == "awaiting_approval"
-    assert not (worktrees / "demo" / "T01").exists()
-    assert len(loop.agents.implementer.calls) == 1  # type: ignore[attr-defined]
-    assert run_git(repo, "rev-parse", "main") == main
-
-    released = loop.approve("demo", "T01")
-    assert released.status is RunStatus.CANCELLED
-    assert ticket_status(projects_dir) == "ready"
+    status, _, attempts = outcome(registry)
+    assert (status, attempts) == (RunStatus.DONE, [("initial", "approved")])
+    committed = run_git(repo, "show", f"main:{CASES}")
+    assert "reason: it names no interface" in committed
+    row = acceptance_row(registry)
+    assert (row["status"], row["excerpt"]) == (
+        "not_checked",
+        "not checked: Done when item 1: it names no interface\n"
+        "not checked: Done when item 2: it is about how the tests are written",
+    )
 
 
-def test_an_uncovered_item_holds_the_ticket_too(
-    make_loop: LoopFactory, transcripts: Transcripts, registry: RunRegistry, project: Path
+def test_a_declined_item_beside_a_case_still_runs_the_case(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    clock: ManualClock,
+    registry: RunRegistry,
+    repo: Path,
+    project: Path,
 ) -> None:
     generated(project)
-    loop, _ = make_loop([author(transcripts, cases_yaml(case("hello exists", 1)))])
+    loop, _ = make_loop(
+        [author(transcripts, cases_yaml(case("hello exists", 1))), transcripts.implement()],
+        [transcripts.review("approve")],
+        integrator=LocalIntegrator(clock=clock),
+    )
     run(loop)
-    status, reason, _ = outcome(registry)
-    assert status is RunStatus.AWAITING_APPROVAL
-    assert 'item 2 "A test covers hello": no case checks it' in (reason or "")
+    assert outcome(registry)[0] is RunStatus.DONE
+    assert "reason: the authoring pass wrote no case for it" in run_git(
+        repo, "show", f"main:{CASES}"
+    )
+    assert acceptance_row(registry)["status"] == "passed"
 
 
 def test_an_unanchored_ticket_is_not_authored_and_reports_not_checked(
@@ -325,7 +338,23 @@ def test_an_authoring_pass_that_raises_holds_the_ticket_instead_of_a_stuck_run(
     generated(project)
     loop, _ = make_loop([])  # the fake runner has no transcript left: it raises
     run(loop)
+    status, reason, attempts = outcome(registry)
+    assert (status, attempts) == (RunStatus.AWAITING_APPROVAL, [])
+    assert "the authoring pass failed: " in (reason or "")
+    assert f"write {CASES} on main yourself, then approve it to try again" in (reason or "")
+    assert ticket_status(projects_dir) == "awaiting_approval"
+
+    released = loop.approve("demo", "T01")
+    assert released.status is RunStatus.CANCELLED
+    assert ticket_status(projects_dir) == "ready"
+
+
+def test_an_answer_invalid_twice_holds_the_ticket(
+    make_loop: LoopFactory, transcripts: Transcripts, registry: RunRegistry, project: Path
+) -> None:
+    generated(project)
+    loop, _ = make_loop([author(transcripts, "cases: ["), author(transcripts, "cases: [")])
+    run(loop)
     status, reason, _ = outcome(registry)
     assert status is RunStatus.AWAITING_APPROVAL
-    assert "the authoring pass failed: " in (reason or "")
-    assert ticket_status(projects_dir) == "awaiting_approval"
+    assert "the authoring pass's answer was invalid: " in (reason or "")

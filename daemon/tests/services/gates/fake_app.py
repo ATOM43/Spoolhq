@@ -4,8 +4,9 @@
 the server is a grandchild of whoever started this. ``detach``: the child serves and
 this process exits 0 once it listens (a child left behind after a normal exit).
 ``silent``: runs but never listens. Every process appends its pid to the pid file.
-Routes: ``GET /api/items``, ``POST /api/echo`` (201, the body back), ``GET /slow``
-(sleeps 60 s); anything else is a JSON 404. Standard library only.
+Routes: ``GET /api/items``, ``POST /api/echo`` (201, the body back), ``POST /api/things``
+(201, the body stored with a new ``id``), ``GET /api/things/<id>``, ``GET /slow`` (sleeps
+60 s); anything else is a JSON 404. Standard library only.
 """
 
 import json
@@ -17,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ITEMS = {"items": [{"id": 1, "name": "rev1", "mass_kg": 2.5}], "count": 1, "extra": "x"}
+THINGS: dict[str, object] = {}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -31,6 +33,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if self.path == "/api/items":
             self._send(200, ITEMS)
+        elif self.path.startswith("/api/things/") and self.path[12:] in THINGS:
+            self._send(200, THINGS[self.path[12:]])
         elif self.path == "/slow":
             time.sleep(60)
             self._send(200, {})
@@ -39,7 +43,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         length = int(self.headers.get("Content-Length") or 0)
-        self._send(201, json.loads(self.rfile.read(length) or b"null"))
+        body = json.loads(self.rfile.read(length) or b"null")
+        if self.path == "/api/things":
+            body = {**body, "id": f"t{len(THINGS) + 1}"}
+            THINGS[body["id"]] = body
+        self._send(201, body)
 
     def log_message(self, format: str, *args: object) -> None:
         pass

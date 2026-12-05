@@ -19,6 +19,7 @@ describe("AcceptanceSection", () => {
           text: TEXT,
           cases: 2,
           error: null,
+          declined: [],
         }}
         branch="main"
       />,
@@ -29,6 +30,27 @@ describe("AcceptanceSection", () => {
     );
     expect(document.querySelector("pre")?.textContent).toBe(TEXT);
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/No case checks/)).toBeNull();
+  });
+
+  it("lists the items no case checks, and why", () => {
+    render(
+      <AcceptanceSection
+        acceptance={{
+          path: "tests/acceptance/T01.yaml",
+          text: TEXT,
+          cases: 0,
+          error: null,
+          declined: [{ item: 2, reason: "it names no interface" }],
+        }}
+        branch="main"
+      />,
+    );
+    expect(screen.getByText(/0 cases in/)).toBeTruthy();
+    expect(screen.getByText(/No case checks these items/)).toBeTruthy();
+    expect(screen.getByRole("listitem").textContent).toBe(
+      "Item 2: it names no interface",
+    );
   });
 
   it("says why an invalid file stops the ticket", () => {
@@ -39,6 +61,7 @@ describe("AcceptanceSection", () => {
           text: "x",
           cases: 0,
           error: "the file is for T09, not T01",
+          declined: [],
         }}
         branch="main"
       />,

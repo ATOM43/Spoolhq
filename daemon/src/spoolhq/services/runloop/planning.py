@@ -4,6 +4,9 @@ run log as a run of kind ``plan`` with one attempt and its usage.
 The checks that need no agent (the project, ``CONTEXT.md``, valid ticket files) run
 before the run starts, so the caller gets those errors at once; one plan per project
 runs at a time.
+
+Approving a plan starts a second background ``plan`` run that writes the approved
+tickets' acceptance cases (``acceptance.author_plan``); approval itself returns at once.
 """
 
 import logging
@@ -25,7 +28,14 @@ from spoolhq.services.planner import (
     read_spec,
 )
 from spoolhq.services.projects import NO_TEST_COMMAND, Project, load_project, project_dir
-from spoolhq.services.runloop.model import NotFoundError, RunActiveError, RunLoopError, user_errors
+from spoolhq.services.runloop.acceptance import author_plan, wants_cases
+from spoolhq.services.runloop.model import (
+    NotFoundError,
+    RunActiveError,
+    RunLoopError,
+    record_phase,
+    user_errors,
+)
 from spoolhq.services.runloop.prompting import planner_code_map
 from spoolhq.services.runs import (
     Attempt,
@@ -37,6 +47,7 @@ from spoolhq.services.runs import (
     RunStatus,
     append_transcript,
 )
+from spoolhq.services.tickets import Ticket, TicketError, list_tickets
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +79,7 @@ class PlanJobs:
         self.runner = runner
         self._mutex = threading.Lock()
         self._jobs: dict[str, _Job] = {}
+        self._cases: dict[str, list[_Job]] = {}
 
     def _workspace(self, project: str) -> Path:
         workspace = project_dir(project, self.projects_dir) if project else Path()
@@ -171,13 +183,81 @@ class PlanJobs:
     def approve(self, project: str) -> tuple[str, ...]:
         """Move every draft of ``project`` to ``ready``; PlanInvalid lists the plan's
         problems, RunLoopError any other refusal."""
-        self._workspace(project)
+        workspace = self._workspace(project)
         try:
-            return approve_plan(project, projects_dir=self.projects_dir)
+            approved = approve_plan(project, projects_dir=self.projects_dir)
         except PlanInvalid:
             raise
         except PlannerError as exc:
             raise RunLoopError(str(exc)) from exc
+        try:
+            self._start_cases(project, workspace, approved)
+        except Exception:  # the plan is approved; each ticket writes its cases when it runs
+            logger.exception("cannot start writing acceptance cases", extra={"project": project})
+        return approved
+
+    def _start_cases(self, project: str, workspace: Path, approved: tuple[str, ...]) -> None:
+        settings = load_project(project, projects_dir=self.projects_dir)
+        try:
+            listing = list_tickets(project, projects_dir=self.projects_dir)
+        except TicketError:
+            return
+        tickets = [t for t in listing.tickets if t.id in approved and wants_cases(t)]
+        if not tickets:
+            return
+        runner = self.runner or settings.agents.runner_for("planner")
+        run_log = self._registry.open(workspace).run_log
+        run = run_log.start_plan_run()
+        attempt = run_log.start_attempt(run.id, AttemptKind.PLAN, backend=runner.name)
+        cancel = threading.Event()
+        thread = threading.Thread(
+            target=self._cases_work,
+            args=(settings, workspace, tickets, runner, run_log, attempt, cancel),
+            name=f"plan-cases-{project}",
+            daemon=True,
+        )
+        with self._mutex:
+            jobs = [job for job in self._cases.get(project, []) if job.thread.is_alive()]
+            self._cases[project] = [*jobs, _Job(run.id, thread, cancel)]
+            thread.start()
+
+    def _cases_work(
+        self,
+        settings: Project,
+        workspace: Path,
+        tickets: list[Ticket],
+        runner: AgentRunner,
+        run_log: RunLog,
+        attempt: Attempt,
+        cancel: threading.Event,
+    ) -> None:
+        def report(line: str) -> None:
+            record_phase(run_log, attempt.run_id, "acceptance", line)
+
+        try:
+            done = author_plan(
+                settings, workspace, tickets, runner, self.home, cancel=cancel, report=report
+            )
+            run_log.record_usage(
+                attempt.id, done.input_tokens, done.output_tokens, done.cost_micro_usd
+            )
+            reason = f"acceptance cases written for {done.written} of {len(tickets)} tickets"
+            if done.failed:
+                reason += f"; {done.failed} failed and get another try when they run"
+            ok = not done.failed and not cancel.is_set()
+        except Exception as exc:
+            logger.exception("writing acceptance cases failed", extra={"project": settings.name})
+            reason, ok = f"internal error: {exc}", False
+        statuses = (
+            (AttemptStatus.APPROVED, RunStatus.DONE)
+            if ok
+            else (AttemptStatus.ERROR, RunStatus.BLOCKED)
+        )
+        try:
+            run_log.finish_attempt(attempt.id, statuses[0])
+            run_log.set_run_status(attempt.run_id, statuses[1], reason)
+        except Exception:
+            logger.exception("cannot record the acceptance run", extra={"project": settings.name})
 
     def planning(self, project: str) -> bool:
         """Whether ``project``'s planner runs here now."""
@@ -194,14 +274,16 @@ class PlanJobs:
     def wait(self, project: str, timeout: float | None = None) -> None:
         """Wait for the project's plan thread to finish (tests, shutdown)."""
         with self._mutex:
-            job = self._jobs.get(project)
-        if job is not None:
+            jobs = [self._jobs[project]] if project in self._jobs else []
+            jobs += self._cases.get(project, [])
+        for job in jobs:
             job.thread.join(timeout)
 
     def close(self) -> None:
         """Daemon shutdown: cancel the planners and wait for their threads."""
         with self._mutex:
             jobs = list(self._jobs.values())
+            jobs += [job for listed in self._cases.values() for job in listed]
         for job in jobs:
             job.cancel.set()
         for job in jobs:

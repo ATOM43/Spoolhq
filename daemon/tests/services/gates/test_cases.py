@@ -4,7 +4,16 @@ from pathlib import Path
 
 import pytest
 
-from spoolhq.services.gates import CaseError, case_path, dump_cases, load_cases, parse_cases
+from spoolhq.services.gates import (
+    CaseError,
+    Declined,
+    case_path,
+    dump_cases,
+    load_cases,
+    parse_case_file,
+    parse_cases,
+    written_by_spoolhq,
+)
 
 GOOD = """\
 ticket: T03
@@ -73,7 +82,8 @@ def test_loading_reads_the_tickets_file_and_refuses_a_symlink(tmp_path: Path) ->
     folder = tmp_path / "tests" / "acceptance"
     folder.mkdir(parents=True)
     (folder / "T03.yaml").write_text(GOOD, encoding="utf-8")
-    assert len(load_cases(tmp_path, "tests/acceptance", "T03") or ()) == 2
+    found = load_cases(tmp_path, "tests/acceptance", "T03")
+    assert found is not None and len(found.cases) == 2
     outside = tmp_path / "outside.yaml"
     outside.write_text(GOOD.replace("T03", "T04"), encoding="utf-8")
     try:
@@ -82,3 +92,54 @@ def test_loading_reads_the_tickets_file_and_refuses_a_symlink(tmp_path: Path) ->
         pytest.skip("symlinks need privileges here")
     with pytest.raises(CaseError, match="is not a regular file"):
         load_cases(tmp_path, "tests/acceptance", "T04")
+
+
+STEPS = """\
+ticket: T03
+cases:
+- name: an updated demand
+  item: 1
+  http:
+    before:
+    - {method: POST, path: /api/demands, body: {load_n: 120}}
+    - {method: PUT, path: "/api/demands/{{step1.id}}", body: {load_n: 150}}
+    method: GET
+    path: "/api/demands/{{step1.id}}"
+    status: 200
+    json: {id: "{{step1.id}}", load_n: 150}
+declined:
+- {item: 2, reason: it is about the README}
+"""
+
+
+def test_steps_and_declined_items_parse_and_round_trip() -> None:
+    found = parse_case_file(STEPS, "T03")
+    [case] = found.cases
+    assert case.http is not None
+    assert [step.method for step in case.http.before] == ["POST", "PUT"]
+    assert found.declined == [Declined(item=2, reason="it is about the README")]
+    written = dump_cases("T03", tuple(found.cases), tuple(found.declined))
+    assert parse_case_file(written, "T03") == found
+    assert "before: []" not in dump_cases("T03", parse_cases(GOOD, "T03"))
+
+
+@pytest.mark.parametrize(
+    ("path", "json"),
+    [("/api/demands/{{step3.id}}", "{}"), ("/api/demands/1", '{id: "{{step4.id}}"}')],
+    ids=["path-uses-itself", "json-uses-a-later-step"],
+)
+def test_a_step_may_use_only_an_earlier_steps_id(path: str, json: str) -> None:
+    text = STEPS.replace(
+        'path: "/api/demands/{{step1.id}}"\n    status', f'path: "{path}"\n    status'
+    )
+    text = text.replace('json: {id: "{{step1.id}}", load_n: 150}', f"json: {json}")
+    with pytest.raises(CaseError, match="not an earlier step"):
+        parse_cases(text, "T03")
+
+
+def test_a_file_spoolhq_wrote_is_told_from_one_someone_edited() -> None:
+    written = dump_cases("T03", parse_cases(GOOD, "T03"))
+    assert written_by_spoolhq(written)
+    assert not written_by_spoolhq(written.replace("stdout: rev1", "stdout: rev2"))
+    assert not written_by_spoolhq(GOOD)
+    assert not written_by_spoolhq("")

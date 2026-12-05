@@ -12,7 +12,7 @@ export function AcceptanceSection({
   if (!acceptance) {
     return (
       <p className="text-sm text-ink-muted">
-        None yet. A planned ticket gets them before its first run.
+        None yet. A planned ticket gets them when its plan is approved.
       </p>
     );
   }
@@ -28,6 +28,21 @@ export function AcceptanceSection({
         <p role="alert" className="text-sm text-danger">
           The file is invalid, so the ticket can't run: {acceptance.error}
         </p>
+      ) : null}
+      {acceptance.declined.length > 0 ? (
+        <div className="text-sm">
+          <p>
+            No case checks these items, so the acceptance gate reports them as
+            not checked; the reviewer still does:
+          </p>
+          <ul className="list-disc pl-5">
+            {acceptance.declined.map((item) => (
+              <li key={item.item}>
+                Item {item.item}: {item.reason}
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
       <pre className="max-h-80 overflow-auto rounded-sm bg-surface-sunken p-2 font-mono text-xs whitespace-pre">
         {acceptance.text}

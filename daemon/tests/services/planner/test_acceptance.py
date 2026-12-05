@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from spoolhq.services.agents import FakeRunner
-from spoolhq.services.gates import CaseError
+from spoolhq.services.gates import Case, CaseError, Declined
 from spoolhq.services.planner import author_cases, check_answer
 from spoolhq.services.planner.acceptance import render_acceptance_prompt
 from spoolhq.services.planner.evidence import Source
@@ -49,38 +49,46 @@ def answer(body: str) -> str:
     return f"Here they are.\n<cases>\n{body}</cases>"
 
 
-def check(body: str, *, has_start: bool = True) -> tuple[object, str | None]:
+def check(body: str, *, has_start: bool = True) -> tuple[tuple[Case, ...], tuple[Declined, ...]]:
     return check_answer(answer(body), ticket(), commands=COMMANDS, has_start=has_start)
 
 
 def test_an_answer_covering_every_item_but_the_test_one_is_accepted() -> None:
-    cases, inexpressible = check(f"cases:\n{HTTP}{COMMAND}")
-    assert inexpressible is None
-    assert [case.name for case in cases] == ["compare", "list"]  # type: ignore[attr-defined]
+    cases, declined = check(f"cases:\n{HTTP}{COMMAND}")
+    assert declined == ()
+    assert [case.name for case in cases] == ["compare", "list"]
 
 
 def test_a_fenced_block_is_read_too() -> None:
     cases, _ = check(f"```yaml\ncases:\n{HTTP}{COMMAND}```\n")
-    assert len(cases) == 2  # type: ignore[arg-type]
+    assert len(cases) == 2
 
 
-def test_an_inexpressible_item_is_named_with_its_text() -> None:
-    _, why = check("inexpressible:\n  item: 2\n  reason: it needs a terminal\n")
-    assert why == 'item 2 "`uv run sim list` prints rev1\'s mass, 2.5 kg": it needs a terminal'
+def test_a_declined_item_is_a_valid_answer_with_its_reason() -> None:
+    cases, declined = check(f"cases:\n{HTTP}declined:\n  - {{item: 2, reason: needs a terminal}}\n")
+    assert [case.item for case in cases] == [1]
+    assert declined == (Declined(item=2, reason="needs a terminal"),)
 
 
-def test_an_item_no_case_checks_is_inexpressible() -> None:
-    cases, why = check(f"cases:\n{HTTP}")
+def test_declining_every_item_is_a_valid_answer() -> None:
+    cases, declined = check("cases: []\ndeclined: [{item: 1, reason: a}, {item: 2, reason: b}]\n")
     assert cases == ()
-    assert why == 'item 2 "`uv run sim list` prints rev1\'s mass, 2.5 kg": no case checks it'
+    assert [d.item for d in declined] == [1, 2]
+
+
+def test_an_item_neither_covered_nor_declined_is_declined_for_it() -> None:
+    cases, declined = check(f"cases:\n{HTTP}")
+    assert len(cases) == 1
+    assert declined == (Declined(item=2, reason="the authoring pass wrote no case for it"),)
 
 
 @pytest.mark.parametrize(
     ("body", "has_start", "message"),
     [
         ("cases: [", True, "not valid YAML"),
-        ("cases: []\nextra: 1\n", True, "either 'cases' or 'inexpressible'"),
-        ("inexpressible: {item: 9, reason: x}\n", True, "an existing item number"),
+        ("cases: []\nextra: 1\n", True, "'cases', 'declined' or both"),
+        ("declined: [{item: 9, reason: x}]\n", True, "declined item 9 is not an uncovered"),
+        (f"cases:\n{HTTP}declined: [{{item: 1, reason: x}}]\n", True, "declined item 1"),
         (f"cases:\n{HTTP}{COMMAND}", False, "compare: no start command"),
         (
             "cases:\n  - name: rm\n    item: 2\n    command: {argv: [rm, -rf, x], stdout: a}\n",
@@ -94,7 +102,15 @@ def test_an_item_no_case_checks_is_inexpressible() -> None:
             "t: item 3 is not an item to cover",
         ),
     ],
-    ids=["bad-yaml", "bad-shape", "bad-item", "no-start", "not-allowed", "test-item"],
+    ids=[
+        "bad-yaml",
+        "bad-shape",
+        "bad-item",
+        "covered-and-declined",
+        "no-start",
+        "not-allowed",
+        "test-item",
+    ],
 )
 def test_an_invalid_answer_is_refused_with_why(body: str, has_start: bool, message: str) -> None:
     with pytest.raises(CaseError, match=message):
@@ -142,7 +158,7 @@ def test_author_cases_retries_an_invalid_answer_once_then_gives_up(
     )
     runner = FakeRunner([bad, good])
     found = author_cases(settings, ticket(), runner, spec=None, home=home, cancel=threading.Event())
-    assert found.error is None and found.inexpressible is None
+    assert found.error is None and found.declined == ()
     assert len(found.cases) == 2
     assert found.input_tokens == 2000
     assert "Your previous answer was invalid" in runner.calls[1][0]

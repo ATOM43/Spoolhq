@@ -82,6 +82,13 @@ class TicketGitView(BaseModel):
     """When the project's open pull requests were last checked (this daemon's run)."""
 
 
+class DeclinedView(BaseModel):
+    item: int
+    """The "Done when" item, numbered from 1."""
+    reason: str
+    """Why no case can check it; the acceptance gate reports it ``not_checked``."""
+
+
 class AcceptanceView(BaseModel):
     """The ticket's acceptance case file on the default branch."""
 
@@ -91,6 +98,8 @@ class AcceptanceView(BaseModel):
     cases: int
     error: str | None
     """Why the file doesn't parse; the ticket can't run until it is fixed."""
+    declined: list[DeclinedView] = []
+    """The items the authoring pass found no case could check, and why."""
 
 
 class TicketDetail(TicketView):
@@ -120,7 +129,11 @@ class TicketDetail(TicketView):
             git=TicketGitView(**asdict(runs.git)),
             review_retries_left=runs.review_retries_left,
             acceptance=AcceptanceView(
-                path=cases.path, text=cases.text, cases=len(cases.cases), error=cases.error
+                path=cases.path,
+                text=cases.text,
+                cases=len(cases.cases),
+                error=cases.error,
+                declined=[DeclinedView(item=d.item, reason=d.reason) for d in cases.declined],
             )
             if cases
             else None,

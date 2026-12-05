@@ -79,13 +79,32 @@ cases:
     argv: [uv, run, sim, list]    # no shell
     exit_code: 0
     stdout: "rev1  2.5 kg"        # a substring stdout must contain
+- name: an updated demand is returned
+  item: 3
+  http:
+    before:                       # optional: requests that create the state first
+      - {method: POST, path: /api/demands, body: {load_n: 120}}
+    method: PUT                   # the expectations apply to this, the last request
+    path: "/api/demands/{{step1.id}}"
+    body: {load_n: 150}
+    status: 200
+    json: {load_n: 150}
+declined:                         # items no case can check, and why
+  - item: 4
+    reason: it asks for a README section
 ```
+
+An `http` case may list up to 10 `before` requests, run in order; each must only not fail (no connection error, status below 400), and the `status` and `json` expectations apply to the last request. A later request's `path`, `body` or `json` may use `{{stepN.id}}`, the `id` field of step N's JSON response (`before` counts from 1); only an earlier step may be named, and a step whose response has no `id` fails the case. There are no other variables and no conditions: a criterion that needs more is declined.
 
 In a `json` subset, objects match when every field they name matches; anything else, lists included, must be equal, and `true` never equals `1`. The file is parsed with ruamel's safe loader and validated (`services/gates/cases.py`); nothing in it is evaluated.
 
-**Written before the worktree.** When a ticket the planner generated (it has a `needs_examples` key, as for [`unanchored_criteria`](planner.md)) first starts and its file isn't on the default branch, the planner's backend runs once more, read-only, with the ticket, the spec and the evidence inventory, and answers with the cases or `inexpressible` naming an item (`services/planner/acceptance.py`). Code checks the answer: every item but the test-command one has a case, `http` cases only when there is a `start` command, and each command case's `argv` starts with one of the commands the implementer may run. An invalid answer is retried once. SpoolHQ then commits the file to the default branch as `spool: <ticket> acceptance cases`, from a throwaway worktree, and only then creates the ticket's worktree, so the cases are in its base. The pass needs an agent, so `spool run` returns at once and it runs in the run's worker.
+**Written at plan approval.** Approving a plan starts a background `plan` run in which the planner's backend, read-only, writes the cases of every approved ticket the planner generated (it has a `needs_examples` key, as for [`unanchored_criteria`](planner.md)), one at a time, with the ticket, the spec and the evidence inventory (`services/planner/acceptance.py`); the approval request returns at once. It answers with cases, and under `declined` each item no case can check, with why. Code checks the answer: `http` cases only when there is a `start` command, and each command case's `argv` starts with one of the commands the implementer may run. An item neither covered nor declined is declined as "the authoring pass wrote no case for it". An invalid answer is retried once. SpoolHQ commits each file to the default branch as `spool: <ticket> acceptance cases`, from a throwaway worktree, so the drawer's Acceptance cases section and the ticket list's case count show them from then on, and you can read and edit them before anything runs. The plan run's phase lines say what happened per ticket.
 
-A ticket whose items can't all be expressed, or whose file on the default branch is invalid, waits in `awaiting_approval` with the item and the reason, and never runs. Fix its "Done when" or write the file yourself and commit it, then approve: the ticket goes back to `ready` and the next run tries again. A ticket with `unanchored_criteria`, and a hand-written one, gets no pass. Until a ticket runs, you may edit its file on the default branch; the drawer shows it, and the ticket list shows each ticket's case count, also during plan review.
+The file SpoolHQ writes ends its header with `# spoolhq-sha256: <hash>`, the hash of the rest. Approving a plan again re-writes a ticket's file only while it still matches that hash; a file you edited is kept, as a re-plan keeps a ticket you edited.
+
+**Before the worktree.** When a generated ticket starts and its file isn't on the default branch (approval's pass failed, or hasn't reached it yet), the run's worker writes it the same way before creating the worktree, so the cases are always in its base. A run and approval's pass never write the same ticket at once: the second waits and finds the file.
+
+**Declined items run anyway.** A ticket whose items are all declined runs; its acceptance gate reports `not_checked` with each declined item and its reason, and lint, the tests and the reviewer cover it. A ticket with some cases runs them; the drawer lists the declined items. Only a pass that fails (the backend errs, or the answer never parses) or an invalid file on the default branch holds the ticket in `awaiting_approval` with the reason. Fix the cause or write the file yourself and commit it, then approve: the ticket goes back to `ready` and the next run tries again. A ticket with `unanchored_criteria`, and a hand-written one, gets no pass.
 
 **Immutable to the implementer.** Any change the branch makes under `gates.acceptance_dir` since its merge base with the default branch (a deleted or emptied file, a changed status, a dropped field, a shorter `stdout`, an added file) fails the policy step with "The agent changed its acceptance cases: <file>" and goes back as a retry, like the notes files. The implementer's prompt says where its cases are and that it must make them pass without editing them.
 
@@ -97,7 +116,7 @@ A ticket whose items can't all be expressed, or whose file on the default branch
 | `failed` | A case failed (the excerpt names each, with its item), the app never answered, the gate ran past `gates.acceptance.timeout_s`, or a port stayed held. |
 | `skipped` | Install or smoke failed: the app can't be judged by its criteria then. |
 | `error` | The ticket's file in the worktree is invalid. |
-| `not_checked` | The ticket has no cases, or carries `unanchored_criteria`. Never a pass. |
+| `not_checked` | The ticket has no cases (the excerpt lists each declined item and why), or carries `unanchored_criteria`. Never a pass. |
 
 ```yaml
 gates:

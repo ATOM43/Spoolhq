@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T70, T76, T81, T82 and the T43 and T48 follow
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
 
-## Flaky tests · SDK timeout bound and `just ci-wait`
-
-`test_a_timeout` gave a fake CLI one second to start and write a file, too little on a slow Windows runner; its four cases and Claude Code's `test_timeout` now allow 10 s and still check the timeout, not its duration. `just ci-wait` waits for the current commit's CI runs by ID from the full SHA, prints each run and job, and fails if any failed. Decisions 559–560. Full note: [unticketed](docs/plan/unticketed.md).
-
 ## T82 · Pick a model from a list, and test it
 
 Each role's model is a typeable list: live from a custom endpoint's models route, else a versioned list shipped in the package and refreshed by releases. Test runs one turn outside the project and reports the model the backend used, flagging a mismatch; Codex reports none. It reuses `no_model` and `ENTITLEMENT_CODES` and returns only fixed messages. An empty model shows as a problem. Decisions 561–567. Full note: [T82](docs/plan/T82-pick-a-model-from-a-list-and-test-it.md).
@@ -31,3 +27,7 @@ Codex's model suggestions now come from `codex debug models` for the logged-in a
 ## T70 · Acceptance tests land before the implementer
 
 A generated ticket now gets YAML acceptance cases (HTTP or command) written by the planner's backend and committed to main before its worktree exists. They run as their own `acceptance` gate after smoke, and any change to them sends the attempt back. An inexpressible item holds the ticket in `awaiting_approval`. On the dogfood plan only 2 of 11 tickets were expressible. Decisions 574–584. Full note: [T70](docs/plan/T70-acceptance-tests-land-before-the-implementer.md).
+
+## Acceptance cases · Authored at plan approval
+
+Plan approval now writes and commits every generated ticket's acceptance cases in a background plan run, so they can be read and edited first; re-approving keeps a file the user edited. Items no case can check are declined with a reason, shown in the drawer, and the gate reports them `not_checked` instead of holding the ticket. An HTTP case may run `before` requests and use `{{stepN.id}}`. Decisions 585–590. Full note: [unticketed](docs/plan/unticketed.md).

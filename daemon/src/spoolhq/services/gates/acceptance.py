@@ -10,16 +10,18 @@ See ``docs/gates.md#acceptance``.
 """
 
 import json
+import re
 import socket
 import subprocess
 import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import IO, Any
+from urllib.parse import quote
 
 import httpx
 
-from spoolhq.services.gates.cases import Case, CommandCase, HttpCase
+from spoolhq.services.gates.cases import STEP_REF, Case, CommandCase, HttpCase, HttpStep
 from spoolhq.services.gates.command import resolve_program, split_command
 from spoolhq.services.gates.model import ACCEPTANCE, GateResult, GateStatus
 from spoolhq.services.gates.output import clean
@@ -266,17 +268,64 @@ def _serve_and_request(
     return problems, server
 
 
+def fill(value: Any, ids: dict[int, Any], *, in_path: bool = False) -> Any:
+    """``value`` with each ``{{stepN.id}}`` replaced by step N's id: a string that is only
+    the placeholder becomes the id itself (a number stays a number); in a path it is
+    URL-quoted. KeyError names a step that returned no id."""
+    if isinstance(value, dict):
+        return {key: fill(item, ids) for key, item in value.items()}
+    if isinstance(value, list):
+        return [fill(item, ids) for item in value]
+    if not isinstance(value, str):
+        return value
+    if (whole := STEP_REF.fullmatch(value)) and not in_path:
+        return ids[int(whole[1])]
+
+    def one(ref: re.Match[str]) -> str:
+        found = ids[int(ref[1])]
+        text = found if isinstance(found, str) else json.dumps(found)
+        return quote(text, safe="") if in_path else text
+
+    return STEP_REF.sub(one, value)
+
+
 def _request(client: httpx.Client, case: HttpCase, left: float) -> str | None:
-    shown = f"{case.method} {case.path}"
-    try:
-        response = client.request(
-            case.method,
-            case.path,
-            json=case.body,
-            timeout=min(left, REQUEST_TIMEOUT_S),
-        )
-    except httpx.HTTPError as exc:
-        return f"{shown}: request failed: {exc}"
+    """Run ``case``'s steps in order; the expectations apply to the last one."""
+    ids: dict[int, Any] = {}
+    end = time.monotonic() + left
+    steps: list[HttpStep] = [*case.before, case]
+    for number, step in enumerate(steps, 1):
+        last = number == len(steps)
+        shown = f"{step.method} {step.path}" + ("" if len(steps) == 1 else f" (step {number})")
+        try:
+            path, body = fill(step.path, ids, in_path=True), fill(step.body, ids)
+        except KeyError as exc:
+            return f"{shown}: step {exc.args[0]}'s response had no id"
+        remaining = end - time.monotonic()
+        if remaining <= 0:
+            return f"{shown}: timed out"
+        try:
+            response = client.request(
+                step.method, path, json=body, timeout=min(remaining, REQUEST_TIMEOUT_S)
+            )
+        except httpx.HTTPError as exc:
+            return f"{shown}: request failed: {exc}"
+        if last:
+            return _expect(case, response, shown, ids)
+        if response.status_code >= 400:
+            return f"{shown}: status {response.status_code}, so the steps after it can't run"
+        try:
+            found = response.json()
+        except ValueError:
+            found = None
+        if isinstance(found, dict) and "id" in found:
+            ids[number] = found["id"]
+    return None  # pragma: no cover - the last step always returns
+
+
+def _expect(
+    case: HttpCase, response: httpx.Response, shown: str, ids: dict[int, Any]
+) -> str | None:
     if response.status_code != case.status:
         return f"{shown}: status {response.status_code}, expected {case.status}"
     if case.json_subset is None:
@@ -285,5 +334,9 @@ def _request(client: httpx.Client, case: HttpCase, left: float) -> str | None:
         body = response.json()
     except ValueError:
         return f"{shown}: the response isn't JSON: {_quote(response.text)}"
-    found = subset_mismatch(case.json_subset, body)
+    try:
+        expected = fill(case.json_subset, ids)
+    except KeyError as exc:
+        return f"{shown}: step {exc.args[0]}'s response had no id"
+    found = subset_mismatch(expected, body)
     return f"{shown}: {found}" if found else None

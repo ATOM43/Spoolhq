@@ -3,16 +3,25 @@
 A case is exactly one of two kinds, declarative and with nothing evaluated:
 
 - ``http``: method, path, optional JSON body, the expected status and an expected
-  response subset (``json``): the fields it names must match, others are ignored;
+  response subset (``json``): the fields it names must match, others are ignored.
+  Optional ``before`` requests run first, in order, and must only not fail; a later
+  step's path, body or ``json`` may use ``{{stepN.id}}``, the ``id`` field of step N's
+  JSON response (steps count from 1, ``before`` first). No other variable;
 - ``command``: an argument list, the expected exit code and a substring that stdout
   must contain.
+
+``declined`` lists the "Done when" items the authoring pass found no case could check,
+with why; the gate reports ``not_checked`` for them.
 
 The file is untrusted (written by an agent, editable by anyone): it is parsed with
 ruamel's safe loader and validated here; nothing in it is ever run through a shell.
 See ``docs/gates.md#acceptance``.
 """
 
+import hashlib
 import io
+import json
+import re
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Any, Literal
 
@@ -30,10 +39,15 @@ from ruamel.yaml.error import YAMLError
 DEFAULT_ACCEPTANCE_DIR = "tests/acceptance"
 MAX_CASES = 50
 MAX_FILE_BYTES = 256_000
+MAX_STEPS = 10
 HEADER = (
     "# Acceptance cases for {ticket}, committed by SpoolHQ before the ticket runs.\n"
     "# You may edit them until then; the implementer may not change this file.\n"
 )
+WRITTEN = "# spoolhq-sha256: {digest}\n"
+"""The last header line: the hash of the rest. A file whose rest no longer matches was
+edited by someone, and re-authoring keeps it."""
+STEP_REF = re.compile(r"\{\{step(\d+)\.id\}\}")
 Text = Annotated[str, StringConstraints(min_length=1, max_length=2_000)]
 
 
@@ -45,15 +59,31 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
 
-class HttpCase(_Strict):
+class HttpStep(_Strict):
     method: Literal["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
     path: Annotated[str, StringConstraints(pattern=r"^/[^\s]*$", max_length=2_000)]
     """Starts with ``/``; the runner adds the address of the app it started."""
     body: Any = None
     """Sent as JSON when set."""
+
+
+class HttpCase(HttpStep):
+    before: list[HttpStep] = Field(default=[], max_length=MAX_STEPS)
+    """Requests run first, in order; each must only not fail (no error, status < 400)."""
     status: int = Field(ge=100, le=599)
     json_subset: Any = Field(default=None, alias="json")
     """The response's JSON must contain this: every named field, recursively."""
+
+    @model_validator(mode="after")
+    def _earlier_steps(self) -> "HttpCase":
+        steps = [*self.before, self]
+        for number, step in enumerate(steps, 1):
+            used = [step.path, json.dumps(step.body)]
+            used += [json.dumps(self.json_subset)] if step is self else []
+            for ref in STEP_REF.finditer(" ".join(used)):
+                if not 1 <= int(ref[1]) < number:
+                    raise ValueError(f"step {number} uses {ref[0]}, not an earlier step")
+        return self
 
 
 class CommandCase(_Strict):
@@ -77,9 +107,15 @@ class Case(_Strict):
         return self
 
 
+class Declined(_Strict):
+    item: int = Field(ge=1)
+    reason: Text
+
+
 class CaseFile(_Strict):
     ticket: Text
     cases: list[Case] = Field(max_length=MAX_CASES)
+    declined: list[Declined] = Field(default=[], max_length=MAX_CASES)
 
 
 def case_path(acceptance_dir: str, ticket_id: str) -> str:
@@ -96,6 +132,11 @@ def _errors(exc: ValidationError) -> str:
 
 def parse_cases(text: str, ticket_id: str) -> tuple[Case, ...]:
     """The cases in ``text``; CaseError if it doesn't parse or names another ticket."""
+    return tuple(parse_case_file(text, ticket_id).cases)
+
+
+def parse_case_file(text: str, ticket_id: str) -> CaseFile:
+    """The whole file in ``text``: its cases and declined items; CaseError as above."""
     if len(text.encode("utf-8")) > MAX_FILE_BYTES:
         raise CaseError(f"more than {MAX_FILE_BYTES:,} bytes")
     try:
@@ -108,29 +149,50 @@ def parse_cases(text: str, ticket_id: str) -> tuple[Case, ...]:
         raise CaseError(_errors(exc)) from None
     if parsed.ticket != ticket_id:
         raise CaseError(f"the file is for {parsed.ticket}, not {ticket_id}")
-    return tuple(parsed.cases)
+    return parsed
 
 
-def load_cases(root: Path, acceptance_dir: str, ticket_id: str) -> tuple[Case, ...] | None:
-    """The ticket's cases under ``root`` (a worktree or the repo); ``None`` with no file.
+def load_cases(root: Path, acceptance_dir: str, ticket_id: str) -> CaseFile | None:
+    """The ticket's case file under ``root`` (a worktree or the repo); ``None`` with no file.
     CaseError for a file that is there but invalid, a symlink or not a file."""
     path = root / case_path(acceptance_dir, ticket_id)
     if not path.exists() and not path.is_symlink():
         return None
     if path.is_symlink() or not path.is_file():
         raise CaseError(f"{case_path(acceptance_dir, ticket_id)} is not a regular file")
-    return parse_cases(path.read_text(encoding="utf-8", errors="replace"), ticket_id)
+    return parse_case_file(path.read_text(encoding="utf-8", errors="replace"), ticket_id)
 
 
-def dump_cases(ticket_id: str, cases: tuple[Case, ...]) -> str:
-    """The file SpoolHQ commits: a header and the cases, in a stable form."""
-    data = {
+def _digest(body: str) -> str:
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+def dump_cases(ticket_id: str, cases: tuple[Case, ...], declined: tuple[Declined, ...] = ()) -> str:
+    """The file SpoolHQ commits: a header ending in the hash of the rest, then the cases
+    and declined items, in a stable form."""
+    data: dict[str, Any] = {
         "ticket": ticket_id,
-        "cases": [case.model_dump(by_alias=True, exclude_none=True) for case in cases],
+        "cases": [
+            case.model_dump(by_alias=True, exclude_none=True, exclude_defaults=True)
+            for case in cases
+        ],
     }
+    if declined:
+        data["declined"] = [item.model_dump() for item in declined]
     yaml = YAML(typ="safe", pure=True)
     yaml.default_flow_style = False
     yaml.representer.sort_base_mapping_type_on_output = False
     out = io.StringIO()
     yaml.dump(data, out)
-    return HEADER.format(ticket=ticket_id) + out.getvalue()
+    body = out.getvalue()
+    return HEADER.format(ticket=ticket_id) + WRITTEN.format(digest=_digest(body)) + body
+
+
+def written_by_spoolhq(text: str) -> bool:
+    """Whether ``text`` is exactly as SpoolHQ wrote it: nobody edited it since."""
+    header = HEADER.format(ticket="x").count("\n")
+    lines = text.splitlines(keepends=True)
+    if len(lines) <= header:
+        return False
+    found = re.fullmatch(r"# spoolhq-sha256: ([0-9a-f]{64})\n", lines[header])
+    return found is not None and found[1] == _digest("".join(lines[header + 1 :]))

@@ -56,6 +56,17 @@ def test_the_detail_shows_the_file_on_main_or_why_it_is_invalid(
         "text": CASES,
         "cases": 2,
         "error": None,
+        "declined": [],
     }
     broken = client.get("/api/projects/demo/tickets/T02", headers=auth(token)).json()
     assert broken["acceptance"]["error"] == "the file is for T09, not T02"
+
+
+def test_the_detail_lists_the_declined_items(
+    client: TestClient, token: str, workspace: Path, git_repo: Path
+) -> None:
+    write_ticket(workspace, "T01", "")
+    commit_cases(git_repo, "T01", "ticket: T01\ncases: []\ndeclined: [{item: 2, reason: no API}]\n")
+    found = client.get("/api/projects/demo/tickets/T01", headers=auth(token)).json()
+    assert found["acceptance"]["cases"] == 0
+    assert found["acceptance"]["declined"] == [{"item": 2, "reason": "no API"}]

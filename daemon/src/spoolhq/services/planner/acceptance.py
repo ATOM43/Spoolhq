@@ -2,11 +2,13 @@
 acceptance cases (``services/gates/cases.py``) before the ticket first runs.
 
 The agent reads the repository and answers with one ``<cases>`` block of YAML: the cases,
-or ``inexpressible`` naming the item that defeats the two case kinds. Code checks the
-answer: valid cases, every item but the test-command one covered, ``http`` cases only
-when there is a ``start`` command, and command cases only from the implementer's own
-commands. An invalid answer is retried once with the errors; an uncovered item counts as
-inexpressible. Everything the agent wrote is untrusted and parsed with the safe loader.
+and under ``declined`` each item the two case kinds can't check, with why. Code checks
+the answer: valid cases, ``http`` cases only when there is a ``start`` command, and
+command cases only from the implementer's own commands. An item neither covered nor
+declined is declined for it. Declining is a valid answer, not a failure: the ticket
+runs, and its acceptance gate reports those items ``not_checked``. An invalid answer is
+retried once with the errors. Everything the agent wrote is untrusted and parsed with
+the safe loader.
 """
 
 import json
@@ -22,7 +24,7 @@ from ruamel.yaml.error import YAMLError
 
 from spoolhq.services.agents import AgentEvent, AgentPolicy, AgentRunner, Budget, Outcome, RunResult
 from spoolhq.services.context import escape_closing_tag, keep_head, render_template
-from spoolhq.services.gates import Case, CaseError, command_refusal, parse_cases
+from spoolhq.services.gates import Case, CaseError, Declined, command_refusal, parse_case_file
 from spoolhq.services.planner.criteria import is_test_item
 from spoolhq.services.planner.evidence import Source, collect_evidence, trim_evidence
 from spoolhq.services.projects import Project
@@ -33,15 +35,16 @@ MAX_TURNS = 20
 ATTEMPTS = 2
 _BLOCK_RE = re.compile(r"<cases>(.*?)</cases>", re.DOTALL)
 _FENCE_RE = re.compile(r"^```[a-zA-Z]*\n(.*)\n```$", re.DOTALL)
+UNCOVERED = "the authoring pass wrote no case for it"
 
 
 @dataclass(frozen=True)
 class Authored:
-    """What the pass produced: cases, or why it couldn't (``inexpressible`` names the
-    item; ``error`` is an agent or answer failure), and the tokens it used."""
+    """What the pass produced: cases and the items it declined, or ``error`` (an agent or
+    answer failure, so nothing to commit), and the tokens it used."""
 
     cases: tuple[Case, ...] = ()
-    inexpressible: str | None = None
+    declined: tuple[Declined, ...] = ()
     error: str | None = None
     input_tokens: int = 0
     output_tokens: int = 0
@@ -99,8 +102,8 @@ def check_answer(
     *,
     commands: Sequence[str],
     has_start: bool,
-) -> tuple[tuple[Case, ...], str | None]:
-    """The answer's cases, or ``((), "item N: reason")`` when an item is inexpressible.
+) -> tuple[tuple[Case, ...], tuple[Declined, ...]]:
+    """The answer's cases and declined items, every item but the test one in either.
     Raises CaseError, naming every problem, when the answer itself is invalid."""
     blocks = _BLOCK_RE.findall(final_text)
     if not blocks:
@@ -113,32 +116,41 @@ def check_answer(
         data = YAML(typ="safe", pure=True).load(text)
     except YAMLError as exc:
         raise CaseError(f"the <cases> block is not valid YAML: {exc}") from None
-    if isinstance(data, dict) and set(data) == {"inexpressible"}:
-        found = data["inexpressible"]
-        item = found.get("item") if isinstance(found, dict) else None
-        reason = found.get("reason") if isinstance(found, dict) else None
-        if not isinstance(item, int) or not 1 <= item <= len(items) or not isinstance(reason, str):
-            raise CaseError("inexpressible needs an existing item number and a reason")
-        return (), f'item {item} "{items[item - 1]}": {reason.strip()}'
-    if not isinstance(data, dict) or set(data) != {"cases"}:
-        raise CaseError("the <cases> block must hold either 'cases' or 'inexpressible'")
-    # Back through parse_cases as one line of JSON (which is YAML) to validate it.
-    cases = parse_cases(f"ticket: {ticket.id}\ncases: {json.dumps(data['cases'])}\n", ticket.id)
+    if not isinstance(data, dict) or not data or not set(data) <= {"cases", "declined"}:
+        raise CaseError("the <cases> block must hold 'cases', 'declined' or both")
+    # Back through parse_case_file as one line of JSON (which is YAML) to validate it.
+    body = {
+        "ticket": ticket.id,
+        "cases": data.get("cases") or [],
+        "declined": data.get("declined") or [],
+    }
+    parsed = parse_case_file(json.dumps(body) + "\n", ticket.id)
     problems: list[str] = []
-    for case in cases:
-        if case.item > len(items) or is_test_item(items[case.item - 1]):
+
+    def not_an_item(number: int) -> bool:
+        return number > len(items) or is_test_item(items[number - 1])
+
+    for case in parsed.cases:
+        if not_an_item(case.item):
             problems.append(f"{case.name}: item {case.item} is not an item to cover")
         if case.http is not None and not has_start:
             problems.append(f"{case.name}: no start command, so no http case can run")
         if case.command is not None and (refused := command_refusal(case.command.argv, commands)):
             problems.append(f"{case.name}: {refused}")
+    covered = {case.item for case in parsed.cases}
+    for item in parsed.declined:
+        if not_an_item(item.item) or item.item in covered:
+            problems.append(f"declined item {item.item} is not an uncovered item to cover")
     if problems:
         raise CaseError("; ".join(problems))
-    covered = {case.item for case in cases}
-    for number, item in enumerate(items, 1):
-        if number not in covered and not is_test_item(item):
-            return (), f'item {number} "{item}": no case checks it'
-    return cases, None
+    declined = list(parsed.declined)
+    said = covered | {item.item for item in declined}
+    declined += [
+        Declined(item=number, reason=UNCOVERED)
+        for number, item in enumerate(items, 1)
+        if number not in said and not is_test_item(item)
+    ]
+    return tuple(parsed.cases), tuple(sorted(declined, key=lambda item: item.item))
 
 
 def author_cases(
@@ -201,7 +213,7 @@ def author_cases(
             detail = f": {result.error}" if result.error else ""
             return done(error=f"the authoring pass ended: {result.outcome.value}{detail}")
         try:
-            cases, inexpressible = check_answer(
+            cases, declined = check_answer(
                 final[-1] if final else result.summary,
                 ticket,
                 commands=commands,
@@ -210,5 +222,5 @@ def author_cases(
         except CaseError as exc:
             errors = [str(exc)]
             continue
-        return done(cases=cases, inexpressible=inexpressible)
+        return done(cases=cases, declined=declined)
     return done(error="the authoring pass's answer was invalid: " + "; ".join(errors))

@@ -13,7 +13,12 @@ from pathlib import Path
 import pytest
 
 from spoolhq.services.gates import GateResult, GateStatus, acceptance, gate_env
-from spoolhq.services.gates.acceptance import command_refusal, run_acceptance, subset_mismatch
+from spoolhq.services.gates.acceptance import (
+    command_refusal,
+    fill,
+    run_acceptance,
+    subset_mismatch,
+)
 from spoolhq.services.gates.cases import Case, parse_cases
 from spoolhq.services.gates.runner import free_port
 from tests.services.gates.test_process import alive
@@ -121,6 +126,15 @@ def test_a_subset_matches_named_fields_and_ignores_the_rest() -> None:
     assert subset_mismatch({"a": 1}, [1]) == "$: expected an object, got [1]"
 
 
+def test_fill_puts_an_earlier_steps_id_in_place() -> None:
+    ids = {1: 7, 2: "a b"}
+    assert fill({"id": "{{step1.id}}", "x": ["n{{step1.id}}"]}, ids) == {"id": 7, "x": ["n7"]}
+    assert fill("/api/{{step2.id}}/{{step1.id}}", ids, in_path=True) == "/api/a%20b/7"
+    assert fill(3, ids) == 3
+    with pytest.raises(KeyError):
+        fill("{{step3.id}}", ids)
+
+
 def test_a_command_must_start_with_one_the_implementer_may_run() -> None:
     allowed = ["just test", "uv run spool"]
     assert command_refusal(["just", "test", "-k", "x"], allowed) is None
@@ -190,6 +204,44 @@ def test_http_cases_pass_on_status_and_named_fields(tmp_path: Path) -> None:
     result = run(tmp_path, cases(ITEMS_OK + ECHO), start=app("serve", pid_file))
     assert (result.status, result.excerpt) == (GateStatus.PASSED, "")
     assert gone(pid_file)
+
+
+THING = """\
+- name: a stored thing can be read back
+  item: 1
+  http:
+    before:
+    - {method: POST, path: /api/things, body: {name: rev2}}
+    method: GET
+    path: "/api/things/{{step1.id}}"
+    status: 200
+    json: {id: "{{step1.id}}", name: rev2}
+"""
+
+
+def test_a_multi_step_case_uses_an_earlier_steps_id(tmp_path: Path) -> None:
+    pid_file = tmp_path / "pids"
+    result = run(tmp_path, cases(THING), start=app("serve", pid_file))
+    assert result.status is GateStatus.PASSED, result.excerpt
+
+
+def test_a_failing_earlier_step_fails_the_case_and_names_the_step(tmp_path: Path) -> None:
+    pid_file = tmp_path / "pids"
+    broken = THING.replace("path: /api/things,", "path: /api/nothing,", 1)
+    broken = broken.replace("method: POST", "method: GET", 1)
+    result = run(tmp_path, cases(broken), start=app("serve", pid_file))
+    assert result.status is GateStatus.FAILED
+    assert "GET /api/nothing (step 1): status 404, so the steps after it can't run" in (
+        result.excerpt
+    )
+
+
+def test_a_step_using_an_id_its_step_never_returned_fails(tmp_path: Path) -> None:
+    pid_file = tmp_path / "pids"
+    no_id = THING.replace("path: /api/things,", "path: /api/echo,", 1)
+    result = run(tmp_path, cases(no_id), start=app("serve", pid_file))
+    assert result.status is GateStatus.FAILED
+    assert "(step 2): step 1's response had no id" in result.excerpt
 
 
 def test_an_http_case_fails_when_one_named_field_differs(tmp_path: Path) -> None:

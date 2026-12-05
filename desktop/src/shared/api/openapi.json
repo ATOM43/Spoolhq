@@ -3244,6 +3244,14 @@
               }
             ],
             "title": "Error"
+          },
+          "declined": {
+            "items": {
+              "$ref": "#/components/schemas/DeclinedView"
+            },
+            "type": "array",
+            "title": "Declined",
+            "default": []
           }
         },
         "type": "object",
@@ -3841,6 +3849,24 @@
           "desktop"
         ],
         "title": "DaemonSettings"
+      },
+      "DeclinedView": {
+        "properties": {
+          "item": {
+            "type": "integer",
+            "title": "Item"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item",
+          "reason"
+        ],
+        "title": "DeclinedView"
       },
       "DesktopSettings": {
         "properties": {

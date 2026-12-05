@@ -1006,6 +1006,11 @@ export interface components {
             cases: number;
             /** Error */
             error: string | null;
+            /**
+             * Declined
+             * @default []
+             */
+            declined: components["schemas"]["DeclinedView"][];
         };
         /**
          * AgentTest
@@ -1199,6 +1204,13 @@ export interface components {
                 [key: string]: components["schemas"]["SecretView"];
             };
             desktop: components["schemas"]["DesktopSettings"];
+        };
+        /** DeclinedView */
+        DeclinedView: {
+            /** Item */
+            item: number;
+            /** Reason */
+            reason: string;
         };
         /**
          * DesktopSettings
