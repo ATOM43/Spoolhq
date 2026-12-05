@@ -29,6 +29,7 @@ from spoolhq.services.agents import (
 from tests.services.agents.test_contract import lint_failure
 
 REAL = set(os.environ.get("SPOOLHQ_REAL_BACKENDS", "").split(","))
+CODEX_MODEL = os.environ.get("SPOOLHQ_CODEX_MODEL")  # Codex never picks its own default
 LINT = "uv run ruff check ."
 PROMPT = (
     f"Run this shell command once, exactly as written, from the current directory: {LINT} "
@@ -51,7 +52,7 @@ BACKENDS: dict[str, Callable[[], AgentRunner]] = {
     # A model a subscription can run without usage credits.
     "claude": lambda: ClaudeCliRunner(model="sonnet"),
     # The project is under pytest's temp folder; the sandbox itself is what's under test.
-    "codex": lambda: CodexCliRunner(allow_temp_worktree=True),
+    "codex": lambda: CodexCliRunner(allow_temp_worktree=True, model=CODEX_MODEL),
 }
 
 pytestmark = [pytest.mark.real_agent, pytest.mark.integration]
@@ -63,6 +64,8 @@ def test_the_backend_runs_the_lint_command_and_sees_its_exit_code(
 ) -> None:
     if name not in REAL:
         pytest.skip(f"needs SPOOLHQ_REAL_BACKENDS={name}")
+    if name == "codex" and not CODEX_MODEL:
+        pytest.skip("needs SPOOLHQ_CODEX_MODEL")
     runner = BACKENDS[name]()
     if not runner.detect().usable:
         pytest.skip(f"{runner.name} is not installed, logged in and able to enforce the policy")

@@ -35,7 +35,9 @@ from spoolhq.services.agents.model import (
     BackendInfo,
     Billing,
     Budget,
+    Outcome,
     RunResult,
+    no_model,
 )
 from spoolhq.services.agents.process import Session
 from spoolhq.services.agents.runner import (
@@ -261,13 +263,15 @@ class CodexCliRunner:
         policy = with_codex_home(policy, env, home=self._home, codex_exe=cmd[0])
         check_worktree(policy, self._home)
         model = model or self.model
-        argv = build_argv(cmd, policy, model=model, base_url=self.base_url)
         parser = CodexStreamParser(
             policy.worktree,
             read_only=policy.read_only,
             model=model or "",
             backend_version=info.version or "",
         )
+        if model is None:  # --ignore-user-config: never fall back to the CLI's default
+            return parser.finish(Outcome.ERROR, no_model(BACKEND_NAME))
+        argv = build_argv(cmd, policy, model=model, base_url=self.base_url)
         session = Session(argv, policy.worktree, env, prompt, label="Codex CLI")
         try:
             return session.drive(parser, budget, on_event, on_raw, cancel)

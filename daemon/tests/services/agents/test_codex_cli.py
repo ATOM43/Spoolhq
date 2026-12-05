@@ -37,6 +37,7 @@ from tests.conftest import (
     sandbox_which,
 )
 
+MODEL = "codex-test-model"
 BUDGET = Budget(max_turns=30, max_usd=None, max_tokens=None)
 SUCCESS = CODEX_FIXTURES / "success_writes_file.jsonl"
 ALL_PARTS = {
@@ -72,7 +73,8 @@ def runner(
         which=which,
         home=tmp_path / "user-home",
         system_config=system_config or tmp_path / "no-system-config.toml",
-        **{"allow_temp_worktree": True, **kwargs},  # pytest's tmp_path is a temp folder
+        # pytest's tmp_path is a temp folder
+        **{"allow_temp_worktree": True, "model": MODEL, **kwargs},
     )
 
 
@@ -216,7 +218,8 @@ def test_run_end_to_end(tmp_path: Path, policy: AgentPolicy, worktree: Path) -> 
     record = read_record(tmp_path)
     env = child_env(os.environ, platform="linux")
     home = tmp_path / "user-home"
-    expected = build_argv([], with_codex_home(policy, env, home=home, codex_exe=sys.executable))
+    with_home = with_codex_home(policy, env, home=home, codex_exe=sys.executable)
+    expected = build_argv([], with_home, model=MODEL)
     assert record["argv"] == expected
     assert record["stdin"] == AGENT_PROMPT  # on stdin, never in argv
     assert AGENT_PROMPT not in record["argv"]
@@ -307,6 +310,25 @@ def test_a_given_model_wins(tmp_path: Path, policy: AgentPolicy) -> None:
     )
     argv = read_record(tmp_path)["argv"]
     assert argv[argv.index("--model") + 1] == "given"
+
+
+@pytest.mark.integration
+def test_the_configured_model_is_always_sent(tmp_path: Path, policy: AgentPolicy) -> None:
+    run(runner(tmp_path), policy)
+    argv = read_record(tmp_path)["argv"]
+    assert argv[argv.index("--model") + 1] == MODEL
+    assert "--ignore-user-config" in argv
+
+
+def test_no_model_refuses_the_attempt_naming_the_field(tmp_path: Path, policy: AgentPolicy) -> None:
+    # --ignore-user-config drops the user's model, so the CLI would pick its own default.
+    agent = runner(tmp_path, model=None)
+    agent.detect()
+    (tmp_path / "record.json").unlink(missing_ok=True)
+    result, _ = run(agent, policy)
+    assert result.outcome is Outcome.ERROR
+    assert "agents.backends.codex-cli.model" in (result.error or "")
+    assert not (tmp_path / "record.json").exists()  # codex exec never started
 
 
 @pytest.mark.integration

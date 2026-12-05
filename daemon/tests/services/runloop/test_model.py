@@ -149,6 +149,7 @@ def test_a_ticket_runs_end_to_end_on_codex(
             home=tmp_path / "user-home",
             system_config=tmp_path / "no-system-config.toml",
             allow_temp_worktree=True,  # pytest's tmp_path is a temp folder
+            model="codex-test-model",
         )
 
     implementer = codex(
@@ -220,6 +221,7 @@ def test_a_ticket_runs_end_to_end_on_the_agent_sdk(
             platform="linux",
             which=sandbox_which,
             home=tmp_path / "user-home",
+            model="claude-test-model",
         )
 
     implementer = sdk(AGENT_FIXTURES / "success_writes_file.jsonl", "impl.json")

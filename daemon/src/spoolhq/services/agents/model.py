@@ -340,3 +340,15 @@ class BackendInfo:
     @property
     def usable(self) -> bool:
         return self.installed and self.logged_in and self.policy_enforceable
+
+
+def no_model(backend: str) -> str:
+    """Why a run with no model refuses to start. Every adapter ignores its CLI's own
+    settings, so without a name the CLI would pick its built-in default, which can change
+    on an upgrade and may need credits this account lacks (T81)."""
+    return (
+        f"No model is set for {backend}: set agents.backends.{backend}.model (or the role's "
+        "agents.<role>.model) in project.yaml. SpoolHQ ignores the CLI's own settings, so "
+        "it would pick its built-in default, which can change on an upgrade and which your "
+        "account may not be able to use"
+    )

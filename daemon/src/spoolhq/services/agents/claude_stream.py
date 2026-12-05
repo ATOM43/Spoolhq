@@ -58,6 +58,9 @@ MICRO = Decimal(1_000_000)
 # "Claude AI usage limit reached|1792310400": the epoch is the reset time.
 USAGE_LIMIT_RE = re.compile(r"usage limit[^|]*(?:\|\s*(\d+))?", re.IGNORECASE)
 MODEL_SETTING = f"agents.backends.{BACKEND_NAME}.model"
+# errorCodes meaning this account may not use the model at all, so waiting won't help.
+# Add a code only once it is seen and understood: an unknown one still pauses (T81).
+ENTITLEMENT_CODES = frozenset({"credits_required"})
 
 
 class PolicyViolation(Exception):
@@ -291,11 +294,11 @@ class ClaudeStreamParser:
         status = str(info.get("status", ""))
         reset_at = epoch_to_datetime(info.get("resetsAt"))
         code = info.get("errorCode")
-        if status == "rejected" and code:
-            # Window limits carry no errorCode; a code (credits_required, …) means this
-            # account may not use the model at all, so waiting would not help.
+        if status == "rejected" and code in ENTITLEMENT_CODES:
             self._refused = str(code)
         elif status == "rejected":
+            if code:  # fail toward pausing, as before codes existed
+                logger.warning("unknown rate-limit errorCode %r; treated as a usage limit", code)
             self._limit_seen = self._limit_last = True
             self._reset_at = reset_at or self._reset_at
         return [RateLimit(status=status, reset_at=reset_at)]

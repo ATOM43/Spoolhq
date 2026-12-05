@@ -37,6 +37,7 @@ from tests.conftest import (
     sandbox_which,
 )
 
+MODEL = "claude-test-model"
 BUDGET = Budget(max_turns=30, max_usd=None, max_tokens=None, timeout_s=60)
 pytestmark = pytest.mark.integration  # each run starts the fake CLI as a subprocess
 
@@ -58,7 +59,7 @@ def runner(tmp_path: Path, scenario: Path, *options: str, **kwargs: Any) -> Agen
         platform=kwargs.pop("platform", "linux"),
         which=sandbox_which,
         home=tmp_path / "user-home",
-        **kwargs,
+        **{"model": MODEL, **kwargs},
     )
 
 
@@ -138,6 +139,19 @@ def test_without_a_key_nothing_starts(tmp_path: Path, policy: AgentPolicy) -> No
     with pytest.raises(BackendUnavailableError, match="^backend 'claude-agent-sdk' needs an API"):
         run(sdk, policy)
     assert not record_path.exists()
+
+
+def test_no_model_refuses_the_attempt_naming_the_field(
+    tmp_path: Path, policy: AgentPolicy, stored_key: str
+) -> None:
+    # --setting-sources= drops the user's model, so the CLI would pick its own default.
+    sdk = runner(tmp_path, AGENT_FIXTURES / "success_writes_file.jsonl", model=None)
+    sdk.detect()
+    (tmp_path / "record.json").unlink(missing_ok=True)
+    result, _, _ = run(sdk, policy)
+    assert result.outcome is Outcome.ERROR
+    assert "agents.backends.claude-agent-sdk.model" in (result.error or "")
+    assert not (tmp_path / "record.json").exists()  # the CLI never started
 
 
 def test_a_stored_login_is_never_used(tmp_path: Path, policy: AgentPolicy, stored_key: str) -> None:

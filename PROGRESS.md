@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T69, T76, T81 and the T43 and T48 follow-ups.
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
 
-## T69 · Criteria anchored to real values
-
-The planner gets an evidence inventory (sample data, and an untemplated repo's test literals) and must give each ticket a "Done when" literal or a `needs_examples` reason. `unanchored_criteria` is a non-blocking plan warning, recomputed at approval; after two follow-ups it means neither, and only for tickets carrying the key. Decisions 528–536. Full note: [T69](docs/plan/T69-the-planner-writes-criteria-anchored-to-real-values.md).
-
 ## T76 · Unattended mode
 
 `run.unattended` grants the person-only pauses (`review_required`, `diff_size`), holds tickets for the other rules unless `run.unattended_allow` names them, and lets `run all` carry on past held and blocked tickets. `run.budget_tokens` and `run.budget_minutes` pause the run; every stop records a summary of each ticket. The follow-up stores the session and makes budgets cumulative. Decisions 537–542, 517–521. Full note: [T76](docs/plan/T76-unattended-mode.md).
@@ -31,3 +27,7 @@ The four reported flakes came from tests patching `subprocess`, `time` and `sys`
 ## T81 · The Claude Code backend sends an explicit model
 
 Claude Code always gets `--model` (the role's, else `agents.backends.claude-code-cli.model`); with neither, the attempt refuses before the CLI starts. A rejected rate-limit event with an `errorCode` such as `credits_required` is an error naming the model, not a pause. Usage limits need a positive signal and keep exit code and stderr. A reset beyond `limits.max_usage_pause_h` (24) blocks. Decisions 550–554. Full note: [T81](docs/plan/T81-the-claude-code-backend-sends-an-explicit-model.md).
+
+## T81 follow-up · Every adapter names its model
+
+Codex and the Agent SDK now refuse a run without a role or backend model, as Claude Code does, naming `agents.backends.<backend>.model`. Only a known entitlement code (`credits_required`) turns a rejected rate-limit event into an error; an unknown code still pauses and is logged. The live Claude test checks that only commands outside the allowlist were denied, not how many. Decisions 555–558. Full note: [T81](docs/plan/T81-the-claude-code-backend-sends-an-explicit-model.md).

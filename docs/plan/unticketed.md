@@ -148,3 +148,7 @@ Measured with `just test`'s `-n auto` (CI runs the same `-n auto`), 50 full-suit
 - `gates/test_process.py::test_timeout_stops_the_whole_process_tree`: unreproduced in 100 runs (50 full, 50 loaded). It uses the same `alive()`, so it is probably the same race; not confirmed.
 - `gates/test_smoke.py` port 8000 tests: never failed, but every worker shared the real port 8000. They now use an ephemeral listener (DECISIONS 548).
 - 29 patches of shared standard-library modules in 13 test files were changed to `patch_module`; `scripts/check_test_patches.py`, run by `just lint`, fails on new ones (DECISIONS 549).
+
+## T81 follow-up · Every adapter names its model (2026-12-05)
+
+Codex and the Agent SDK refuse a run without a model, as Claude Code does; only `credits_required` (a known entitlement code) blocks, and an unknown `errorCode` pauses and is logged; the live Claude test asserts what was denied, not how often. Full note and decisions 555–558: [T81](T81-the-claude-code-backend-sends-an-explicit-model.md#progress).

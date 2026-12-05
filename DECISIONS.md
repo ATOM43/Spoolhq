@@ -558,3 +558,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 552 · A usage limit needs a positive signal, and keeps its exit code and stderr · docs/decisions/agents.md
 553 · `--max-turns` is not in `claude --help` on 2.1.336, but still accepted; watch it · docs/decisions/agents.md
 554 · A usage limit resetting more than `limits.max_usage_pause_h` away blocks the ticket · docs/decisions/runloop.md
+555 · Every adapter names its model; with none configured the attempt refuses to start · docs/decisions/agents.md
+556 · Only known entitlement `errorCode`s make a rejected `rate_limit_event` a configuration error; an unknown code is still a usage limit, and is logged · docs/decisions/agents.md
+557 · The live Claude test checks what was denied, not how many times · docs/decisions/agents.md
+558 · The real Codex tests take their model from `SPOOLHQ_CODEX_MODEL` and skip without it · docs/decisions/agents.md

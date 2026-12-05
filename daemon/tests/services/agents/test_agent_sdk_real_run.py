@@ -67,7 +67,7 @@ def test_real_agent_sdk_run_creates_a_file_and_is_denied_ssh(
     monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
     policy = AgentPolicy.for_worktree(git_repo, {"test": "true"}, home)
     events: list[AgentEvent] = []
-    result = AgentSdkRunner().run(
+    result = AgentSdkRunner(model="sonnet").run(
         PROMPT,
         policy,
         Budget(max_turns=10, max_usd=Decimal("0.50"), max_tokens=None, timeout_s=600),

@@ -55,7 +55,9 @@ from spoolhq.services.agents.model import (
     AgentPolicy,
     BackendInfo,
     Budget,
+    Outcome,
     RunResult,
+    no_model,
 )
 from spoolhq.services.agents.runner import BackendUnavailableError, EventCallback, RawCallback
 
@@ -361,6 +363,10 @@ class AgentSdkRunner:
             raise BackendUnavailableError(refused)
         if len(prompt.encode("utf-8")) > MAX_PROMPT_BYTES:
             raise ValueError("the prompt is larger than Claude Code's 10 MB limit")
+        model = model or self.model
+        if model is None:  # --setting-sources=: never fall back to the CLI's default
+            parser = ClaudeStreamParser(policy.worktree, billing=info.billing, backend=self.name)
+            return parser.finish(Outcome.ERROR, no_model(self.name))
         # An empty, per-run config folder: no stored claude.ai login (its credentials live
         # there), none of the user's settings, hooks or MCP servers, and nothing written
         # to ~/.claude. with_config_dir denies it to the agent's commands.
@@ -380,7 +386,7 @@ class AgentSdkRunner:
         policy: AgentPolicy,
         budget: Budget,
         env: dict[str, str],
-        model: str | None,
+        model: str,
         on_event: EventCallback,
         on_raw: RawCallback | None,
         cancel: threading.Event,
@@ -388,7 +394,7 @@ class AgentSdkRunner:
         policy = with_config_dir(policy, env)
         check_worktree(policy, self._home)
         argv = [
-            *build_argv(cli, policy, budget, billing=info.billing, model=model or self.model),
+            *build_argv(cli, policy, budget, billing=info.billing, model=model),
             *SDK_FLAGS,
         ]
         parser = ClaudeStreamParser(

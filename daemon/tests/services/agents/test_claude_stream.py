@@ -368,13 +368,26 @@ def test_credits_required_is_an_error_naming_the_model(worktree: Path) -> None:
     assert any(isinstance(event, RateLimit) and event.status == "rejected" for event in events)
 
 
-def test_an_entitlement_code_without_a_result_is_an_error(worktree: Path) -> None:
+def test_a_known_entitlement_code_without_a_result_is_an_error(worktree: Path) -> None:
     parser = ClaudeStreamParser(worktree, billing="subscription")
-    info = {"status": "rejected", "errorCode": "model_not_allowed", "resetsAt": 1792317600}
+    info = {"status": "rejected", "errorCode": "credits_required", "resetsAt": 1792317600}
     replay(parser, [INIT, {"type": "rate_limit_event", "rate_limit_info": info}])
     run = parser.finish()
     assert run.outcome is Outcome.ERROR
-    assert "(model_not_allowed)" in (run.error or "")
+    assert "(credits_required)" in (run.error or "")
+
+
+def test_an_unknown_error_code_still_pauses_and_is_logged(
+    worktree: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # A new field on an ordinary window limit must not turn a pause into a block.
+    parser = ClaudeStreamParser(worktree, billing="subscription")
+    info = {"status": "rejected", "errorCode": "five_hour_window", "resetsAt": 1792317600}
+    with caplog.at_level(logging.WARNING):
+        replay(parser, [INIT, {"type": "rate_limit_event", "rate_limit_info": info}])
+    run = parser.finish()
+    assert (run.outcome, run.reset_at) == (Outcome.USAGE_LIMITED, RESET)
+    assert "five_hour_window" in caplog.text
 
 
 def test_api_retry_on_rate_limit_is_reported(worktree: Path) -> None:

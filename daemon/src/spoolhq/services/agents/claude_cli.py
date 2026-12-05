@@ -31,7 +31,6 @@ from spoolhq.services.agents.claude_config import (
 )
 from spoolhq.services.agents.claude_stream import (
     BACKEND_NAME,
-    MODEL_SETTING,
     ClaudeStreamParser,
 )
 from spoolhq.services.agents.endpoint import endpoint_token, missing_token
@@ -42,6 +41,7 @@ from spoolhq.services.agents.model import (
     Budget,
     Outcome,
     RunResult,
+    no_model,
 )
 from spoolhq.services.agents.process import Session
 from spoolhq.services.agents.runner import (
@@ -61,11 +61,6 @@ INSTALL_HINT = (
     "then log in with: claude auth login"
 )
 LOGIN_HINT = "Claude Code is not logged in; run: claude auth login"
-NO_MODEL = (
-    f"No model is set for {BACKEND_NAME}: set {MODEL_SETTING} (or the role's "
-    "agents.<role>.model) in project.yaml. SpoolHQ ignores your own Claude Code settings, "
-    "so the CLI would pick its built-in default, which your account may not be able to use"
-)
 WINDOWS_REASON = (
     "Claude Code's Bash sandbox is not available on native Windows; "
     "run SpoolHQ inside WSL2 to use this backend"
@@ -290,7 +285,7 @@ class ClaudeCliRunner:
         model = model or self.model
         if model is None:  # never fall back to the CLI's default (T81)
             parser = ClaudeStreamParser(policy.worktree, billing=info.billing)
-            return parser.finish(Outcome.ERROR, NO_MODEL)
+            return parser.finish(Outcome.ERROR, no_model(BACKEND_NAME))
         argv = build_argv(cmd, policy, budget, billing=info.billing, model=model)
         parser = ClaudeStreamParser(
             policy.worktree,
