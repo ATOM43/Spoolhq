@@ -571,3 +571,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 565 · The model routes take the form's backend, model and base URL, saved or not · docs/decisions/agents.md
 566 · A role's model is an `Input` with a native `<datalist>`, and an empty effective model is a standing problem, not an alert · docs/decisions/desktop.md
 567 · CLAUDE.md says to wait for CI with `just ci-wait` · docs/decisions/core.md
+568 · The shipped model list holds only names that passed the model Test; Codex's is cut to two · docs/decisions/agents.md
+569 · `models.json` records how each shipped name was verified · docs/decisions/agents.md
+570 · Live model suggestions wait 500 ms for the base URL to settle, and abort the request they leave behind · docs/decisions/desktop.md

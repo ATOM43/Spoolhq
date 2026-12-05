@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T69, T76, T81, T82 and the T43 and T48 follow
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
 
-## Flaky tests · Each test gets its own resources
-
-The four reported flakes came from tests patching `subprocess`, `time` and `sys` for the whole xdist worker, a racy zombie check in a test helper, and the shared port 8000. Each test now patches only its own module (`tests.conftest.patch_module`) and binds an ephemeral port; a lint check blocks new shared-module patches. 100 runs after: no failures. Decisions 546–549. Full note: [unticketed](docs/plan/unticketed.md).
-
 ## T81 · The Claude Code backend sends an explicit model
 
 Claude Code always gets `--model` (the role's, else `agents.backends.claude-code-cli.model`); with neither, the attempt refuses before the CLI starts. A rejected rate-limit event with an `errorCode` such as `credits_required` is an error naming the model, not a pause. Usage limits need a positive signal and keep exit code and stderr. A reset beyond `limits.max_usage_pause_h` (24) blocks. Decisions 550–554. Full note: [T81](docs/plan/T81-the-claude-code-backend-sends-an-explicit-model.md).
@@ -31,3 +27,7 @@ Codex and the Agent SDK now refuse a run without a role or backend model, as Cla
 ## T82 · Pick a model from a list, and test it
 
 Each role's model is a typeable list: live from a custom endpoint's models route, else a versioned list shipped in the package and refreshed by releases. Test runs one turn outside the project and reports the model the backend used, flagging a mismatch; Codex reports none. It reuses `no_model` and `ENTITLEMENT_CODES` and returns only fixed messages. An empty model shows as a problem. Decisions 561–567. Full note: [T82](docs/plan/T82-pick-a-model-from-a-list-and-test-it.md).
+
+## Model catalog · Verified live
+
+Every shipped model was run through the Test route. Claude Code: Opus, Sonnet and Haiku 5.5 work; Fable 5.2 exists but needs credits. Codex (ChatGPT login): only `gpt-6-luna` and `gpt-5.6-luna` work; the five other names, including both `-sol` ones, were removed. `models.json` records each name's provenance. Live suggestions wait for the base URL to settle and abort stale requests. Decisions 568–570. Full note: [unticketed](docs/plan/unticketed.md).

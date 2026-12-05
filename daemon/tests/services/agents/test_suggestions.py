@@ -4,6 +4,7 @@ import json
 import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.resources import files
 from typing import Any
 
 import pytest
@@ -80,6 +81,14 @@ def test_the_shipped_list_is_versioned_and_lists_each_cli_backend() -> None:
     assert shipped("codex-cli").models[0].startswith("gpt-")
     unknown = shipped("other")
     assert unknown.models == () and unknown.reason
+
+
+def test_every_shipped_model_records_how_it_was_verified() -> None:
+    data = json.loads(
+        files("spoolhq.services.agents").joinpath("catalog", "models.json").read_text("utf-8")
+    )
+    for backend, models in data["backends"].items():
+        assert set(models) == set(data["provenance"][backend]), backend
 
 
 def test_models_url_handles_both_url_styles() -> None:

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 
 import { api, body, queryKeys, type Schemas } from "@/shared/api";
 
@@ -17,22 +18,36 @@ export type ModelSuggestions = Schemas["ModelSuggestions"];
 export type ModelTest = Schemas["AgentTest"];
 export type ModelTestResult = Schemas["AgentTestResult"];
 
-/** Model suggestions for `backend`: live from `baseUrl` when set, else shipped (T82). */
+/** How long the base URL must stay unchanged before its models are fetched. */
+export const SETTLE_MS = 500;
+
+/** Model suggestions for `backend`: live from `baseUrl` when set, else shipped (T82).
+ * Fetches once `baseUrl` settles; a request still in flight when it changes is aborted. */
 export function useModelSuggestions(
   project: string,
   backend: string,
   baseUrl: string,
 ) {
-  // shortcut: refetches as the base URL is typed; debounce if endpoints get slow.
+  const [settled, setSettled] = useState(baseUrl);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSettled(baseUrl);
+    }, SETTLE_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [baseUrl]);
   return useQuery({
-    queryKey: queryKeys.models(project, backend, baseUrl),
-    queryFn: () =>
+    queryKey: queryKeys.models(project, backend, settled),
+    // Reading `signal` makes React Query abort the request once its key is left behind.
+    queryFn: ({ signal }) =>
       body(
         api.GET("/api/projects/{name}/agents/models", {
           params: {
             path: { name: project },
-            query: { backend, base_url: baseUrl || null },
+            query: { backend, base_url: settled || null },
           },
+          signal,
         }),
       ),
     staleTime: 30_000,
