@@ -65,7 +65,7 @@ After an early stop the next prompt's `<previous_attempt>` says so (`Your last a
 
 | Run status | How | Ticket | Worktree | What next |
 | --- | --- | --- | --- | --- |
-| `paused` | a usage limit, or `spool run pause` | `running` | kept | resumes by itself at `reset_at` + 60 s (usage limit, daemon running), or `spool run resume` |
+| `paused` | a usage limit resetting within `limits.max_usage_pause_h` (default 24; a later reset blocks the ticket, naming the reset time), or `spool run pause` | `running` | kept | resumes by itself at `reset_at` + 60 s (usage limit, daemon running), or `spool run resume` |
 | `blocked` | retries used up, an agent error, budget used up, the reviewer changed the worktree, an internal error | `blocked` | kept, for inspection | unblock it with a note (`POST …/tickets/{id}/unblock`: the same run continues in the kept worktree with a `pr_changes` attempt whose prompt has the note), or `spool run discard` and run again |
 | `cancelled` | `spool run cancel` | `ready` | removed, with its branch | — |
 | `interrupted` | the daemon stopped while the run was active ([runs](runs.md#recovery)) | `running` | kept | `spool run resume`, or `spool run discard` |

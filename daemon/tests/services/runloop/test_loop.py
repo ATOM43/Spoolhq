@@ -208,6 +208,49 @@ def test_reviewer_usage_limit_pauses_too(
     assert (paused.status, paused.reason) == (RunStatus.PAUSED, "the reviewer hit a usage limit")
 
 
+def test_a_usage_limit_resetting_beyond_the_cap_blocks_instead_of_waiting(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    registry: RunRegistry,
+    projects_dir: Path,
+    clock: ManualClock,
+) -> None:
+    clock.advance(-timedelta(days=2))  # the reset (10:00 on the 18th) is 49 h away
+    loop, _ = make_loop([transcripts.implement(outcome="usage_limit")])
+
+    run = loop.start("demo")
+    loop.wait("demo")
+
+    blocked = registry.get("demo").run_log.get_run(run.id)
+    assert blocked.status is RunStatus.BLOCKED
+    assert blocked.reason == (
+        "the implementer hit a usage limit that resets at 2026-10-18 10:00 UTC, "
+        "more than limits.max_usage_pause_h (24 h) away"
+    )
+    assert status(projects_dir) == "blocked"
+    assert loop.timer.due_at("demo") is None
+
+
+def test_a_higher_cap_lets_the_same_limit_pause(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    registry: RunRegistry,
+    projects_dir: Path,
+    clock: ManualClock,
+) -> None:
+    clock.advance(-timedelta(days=2))
+    settings = load_project("demo", projects_dir=projects_dir)
+    settings.limits.max_usage_pause_h = 72
+    save_project(settings, projects_dir=projects_dir)
+    loop, _ = make_loop([transcripts.implement(outcome="usage_limit")])
+
+    run = loop.start("demo")
+    loop.wait("demo")
+
+    assert registry.get("demo").run_log.get_run(run.id).status is RunStatus.PAUSED
+    assert loop.timer.due_at("demo") is not None
+
+
 # --- crash recovery ----------------------------------------------------------------------
 
 

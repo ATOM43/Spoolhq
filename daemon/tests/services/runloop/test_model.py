@@ -60,6 +60,7 @@ def test_each_role_starts_its_own_backend(
         platform="linux",
         which=sandbox_which,
         home=tmp_path / "user-home",
+        model="claude-test-model",
     )
     fake_backend("claude-code-cli", reviewer)
     set_roles(

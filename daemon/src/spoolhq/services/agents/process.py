@@ -169,6 +169,9 @@ class Session:
             thread.join(timeout=TERMINATE_WAIT_S)
         if result.outcome is Outcome.ERROR:
             result = replace(result, error=self._error_detail(result.error, parser.has_result))
+        elif result.outcome is Outcome.USAGE_LIMITED:
+            # Kept for diagnosis: a wrongly read "limit" is found from these (T81).
+            result = replace(result, error=self._error_detail("usage limit", has_result=False))
         if invalid_lines:
             result = replace(result, debug={**result.debug, "invalid_lines": invalid_lines})
         return result

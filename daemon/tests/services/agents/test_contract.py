@@ -96,13 +96,16 @@ class AdapterCase:
         return self.fixtures / f"{name}.jsonl"
 
 
-def claude_cli(tmp_path: Path, scenario: Path, hang: bool) -> AgentRunner:
+def claude_cli(
+    tmp_path: Path, scenario: Path, hang: bool, model: str | None = "claude-test-model"
+) -> AgentRunner:
     options = ("--sleep", "60") if hang else ()
     return ClaudeCliRunner(
         claude_cmd=fake_claude_cmd(scenario, tmp_path / "record.json", *options),
         platform="linux",
         which=sandbox_which,
         home=tmp_path / "user-home",
+        model=model,
     )
 
 
@@ -203,7 +206,37 @@ def test_a_usage_limit_pauses_with_the_reset_time(
     scenario = adapter.scenario("usage_limit")
     result, _ = run(adapter.make(tmp_path, scenario, False), policy)
     reset = RESET if adapter.reports_reset else None
-    assert (result.outcome, result.reset_at, result.error) == (Outcome.USAGE_LIMITED, reset, None)
+    assert (result.outcome, result.reset_at) == (Outcome.USAGE_LIMITED, reset)
+    if adapter.name not in ("fake", "claude-agent-sdk"):  # a process: its exit code is kept
+        assert (result.error or "").startswith("usage limit (exit ")
+
+
+# --- the Claude Code CLI's default model (T81) -----------------------------------------
+
+CREDITS_REQUIRED = AGENT_FIXTURES / "credits_required.jsonl"
+"""Claude Code 2.1.336 left to its default model, which this account may not use."""
+
+
+@pytest.mark.integration
+def test_claude_code_never_starts_without_a_model(tmp_path: Path, policy: AgentPolicy) -> None:
+    # Without a model, the fake plays what the real CLI did: the default model refused.
+    result, _ = run(claude_cli(tmp_path, CREDITS_REQUIRED, False, model=None), policy)
+    assert result.outcome is Outcome.ERROR
+    assert "agents.backends.claude-code-cli.model" in (result.error or "")
+    assert not (tmp_path / "record.json").exists()  # the CLI never ran
+
+
+@pytest.mark.parametrize(
+    "make",
+    [pytest.param(claude_cli, marks=pytest.mark.integration), pytest.param(fake)],
+    ids=["claude-code-cli", "fake"],
+)
+def test_a_refused_model_is_an_error_not_a_pause(
+    make: Callable[[Path, Path, bool], AgentRunner], tmp_path: Path, policy: AgentPolicy
+) -> None:
+    result, _ = run(make(tmp_path, CREDITS_REQUIRED, False), policy)
+    assert (result.outcome, result.reset_at) == (Outcome.ERROR, None)
+    assert "claude-fable-5-2 (credits_required)" in (result.error or "")
 
 
 def test_a_timeout(adapter: AdapterCase, tmp_path: Path, policy: AgentPolicy) -> None:

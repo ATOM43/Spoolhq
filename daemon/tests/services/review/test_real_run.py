@@ -56,7 +56,9 @@ def test_real_review_names_the_missing_test(git_repo: Path, home: Path) -> None:
             raw.clear()  # a retry starts a new run; keep the last one
         raw.append(message)
 
-    result = review(inputs, ClaudeCliRunner(), home=home, on_raw=keep, cancel=threading.Event())
+    result = review(
+        inputs, ClaudeCliRunner(model="sonnet"), home=home, on_raw=keep, cancel=threading.Event()
+    )
 
     if RECORD:
         replacements = [

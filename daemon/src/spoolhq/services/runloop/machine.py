@@ -9,7 +9,7 @@ never counts. See ``docs/run-loop.md``.
 import dataclasses
 import json
 import tempfile
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -169,6 +169,18 @@ def agent_stopped(
     log = ctx.run_log
     if outcome is Outcome.CANCELLED:
         return interrupted(ctx, attempt) or Ending(EndKind.CANCELLED)
+    cap_h = ctx.project.limits.max_usage_pause_h
+    if outcome is Outcome.USAGE_LIMITED and (
+        reset_at is not None and reset_at - ctx.clock() > timedelta(hours=cap_h)
+    ):
+        # Weeks of waiting is a hang, not a pause; a person has to look.
+        log.finish_attempt(attempt.id, AttemptStatus.ERROR)
+        when = reset_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+        return Ending(
+            EndKind.BLOCKED,
+            f"the {role} hit a usage limit that resets at {when}, more than "
+            f"limits.max_usage_pause_h ({cap_h} h) away",
+        )
     if outcome is Outcome.USAGE_LIMITED:
         # Paused, not failed: the cut-off attempt never counts against the retries.
         log.finish_attempt(attempt.id, AttemptStatus.INTERRUPTED)

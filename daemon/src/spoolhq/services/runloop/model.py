@@ -15,7 +15,7 @@ from spoolhq.services.gates import GateResult, GateRun
 from spoolhq.services.git import GitError, Worktree, WorktreeManager
 from spoolhq.services.projects import Agents as AgentSettings
 from spoolhq.services.projects import Project, ProjectError
-from spoolhq.services.runs import Attempt, EventKind, Run, RunLog, Usage
+from spoolhq.services.runs import Attempt, EventKind, Run, RunLog, Usage, utc_now
 from spoolhq.services.scheduler import SchedulerError
 from spoolhq.services.tickets import Ticket, TicketError
 
@@ -150,6 +150,7 @@ class RunContext:
     set by ``prompting.code_map``; None until the first attempt."""
     ceiling: Callable[[], str | None] | None = None
     """An unattended run's spend check (``Session.watch``): why to pause now, or None."""
+    clock: Callable[[], datetime] = utc_now
 
     @property
     def ticket_id(self) -> str:

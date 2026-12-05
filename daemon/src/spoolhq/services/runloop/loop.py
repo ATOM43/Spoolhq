@@ -81,6 +81,7 @@ class RunLoop:
         self.worktrees_dir = worktrees_dir
         self.home = home
         self.agents = agents
+        self.clock = clock
         self.integrator: Integrator = integrator or Delivery(clock=clock)
         self.gates = gates
         self._mutex = threading.RLock()
@@ -136,6 +137,7 @@ class RunLoop:
             integrator=integrator or self.integrator,
             gates=self.gates,
             flags=Flags(),
+            clock=self.clock,
         )
 
     def _pick(self, project: str, ticket_id: str | None) -> Ticket | None:

@@ -29,13 +29,18 @@ from spoolhq.services.agents.claude_config import (
     requested_tools,
     with_config_dir,
 )
-from spoolhq.services.agents.claude_stream import BACKEND_NAME, ClaudeStreamParser
+from spoolhq.services.agents.claude_stream import (
+    BACKEND_NAME,
+    MODEL_SETTING,
+    ClaudeStreamParser,
+)
 from spoolhq.services.agents.endpoint import endpoint_token, missing_token
 from spoolhq.services.agents.model import (
     AgentPolicy,
     BackendInfo,
     Billing,
     Budget,
+    Outcome,
     RunResult,
 )
 from spoolhq.services.agents.process import Session
@@ -56,6 +61,11 @@ INSTALL_HINT = (
     "then log in with: claude auth login"
 )
 LOGIN_HINT = "Claude Code is not logged in; run: claude auth login"
+NO_MODEL = (
+    f"No model is set for {BACKEND_NAME}: set {MODEL_SETTING} (or the role's "
+    "agents.<role>.model) in project.yaml. SpoolHQ ignores your own Claude Code settings, "
+    "so the CLI would pick its built-in default, which your account may not be able to use"
+)
 WINDOWS_REASON = (
     "Claude Code's Bash sandbox is not available on native Windows; "
     "run SpoolHQ inside WSL2 to use this backend"
@@ -131,7 +141,8 @@ class ClaudeCliRunner:
 
     ``base_url`` (a custom endpoint, as ``ANTHROPIC_BASE_URL`` in the child's
     environment) and ``model`` (``--model``, unless ``run`` is given one) come from
-    ``agents.backends`` in ``project.yaml``; neither touches the user's own config.
+    ``agents.backends`` in ``project.yaml``; neither touches the user's own config. A run
+    with no model at all ends as an error before Claude Code starts (T81).
     ``claude_cmd``, ``platform``, ``which`` and ``home`` (the user's home folder) are
     injectable for tests only. ``platform`` decides the sandbox rules ``detect``
     applies; the environment and process handling always follow the real OS.
@@ -276,7 +287,11 @@ class ClaudeCliRunner:
         check_worktree(policy, self._home)
         if len(prompt.encode("utf-8")) > MAX_PROMPT_BYTES:
             raise ValueError("the prompt is larger than Claude Code's 10 MB stdin limit")
-        argv = build_argv(cmd, policy, budget, billing=info.billing, model=model or self.model)
+        model = model or self.model
+        if model is None:  # never fall back to the CLI's default (T81)
+            parser = ClaudeStreamParser(policy.worktree, billing=info.billing)
+            return parser.finish(Outcome.ERROR, NO_MODEL)
+        argv = build_argv(cmd, policy, budget, billing=info.billing, model=model)
         parser = ClaudeStreamParser(
             policy.worktree,
             billing=info.billing,

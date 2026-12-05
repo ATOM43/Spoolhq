@@ -44,6 +44,7 @@ from tests.conftest import (
 
 BUDGET = Budget(max_turns=30, max_usd=None, max_tokens=None)
 SUCCESS = AGENT_FIXTURES / "success_writes_file.jsonl"
+MODEL = "claude-test-model"
 
 
 # --- detection ----------------------------------------------------------------------
@@ -63,7 +64,31 @@ def runner(
         platform=platform,
         which=which,
         home=user_home or tmp_path / "user-home",
+        model=MODEL,
     )
+
+
+@pytest.mark.integration
+def test_the_command_line_always_names_the_model(tmp_path: Path, policy: AgentPolicy) -> None:
+    run(runner(tmp_path), policy)
+    argv = read_record(tmp_path)["argv"]
+    assert argv[argv.index("--model") + 1] == MODEL
+    assert "--setting-sources=" in argv
+
+
+def test_no_model_refuses_the_attempt_naming_the_field(tmp_path: Path, policy: AgentPolicy) -> None:
+    # With the user's settings stripped, the CLI's own default is never used (T81).
+    agent = ClaudeCliRunner(
+        claude_cmd=fake_claude_cmd(SUCCESS, tmp_path / "record.json"),
+        platform="linux",
+        which=sandbox_which,
+        home=tmp_path / "user-home",
+    )
+    cancel = threading.Event()
+    result = agent.run(AGENT_PROMPT, policy, BUDGET, on_event=lambda e: None, cancel=cancel)
+    assert result.outcome is Outcome.ERROR
+    assert "agents.backends.claude-code-cli.model" in (result.error or "")
+    assert not (tmp_path / "record.json").exists()  # never started
 
 
 def read_record(tmp_path: Path) -> dict[str, Any]:
@@ -236,7 +261,7 @@ def test_run_end_to_end(tmp_path: Path, policy: AgentPolicy) -> None:
     record = read_record(tmp_path)
     assert record["stdin"] == AGENT_PROMPT
     assert AGENT_PROMPT not in record["argv"]
-    assert record["argv"] == build_argv([], policy, BUDGET, billing="subscription")
+    assert record["argv"] == build_argv([], policy, BUDGET, billing="subscription", model=MODEL)
 
     # Callbacks: every raw line in order, events in stream order, on one thread.
     lines = SUCCESS.read_text(encoding="utf-8").splitlines()
@@ -322,7 +347,7 @@ def test_custom_endpoint_and_model_reach_the_child_only(
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://parent.example.com")  # never passed on
     run(runner(tmp_path, user_home=user_home), policy)
     plain = read_record(tmp_path)
-    assert plain["argv"] == build_argv([], policy, BUDGET, billing="subscription")
+    assert plain["argv"] == build_argv([], policy, BUDGET, billing="subscription", model=MODEL)
     assert plain["base_url"] is None
 
     custom = ClaudeCliRunner(
@@ -357,6 +382,7 @@ def endpoint_runner(tmp_path: Path, base_url: str) -> ClaudeCliRunner:
         which=sandbox_which,
         home=tmp_path / "user-home",
         base_url=base_url,
+        model=MODEL,
     )
 
 
@@ -439,9 +465,11 @@ def test_permission_denied_through_the_binary(
 def test_usage_limit_through_the_binary(tmp_path: Path, policy: AgentPolicy) -> None:
     from tests.services.agents.test_claude_stream import RESET
 
-    agent = runner(tmp_path, scenario=AGENT_FIXTURES / "usage_limit.jsonl")
+    agent = runner(tmp_path, "--exit-code", "1", scenario=AGENT_FIXTURES / "usage_limit.jsonl")
     result = run(agent, policy)
-    assert (result.outcome, result.reset_at, result.error) == (Outcome.USAGE_LIMITED, RESET, None)
+    assert (result.outcome, result.reset_at) == (Outcome.USAGE_LIMITED, RESET)
+    # The exit code and stderr stay with a usage limit too (T81).
+    assert result.error == "usage limit (exit 1)\nfake claude: done"
 
 
 @pytest.mark.integration

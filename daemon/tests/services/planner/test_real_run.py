@@ -47,7 +47,11 @@ def test_real_plan_for_a_small_cli_tool_validates(
     (workspace / "CONTEXT.md").write_text(SPEC, encoding="utf-8")
 
     result = generate_plan(
-        "demo", ClaudeCliRunner(), projects_dir=projects_dir, home=home, cancel=threading.Event()
+        "demo",
+        ClaudeCliRunner(model="sonnet"),
+        projects_dir=projects_dir,
+        home=home,
+        cancel=threading.Event(),
     )
 
     weighted = weighted_tokens(result.input_tokens, result.output_tokens, result.cache_read_tokens)

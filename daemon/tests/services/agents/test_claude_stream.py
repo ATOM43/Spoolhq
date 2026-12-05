@@ -324,7 +324,8 @@ def test_usage_limit_text_without_a_time(worktree: Path) -> None:
 def test_assistant_rate_limit_error_without_later_success(worktree: Path) -> None:
     parser = ClaudeStreamParser(worktree, billing="subscription")
     limited = {**assistant(), "error": "rate_limit"}
-    replay(parser, [INIT, limited, result("error_during_execution", True, errors=["stopped"])])
+    refused = {**result(is_error=True, result="Too many requests"), "api_error_status": 429}
+    replay(parser, [INIT, limited, refused])
     assert parser.finish().outcome is Outcome.USAGE_LIMITED
 
     parser = ClaudeStreamParser(worktree, billing="subscription")
@@ -341,6 +342,39 @@ def test_rejected_rate_limit_without_a_result(worktree: Path) -> None:
     replay(parser, [INIT, rejected])
     run = parser.finish()
     assert (run.outcome, run.reset_at) == (Outcome.USAGE_LIMITED, RESET)
+
+
+def test_an_unrelated_failure_after_a_limit_is_an_error(worktree: Path) -> None:
+    # A limit seen earlier does not make every later failure a usage limit (T81).
+    rejected = {"type": "rate_limit_event", "rate_limit_info": {"status": "rejected"}}
+    limited = {**assistant(), "error": "rate_limit"}
+    for seen in (rejected, limited):
+        parser = ClaudeStreamParser(worktree, billing="subscription")
+        replay(parser, [INIT, seen, result("error_during_execution", True, errors=["stopped"])])
+        assert parser.finish().outcome is Outcome.ERROR
+
+        parser = ClaudeStreamParser(worktree, billing="subscription")
+        replay(parser, [INIT, seen, assistant()])  # it went on, then ended without a result
+        assert parser.finish().outcome is Outcome.ERROR
+
+
+def test_credits_required_is_an_error_naming_the_model(worktree: Path) -> None:
+    # The recorded rejection of CLI 2.1.336's default model (T81).
+    events, parser = parse(worktree, "credits_required.jsonl")
+    run = parser.finish()
+    assert (run.outcome, run.reset_at) == (Outcome.ERROR, None)
+    assert "claude-fable-5-2 (credits_required)" in (run.error or "")
+    assert "agents.backends.claude-code-cli.model" in (run.error or "")
+    assert any(isinstance(event, RateLimit) and event.status == "rejected" for event in events)
+
+
+def test_an_entitlement_code_without_a_result_is_an_error(worktree: Path) -> None:
+    parser = ClaudeStreamParser(worktree, billing="subscription")
+    info = {"status": "rejected", "errorCode": "model_not_allowed", "resetsAt": 1792317600}
+    replay(parser, [INIT, {"type": "rate_limit_event", "rate_limit_info": info}])
+    run = parser.finish()
+    assert run.outcome is Outcome.ERROR
+    assert "(model_not_allowed)" in (run.error or "")
 
 
 def test_api_retry_on_rate_limit_is_reported(worktree: Path) -> None:

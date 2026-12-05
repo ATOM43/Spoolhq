@@ -4,17 +4,13 @@ The five newest entries, newest at the bottom, each at most 80 words. A ticket's
 
 ## What exists
 
-Built: T01–T25, T27–T52, T54–T69, T76 and the T43 and T48 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
+Built: T01–T25, T27–T52, T54–T69, T76, T81 and the T43 and T48 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
 
 - **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, file size, test guard, coverage, secret scan), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, optional Graphify code map.
 - **API and CLI**: REST with one error format, ETags and WebSocket events with replay; `spool serve`, `init`, `project`, `tickets`, `plan`, `run`, `runs`, `review`, `gates`, `prompt`, `templates`, `agents`, `worktrees`, `github`, `secrets`, `tracker`.
 - **Desktop** (`desktop/`, Tauri 2 + React): Home with Needs you, the New project dialog, Settings, and the project panel (Spec, Tickets with plan review and the ticket drawer, Run with live run, gates, review, diff and past runs, Settings), Add ticket with planner drafts, the tracker sync line.
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
-
-## T68 · The fastapi-react template's smoke recipe
-
-fastapi-react declares `smoke` and `start`. `just smoke` starts the API on a free port with a fresh database, seeds and reads back an item, loads the built frontend in headless Chromium, fails naming the first error, screenshots to `.smoke/` and stops what it started. Creation copies the optional commands into `project.yaml`; a workflow runs the recipe on three OSes. Decision 527. Full note: [T68](docs/plan/T68-the-fastapi-react-template-s-smoke-recipe.md).
 
 ## T69 · Criteria anchored to real values
 
@@ -31,3 +27,7 @@ The project Settings tab gains an Unattended section after Agents: a plainly lab
 ## Flaky tests · Each test gets its own resources
 
 The four reported flakes came from tests patching `subprocess`, `time` and `sys` for the whole xdist worker, a racy zombie check in a test helper, and the shared port 8000. Each test now patches only its own module (`tests.conftest.patch_module`) and binds an ephemeral port; a lint check blocks new shared-module patches. 100 runs after: no failures. Decisions 546–549. Full note: [unticketed](docs/plan/unticketed.md).
+
+## T81 · The Claude Code backend sends an explicit model
+
+Claude Code always gets `--model` (the role's, else `agents.backends.claude-code-cli.model`); with neither, the attempt refuses before the CLI starts. A rejected rate-limit event with an `errorCode` such as `credits_required` is an error naming the model, not a pause. Usage limits need a positive signal and keep exit code and stderr. A reset beyond `limits.max_usage_pause_h` (24) blocks. Decisions 550–554. Full note: [T81](docs/plan/T81-the-claude-code-backend-sends-an-explicit-model.md).

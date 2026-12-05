@@ -32,6 +32,7 @@ agents:
 limits:
   gate_retries: 3
   review_retries: 2
+  max_usage_pause_h: 24          # optional: a later reset blocks instead of pausing
 merge_policy:
   max_diff_lines: 400                         # optional
   protected_paths_extra: ["infra/**"]         # optional: added to the default list
@@ -89,11 +90,12 @@ run:
 | `agents.planner`, `agents.implementer`, `agents.reviewer` | no | `agents.default` | Per-role override: a backend name (same values as `agents.default`), or a mapping `{backend, model}` with `backend` a name or `default` (the default when left out) and `model` the role's own model. `agents.planner` is the backend of the [planner](planner.md). `spool agents --project <name>` shows what each role uses. |
 | `agents.<role>.model` | no | | The role's model, used instead of its backend's: two roles on one backend can use different models. A model name is 1 to 100 characters from `A–Z a–z 0–9 . _ : / @ -` and doesn't start with `-`. A role written from the app is a mapping only when it has a model. |
 | `agents.backends.<backend>.base_url` | no | | Custom endpoint for that backend, e.g. a local [Ollama](agents.md#local-models-with-ollama). http or https; plain http only for `localhost`, `127.0.0.1` and `::1`; no username or password. A remote one needs its own token ([agents](agents.md#a-custom-endpoint-never-gets-your-login)). |
-| `agents.backends.<backend>.model` | no | | That backend's model for roles without their own; without it, the backend's own default. Same rules as `agents.<role>.model`. |
+| `agents.backends.<backend>.model` | no | | That backend's model for roles without their own; without it, the backend's own default. `claude-code-cli` has none: a role on it with neither model refuses to start ([agents](agents.md#roles-and-backends)). Same rules as `agents.<role>.model`. |
 | `agents.budget_per_ticket.usd` | no | | Positive number: spending cap per ticket for API backends. |
 | `agents.budget_per_ticket.tokens` | no | | Positive whole number: cap on weighted tokens per ticket for subscription backends; one plan generation (both attempts) counts as one ticket. Weighted tokens = input + output + cache writes + cache reads × 0.1, since cache reads cost a tenth of fresh input. T29, for example, used about 2.2M raw tokens (2.1M of them cache reads) but about 300k weighted. `spool runs show` lists the raw numbers and the weighted total. |
 | `limits.gate_retries` | no | `3` | Whole number from 0 to 10. |
 | `limits.review_retries` | no | `2` | Whole number from 0 to 10. |
+| `limits.max_usage_pause_h` | no | `24` | Whole number from 1 to 720. A usage limit resetting further out blocks the ticket, naming the reset time, instead of pausing ([run loop](run-loop.md)). |
 | `merge_policy.max_diff_lines` | no | `400` | Whole number from 10 to 100,000. A squash diff with more added plus removed lines (lockfiles not counted) needs a person ([merge policy](merge-policy.md)). |
 | `merge_policy.protected_paths` | no | the [default list](merge-policy.md#protected-paths) | List of repo-relative patterns (`**` spans folders); replaces the default. A ticket touching a match needs a person. Absolute patterns, `..` folders and empty ones are refused. |
 | `merge_policy.protected_paths_extra` | no | `[]` | Patterns added to `protected_paths`; same rules. |

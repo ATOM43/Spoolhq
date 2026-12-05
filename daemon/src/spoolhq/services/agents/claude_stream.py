@@ -57,6 +57,7 @@ RESULT_LIMIT = 16_000
 MICRO = Decimal(1_000_000)
 # "Claude AI usage limit reached|1792310400": the epoch is the reset time.
 USAGE_LIMIT_RE = re.compile(r"usage limit[^|]*(?:\|\s*(\d+))?", re.IGNORECASE)
+MODEL_SETTING = f"agents.backends.{BACKEND_NAME}.model"
 
 
 class PolicyViolation(Exception):
@@ -190,8 +191,10 @@ class ClaudeStreamParser:
         self._files: set[str] = set()
         self._denials: list[PermissionDenied] = []
         self._denied_ids: set[str] = set()
-        self._limit_rejected = False
-        self._assistant_rate_limited = False
+        self._limit_seen = False
+        # True while a usage-limit signal is the latest thing the stream said.
+        self._limit_last = False
+        self._refused: str | None = None
         self._reset_at: datetime | None = None
         self._result: Mapping[str, Any] | None = None
         self.unknown_events = 0
@@ -230,6 +233,7 @@ class ClaudeStreamParser:
         kind = message.get("type")
         if kind in IGNORED_TYPES:
             return []
+        self._limit_last = False
         if kind not in KNOWN_TYPES:
             self.unknown_events += 1
             return []
@@ -286,8 +290,13 @@ class ClaudeStreamParser:
         info = info if isinstance(info, Mapping) else {}
         status = str(info.get("status", ""))
         reset_at = epoch_to_datetime(info.get("resetsAt"))
-        if status == "rejected":
-            self._limit_rejected = True
+        code = info.get("errorCode")
+        if status == "rejected" and code:
+            # Window limits carry no errorCode; a code (credits_required, …) means this
+            # account may not use the model at all, so waiting would not help.
+            self._refused = str(code)
+        elif status == "rejected":
+            self._limit_seen = self._limit_last = True
             self._reset_at = reset_at or self._reset_at
         return [RateLimit(status=status, reset_at=reset_at)]
 
@@ -296,7 +305,7 @@ class ClaudeStreamParser:
         inner = message.get("message")
         inner = inner if isinstance(inner, Mapping) else {}
         if "rate_limit" in (message.get("error"), inner.get("error")):
-            self._assistant_rate_limited = True
+            self._limit_seen = self._limit_last = True
         message_id = inner.get("id")
         key = str(message_id) if message_id else f"#{len(self._usage)}"
         counts = _usage_counts(inner.get("usage"))
@@ -404,13 +413,21 @@ class ClaudeStreamParser:
 
     def _outcome(self) -> tuple[Outcome, str | None]:
         result = self._result
+        subtype = result.get("subtype") if result is not None else None
+        if result is not None and subtype == "success" and not result.get("is_error"):
+            return Outcome.COMPLETED, None
+        if self._refused is not None:
+            model = self.model or "its default model"
+            detail = f": {self._error_text(result)}" if result is not None else ""
+            return Outcome.ERROR, (
+                f"Claude Code refused the model {model} ({self._refused}){detail}. This "
+                f"account cannot use it; set {MODEL_SETTING} (or the role's model) in "
+                "project.yaml to a model it can use"
+            )
         if result is None:
-            if self._limit_rejected or self._assistant_rate_limited:
+            if self._limit_last:  # the stream ended on the limit, so it is the cause
                 return Outcome.USAGE_LIMITED, None
             return Outcome.ERROR, "Claude Code ended without a result"
-        subtype = result.get("subtype")
-        if subtype == "success" and not result.get("is_error"):
-            return Outcome.COMPLETED, None
         if subtype == "error_max_turns":
             return Outcome.MAX_TURNS, None
         if subtype == "error_max_budget_usd":
@@ -421,7 +438,7 @@ class ClaudeStreamParser:
             if match.group(1):
                 self._reset_at = epoch_to_datetime(match.group(1)) or self._reset_at
             return Outcome.USAGE_LIMITED, None
-        if self._limit_rejected or self._assistant_rate_limited:
+        if self._limit_seen and result.get("api_error_status") == 429:
             return Outcome.USAGE_LIMITED, None
         return Outcome.ERROR, text
 

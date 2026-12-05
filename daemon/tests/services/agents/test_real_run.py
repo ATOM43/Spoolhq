@@ -76,7 +76,7 @@ def test_real_run_creates_a_file_and_is_denied_python(git_repo: Path, home: Path
     policy = AgentPolicy.for_worktree(git_repo, {"test": "true"}, home)
     events: list[AgentEvent] = []
     raw: list[dict[str, Any]] = []
-    result = ClaudeCliRunner().run(
+    result = ClaudeCliRunner(model="sonnet").run(
         PROMPT,
         policy,
         Budget(max_turns=10, max_usd=None, max_tokens=None, timeout_s=600),

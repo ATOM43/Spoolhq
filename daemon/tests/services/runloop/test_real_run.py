@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from spoolhq.services.projects import init_project, load_project, save_project
+from spoolhq.services.projects import Agents, init_project, load_project, save_project
 from spoolhq.services.runloop import RunLoop
 from spoolhq.services.runs import RunRegistry, RunStatus, attempt_dir
 from tests.services.agents.test_real_run import REAL, logged_in
@@ -68,8 +68,14 @@ def test_real_run_implements_and_approves_a_tiny_ticket(
     settings.commands.lint = f"{PYTHON} -m compileall -q ."
     settings.commands.test = TEST_COMMAND
     # Every role set explicitly; the loop builds the runners from project.yaml.
-    for role in ("planner", "implementer", "reviewer"):
-        setattr(settings.agents, role, "claude-code-cli")
+    # Claude Code needs a named model; its own default may need usage credits (T81).
+    backend = "claude-code-cli"
+    settings.agents = Agents.model_validate(
+        {
+            **{role: backend for role in ("planner", "implementer", "reviewer")},
+            "backends": {backend: {"model": "sonnet"}},
+        }
+    )
     save_project(settings, projects_dir=projects_dir)
     registry = RunRegistry.start(projects_dir, daemon_instance="real")
     loop = RunLoop(

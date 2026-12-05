@@ -312,7 +312,8 @@ def test_a_given_model_wins(tmp_path: Path, policy: AgentPolicy) -> None:
 @pytest.mark.integration
 def test_usage_limit_through_the_binary(tmp_path: Path, policy: AgentPolicy) -> None:
     result, _ = run(runner(tmp_path, scenario=CODEX_FIXTURES / "usage_limit.jsonl"), policy)
-    assert (result.outcome, result.reset_at, result.error) == (Outcome.USAGE_LIMITED, None, None)
+    assert (result.outcome, result.reset_at) == (Outcome.USAGE_LIMITED, None)
+    assert result.error == "usage limit (exit 0)\nfake claude: done"  # the shared Session's
 
 
 @pytest.mark.integration

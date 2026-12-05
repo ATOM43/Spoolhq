@@ -553,3 +553,8 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 547 · The test helper `alive()` reads only `/proc` on Linux, and a vanished entry means gone · docs/decisions/core.md
 548 · A test that needs a taken port holds an ephemeral one · docs/decisions/core.md
 549 · `scripts/check_test_patches.py` fails lint when a test patches a standard-library module · docs/decisions/core.md
+550 · Claude Code always gets an explicit `--model`; with none configured the attempt refuses to start · docs/decisions/agents.md
+551 · A rejected `rate_limit_event` with an `errorCode` is a configuration error, not a usage limit · docs/decisions/agents.md
+552 · A usage limit needs a positive signal, and keeps its exit code and stderr · docs/decisions/agents.md
+553 · `--max-turns` is not in `claude --help` on 2.1.336, but still accepted; watch it · docs/decisions/agents.md
+554 · A usage limit resetting more than `limits.max_usage_pause_h` away blocks the ticket · docs/decisions/runloop.md
