@@ -32,8 +32,8 @@ from spoolhq.services.notes import RunNote, RunNoteError, parse_run_note
 from spoolhq.services.review import GateLine, ReviewInputs, ReviewResult, review
 from spoolhq.services.runloop.guards import (
     attempt_message,
-    edited_notes,
     planted_settings,
+    protected_edit,
     refused_settings,
 )
 from spoolhq.services.runloop.integrator import IntegrationStatus
@@ -432,12 +432,9 @@ def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:
     ctx.step("implement", "failed" if isinstance(note, str) else "passed", attempt)
     if ending := planted_settings(ctx, attempt):
         return ending
-    if files := edited_notes(ctx):
+    if problem := protected_edit(ctx):
         ctx.step("policy", "failed", attempt)
-        edited = f"The agent edited notes files: {', '.join(files)}"
-        return send_back(
-            ctx, attempt, f"{edited}; put progress and decisions in the run note instead"
-        )
+        return send_back(ctx, attempt, problem)
     if isinstance(note, str):
         return send_back(ctx, attempt, note)
     decisions = [dataclasses.asdict(decision) for decision in note.decisions]

@@ -6,7 +6,15 @@ from pathlib import Path
 from typing import Literal, TypedDict
 
 GateName = Literal[
-    "install", "lint", "test", "smoke", "format", "file_size", "test_guard", "secret_scan"
+    "install",
+    "lint",
+    "test",
+    "smoke",
+    "acceptance",
+    "format",
+    "file_size",
+    "test_guard",
+    "secret_scan",
 ]
 """The command gates, plus the built-in ones: file size (``size.py``), the test guard
 (``test_guard.py``) and the secret scan (``secrets.py``). ``format`` is never a gate;
@@ -15,6 +23,8 @@ GATE_NAMES: tuple[GateName, ...] = ("install", "lint", "test")
 """The stack commands every project sets, in the order they run."""
 SMOKE: GateName = "smoke"
 """The optional gate that runs the project's own smoke command, right after ``test``."""
+ACCEPTANCE: GateName = "acceptance"
+"""The ticket's own acceptance cases (``acceptance.py``), right after ``smoke``."""
 
 
 class GateStatus(StrEnum):
@@ -25,7 +35,7 @@ class GateStatus(StrEnum):
     ERROR = "error"
     """The program wasn't found or couldn't start."""
     NOT_CHECKED = "not_checked"
-    """The smoke gate of a project that declares no smoke command: not a pass."""
+    """Nothing to check (no smoke command, no acceptance cases): never a pass."""
 
 
 GATE_OK = (GateStatus.PASSED, GateStatus.SKIPPED, GateStatus.NOT_CHECKED)

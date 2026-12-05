@@ -11,6 +11,7 @@ import logging
 import threading
 from collections.abc import Callable
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Literal
 
@@ -19,6 +20,7 @@ from spoolhq.services.git import GitError, Worktree, WorktreeManager, ensure_cle
 from spoolhq.services.git import ensure_no_operation_in_progress as ensure_no_operation
 from spoolhq.services.projects import NO_TEST_COMMAND, Project, load_project, project_dir
 from spoolhq.services.runloop import approval, details
+from spoolhq.services.runloop.acceptance import needs_authoring, prepare_cases
 from spoolhq.services.runloop.delivery import Delivery
 from spoolhq.services.runloop.integrator import Integrator
 from spoolhq.services.runloop.lock import active_message, take_run_lock
@@ -55,6 +57,8 @@ from spoolhq.services.scheduler import apply_transition, explain_idle, next_read
 from spoolhq.services.tickets import Ticket, list_tickets, load_ticket
 
 logger = logging.getLogger(__name__)
+Begin = RunContext | partial[RunContext]
+"""A run's context, or the call that makes it (``_begin``) in the worker."""
 
 Mode = Literal["next", "all"]
 SHUTDOWN_WAIT_S = 20.0
@@ -151,14 +155,23 @@ class RunLoop:
             raise RunLoopError(f"{ticket_id} is {ticket.meta.status}, not ready")
         return ticket
 
+    def _open(self, settings: Project, run_log: RunLog, ticket: Ticket) -> Run:
+        """Ticket → running and a new run row."""
+        self._ticket_status(settings.name, ticket.id, "running")
+        run = run_log.start_run(ticket.id)
+        record_phase(run_log, run.id, "picked", f"{ticket.id} · {ticket.meta.title} · run {run.id}")
+        return run
+
     def _begin(
-        self, settings: Project, workspace: Path, run_log: RunLog, ticket: Ticket
+        self, settings: Project, workspace: Path, run_log: RunLog, ticket: Ticket, run: Run | None
     ) -> RunContext:
-        """Ticket → running, a new run row and its worktree."""
+        """A new run row (unless ``run``), the ticket's acceptance cases on main, then its
+        worktree."""
         project, tid = settings.name, ticket.id
-        self._ticket_status(project, tid, "running")
-        run = run_log.start_run(tid)
-        record_phase(run_log, run.id, "picked", f"{tid} · {ticket.meta.title} · run {run.id}")
+        run = run or self._open(settings, run_log, ticket)
+        args = (settings, workspace, run_log, run, ticket, self.agents, self.home)
+        if reason := prepare_cases(*args, projects_dir=self.projects_dir):
+            raise RunLoopError(reason)
         manager = self._manager(settings)
         record_step(run_log, run.id, "worktree", "running")
         try:
@@ -175,21 +188,31 @@ class RunLoop:
         record_step(run_log, run.id, "worktree", "passed")
         return ctx
 
-    def _spawn(self, active: Active, ctx: RunContext, kind: AttemptKind | None, all_: bool) -> None:
-        ctx.flags = active.flags
+    def _spawn(self, active: Active, ctx: Begin, kind: AttemptKind | None, all_: bool) -> None:
+        """``ctx`` may still have to be made, in the worker: a ticket that is written its
+        acceptance cases first, which takes an agent."""
+        project = ctx.project.name if isinstance(ctx, RunContext) else ctx.args[0].name
         active.thread = threading.Thread(
             target=self._work,
-            args=(active, ctx, kind, all_),
-            name=f"spoolhq-run-{ctx.project.name}",
+            args=(active, project, ctx, kind, all_),
+            name=f"spoolhq-run-{project}",
             daemon=True,
         )
         active.thread.start()
 
     # --- the worker -------------------------------------------------------------------
 
-    def _work(self, active: Active, ctx: RunContext, kind: AttemptKind | None, all_: bool) -> None:
+    def _work(
+        self, active: Active, project: str, ctx: Begin, kind: AttemptKind | None, all_: bool
+    ) -> None:
         ending, session = Ending(EndKind.STOPPED), active.session
         try:
+            if not isinstance(ctx, RunContext):
+                try:
+                    ctx = ctx()
+                except RunLoopError:
+                    return  # held or blocked: recorded on the run and the ticket
+            ctx.flags = active.flags
             if session is not None:
                 session.begin(ctx)
             while True:
@@ -206,17 +229,17 @@ class RunLoop:
                     ticket = self._pick(ctx.project.name, None)
                     if ticket is None:
                         break
-                    ctx = self._begin(ctx.project, ctx.workspace, ctx.run_log, ticket)
+                    ctx = self._begin(ctx.project, ctx.workspace, ctx.run_log, ticket, None)
                 ctx.flags = active.flags
                 with self._mutex:
                     active.ticket_id, active.run_id = ticket.id, ctx.run.id
                 kind = AttemptKind.INITIAL
         except Exception:
-            logger.exception("the run loop failed", extra={"project": ctx.project.name})
+            logger.exception("the run loop failed", extra={"project": project})
         finally:
-            if session is not None:
+            if session is not None and isinstance(ctx, RunContext):
                 session.finish(ctx, ending)
-            self._release(ctx.project.name, active, keep=ending.kind is EndKind.PAUSED)
+            self._release(project, active, keep=ending.kind is EndKind.PAUSED)
 
     def _end(self, ctx: RunContext, ending: Ending) -> None:
         """Record how the run ended and move the ticket and worktree to match."""
@@ -289,17 +312,23 @@ class RunLoop:
                         raise RunLoopError(f"nothing to run in '{project}': {reason}")
                     ensure_no_operation(settings.repo_path)
                     ensure_clean(settings.repo_path)
-                    ctx = self._begin(settings, workspace, run_log, ticket)
+                    begin: Begin
+                    if needs_authoring(settings, ticket):  # in the worker: it takes an agent
+                        run = self._open(settings, run_log, ticket)
+                        begin = partial(self._begin, settings, workspace, run_log, ticket, run)
+                    else:
+                        begin = self._begin(settings, workspace, run_log, ticket, None)
+                        run = begin.run
             except BaseException:
                 lock.release()
                 raise
             for warning in settings.agents.shell_warnings():
-                logger.warning(warning, extra={"project": project, "run_id": ctx.run.id})
+                logger.warning(warning, extra={"project": project, "run_id": run.id})
             session = Session.for_run(settings, mode)
-            active = Active(ticket.id, ctx.run.id, Flags(), lock=lock, session=session)
+            active = Active(ticket.id, run.id, Flags(), lock=lock, session=session)
             self._active[project] = active
-            self._spawn(active, ctx, AttemptKind.INITIAL, mode == "all")
-            return ctx.run
+            self._spawn(active, begin, AttemptKind.INITIAL, mode == "all")
+            return run
 
     def _get_active(self, project: str, run_id: int | None) -> Active:
         active = self._active.get(project)
@@ -435,29 +464,8 @@ class RunLoop:
         return approval.unblock(self, project, ticket_id, note, reset_retries)
 
     def discard(self, project: str, ticket_id: str) -> None:
-        """Remove the worktree of an interrupted or blocked ticket; ticket back to ``ready``."""
-        settings, _, run_log = self._project(project)
-        with self._mutex:
-            active = self._active.get(project)
-            if active is not None and active.ticket_id == ticket_id:
-                raise RunActiveError(
-                    f"{ticket_id} has an active run (run {active.run_id}); "
-                    "cancel it with `spool run cancel`"
-                )
-            with user_errors():
-                ticket = load_ticket(project, ticket_id, projects_dir=self.projects_dir)
-                runs = run_log.list_runs(ticket_id=ticket_id, limit=1)
-                status = ticket.meta.status
-                interrupted = bool(runs) and runs[0].status is RunStatus.INTERRUPTED
-                if not (status == "blocked" or (status == "running" and interrupted)):
-                    raise RunLoopError(
-                        f"{ticket_id} is {status}; only a blocked ticket or one whose run "
-                        "was interrupted can be discarded"
-                    )
-                self._manager(settings).teardown(ticket_id)
-                self._ticket_status(project, ticket_id, "ready")
-            if runs:
-                record_phase(run_log, runs[0].id, "discarded", f"{ticket_id} · discarded")
+        """Remove the worktree of an interrupted or blocked ticket (``approval.discard``)."""
+        approval.discard(self, project, ticket_id)
 
     def current(self, project: str) -> Current:
         _, _, run_log = self._project(project)

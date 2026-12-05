@@ -29,7 +29,7 @@ The table in `services/scheduler/transitions.py` (`TRANSITIONS`) is the only pla
 | `draft` | `ready` |
 | `ready` | `draft`, `running` |
 | `running` | `ready` (cancelled or interrupted), `awaiting_approval`, `blocked`, `done` |
-| `awaiting_approval` | `running` (changes requested), `blocked` (rejected or PR closed), `done` (merged) |
+| `awaiting_approval` | `running` (changes requested), `ready` (its acceptance cases could not be written, approved for another try), `blocked` (rejected or PR closed), `done` (merged) |
 | `blocked` | `ready`, `running` (unblocked) |
 | `done` | — (final) |
 

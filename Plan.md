@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **79 tickets in 6 phases, about 183.5 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **79 tickets in 6 phases, about 184 hours** for one developer.
 
 **What v1 includes**
 
@@ -131,7 +131,7 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T67](docs/plan/T67-run-the-declared-smoke-command-as-a-gate.md) | Run the declared smoke command as a gate | 5 Release | T16 | 3 |
 | [T68](docs/plan/T68-the-fastapi-react-template-s-smoke-recipe.md) | The fastapi-react template's smoke recipe | 5 Release | T67 | 3 |
 | [T69](docs/plan/T69-the-planner-writes-criteria-anchored-to-real-values.md) | The planner writes criteria anchored to real values | 5 Release | T15 | 3.5 |
-| [T70](docs/plan/T70-acceptance-tests-land-before-the-implementer.md) | Acceptance tests land before the implementer | 5 Release | T67, T69 | 3.5 |
+| [T70](docs/plan/T70-acceptance-tests-land-before-the-implementer.md) | Acceptance tests land before the implementer | 5 Release | T67, T69 | 4 |
 | [T71](docs/plan/T71-classify-failures-stop-on-no-progress-format-by-code.md) | Classify failures, stop on no progress, format by code | 5 Release | T13, T67 | 3.5 |
 | [T72](docs/plan/T72-the-reviewer-reviews-scope-and-code-decides-the-verdict.md) | The reviewer reviews scope, and code decides the verdict | 5 Release | T12 | 2.5 |
 | [T73](docs/plan/T73-coverage-ratchet-tolerance.md) | Coverage ratchet tolerance | 5 Release | T48 | 1.5 |
@@ -143,7 +143,7 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T80](docs/plan/T80-unattended-mode-in-project-settings.md) | Unattended mode in project settings | 4 Desktop UI | T47, T76 | 2.5 |
 | [T81](docs/plan/T81-the-claude-code-backend-sends-an-explicit-model.md) | The Claude Code backend sends an explicit model | 3 Planner and Git | T27 | 2.5 |
 | [T82](docs/plan/T82-pick-a-model-from-a-list-and-test-it.md) | Pick a model from a list, and test it | 4 Desktop UI | T47, T27, T81 | 3.5 |
-|  | **Total** |  |  | **183.5** |
+|  | **Total** |  |  | **184** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T33 → T34 → T35 → T36 → T21 → T37 → T22 → T39 → T40 → T23 → T49 → T50 → T52 → T26 (48.5 h).
 

@@ -12,6 +12,7 @@ import {
 } from "@/entities/ticket";
 import { Button, ConfirmDialog, ReasonButton } from "@/shared/ui";
 
+import { AcceptanceSection } from "./AcceptanceSection";
 import { PrimaryAction } from "./PrimaryAction";
 import { ReadSections } from "./ReadSections";
 import {
@@ -259,6 +260,13 @@ function Columns({
         all={all}
         onOpen={onOpen}
       />
+      <Section title="Acceptance cases">
+        <DetailState query={detail}>
+          {data ? (
+            <AcceptanceSection acceptance={data.acceptance} branch={branch} />
+          ) : null}
+        </DetailState>
+      </Section>
       <Section title="Attempts">
         <DetailState query={detail}>
           {data ? (

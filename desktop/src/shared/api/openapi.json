@@ -3220,6 +3220,42 @@
   },
   "components": {
     "schemas": {
+      "AcceptanceView": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "cases": {
+            "type": "integer",
+            "title": "Cases"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "text",
+          "cases",
+          "error"
+        ],
+        "title": "AcceptanceView",
+        "description": "The ticket's acceptance case file on the default branch."
+      },
       "AgentTest": {
         "properties": {
           "base_url": {
@@ -6526,6 +6562,17 @@
             ],
             "title": "Warnings"
           },
+          "acceptance_cases": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance Cases"
+          },
           "run": {
             "anyOf": [
               {
@@ -6556,6 +6603,16 @@
               }
             ],
             "title": "Review Retries Left"
+          },
+          "acceptance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AcceptanceView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -6878,6 +6935,17 @@
               }
             ],
             "title": "Warnings"
+          },
+          "acceptance_cases": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance Cases"
           }
         },
         "type": "object",

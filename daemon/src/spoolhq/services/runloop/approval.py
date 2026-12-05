@@ -13,9 +13,17 @@ import json
 from typing import TYPE_CHECKING, Any
 
 from spoolhq.services.git import staged_changes
+from spoolhq.services.runloop.acceptance import release_held
 from spoolhq.services.runloop.dependencies import added_dependencies
 from spoolhq.services.runloop.machine import RETRIES_RESET
-from spoolhq.services.runloop.model import NotBlockedError, RunContext, RunLoopError, user_errors
+from spoolhq.services.runloop.model import (
+    NotBlockedError,
+    RunActiveError,
+    RunContext,
+    RunLoopError,
+    record_phase,
+    user_errors,
+)
 from spoolhq.services.runloop.policy import (
     DeliveryMode,
     as_record,
@@ -120,11 +128,14 @@ def _waiting(loop: "RunLoop", run_log: RunLog, project: str, ticket_id: str) -> 
 def approve(loop: "RunLoop", project: str, ticket_id: str) -> Run:
     """Integrate a ticket waiting in ``awaiting_approval``: one the policy held for a
     person (that approval is recorded), or one held by a dirty main checkout or an
-    interrupted integration (then the policy runs again as usual)."""
+    interrupted integration (then the policy runs again as usual). A ticket the
+    acceptance authoring pass held never ran: it goes back to ``ready``."""
     settings, workspace, run_log = loop._project(project)
     with loop._mutex:
         loop._check_free(project)
         latest = _waiting(loop, run_log, project, ticket_id)
+        if not run_log.list_attempts(latest.id):  # held by the acceptance authoring pass
+            return release_held(run_log, latest, settings, projects_dir=loop.projects_dir)
         if latest.policy is not None and latest.policy.get("mode") == "approval":
             attempt = run_log.list_attempts(latest.id)[-1]
             payload = {"message": "approved by the user", "approved_attempt": attempt.id}
@@ -168,3 +179,29 @@ def unblock(
             payload[RETRIES_RESET] = attempts[-1].id
         run_log.append_event(runs[0].id, EventKind.LOG, payload)
         return loop._continue(settings, workspace, run_log, runs[0], None, AttemptKind.PR_CHANGES)
+
+
+def discard(loop: "RunLoop", project: str, ticket_id: str) -> None:
+    """Remove the worktree of an interrupted or blocked ticket; ticket back to ``ready``."""
+    settings, _, run_log = loop._project(project)
+    with loop._mutex:
+        active = loop._active.get(project)
+        if active is not None and active.ticket_id == ticket_id:
+            raise RunActiveError(
+                f"{ticket_id} has an active run (run {active.run_id}); "
+                "cancel it with `spool run cancel`"
+            )
+        with user_errors():
+            ticket = load_ticket(project, ticket_id, projects_dir=loop.projects_dir)
+            runs = run_log.list_runs(ticket_id=ticket_id, limit=1)
+            status = ticket.meta.status
+            interrupted = bool(runs) and runs[0].status is RunStatus.INTERRUPTED
+            if not (status == "blocked" or (status == "running" and interrupted)):
+                raise RunLoopError(
+                    f"{ticket_id} is {status}; only a blocked ticket or one whose run "
+                    "was interrupted can be discarded"
+                )
+            loop._manager(settings).teardown(ticket_id)
+            loop._ticket_status(project, ticket_id, "ready")
+        if runs:
+            record_phase(run_log, runs[0].id, "discarded", f"{ticket_id} · discarded")

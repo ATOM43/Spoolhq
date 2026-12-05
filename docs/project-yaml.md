@@ -63,6 +63,10 @@ gates:
   max_file_lines_exempt: ["**/*.lock", "**/*-lock.*", "**/*.min.*"]   # optional
   test_paths: ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/*.test.*", "**/*.spec.*"]   # optional
   coverage_report: backend/coverage.xml       # optional: what the test command writes
+  acceptance_dir: tests/acceptance            # default: the tickets' acceptance cases
+  acceptance:
+    start: just start                         # optional: overrides commands.start for the acceptance gate
+    timeout_s: 300                            # default
   secret_scan_allow: []                       # optional: globs the secret scan skips
 run:
   integration: local                          # local | hold
@@ -114,6 +118,9 @@ run:
 | `gates.max_file_lines` | no | `500` | Whole number from 0 to 1,000,000: no text file a ticket adds or changes may end up longer, unless it was already longer before the ticket and didn't grow ([file size](gates.md#file-size)). `0` turns the gate off. |
 | `gates.max_file_lines_exempt` | no | `["**/*.lock", "**/*-lock.*", "**/*.min.*"]` | Repo-relative globs the file-size gate skips (lockfiles and minified files by default); replaces the default list, so repeat what you want to keep. `**/` also matches at the top level. |
 | `gates.test_paths` | no | `["**/tests/**", "**/test_*.py", "**/*_test.py", "**/*.test.*", "**/*.spec.*"]` | Repo-relative globs naming test files, for the [test guard](gates.md#test-guard); replaces the default list. |
+| `gates.acceptance_dir` | no | `tests/acceptance` | Where each ticket's acceptance cases live, `<ticket>.yaml`; the implementer may not change anything under it ([acceptance](gates.md#acceptance)). Set from a template's `acceptance_dir`. |
+| `gates.acceptance.start` | no | none | A start command for the acceptance gate's HTTP cases, given a free port as its last argument; overrides `commands.start`, for a repo with no template. |
+| `gates.acceptance.timeout_s` | no | 300 | 1 to 7,200 seconds for the whole acceptance gate. |
 | `gates.coverage_report` | no | none | The coverage report the test command writes, repo-relative (Cobertura XML or a JSON summary with a total). Set: a ticket may not lower the total by more than 0.5 points ([coverage](gates.md#coverage)). |
 | `gates.secret_scan_allow` | no | `[]` | Repo-relative globs the [secret scan](gates.md#secret-scan) skips, such as test fixtures with fake keys. |
 | `run.integration` | no | `local` | `local` merges each approved ticket into the default branch as one commit ([integration](integration.md)); `hold` keeps every ticket in `awaiting_approval` until `spool run approve` (the merge policy's `hold_mode` rule). |

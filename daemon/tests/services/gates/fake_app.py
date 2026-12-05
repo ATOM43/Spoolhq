@@ -1,0 +1,74 @@
+"""A stand-in app for the acceptance runner: ``python fake_app.py <mode> <pid file> <port>``.
+
+``serve``: the process starts a child that serves HTTP on ``port`` and waits for it, so
+the server is a grandchild of whoever started this. ``detach``: the child serves and
+this process exits 0 once it listens (a child left behind after a normal exit).
+``silent``: runs but never listens. Every process appends its pid to the pid file.
+Routes: ``GET /api/items``, ``POST /api/echo`` (201, the body back), ``GET /slow``
+(sleeps 60 s); anything else is a JSON 404. Standard library only.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ITEMS = {"items": [{"id": 1, "name": "rev1", "mass_kg": 2.5}], "count": 1, "extra": "x"}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def _send(self, status: int, data: object) -> None:
+        body = json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self) -> None:
+        if self.path == "/api/items":
+            self._send(200, ITEMS)
+        elif self.path == "/slow":
+            time.sleep(60)
+            self._send(200, {})
+        else:
+            self._send(404, {"detail": "not found"})
+
+    def do_POST(self) -> None:
+        length = int(self.headers.get("Content-Length") or 0)
+        self._send(201, json.loads(self.rfile.read(length) or b"null"))
+
+    def log_message(self, format: str, *args: object) -> None:
+        pass
+
+
+def record(pid_file: Path) -> None:
+    with pid_file.open("a", encoding="utf-8") as file:
+        file.write(f"{os.getpid()}\n")
+
+
+def main() -> int:
+    mode, pid_file, port = sys.argv[1], Path(sys.argv[2]), int(sys.argv[-1])
+    record(pid_file)
+    if mode == "child":
+        server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        Path(f"{pid_file}.ready").write_text("1", encoding="utf-8")
+        server.serve_forever()
+        return 0
+    if mode == "silent":
+        time.sleep(600)
+        return 0
+    child = subprocess.Popen([sys.executable, __file__, "child", str(pid_file), str(port)])  # noqa: S603
+    if mode == "detach":
+        ready = Path(f"{pid_file}.ready")
+        while not ready.exists():
+            time.sleep(0.05)
+        return 0
+    return child.wait()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from spoolhq.api.schemas.runs import AttemptView, Reject, RunView
-from spoolhq.services.runloop import TicketRuns
+from spoolhq.services.runloop import MainCases, TicketRuns
 from spoolhq.services.runs import TicketActivity
 from spoolhq.services.tickets import InvalidTicket, Ticket, TicketMeta
 
@@ -39,6 +39,8 @@ class TicketView(BaseModel):
     warnings: list[str] | None = None
     """After a save only (null otherwise): the ``allow_deletions`` globs that match no
     file in the repo yet."""
+    acceptance_cases: int | None = None
+    """In the list only: how many acceptance cases the ticket has; null with none."""
 
     @classmethod
     def of(
@@ -80,6 +82,17 @@ class TicketGitView(BaseModel):
     """When the project's open pull requests were last checked (this daemon's run)."""
 
 
+class AcceptanceView(BaseModel):
+    """The ticket's acceptance case file on the default branch."""
+
+    path: str
+    """Repo-relative; edit it there before the ticket runs."""
+    text: str
+    cases: int
+    error: str | None
+    """Why the file doesn't parse; the ticket can't run until it is fixed."""
+
+
 class TicketDetail(TicketView):
     """``GET …/tickets/{id}``: the ticket with its latest run, attempts and git state."""
 
@@ -90,9 +103,13 @@ class TicketDetail(TicketView):
     git: TicketGitView
     review_retries_left: int | None = None
     """The latest run's review retries left, for "1 review retry left"."""
+    acceptance: AcceptanceView | None = None
+    """Its acceptance cases; null before they are written."""
 
     @classmethod
-    def of_runs(cls, view: TicketView, runs: TicketRuns) -> "TicketDetail":
+    def of_runs(
+        cls, view: TicketView, runs: TicketRuns, cases: MainCases | None = None
+    ) -> "TicketDetail":
         return cls(
             **view.model_dump(),
             run=RunView.of(runs.run) if runs.run else None,
@@ -102,6 +119,11 @@ class TicketDetail(TicketView):
             ],
             git=TicketGitView(**asdict(runs.git)),
             review_retries_left=runs.review_retries_left,
+            acceptance=AcceptanceView(
+                path=cases.path, text=cases.text, cases=len(cases.cases), error=cases.error
+            )
+            if cases
+            else None,
         )
 
 

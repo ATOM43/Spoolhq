@@ -577,3 +577,14 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 571 · Codex's suggestions come from Codex itself, per login; none are shipped for it · docs/decisions/agents.md
 572 · Codex refusing a model for the account is a configuration error, like `credits_required` · docs/decisions/agents.md
 573 · A live model list says where it came from: the endpoint, or the CLI for this login · docs/decisions/desktop.md
+574 · Acceptance cases are one YAML file per ticket, each case naming its "Done when" item · docs/decisions/runloop.md
+575 · The authoring pass runs only for planner-generated tickets, at their first start, in the run's worker when it needs an agent · docs/decisions/runloop.md
+576 · SpoolHQ's own commits to main are made in a throwaway detached worktree and fast-forwarded with `advance` · docs/decisions/git-github.md
+577 · An item no case covers is inexpressible; an inexpressible ticket waits in `awaiting_approval`, and approving it puts it back to `ready` · docs/decisions/runloop.md
+578 · The acceptance guard refuses any change under `gates.acceptance_dir` since the merge base · docs/decisions/runloop.md
+579 · The acceptance gate runs after smoke, is skipped when install or smoke failed, and is `not_checked` without cases · docs/decisions/runloop.md
+580 · The acceptance runner stops its own process tree: a POSIX session, a Windows Job Object joined before the process runs · docs/decisions/runloop.md
+581 · The runner checks its port is released by connecting, not by binding · docs/decisions/runloop.md
+582 · A command case may only run what the implementer may run · docs/decisions/runloop.md
+583 · The ticket list's case counts read the main checkout's files · docs/decisions/api.md
+584 · The port-8000 test holds 8000 when it is free and accepts it already held · docs/decisions/core.md

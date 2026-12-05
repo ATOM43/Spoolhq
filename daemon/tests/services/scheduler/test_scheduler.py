@@ -173,7 +173,7 @@ def test_the_table_matches_the_ticket() -> None:
         "draft": ("ready",),
         "ready": ("draft", "running"),
         "running": ("ready", "awaiting_approval", "blocked", "done"),
-        "awaiting_approval": ("running", "blocked", "done"),
+        "awaiting_approval": ("running", "ready", "blocked", "done"),
         "blocked": ("ready", "running"),
         "done": (),
     }

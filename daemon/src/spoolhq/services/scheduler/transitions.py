@@ -26,8 +26,9 @@ TRANSITIONS: Mapping[TicketStatus, tuple[TicketStatus, ...]] = {
     "ready": ("draft", "running"),
     # → ready: cancelled or interrupted
     "running": ("ready", "awaiting_approval", "blocked", "done"),
-    # → running: changes requested; → blocked: rejected or PR closed; → done: merged
-    "awaiting_approval": ("running", "blocked", "done"),
+    # → running: changes requested; → ready: its acceptance cases could not be written;
+    # → blocked: rejected or PR closed; → done: merged
+    "awaiting_approval": ("running", "ready", "blocked", "done"),
     # → running: unblocked
     "blocked": ("ready", "running"),
     "done": (),  # final

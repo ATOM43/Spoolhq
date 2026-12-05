@@ -20,9 +20,9 @@ Each gate gets a `GateResult`: `name`, `command`, `status`, `exit_code`, `durati
 | `timed_out` | The timeout passed; `exit_code` is `None`. |
 | `skipped` | Install didn't pass, the command isn't set, or (smoke) the gate is turned off. |
 | `error` | The program wasn't found or couldn't start; `excerpt` holds the message. |
-| `not_checked` | Smoke only: the project declares no smoke command. Not a pass. |
+| `not_checked` | Smoke: the project declares no smoke command. Acceptance: the ticket has no cases. Not a pass. |
 
-`GateRun` holds the results (in a run, the four plus the built-in [file size](#file-size), [test guard](#test-guard) and [secret scan](#secret-scan)), `passed` (none failed, timed out or errored; `skipped` and `not_checked` don't fail a run), `first_failure` (the first gate that failed, timed out or errored) and `failed_commands` (every gate that didn't pass, in run order, comma separated: the block reason's detail). `to_gate_failures()` returns the failed and timed-out gates as plain dicts with the fields of T10's `GateFailure` (`command`, `exit_code`, `timed_out`, `output_excerpt`). Two runs on the same worktree give equal results apart from `duration_s`.
+`GateRun` holds the results (in a run, the four plus [acceptance](#acceptance) and the built-in [file size](#file-size), [test guard](#test-guard) and [secret scan](#secret-scan)), `passed` (none failed, timed out or errored; `skipped` and `not_checked` don't fail a run), `first_failure` (the first gate that failed, timed out or errored) and `failed_commands` (every gate that didn't pass, in run order, comma separated: the block reason's detail). `to_gate_failures()` returns the failed and timed-out gates as plain dicts with the fields of T10's `GateFailure` (`command`, `exit_code`, `timed_out`, `output_excerpt`). Two runs on the same worktree give equal results apart from `duration_s`.
 
 ## Smoke
 
@@ -55,6 +55,57 @@ gates:
 ```
 
 `format` and `start` are declared commands no gate runs yet; the [template contract check](templates.md#the-contract-check) checks them, and the implementer is offered `format` and `smoke` but never `start`, which doesn't exit.
+
+## Acceptance
+
+The `acceptance` gate judges a ticket by its own "Done when" items, as tests the implementer did not write and cannot change (T70). It is its own row, after `smoke` and before the built-in gates, so "the ticket's criteria fail" reads differently from "the suite regressed".
+
+**The cases.** One YAML file per ticket, `<gates.acceptance_dir>/<ticket>.yaml` (default `tests/acceptance/`, a template can set it with `acceptance_dir`). A case is exactly one of two kinds; there is no third, no expression language and no condition:
+
+```yaml
+ticket: T03
+cases:
+- name: compare identifies both revisions
+  item: 1                         # the "Done when" item it checks
+  http:
+    method: GET
+    path: /api/compare?a=rev1&b=rev2
+    body: null                    # optional, sent as JSON
+    status: 200
+    json: {a: {revision: rev1}}   # optional subset: named fields must match, others ignored
+- name: the CLI lists rev1's mass
+  item: 2
+  command:
+    argv: [uv, run, sim, list]    # no shell
+    exit_code: 0
+    stdout: "rev1  2.5 kg"        # a substring stdout must contain
+```
+
+In a `json` subset, objects match when every field they name matches; anything else, lists included, must be equal, and `true` never equals `1`. The file is parsed with ruamel's safe loader and validated (`services/gates/cases.py`); nothing in it is evaluated.
+
+**Written before the worktree.** When a ticket the planner generated (it has a `needs_examples` key, as for [`unanchored_criteria`](planner.md)) first starts and its file isn't on the default branch, the planner's backend runs once more, read-only, with the ticket, the spec and the evidence inventory, and answers with the cases or `inexpressible` naming an item (`services/planner/acceptance.py`). Code checks the answer: every item but the test-command one has a case, `http` cases only when there is a `start` command, and each command case's `argv` starts with one of the commands the implementer may run. An invalid answer is retried once. SpoolHQ then commits the file to the default branch as `spool: <ticket> acceptance cases`, from a throwaway worktree, and only then creates the ticket's worktree, so the cases are in its base. The pass needs an agent, so `spool run` returns at once and it runs in the run's worker.
+
+A ticket whose items can't all be expressed, or whose file on the default branch is invalid, waits in `awaiting_approval` with the item and the reason, and never runs. Fix its "Done when" or write the file yourself and commit it, then approve: the ticket goes back to `ready` and the next run tries again. A ticket with `unanchored_criteria`, and a hand-written one, gets no pass. Until a ticket runs, you may edit its file on the default branch; the drawer shows it, and the ticket list shows each ticket's case count, also during plan review.
+
+**Immutable to the implementer.** Any change the branch makes under `gates.acceptance_dir` since its merge base with the default branch (a deleted or emptied file, a changed status, a dropped field, a shorter `stdout`, an added file) fails the policy step with "The agent changed its acceptance cases: <file>" and goes back as a retry, like the notes files. The implementer's prompt says where its cases are and that it must make them pass without editing them.
+
+**Running them.** Command cases run in the worktree without a shell. For `http` cases the runner binds a free ephemeral port, starts `gates.acceptance.start` (else `commands.start`) with that port as its last argument, waits up to 60 s for a connection, runs the cases against `http://127.0.0.1:<port>`, then stops everything it started and checks nothing listens on the port any more (a held port fails the gate). It never reads a configured URL and never uses port 8000. Teardown is the runner's own (`services/gates/tree.py`): the app leads a new session on POSIX, and on Windows it starts suspended, joins a Job Object and resumes, so `TerminateJobObject` also stops a child left behind by a parent that already exited, which `taskkill /T` misses.
+
+| Outcome | When |
+| --- | --- |
+| `passed` | Every case passed. |
+| `failed` | A case failed (the excerpt names each, with its item), the app never answered, the gate ran past `gates.acceptance.timeout_s`, or a port stayed held. |
+| `skipped` | Install or smoke failed: the app can't be judged by its criteria then. |
+| `error` | The ticket's file in the worktree is invalid. |
+| `not_checked` | The ticket has no cases, or carries `unanchored_criteria`. Never a pass. |
+
+```yaml
+gates:
+  acceptance_dir: tests/acceptance   # default
+  acceptance:
+    start: just start                # optional override of commands.start, for a repo with no template
+    timeout_s: 300                   # default; 1-7,200
+```
 
 ## File size
 

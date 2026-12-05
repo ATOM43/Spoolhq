@@ -28,7 +28,13 @@ from spoolhq.services.gates.process import OUTPUT_CAP_BYTES, run_process, second
 from spoolhq.services.gates.secrets import redact_file
 
 # Seconds; project.yaml's gates.timeouts defaults.
-DEFAULT_TIMEOUTS: dict[GateName, int] = {"install": 600, "lint": 300, "test": 900, "smoke": 300}
+DEFAULT_TIMEOUTS: dict[GateName, int] = {
+    "install": 600,
+    "lint": 300,
+    "test": 900,
+    "smoke": 300,
+    "acceptance": 300,
+}
 START_HOLD_S = 5.0
 """How long a template's ``start`` command must keep running in the contract check."""
 NOT_CHECKED_NOTE = "not checked: project.yaml declares no commands.smoke"

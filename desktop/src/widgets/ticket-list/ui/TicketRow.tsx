@@ -77,6 +77,15 @@ export function TicketRow({
               Next
             </span>
           ) : null}
+          {ticket.acceptance_cases != null ? (
+            <span
+              title="Acceptance cases: the tests this ticket is judged by"
+              className="rounded-sm bg-surface-sunken px-1.5 text-xs text-ink-muted"
+            >
+              {ticket.acceptance_cases}{" "}
+              {ticket.acceptance_cases === 1 ? "case" : "cases"}
+            </span>
+          ) : null}
         </div>
         {reason ? (
           <p className="mt-0.5 line-clamp-1 text-xs text-ink-muted">{reason}</p>

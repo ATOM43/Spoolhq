@@ -4,17 +4,13 @@ The five newest entries, newest at the bottom, each at most 80 words. A ticket's
 
 ## What exists
 
-Built: T01–T25, T27–T52, T54–T69, T76, T81, T82 and the T43 and T48 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
+Built: T01–T25, T27–T52, T54–T70, T76, T81, T82 and the T43 and T48 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
 
-- **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, file size, test guard, coverage, secret scan), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, optional Graphify code map.
+- **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, smoke, acceptance, file size, test guard, coverage, secret scan), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, optional Graphify code map.
 - **API and CLI**: REST with one error format, ETags and WebSocket events with replay; `spool serve`, `init`, `project`, `tickets`, `plan`, `run`, `runs`, `review`, `gates`, `prompt`, `templates`, `agents`, `worktrees`, `github`, `secrets`, `tracker`.
 - **Desktop** (`desktop/`, Tauri 2 + React): Home with Needs you, the New project dialog, Settings, and the project panel (Spec, Tickets with plan review and the ticket drawer, Run with live run, gates, review, diff and past runs, Settings), Add ticket with planner drafts, the tracker sync line.
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
-
-## T81 follow-up · Every adapter names its model
-
-Codex and the Agent SDK now refuse a run without a role or backend model, as Claude Code does, naming `agents.backends.<backend>.model`. Only a known entitlement code (`credits_required`) turns a rejected rate-limit event into an error; an unknown code still pauses and is logged. The live Claude test checks that only commands outside the allowlist were denied, not how many. Decisions 555–558. Full note: [T81](docs/plan/T81-the-claude-code-backend-sends-an-explicit-model.md).
 
 ## Flaky tests · SDK timeout bound and `just ci-wait`
 
@@ -31,3 +27,7 @@ Every shipped model was run through the Test route. Claude Code: Opus, Sonnet an
 ## Model lists · Codex lists its own
 
 Codex's model suggestions now come from `codex debug models` for the logged-in account, marked live; no Codex names ship, since they differ between ChatGPT and API-key logins. Claude keeps its verified shipped list. Codex's "model is not supported when using Codex with a ChatGPT account" is an error naming the model and the setting, and Test reports it as refused. Decisions 571–573. Full note: [unticketed](docs/plan/unticketed.md).
+
+## T70 · Acceptance tests land before the implementer
+
+A generated ticket now gets YAML acceptance cases (HTTP or command) written by the planner's backend and committed to main before its worktree exists. They run as their own `acceptance` gate after smoke, and any change to them sends the attempt back. An inexpressible item holds the ticket in `awaiting_approval`. On the dogfood plan only 2 of 11 tickets were expressible. Decisions 574–584. Full note: [T70](docs/plan/T70-acceptance-tests-land-before-the-implementer.md).

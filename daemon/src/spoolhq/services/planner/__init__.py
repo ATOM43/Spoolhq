@@ -7,12 +7,14 @@ files. ``approve_plan()`` moves every draft to ``ready``; nothing runs before th
 ``plan_overview()`` is the plan's state, size and problems for the Tickets tab.
 ``collect_evidence()`` gathers the concrete values criteria can be anchored to.
 ``draft_tickets()`` drafts 1 to 3 tickets from a short request and writes nothing.
-This package may import ``services.agents``, ``services.context``,
+``author_cases()`` turns one ticket's "Done when" items into acceptance cases.
+This package may import ``services.agents``, ``services.context``, ``services.gates``,
 ``services.git``, ``services.projects``, ``services.scheduler`` and
 ``services.tickets``. See
 ``docs/planner.md``.
 """
 
+from spoolhq.services.planner.acceptance import Authored, author_cases, check_answer
 from spoolhq.services.planner.draft import (
     REQUEST_MAX,
     UNREADABLE,
@@ -56,6 +58,9 @@ from spoolhq.services.planner.store import (
 from spoolhq.services.planner.validate import CheckedPlan, check_plan, next_id, parse_plan
 
 __all__ = [
+    "Authored",
+    "author_cases",
+    "check_answer",
     "DRAFT_TEMPLATE",
     "REQUEST_MAX",
     "UNREADABLE",

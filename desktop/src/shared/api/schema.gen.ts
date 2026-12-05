@@ -994,6 +994,20 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AcceptanceView
+         * @description The ticket's acceptance case file on the default branch.
+         */
+        AcceptanceView: {
+            /** Path */
+            path: string;
+            /** Text */
+            text: string;
+            /** Cases */
+            cases: number;
+            /** Error */
+            error: string | null;
+        };
+        /**
          * AgentTest
          * @description ``POST /api/projects/{name}/agents/test``: the backend, model and endpoint to try,
          *     as the form holds them (saved or not), checked like ``project.yaml``'s.
@@ -2083,12 +2097,15 @@ export interface components {
             activity?: components["schemas"]["TicketActivityView"] | null;
             /** Warnings */
             warnings?: string[] | null;
+            /** Acceptance Cases */
+            acceptance_cases?: number | null;
             run: components["schemas"]["RunView"] | null;
             /** Attempts */
             attempts: components["schemas"]["TicketAttemptView"][];
             git: components["schemas"]["TicketGitView"];
             /** Review Retries Left */
             review_retries_left?: number | null;
+            acceptance?: components["schemas"]["AcceptanceView"] | null;
         };
         /** TicketGitView */
         TicketGitView: {
@@ -2175,6 +2192,8 @@ export interface components {
             activity?: components["schemas"]["TicketActivityView"] | null;
             /** Warnings */
             warnings?: string[] | null;
+            /** Acceptance Cases */
+            acceptance_cases?: number | null;
         };
         /** TicketsSaved */
         TicketsSaved: {

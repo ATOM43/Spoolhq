@@ -59,7 +59,16 @@ def test_smoke_runs_after_test_and_before_the_built_in_gates(
     run_once(make_loop, transcripts, clock)
     assert outcome(registry)[0] is RunStatus.DONE
     names = [r["name"] for r in results(registry)]
-    assert names == ["install", "lint", "test", "smoke", "file_size", "test_guard", "secret_scan"]
+    assert names == [
+        "install",
+        "lint",
+        "test",
+        "smoke",
+        "acceptance",
+        "file_size",
+        "test_guard",
+        "secret_scan",
+    ]
     assert results(registry)[3]["status"] == "passed"
 
 

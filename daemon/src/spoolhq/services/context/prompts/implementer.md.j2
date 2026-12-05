@@ -117,6 +117,12 @@ A reviewer checks this ticket against its "Done when" list before it is merged.
 
 {{ ticket.body | fenced }}
 </ticket>
+{% if acceptance %}
+
+## Acceptance cases
+
+SpoolHQ wrote this ticket's acceptance cases to {{ acceptance.file | code }} and committed them before you started. They run as their own check, after the project's tests, and the ticket is judged by them. Make them pass without editing them: any change to anything under {{ acceptance.folder | code }}, even one that only loosens an expectation, sends your attempt back.
+{% endif %}
 {% if claude_md %}
 
 ## The repository's CLAUDE.md

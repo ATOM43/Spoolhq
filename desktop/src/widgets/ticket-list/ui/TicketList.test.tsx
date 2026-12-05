@@ -139,6 +139,29 @@ describe("Tickets tab", () => {
     });
   });
 
+  it("shows each ticket's acceptance case count, also while the plan is reviewed", async () => {
+    plan = { ...PLAN, state: "draft" };
+    tickets = [
+      { ...ticket("T01", "draft"), acceptance_cases: 3 },
+      { ...ticket("T02", "draft"), acceptance_cases: 1 },
+      ticket("T03", "draft"),
+    ];
+    show();
+    const row = async (id: string) =>
+      within(
+        await screen
+          .findByText(`Title ${id}`, {}, { timeout: 2000 })
+          .then((el) => el.closest("tr") as HTMLElement),
+      );
+    expect((await row("T01")).getByTitle(/Acceptance cases/).textContent).toBe(
+      "3 cases",
+    );
+    expect((await row("T02")).getByTitle(/Acceptance cases/).textContent).toBe(
+      "1 case",
+    );
+    expect((await row("T03")).queryByTitle(/Acceptance cases/)).toBeNull();
+  });
+
   it("groups in order, hides empty groups, collapses Done and marks Next", async () => {
     tickets = [
       ticket("T01", "done"),

@@ -108,6 +108,9 @@ class ContextInputs:
     """The code map's cap; 0 leaves it out."""
     decision_areas: tuple[str, ...] = DEFAULT_DECISION_AREAS
     """The areas a decision in the run note may name (``notes.decision_areas``)."""
+    acceptance: tuple[str, str] | None = None
+    """The ticket's acceptance case file and the folder the implementer may not change,
+    repo-relative; ``None`` when it has no cases."""
 
     def __post_init__(self) -> None:
         if self.max_chars < 1:

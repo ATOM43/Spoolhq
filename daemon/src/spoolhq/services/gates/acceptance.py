@@ -1,0 +1,288 @@
+"""The acceptance gate: run a ticket's cases (``cases.py``) in its worktree.
+
+Command cases run without a shell, each argument list checked against the commands the
+implementer may run. For HTTP cases the runner binds a free ephemeral port, starts the
+app with the ``start`` command and that port as its last argument, waits a bounded time
+for it to accept connections, runs the cases against ``http://127.0.0.1:<port>``, and
+stops everything it started (``ProcessTree``) whether the cases pass, fail or time out.
+It then checks nothing listens on the port: a server left holding it fails the gate.
+See ``docs/gates.md#acceptance``.
+"""
+
+import json
+import socket
+import subprocess
+import time
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import IO, Any
+
+import httpx
+
+from spoolhq.services.gates.cases import Case, CommandCase, HttpCase
+from spoolhq.services.gates.command import resolve_program, split_command
+from spoolhq.services.gates.model import ACCEPTANCE, GateResult, GateStatus
+from spoolhq.services.gates.output import clean
+from spoolhq.services.gates.runner import free_port
+from spoolhq.services.gates.secrets import redact_file
+from spoolhq.services.gates.tree import ProcessTree
+
+READY_WAIT_S = 60.0
+"""At most this long for the app to accept connections, within the gate's timeout."""
+POLL_S = 0.1
+REQUEST_TIMEOUT_S = 30.0
+PORT_FREE_WAIT_S = 5.0
+OUTPUT_CHARS = 400
+"""How much of a mismatching response or stdout a failure line quotes."""
+
+
+def command_refusal(argv: Sequence[str], allowed: Sequence[str]) -> str | None:
+    """Why ``argv`` may not run, or ``None``: it must start with one of the commands
+    the implementer may run (``just test`` allows ``just test -k x``)."""
+    for command in allowed:
+        try:
+            prefix = split_command(command)
+        except ValueError:
+            continue
+        if list(argv[: len(prefix)]) == prefix:
+            return None
+    listed = ", ".join(f"`{command}`" for command in allowed) or "none"
+    return f"`{' '.join(argv)}` is not one of the project's commands ({listed})"
+
+
+def subset_mismatch(expected: Any, actual: Any, where: str = "$") -> str | None:
+    """Where ``actual`` fails to contain ``expected``, or ``None``. Objects match when every
+    field ``expected`` names matches (others are ignored); anything else, lists included,
+    must be equal, and a boolean never equals a number."""
+    if isinstance(expected, dict):
+        if not isinstance(actual, dict):
+            return f"{where}: expected an object, got {json.dumps(actual)[:80]}"
+        for key, value in expected.items():
+            if key not in actual:
+                return f"{where}.{key}: missing"
+            if found := subset_mismatch(value, actual[key], f"{where}.{key}"):
+                return found
+        return None
+    if expected != actual or isinstance(expected, bool) != isinstance(actual, bool):
+        return f"{where}: expected {json.dumps(expected)[:80]}, got {json.dumps(actual)[:80]}"
+    return None
+
+
+def run_acceptance(
+    worktree: Path,
+    cases: Sequence[Case],
+    *,
+    start: str | None,
+    allowed: Sequence[str],
+    env: Mapping[str, str],
+    timeout_s: float,
+    log_path: Path,
+    not_checked: str,
+) -> GateResult:
+    """Run ``cases``; with none, ``not_checked`` (the reason) and never a pass. Each case
+    gets one line in ``log_path``; the excerpt lists the failing ones."""
+    began = time.monotonic()
+    if not cases:
+        return _result(GateStatus.NOT_CHECKED, not_checked, began, None, 0)
+    deadline = began + timeout_s
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    lines: list[str] = []
+    failed = timed_out = False
+    for case in (c for c in cases if c.command is not None):
+        assert case.command is not None  # noqa: S101 - filtered just above
+        problem = _run_command(case.command, worktree, env, allowed, deadline)
+        failed |= problem is not None
+        timed_out |= time.monotonic() >= deadline
+        lines.append(_line(case, problem))
+    http = [case for case in cases if case.http is not None]
+    if http:
+        server_log = log_path.with_name(f"{log_path.stem}-start.log")
+        problems, server = _run_http(http, worktree, env, start, deadline, server_log)
+        failed |= server is not None or any(p is not None for p in problems)
+        lines += [_line(case, problem) for case, problem in zip(http, problems, strict=True)]
+        lines += [f"✗ {server}"] if server else []
+        timed_out |= time.monotonic() >= deadline
+    log_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    redact_file(log_path)
+    if timed_out and failed:
+        lines.insert(0, f"gate 'acceptance' timed out after its {timeout_s:g} s limit")
+    status = GateStatus.FAILED if failed else GateStatus.PASSED
+    shown = [line for line in lines if not line.startswith("✓")] if failed else []
+    return _result(status, "\n".join(shown), began, log_path, len(lines))
+
+
+def _result(
+    status: GateStatus, excerpt: str, began: float, log: Path | None, lines: int
+) -> GateResult:
+    return GateResult(
+        name=ACCEPTANCE,
+        command="acceptance cases",
+        status=status,
+        exit_code=None,
+        duration_s=time.monotonic() - began,
+        excerpt=excerpt,
+        failing_tests=(),
+        output_lines=lines,
+        output_truncated=False,
+        log_path=log,
+    )
+
+
+def _line(case: Case, problem: str | None) -> str:
+    mark = "✓" if problem is None else "✗"
+    return f"{mark} {case.name} (Done when item {case.item})" + (f": {problem}" if problem else "")
+
+
+def _quote(text: str) -> str:
+    text = clean(text).strip()
+    return repr(text if len(text) <= OUTPUT_CHARS else text[:OUTPUT_CHARS] + "…")
+
+
+def _run_command(
+    case: CommandCase,
+    worktree: Path,
+    env: Mapping[str, str],
+    allowed: Sequence[str],
+    deadline: float,
+) -> str | None:
+    if refused := command_refusal(case.argv, allowed):
+        return refused
+    program = resolve_program(case.argv[0], env)
+    if program is None:
+        return f"program '{case.argv[0]}' not found on PATH"
+    try:
+        tree = ProcessTree(
+            [program, *case.argv[1:]],
+            cwd=worktree,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+    except OSError as exc:
+        return f"couldn't start '{case.argv[0]}': {exc.strerror or exc}"
+    try:
+        out, _ = tree.proc.communicate(timeout=max(deadline - time.monotonic(), 0))
+    except subprocess.TimeoutExpired:
+        tree.stop()
+        tree.proc.communicate()
+        return "timed out"
+    tree.stop()  # anything it left running
+    stdout = out.decode("utf-8", errors="replace")
+    if tree.proc.returncode != case.exit_code:
+        code = tree.proc.returncode
+        return f"exit code {code}, expected {case.exit_code}; stdout {_quote(stdout)}"
+    if case.stdout not in stdout:
+        return f"stdout doesn't contain {case.stdout!r}; got {_quote(stdout)}"
+    return None
+
+
+def _answers(port: int) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=POLL_S):
+            return True
+    except OSError:
+        return False
+
+
+def _port_released(port: int) -> bool:
+    """Nothing listens on ``port`` any more. Not a bind test: the closed connections leave
+    it in TIME_WAIT, which refuses a bind without any process holding it."""
+    end = time.monotonic() + PORT_FREE_WAIT_S
+    while _answers(port):
+        if time.monotonic() >= end:
+            return False
+        time.sleep(POLL_S)
+    return True
+
+
+def _run_http(
+    cases: Sequence[Case],
+    worktree: Path,
+    env: Mapping[str, str],
+    start: str | None,
+    deadline: float,
+    server_log: Path,
+) -> tuple[list[str | None], str | None]:
+    """One problem (or ``None``) per case, and any problem with the server itself; when
+    the server never answered, every case is marked as not run."""
+    with server_log.open("wb") as output:
+        problems, server = _serve_and_request(cases, worktree, env, start, deadline, output)
+    redact_file(server_log)
+    if server is not None and not problems:
+        return [f"not run: {server}"] * len(cases), None
+    return problems, server
+
+
+def _serve_and_request(
+    cases: Sequence[Case],
+    worktree: Path,
+    env: Mapping[str, str],
+    start: str | None,
+    deadline: float,
+    output: IO[bytes],
+) -> tuple[list[str | None], str | None]:
+    if not start:
+        return [], "no `start` command: declare commands.start or gates.acceptance.start"
+    try:
+        argv = split_command(start)
+    except ValueError as exc:
+        return [], f"start command: {exc}"
+    program = resolve_program(argv[0], env)
+    if program is None:
+        return [], f"start command: program '{argv[0]}' not found on PATH"
+    port = free_port()
+    shown = f"`{start} {port}`"
+    try:
+        tree = ProcessTree(
+            [program, *argv[1:], str(port)],
+            cwd=worktree,
+            env=env,
+            stdout=output,
+            stderr=subprocess.STDOUT,
+        )
+    except OSError as exc:
+        return [], f"couldn't start '{argv[0]}': {exc.strerror or exc}"
+    problems: list[str | None] = []
+    server: str | None = None
+    try:
+        ready_by = min(deadline, time.monotonic() + READY_WAIT_S)
+        while not _answers(port):
+            if tree.proc.poll() is not None:
+                return [], f"{shown} exited with code {tree.proc.returncode} before answering"
+            if time.monotonic() >= ready_by:
+                return [], f"{shown} didn't accept connections on port {port} in time"
+            time.sleep(POLL_S)
+        base = f"http://127.0.0.1:{port}"
+        with httpx.Client(base_url=base, trust_env=False, follow_redirects=False) as client:
+            for case in cases:
+                assert case.http is not None  # noqa: S101 - only HTTP cases come here
+                left = deadline - time.monotonic()
+                problems.append("timed out" if left <= 0 else _request(client, case.http, left))
+    finally:
+        tree.stop()
+        if not _port_released(port):
+            server = f"port {port} was still held after the app was stopped"
+    return problems, server
+
+
+def _request(client: httpx.Client, case: HttpCase, left: float) -> str | None:
+    shown = f"{case.method} {case.path}"
+    try:
+        response = client.request(
+            case.method,
+            case.path,
+            json=case.body,
+            timeout=min(left, REQUEST_TIMEOUT_S),
+        )
+    except httpx.HTTPError as exc:
+        return f"{shown}: request failed: {exc}"
+    if response.status_code != case.status:
+        return f"{shown}: status {response.status_code}, expected {case.status}"
+    if case.json_subset is None:
+        return None
+    try:
+        body = response.json()
+    except ValueError:
+        return f"{shown}: the response isn't JSON: {_quote(response.text)}"
+    found = subset_mismatch(case.json_subset, body)
+    return f"{shown}: {found}" if found else None

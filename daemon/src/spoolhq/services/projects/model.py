@@ -23,6 +23,7 @@ from pydantic import (
 
 from spoolhq.services.agents import READ_ONLY_SHELL, AgentRunner, backend_names, make_runner
 from spoolhq.services.gates import (
+    DEFAULT_ACCEPTANCE_DIR,
     DEFAULT_EXEMPT,
     DEFAULT_MAX_FILE_LINES,
     DEFAULT_TEST_PATHS,
@@ -361,9 +362,21 @@ class SmokeSettings(_Strict):
     timeout_s: int = Field(default=DEFAULT_TIMEOUTS["smoke"], ge=1, le=7_200)
 
 
+class AcceptanceSettings(_Strict):
+    """The acceptance gate (docs/gates.md#acceptance). ``start`` overrides
+    ``commands.start`` for a repo with no template; it gets a free port as last argument."""
+
+    start: GateCommand | None = None
+    timeout_s: int = Field(default=DEFAULT_TIMEOUTS["acceptance"], ge=1, le=7_200)
+
+
 class GatesSettings(_Strict):
     timeouts: GateTimeouts = Field(default_factory=GateTimeouts)
     smoke: SmokeSettings = Field(default_factory=SmokeSettings)
+    acceptance: AcceptanceSettings = Field(default_factory=AcceptanceSettings)
+    acceptance_dir: PathPattern = DEFAULT_ACCEPTANCE_DIR
+    """Where the acceptance cases live, one ``<ticket>.yaml`` each; the implementer may
+    not change anything under it."""
     max_file_lines: int = Field(default=DEFAULT_MAX_FILE_LINES, ge=0, le=1_000_000)
     """The file-size gate's limit for files a ticket adds or changes; 0 turns it off."""
     max_file_lines_exempt: list[PathPattern] = Field(default_factory=lambda: list(DEFAULT_EXEMPT))

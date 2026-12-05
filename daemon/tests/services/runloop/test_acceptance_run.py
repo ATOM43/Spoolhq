@@ -1,0 +1,328 @@
+"""Acceptance cases through whole runs: written and committed before the worktree, held
+when inexpressible, run as their own gate, and guarded against the implementer."""
+
+import json
+import shlex
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from spoolhq.services.gates import GateRun, GateStatus
+from spoolhq.services.git import GitError, WorktreeManager
+from spoolhq.services.projects import load_project, save_project
+from spoolhq.services.runloop import LocalIntegrator, RunLoopError, acceptance
+from spoolhq.services.runs import RunRegistry, RunStatus
+from spoolhq.services.tickets import load_ticket
+from tests.conftest import commit_file, fake_tool_cmd, run_git
+from tests.services.runloop.conftest import (
+    PASSING,
+    REVIEW_TOOLS,
+    LoopFactory,
+    ManualClock,
+    Transcripts,
+    _assistant,
+    _init,
+    _result,
+    gate_result,
+)
+from tests.services.runloop.test_notes_files import loop_prompts, outcome, run
+from tests.services.runloop.test_quality import gates_json
+
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("git_identity")]
+
+CASES = "tests/acceptance/T01.yaml"
+PASS = fake_tool_cmd("pass")
+
+
+def case(name: str, item: int, stdout: str = "3 passed") -> dict[str, Any]:
+    return {"name": name, "item": item, "command": {"argv": shlex.split(PASS), "stdout": stdout}}
+
+
+def cases_yaml(*found: dict[str, Any]) -> str:
+    return f"cases: {json.dumps(list(found))}\n"
+
+
+GOOD = cases_yaml(case("hello exists", 1), case("a test covers hello", 2))
+
+
+@pytest.fixture(autouse=True)
+def test_command(project: Path, projects_dir: Path) -> None:
+    """``commands.test`` set, so command cases may run it."""
+    settings = load_project("demo", projects_dir=projects_dir)
+    settings.commands.test = PASS
+    save_project(settings, projects_dir=projects_dir)
+
+
+def generated(workspace: Path, extra: str = "") -> None:
+    """Mark T01 as a planner-generated ticket (it has a ``needs_examples`` key)."""
+    path = workspace / "tickets" / "T01-say-hello.md"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("estimate_h: 1\n", f"estimate_h: 1\nneeds_examples: ''\n{extra}"))
+
+
+def author(transcripts: Transcripts, body: str) -> Path:
+    """The authoring pass's answer: a ``<cases>`` block, and no file written."""
+    text = f"Written.\n<cases>\n{body}</cases>"
+    return transcripts._write(
+        [
+            _init(REVIEW_TOOLS),
+            _assistant([{"type": "text", "text": text}], 300, "a1"),
+            _result(text, 300),
+        ]
+    )
+
+
+def acceptance_row(registry: RunRegistry, index: int = 0) -> dict[str, Any]:
+    results: list[dict[str, Any]] = gates_json(registry, index)["results"]  # type: ignore[assignment]
+    return next(r for r in results if r["name"] == "acceptance")
+
+
+def ticket_status(projects_dir: Path) -> str:
+    return load_ticket("demo", "T01", projects_dir=projects_dir).meta.status
+
+
+def test_a_generated_tickets_cases_are_on_main_before_its_worktree_exists(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    clock: ManualClock,
+    registry: RunRegistry,
+    repo: Path,
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    generated(project)
+    seen: list[str] = []
+    create = WorktreeManager.create
+
+    def spy(self: WorktreeManager, *args: Any, **kwargs: Any) -> Any:
+        seen.append(run_git(repo, "log", "-1", "--format=%s", "main"))
+        seen.append(run_git(repo, "show", f"main:{CASES}"))
+        return create(self, *args, **kwargs)
+
+    monkeypatch.setattr(WorktreeManager, "create", spy)
+    loop, _ = make_loop(
+        [author(transcripts, GOOD), transcripts.implement()],
+        [transcripts.review("approve")],
+        integrator=LocalIntegrator(clock=clock),
+    )
+    run(loop)
+
+    assert seen[0].strip() == "spool: T01 acceptance cases"
+    assert seen[1].startswith("# Acceptance cases for T01, committed by SpoolHQ")
+    assert "name: a test covers hello" in seen[1]
+    status, _, attempts = outcome(registry)
+    assert (status, attempts) == (RunStatus.DONE, [("initial", "approved")])
+    row = acceptance_row(registry)
+    assert (row["status"], row["command"]) == ("passed", "acceptance cases")
+    assert f"`{CASES}`" in loop_prompts(loop)[1]  # the implementer is told, after authoring
+    assert "Make them pass without editing them" in loop_prompts(loop)[1]
+    assert run_git(repo, "status", "--porcelain") == ""
+
+
+def test_an_inexpressible_criterion_holds_the_ticket_naming_the_item(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    registry: RunRegistry,
+    repo: Path,
+    project: Path,
+    projects_dir: Path,
+    worktrees: Path,
+) -> None:
+    generated(project)
+    main = run_git(repo, "rev-parse", "main")
+    answer = "inexpressible:\n  item: 2\n  reason: it is about how the tests are written\n"
+    loop, _ = make_loop([author(transcripts, answer)])
+    run(loop)
+
+    status, reason, attempts = outcome(registry)
+    assert status is RunStatus.AWAITING_APPROVAL
+    assert reason is not None
+    assert 'item 2 "A test covers hello": it is about how the tests are written' in reason
+    assert f"write {CASES} on main yourself, then approve it to try again" in reason
+    assert attempts == []
+    assert ticket_status(projects_dir) == "awaiting_approval"
+    assert not (worktrees / "demo" / "T01").exists()
+    assert len(loop.agents.implementer.calls) == 1  # type: ignore[attr-defined]
+    assert run_git(repo, "rev-parse", "main") == main
+
+    released = loop.approve("demo", "T01")
+    assert released.status is RunStatus.CANCELLED
+    assert ticket_status(projects_dir) == "ready"
+
+
+def test_an_uncovered_item_holds_the_ticket_too(
+    make_loop: LoopFactory, transcripts: Transcripts, registry: RunRegistry, project: Path
+) -> None:
+    generated(project)
+    loop, _ = make_loop([author(transcripts, cases_yaml(case("hello exists", 1)))])
+    run(loop)
+    status, reason, _ = outcome(registry)
+    assert status is RunStatus.AWAITING_APPROVAL
+    assert 'item 2 "A test covers hello": no case checks it' in (reason or "")
+
+
+def test_an_unanchored_ticket_is_not_authored_and_reports_not_checked(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    clock: ManualClock,
+    registry: RunRegistry,
+    project: Path,
+) -> None:
+    generated(project, "unanchored_criteria: true\n")
+    loop, _ = make_loop(
+        [transcripts.implement()],
+        [transcripts.review("approve")],
+        integrator=LocalIntegrator(clock=clock),
+    )
+    run(loop)
+    assert outcome(registry)[0] is RunStatus.DONE
+    row = acceptance_row(registry)
+    assert row["status"] == "not_checked"
+    assert row["excerpt"] == (
+        "not checked: T01 carries unanchored_criteria, so no acceptance cases exist"
+    )
+
+
+def test_a_ticket_with_no_cases_reports_not_checked_and_proceeds(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    clock: ManualClock,
+    registry: RunRegistry,
+) -> None:
+    loop, _ = make_loop(
+        [transcripts.implement()],
+        [transcripts.review("approve")],
+        integrator=LocalIntegrator(clock=clock),
+    )
+    run(loop)
+    assert outcome(registry)[0] is RunStatus.DONE
+    row = acceptance_row(registry)
+    assert (row["status"], row["excerpt"]) == (
+        "not_checked",
+        "not checked: T01 has no acceptance cases",
+    )
+    assert row["status"] != "passed"
+    assert "Acceptance cases" not in loop_prompts(loop)[0]
+
+
+def committed_cases(repo: Path, body: str = GOOD) -> None:
+    (repo / "tests" / "acceptance").mkdir(parents=True)
+    commit_file(repo, CASES, f"ticket: T01\n{body}", "spool: T01 acceptance cases")
+
+
+def test_failing_cases_are_their_own_gate_row_and_go_back_as_a_gate_retry(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    clock: ManualClock,
+    registry: RunRegistry,
+    repo: Path,
+) -> None:
+    committed_cases(repo, cases_yaml(case("hello exists", 1, stdout="hello")))
+    loop, _ = make_loop(
+        [transcripts.implement()] * 4,
+        [transcripts.review("approve")],
+        integrator=LocalIntegrator(clock=clock),
+    )
+    run(loop)
+    status, _, attempts = outcome(registry)
+    assert status is RunStatus.BLOCKED
+    assert attempts[0] == ("initial", "gates_failed")
+    results: list[dict[str, Any]] = gates_json(registry)["results"]  # type: ignore[assignment]
+    by_name = {r["name"]: r for r in results}
+    assert by_name["test"]["status"] == "passed"
+    assert by_name["acceptance"]["status"] == "failed"
+    assert (
+        "✗ hello exists (Done when item 1): stdout doesn't contain 'hello'"
+        in (by_name["acceptance"]["excerpt"])
+    )
+    assert "stdout doesn't contain 'hello'" in loop_prompts(loop)[1]
+
+
+def test_an_agent_changing_its_cases_goes_back_as_a_retry(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    clock: ManualClock,
+    registry: RunRegistry,
+    repo: Path,
+) -> None:
+    committed_cases(repo)
+    loosened = f"ticket: T01\n{cases_yaml(case('hello exists', 1, stdout=' '))}"
+    loop, _ = make_loop(
+        [
+            transcripts.implement({CASES: loosened, "hello.py": "x = 1\n"}),
+            transcripts.implement({CASES: f"ticket: T01\n{GOOD}"}),  # puts them back
+        ],
+        [transcripts.review("approve")],
+        integrator=LocalIntegrator(clock=clock),
+    )
+    run(loop)
+    status, _, attempts = outcome(registry)
+    assert status is RunStatus.DONE, outcome(registry)
+    assert attempts[0] == ("initial", "error")
+    assert f"The agent changed its acceptance cases: {CASES}" in loop_prompts(loop)[1]
+    assert run_git(repo, "show", f"main:{CASES}") == f"ticket: T01\n{GOOD}"
+    assert run_git(repo, "status", "--porcelain") == ""
+
+
+def test_an_invalid_case_file_on_main_holds_a_generated_ticket(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    registry: RunRegistry,
+    repo: Path,
+    project: Path,
+) -> None:
+    generated(project)
+    committed_cases(repo, "cases: [{name: x}]\n")
+    loop, _ = make_loop([transcripts.implement()])
+    with pytest.raises(RunLoopError, match="is invalid"):  # no agent needed: said at once
+        loop.start("demo", "next")
+    status, reason, attempts = outcome(registry)
+    assert (status, attempts) == (RunStatus.AWAITING_APPROVAL, [])
+    assert f"{CASES} on main is invalid (cases.0.item: Field required" in (reason or "")
+    assert loop.agents.implementer.calls == []  # type: ignore[attr-defined]
+
+
+def test_acceptance_is_skipped_when_smoke_failed(
+    make_loop: LoopFactory, transcripts: Transcripts, registry: RunRegistry, repo: Path
+) -> None:
+    committed_cases(repo)
+    smoke_failed = GateRun((*PASSING.results, gate_result("smoke", GateStatus.FAILED)))
+    loop, _ = make_loop([transcripts.implement()] * 4, gates=[smoke_failed] * 4)
+    run(loop)
+    row = acceptance_row(registry)
+    assert (row["status"], row["excerpt"]) == ("skipped", "skipped: smoke failed")
+
+
+def test_a_commit_that_fails_blocks_the_ticket(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    registry: RunRegistry,
+    project: Path,
+    projects_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    generated(project)
+
+    def refuse(*_args: object) -> str:
+        raise GitError("main checkout has uncommitted changes")
+
+    monkeypatch.setattr(acceptance, "commit_file", refuse)
+    loop, _ = make_loop([author(transcripts, GOOD)])
+    run(loop)
+    status, reason, _ = outcome(registry)
+    assert status is RunStatus.BLOCKED
+    assert reason == ("cannot commit T01's acceptance cases: main checkout has uncommitted changes")
+    assert ticket_status(projects_dir) == "blocked"
+
+
+def test_an_authoring_pass_that_raises_holds_the_ticket_instead_of_a_stuck_run(
+    make_loop: LoopFactory, registry: RunRegistry, project: Path, projects_dir: Path
+) -> None:
+    generated(project)
+    loop, _ = make_loop([])  # the fake runner has no transcript left: it raises
+    run(loop)
+    status, reason, _ = outcome(registry)
+    assert status is RunStatus.AWAITING_APPROVAL
+    assert "the authoring pass failed: " in (reason or "")
+    assert ticket_status(projects_dir) == "awaiting_approval"

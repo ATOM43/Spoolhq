@@ -27,7 +27,13 @@ from spoolhq.api.schemas.tickets import (
 )
 from spoolhq.api.security import bearer_scheme
 from spoolhq.services.projects import EditConflict, load_project, read_with_etag, write_if_match
-from spoolhq.services.runloop import GitHubPoller, RunLoop, ticket_runs
+from spoolhq.services.runloop import (
+    GitHubPoller,
+    RunLoop,
+    case_counts,
+    main_cases,
+    ticket_runs,
+)
 from spoolhq.services.runs import ticket_activity
 from spoolhq.services.scheduler import NewTicket, create_ticket, deletion_warnings, edit_ticket
 from spoolhq.services.tickets import (
@@ -48,14 +54,17 @@ def get_tickets(
     phase: Annotated[int | None, Query(ge=0)] = None,
 ) -> TicketList:
     workspace(request, name)
+    projects_dir = settings(request).projects_dir
     with service_errors():
-        listing = list_tickets(
-            name, projects_dir=settings(request).projects_dir, status=status, phase=phase
-        )
+        listing = list_tickets(name, projects_dir=projects_dir, status=status, phase=phase)
+        project = load_project(name, projects_dir=projects_dir)
     activity = ticket_activity(run_log(request, name))
+    counts = case_counts(project, [ticket.id for ticket in listing.tickets])
+    views = [TicketView.of(ticket, activity.get(ticket.id)) for ticket in listing.tickets]
+    for view in views:
+        view.acceptance_cases = counts.get(view.id)
     return TicketList(
-        tickets=[TicketView.of(ticket, activity.get(ticket.id)) for ticket in listing.tickets],
-        invalid=[InvalidTicketView.of(invalid) for invalid in listing.invalid],
+        tickets=views, invalid=[InvalidTicketView.of(invalid) for invalid in listing.invalid]
     )
 
 
@@ -97,7 +106,7 @@ def get_ticket(
     with service_errors():
         project = load_project(name, projects_dir=settings(request).projects_dir)
     runs = ticket_runs(project, run_log(request, name), ticket_id, poller.checked_at.get(name))
-    return TicketDetail.of_runs(view, runs)
+    return TicketDetail.of_runs(view, runs, main_cases(project, ticket_id))
 
 
 @router.put("/{ticket_id}")

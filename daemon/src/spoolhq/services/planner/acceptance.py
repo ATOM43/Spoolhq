@@ -1,0 +1,214 @@
+"""The authoring pass: the planner's backend turns one ticket's "Done when" items into
+acceptance cases (``services/gates/cases.py``) before the ticket first runs.
+
+The agent reads the repository and answers with one ``<cases>`` block of YAML: the cases,
+or ``inexpressible`` naming the item that defeats the two case kinds. Code checks the
+answer: valid cases, every item but the test-command one covered, ``http`` cases only
+when there is a ``start`` command, and command cases only from the implementer's own
+commands. An invalid answer is retried once with the errors; an uncovered item counts as
+inexpressible. Everything the agent wrote is untrusted and parsed with the safe loader.
+"""
+
+import json
+import re
+import threading
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
+
+from spoolhq.services.agents import AgentEvent, AgentPolicy, AgentRunner, Budget, Outcome, RunResult
+from spoolhq.services.context import escape_closing_tag, keep_head, render_template
+from spoolhq.services.gates import Case, CaseError, command_refusal, parse_cases
+from spoolhq.services.planner.criteria import is_test_item
+from spoolhq.services.planner.evidence import Source, collect_evidence, trim_evidence
+from spoolhq.services.projects import Project
+from spoolhq.services.tickets import Ticket
+
+ACCEPTANCE_TEMPLATE = "acceptance.md.j2"
+MAX_TURNS = 20
+ATTEMPTS = 2
+_BLOCK_RE = re.compile(r"<cases>(.*?)</cases>", re.DOTALL)
+_FENCE_RE = re.compile(r"^```[a-zA-Z]*\n(.*)\n```$", re.DOTALL)
+
+
+@dataclass(frozen=True)
+class Authored:
+    """What the pass produced: cases, or why it couldn't (``inexpressible`` names the
+    item; ``error`` is an agent or answer failure), and the tokens it used."""
+
+    cases: tuple[Case, ...] = ()
+    inexpressible: str | None = None
+    error: str | None = None
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_micro_usd: int | None = None
+
+
+def _ignore(_event: AgentEvent) -> None:
+    pass
+
+
+def render_acceptance_prompt(
+    ticket: Ticket,
+    spec: str | None,
+    evidence: Sequence[Source],
+    *,
+    commands: Sequence[str],
+    has_start: bool,
+    max_chars: int,
+    evidence_chars: int,
+    previous_errors: Sequence[str] = (),
+    override_dir: Path | None = None,
+) -> str:
+    """The pass's prompt; the spec gets at most half of ``max_chars``."""
+    items = [item.text for item in ticket.done_when]
+    test_item = next((i for i, item in enumerate(items, 1) if is_test_item(item)), None)
+    trimmed = keep_head(escape_closing_tag(spec, "spec"), max_chars // 2) if spec else None
+    text, note = trim_evidence(list(evidence), evidence_chars) if evidence_chars else ("", None)
+
+    def esc(value: str) -> str:
+        return escape_closing_tag(value, "ticket")
+
+    variables: dict[str, Any] = {
+        "ticket": {
+            "id": ticket.id,
+            "title": esc(ticket.meta.title),
+            "body": esc(ticket.body),
+            "done_when": [esc(item) for item in items],
+        },
+        "test_item": test_item,
+        "spec": {"text": trimmed.text, "note": trimmed.note} if trimmed else None,
+        "evidence": (
+            {"text": escape_closing_tag(text, "evidence"), "note": note} if text else None
+        ),
+        "commands": list(commands),
+        "has_start": has_start,
+        "previous_errors": list(previous_errors) or None,
+    }
+    rendered, _ = render_template(ACCEPTANCE_TEMPLATE, variables, override_dir=override_dir)
+    return rendered
+
+
+def check_answer(
+    final_text: str,
+    ticket: Ticket,
+    *,
+    commands: Sequence[str],
+    has_start: bool,
+) -> tuple[tuple[Case, ...], str | None]:
+    """The answer's cases, or ``((), "item N: reason")`` when an item is inexpressible.
+    Raises CaseError, naming every problem, when the answer itself is invalid."""
+    blocks = _BLOCK_RE.findall(final_text)
+    if not blocks:
+        raise CaseError("no <cases> block in the final message")
+    text = blocks[-1].strip()
+    if fence := _FENCE_RE.match(text):
+        text = fence[1]
+    items = [item.text for item in ticket.done_when]
+    try:
+        data = YAML(typ="safe", pure=True).load(text)
+    except YAMLError as exc:
+        raise CaseError(f"the <cases> block is not valid YAML: {exc}") from None
+    if isinstance(data, dict) and set(data) == {"inexpressible"}:
+        found = data["inexpressible"]
+        item = found.get("item") if isinstance(found, dict) else None
+        reason = found.get("reason") if isinstance(found, dict) else None
+        if not isinstance(item, int) or not 1 <= item <= len(items) or not isinstance(reason, str):
+            raise CaseError("inexpressible needs an existing item number and a reason")
+        return (), f'item {item} "{items[item - 1]}": {reason.strip()}'
+    if not isinstance(data, dict) or set(data) != {"cases"}:
+        raise CaseError("the <cases> block must hold either 'cases' or 'inexpressible'")
+    # Back through parse_cases as one line of JSON (which is YAML) to validate it.
+    cases = parse_cases(f"ticket: {ticket.id}\ncases: {json.dumps(data['cases'])}\n", ticket.id)
+    problems: list[str] = []
+    for case in cases:
+        if case.item > len(items) or is_test_item(items[case.item - 1]):
+            problems.append(f"{case.name}: item {case.item} is not an item to cover")
+        if case.http is not None and not has_start:
+            problems.append(f"{case.name}: no start command, so no http case can run")
+        if case.command is not None and (refused := command_refusal(case.command.argv, commands)):
+            problems.append(f"{case.name}: {refused}")
+    if problems:
+        raise CaseError("; ".join(problems))
+    covered = {case.item for case in cases}
+    for number, item in enumerate(items, 1):
+        if number not in covered and not is_test_item(item):
+            return (), f'item {number} "{item}": no case checks it'
+    return cases, None
+
+
+def author_cases(
+    settings: Project,
+    ticket: Ticket,
+    runner: AgentRunner,
+    *,
+    spec: str | None,
+    home: Path,
+    cancel: threading.Event,
+    override_dir: Path | None = None,
+) -> Authored:
+    """Run the pass for ``ticket``: read-only, in the project's repository, with the spec
+    and T69's evidence inventory."""
+    evidence = collect_evidence(settings)
+    commands = list(settings.commands.for_implementer().values())
+    has_start = bool(settings.gates.acceptance.start or settings.commands.start)
+    policy = AgentPolicy.read_only_for(settings.repo_path, home, role="planner")
+    results: list[RunResult] = []
+    errors: list[str] = []
+
+    def done(**fields: Any) -> Authored:
+        costs = [r.cost_micro_usd for r in results if r.cost_micro_usd is not None]
+        return Authored(
+            input_tokens=sum(r.input_tokens for r in results),
+            output_tokens=sum(r.output_tokens for r in results),
+            cost_micro_usd=sum(costs) if costs else None,
+            **fields,
+        )
+
+    final: list[str] = []
+
+    def capture(message: dict[str, Any]) -> None:
+        if message.get("type") == "result" and isinstance(message.get("result"), str):
+            final.append(message["result"])
+
+    for _attempt in range(ATTEMPTS):
+        final.clear()
+        prompt = render_acceptance_prompt(
+            ticket,
+            spec,
+            evidence,
+            commands=commands,
+            has_start=has_start,
+            max_chars=settings.context.max_chars,
+            evidence_chars=settings.context.evidence_chars,
+            previous_errors=errors,
+            override_dir=override_dir,
+        )
+        result = runner.run(
+            prompt,
+            policy,
+            Budget(max_turns=MAX_TURNS, max_usd=None, max_tokens=None),
+            on_event=_ignore,
+            on_raw=capture,
+            cancel=cancel,
+        )
+        results.append(result)
+        if result.outcome is not Outcome.COMPLETED:
+            detail = f": {result.error}" if result.error else ""
+            return done(error=f"the authoring pass ended: {result.outcome.value}{detail}")
+        try:
+            cases, inexpressible = check_answer(
+                final[-1] if final else result.summary,
+                ticket,
+                commands=commands,
+                has_start=has_start,
+            )
+        except CaseError as exc:
+            errors = [str(exc)]
+            continue
+        return done(cases=cases, inexpressible=inexpressible)
+    return done(error="the authoring pass's answer was invalid: " + "; ".join(errors))

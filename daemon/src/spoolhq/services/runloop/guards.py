@@ -78,6 +78,30 @@ def edited_notes(ctx: RunContext) -> list[str]:
     return sorted(path for path in changed if is_notes_path(path))
 
 
+def edited_cases(ctx: RunContext) -> list[str]:
+    """Every file under ``gates.acceptance_dir`` the branch adds, changes or deletes since
+    the merge base with the default branch. Any change counts: loosening a case is the
+    YAML form of a skip marker. SpoolHQ commits the cases to main before the branch."""
+    folder = ctx.project.gates.acceptance_dir.strip("/")
+    since = f"{_merge_base(ctx)}...HEAD"
+    changed = _git(ctx, "diff", "--name-only", "--no-renames", "-z", since, "--", folder)
+    return sorted(path for path in changed.split("\0") if path)
+
+
+def protected_edit(ctx: RunContext) -> str | None:
+    """Why the attempt goes back to the agent for touching what only SpoolHQ or the user
+    writes (notes files, acceptance cases), or ``None``."""
+    if files := edited_notes(ctx):
+        edited = f"The agent edited notes files: {', '.join(files)}"
+        return f"{edited}; put progress and decisions in the run note instead"
+    if files := edited_cases(ctx):
+        return (
+            f"The agent changed its acceptance cases: {', '.join(files)}; make them pass "
+            "without editing anything under " + ctx.project.gates.acceptance_dir
+        )
+    return None
+
+
 def _merge_base(ctx: RunContext) -> str:
     base = run_git(("merge-base", ctx.project.default_branch, "HEAD"), ctx.worktree.path)
     return base.stdout.strip() if base.returncode == 0 else ctx.worktree.base_sha

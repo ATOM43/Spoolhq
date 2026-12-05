@@ -251,7 +251,9 @@ class Runner:
             self.template_name = contract.name
             description = contract.description
             if contract.coverage_report is not None:
-                extra["gates"] = {"coverage_report": contract.coverage_report}
+                extra.setdefault("gates", {})["coverage_report"] = contract.coverage_report
+            if contract.acceptance_dir is not None:
+                extra.setdefault("gates", {})["acceptance_dir"] = contract.acceptance_dir
             if contract.sample_data is not None:
                 extra["context"] = {"sample_data_dir": contract.sample_data}
             # The checked gates come from the request; these only from the template.

@@ -86,6 +86,8 @@ class TemplateContract(_Strict):
     """The report its test command writes, set as ``gates.coverage_report``."""
     sample_data: PathPattern | None = None
     """The folder of sample data it ships, set as ``context.sample_data_dir``."""
+    acceptance_dir: PathPattern | None = None
+    """Where its projects keep acceptance cases, set as ``gates.acceptance_dir``."""
 
 
 def _message(line: str, label: str) -> str:

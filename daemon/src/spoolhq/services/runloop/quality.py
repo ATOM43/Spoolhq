@@ -1,4 +1,4 @@
-"""The built-in gates the run loop adds after the command gates (file size, test guard,
+"""The gates the run loop adds after the command gates (acceptance, file size, test guard,
 secret scan), and main's coverage total kept at each merge. See ``docs/gates.md``."""
 
 import json
@@ -16,6 +16,7 @@ from spoolhq.services.gates import (
     store_total,
     stored_total,
 )
+from spoolhq.services.runloop.acceptance import acceptance_gate
 from spoolhq.services.runloop.guards import ticket_changes
 from spoolhq.services.runloop.model import RunContext
 from spoolhq.services.runs import ArtifactName, RunLog, attempt_files
@@ -43,8 +44,10 @@ def _coverage(ctx: RunContext, commands: GateRun) -> Coverage:
 def builtin_gates(
     ctx: RunContext, commands: GateRun
 ) -> tuple[tuple[GateResult, ...], float | None, set[str]]:
-    """The built-in gates' results on the ticket's diff, its coverage total, and the
-    high-entropy values the secret scan found (to redact from the attempt's records)."""
+    """The ticket's acceptance cases, then the built-in gates' results on its diff; its
+    coverage total, and the high-entropy values the secret scan found (to redact from
+    the attempt's records)."""
+    acceptance = acceptance_gate(ctx, commands)
     settings = ctx.project.gates
     changes = ticket_changes(ctx)
     sizes = check_file_sizes(
@@ -67,7 +70,7 @@ def builtin_gates(
     found = set()
     if secrets.status is GateStatus.FAILED:
         found = high_entropy_values(changes, settings.secret_scan_allow)
-    return (sizes, guard, secrets), coverage.total, found
+    return (acceptance, sizes, guard, secrets), coverage.total, found
 
 
 def record_main_coverage(run_log: RunLog, run_id: int, ticket_id: str) -> None:

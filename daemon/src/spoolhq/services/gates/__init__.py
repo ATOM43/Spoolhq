@@ -8,9 +8,21 @@ and returns structured results with a trimmed excerpt and the failing test names
 ``try_command`` runs one command once, for the app's **Test** button; ``check_start``
 checks a long-running command keeps running (the template contract check).
 ``check_done_when`` maps "Done when" items naming a configured command to its gate.
+``run_acceptance`` runs a ticket's acceptance cases (``cases.py``), starting the app on a
+free port for HTTP cases and stopping everything it started (``tree.py``).
 This package imports no other service. See ``docs/gates.md``.
 """
 
+from spoolhq.services.gates.acceptance import command_refusal, run_acceptance
+from spoolhq.services.gates.cases import (
+    DEFAULT_ACCEPTANCE_DIR,
+    Case,
+    CaseError,
+    case_path,
+    dump_cases,
+    load_cases,
+    parse_cases,
+)
 from spoolhq.services.gates.command import (
     SHELL_SYNTAX_ERROR,
     check_gate_command,
@@ -19,6 +31,7 @@ from spoolhq.services.gates.command import (
 )
 from spoolhq.services.gates.coverage import read_total, store_total, stored_total
 from spoolhq.services.gates.model import (
+    ACCEPTANCE,
     GATE_NAMES,
     GATE_OK,
     SMOKE,
@@ -70,6 +83,16 @@ from spoolhq.services.gates.testguard import (
 )
 
 __all__ = [
+    "ACCEPTANCE",
+    "DEFAULT_ACCEPTANCE_DIR",
+    "Case",
+    "CaseError",
+    "case_path",
+    "command_refusal",
+    "dump_cases",
+    "load_cases",
+    "parse_cases",
+    "run_acceptance",
     "DEFAULT_TEST_PATHS",
     "SECRET_SCAN",
     "TEST_GUARD",

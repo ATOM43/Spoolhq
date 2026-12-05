@@ -19,7 +19,7 @@ from spoolhq.services.context import (
     build_implementer_prompt,
     read_repo_docs,
 )
-from spoolhq.services.gates import excerpt_summary, fit_excerpts
+from spoolhq.services.gates import case_path, excerpt_summary, fit_excerpts
 from spoolhq.services.git import conflict_files, run_git
 from spoolhq.services.projects import Project, has_spec
 from spoolhq.services.runloop.model import RunContext
@@ -141,6 +141,13 @@ def previous_attempt(ctx: RunContext, kind: AttemptKind) -> PreviousAttempt | No
     )
 
 
+def _acceptance(ctx: RunContext) -> tuple[str, str] | None:
+    """The ticket's case file and the folder it is in, when the worktree has the file."""
+    folder = ctx.project.gates.acceptance_dir
+    path = case_path(folder, ctx.ticket_id)
+    return (path, folder) if (ctx.worktree.path / path).is_file() else None
+
+
 def implementer_prompt(ctx: RunContext, kind: AttemptKind) -> str:
     listing = list_tickets(ctx.project.name, projects_dir=ctx.projects_dir)
     by_id = {ticket.id: ticket for ticket in listing.tickets}
@@ -172,5 +179,6 @@ def implementer_prompt(ctx: RunContext, kind: AttemptKind) -> str:
         code_map=code_map(ctx),
         code_map_chars=ctx.project.context.code_map_chars,
         decision_areas=tuple(ctx.project.notes.decision_areas),
+        acceptance=_acceptance(ctx),
     )
     return build_implementer_prompt(inputs, override_dir=ctx.workspace / PROMPTS_DIR).text

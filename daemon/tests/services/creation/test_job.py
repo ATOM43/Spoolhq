@@ -405,3 +405,23 @@ def test_rollback_never_follows_a_symlink(tmp_path: Path) -> None:
     assert not made.exists()
     assert empty.is_dir() and list(empty.iterdir()) == []
     assert (outside / "keep.txt").read_text(encoding="utf-8") == "mine"
+
+
+def test_a_template_s_acceptance_dir_reaches_project_yaml(
+    tmp_path: Path, projects_dir: Path, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "builtins"
+    contract = fixture_contract() + "acceptance_dir: backend/tests/acceptance\n"
+    make_template(root / "fixture", contract=contract)
+    monkeypatch.setattr(sources, "builtin_root", lambda: root)
+    job = create(
+        projects_dir,
+        home,
+        source="template",
+        repo_path=str(tmp_path / "new"),
+        template="fixture",
+        commands=PASS,
+    )
+    assert job.state == "succeeded"
+    gates = load_project("demo", projects_dir=projects_dir).gates
+    assert gates.acceptance_dir == "backend/tests/acceptance"

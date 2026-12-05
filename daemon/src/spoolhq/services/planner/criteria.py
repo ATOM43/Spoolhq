@@ -32,10 +32,15 @@ def has_literal(text: str) -> bool:
     return any(span and not _TICKET_ID_RE.fullmatch(span) for span in spans)
 
 
+def is_test_item(text: str) -> bool:
+    """The test-command item every generated ticket ends with (`` `just test` passes``)."""
+    return bool(_TEST_ITEM_RE.match(text.strip()))
+
+
 def unanchored(done_when: Sequence[str], needs_examples: str | None) -> bool:
     """True when no item but the test-command one has a literal and ``needs_examples``
     gives no reason; a ticket with no items is ``missing_done_when``'s problem."""
-    items = [item for item in done_when if not _TEST_ITEM_RE.match(item.strip())]
+    items = [item for item in done_when if not is_test_item(item)]
     return bool(done_when) and not needs_examples and not any(map(has_literal, items))
 
 
