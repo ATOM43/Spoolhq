@@ -17,7 +17,47 @@ import { approvalSummary, hours } from "../model/groups";
 const plural = (n: number, word: string) =>
   `${String(n)} ${word}${n === 1 ? "" : "s"}`;
 
-/** The draft banner: size, problems and unanchored-criteria warnings as links,
+/** A never-blocking warning list: one link per ticket, opening its drawer. */
+function WarningList({
+  label,
+  intro,
+  warnings,
+  onOpen,
+}: {
+  label: string;
+  intro: string;
+  warnings: Plan["warnings"];
+  onOpen: (id: string) => void;
+}) {
+  if (warnings.length === 0) {
+    return null;
+  }
+  return (
+    <>
+      <p className="mt-2">{intro}</p>
+      <ul aria-label={label} className="mt-1 flex flex-col gap-1">
+        {warnings.map((warning) => (
+          <li key={warning.message}>
+            <button
+              type="button"
+              onClick={() => {
+                const first = warning.ticket_ids[0];
+                if (first) {
+                  onOpen(first);
+                }
+              }}
+              className="text-left text-accent underline"
+            >
+              {warning.message}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** The draft banner: size, problems and never-blocking warnings as links,
  * Approve plan (D4) and Re-plan. */
 export function PlanBanner({
   project,
@@ -35,8 +75,13 @@ export function PlanBanner({
   const generate = useGeneratePlan(project);
   const agent = useAgentBlocker();
   const problems = plan.problems;
-  // Never blocking: a ticket whose criteria name no concrete value (T69).
-  const warnings = plan.warnings;
+  // Never blocking: criteria with no concrete value (T69), or no interface (T83).
+  const unanchored = plan.warnings.filter(
+    (w) => w.code !== "undeclared_interface",
+  );
+  const undeclared = plan.warnings.filter(
+    (w) => w.code === "undeclared_interface",
+  );
   const count = plural(plan.ticket_count, "ticket");
   const summary = approvalSummary(tickets);
 
@@ -95,36 +140,18 @@ export function PlanBanner({
             No problems. Review the tickets, then approve to make them Ready.
           </p>
         )}
-        {warnings.length > 0 ? (
-          <>
-            <p className="mt-2">
-              {plural(warnings.length, "ticket")} with no concrete expected
-              value in Done when. You can still approve; add values while you
-              review:
-            </p>
-            <ul
-              aria-label="Unanchored criteria"
-              className="mt-1 flex flex-col gap-1"
-            >
-              {warnings.map((warning) => (
-                <li key={warning.message}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const first = warning.ticket_ids[0];
-                      if (first) {
-                        onOpen(first);
-                      }
-                    }}
-                    className="text-left text-accent underline"
-                  >
-                    {warning.message}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : null}
+        <WarningList
+          label="Unanchored criteria"
+          intro={`${plural(unanchored.length, "ticket")} with no concrete expected value in Done when. You can still approve; add values while you review:`}
+          warnings={unanchored}
+          onOpen={onOpen}
+        />
+        <WarningList
+          label="Undeclared interfaces"
+          intro={`${plural(undeclared.length, "ticket")} with no declared interface. You can still approve; name each route or command under Interface, or write that it has none:`}
+          warnings={undeclared}
+          onOpen={onOpen}
+        />
       </div>
       <div className="flex items-start gap-2">
         <ReasonButton

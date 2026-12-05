@@ -317,6 +317,21 @@ describe("primary action by status", () => {
     expect(drawer.getByText("May delete these test files")).toBeVisible();
   });
 
+  it("shows the ticket's declared interface with its scope (T83)", async () => {
+    const [first] = state.tickets;
+    if (first) {
+      first.body =
+        "## Scope\n\n- do it\n\n## Interface\n\n- GET /api/revisions/{id} → 200 {id, threshold_mm}\n\n## Done when\n\n- [ ] works\n";
+    }
+    const { drawer } = show("T01");
+    expect(
+      await drawer.findByRole("heading", { name: "Interface" }),
+    ).toBeVisible();
+    expect(
+      drawer.getByText("GET /api/revisions/{id} → 200 {id, threshold_mm}"),
+    ).toBeVisible();
+  });
+
   it("shows no deletions list for a ticket without any", async () => {
     const { drawer } = show("T02");
     await drawer.findByRole("button", { name: "Run this ticket" });

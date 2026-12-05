@@ -358,6 +358,36 @@ describe("Tickets tab", () => {
     expect(onOpen).toHaveBeenLastCalledWith("T02");
   });
 
+  it("lists undeclared interfaces apart, without blocking Approve (T83)", async () => {
+    tickets = [ticket("T01", "draft"), ticket("T02", "draft")];
+    plan = {
+      ...PLAN,
+      state: "draft",
+      ticket_count: 2,
+      total_h: 4,
+      warnings: [
+        {
+          code: "undeclared_interface",
+          message: "T01 · Revisions: no interface declared",
+          ticket_ids: ["T01"],
+        },
+      ],
+    };
+    show();
+
+    const banner = await screen.findByRole("region", { name: "Draft plan" });
+    expect(banner).toHaveTextContent("1 ticket with no declared interface");
+    expect(banner).not.toHaveTextContent("no concrete expected value");
+    expect(
+      screen.getByRole("list", { name: "Undeclared interfaces" }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Approve plan" })).toBeEnabled();
+    await userEvent.click(
+      screen.getByRole("button", { name: /T01 · Revisions: no interface/ }),
+    );
+    expect(onOpen).toHaveBeenLastCalledWith("T01");
+  });
+
   it("approves a clean plan through the confirm", async () => {
     tickets = [
       ticket("T01", "draft", { review_required: true }),

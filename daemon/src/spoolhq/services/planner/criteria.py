@@ -8,6 +8,10 @@ older than the rule) is exempt.
 
 A literal is a number not glued to a word, a quoted string, or a backtick or bold span;
 a ticket id (``T05``) never counts. It never blocks approval.
+
+``undeclared_interface`` (T83) is the same shape: a generated ticket with no non-empty
+``## Interface`` section, which names the routes and commands it adds or says it has no
+external interface. It never blocks approval either.
 """
 
 import re
@@ -21,6 +25,13 @@ _NUMBER_RE = re.compile(r"(?<![\w.])[-+]?\d+(?:[.,]\d+)*(?!\w)")
 # A "double", 'single' (not an apostrophe), “curly”, `backtick` or **bold** span.
 _SPAN_RE = re.compile(r"\"([^\"]+)\"|(?<!\w)'([^'\n]+)'(?!\w)|“([^”]+)”|`([^`]+)`|\*\*([^*]+)\*\*")
 _TICKET_ID_RE = re.compile(r"T\d{2,3}")
+# The body of an ``## Interface`` section, up to the next heading.
+_INTERFACE_RE = re.compile(
+    r"^ {0,3}#{1,6}[ \t]+interface[ \t]*#*[ \t]*$(.*?)(?=^ {0,3}#{1,6}[ \t]|\Z)",
+    re.IGNORECASE | re.MULTILINE | re.DOTALL,
+)
+NO_INTERFACE = "No external interface."
+"""The item a draft's ``## Interface`` section carries when the planner declared none."""
 # The test-command item every ticket ends with: "`<command>` passes".
 _TEST_ITEM_RE = re.compile(r"^`[^`]+` passes$")
 
@@ -62,4 +73,28 @@ def criteria_warnings(tickets: Sequence[Ticket]) -> list[PlanProblem]:
         )
         for ticket in tickets
         if ticket.meta.status != "done" and ticket_unanchored(ticket)
+    ]
+
+
+def ticket_undeclared(ticket: Ticket) -> bool:
+    """A generated ticket (``needs_examples`` key, as for ``unanchored_criteria``) whose
+    body has no non-empty ``## Interface`` section."""
+    if ticket.meta.needs_examples is None:
+        return False
+    # shortcut: a heading inside a fenced block still counts; fine for ticket bodies.
+    return not any(section.strip() for section in _INTERFACE_RE.findall(ticket.body))
+
+
+def interface_warnings(tickets: Sequence[Ticket]) -> list[PlanProblem]:
+    """An ``undeclared_interface`` problem for each open generated ticket that declares no
+    interface, naming it by its title. These never block approval."""
+    return [
+        PlanProblem(
+            "undeclared_interface",
+            (ticket.id,),
+            f"{ticket.id} · {ticket.meta.title}: no interface declared; name its routes and"
+            " commands under '## Interface', or write 'No external interface.'",
+        )
+        for ticket in tickets
+        if ticket.meta.status != "done" and ticket_undeclared(ticket)
     ]

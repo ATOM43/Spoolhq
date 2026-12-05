@@ -596,3 +596,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 590 · The drawer lists the items no acceptance case checks, with why · docs/decisions/desktop.md
 591 · `spool plan approve` writes acceptance cases too, through the daemon's selection and `author_plan`, in the foreground · docs/decisions/runloop.md
 592 · A partly checked ticket's acceptance gate names what it didn't check, in its command and its excerpt, whatever the outcome · docs/decisions/runloop.md
+593 · A ticket's interface is an `## Interface` section of its body, not a frontmatter key · docs/decisions/projects-tickets.md
+594 · `undeclared_interface` is a missing declaration, not detected external behaviour; leaving `interface` out is a warning, not a retry · docs/decisions/projects-tickets.md
+595 · The authoring pass asserts a declared interface even though the repository lacks it · docs/decisions/runloop.md
+596 · The plan banner lists undeclared interfaces apart from unanchored criteria · docs/decisions/desktop.md

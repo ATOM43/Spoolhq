@@ -266,6 +266,9 @@ Depends on:
 - `spool init <name> --repo <path>` creates the workspace folder.
 - `project.yaml` validated by Pydantic; errors name the field.
 
+## Interface
+- `spool init <name> --repo <path>` → prints "created <workspace>", exit 0; exit 1 naming the field when `project.yaml` is invalid
+
 ## Done when
 - [ ] `spool init` on an existing repo creates a valid workspace
 - [ ] `just test` passes

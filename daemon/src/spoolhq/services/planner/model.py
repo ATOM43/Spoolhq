@@ -64,6 +64,13 @@ def _not_blank(value: str) -> str:
     return value
 
 
+def _clean_items(value: tuple[str, ...]) -> tuple[str, ...]:
+    items = tuple(one_line(item) for item in value)
+    if not all(items):
+        raise ValueError("items must not be empty")
+    return items
+
+
 class PlannedTicket(BaseModel):
     """One ticket in the planner's ``<plan>`` block."""
 
@@ -82,6 +89,9 @@ class PlannedTicket(BaseModel):
     """Test files the ticket's scope removes, as anchored globs."""
     needs_examples: str | None = None
     """What the planner lacked to state a concrete expected value, when it had none."""
+    interface: tuple[str, ...] | None = None
+    """The routes and commands the ticket adds or changes, one per item; ``[]`` declares
+    no external interface. None (left out) is ``undeclared_interface``."""
 
     @field_validator("id")
     @classmethod
@@ -103,10 +113,12 @@ class PlannedTicket(BaseModel):
     @field_validator("scope", "done_when")
     @classmethod
     def _items(cls, value: tuple[str, ...]) -> tuple[str, ...]:
-        items = tuple(one_line(item) for item in value)
-        if not all(items):
-            raise ValueError("items must not be empty")
-        return items
+        return _clean_items(value)
+
+    @field_validator("interface")
+    @classmethod
+    def _interface(cls, value: tuple[str, ...] | None) -> tuple[str, ...] | None:
+        return None if value is None else _clean_items(value)
 
     @field_validator("needs_examples")
     @classmethod

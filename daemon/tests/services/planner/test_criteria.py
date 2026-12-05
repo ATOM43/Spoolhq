@@ -32,6 +32,7 @@ def ticket(
         "estimate_h": 2,
         "scope": [scope or "Read the Bracket CSVs under Inputs and return the peak delta"],
         "done_when": done_when,
+        "interface": [],  # declared, so only T69's warning is in play here
     }
     if needs:
         planned["needs_examples"] = needs

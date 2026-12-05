@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from spoolhq.core.ids import TICKET_ID_RE, id_key, slugify
-from spoolhq.services.planner.criteria import ticket_unanchored, unanchored
+from spoolhq.services.planner.criteria import NO_INTERFACE, ticket_unanchored, unanchored
 from spoolhq.services.planner.model import PlanInvalid, PlannedTicket, PlannerError
 from spoolhq.services.projects import project_dir
 from spoolhq.services.projects.yaml_io import dump, to_node
@@ -75,6 +75,9 @@ def render_draft(planned: PlannedTicket, test_command: str) -> str:
         frontmatter["unanchored_criteria"] = True
     lines = ["## Purpose", planned.purpose, "", "## Scope"]
     lines += [f"- {item}" for item in planned.scope]
+    if planned.interface is not None:
+        lines += ["", "## Interface"]
+        lines += [f"- {item}" for item in planned.interface or (NO_INTERFACE,)]
     lines += ["", "## Done when"]
     lines += [f"- [ ] {item}" for item in done_when_items(planned, test_command)]
     return f"---\n{dump(to_node(frontmatter))}---\n\n" + "\n".join(lines) + "\n"

@@ -7,7 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
-from spoolhq.services.planner.criteria import criteria_warnings
+from spoolhq.services.planner.criteria import criteria_warnings, interface_warnings
 from spoolhq.services.planner.store import PLAN_FILE, plan_problems
 from spoolhq.services.projects import project_dir
 from spoolhq.services.scheduler import PlanProblem
@@ -26,7 +26,8 @@ class PlanOverview:
     total_h: float
     problems: tuple[PlanProblem, ...]
     warnings: tuple[PlanProblem, ...] = ()
-    """``unanchored_criteria`` per ticket: shown in the banner, never blocking approval."""
+    """``unanchored_criteria`` and ``undeclared_interface`` per ticket: shown in the
+    banner, never blocking approval."""
 
 
 def _generated_at(workspace: Path) -> str | None:
@@ -52,5 +53,5 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
         ticket_count=len(counted),
         total_h=float(hours),
         problems=tuple(plan_problems(listing.tickets, listing.invalid)),
-        warnings=tuple(criteria_warnings(listing.tickets)),
+        warnings=(*criteria_warnings(listing.tickets), *interface_warnings(listing.tickets)),
     )

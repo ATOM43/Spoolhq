@@ -86,6 +86,10 @@ Only single files are checked here. Whether every `depends_on` id exists, whethe
 
 Everything after the closing `---` is the body: any markdown you like (scope, notes, links, code). SpoolHQ keeps it as the exact original text.
 
+### Interface
+
+The `## Interface` section names what the ticket adds or changes that can be observed from outside: each HTTP route with its method, path, request fields and response fields, each CLI command with its arguments and output, one per bullet, or `No external interface.` The planner writes it after `## Scope` and decides the names when the spec leaves them open. It is plain body text: the drawer shows it with the scope, and the implementer's context pack and the [acceptance authoring pass](gates.md#acceptance) get it as part of the ticket. A generated ticket (one with a `needs_examples` key) without a non-empty section is reported as `undeclared_interface` in plan review ([planner](planner.md#approval)); it never blocks.
+
 ### Done when
 
 The checklist under the `## Done when` heading is read for later steps (the reviewer, the UI) as a list of items with their text and whether they are checked. It never exempts anything from the test guard: declare deletions in [`allow_deletions`](#allow_deletions).

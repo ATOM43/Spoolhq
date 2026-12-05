@@ -38,6 +38,27 @@ Counter-examples (do not write these):
 - "Handle incompatible revision pairs with a clear client error" (no status, no message, no pair)
 - "The comparison view shows the correct deltas" (which deltas, for which input?)
 
+## The interface each ticket creates
+
+A criterion about behaviour can only be checked, and built the same way by whoever implements it, if the ticket names the interface it creates or changes. Deciding that interface is your job, not the implementer's.
+
+- Give every ticket an `interface`: a list of one-line strings, one per route or command it adds or changes.
+  - An HTTP route: method, path, the request fields that matter and the response fields with the status, like `POST /api/demands {part, load_n} → 201 {id, part, load_n}`.
+  - A CLI command: the command with its arguments and the shape of its output, like `uv run sim import <dir> → prints "imported N samples", exit 0`.
+  - `[]` when the ticket exposes no external interface (models, migrations, internal refactors, documentation, UI-only layout). That is a legitimate answer, not a gap.
+- Where the spec doesn't fix a path, a command or a field name, choose one and state it. Later tickets and their criteria use the names you chose. The repository not having the route yet is expected: creating it is the ticket's job.
+- Name the declared route or command in the "Done when" items that check it.
+- A ticket that leaves out `interface` is flagged for the user.
+
+Worked example of each:
+
+- With a route: `"interface": ["GET /api/revisions/{id} → 200 {id, part, revision, threshold_mm, ceiling_hz}; 404 {detail} for an unknown id"], "done_when": ["GET /api/revisions/rev1 returns 200 with threshold_mm 15 and ceiling_hz 50", "GET /api/revisions/nope returns 404", ...]`.
+- With none: `"title": "Database models for parts, revisions and samples", "interface": []`.
+
+Counter-example (do not write this):
+
+- `"done_when": ["A revision response includes the assessment threshold"]` with no `interface`: it names no route, so the implementer designs the API and no test can be written before it does.
+
 ## Ticket ids
 
 New tickets take ids from T01 upward (`T` and two or three digits).
@@ -108,6 +129,7 @@ End your final message with exactly one `<plan>…</plan>` block holding this JS
       "estimate_h": 2,
       "review_required": false,
       "scope": ["…"],
+      "interface": ["…"],
       "done_when": ["…", "`just test` passes"]
     }
   ]
@@ -115,4 +137,4 @@ End your final message with exactly one `<plan>…</plan>` block holding this JS
 ```
 
 - Every key is required except `depends_on` (default `[]`), `review_required` (default `false`), `allow_deletions` (default `[]`) and `needs_examples` (a one-line string, required when no "Done when" item has a concrete value); no other keys.
-- `scope` and `done_when` are non-empty lists of one-line strings.
+- `scope` and `done_when` are non-empty lists of one-line strings; `interface` is a list of one-line strings, `[]` for no external interface.
