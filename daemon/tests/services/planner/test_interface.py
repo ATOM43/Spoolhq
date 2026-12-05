@@ -73,6 +73,11 @@ def test_the_interface_round_trips_through_the_ticket_file() -> None:
     assert "## Interface" not in left_out.body
 
 
+def test_a_crlf_ticket_file_still_declares_its_interface() -> None:
+    text = draft(planned("T01", [ROUTE])).replace("\n", "\r\n")
+    assert interface_warnings([parse_ticket(text, "T01-x.md")]) == []
+
+
 def test_a_ticket_without_an_interface_is_reported_by_its_title() -> None:
     left_out = parse_ticket(draft(planned("T03", None)), "T03-x.md")
     emptied = parse_ticket(draft(planned("T04", [ROUTE])).replace(f"- {ROUTE}\n", "\n"), "T04-x.md")

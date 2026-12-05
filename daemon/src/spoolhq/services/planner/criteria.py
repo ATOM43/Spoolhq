@@ -27,7 +27,7 @@ _SPAN_RE = re.compile(r"\"([^\"]+)\"|(?<!\w)'([^'\n]+)'(?!\w)|“([^”]+)”|`(
 _TICKET_ID_RE = re.compile(r"T\d{2,3}")
 # The body of an ``## Interface`` section, up to the next heading.
 _INTERFACE_RE = re.compile(
-    r"^ {0,3}#{1,6}[ \t]+interface[ \t]*#*[ \t]*$(.*?)(?=^ {0,3}#{1,6}[ \t]|\Z)",
+    r"^ {0,3}#{1,6}[ \t]+interface[ \t]*#*[ \t]*\r?$(.*?)(?=^ {0,3}#{1,6}[ \t]|\Z)",
     re.IGNORECASE | re.MULTILINE | re.DOTALL,
 )
 NO_INTERFACE = "No external interface."
