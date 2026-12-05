@@ -57,6 +57,10 @@ SANDBOX_DENIAL_RE = re.compile(
     re.IGNORECASE,
 )
 USAGE_LIMIT_RE = re.compile(r"usage limit", re.IGNORECASE)
+MODEL_REFUSED_RE = re.compile(r"model is not supported when using Codex with", re.IGNORECASE)
+"""Codex 0.166.0 on a ChatGPT login, given a model that account can't use."""
+REFUSED_CODE = "model_not_supported"
+"""Codex sends no code, so SpoolHQ names the refusal as Claude's ``errorCode``s are."""
 
 
 def _int(value: Any) -> int:
@@ -249,6 +253,13 @@ class CodexStreamParser:
         if self._failure is None and self._completed:
             return Outcome.COMPLETED, None
         texts = [*filter(None, [self._failure]), *self._errors]
+        refusal = next((text for text in texts if MODEL_REFUSED_RE.search(text)), None)
+        if refusal is not None:  # waiting can't help, unlike a usage limit
+            return Outcome.ERROR, (
+                f"Codex refused the model {self.model} ({REFUSED_CODE}): {refusal} This "
+                f"account cannot use it; set agents.backends.{BACKEND_NAME}.model (or the "
+                "role's model) in project.yaml to a model it can use"
+            )
         if any(USAGE_LIMIT_RE.search(text) for text in texts):
             # Codex documents no reset time; the run loop pauses without one.
             return Outcome.USAGE_LIMITED, None

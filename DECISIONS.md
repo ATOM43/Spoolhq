@@ -574,3 +574,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 568 · The shipped model list holds only names that passed the model Test; Codex's is cut to two · docs/decisions/agents.md
 569 · `models.json` records how each shipped name was verified · docs/decisions/agents.md
 570 · Live model suggestions wait 500 ms for the base URL to settle, and abort the request they leave behind · docs/decisions/desktop.md
+571 · Codex's suggestions come from Codex itself, per login; none are shipped for it · docs/decisions/agents.md
+572 · Codex refusing a model for the account is a configuration error, like `credits_required` · docs/decisions/agents.md
+573 · A live model list says where it came from: the endpoint, or the CLI for this login · docs/decisions/desktop.md

@@ -158,6 +158,14 @@ def test_a_usage_limit_pauses_without_a_reset_time(worktree: Path) -> None:
     assert (result.outcome, result.reset_at, result.error) == (Outcome.USAGE_LIMITED, None, None)
 
 
+def test_a_refused_model_is_an_error_naming_the_setting(worktree: Path) -> None:
+    _, result = feed(worktree, fixture("model_refused"))  # recorded from Codex 0.166.0
+    assert result.outcome is Outcome.ERROR
+    error = result.error or ""
+    assert "(model_not_supported)" in error and "agents.backends.codex-cli.model" in error
+    assert "'gpt-6.1-sol' model is not supported" in error
+
+
 def test_an_error(worktree: Path) -> None:
     _, result = feed(worktree, fixture("error"))
     assert (result.outcome, result.error) == (

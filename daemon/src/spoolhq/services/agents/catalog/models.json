@@ -1,12 +1,21 @@
 {
-  "version": "2026.12.05.1",
+  "version": "2026.12.05.2",
   "backends": {
-    "claude-code-cli": ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"],
-    "claude-agent-sdk": ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"],
-    "codex-cli": ["gpt-6-luna", "gpt-5.6-luna"]
+    "claude-code-cli": [
+      "claude-opus-5-5",
+      "claude-sonnet-5-5",
+      "claude-haiku-5-5",
+      "claude-fable-5-2"
+    ],
+    "claude-agent-sdk": [
+      "claude-opus-5-5",
+      "claude-sonnet-5-5",
+      "claude-haiku-5-5",
+      "claude-fable-5-2"
+    ]
   },
   "provenance": {
-    "checked": "2026-12-05, with the model Test route (POST /api/projects/{name}/agents/test); add a name only after it passes Test, and record it here",
+    "checked": "2026-12-05, with the model Test route (POST /api/projects/{name}/agents/test); only backends whose CLI can't list its models ship names here; add one only after it passes Test, and record it here",
     "claude-code-cli": {
       "claude-opus-5-5": "works (Claude Code 2.1.337, subscription login)",
       "claude-sonnet-5-5": "works (Claude Code 2.1.337, subscription login)",
@@ -19,10 +28,6 @@
       "claude-haiku-5-5": "not tested live (no API key on the checking machine); same Anthropic model name as claude-code-cli",
       "claude-fable-5-2": "not tested live (no API key on the checking machine); same Anthropic model name as claude-code-cli"
     },
-    "codex-cli": {
-      "gpt-6-luna": "works (codex-cli 0.166.0, ChatGPT login); listed in Codex's own model cache",
-      "gpt-5.6-luna": "works (codex-cli 0.166.0, ChatGPT login); listed in Codex's own model cache"
-    },
-    "removed": "codex-cli gpt-6.2-sol, gpt-6.2-astra, gpt-6-astra, gpt-6.1-sol, gpt-6.1-terra: from a web search; with a ChatGPT login Codex answers 'not supported when using Codex with a ChatGPT account', and they are not in Codex's model cache; untested with an API key"
+    "removed": "codex-cli, entirely: Codex lists its own login's models (codex debug models), and on 2026-12-05 a ChatGPT login listed only gpt-6-luna and gpt-5.6-luna, while the five names removed earlier (gpt-6.2-sol, gpt-6.2-astra, gpt-6-astra, gpt-6.1-sol, gpt-6.1-terra) may be valid with an API key; a list right for one account type is wrong for the other"
   }
 }

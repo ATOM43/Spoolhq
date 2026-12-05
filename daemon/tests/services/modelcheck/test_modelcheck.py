@@ -1,5 +1,6 @@
 """Testing a backend and model with one tiny request (T82)."""
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -7,9 +8,10 @@ import pytest
 
 from spoolhq.services import modelcheck as model_check
 from spoolhq.services.agents import BackendInfo, FakeRunner
+from spoolhq.services.agents.codex_stream import CodexStreamParser
 from spoolhq.services.agents.model import no_model
-from spoolhq.services.modelcheck import check_model
-from tests.conftest import AGENT_FIXTURES, FakeBackend
+from spoolhq.services.modelcheck import check_model, classify
+from tests.conftest import AGENT_FIXTURES, CODEX_FIXTURES, FakeBackend
 
 
 def test_works_and_reports_the_model_the_backend_used(
@@ -29,6 +31,16 @@ def test_credits_required_is_a_refused_model_not_a_usage_limit(
     result = check_model("claude-code-cli", "claude-fable-5-2", None, home)
     assert result.outcome == "refused"
     assert "claude-fable-5-2" in result.message and "credits_required" in result.message
+
+
+def test_a_codex_refusal_is_a_refused_model_not_no_answer(tmp_path: Path) -> None:
+    parser = CodexStreamParser(tmp_path, read_only=True, model="gpt-6.1-sol")
+    for line in (CODEX_FIXTURES / "model_refused.jsonl").read_text("utf-8").splitlines():
+        parser.feed(json.loads(line))
+    result = classify(parser.finish(), "codex-cli", "gpt-6.1-sol")
+    assert result.outcome == "refused"
+    assert "gpt-6.1-sol (model_not_supported)" in result.message
+    assert result.model_used is None
 
 
 def test_no_model_names_the_field_and_starts_nothing(monkeypatch: pytest.MonkeyPatch) -> None:

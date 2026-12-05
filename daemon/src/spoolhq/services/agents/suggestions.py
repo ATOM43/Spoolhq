@@ -1,11 +1,13 @@
-"""Model suggestions for one backend: live from a custom endpoint's models route, else the
-list shipped with the app (``catalog/models.json``, versioned, updated with each release
+"""Model suggestions for one backend: live from a custom endpoint's models route, or from
+the CLI itself for a backend that can list its account's models (Codex), else the list
+shipped with the app (``catalog/models.json``, versioned, updated with each release
 through the update feed). Suggestions only: any valid model name may be configured (T82).
 """
 
 import json
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from importlib.resources import files
 from typing import Literal
@@ -13,6 +15,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from spoolhq.services.agents.codex_cli import CodexCliRunner
+from spoolhq.services.agents.codex_config import BACKEND_NAME as CODEX_NAME
 from spoolhq.services.agents.endpoint import LOCAL_HOSTS, endpoint_token
 
 TIMEOUT_S = 3.0
@@ -84,8 +88,35 @@ def live(backend: str, base_url: str, transport: httpx.BaseTransport | None = No
     return found
 
 
+QUERIED: dict[str, Callable[[], tuple[str, ...] | None]] = {
+    CODEX_NAME: lambda: CodexCliRunner().list_models(),
+}
+"""Backends whose CLI lists the models its login may use; the list differs by account
+type (a ChatGPT login lists fewer than an API key may use), so none is shipped."""
+
+
+def queried(backend: str) -> Suggestions:
+    """The CLI's own list for this account, else the shipped one with why."""
+    key = (backend, "")
+    with _lock:
+        cached = _cache.get(key)
+    if cached is not None and cached[0] > time.monotonic():
+        return cached[1]
+    models = QUERIED[backend]()
+    if not models:
+        fallback = shipped(backend)
+        why = f"{backend} did not list its models"
+        return fallback if fallback.models else Suggestions((), "none", reason=why)
+    found = Suggestions(models[:MAX_MODELS], "live")
+    with _lock:
+        _cache[key] = (time.monotonic() + CACHE_S, found)
+    return found
+
+
 def suggestions(
     backend: str, base_url: str | None, transport: httpx.BaseTransport | None = None
 ) -> Suggestions:
-    """Live for a custom endpoint, else shipped; the shipped list makes no network call."""
-    return shipped(backend) if base_url is None else live(backend, base_url, transport)
+    """Live for a custom endpoint or a backend that lists its models, else shipped."""
+    if base_url is not None:
+        return live(backend, base_url, transport)
+    return queried(backend) if backend in QUERIED else shipped(backend)

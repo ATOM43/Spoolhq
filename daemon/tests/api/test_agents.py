@@ -75,7 +75,7 @@ def _files(folder: Path) -> dict[str, bytes]:
 def test_models_for_a_cli_backend_are_the_shipped_list(run_client: TestClient, token: str) -> None:
     headers = {"Authorization": f"Bearer {token}"}
     url = "/api/projects/demo/agents/models"
-    body = run_client.get(url, params={"backend": "codex-cli"}, headers=headers).json()
+    body = run_client.get(url, params={"backend": "claude-code-cli"}, headers=headers).json()
     assert body["source"] == "shipped" and body["models"] and body["version"]
     assert run_client.get(url, params={"backend": "x"}, headers=headers).status_code == 422
     missing = run_client.get(

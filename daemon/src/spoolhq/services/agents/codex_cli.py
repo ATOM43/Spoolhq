@@ -7,6 +7,7 @@ configuration didn't hold (``CodexStreamParser``). The prompt goes to stdin only
 process call is an argument list. See ``docs/agents.md``.
 """
 
+import json
 import os
 import shutil
 import subprocess
@@ -141,7 +142,7 @@ class CodexCliRunner:
         found = self._which("codex")
         return (found,) if found else None
 
-    def _probe(self, argv: Sequence[str]) -> tuple[int, str] | None:
+    def _probe(self, argv: Sequence[str], *, stderr: bool = True) -> tuple[int, str] | None:
         try:
             with tempfile.TemporaryDirectory(
                 prefix="spoolhq-codex-", ignore_cleanup_errors=True
@@ -159,7 +160,7 @@ class CodexCliRunner:
                 )
         except (OSError, subprocess.SubprocessError):
             return None
-        return completed.returncode, completed.stdout + completed.stderr
+        return completed.returncode, completed.stdout + (completed.stderr if stderr else "")
 
     def _sandbox_reason(self) -> tuple[str | None, bool]:
         """(why the OS sandbox can't run Codex's profile here, whether deny rules hold)."""
@@ -228,6 +229,24 @@ class CodexCliRunner:
             policy_parts=parts,
             path=cmd[0],
         )
+
+    def list_models(self) -> tuple[str, ...] | None:
+        """The models this login may use, as Codex's own picker lists them; None when
+        Codex can't say. ``codex debug models`` refreshes the catalog for the account
+        (a ChatGPT login lists fewer than the catalog bundled with the binary)."""
+        cmd = self._command()
+        probed = None if cmd is None else self._probe([*cmd, "debug", "models"], stderr=False)
+        if probed is None or probed[0] != 0:
+            return None
+        try:
+            entries = json.loads(probed[1])["models"]
+            return tuple(
+                entry["slug"]
+                for entry in entries
+                if entry.get("visibility") == "list" and isinstance(entry.get("slug"), str)
+            )
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return None
 
     def _token(self) -> str | None:
         return None if self.base_url is None else endpoint_token(self.name, self.base_url)

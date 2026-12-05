@@ -434,3 +434,37 @@ def test_a_worktree_outside_temp_folders_runs(
     )
     assert result.outcome is Outcome.COMPLETED
     assert read_record(tmp_path)["argv"]
+
+
+# --- the account's own model list (T82 follow-up) ---------------------------------------
+
+DEBUG_MODELS = CODEX_FIXTURES / "debug_models.json"
+"""``codex debug models`` from Codex 0.166.0 on a ChatGPT login, fields trimmed."""
+
+
+def _printing(*code: str) -> CodexCliRunner:
+    """A runner whose ``codex`` is a Python one-liner (it ignores ``debug models``)."""
+    return CodexCliRunner(codex_cmd=[sys.executable, "-c", *code])
+
+
+def test_list_models_keeps_only_the_models_codex_lists() -> None:
+    runner = _printing("import sys; print(open(sys.argv[1]).read())", str(DEBUG_MODELS))
+    assert runner.list_models() == ("gpt-6-luna", "gpt-5.6-luna")  # hidden ones left out
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "import sys; sys.exit(1)",
+        "print('not json')",
+        "print('{\"models\": [1]}')",
+        "import sys; print('{}'); print('warning', file=sys.stderr)",
+    ],
+    ids=["fails", "not-json", "bad-entry", "no-models"],
+)
+def test_list_models_is_none_when_codex_cannot_say(code: str) -> None:
+    assert _printing(code).list_models() is None
+
+
+def test_list_models_is_none_without_codex() -> None:
+    assert CodexCliRunner(which=lambda name: None).list_models() is None

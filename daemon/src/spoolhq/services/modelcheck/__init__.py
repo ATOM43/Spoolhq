@@ -3,8 +3,8 @@
 The request runs in a throwaway folder under the SpoolHQ home, never in a project, and
 its outcome is one of a few fixed messages plus the model the backend says it used, so
 nothing the CLI printed (which could quote a credential or a settings file) is returned.
-The outcomes reuse the adapters' own classification: ``no_model`` and
-``ENTITLEMENT_CODES``.
+The outcomes reuse the adapters' own classification: ``no_model``,
+``ENTITLEMENT_CODES`` and Codex's ``REFUSED_CODE``.
 """
 
 import tempfile
@@ -16,6 +16,7 @@ from typing import Literal
 from spoolhq.services.agents.agent_sdk import BACKEND_NAME as SDK_NAME
 from spoolhq.services.agents.backends import make_runner
 from spoolhq.services.agents.claude_stream import BACKEND_NAME, ENTITLEMENT_CODES
+from spoolhq.services.agents.codex_stream import REFUSED_CODE
 from spoolhq.services.agents.model import (
     AgentPolicy,
     Budget,
@@ -33,6 +34,8 @@ CheckOutcome = Literal[
 
 PROMPT = "Reply with the single word OK. Do not use any tools."
 BUDGET = Budget(max_turns=1, max_usd=None, max_tokens=None, timeout_s=90)
+REFUSAL_CODES = ENTITLEMENT_CODES | {REFUSED_CODE}
+"""The account can't use this model: Claude's entitlement codes and Codex's refusal."""
 REPORTS_MODEL = frozenset({BACKEND_NAME, SDK_NAME})
 """Backends whose stream names the model actually used (Claude's ``init``). Codex's
 events don't, so its parser only echoes the model requested."""
@@ -84,7 +87,7 @@ def classify(result: RunResult, backend: str, model: str) -> ModelCheck:
         if used != model:
             return ModelCheck("works", f"It works, but {backend} used {used}, not {model}", used)
         return ModelCheck("works", f"{model} works", used)
-    code = next((c for c in sorted(ENTITLEMENT_CODES) if f"({c})" in (result.error or "")), None)
+    code = next((c for c in sorted(REFUSAL_CODES) if f"({c})" in (result.error or "")), None)
     if code is not None:
         return ModelCheck(
             "refused",

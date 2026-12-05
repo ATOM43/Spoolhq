@@ -65,8 +65,8 @@ def _no_network(*args: Any, **kwargs: Any) -> None:
     raise AssertionError("no outbound request may be attempted")
 
 
-@pytest.mark.parametrize("backend", ["codex-cli", "claude-code-cli", "claude-agent-sdk"])
-def test_cli_backends_serve_the_shipped_list_without_the_network(
+@pytest.mark.parametrize("backend", ["claude-code-cli", "claude-agent-sdk"])
+def test_claude_backends_serve_the_shipped_list_without_the_network(
     backend: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     patch_module(monkeypatch, suggestions, "httpx", Client=_no_network)
@@ -76,11 +76,65 @@ def test_cli_backends_serve_the_shipped_list_without_the_network(
     assert found.version
 
 
-def test_the_shipped_list_is_versioned_and_lists_each_cli_backend() -> None:
+def test_the_shipped_list_is_versioned_and_lists_claude_but_not_codex() -> None:
     assert shipped("claude-code-cli").models[0].startswith("claude-")
-    assert shipped("codex-cli").models[0].startswith("gpt-")
+    assert shipped("codex-cli").models == ()  # Codex lists its own, per account
     unknown = shipped("other")
     assert unknown.models == () and unknown.reason
+
+
+@pytest.fixture
+def codex_lists(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ...] | None]:
+    """What the fake ``codex debug models`` returns, one entry per call; calls counted."""
+    answers: list[tuple[str, ...] | None] = []
+    calls: list[None] = []
+
+    def list_models() -> tuple[str, ...] | None:
+        calls.append(None)
+        return answers[len(calls) - 1]
+
+    monkeypatch.setattr(suggestions, "_cache", {})
+    monkeypatch.setitem(suggestions.QUERIED, "codex-cli", list_models)
+    patch_module(monkeypatch, suggestions, "httpx", Client=_no_network)
+    return answers
+
+
+def test_codex_lists_its_accounts_models_live_and_caches_them(
+    codex_lists: list[tuple[str, ...] | None],
+) -> None:
+    codex_lists.append(("gpt-6-luna", "gpt-5.6-luna"))
+    found = suggestions.suggestions("codex-cli", None)
+    assert (found.models, found.source, found.version) == (
+        ("gpt-6-luna", "gpt-5.6-luna"),
+        "live",
+        None,
+    )
+    assert suggestions.suggestions("codex-cli", None) == found  # cached: Codex asked once
+
+
+@pytest.mark.parametrize("answer", [None, ()], ids=["failed", "empty"])
+def test_codex_that_cannot_list_falls_back_with_a_reason_and_is_asked_again(
+    answer: tuple[str, ...] | None, codex_lists: list[tuple[str, ...] | None]
+) -> None:
+    codex_lists.extend([answer, ("gpt-6-luna",)])
+    found = suggestions.suggestions("codex-cli", None)
+    assert (found.models, found.source) == ((), "none")
+    assert found.reason == "codex-cli did not list its models"
+    assert suggestions.suggestions("codex-cli", None).models == ("gpt-6-luna",)
+
+
+def test_a_failed_query_falls_back_to_a_shipped_list(
+    monkeypatch: pytest.MonkeyPatch, codex_lists: list[tuple[str, ...] | None]
+) -> None:
+    monkeypatch.setitem(suggestions.QUERIED, "claude-code-cli", lambda: None)
+    assert suggestions.suggestions("claude-code-cli", None) == shipped("claude-code-cli")
+
+
+def test_a_custom_codex_endpoint_is_asked_not_the_cli(
+    server: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(suggestions.QUERIED, "codex-cli", _no_network)
+    assert suggestions.suggestions("codex-cli", server).source == "live"
 
 
 def test_every_shipped_model_records_how_it_was_verified() -> None:

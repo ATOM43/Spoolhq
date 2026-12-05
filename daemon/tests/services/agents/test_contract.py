@@ -242,6 +242,16 @@ def test_a_refused_model_is_an_error_not_a_pause(
     assert "claude-fable-5-2 (credits_required)" in (result.error or "")
 
 
+@pytest.mark.integration
+def test_codex_refusing_a_model_is_an_error_not_a_pause(
+    tmp_path: Path, policy: AgentPolicy
+) -> None:
+    # Recorded from Codex 0.166.0 on a ChatGPT login, asked for gpt-6.1-sol.
+    result, _ = run(codex_cli(tmp_path, CODEX_FIXTURES / "model_refused.jsonl", False), policy)
+    assert (result.outcome, result.reset_at) == (Outcome.ERROR, None)
+    assert "codex-test-model (model_not_supported)" in (result.error or "")
+
+
 def test_a_timeout(adapter: AdapterCase, tmp_path: Path, policy: AgentPolicy) -> None:
     # The run must start the fake CLI and write the file before the timeout: one second was
     # too short for a slow Windows runner (c2f56aa). The fake then sleeps 60 s, so any bound

@@ -118,6 +118,23 @@ describe("Settings tab · model picker", () => {
     ).toBe(3);
   });
 
+  it("says a live list without an endpoint came from the CLI's login", async () => {
+    models = {
+      models: ["gpt-6-luna"],
+      source: "live",
+      version: null,
+      reason: null,
+    };
+    show();
+    expect(
+      (
+        await screen.findAllByText(
+          /^Suggestions fetched live from .+ for this login\.$/,
+        )
+      ).length,
+    ).toBe(3);
+  });
+
   it("keeps the field typeable and gives the reason when the list is empty", async () => {
     models = {
       models: [],

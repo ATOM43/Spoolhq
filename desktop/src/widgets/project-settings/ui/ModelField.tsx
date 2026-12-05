@@ -12,7 +12,10 @@ import { cn } from "@/shared/lib";
 import { describedBy, Field, Input, ReasonButton } from "@/shared/ui";
 
 /** Where the suggestions came from, or why there are none (T82). */
-function originText(list: UseQueryResult<ModelSuggestions>): string {
+function originText(
+  list: UseQueryResult<ModelSuggestions>,
+  from: string,
+): string {
   if (list.isPending) {
     return "Loading model suggestions…";
   }
@@ -21,7 +24,7 @@ function originText(list: UseQueryResult<ModelSuggestions>): string {
   }
   const { source, version, reason } = list.data;
   if (source === "live") {
-    return "Suggestions fetched live from the endpoint.";
+    return `Suggestions fetched live from ${from}.`;
   }
   if (source === "shipped") {
     return `Suggestions shipped with SpoolHQ (list ${version ?? "?"}).`;
@@ -141,7 +144,7 @@ export function ModelField({
         </p>
       ) : null}
       <p id={`${id}-origin`} className="text-sm text-ink-muted">
-        {originText(list)}
+        {originText(list, baseUrl ? "the endpoint" : `${title} for this login`)}
       </p>
       {test.data ? <Outcome result={test.data} /> : null}
       {test.isError ? (
