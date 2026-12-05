@@ -28,7 +28,7 @@ from spoolhq.services.planner import (
     read_spec,
 )
 from spoolhq.services.projects import NO_TEST_COMMAND, Project, load_project, project_dir
-from spoolhq.services.runloop.acceptance import author_plan, wants_cases
+from spoolhq.services.runloop.acceptance import author_plan, cases_to_write
 from spoolhq.services.runloop.model import (
     NotFoundError,
     RunActiveError,
@@ -47,7 +47,7 @@ from spoolhq.services.runs import (
     RunStatus,
     append_transcript,
 )
-from spoolhq.services.tickets import Ticket, TicketError, list_tickets
+from spoolhq.services.tickets import Ticket
 
 logger = logging.getLogger(__name__)
 
@@ -197,14 +197,10 @@ class PlanJobs:
         return approved
 
     def _start_cases(self, project: str, workspace: Path, approved: tuple[str, ...]) -> None:
-        settings = load_project(project, projects_dir=self.projects_dir)
-        try:
-            listing = list_tickets(project, projects_dir=self.projects_dir)
-        except TicketError:
-            return
-        tickets = [t for t in listing.tickets if t.id in approved and wants_cases(t)]
+        tickets = cases_to_write(project, approved, projects_dir=self.projects_dir)
         if not tickets:
             return
+        settings = load_project(project, projects_dir=self.projects_dir)
         runner = self.runner or settings.agents.runner_for("planner")
         run_log = self._registry.open(workspace).run_log
         run = run_log.start_plan_run()
@@ -241,9 +237,7 @@ class PlanJobs:
             run_log.record_usage(
                 attempt.id, done.input_tokens, done.output_tokens, done.cost_micro_usd
             )
-            reason = f"acceptance cases written for {done.written} of {len(tickets)} tickets"
-            if done.failed:
-                reason += f"; {done.failed} failed and get another try when they run"
+            reason = done.summary(len(tickets))
             ok = not done.failed and not cancel.is_set()
         except Exception as exc:
             logger.exception("writing acceptance cases failed", extra={"project": settings.name})

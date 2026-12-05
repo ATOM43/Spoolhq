@@ -15,6 +15,7 @@ import socket
 import subprocess
 import time
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import IO, Any
 from urllib.parse import quote
@@ -82,7 +83,9 @@ def run_acceptance(
     not_checked: str,
 ) -> GateResult:
     """Run ``cases``; with none, ``not_checked`` (the reason) and never a pass. Each case
-    gets one line in ``log_path``; the excerpt lists the failing ones."""
+    gets one line in ``log_path``; the excerpt lists the failing ones, then
+    ``not_checked``, the items no case covers, whatever the outcome: a partly checked
+    ticket says so in the gate's command and excerpt."""
     began = time.monotonic()
     if not cases:
         return _result(GateStatus.NOT_CHECKED, not_checked, began, None, 0)
@@ -110,7 +113,11 @@ def run_acceptance(
         lines.insert(0, f"gate 'acceptance' timed out after its {timeout_s:g} s limit")
     status = GateStatus.FAILED if failed else GateStatus.PASSED
     shown = [line for line in lines if not line.startswith("✓")] if failed else []
-    return _result(status, "\n".join(shown), began, log_path, len(lines))
+    shown += not_checked.splitlines()
+    left = len(not_checked.splitlines())
+    command = f"acceptance cases, {left} Done when item{'' if left == 1 else 's'} not checked"
+    result = _result(status, "\n".join(shown), began, log_path, len(lines))
+    return replace(result, command=command) if left else result
 
 
 def _result(

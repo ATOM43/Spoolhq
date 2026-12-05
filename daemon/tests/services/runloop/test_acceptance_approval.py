@@ -5,7 +5,9 @@ import threading
 from pathlib import Path
 
 import pytest
+from typer.testing import CliRunner
 
+from spoolhq.cli import app, plan
 from spoolhq.services.agents import FakeRunner
 from spoolhq.services.gates import dump_cases, parse_cases, written_by_spoolhq
 from spoolhq.services.git import commit_file
@@ -59,6 +61,29 @@ def test_approving_a_plan_commits_its_tickets_cases_in_the_background(
         "acceptance cases written for 1 of 1 tickets",
     )
     assert load_ticket("demo", "T01", projects_dir=projects_dir).meta.status == "ready"
+
+
+def test_spool_plan_approve_writes_the_same_cases_in_the_foreground(
+    transcripts: Transcripts,
+    repo: Path,
+    project: Path,
+    projects_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    generated(project)
+    drafts(project)
+    runner = FakeRunner([author(transcripts, GOOD)])
+    monkeypatch.setattr(plan, "make_runner", lambda _project: runner)
+
+    result = CliRunner().invoke(app, ["plan", "approve", "demo"])
+
+    assert result.exit_code == 0, result.output
+    lines = result.stdout.splitlines()
+    assert lines[0] == "approved 3 tickets: T01, T02, T03"
+    assert lines[1].startswith("T01 · acceptance · 2 cases committed to main (")
+    assert lines[2] == "acceptance cases written for 1 of 1 tickets"
+    assert written_by_spoolhq(run_git(repo, "show", f"main:{CASES}"))
+    assert len(runner.calls) == 1
 
 
 def test_a_failed_pass_at_approval_is_recorded_and_left_for_the_run(

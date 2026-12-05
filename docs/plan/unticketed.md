@@ -182,3 +182,22 @@ T70's measurement: only 2 of the dogfood plan's 11 tickets could be expressed as
 - **T70 note corrected**: 8d4dfb6's CI failed on Windows and macOS; the green run on every OS is ba4ad71's (Daemon tests 47555636335).
 - **Tests**: `tests/services/runloop/test_acceptance_approval.py` (background commit at approval, a failed pass left for the run, an edited file kept and an unedited one replaced, a run waiting on the lock), declined items through whole runs, answer checking, case parsing and the hash, and the runner against a stateful fake app (`POST /api/things`, then `GET /api/things/{{step1.id}}`), a failing earlier step, and a missing id.
 - Not measured: the dogfood plan was not re-run against a real backend, so how many of the 9 now get cases (T07 with `before`) or are declined is not known. Not done: the approval pass doesn't show in the drawer while it runs (only in the plan run's phases); a ticket with some cases doesn't list its declined items in the gate excerpt, only in the drawer.
+
+## Declined items reach the gate output; the CLI's approval writes cases; dogfood re-measured (2026-12-05)
+
+- **Measurement, after b41f021.** The authoring pass re-run read-only on T70's plan: the T69 measurement's 11 generated sim-dashboard tickets, repo at `Add input data` (c8cbabb), codex-cli with `gpt-6-luna`, `start: just start` added to a scratch copy of `project.yaml`, `author_cases` called once per ticket. Nothing was tuned. **0 of 11 tickets get a case; all 11 are fully declined** (T70 had 2 of 11). No pass failed. Each ticket's non-test item was declined. The reasons, shortened:
+  - T01 (2 items declined): sample import and CSV headers are persistence, with no HTTP or CLI interface; table create and drop are covered by migration tests.
+  - T02: no endpoint or command exposes the parsing result.
+  - T03: no sync command, startup trigger or route to invoke it.
+  - T04: threshold and ceiling are given, but no revision path or field names, and no revision route in the repo. In T70 the pass made up `/api/projects/Bracket/revisions/rev1` here.
+  - T05: the repo has only `/api/items` and `/api/health`, and the ticket names no response fields.
+  - T06: status values are given, but no request or command shows them. T70 got 3 cases here.
+  - T07: no update endpoint or payload shape is defined, so `before` steps had nothing to call.
+  - T08, T09, T10: browser-only UI text, labels and a table.
+  - T11: documentation.
+
+  The pass now declines whatever the ticket and the repo don't name, where in T70 it invented an interface. The follow-up T70 already named is still open: the planner has to name the path, command or field in each criterion. This is one run per ticket on a non-deterministic backend.
+- **`spool plan approve` writes cases.** It used to approve and stop. Now it runs the same selection (`cases_to_write`) and `author_plan` as the daemon's approval, in the foreground. It prints one line per ticket, then the summary that the daemon's plan run uses as its reason (`PlanCases.summary`). It can't open a `RunRegistry` outside the daemon, because recovery would interrupt the daemon's runs, so it records no `plan` run (DECISIONS 591).
+- **Partly checked tickets say so.** With cases and declined items, the acceptance gate's command reads `acceptance cases, N Done when items not checked`, and its excerpt ends with one `not checked: Done when item N: <reason>` line per declined item, whether it passed or failed. The Run tab's row and `spool gates` show the command, and a passed row now has output to open. The status stays `passed` or `failed` (DECISIONS 592).
+- **Tests**: `test_acceptance.py` (a partial pass and a partial failure), `test_acceptance_run.py` (the declined item shows in a whole run's gate row), `test_acceptance_approval.py` (the CLI's approval commits the same file).
+- Not done: `spool plan approve` has no Ctrl-C handling beyond Python's default, and its pass doesn't share the daemon's per-ticket lock, so a ticket the daemon starts at the same moment can be authored twice (the later SpoolHQ file wins).

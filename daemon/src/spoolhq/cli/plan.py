@@ -2,7 +2,8 @@
 next ticket and the progress figures.
 
 These call the planner and scheduler services directly; the daemon is not needed.
-`generate` runs the planner agent here, like `spool review`.
+`generate` runs the planner agent here, like `spool review`, and so does `approve` to
+write the approved tickets' acceptance cases, as approval in the app does.
 """
 
 import threading
@@ -15,7 +16,8 @@ from spoolhq.cli.common import fail, hours, settings, table
 from spoolhq.core.config import home_dir
 from spoolhq.services.agents import AgentRunner, BackendUnavailableError
 from spoolhq.services.planner import PlannerError, PlanResult, approve_plan, generate_plan
-from spoolhq.services.projects import ProjectError, load_project
+from spoolhq.services.projects import ProjectError, load_project, project_dir
+from spoolhq.services.runloop import author_plan, cases_to_write
 from spoolhq.services.scheduler import (
     PlanError,
     critical_path,
@@ -226,9 +228,25 @@ def show_command(project: ProjectArg) -> None:
 
 @plan_app.command("approve")
 def approve_command(project: ProjectArg) -> None:
-    """Check the whole plan and move every draft to ready, in one step."""
+    """Check the whole plan, move every draft to ready, then write and commit the approved
+    tickets' acceptance cases (the planner's backend, as approval in the app does)."""
+    projects_dir = settings().projects_dir
     try:
-        approved = approve_plan(project, projects_dir=settings().projects_dir)
+        approved = approve_plan(project, projects_dir=projects_dir)
     except PlannerError as exc:
         fail(f"error: {exc}")
     typer.echo(f"approved {len(approved)} tickets: {', '.join(approved)}")
+    tickets = cases_to_write(project, approved, projects_dir=projects_dir)
+    if not tickets:
+        return
+    typer.echo(f"writing acceptance cases for {len(tickets)} tickets…", err=True)
+    done = author_plan(
+        load_project(project, projects_dir=projects_dir),
+        project_dir(project, projects_dir),
+        tickets,
+        make_runner(project),
+        home_dir(),
+        cancel=threading.Event(),
+        report=typer.echo,
+    )
+    typer.echo(done.summary(len(tickets)))

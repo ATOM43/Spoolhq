@@ -172,7 +172,14 @@ def test_a_declined_item_beside_a_case_still_runs_the_case(
     assert "reason: the authoring pass wrote no case for it" in run_git(
         repo, "show", f"main:{CASES}"
     )
-    assert acceptance_row(registry)["status"] == "passed"
+    row = acceptance_row(registry)
+    assert (row["status"], row["command"]) == (
+        "passed",
+        "acceptance cases, 1 Done when item not checked",
+    )
+    assert row["excerpt"] == (
+        "not checked: Done when item 2: the authoring pass wrote no case for it"
+    )
 
 
 def test_an_unanchored_ticket_is_not_authored_and_reports_not_checked(

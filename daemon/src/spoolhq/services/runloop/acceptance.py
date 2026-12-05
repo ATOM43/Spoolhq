@@ -1,6 +1,7 @@
 """Acceptance cases in a run (T70).
 
-``plan approve`` starts ``author_plan`` in the background: the planner's backend writes
+Plan approval runs ``author_plan`` on ``cases_to_write``: the daemon in a background
+``plan`` run, ``spool plan approve`` in the foreground. the planner's backend writes
 each approved ticket's cases (``services.planner.author_cases``) and SpoolHQ commits them
 to the default branch, so they can be read and edited before anything runs. Re-approving
 re-writes a file only while it is exactly as SpoolHQ wrote it (``written_by_spoolhq``).
@@ -18,7 +19,7 @@ import logging
 import os
 import sys
 import threading
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -47,7 +48,7 @@ from spoolhq.services.projects import CONTEXT_FILE, Project
 from spoolhq.services.runloop.model import Agents, RunContext, record_phase
 from spoolhq.services.runs import EventKind, Run, RunLog, RunStatus, attempt_dir
 from spoolhq.services.scheduler import apply_transition
-from spoolhq.services.tickets import Ticket
+from spoolhq.services.tickets import Ticket, TicketError, list_tickets
 
 logger = logging.getLogger(__name__)
 
@@ -258,6 +259,22 @@ class PlanCases:
     output_tokens: int = 0
     cost_micro_usd: int | None = None
 
+    def summary(self, total: int) -> str:
+        """One line for the run's reason or the CLI."""
+        line = f"acceptance cases written for {self.written} of {total} tickets"
+        if self.failed:
+            line += f"; {self.failed} failed and get another try when they run"
+        return line
+
+
+def cases_to_write(project: str, approved: Collection[str], *, projects_dir: Path) -> list[Ticket]:
+    """The approved tickets whose cases approval writes, in the app and the CLI alike."""
+    try:
+        listing = list_tickets(project, projects_dir=projects_dir)
+    except TicketError:
+        return []
+    return [t for t in listing.tickets if t.id in approved and wants_cases(t)]
+
 
 def author_plan(
     settings: Project,
@@ -339,5 +356,7 @@ def acceptance_gate(ctx: RunContext, commands: GateRun) -> GateResult:
         return replace(run((), broken), status=GateStatus.ERROR)
     if found is None:
         return run((), NOT_CHECKED.format(ticket=tid))
-    declined = [DECLINED.format(item=d.item, reason=d.reason) for d in found.declined]
-    return run(tuple(found.cases), "\n".join(declined) or NOT_CHECKED.format(ticket=tid))
+    declined = "\n".join(DECLINED.format(item=d.item, reason=d.reason) for d in found.declined)
+    if found.cases:  # the declined items still show in the gate's own output
+        return run(tuple(found.cases), declined)
+    return run((), declined or NOT_CHECKED.format(ticket=tid))

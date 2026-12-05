@@ -8,7 +8,13 @@ state machine itself is plain functions over a ``RunContext`` in ``machine.py``.
 the one service that imports the others; no service imports it. See ``docs/run-loop.md``.
 """
 
-from spoolhq.services.runloop.acceptance import MainCases, case_counts, main_cases
+from spoolhq.services.runloop.acceptance import (
+    MainCases,
+    author_plan,
+    case_counts,
+    cases_to_write,
+    main_cases,
+)
 from spoolhq.services.runloop.approval import approve, reject, unblock
 from spoolhq.services.runloop.artifacts import (
     DiffReport,
@@ -60,7 +66,9 @@ from spoolhq.services.runloop.shutdown import cancel_all
 
 __all__ = [
     "MainCases",
+    "author_plan",
     "case_counts",
+    "cases_to_write",
     "main_cases",
     "AgentNotReadyError",
     "DraftJob",

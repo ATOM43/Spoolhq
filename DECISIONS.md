@@ -594,3 +594,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 588 · Approval's pass and a starting run serialize per ticket on an in-process lock, and re-check the file under it · docs/decisions/runloop.md
 589 · A multi-step HTTP case is `before` requests followed by the case's own request; only `{{stepN.id}}` substitutes · docs/decisions/runloop.md
 590 · The drawer lists the items no acceptance case checks, with why · docs/decisions/desktop.md
+591 · `spool plan approve` writes acceptance cases too, through the daemon's selection and `author_plan`, in the foreground · docs/decisions/runloop.md
+592 · A partly checked ticket's acceptance gate names what it didn't check, in its command and its excerpt, whatever the outcome · docs/decisions/runloop.md

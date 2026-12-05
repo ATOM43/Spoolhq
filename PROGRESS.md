@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T70, T76, T81, T82 and the T43 and T48 follow
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
 
-## T82 · Pick a model from a list, and test it
-
-Each role's model is a typeable list: live from a custom endpoint's models route, else a versioned list shipped in the package and refreshed by releases. Test runs one turn outside the project and reports the model the backend used, flagging a mismatch; Codex reports none. It reuses `no_model` and `ENTITLEMENT_CODES` and returns only fixed messages. An empty model shows as a problem. Decisions 561–567. Full note: [T82](docs/plan/T82-pick-a-model-from-a-list-and-test-it.md).
-
 ## Model catalog · Verified live
 
 Every shipped model was run through the Test route. Claude Code: Opus, Sonnet and Haiku 5.5 work; Fable 5.2 exists but needs credits. Codex (ChatGPT login): only `gpt-6-luna` and `gpt-5.6-luna` work; the five other names, including both `-sol` ones, were removed. `models.json` records each name's provenance. Live suggestions wait for the base URL to settle and abort stale requests. Decisions 568–570. Full note: [unticketed](docs/plan/unticketed.md).
@@ -31,3 +27,7 @@ A generated ticket now gets YAML acceptance cases (HTTP or command) written by t
 ## Acceptance cases · Authored at plan approval
 
 Plan approval now writes and commits every generated ticket's acceptance cases in a background plan run, so they can be read and edited first; re-approving keeps a file the user edited. Items no case can check are declined with a reason, shown in the drawer, and the gate reports them `not_checked` instead of holding the ticket. An HTTP case may run `before` requests and use `{{stepN.id}}`. Decisions 585–590. Full note: [unticketed](docs/plan/unticketed.md).
+
+## Acceptance cases · Declined items in the gate; CLI approval writes cases
+
+Re-measured on T70's dogfood plan after b41f021: 0 of 11 tickets get a case and all 11 are fully declined, because the pass now declines anything the ticket doesn't name instead of inventing an interface. `spool plan approve` now writes cases through the same selection and `author_plan` as the app, in the foreground. A partly checked gate names its declined items in its command and excerpt. Decisions 591–592. Full note: [unticketed](docs/plan/unticketed.md).

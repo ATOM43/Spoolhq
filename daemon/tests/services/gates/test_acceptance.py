@@ -71,6 +71,7 @@ def run(
     allowed: Sequence[str] = (),
     timeout_s: float = 60,
     log: str = "acceptance.log",
+    not_checked: str = "",
 ) -> GateResult:
     return run_acceptance(
         tmp_path,
@@ -80,7 +81,7 @@ def run(
         env=gate_env(os.environ, platform=sys.platform),
         timeout_s=timeout_s,
         log_path=tmp_path / "logs" / log,
-        not_checked="not checked: T01 has no acceptance cases",
+        not_checked=not_checked,
     )
 
 
@@ -148,7 +149,7 @@ def test_a_command_must_start_with_one_the_implementer_may_run() -> None:
 
 
 def test_no_cases_is_not_checked_and_never_a_pass(tmp_path: Path) -> None:
-    result = run(tmp_path, ())
+    result = run(tmp_path, (), not_checked="not checked: T01 has no acceptance cases")
     assert result.status is GateStatus.NOT_CHECKED
     assert result.status is not GateStatus.PASSED
     assert result.excerpt == "not checked: T01 has no acceptance cases"
@@ -178,6 +179,33 @@ def test_a_command_case_fails_on_a_different_exit_code(tmp_path: Path) -> None:
     result = run(tmp_path, found, allowed=[COMMAND])
     assert result.status is GateStatus.FAILED
     assert result.excerpt == "✗ cli (Done when item 3): exit code 3, expected 0; stdout 'rev1'"
+
+
+DECLINED = (
+    "not checked: Done when item 1: it is a UI label\n"
+    "not checked: Done when item 2: it names no interface"
+)
+
+
+def test_a_partly_checked_pass_says_what_it_did_not_check(tmp_path: Path) -> None:
+    found = command_case("print('rev1')", 0, "rev1")
+    result = run(tmp_path, found, allowed=[COMMAND], not_checked=DECLINED)
+    assert (result.status, result.excerpt) == (GateStatus.PASSED, DECLINED)
+    assert result.command == "acceptance cases, 2 Done when items not checked"
+
+
+def test_a_partly_checked_failure_lists_the_failure_then_what_it_did_not_check(
+    tmp_path: Path,
+) -> None:
+    found = command_case("print('rev2')", 0, "rev1")
+    one = DECLINED.splitlines()[0]
+    result = run(tmp_path, found, allowed=[COMMAND], not_checked=one)
+    assert result.status is GateStatus.FAILED
+    assert result.excerpt.splitlines() == [
+        "✗ cli (Done when item 3): stdout doesn't contain 'rev1'; got 'rev2'",
+        one,
+    ]
+    assert result.command == "acceptance cases, 1 Done when item not checked"
 
 
 def test_a_command_case_fails_when_stdout_lacks_the_match(tmp_path: Path) -> None:
