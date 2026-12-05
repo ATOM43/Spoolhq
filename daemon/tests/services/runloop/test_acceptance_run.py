@@ -379,7 +379,8 @@ def test_a_command_the_tickets_interface_declares_runs_as_a_case(
     path = project / "tickets" / "T01-say-hello.md"
     text = path.read_text(encoding="utf-8")
     path.write_text(
-        text.replace("## Done when", f"## Interface\n- `{declared}` → prints it\n\n## Done when")
+        text.replace("## Done when", f"## Interface\n- `{declared}` → prints it\n\n## Done when"),
+        encoding="utf-8",
     )
     found = {"name": "env", "item": 1, "command": {"argv": shlex.split(declared), "stdout": "="}}
     loop, _ = make_loop(
