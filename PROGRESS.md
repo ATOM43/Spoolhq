@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T69, T76, T81 and the T43 and T48 follow-ups.
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
 
-## T76 · Unattended mode
-
-`run.unattended` grants the person-only pauses (`review_required`, `diff_size`), holds tickets for the other rules unless `run.unattended_allow` names them, and lets `run all` carry on past held and blocked tickets. `run.budget_tokens` and `run.budget_minutes` pause the run; every stop records a summary of each ticket. The follow-up stores the session and makes budgets cumulative. Decisions 537–542, 517–521. Full note: [T76](docs/plan/T76-unattended-mode.md).
-
 ## T80 · Unattended mode in project settings
 
 The project Settings tab gains an Unattended section after Agents: a plainly labelled toggle, one confirmed checkbox per rule `run.unattended_allow` accepts, and the two ceilings, whose help says they stop new work, not spend, across a whole unattended Run all. Controls explain why they are disabled; one Save keeps T47's ETag, 412 and 422 handling. Home badges unattended projects beside the status chip. Decisions 543–545. Full note: [T80](docs/plan/T80-unattended-mode-in-project-settings.md).
@@ -31,3 +27,7 @@ Claude Code always gets `--model` (the role's, else `agents.backends.claude-code
 ## T81 follow-up · Every adapter names its model
 
 Codex and the Agent SDK now refuse a run without a role or backend model, as Claude Code does, naming `agents.backends.<backend>.model`. Only a known entitlement code (`credits_required`) turns a rejected rate-limit event into an error; an unknown code still pauses and is logged. The live Claude test checks that only commands outside the allowlist were denied, not how many. Decisions 555–558. Full note: [T81](docs/plan/T81-the-claude-code-backend-sends-an-explicit-model.md).
+
+## Flaky tests · SDK timeout bound and `just ci-wait`
+
+`test_a_timeout` gave a fake CLI one second to start and write a file, too little on a slow Windows runner; its four cases and Claude Code's `test_timeout` now allow 10 s and still check the timeout, not its duration. `just ci-wait` waits for the current commit's CI runs by ID from the full SHA, prints each run and job, and fails if any failed. Decisions 559–560. Full note: [unticketed](docs/plan/unticketed.md).

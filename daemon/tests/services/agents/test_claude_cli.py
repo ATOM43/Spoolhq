@@ -532,12 +532,13 @@ def assert_gone(pid: int) -> None:
 
 @pytest.mark.integration
 def test_timeout(tmp_path: Path, policy: AgentPolicy) -> None:
-    budget = Budget(max_turns=30, max_usd=None, max_tokens=None, timeout_s=1)
+    # Long enough for a slow runner to start the fake and write the file (see test_contract).
+    budget = Budget(max_turns=30, max_usd=None, max_tokens=None, timeout_s=10)
     started = time.monotonic()
     result = run(runner(tmp_path, "--sleep", "60", *SPAWN_CHILD), policy, budget)
     assert result.outcome is Outcome.TIMED_OUT
     assert result.files_changed == ("hello.txt",)
-    assert time.monotonic() - started < 30
+    assert time.monotonic() - started < 50  # stopped, not left to its 60 s sleep
     if sys.platform != "win32":
         record = read_record(tmp_path)
         assert_gone(record["pid"])

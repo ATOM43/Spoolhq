@@ -562,3 +562,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 556 · Only known entitlement `errorCode`s make a rejected `rate_limit_event` a configuration error; an unknown code is still a usage limit, and is logged · docs/decisions/agents.md
 557 · The live Claude test checks what was denied, not how many times · docs/decisions/agents.md
 558 · The real Codex tests take their model from `SPOOLHQ_CODEX_MODEL` and skip without it · docs/decisions/agents.md
+559 · A contract test's timeout bound leaves a slow runner time to start the fake CLI and act · docs/decisions/core.md
+560 · `just ci-wait` is the one way to wait for CI · docs/decisions/core.md

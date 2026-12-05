@@ -51,6 +51,7 @@ from tests.conftest import (
 from tests.services.agents.test_claude_stream import RESET
 
 BUDGET = Budget(max_turns=30, max_usd=None, max_tokens=None)
+TIMEOUT_S = 10
 
 
 def with_cache_reads(path: Path, scenario: Path) -> Path:
@@ -242,7 +243,10 @@ def test_a_refused_model_is_an_error_not_a_pause(
 
 
 def test_a_timeout(adapter: AdapterCase, tmp_path: Path, policy: AgentPolicy) -> None:
-    budget = Budget(max_turns=30, max_usd=None, max_tokens=None, timeout_s=1)
+    # The run must start the fake CLI and write the file before the timeout: one second was
+    # too short for a slow Windows runner (c2f56aa). The fake then sleeps 60 s, so any bound
+    # well under that still tests the timeout.
+    budget = Budget(max_turns=30, max_usd=None, max_tokens=None, timeout_s=TIMEOUT_S)
     result, _ = run(
         adapter.make(tmp_path, adapter.scenario("success_writes_file"), True), policy, budget
     )

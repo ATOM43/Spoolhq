@@ -891,3 +891,86 @@ def test_bench_score_runs_a_suite_and_the_apps_commands(tmp_path: Path) -> None:
     assert "| R01 | 1 | 1 |" in text
     assert "- Coverage: 88%" in text
     assert "- Files over 500 lines: 1 of 1" in text
+
+
+# Waiting for CI (scripts/ci_wait.py, `just ci-wait`, DECISIONS 560).
+
+CI_SHA = "c2f56aaf409dcaf9f88d53781d4081dd77b43b6d"
+
+
+ci_wait = _script("ci_wait")
+
+
+class FakeGh:
+    """Runs whose status changes per poll: ``states[id]`` is a list of (status,
+    conclusion) for successive views; ``appear[id]`` is the poll it is first listed at."""
+
+    def __init__(self, states: dict[int, list[tuple[str, str]]], appear: dict[int, int]):
+        self.states, self.appear = states, appear
+        self.polls = 0
+        self.calls: list[list[str]] = []
+
+    def __call__(self, args: list[str]) -> str:
+        self.calls.append(args)
+        if args[:2] == ["run", "list"]:
+            assert args[args.index("--commit") + 1] == CI_SHA  # always the full SHA
+            self.polls += 1
+            ids = [i for i, at in self.appear.items() if at <= self.polls]
+            return json.dumps([{"databaseId": i} for i in ids])
+        run_id = int(args[2])
+        history = self.states[run_id]
+        status, conclusion = history.pop(0) if len(history) > 1 else history[0]
+        job = {"name": f"job {run_id} (windows-latest)", "conclusion": conclusion}
+        return json.dumps(
+            {"name": f"W{run_id}", "status": status, "conclusion": conclusion, "jobs": [job]}
+        )
+
+
+def _ci_wait(gh: FakeGh, timeout_s: float = 3600) -> Any:
+    now = [0.0]
+
+    def sleep(seconds: float) -> None:
+        now[0] += seconds
+
+    return ci_wait.wait(gh, CI_SHA, timeout_s=timeout_s, sleep=sleep, clock=lambda: now[0])
+
+
+def test_ci_wait_waits_until_every_run_is_completed_and_picks_up_late_runs() -> None:
+    running = ("in_progress", "")
+    gh = FakeGh(
+        {1: [running, running, ("completed", "success")], 2: [("completed", "failure")]},
+        appear={1: 1, 2: 2},
+    )
+    views = _ci_wait(gh)
+    assert {i: v["conclusion"] for i, v in views.items()} == {1: "success", 2: "failure"}
+    lines, passed = ci_wait.report(views)
+    assert not passed
+    assert lines == [
+        "W1: success (run 1)",
+        "  job 1 (windows-latest): success",
+        "W2: failure (run 2)",
+        "  job 2 (windows-latest): failure",
+    ]
+
+
+def test_ci_wait_views_a_completed_run_once() -> None:
+    gh = FakeGh({1: [("completed", "success")]}, appear={1: 1})
+    _ci_wait(gh)
+    assert sum(1 for call in gh.calls if call[:2] == ["run", "view"]) == 1
+
+
+def test_ci_wait_no_runs_or_a_timeout_is_none() -> None:
+    assert _ci_wait(FakeGh({}, appear={})) is None
+    assert _ci_wait(FakeGh({1: [("in_progress", "")]}, appear={1: 1}), timeout_s=60) is None
+
+
+@pytest.mark.parametrize(
+    ("conclusion", "code"), [("success", 0), ("skipped", 0), ("failure", 1), ("cancelled", 1)]
+)
+def test_ci_wait_exit_code(
+    conclusion: str, code: int, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(ci_wait, "head_sha", lambda: CI_SHA)
+    gh = FakeGh({1: [("completed", conclusion)]}, appear={1: 1})
+    assert ci_wait.main([], gh=gh) == code
+    assert f"W1: {conclusion} (run 1)" in capsys.readouterr().out

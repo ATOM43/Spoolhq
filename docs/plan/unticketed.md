@@ -152,3 +152,8 @@ Measured with `just test`'s `-n auto` (CI runs the same `-n auto`), 50 full-suit
 ## T81 follow-up · Every adapter names its model (2026-12-05)
 
 Codex and the Agent SDK refuse a run without a model, as Claude Code does; only `credits_required` (a known entitlement code) blocks, and an unknown `errorCode` pauses and is logged; the live Claude test asserts what was denied, not how often. Full note and decisions 555–558: [T81](T81-the-claude-code-backend-sends-an-explicit-model.md#progress).
+
+## SDK timeout bound and `just ci-wait` (2026-12-05)
+
+- `test_contract.py::test_a_timeout` failed on Windows CI for the Agent SDK case at c2f56aa and passed only on a re-run. One second was too short for a slow runner to start the fake CLI and write its file; all four parametrised cases share the budget, now 10 s (`TIMEOUT_S`). `test_claude_cli.py::test_timeout` had the same one-second bound on the same file assertion and gets 10 s too; its stop guard moves from 30 s to 50 s, still under the fake's 60 s sleep. Contract file locally: 35 passed in 42 s (DECISIONS 559).
+- `just ci-wait` (`scripts/ci_wait.py`) waits for the current commit's CI runs by ID from the full SHA, prints each run and job with its conclusion, and exits 1 on any failure, 2 on no runs or timeout. Tested with a fake `gh`; run against GitHub on c2f56aa it printed all three workflows and their nine jobs as success and exited 0. Documented in `CONTRIBUTING.md` (DECISIONS 560).
