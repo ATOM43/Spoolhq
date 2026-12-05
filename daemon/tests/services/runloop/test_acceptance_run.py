@@ -14,7 +14,7 @@ from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runloop import LocalIntegrator, RunLoopError, acceptance
 from spoolhq.services.runs import RunRegistry, RunStatus
 from spoolhq.services.tickets import load_ticket
-from tests.conftest import commit_file, fake_tool_cmd, run_git
+from tests.conftest import fake_tool_cmd, run_git
 from tests.services.runloop.conftest import (
     PASSING,
     REVIEW_TOOLS,
@@ -208,7 +208,10 @@ def test_a_ticket_with_no_cases_reports_not_checked_and_proceeds(
 
 def committed_cases(repo: Path, body: str = GOOD) -> None:
     (repo / "tests" / "acceptance").mkdir(parents=True)
-    commit_file(repo, CASES, f"ticket: T01\n{body}", "spool: T01 acceptance cases")
+    # Bytes, not write_text: Windows would write CRLF and the agent's LF restore would differ.
+    (repo / CASES).write_bytes(f"ticket: T01\n{body}".encode())
+    run_git(repo, "add", "--", CASES)
+    run_git(repo, "commit", "--quiet", "--no-verify", "-m", "spool: T01 acceptance cases")
 
 
 def test_failing_cases_are_their_own_gate_row_and_go_back_as_a_gate_retry(

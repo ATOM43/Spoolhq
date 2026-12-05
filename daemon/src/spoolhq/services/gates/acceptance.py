@@ -247,7 +247,8 @@ def _serve_and_request(
     try:
         ready_by = min(deadline, time.monotonic() + READY_WAIT_S)
         while not _answers(port):
-            if tree.proc.poll() is not None:
+            # Exit 0 may be a launcher whose server is still coming up: keep waiting for it.
+            if tree.proc.poll() not in (None, 0):
                 return [], f"{shown} exited with code {tree.proc.returncode} before answering"
             if time.monotonic() >= ready_by:
                 return [], f"{shown} didn't accept connections on port {port} in time"

@@ -15,7 +15,8 @@ def test_a_checked_out_main_moves_forward_and_its_checkout_follows(git_repo: Pat
     sha = commit_file(git_repo, "main", "tests/acceptance/T01.yaml", b"ticket: T01\n", "spool: x")
     assert sha == run_git(git_repo, "rev-parse", "main").strip()
     assert run_git(git_repo, "rev-parse", "main~1").strip() == before
-    assert (git_repo / "tests" / "acceptance" / "T01.yaml").read_bytes() == b"ticket: T01\n"
+    assert run_git(git_repo, "show", "main:tests/acceptance/T01.yaml") == "ticket: T01\n"
+    assert (git_repo / "tests" / "acceptance" / "T01.yaml").exists()  # CRLF under autocrlf
     assert run_git(git_repo, "status", "--porcelain") == ""
     assert run_git(git_repo, "worktree", "list", "--porcelain").count("worktree ") == 1
 
