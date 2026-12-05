@@ -1,13 +1,18 @@
 """``GET /api/agents``: the same data as ``spool agents``."""
 
+import subprocess
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
 from spoolhq.api import create_app
 from spoolhq.api.routers import agents as agents_router
 from spoolhq.core.config import load_settings
-from spoolhq.services.agents import BackendInfo
+from spoolhq.services.agents import BackendInfo, FakeRunner
+from spoolhq.services.agents.endpoint import token_var
 from spoolhq.services.codegraph import Graphify
+from tests.conftest import AGENT_FIXTURES, FakeBackend
 
 
 class Detected:
@@ -52,3 +57,75 @@ def test_agents_reports_the_fake_runner(token: str, monkeypatch: pytest.MonkeyPa
 def test_agents_needs_the_token(client: TestClient) -> None:
     response = client.get("/api/agents")
     assert (response.status_code, response.json()["error"]["code"]) == (401, "unauthorized")
+
+
+def _worktrees(repo: Path) -> str:
+    argv = ["git", "worktree", "list"]
+    return subprocess.run(argv, cwd=repo, capture_output=True, text=True, check=True).stdout  # noqa: S603
+
+
+def _files(folder: Path) -> dict[str, bytes]:
+    return {
+        str(p.relative_to(folder)): p.read_bytes()
+        for p in folder.rglob("*")
+        if p.is_file() and ".git" not in p.parts
+    }
+
+
+def test_models_for_a_cli_backend_are_the_shipped_list(run_client: TestClient, token: str) -> None:
+    headers = {"Authorization": f"Bearer {token}"}
+    url = "/api/projects/demo/agents/models"
+    body = run_client.get(url, params={"backend": "codex-cli"}, headers=headers).json()
+    assert body["source"] == "shipped" and body["models"] and body["version"]
+    assert run_client.get(url, params={"backend": "x"}, headers=headers).status_code == 422
+    missing = run_client.get(
+        url.replace("demo", "nope"), params={"backend": "codex-cli"}, headers=headers
+    )
+    assert missing.status_code == 404
+
+
+def test_a_model_test_returns_no_secret_and_leaves_the_project_alone(
+    run_client: TestClient,
+    token: str,
+    run_project: Path,
+    git_repo: Path,
+    fake_backend: FakeBackend,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    secret = "sk-endpoint-secret-0123456789"  # noqa: S105 - a test value
+    monkeypatch.setenv(token_var("claude-code-cli"), secret)
+    fake_backend("claude-code-cli", FakeRunner(AGENT_FIXTURES / "success_writes_file.jsonl"))
+    before = _files(run_project)
+    worktrees = _worktrees(git_repo)
+    repo = _files(git_repo)
+    response = run_client.post(
+        "/api/projects/demo/agents/test",
+        json={
+            "backend": "claude-code-cli",
+            "model": "claude-opus-5-5",
+            "base_url": "https://llm.example.com",
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.json() == {
+        "outcome": "works",
+        "message": "It works, but claude-code-cli used claude-test-model, not claude-opus-5-5",
+        "model_requested": "claude-opus-5-5",
+        "model_used": "claude-test-model",
+    }
+    assert secret not in response.text and token not in response.text
+    assert "project.yaml" not in response.text
+    assert _files(run_project) == before
+    assert _worktrees(git_repo) == worktrees
+    assert _files(git_repo) == repo
+
+
+def test_a_model_test_with_no_model_names_the_field(run_client: TestClient, token: str) -> None:
+    response = run_client.post(
+        "/api/projects/demo/agents/test",
+        json={"backend": "codex-cli"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    body = response.json()
+    assert body["outcome"] == "no_model" and body["model_used"] is None
+    assert "agents.backends.codex-cli.model" in body["message"]

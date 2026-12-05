@@ -832,6 +832,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{name}/agents/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Models
+         * @description Live from ``base_url``'s models route when given, else the shipped list. A dead
+         *     endpoint is an empty list with a reason, not an error, so the field stays usable.
+         */
+        get: operations["models_api_projects__name__agents_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/agents/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Model
+         * @description One minimal request with ``body``'s backend, model and endpoint; writes nothing
+         *     into the project and returns only a fixed message and the model used.
+         */
+        post: operations["test_model_api_projects__name__agents_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings": {
         parameters: {
             query?: never;
@@ -951,6 +993,36 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AgentTest
+         * @description ``POST /api/projects/{name}/agents/test``: the backend, model and endpoint to try,
+         *     as the form holds them (saved or not), checked like ``project.yaml``'s.
+         */
+        AgentTest: {
+            /** Base Url */
+            base_url?: string | null;
+            /** Model */
+            model?: string | null;
+            /** Backend */
+            backend: string;
+        };
+        /**
+         * AgentTestResult
+         * @description A fixed message and the model the backend reported using; never CLI output.
+         */
+        AgentTestResult: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "works" | "no_model" | "refused" | "not_authenticated" | "unavailable" | "usage_limited" | "no_answer";
+            /** Message */
+            message: string;
+            /** Model Requested */
+            model_requested: string | null;
+            /** Model Used */
+            model_used: string | null;
+        };
         /** AgentsView */
         AgentsView: {
             /** Backends */
@@ -1444,6 +1516,23 @@ export interface components {
             commit: string;
             /** Tag */
             tag: string;
+        };
+        /**
+         * ModelSuggestions
+         * @description ``GET /api/projects/{name}/agents/models``: suggestions, never a whitelist.
+         */
+        ModelSuggestions: {
+            /** Models */
+            models: string[];
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "live" | "shipped" | "none";
+            /** Version */
+            version: string | null;
+            /** Reason */
+            reason: string | null;
         };
         /**
          * NewTicket
@@ -4045,6 +4134,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentsView"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    models_api_projects__name__agents_models_get: {
+        parameters: {
+            query: {
+                backend: string;
+                base_url?: string | null;
+            };
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelSuggestions"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    test_model_api_projects__name__agents_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentTest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTestResult"];
                 };
             };
             /** @description An error. */

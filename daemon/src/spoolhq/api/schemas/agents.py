@@ -3,7 +3,11 @@
 from pydantic import BaseModel
 
 from spoolhq.services.agents import BackendInfo
+from spoolhq.services.agents.suggestions import Source
 from spoolhq.services.codegraph import Graphify
+from spoolhq.services.modelcheck import CheckOutcome
+from spoolhq.services.projects import BackendSettings
+from spoolhq.services.projects.model import BackendName
 
 
 class BackendView(BaseModel):
@@ -51,3 +55,30 @@ class AgentsView(BaseModel):
     graphify: GraphifyView
     fake_runner: str | None = None
     """The ``SPOOLHQ_DEV_FAKE_RUNNER`` scenario every role replays, or None (development)."""
+
+
+class ModelSuggestions(BaseModel):
+    """``GET /api/projects/{name}/agents/models``: suggestions, never a whitelist."""
+
+    models: list[str]
+    source: Source
+    version: str | None
+    """The shipped list's version."""
+    reason: str | None
+    """Why the list is empty."""
+
+
+class AgentTest(BackendSettings):
+    """``POST /api/projects/{name}/agents/test``: the backend, model and endpoint to try,
+    as the form holds them (saved or not), checked like ``project.yaml``'s."""
+
+    backend: BackendName
+
+
+class AgentTestResult(BaseModel):
+    """A fixed message and the model the backend reported using; never CLI output."""
+
+    outcome: CheckOutcome
+    message: str
+    model_requested: str | None
+    model_used: str | None

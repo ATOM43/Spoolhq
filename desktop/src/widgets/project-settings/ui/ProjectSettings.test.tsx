@@ -26,6 +26,12 @@ const READY = { installed: true, logged_in: true, reason: null };
 let backends: unknown[];
 let settings: Record<string, unknown>;
 let failSettings: DaemonError | null;
+const models = {
+  models: ["claude-opus-5-5", "claude-sonnet-5-5"],
+  source: "shipped",
+  version: "2026.12.05",
+  reason: null,
+};
 
 function apiError(status: number, extra: Partial<Record<string, unknown>>) {
   return new DaemonError({
@@ -83,6 +89,9 @@ describe("Settings tab · Agents", () => {
         return failSettings
           ? Promise.reject(failSettings)
           : withEtag({ settings }, '"e1"');
+      }
+      if (path === "/api/projects/{name}/agents/models") {
+        return Promise.resolve({ data: models });
       }
       throw new Error(`unexpected GET ${path}`);
     });
@@ -281,13 +290,12 @@ describe("Settings tab · Agents", () => {
     await waitFor(() => {
       expect(model).toHaveAttribute("aria-invalid", "true");
     });
-    expect(model).toHaveAccessibleDescription(
-      "must be 1 to 100 characters from A-Z a-z 0-9 . _ : / @ - and not start with -",
-    );
-    expect(screen.getByLabelText("Planner model")).toHaveAttribute(
-      "aria-invalid",
-      "false",
-    );
+    const refused =
+      "must be 1 to 100 characters from A-Z a-z 0-9 . _ : / @ - and not start with -";
+    expect(model).toHaveAccessibleDescription(expect.stringContaining(refused));
+    expect(
+      screen.getByLabelText("Planner model"),
+    ).not.toHaveAccessibleDescription(expect.stringContaining(refused));
   });
 
   it("puts a 422 next to its field", async () => {

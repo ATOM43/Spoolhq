@@ -14,6 +14,8 @@ export const queryKeys = {
     ["tickets", project, "review", runId] as const,
   runs: (project: string) => ["runs", project] as const,
   agents: ["agents"] as const,
+  models: (project: string, backend: string, baseUrl: string) =>
+    ["agents", "models", project, backend, baseUrl] as const,
   settings: ["settings"] as const,
   version: ["version"] as const,
   // Not under ["projects"], so run events don't refetch the spec while it is edited.

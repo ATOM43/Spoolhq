@@ -2796,6 +2796,137 @@
         ]
       }
     },
+    "/api/projects/{name}/agents/models": {
+      "get": {
+        "summary": "Models",
+        "description": "Live from ``base_url``'s models route when given, else the shipped list. A dead\nendpoint is an empty list with a reason, not an error, so the field stays usable.",
+        "operationId": "models_api_projects__name__agents_models_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          },
+          {
+            "name": "backend",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Backend"
+            }
+          },
+          {
+            "name": "base_url",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Base Url"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelSuggestions"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{name}/agents/test": {
+      "post": {
+        "summary": "Test Model",
+        "description": "One minimal request with ``body``'s backend, model and endpoint; writes nothing\ninto the project and returns only a fixed message and the model used.",
+        "operationId": "test_model_api_projects__name__agents_test_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentTest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTestResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/settings": {
       "get": {
         "summary": "Get Settings",
@@ -3089,6 +3220,95 @@
   },
   "components": {
     "schemas": {
+      "AgentTest": {
+        "properties": {
+          "base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "backend": {
+            "type": "string",
+            "title": "Backend"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "backend"
+        ],
+        "title": "AgentTest",
+        "description": "``POST /api/projects/{name}/agents/test``: the backend, model and endpoint to try,\nas the form holds them (saved or not), checked like ``project.yaml``'s."
+      },
+      "AgentTestResult": {
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "works",
+              "no_model",
+              "refused",
+              "not_authenticated",
+              "unavailable",
+              "usage_limited",
+              "no_answer"
+            ],
+            "title": "Outcome"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "model_requested": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Requested"
+          },
+          "model_used": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Used"
+          }
+        },
+        "type": "object",
+        "required": [
+          "outcome",
+          "message",
+          "model_requested",
+          "model_used"
+        ],
+        "title": "AgentTestResult",
+        "description": "A fixed message and the model the backend reported using; never CLI output."
+      },
       "AgentsView": {
         "properties": {
           "backends": {
@@ -4492,6 +4712,57 @@
           "tag"
         ],
         "title": "MergedView"
+      },
+      "ModelSuggestions": {
+        "properties": {
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "live",
+              "shipped",
+              "none"
+            ],
+            "title": "Source"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "models",
+          "source",
+          "version",
+          "reason"
+        ],
+        "title": "ModelSuggestions",
+        "description": "``GET /api/projects/{name}/agents/models``: suggestions, never a whitelist."
       },
       "NewTicket": {
         "properties": {

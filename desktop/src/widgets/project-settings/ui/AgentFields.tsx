@@ -13,6 +13,7 @@ import {
   type RoleFields as RoleValues,
 } from "../model/agents-form";
 import { BackendSelect } from "./BackendSelect";
+import { ModelField } from "./ModelField";
 
 type ErrorFor = (field: string) => string | null;
 
@@ -51,21 +52,24 @@ function TextField({
 
 /** One role: its backend ("Use default" first) and its own model. */
 export function RoleFields({
+  project,
   role,
   form,
   backends,
   errorFor,
   onChange,
 }: {
+  project: string;
   role: Role;
   form: AgentsForm;
   backends: Backend[];
   errorFor: ErrorFor;
   onChange: (fields: RoleValues) => void;
 }) {
-  const id = useId();
   const title = ROLE_TITLES[role];
   const fields = form.roles[role];
+  const backend = fields.backend || form.default;
+  const defaults = fieldsOf(form, backend);
   return (
     <fieldset className="flex flex-col gap-3 rounded-md border p-4">
       <legend className="px-1 text-sm font-semibold">{title}</legend>
@@ -79,12 +83,14 @@ export function RoleFields({
           onChange({ ...fields, backend });
         }}
       />
-      <TextField
-        id={`${id}-model`}
+      <ModelField
+        project={project}
         label={`${title} model`}
-        hint="Leave empty to use the backend's model"
-        error={errorFor(`agents.${role}.model`)}
+        backend={backend}
         value={fields.model}
+        fallback={defaults.model}
+        baseUrl={defaults.base_url.trim()}
+        error={errorFor(`agents.${role}.model`)}
         onChange={(model) => {
           onChange({ ...fields, model });
         }}
@@ -146,7 +152,7 @@ export function BackendDefaults({
               <TextField
                 id={`${id}-${String(index)}-model`}
                 label={`${title} default model`}
-                hint={`For roles on ${title} without their own model; empty uses its own default.`}
+                hint={`For roles on ${title} without their own model. A run needs a model.`}
                 error={errorFor(`${prefix}.model`)}
                 value={fields.model}
                 onChange={(model) => {

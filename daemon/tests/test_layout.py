@@ -386,9 +386,11 @@ def test_pyinstaller_leaves_out_devtools_and_takes_the_package_data() -> None:
     assert "--exclude-module=spoolhq.devtools" in args
     assert "--onefile" in args
     data = [arg for arg in args if arg.startswith("--add-data=")]
-    assert len(data) == 2
+    assert len(data) == 3
     assert any(arg.endswith("spoolhq/templates") for arg in data)
     assert any(arg.endswith("spoolhq/services/context/prompts") for arg in data)
+    # The shipped model list (T82): the update feed refreshes it with the app.
+    assert any(arg.endswith("spoolhq/services/agents/catalog") for arg in data)
     assert not any("devtools" in arg for arg in data)
     assert not any(arg.startswith("--collect-submodules=spoolhq") for arg in args)
 

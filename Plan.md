@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **78 tickets in 6 phases, about 180 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **79 tickets in 6 phases, about 183.5 hours** for one developer.
 
 **What v1 includes**
 
@@ -142,7 +142,8 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T79](docs/plan/T79-codex-is-the-only-supported-backend.md) | Codex is the only supported backend | 3 Planner and Git | T27, T30 | 2 |
 | [T80](docs/plan/T80-unattended-mode-in-project-settings.md) | Unattended mode in project settings | 4 Desktop UI | T47, T76 | 2.5 |
 | [T81](docs/plan/T81-the-claude-code-backend-sends-an-explicit-model.md) | The Claude Code backend sends an explicit model | 3 Planner and Git | T27 | 2.5 |
-|  | **Total** |  |  | **180** |
+| [T82](docs/plan/T82-pick-a-model-from-a-list-and-test-it.md) | Pick a model from a list, and test it | 4 Desktop UI | T47, T27, T81 | 3.5 |
+|  | **Total** |  |  | **183.5** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T33 → T34 → T35 → T36 → T21 → T37 → T22 → T39 → T40 → T23 → T49 → T50 → T52 → T26 (48.5 h).
 

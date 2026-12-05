@@ -17,8 +17,8 @@ PACKAGE = ROOT / "daemon" / "src" / "spoolhq"
 BINARIES = ROOT / "desktop" / "src-tauri" / "binaries"
 WORK = ROOT / "daemon" / "build" / "pyinstaller"
 
-# Package data the daemon reads at run time: built-in templates and prompt files.
-DATA = ("templates", "services/context/prompts")
+# Package data the daemon reads at run time: built-in templates, prompts, the model list.
+DATA = ("templates", "services/context/prompts", "services/agents/catalog")
 EXCLUDED = ("spoolhq.devtools",)
 FORBIDDEN = ("spoolhq.devtools", "spoolhq/devtools", "spoolhq\\devtools")
 

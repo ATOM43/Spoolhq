@@ -13,7 +13,7 @@ This runs `scripts/build_sidecar.py` with the `build` dependency group (`pyinsta
 What goes in:
 
 - Everything `spoolhq/__main__.py` imports. PyInstaller follows imports inside functions too, so the CLI's lazy imports are found.
-- Package data: `spoolhq/templates/` (the built-in `fastapi-react` template) and `spoolhq/services/context/prompts/`. Both are read through `importlib.resources`, which works from the binary.
+- Package data: `spoolhq/templates/` (the built-in `fastapi-react` template), `spoolhq/services/context/prompts/` and `spoolhq/services/agents/catalog/` (the shipped model list, versioned in its own `version` field, so each release through the update feed refreshes it; T82). All are read through `importlib.resources`, which works from the binary.
 - `uvicorn`'s submodules (it picks its protocol and loop modules by name), Copier's default Jinja extension `jinja2_ansible_filters` (loaded by name; without it every template fails) and `keyring`'s metadata.
 
 What stays out:

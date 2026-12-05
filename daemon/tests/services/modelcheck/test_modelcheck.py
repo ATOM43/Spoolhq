@@ -1,0 +1,83 @@
+"""Testing a backend and model with one tiny request (T82)."""
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from spoolhq.services import modelcheck as model_check
+from spoolhq.services.agents import BackendInfo, FakeRunner
+from spoolhq.services.agents.model import no_model
+from spoolhq.services.modelcheck import check_model
+from tests.conftest import AGENT_FIXTURES, FakeBackend
+
+
+def test_works_and_reports_the_model_the_backend_used(
+    fake_backend: FakeBackend, home: Path
+) -> None:
+    fake_backend("claude-code-cli", FakeRunner(AGENT_FIXTURES / "success_writes_file.jsonl"))
+    result = check_model("claude-code-cli", "claude-opus-5-5", None, home)
+    assert result.outcome == "works"
+    assert result.model_used == "claude-test-model"
+    assert "claude-test-model" in result.message and "claude-opus-5-5" in result.message
+
+
+def test_credits_required_is_a_refused_model_not_a_usage_limit(
+    fake_backend: FakeBackend, home: Path
+) -> None:
+    fake_backend("claude-code-cli", FakeRunner(AGENT_FIXTURES / "credits_required.jsonl"))
+    result = check_model("claude-code-cli", "claude-fable-5-2", None, home)
+    assert result.outcome == "refused"
+    assert "claude-fable-5-2" in result.message and "credits_required" in result.message
+
+
+def test_no_model_names_the_field_and_starts_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("no backend may be started")
+
+    monkeypatch.setattr(model_check, "make_runner", boom)
+    result = check_model("codex-cli", None, None, Path("unused"))
+    assert result.outcome == "no_model"
+    assert result.message == no_model("codex-cli")
+    assert "agents.backends.codex-cli.model" in result.message
+
+
+class LoggedOut(FakeRunner):
+    def detect(self) -> BackendInfo:
+        info = super().detect()
+        return BackendInfo(**{**vars(info), "logged_in": False, "reason": "not logged in"})
+
+
+def test_a_logged_out_backend_is_not_authenticated(fake_backend: FakeBackend, home: Path) -> None:
+    fake_backend("claude-code-cli", LoggedOut(AGENT_FIXTURES / "success_writes_file.jsonl"))
+    result = check_model("claude-code-cli", "claude-opus-5-5", None, home)
+    assert (result.outcome, result.message) == ("not_authenticated", "not logged in")
+
+
+def test_codex_does_not_claim_the_requested_model_was_used(
+    fake_backend: FakeBackend, home: Path
+) -> None:
+    fake_backend("codex-cli", FakeRunner(AGENT_FIXTURES / "success_writes_file.jsonl"))
+    result = check_model("codex-cli", "gpt-6.2-sol", None, home)
+    assert result.outcome == "works"
+    assert result.model_used is None
+    assert "doesn't say" in result.message
+
+
+@pytest.mark.parametrize(
+    ("fixture", "outcome"), [("error.jsonl", "no_answer"), ("usage_limit.jsonl", "usage_limited")]
+)
+def test_other_failures_are_fixed_messages(
+    fixture: str, outcome: str, fake_backend: FakeBackend, home: Path
+) -> None:
+    secret = "sk-ant-secret-0123456789"  # noqa: S105 - a test value
+    runner = FakeRunner(
+        AGENT_FIXTURES / fixture,
+        render=lambda prompt, text: text.replace(
+            '"is_error": true', f'"is_error": true, "result": "{secret}"'
+        ),
+    )
+    fake_backend("claude-code-cli", runner)
+    result = check_model("claude-code-cli", "claude-opus-5-5", None, home)
+    assert result.outcome == outcome
+    assert secret not in repr(result)

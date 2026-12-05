@@ -285,6 +285,7 @@ function AgentsSection({
           {ROLES.map((role) => (
             <RoleFields
               key={role}
+              project={project}
               role={role}
               form={form}
               backends={backends}
