@@ -53,8 +53,10 @@ gen-api:
 # Run all tests, with coverage (the daemon fails below 85% line coverage).
 test: test-daemon test-desktop test-rust
 
+# At most 8 workers: `-n auto` starts one per core (24 on a dev laptop) and peaked at 5.6 GB
+# against 3 GB with 8, for ~12 s more; CI runners have fewer cores, so CI is unaffected (DECISIONS 618).
 test-daemon:
-    uv run --directory daemon pytest -n auto --cov=spoolhq --cov-report=term-missing:skip-covered --cov-fail-under=85
+    uv run --directory daemon pytest -n auto --maxprocesses 8 --cov=spoolhq --cov-report=term-missing:skip-covered --cov-fail-under=85
 
 test-desktop:
     pnpm --dir desktop exec vitest run --coverage

@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T70, T76, T78, T81–T84 and the T43 and T48 
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
 
-## T83 · The planner names the interface each ticket creates
-
-Each generated ticket now carries an `## Interface` section (routes, commands, or "No external interface."), chosen by the planner, and the drawer, the context pack and the acceptance pass all receive it. A generated ticket without one shows as `undeclared_interface` and doesn't block approval. On a regenerated dogfood plan, 1 of 10 tickets gets real cases (T05); T04's pass failed on YAML. Decisions 593–596. Full note: [T83](docs/plan/T83-the-planner-names-the-interface-each-ticket-creates.md).
-
 ## Acceptance cases · No unfixed ids; declared commands count
 
 A case may no longer write an integer id the ticket doesn't fix. `{{stepN.id}}` reads the same quoted or not, a command the ticket's Interface declares may be a case, the pass gets the sample data's names, and ticket bodies are parsed with LF endings. Re-measured: 2 of 10 tickets get cases (T03, T04), but T04's can't pass as written, since its steps return lists. Decisions 597–601. Full note: [unticketed](docs/plan/unticketed.md).
@@ -31,3 +27,7 @@ Custom OpenAI-compatible endpoints are defined once per machine in `~/.spoolhq/e
 ## T84 · A project picks an endpoint and runs use it
 
 A role on Codex can name an endpoint from this machine's Settings and a model; `project.yaml` holds only those two strings. A run resolves it first and refuses, never falls back, when it is missing, `chat`, or keyless. Every `-c` value goes through one TOML helper; the key comes from `SPOOLHQ_ENDPOINT_KEY_<NAME>` or the keychain and reaches only the child's environment. Decisions 612–616. Full note: [T84](docs/plan/T84-a-project-picks-an-endpoint-and-runs-use-it.md).
+
+## Local model turn and `just test` memory
+
+A llama.cpp model's chat template refused Codex's second system message (HTTP 500); with a patched template served through `--chat-template-file`, a real implementer turn through SpoolHQ completed. `docs/agents.md` has the recipe. `just test`'s legs already run one after another and leak no processes on Linux; the daemon leg peaked at 5.6 GB with 24 workers, so `test-daemon` caps xdist at 8 (3.0 GB, same tests and coverage). Decisions 617–618. Full note: [unticketed](docs/plan/unticketed.md).
