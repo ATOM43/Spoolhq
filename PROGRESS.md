@@ -4,17 +4,13 @@ The five newest entries, newest at the bottom, each at most 80 words. A ticket's
 
 ## What exists
 
-Built: T01–T25, T27–T52, T54–T70, T76, T78, T81–T84 and the T43 and T48 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
+Built: T01–T25, T27–T52, T54–T70, T76, T78, T81–T85 and the T43 and T48 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
 
 - **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, smoke, acceptance, file size, test guard, coverage, secret scan), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, optional Graphify code map.
 - **API and CLI**: REST with one error format, ETags and WebSocket events with replay; `spool serve`, `init`, `project`, `tickets`, `plan`, `run`, `runs`, `review`, `gates`, `prompt`, `templates`, `agents`, `worktrees`, `github`, `secrets`, `tracker`.
 - **Desktop** (`desktop/`, Tauri 2 + React): Home with Needs you, the New project dialog, Settings, and the project panel (Spec, Tickets with plan review and the ticket drawer, Run with live run, gates, review, diff and past runs, Settings), Add ticket with planner drafts, the tracker sync line.
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
-
-## Acceptance cases · No unfixed ids; declared commands count
-
-A case may no longer write an integer id the ticket doesn't fix. `{{stepN.id}}` reads the same quoted or not, a command the ticket's Interface declares may be a case, the pass gets the sample data's names, and ticket bodies are parsed with LF endings. Re-measured: 2 of 10 tickets get cases (T03, T04), but T04's can't pass as written, since its steps return lists. Decisions 597–601. Full note: [unticketed](docs/plan/unticketed.md).
 
 ## Acceptance cases · A declared command must match exactly
 
@@ -31,3 +27,7 @@ A role on Codex can name an endpoint from this machine's Settings and a model; `
 ## Local model turn and `just test` memory
 
 A llama.cpp model's chat template refused Codex's second system message (HTTP 500); with a patched template served through `--chat-template-file`, a real implementer turn through SpoolHQ completed. `docs/agents.md` has the recipe. `just test`'s legs already run one after another and leak no processes on Linux; the daemon leg peaked at 5.6 GB with 24 workers, so `test-daemon` caps xdist at 8 (3.0 GB, same tests and coverage). Decisions 617–618. Full note: [unticketed](docs/plan/unticketed.md).
+
+## T85 · A flag set on an action clears on every outcome
+
+After Approve plan, the acceptance-case writer (a second `plan` run) read as "Planner is running" and disabled Run next and Run all. After a run ended, a refetch could cache `active: true` beside a `done` run, because the loop clears `active` after its last event. Busy state now follows the run's own status: `isRunLive` and `isPlannerRunning`. No daemon change. Decisions 619–621. Full note: [T85](docs/plan/T85-a-flag-set-on-an-action-clears-on-every-outcome.md).

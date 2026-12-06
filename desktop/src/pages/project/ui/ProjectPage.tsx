@@ -9,7 +9,8 @@ import {
   useSpec,
   type ProjectDetail,
 } from "@/entities/project";
-import { useCurrentRun, useDropRunEvents } from "@/entities/run";
+import { usePlan } from "@/entities/plan";
+import { isRunLive, useCurrentRun, useDropRunEvents } from "@/entities/run";
 import { DaemonError } from "@/shared/api";
 import {
   Button,
@@ -212,11 +213,12 @@ function Loaded({
   };
 
   const ready = !current.isPending && !spec.isPending;
-  const state = panelState(project, current.data);
+  const plan = usePlan(project.name);
+  const state = panelState(project, current.data, plan.data?.state);
   if (ready && chosen === null) {
     setChosen(state.tab); // opening lands on the state's tab (section 8), once
   }
-  const live = current.data?.active ?? false;
+  const live = isRunLive(current.data);
 
   return (
     <>

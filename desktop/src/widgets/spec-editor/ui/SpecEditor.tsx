@@ -16,7 +16,7 @@ import {
   type ProjectDetail,
   type SpecFile,
 } from "@/entities/project";
-import { useGeneratePlan } from "@/entities/plan";
+import { useGeneratePlan, usePlan } from "@/entities/plan";
 import type { CurrentRun } from "@/entities/run";
 import { useAgentBlocker } from "@/features/settings";
 import { Button, ConfirmDialog, Markdown } from "@/shared/ui";
@@ -105,7 +105,7 @@ function Editor({
   const draft = useSpecAutosave(project.name, loaded);
   const generate = useGeneratePlan(project.name);
   const [view, setView] = useState<View>("split");
-  const plan = planState(run);
+  const plan = planState(run, usePlan(project.name).data?.state);
   const agent = useAgentBlocker();
   const blocker = planBlocker(project, draft.text, draft.state) ?? agent;
   const look = SAVE_LOOK[draft.state];

@@ -2,7 +2,7 @@ import { LoaderCircle, StepForward } from "lucide-react";
 import { useState } from "react";
 
 import { useAgentBlocker } from "@/features/settings";
-import type { CurrentRun } from "@/entities/run";
+import { isRunLive, type CurrentRun } from "@/entities/run";
 import { ReasonButton } from "@/shared/ui";
 import { RunHistory } from "@/widgets/run-history";
 import {
@@ -48,7 +48,7 @@ export function RunTab({
 }) {
   const [watched, setWatched] = useState<number | null>(null);
   const run = current.data?.run?.kind === "ticket" ? current.data.run : null;
-  const live = current.data?.active && run ? run : null;
+  const live = run && isRunLive(current.data) ? run : null;
   if (live && watched === null) {
     setWatched(live.id);
   }

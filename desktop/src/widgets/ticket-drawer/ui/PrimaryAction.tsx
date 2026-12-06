@@ -15,7 +15,7 @@ import { useState, type ReactNode } from "react";
 import { NoteDialog, type NoteKind } from "@/features/agent-note";
 import { OpenSettingsLink, useAgentBlocker } from "@/features/settings";
 import { useProject } from "@/entities/project";
-import { useCurrentRun } from "@/entities/run";
+import { isRunLive, useCurrentRun } from "@/entities/run";
 import {
   ruleLabel,
   TicketChip,
@@ -82,7 +82,7 @@ export function PrimaryAction({
       }),
     onSettled: refresh,
   });
-  const running = current.data?.active ? RUN_GOING : null;
+  const running = isRunLive(current.data) ? RUN_GOING : null;
   const pending =
     start.isPending || approve.isPending
       ? "Waiting for the daemon to answer"

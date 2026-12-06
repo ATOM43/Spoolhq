@@ -1,5 +1,5 @@
 import type { ProjectDetail } from "@/entities/project";
-import type { CurrentRun } from "@/entities/run";
+import { isPlannerRunning, isRunLive, type CurrentRun } from "@/entities/run";
 import { formatTokens, formatUsage as formatProjectUsage } from "@/shared/lib";
 
 export type Tab = "spec" | "tickets" | "run" | "settings";
@@ -51,12 +51,14 @@ function idleReason(project: ProjectDetail): string {
 export function panelState(
   project: ProjectDetail,
   current: CurrentRun | undefined,
+  /** `GET …/plan`'s `state`, once loaded. */
+  planState?: string,
 ): PanelState {
   if (project.settings_error) {
     return { kind: "idle", reason: "Fix project.yaml first", tab: "spec" };
   }
   const run = current?.run;
-  if (current?.active && run) {
+  if (run && isRunLive(current)) {
     if (run.status === "paused") {
       return run.reset_at
         ? {
@@ -75,7 +77,7 @@ export function panelState(
       tab: "run",
     };
   }
-  if (run?.kind === "plan" && run.status === "running") {
+  if (isPlannerRunning(current, planState)) {
     return { kind: "idle", reason: "Planner is running", tab: "tickets" };
   }
   if (project.next_ticket) {

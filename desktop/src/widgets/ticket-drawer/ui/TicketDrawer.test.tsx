@@ -208,7 +208,12 @@ beforeEach(() => {
       case "/api/projects/{name}":
         return ok({ name: "demo", default_branch: "main", remote: null });
       case "/api/projects/{name}/runs/current":
-        return ok({ active: state.active, run: null, phases: [] });
+        // A run that is going has a run row, as the daemon answers it.
+        return ok({
+          active: state.active,
+          run: state.active ? { kind: "ticket", status: "running" } : null,
+          phases: [],
+        });
       case "/api/projects/{name}/tickets":
         return ok({ tickets: state.tickets, invalid: [] });
       case "/api/projects/{name}/tickets/{ticket_id}": {

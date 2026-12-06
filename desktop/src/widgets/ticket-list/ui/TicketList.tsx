@@ -12,7 +12,7 @@ import { useState, type ReactNode } from "react";
 
 import { usePlan, useGeneratePlan, type Plan } from "@/entities/plan";
 import type { ProjectDetail } from "@/entities/project";
-import { useCurrentRun } from "@/entities/run";
+import { isPlannerRunning, isRunLive, useCurrentRun } from "@/entities/run";
 import {
   STATUS_LOOK,
   useTickets,
@@ -74,12 +74,14 @@ export function TicketList({
 }) {
   const tickets = useTickets(project.name);
   const plan = usePlan(project.name);
-  const running = useCurrentRun(project.name).data?.active ?? false;
+  const current = useCurrentRun(project.name).data;
+  const running = isRunLive(current);
+  const planning = isPlannerRunning(current, plan.data?.state);
   const add = (
     <ReasonButton
       variant="outline"
       reason={
-        plan.data?.state === "planning"
+        planning
           ? "Wait for the planner to finish"
           : running
             ? "Wait for the run to finish"
@@ -121,7 +123,7 @@ export function TicketList({
       </div>
     );
   }
-  if (plan.data.state === "planning") {
+  if (planning) {
     return <Planning project={project.name} />;
   }
   if (tickets.data.tickets.length === 0 && plan.data.problems.length === 0) {

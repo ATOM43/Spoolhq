@@ -1,5 +1,5 @@
 import type { ProjectDetail } from "@/entities/project";
-import type { CurrentRun } from "@/entities/run";
+import { isPlannerRunning, type CurrentRun } from "@/entities/run";
 
 import type { SaveState } from "./autosave";
 
@@ -11,13 +11,17 @@ export interface PlanState {
   progress: string | null;
 }
 
-export function planState(run: CurrentRun | undefined): PlanState {
+/** `planStatus` is `GET …/plan`'s `state`, once loaded. */
+export function planState(
+  run: CurrentRun | undefined,
+  planStatus?: string,
+): PlanState {
   const latest = run?.run;
   if (latest?.kind !== "plan") {
     return { planning: false, failure: null, progress: null };
   }
   return {
-    planning: latest.status === "running",
+    planning: isPlannerRunning(run, planStatus),
     failure:
       latest.status === "blocked"
         ? (latest.reason ?? "the planner stopped")

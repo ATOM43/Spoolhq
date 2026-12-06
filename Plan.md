@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **81 tickets in 6 phases, about 190.5 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **82 tickets in 6 phases, about 193.5 hours** for one developer.
 
 **What v1 includes**
 
@@ -145,7 +145,8 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T82](docs/plan/T82-pick-a-model-from-a-list-and-test-it.md) | Pick a model from a list, and test it | 4 Desktop UI | T47, T27, T81 | 3.5 |
 | [T83](docs/plan/T83-the-planner-names-the-interface-each-ticket-creates.md) | The planner names the interface each ticket creates | 3 Planner and Git | T69, T70 | 3 |
 | [T84](docs/plan/T84-a-project-picks-an-endpoint-and-runs-use-it.md) | A project picks an endpoint and runs use it | 3 Planner and Git | T78 | 3 |
-|  | **Total** |  |  | **190.5** |
+| [T85](docs/plan/T85-a-flag-set-on-an-action-clears-on-every-outcome.md) | A flag set on an action clears on every outcome | 4 Desktop UI | T32, T39, T40 | 3 |
+|  | **Total** |  |  | **193.5** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T33 → T34 → T35 → T36 → T21 → T37 → T22 → T39 → T40 → T23 → T49 → T50 → T52 → T26 (48.5 h).
 
@@ -171,7 +172,7 @@ Sixteen tickets add the parts around the loop: turning a spec into tickets, star
 
 ## Phase 4 — Desktop UI (v0 screens)
 
-Twenty-five tickets put a minimal face on the daemon, package it and keep it up to date: two screens (Home and the project panel, with its Settings tab), a ticket drawer and three dialogs, as specified in `screens-prompt-v0.md`. The full 16-screen design in `screens-prompt.md` is the v0.2 target. Everything here already works from the CLI.
+Twenty-six tickets put a minimal face on the daemon, package it and keep it up to date: two screens (Home and the project panel, with its Settings tab), a ticket drawer and three dialogs, as specified in `screens-prompt-v0.md`. The full 16-screen design in `screens-prompt.md` is the v0.2 target. Everything here already works from the CLI.
 
 ## Phase 5 — Tracker, dogfood and release
 

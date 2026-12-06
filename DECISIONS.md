@@ -622,3 +622,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 616 · A 404 from the `/responses` route has its own message, in the Calls tools probe · docs/decisions/agents.md
 617 · A chat template that refuses a second system message is fixed on the server, not worked around in SpoolHQ · docs/decisions/agents.md
 618 · `just test-daemon` runs at most 8 xdist workers · docs/decisions/core.md
+619 · A run counts as going only while `active` and its own status agree · docs/decisions/desktop.md
+620 · The planner is running only when its run runs and the plan says `planning` · docs/decisions/desktop.md
+621 · Reconnecting is left to Rust's replay and to refetching on mount; there is no "reconnected" message · docs/decisions/desktop.md
