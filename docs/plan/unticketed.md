@@ -226,3 +226,13 @@ Security fix for 599, plus the T04 follow-ups the last measurement left open.
 - **Existing case files**: none are committed, in this repo, the dogfood project or its repository, so none stop being accepted. The case format is unchanged.
 - **Tests**: `tests/services/planner/test_case_rules.py` (the seven security tests, `uv run <script>` by name, list routes, list lengths, fixed ids), `tests/services/gates/test_acceptance.py` (exact matching in the gate).
 - Not done: the implementer's commands are still prefix-matched; a user-configured command that ends at a launcher (`uv run`) would allow any program. A fully specified but harmful declaration is still allowed exactly as written; the user sees it in the plan before approving.
+
+## A real local-model turn needs a tolerant chat template (2026-12-06)
+
+T84 got a Codex turn as far as a local llama.cpp server, which answered HTTP 500, `Jinja Exception: System message must be at the beginning.` Codex sends instructions plus a `developer` message, and the model's bundled template allows one system message, first. Nothing in this repository's code changed.
+
+- **On the developer's machine, not committed:** the template fetched from `/props` (through llama-swap's `/upstream/<model>/props`; the proxy's own `/props` is 404), a patched copy beside the llama-swap config with exactly two changes (the "System message must be at the beginning" raise renders an in-place `<|im_start|>system … <|im_end|>` block; the "No user query found in messages" check is gone), the original kept beside it, and `--chat-template-file` added to that model's `cmd`. llama-swap's `-watch-config` reloaded it.
+- **Direct check:** `/v1/chat/completions` with a system message in second place and one declared tool returned 200 with a tool call (4 s).
+- **Real SpoolHQ turn:** a throwaway project, the implementer on `codex-cli` through the endpoint, a one-line ticket (write `hello.txt`). Both implementer turns completed and wrote the file correctly; attempt 1 left out the run note, attempt 2 gave it and the gates passed. The run then stopped at the reviewer, which was on `claude-code-cli` with no model set in that project.yaml, so it was refused before it started: a config gap in the test project, not the endpoint. 29 s wall for the whole run. Codex reports `Model metadata for <model> not found` as an `error` item, which is harmless.
+- **Docs:** `docs/agents.md`, "A local model needs a tolerant chat template": the error text, and the `/props` → patch → `--chat-template-file` recipe, with no machine-specific detail. Decision 617.
+- A local server that needs no key still needs a placeholder; the run refused until one was stored, as documented.

@@ -203,6 +203,23 @@ The [Codex command line](#the-command-line-1) gains, and only gains:
 
 Each value is a TOML basic string from `codex_config.toml_string` (escaping `"`, `\`, the named escapes and every other control character), behind the base-URL validator above. The sandbox, approval and feature overrides are byte-identical to a run on Codex's own login. Nothing is written to `~/.codex/config.toml` or a project's `.codex/config.toml`: Codex ignores `model_provider` and `model_providers` in a project-local config anyway.
 
+#### A local model needs a tolerant chat template
+
+Codex sends its instructions as a system message, then a `developer` message, which llama.cpp passes to the template as a second system message. Many bundled chat templates, the Qwen family's among them, allow one system message and only in first place. With such a template, every Codex turn fails in the server and the run sees HTTP 500:
+
+```text
+Jinja Exception: System message must be at the beginning.
+```
+
+The fix is on the server, not in SpoolHQ: serve the model with a template that renders a system message wherever it occurs.
+
+1. Fetch the template the server uses now. With llama-swap, `/props` lives on the upstream server, so go through its upstream route: `curl -s http://127.0.0.1:<port>/upstream/<model>/props | jq -r .chat_template > <model>.jinja` (plain `llama-server`: `/props`). Check that the file is a Jinja template and not an error body.
+2. Patch a copy and keep the original. Replace the `raise_exception('System message must be at the beginning.')` branch with an in-place system block in the template's own wrapper tokens, for ChatML `{{- '<|im_start|>system\n' + content + '<|im_end|>' + '\n' }}`. Also remove the `raise_exception('No user query found in messages.')` check: it doesn't fire on the first turn but does later, on multi-step tool calls.
+3. Start `llama-server` with `--chat-template-file <patched file>` beside `--jinja` (in llama-swap, add it to the model's `cmd`), then reload.
+4. Check the server before SpoolHQ: a `/v1/chat/completions` request with a system message in second place and one tool should return 200 with a tool call. Then run `spool endpoints test <name> --model <model>`.
+
+Never edit the GGUF. The patched template belongs with the server's configuration on that machine, not in a project.
+
 ## The four policy layers
 
 | Layer | What it does | Enforced by |

@@ -620,3 +620,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 614 · Every Codex `-c` value from stored or typed text goes through one TOML string helper; the provider id is `spoolhq_<name>` · docs/decisions/agents.md
 615 · The run's key comes from `SPOOLHQ_ENDPOINT_KEY_<NAME>`, then the keychain, and reaches only the child's environment · docs/decisions/agents.md
 616 · A 404 from the `/responses` route has its own message, in the Calls tools probe · docs/decisions/agents.md
+617 · A chat template that refuses a second system message is fixed on the server, not worked around in SpoolHQ · docs/decisions/agents.md
