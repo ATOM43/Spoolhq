@@ -8,6 +8,7 @@ import pytest
 
 from spoolhq.core.daemon_lock import acquire_lock
 from spoolhq.services.agents import AgentPolicy, FakeRunner
+from spoolhq.services.endpoints import EndpointFields, add_endpoint
 from spoolhq.services.git import WorktreeManager
 from spoolhq.services.projects import RoleSettings, load_project, save_project
 from spoolhq.services.runloop import (
@@ -601,3 +602,44 @@ def test_no_warning_for_claude_code_roles(
         loop.start("demo")
         loop.wait("demo")
     assert "read-only shell" not in caplog.text
+
+
+# --- a role's endpoint (T84) -------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "wanted"),
+    [
+        (None, "endpoint 'gone' is not defined on this machine"),
+        ("chat", "Codex accepts responses only"),
+        ("keyless", "has no key"),
+    ],
+)
+def test_an_endpoint_that_cannot_resolve_refuses_the_run_before_anything_starts(
+    registry: RunRegistry,
+    projects_dir: Path,
+    worktrees: Path,
+    home: Path,
+    project: Path,
+    endpoint: str | None,
+    wanted: str,
+) -> None:
+    home.mkdir(exist_ok=True)
+    url = "http://127.0.0.1:11434/v1"
+    if endpoint is not None:
+        wire = "chat" if endpoint == "chat" else "responses"
+        add_endpoint(home, EndpointFields(name="gone", base_url=url, wire_api=wire), None)
+    settings = load_project("demo", projects_dir=projects_dir)
+    settings.agents.implementer = RoleSettings(backend="codex-cli", model="m", endpoint="gone")
+    save_project(settings, projects_dir=projects_dir)
+    # No fixed agents: the loop builds them from project.yaml, as the daemon does.
+    loop = RunLoop(registry, projects_dir=projects_dir, worktrees_dir=worktrees, home=home)
+    try:
+        with pytest.raises(RunLoopError, match=wanted) as raised:
+            loop.start("demo")
+    finally:
+        loop.close()
+    assert str(raised.value).startswith("the implementer's endpoint 'gone'")
+    assert registry.get("demo").run_log.list_runs() == []
+    assert status(projects_dir) == "ready"
+    assert not list(worktrees.glob("*"))

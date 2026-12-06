@@ -6,7 +6,12 @@ from fastapi import APIRouter, Security, status
 from keyring.errors import KeyringError
 
 from spoolhq.api.errors import ApiError
-from spoolhq.api.schemas.endpoints import EndpointInput, EndpointTest, EndpointView
+from spoolhq.api.schemas.endpoints import (
+    ContextWindowInput,
+    EndpointInput,
+    EndpointTest,
+    EndpointView,
+)
 from spoolhq.api.security import bearer_scheme
 from spoolhq.core.config import ensure_home
 from spoolhq.services.endpoints import (
@@ -20,6 +25,7 @@ from spoolhq.services.endpoints import (
     delete_endpoint,
     list_endpoints,
     record_test,
+    set_context_window,
     update_endpoint,
 )
 from spoolhq.services.endpoints.probe import probe_endpoint
@@ -78,6 +84,16 @@ def put_endpoint(name: str, body: EndpointInput) -> EndpointView:
     try:
         return _view(update_endpoint(ensure_home(), _fields(body), body.key))
     except (EndpointError, ValueError, KeyringError, RuntimeError) as exc:
+        raise _error(exc) from None
+
+
+@router.put("/{name}/context-window")
+def put_context_window(name: str, body: ContextWindowInput) -> EndpointView:
+    """A model's context window on this endpoint (T84), kept on this machine, not in a
+    project; null clears it, so Codex gets no override."""
+    try:
+        return _view(set_context_window(ensure_home(), name, body.model, body.context_window))
+    except (EndpointError, ValueError) as exc:
         raise _error(exc) from None
 
 

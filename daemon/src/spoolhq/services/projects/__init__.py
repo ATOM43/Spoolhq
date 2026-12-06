@@ -1,5 +1,12 @@
 """Projects: creating, listing and loading SpoolHQ projects."""
 
+from spoolhq.services.projects.agent_settings import (
+    Agents,
+    BackendSettings,
+    Budget,
+    Role,
+    RoleSettings,
+)
 from spoolhq.services.projects.errors import ProjectError, ProjectValidationError, split_error
 from spoolhq.services.projects.files import (
     EditConflict,
@@ -12,9 +19,6 @@ from spoolhq.services.projects.model import (
     DEFAULT_PROTECTED_PATHS,
     LOCKFILES,
     NO_TEST_COMMAND,
-    Agents,
-    BackendSettings,
-    Budget,
     Commands,
     ContextSettings,
     GitSettings,
@@ -22,8 +26,6 @@ from spoolhq.services.projects.model import (
     MergePolicy,
     NotesSettings,
     Project,
-    Role,
-    RoleSettings,
     TemplateInfo,
     Tracker,
 )

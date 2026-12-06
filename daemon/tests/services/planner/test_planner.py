@@ -17,7 +17,7 @@ from spoolhq.services.planner import (
     generate_plan,
 )
 from spoolhq.services.projects import load_project, save_project
-from spoolhq.services.projects.model import Budget
+from spoolhq.services.projects.agent_settings import Budget
 from spoolhq.services.scheduler import validate_plan
 from spoolhq.services.tickets import list_tickets
 from tests.conftest import DASHBOARD_PLAN, REVIEW_FIXTURES, dashboard_plan, plan_transcript

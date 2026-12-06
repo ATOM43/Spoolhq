@@ -6,7 +6,6 @@ is ever written into a project. Each endpoint's API key lives in the OS keychain
 """
 
 import ipaddress
-import re
 import threading
 from datetime import datetime
 from pathlib import Path
@@ -17,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 from ruamel.yaml.error import YAMLError
 
+from spoolhq.services.agents import endpoint as codex_ids
 from spoolhq.services.projects.yaml_io import dump, loader, merge, to_node, to_plain, write_atomic
 from spoolhq.services.secrets import delete_endpoint_key, store_endpoint_key
 
@@ -24,8 +24,9 @@ FILE_NAME = "endpoints.yaml"
 WireApi = Literal["chat", "responses"]
 DEFAULT_WIRE_API: WireApi = "responses"
 """Codex 0.166.0 refuses ``wire_api = "chat"`` at startup (decision 606)."""
-NAME = re.compile(r"[a-z0-9_-]{1,40}")
+NAME = codex_ids.ENDPOINT_NAME
 """T84 derives a Codex provider id from the name, so only these characters."""
+MAX_CONTEXT_WINDOW = 10_000_000
 MAX_URL = 2000
 # The base URL will reach Codex as `-c key=value`, which Codex parses as TOML: a quote,
 # backslash, `#` or line break could close the value and open another config key. Refusing
@@ -94,6 +95,10 @@ class EndpointFields(BaseModel):
     def _name(cls, value: str) -> str:
         if not NAME.fullmatch(value):
             raise ValueError("the name may hold only a-z, 0-9, _ and -, at most 40 characters")
+        # Always false with today's `spoolhq_` prefix; kept so a new prefix can't reach Codex
+        # with a built-in id, which it refuses at startup (T84).
+        if codex_ids.provider_id(value) in codex_ids.RESERVED_PROVIDER_IDS:
+            raise ValueError(f"the name {value!r} would override Codex's built-in provider")
         return value
 
     @field_validator("base_url")
@@ -124,6 +129,9 @@ class LastTest(BaseModel):
 
 class Endpoint(EndpointFields):
     last_test: LastTest | None = None
+    context_windows: dict[str, int] = Field(default_factory=dict)
+    """Model -> its context window on this server, set from a project's Settings (T84) and
+    passed to Codex, which otherwise falls back on its own default for an unknown model."""
 
 
 _lock = threading.Lock()
@@ -185,7 +193,10 @@ def _save(home: Path, doc: CommentedMap) -> None:
 
 
 def _data(endpoint: Endpoint) -> dict[str, Any]:
-    return endpoint.model_dump(mode="json", exclude_none=True)
+    data = endpoint.model_dump(mode="json", exclude_none=True)
+    if not data["context_windows"]:
+        del data["context_windows"]
+    return data
 
 
 def list_endpoints(home: Path) -> list[Endpoint]:
@@ -226,7 +237,11 @@ def update_endpoint(home: Path, fields: EndpointFields, key: str | None) -> Endp
             raise EndpointNotFoundError(f"no endpoint named {fields.name!r} is defined")
         current = _parse(home, entries[index])
         same = (current.base_url, current.wire_api) == (fields.base_url, fields.wire_api)
-        endpoint = Endpoint(**fields.model_dump(), last_test=current.last_test if same else None)
+        endpoint = Endpoint(
+            **fields.model_dump(),
+            last_test=current.last_test if same else None,
+            context_windows=current.context_windows,
+        )
         if key is not None:
             store_endpoint_key(endpoint.name, key)
         merge(entries[index], _data(endpoint))
@@ -262,3 +277,25 @@ def record_test(home: Path, fields: EndpointFields, result: LastTest) -> bool:
         merge(entries[index], _data(current.model_copy(update={"last_test": result})))
         _save(home, doc)
     return True
+
+
+def set_context_window(home: Path, name: str, model: str, tokens: int | None) -> Endpoint:
+    """Set (or with None clear) ``model``'s context window on endpoint ``name``."""
+    if tokens is not None and not 0 < tokens <= MAX_CONTEXT_WINDOW:
+        raise ValueError(f"the context window must be 1 to {MAX_CONTEXT_WINDOW:,} tokens")
+    if not 0 < len(model) <= 100:
+        raise ValueError("the model name must be 1 to 100 characters")
+    with _lock:
+        doc = _load(home)
+        entries = _entries(doc)
+        index = _index(entries, name)
+        if index is None:
+            raise EndpointNotFoundError(f"no endpoint named {name!r} is defined")
+        current = _parse(home, entries[index])
+        windows = {k: v for k, v in current.context_windows.items() if k != model}
+        if tokens is not None:
+            windows[model] = tokens
+        endpoint = current.model_copy(update={"context_windows": windows})
+        merge(entries[index], _data(endpoint))
+        _save(home, doc)
+    return endpoint

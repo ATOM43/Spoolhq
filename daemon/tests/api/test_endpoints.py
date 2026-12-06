@@ -33,6 +33,7 @@ def test_add_list_edit_delete(client: TestClient, auth: dict[str, str], home: Pa
         "wire_api": "responses",
         "key_set": True,
         "last_test": None,
+        "context_windows": {},
     }
     assert KEY not in created.text and KEY not in client.get(URL, headers=auth).text
     assert KEY not in endpoints_path(home).read_text(encoding="utf-8")
@@ -119,3 +120,22 @@ def test_test_uses_the_stored_key_and_keeps_the_result(
 
 def test_the_routes_need_the_token(client: TestClient) -> None:
     assert client.get(URL).status_code == 401
+
+
+def test_a_models_context_window_is_set_and_cleared_on_this_machine(
+    run_client: TestClient, auth: dict[str, str], run_project: Path
+) -> None:
+    before = _files(run_project)
+    assert run_client.post(URL, json={**LOCAL, "key": KEY}, headers=auth).status_code == 201
+    route = f"{URL}/local/context-window"
+    body = {"model": "qwythos-coder", "context_window": 24576}
+    assert run_client.put(route, json=body, headers=auth).json()["context_windows"] == {
+        "qwythos-coder": 24576
+    }
+    cleared = run_client.put(route, json={"model": "qwythos-coder"}, headers=auth)
+    assert cleared.json()["context_windows"] == {}
+    assert (
+        run_client.put(route, json={**body, "context_window": 0}, headers=auth).status_code == 422
+    )
+    assert run_client.put(f"{URL}/gone/context-window", json=body, headers=auth).status_code == 404
+    assert _files(run_project) == before

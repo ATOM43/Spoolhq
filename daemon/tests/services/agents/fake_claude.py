@@ -36,6 +36,7 @@ OPTIONS_WITH_VALUE = {
 }
 FLAGS = {"--logged-out", "--spawn-child", "--stubs", "--ignore-sigint", "--ignore-sigterm"}
 # What Claude Code 2.1.302 leaves in its cwd with CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1.
+ENDPOINT_KEY = "SPOOLHQ_ENDPOINT_KEY_"
 STUB_FILES = (".env", ".env.local", ".npmrc", "package.json", "yarn.lock")
 STUB_DIRS = (".claude/agents", ".claude/commands", "node_modules/.bin")
 
@@ -99,6 +100,7 @@ def main() -> int:
         "base_url": os.environ.get("ANTHROPIC_BASE_URL"),
         "auth_token": os.environ.get("ANTHROPIC_AUTH_TOKEN"),
         "codex_token": os.environ.get("SPOOLHQ_ENDPOINT_TOKEN_CODEX_CLI"),
+        "endpoint_keys": {k: v for k, v in os.environ.items() if k.startswith(ENDPOINT_KEY)},
         "uv": {name: os.environ.get(name) for name in ("UV_OFFLINE", "UV_FROZEN", "UV_CACHE_DIR")},
         "cwd": os.getcwd(),
         "stdin": stdin,
@@ -116,6 +118,9 @@ def main() -> int:
         if line.strip():
             sys.stdout.write(line + "\n")
             sys.stdout.flush()
+    for name, value in os.environ.items():  # as a CLI error might quote its config (T84)
+        if name.startswith(ENDPOINT_KEY):
+            print(f"fake codex: key {value}", file=sys.stderr)
     print("fake claude: done", file=sys.stderr)
     time.sleep(float(options.get("--sleep", "0")))
     return int(options.get("--exit-code", "0"))

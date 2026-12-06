@@ -24,6 +24,7 @@ from spoolhq.services.agents.claude_stream import ClaudeStreamParser, PolicyViol
 from spoolhq.services.agents.codex_cli import CodexCliRunner
 from spoolhq.services.agents.codex_config import temp_worktree_refusal
 from spoolhq.services.agents.codex_stream import CodexStreamParser
+from spoolhq.services.agents.endpoint import ENDPOINT_NAME
 from spoolhq.services.agents.fake import FakeRunner
 from spoolhq.services.agents.model import (
     AgentEvent,
@@ -48,6 +49,7 @@ from spoolhq.services.agents.repo_settings import refusal as repo_settings_refus
 from spoolhq.services.agents.runner import AgentRunner, BackendUnavailableError
 
 __all__ = [
+    "ENDPOINT_NAME",
     "MIN_VERSION",
     "READ_ONLY_GIT",
     "READ_ONLY_SHELL",

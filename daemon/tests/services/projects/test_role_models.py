@@ -102,3 +102,39 @@ def test_a_model_name_may_contain_an_at_sign_but_not_start_with_a_dash(
     else:
         with pytest.raises(ProjectError, match="not start with -"):
             parse_project("demo", data)
+
+
+WITH_ENDPOINT = """\
+name: demo
+repo: {repo}
+agents:
+  default: claude-code-cli
+  implementer:
+    backend: codex-cli
+    endpoint: local-llm   # defined in this machine's Settings
+    model: qwythos-coder
+"""
+
+
+def test_a_role_endpoint_round_trips_byte_identically_as_two_strings(
+    projects_dir: Path, git_repo: Path
+) -> None:
+    path = write_project(projects_dir, WITH_ENDPOINT.format(repo=git_repo))
+    before = path.read_bytes()
+    project = load_project("demo", projects_dir=projects_dir)
+    save_project(project, projects_dir=projects_dir)
+    assert path.read_bytes() == before
+    implementer = project.model_dump(mode="json", exclude_unset=True)["agents"]["implementer"]
+    assert implementer == {
+        "backend": "codex-cli",
+        "endpoint": "local-llm",
+        "model": "qwythos-coder",
+    }
+
+
+@pytest.mark.parametrize("name", ["Local", "a b", "x" * 41, 'x"y'])
+def test_a_role_endpoint_name_is_checked(git_repo: Path, name: str) -> None:
+    data = valid_data(git_repo)
+    data["agents"] = {"implementer": {"backend": "codex-cli", "endpoint": name, "model": "m"}}
+    with pytest.raises(ProjectError):
+        parse_project("demo", data)

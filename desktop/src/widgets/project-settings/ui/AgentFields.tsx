@@ -13,6 +13,7 @@ import {
   type RoleFields as RoleValues,
 } from "../model/agents-form";
 import { BackendSelect } from "./BackendSelect";
+import { EndpointFields } from "./EndpointFields";
 import { ModelField } from "./ModelField";
 
 type ErrorFor = (field: string) => string | null;
@@ -83,18 +84,26 @@ export function RoleFields({
           onChange({ ...fields, backend });
         }}
       />
-      <ModelField
-        project={project}
-        label={`${title} model`}
+      <EndpointFields
+        title={title}
         backend={backend}
-        value={fields.model}
-        fallback={defaults.model}
-        baseUrl={defaults.base_url.trim()}
-        error={errorFor(`agents.${role}.model`)}
-        onChange={(model) => {
-          onChange({ ...fields, model });
-        }}
+        fields={fields}
+        onChange={onChange}
       />
+      {fields.custom ? null : (
+        <ModelField
+          project={project}
+          label={`${title} model`}
+          backend={backend}
+          value={fields.model}
+          fallback={defaults.model}
+          baseUrl={defaults.base_url.trim()}
+          error={errorFor(`agents.${role}.model`)}
+          onChange={(model) => {
+            onChange({ ...fields, model });
+          }}
+        />
+      )}
     </fieldset>
   );
 }

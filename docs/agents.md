@@ -126,13 +126,13 @@ SpoolHQ hasn't been tested against a real local model. Keep in mind:
 
 ### Custom OpenAI-compatible endpoints
 
-A local server (llama.cpp, Ollama, vLLM) or any hosted OpenAI-compatible provider is defined once per machine, in the app's Settings → Agents → Custom endpoints, and listed with `spool endpoints`. Projects don't use them yet: T84 lets a project's agent config name an endpoint, and nothing more.
+A local server (llama.cpp, Ollama, vLLM) or any hosted OpenAI-compatible provider is defined once per machine, in the app's Settings → Agents → Custom endpoints, and listed with `spool endpoints`. A project's role then names one ([below](#a-project-names-an-endpoint)).
 
 **Why app-level.** A URL and a key describe this machine, not the project. `project.yaml` only ever names an endpoint, so a project stays portable and no URL or key is committed with it. Endpoints live in `~/.spoolhq/endpoints.yaml`, one entry per endpoint, kept with ruamel.yaml's round trip (comments survive). Nothing about an endpoint is written into any project.
 
 Each endpoint has:
 
-- `name`: required and unique, 1–40 of `a-z 0-9 _ -`. A project names the endpoint by this, and T84 derives a Codex provider id from it. An endpoint can't be renamed.
+- `name`: required and unique, 1–40 of `a-z 0-9 _ -`. A project names the endpoint by this, and the Codex provider id is `spoolhq_<name>`. A name whose provider id would be one of Codex's built-ins (`openai`, `ollama`, `lmstudio`) is refused here; the `spoolhq_` prefix makes that impossible today, and the check keeps it so. An endpoint can't be renamed.
 - `base_url`: required, the API root (`http://127.0.0.1:8080/v1`, `https://api.example.com/v1`). SpoolHQ appends `/models`, `/responses` or `/chat/completions` as given, as Codex does. Only `http` and `https`, with a host and no user name or password. No quotes, backslashes, `#`, spaces or control characters, because T84 passes the value to Codex as a `-c` override, which Codex parses as TOML. Plain `http` only on `localhost`, `127.0.0.1` or `::1`.
 - `wire_api`: `responses` (the default) or `chat`. Codex 0.166.0 refuses `wire_api = "chat"` at startup ("no longer supported"), so keep `responses` unless your server has no `/responses` route and you will use it with a harness that speaks chat completions. Ollama, vLLM and recent llama.cpp builds serve `/v1/responses`.
 - `label`: optional, shown in the app.
@@ -142,7 +142,7 @@ Each endpoint has:
 **Test** runs two probes, each with a 3 s timeout, and reports each as passed or failed:
 
 - **Reachable**: `GET <base_url>/models`. The model names it lists are shown. A server that lists no models (404, or no `data` list) is still reachable; 401/403, 5xx and no answer are failures.
-- **Calls tools**: one completion over the endpoint's wire API that declares a single trivial tool and requires it (`tool_choice: "required"`), using the first listed model (`spool endpoints test <name> --model <m>` names another). If no tool call comes back, it fails with "This endpoint answers but cannot call tools, so a run would fail". A small local model, or llama.cpp started without its chat template, answers in prose and never calls a tool. A run against such an endpoint fails in a way that is hard to read, so this probe is the one that matters.
+- **Calls tools**: one completion over the endpoint's wire API that declares a single trivial tool and requires it (`tool_choice: "required"`), using the first listed model (`spool endpoints test <name> --model <m>` names another). If no tool call comes back, it fails with "This endpoint answers but cannot call tools, so a run would fail". A small local model, or llama.cpp started without its chat template, answers in prose and never calls a tool. A run against such an endpoint fails in a way that is hard to read, so this probe is the one that matters. A 404 from the `/responses` route says so specifically: the server doesn't serve it (older llama.cpp builds), and needs updating or a translating proxy in front.
 
 The key is redacted from every probe message. The last result (each probe's outcome, the models listed, the time) is kept on the endpoint, so Settings and `spool endpoints` show it without probing again. Changing the URL or wire API drops it. The app's Test button tests the form's values before they are saved.
 
@@ -159,6 +159,49 @@ Models       qwen3
 ```
 
 `spool endpoints test` exits 1 when either probe fails.
+
+#### A project names an endpoint
+
+In the project's Settings, a role on Codex can run through **a custom endpoint**: pick one of this machine's endpoints and a model from its last Test's list (typed instead when it listed none). `project.yaml` gains exactly two strings for it, the endpoint's name and the model:
+
+```yaml
+agents:
+  implementer:
+    backend: codex-cli
+    endpoint: local-llm
+    model: qwythos-coder
+```
+
+**Why only the name and model.** The URL, wire API, label and key describe this machine. Committing them would break the project on any other machine and could leak a key; naming the endpoint lets each machine define its own. The context window, an optional field beside the model, is also per machine: it is saved on the endpoint, per model (`context_windows` in `endpoints.yaml`), because it is the local server's setting. When it is set, Codex gets `-c model_context_window=<n>`; when it isn't, nothing, so Codex never runs on a guessed number (it warns `Model metadata for <model> not found` for an unknown local model and falls back on its own default).
+
+**When a run starts** the endpoint is resolved against this machine's `endpoints.yaml`. The run is refused, before a run row or worktree exists, shown in the app and printed by `spool run`, when:
+
+- the endpoint isn't defined here: `the implementer's endpoint 'local-llm' is not defined on this machine; define it in Settings → Agents on this machine`;
+- its `wire_api` is `chat`: Codex 0.166.0 stops with ``wire_api = "chat"` is no longer supported``, so SpoolHQ refuses first: `endpoint 'old' uses wire API chat, but Codex accepts responses only; change the endpoint to responses or pick another backend`;
+- no key can be found (below), the role's backend isn't Codex, or it has no model.
+
+Nothing falls back: a refusal never picks a built-in backend, another endpoint or a default model. Settings shows the same wording beside the role, and keeps a saved endpoint that is gone selected rather than clearing it. `spool agents --project <name>` shows each role's endpoint as `local-llm (resolved)` or `local-llm (refused: <reason>)`.
+
+**The key at run time** comes from, in order:
+
+1. `SPOOLHQ_ENDPOINT_KEY_<NAME>` in the daemon's environment (`<NAME>` upper-cased, `-` as `_`: `SPOOLHQ_ENDPOINT_KEY_LOCAL_LLM`). Use this on a headless Linux machine, where there is often no secret service and the keychain raises;
+2. the keychain entry `endpoint-key:<name>`.
+
+A keychain that raises, rather than holding nothing, is named in the refusal together with the variable to set. The key is put only into the `codex` process's environment, under that same variable, which Codex reads through the provider's `env_key`; its name contains `KEY`, so Codex's environment policy keeps it from the agent's own commands. It never enters argv, a file, a log or an error message: Codex's errors are redacted before SpoolHQ keeps them. A local server that needs no key still needs a placeholder value.
+
+The [Codex command line](#the-command-line-1) gains, and only gains:
+
+```text
+-c model_provider="spoolhq_local-llm"
+-c model_providers.spoolhq_local-llm.name="<label or name>"
+-c model_providers.spoolhq_local-llm.base_url="http://127.0.0.1:11434/v1"
+-c model_providers.spoolhq_local-llm.env_key="SPOOLHQ_ENDPOINT_KEY_LOCAL_LLM"
+-c model_providers.spoolhq_local-llm.wire_api="responses"
+-c model_context_window=24576        # only when set
+--model qwythos-coder
+```
+
+Each value is a TOML basic string from `codex_config.toml_string` (escaping `"`, `\`, the named escapes and every other control character), behind the base-URL validator above. The sandbox, approval and feature overrides are byte-identical to a run on Codex's own login. Nothing is written to `~/.codex/config.toml` or a project's `.codex/config.toml`: Codex ignores `model_provider` and `model_providers` in a project-local config anyway.
 
 ## The four policy layers
 
@@ -387,6 +430,7 @@ backend 'codex-cli' can't enforce denied reads; choose another backend for the i
 
 - The `codex` process gets the [environment allowlist](#the-environment-allowlist) plus the variables Codex documents: `CODEX_HOME` (where its login lives) and `CODEX_CA_CERTIFICATE`, and `npm_config_verify_deps_before_run=false`. `OPENAI_API_KEY` and `CODEX_API_KEY` are never passed; log in with `codex login --with-api-key` instead. `shell_environment_policy.ignore_default_excludes=false` removes variables named like `KEY`, `SECRET` or `TOKEN` from the agent's commands.
 - `detect()` runs `codex --version` and `codex login status` (exit 0 when logged in; `ChatGPT` means `subscription`, `API key` means `api`) as argument lists in a temp folder, with a 15 s timeout and the same environment.
+- A role that [names an endpoint](#a-project-names-an-endpoint) becomes the provider `spoolhq_<name>` and wins over `base_url`.
 - A custom `base_url` becomes the per-run model provider `spoolhq` with `env_key="SPOOLHQ_ENDPOINT_TOKEN_CODEX_CLI"`; `requires_openai_auth` stays false, so the ChatGPT login isn't sent there, and the token follows the [custom-endpoint rule](#a-custom-endpoint-never-gets-your-login). Codex speaks only the Responses API (`wire_api = "responses"`); for Ollama use `base_url: http://localhost:11434/v1`. `model` becomes `--model`.
 
 ### Codex: known limits

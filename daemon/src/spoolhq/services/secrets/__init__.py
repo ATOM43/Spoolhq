@@ -5,6 +5,7 @@ logged or written to a file."""
 
 import logging
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
@@ -12,6 +13,7 @@ import keyring
 from keyring.errors import KeyringError, PasswordDeleteError
 
 from spoolhq.services.agents import agent_sdk, claude_config
+from spoolhq.services.agents.endpoint import key_var
 from spoolhq.services.github import token as github
 
 logger = logging.getLogger(__name__)
@@ -100,3 +102,21 @@ def delete_endpoint_key(name: str) -> None:
         keyring.delete_password(KEYRING_SERVICE, endpoint_account(name))
     except PasswordDeleteError:
         return
+
+
+class KeychainUnavailableError(Exception):
+    """The OS keychain raised, as on a headless Linux box with no secret service."""
+
+
+def endpoint_key(name: str, environ: Mapping[str, str] = os.environ) -> str | None:
+    """A run's key for endpoint ``name``: ``SPOOLHQ_ENDPOINT_KEY_<NAME>`` first, then the
+    keychain; None when neither has one. KeychainUnavailableError when the keychain
+    raises rather than holding nothing, so the caller can name the variable instead."""
+    from_env = environ.get(key_var(name), "").strip()
+    if from_env:
+        return from_env
+    try:
+        stored = keyring.get_password(KEYRING_SERVICE, endpoint_account(name))
+    except (KeyringError, RuntimeError) as exc:
+        raise KeychainUnavailableError(type(exc).__name__) from None
+    return (stored or "").strip() or None

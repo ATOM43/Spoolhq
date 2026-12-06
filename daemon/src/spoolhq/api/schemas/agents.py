@@ -7,7 +7,7 @@ from spoolhq.services.agents.suggestions import Source
 from spoolhq.services.codegraph import Graphify
 from spoolhq.services.modelcheck import CheckOutcome
 from spoolhq.services.projects import BackendSettings
-from spoolhq.services.projects.model import BackendName
+from spoolhq.services.projects.agent_settings import BackendName
 
 
 class BackendView(BaseModel):

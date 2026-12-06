@@ -4,17 +4,13 @@ The five newest entries, newest at the bottom, each at most 80 words. A ticket's
 
 ## What exists
 
-Built: T01–T25, T27–T52, T54–T70, T76, T78, T81–T83 and the T43 and T48 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
+Built: T01–T25, T27–T52, T54–T70, T76, T78, T81–T84 and the T43 and T48 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
 
 - **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, smoke, acceptance, file size, test guard, coverage, secret scan), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, optional Graphify code map.
 - **API and CLI**: REST with one error format, ETags and WebSocket events with replay; `spool serve`, `init`, `project`, `tickets`, `plan`, `run`, `runs`, `review`, `gates`, `prompt`, `templates`, `agents`, `worktrees`, `github`, `secrets`, `tracker`.
 - **Desktop** (`desktop/`, Tauri 2 + React): Home with Needs you, the New project dialog, Settings, and the project panel (Spec, Tickets with plan review and the ticket drawer, Run with live run, gates, review, diff and past runs, Settings), Add ticket with planner drafts, the tracker sync line.
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
-
-## Acceptance cases · Declined items in the gate; CLI approval writes cases
-
-Re-measured on T70's dogfood plan after b41f021: 0 of 11 tickets get a case and all 11 are fully declined, because the pass now declines anything the ticket doesn't name instead of inventing an interface. `spool plan approve` now writes cases through the same selection and `author_plan` as the app, in the foreground. A partly checked gate names its declined items in its command and excerpt. Decisions 591–592. Full note: [unticketed](docs/plan/unticketed.md).
 
 ## T83 · The planner names the interface each ticket creates
 
@@ -31,3 +27,7 @@ Security fix: 599 allowed a declared command's prefix up to its first placeholde
 ## T78 · Define OpenAI-compatible endpoints in app settings
 
 Custom OpenAI-compatible endpoints are defined once per machine in `~/.spoolhq/endpoints.yaml`, with the key in the keychain, a strict base-URL validator, and a Test that probes Reachable and Calls tools at 3 s. They have a Settings section and `spool endpoints [test]`. Codex 0.166.0 refuses `wire_api = "chat"`, so the default is `responses`. Projects don't use endpoints until T84. Decisions 606–611. Full note: [T78](docs/plan/T78-define-openai-compatible-endpoints-in-app-settings.md).
+
+## T84 · A project picks an endpoint and runs use it
+
+A role on Codex can name an endpoint from this machine's Settings and a model; `project.yaml` holds only those two strings. A run resolves it first and refuses, never falls back, when it is missing, `chat`, or keyless. Every `-c` value goes through one TOML helper; the key comes from `SPOOLHQ_ENDPOINT_KEY_<NAME>` or the keychain and reaches only the child's environment. Decisions 612–616. Full note: [T84](docs/plan/T84-a-project-picks-an-endpoint-and-runs-use-it.md).

@@ -7,14 +7,13 @@ to it. Checked against the Codex CLI 0.166.0 docs; see ``docs/agents.md`` and DE
 """
 
 import dataclasses
-import json
 import os
 import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from spoolhq.core.agent_policy import allowed_env
-from spoolhq.services.agents.endpoint import token_var
+from spoolhq.services.agents.endpoint import CustomEndpoint, token_var
 from spoolhq.services.agents.model import AgentPolicy, denials_except
 
 BACKEND_NAME = "codex-cli"
@@ -145,9 +144,31 @@ def with_codex_home(
     return dataclasses.replace(policy, denied_read_paths=(*policy.denied_read_paths, *denied))
 
 
-def _toml(value: str) -> str:
-    # A JSON string is a valid TOML basic string.
-    return json.dumps(value, ensure_ascii=False)
+TOML_ESCAPES = {
+    '"': '\\"',
+    "\\": "\\\\",
+    "\b": "\\b",
+    "\t": "\\t",
+    "\n": "\\n",
+    "\f": "\\f",
+    "\r": "\\r",
+}
+
+
+def toml_string(value: str) -> str:
+    """``value`` as a TOML basic string: ``"`` and ``\\`` escaped, the named escapes for
+    \\b \\t \\n \\f \\r, and ``\\uXXXX`` for every other control character and DEL,
+    which TOML forbids unescaped. ``-c key=value`` parses ``value`` as TOML, so this is
+    the one way a stored or typed string reaches a Codex override (T84)."""
+    out = []
+    for char in value:
+        if char in TOML_ESCAPES:
+            out.append(TOML_ESCAPES[char])
+        elif ord(char) < 0x20 or ord(char) == 0x7F:
+            out.append(f"\\u{ord(char):04X}")
+        else:
+            out.append(char)
+    return '"' + "".join(out) + '"'
 
 
 def permission_profile(policy: AgentPolicy, install: Path | None = None) -> str:
@@ -159,14 +180,14 @@ def permission_profile(policy: AgentPolicy, install: Path | None = None) -> str:
     no writes) and no network for the agent's commands. ``install`` is Codex's own
     folder, readable in a read-only profile so Codex can start its sandbox helper.
     """
-    entries = [f'{_toml(path)}="deny"' for path in policy.denied_read_paths]
+    entries = [f'{toml_string(path)}="deny"' for path in policy.denied_read_paths]
     if policy.scratch_dir is not None and not policy.read_only:
-        entries.append(f'{_toml(str(policy.scratch_dir))}="write"')
+        entries.append(f'{toml_string(str(policy.scratch_dir))}="write"')
     head = ""
     if policy.read_only:
         confined = ['":root"="deny"', '":minimal"="read"', '":workspace_roots"={"."="read"}']
         if install is not None:
-            confined.append(f'{_toml(str(install))}="read"')
+            confined.append(f'{toml_string(str(install))}="read"')
         entries = [*confined, *entries]
     else:
         head = 'extends=":workspace",'
@@ -179,12 +200,15 @@ def build_argv(
     *,
     model: str | None = None,
     base_url: str | None = None,
+    endpoint: CustomEndpoint | None = None,
 ) -> list[str]:
-    """The full ``codex exec`` command line; the prompt comes from stdin (``-``)."""
+    """The full ``codex exec`` command line; the prompt comes from stdin (``-``). A named
+    ``endpoint`` (T84) wins over ``base_url`` and adds only provider overrides: the
+    sandbox and approval ones are the same either way."""
     install = install_dir(codex_cmd[0]) if codex_cmd and Path(codex_cmd[0]).is_absolute() else None
     overrides = [
         'approval_policy="never"',
-        f"default_permissions={_toml(PROFILE)}",
+        f"default_permissions={toml_string(PROFILE)}",
         f"permissions.{PROFILE}={permission_profile(policy, install)}",
         'web_search="disabled"',
         "features.apps=false",
@@ -202,14 +226,19 @@ def build_argv(
         "check_for_update_on_startup=false",
         # The repo's .codex/ (config, hooks, rules) loads only in a trusted project; trust in
         # a system config (even for the main repo) loses to this for the worktree (T42).
-        f'projects={{{_toml(str(policy.worktree))}={{trust_level="untrusted"}}}}',
+        f'projects={{{toml_string(str(policy.worktree))}={{trust_level="untrusted"}}}}',
     ]
-    if base_url is not None:
+    if endpoint is not None:
+        overrides += endpoint_overrides(endpoint)
+    elif base_url is not None:
         provider = (
-            f'{{name="SpoolHQ endpoint",base_url={_toml(base_url)},'
-            f"env_key={_toml(token_var(BACKEND_NAME))}}}"
+            f'{{name="SpoolHQ endpoint",base_url={toml_string(base_url)},'
+            f"env_key={toml_string(token_var(BACKEND_NAME))}}}"
         )
-        overrides += [f"model_provider={_toml(PROVIDER)}", f"model_providers.{PROVIDER}={provider}"]
+        overrides += [
+            f"model_provider={toml_string(PROVIDER)}",
+            f"model_providers.{PROVIDER}={provider}",
+        ]
     argv = [
         *codex_cmd,
         "exec",
@@ -227,6 +256,23 @@ def build_argv(
     for override in overrides:
         argv += ["-c", override]
     return [*argv, "-"]
+
+
+def endpoint_overrides(endpoint: CustomEndpoint) -> list[str]:
+    """``model_provider`` and ``model_providers.spoolhq_<name>.*`` for a named endpoint,
+    each value a TOML string; and ``model_context_window`` only when one is set, so Codex
+    is never handed a guess. Codex accepts ``wire_api = "responses"`` only."""
+    table = f"model_providers.{endpoint.provider}"
+    found = [
+        f"model_provider={toml_string(endpoint.provider)}",
+        f"{table}.name={toml_string(endpoint.label or endpoint.name)}",
+        f"{table}.base_url={toml_string(endpoint.base_url)}",
+        f"{table}.env_key={toml_string(endpoint.key_var)}",
+        f"{table}.wire_api={toml_string('responses')}",
+    ]
+    if endpoint.context_window is not None:
+        found.append(f"model_context_window={int(endpoint.context_window)}")
+    return found
 
 
 def child_env(

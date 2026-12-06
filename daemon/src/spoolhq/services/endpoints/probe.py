@@ -24,6 +24,10 @@ TOOL_NAME = "spoolhq_ping"
 PROMPT = f"Call the {TOOL_NAME} tool now."
 NO_TOOLS = "This endpoint answers but cannot call tools, so a run would fail"
 REDACTED = "[redacted]"
+NO_RESPONSES_ROUTE = (
+    "this server does not serve the responses route ({path}), which Codex needs; "
+    "update it (older llama.cpp builds lack /v1/responses) or put a translating proxy in front"
+)
 
 
 def redact(text: str, key: str | None) -> str:
@@ -113,6 +117,8 @@ def calls_tools(client: httpx.Client, root: str, wire_api: str, model: str | Non
         response = client.post(f"{root}/{path}", json=build(model))
     except httpx.HTTPError as exc:
         return _failure(exc)
+    if response.status_code == 404 and wire_api == "responses":
+        return ProbeResult(passed=False, message=NO_RESPONSES_ROUTE.format(path=f"/{path}"))
     if response.status_code != 200:
         message = f"the endpoint answered HTTP {response.status_code}{_excerpt(response)}"
         return ProbeResult(passed=False, message=message)

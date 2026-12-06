@@ -34,10 +34,11 @@ describe("agents form", () => {
         reviewer: { backend: "default", model: "m" },
       },
     });
+    const none = { endpoint: "", custom: false };
     expect(form.roles).toEqual({
-      planner: { backend: "codex-cli", model: "" },
-      implementer: { backend: "", model: "" },
-      reviewer: { backend: "", model: "m" },
+      planner: { backend: "codex-cli", model: "", ...none },
+      implementer: { backend: "", model: "", ...none },
+      reviewer: { backend: "", model: "m", ...none },
     });
   });
 
@@ -45,6 +46,46 @@ describe("agents form", () => {
     const base = { agents: { planner: { backend: "codex-cli", model: "m" } } };
     const form = formFrom(base);
     form.roles.planner.model = "";
+    expect(withAgents(base, form)).toEqual({
+      agents: { planner: "codex-cli" },
+    });
+  });
+
+  it("writes a role's endpoint as its name and model only, and keeps a gone one", () => {
+    const base = {
+      agents: {
+        implementer: { backend: "codex-cli", endpoint: "gone", model: "m" },
+      },
+    };
+    const form = formFrom(base);
+    expect(form.roles.implementer).toEqual({
+      backend: "codex-cli",
+      model: "m",
+      endpoint: "gone",
+      custom: true,
+    });
+    expect(withAgents(base, form)).toEqual(base);
+    form.roles.implementer = {
+      ...form.roles.implementer,
+      endpoint: "local-llm",
+    };
+    expect(withAgents(base, form)).toEqual({
+      agents: {
+        implementer: {
+          backend: "codex-cli",
+          model: "m",
+          endpoint: "local-llm",
+        },
+      },
+    });
+  });
+
+  it("drops the endpoint when the role goes back to its backend's login", () => {
+    const base = {
+      agents: { planner: { backend: "codex-cli", endpoint: "x", model: "m" } },
+    };
+    const form = formFrom(base);
+    form.roles.planner = { ...form.roles.planner, custom: false, model: "" };
     expect(withAgents(base, form)).toEqual({
       agents: { planner: "codex-cli" },
     });

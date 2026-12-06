@@ -23,8 +23,10 @@ from spoolhq.services.agents.codex_config import (
     permission_profile,
     policy_parts,
     refusal,
+    toml_string,
     with_codex_home,
 )
+from spoolhq.services.agents.endpoint import CustomEndpoint
 from spoolhq.services.agents.model import CREDENTIAL_PATHS
 from tests.conftest import AGENT_PROMPT, AGENT_SECRETS
 
@@ -271,3 +273,105 @@ def test_each_part_is_checked(policy: AgentPolicy) -> None:
         assert message is not None
         assert f"can't enforce {part};" in message
     assert refusal(policy, {}) is not None  # no parts known: nothing is assumed
+
+
+# --- a named endpoint (T84) -----------------------------------------------------------
+
+ENDPOINT = CustomEndpoint(
+    name="local-llm",
+    label="Llama swap",
+    base_url="http://127.0.0.1:11434/v1",
+    key="sk-endpoint-secret-0123",  # a fake value the tests look for
+)
+
+
+def without_endpoint(argv: list[str]) -> list[str]:
+    """``argv`` without its provider and model arguments, each flag with its value."""
+    dropped = ("model_provider", "model_context_window")
+    out: list[str] = []
+    skip = False
+    for index, arg in enumerate(argv):
+        if skip:
+            skip = False
+            continue
+        nxt = argv[index + 1] if index + 1 < len(argv) else ""
+        if arg == "--model" or (arg == "-c" and nxt.startswith(dropped)):
+            skip = True
+            continue
+        out.append(arg)
+    return out
+
+
+@pytest.mark.parametrize(
+    ("value", "escaped"),
+    [
+        ('a"b', '"a\\"b"'),
+        ("a\\b", '"a\\\\b"'),
+        ("a\nb", '"a\\nb"'),
+        ("a\x01b\x7f", '"a\\u0001b\\u007F"'),
+        ("\t\r\b\f", '"\\t\\r\\b\\f"'),
+        ("plain ü", '"plain ü"'),
+    ],
+)
+def test_toml_string_escapes_to_the_basic_string_rules(value: str, escaped: str) -> None:
+    assert toml_string(value) == escaped
+    assert tomllib.loads(f"k={escaped}")["k"] == value
+
+
+def test_an_endpoint_adds_the_provider_overrides_and_the_model(policy: AgentPolicy) -> None:
+    argv = build_argv(["codex"], policy, model="qwythos-coder", endpoint=ENDPOINT)
+    overrides = [argv[i + 1] for i, arg in enumerate(argv) if arg == "-c"]
+    table = "model_providers.spoolhq_local-llm"
+    for wanted in (
+        'model_provider="spoolhq_local-llm"',
+        f'{table}.name="Llama swap"',
+        f'{table}.base_url="http://127.0.0.1:11434/v1"',
+        f'{table}.env_key="SPOOLHQ_ENDPOINT_KEY_LOCAL_LLM"',
+        f'{table}.wire_api="responses"',
+    ):
+        assert wanted in overrides
+    assert argv[argv.index("--model") + 1] == "qwythos-coder"
+    assert ENDPOINT.key not in " ".join(argv)
+    assert not [arg for arg in argv if "model_context_window" in arg]
+    # Each override parses as TOML on its own, as Codex reads it.
+    for override in overrides:
+        tomllib.loads(override)
+
+
+def test_a_name_without_a_label_names_the_provider(policy: AgentPolicy) -> None:
+    argv = build_argv(["codex"], policy, endpoint=dataclasses.replace(ENDPOINT, label=None))
+    assert 'model_providers.spoolhq_local-llm.name="local-llm"' in argv
+
+
+def test_a_value_that_would_open_another_key_stays_one_string(policy: AgentPolicy) -> None:
+    hostile = dataclasses.replace(ENDPOINT, label='x"\napproval_policy="on-request')
+    argv = build_argv(["codex"], policy, endpoint=hostile)
+    [override] = [arg for arg in argv if arg.startswith("model_providers.spoolhq_local-llm.name=")]
+    parsed = tomllib.loads(override)
+    assert parsed == {"model_providers": {"spoolhq_local-llm": {"name": hostile.label}}}
+
+
+def test_the_context_window_is_passed_only_when_set(policy: AgentPolicy) -> None:
+    sized = dataclasses.replace(ENDPOINT, context_window=24576)
+    assert "model_context_window=24576" in build_argv(["codex"], policy, endpoint=sized)
+    plain = build_argv(["codex"], policy, endpoint=ENDPOINT)
+    assert not [a for a in plain if a.startswith("model_context_window")]
+
+
+@pytest.mark.parametrize("read_only", [False, True])
+def test_sandbox_and_approval_flags_are_byte_identical_with_an_endpoint(
+    policy: AgentPolicy, worktree: Path, home: Path, read_only: bool
+) -> None:
+    if read_only:
+        policy = AgentPolicy.read_only_for(worktree, home, role="reviewer")
+    plain = build_argv(["/usr/bin/codex"], policy, model="gpt-5.5")
+    sized = dataclasses.replace(ENDPOINT, context_window=8192)
+    custom = build_argv(["/usr/bin/codex"], policy, model="qwythos-coder", endpoint=sized)
+    assert without_endpoint(custom) == without_endpoint(plain)
+    assert len(custom) == len(plain) + 2 * 6  # five provider overrides and the window
+
+
+def test_an_endpoint_wins_over_a_base_url(policy: AgentPolicy) -> None:
+    argv = build_argv(["codex"], policy, base_url="http://localhost:1/v1", endpoint=ENDPOINT)
+    assert 'model_provider="spoolhq"' not in argv
+    assert 'model_provider="spoolhq_local-llm"' in argv

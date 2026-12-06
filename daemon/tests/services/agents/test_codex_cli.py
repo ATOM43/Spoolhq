@@ -26,7 +26,7 @@ from spoolhq.services.agents import (
 )
 from spoolhq.services.agents.codex_cli import INSTALL_HINT, LINUX_PACKAGES_REASON, LOGIN_HINT
 from spoolhq.services.agents.codex_config import build_argv, child_env, with_codex_home
-from spoolhq.services.agents.endpoint import LOCAL_TOKEN
+from spoolhq.services.agents.endpoint import LOCAL_TOKEN, CustomEndpoint, RefusedRunner
 from tests.conftest import (
     AGENT_PROMPT,
     AGENT_SECRETS,
@@ -468,3 +468,47 @@ def test_list_models_is_none_when_codex_cannot_say(code: str) -> None:
 
 def test_list_models_is_none_without_codex() -> None:
     assert CodexCliRunner(which=lambda name: None).list_models() is None
+
+
+# --- a named endpoint (T84) -----------------------------------------------------------
+
+ENDPOINT = CustomEndpoint(
+    name="local-llm",
+    label=None,
+    base_url="http://127.0.0.1:11434/v1",
+    key="sk-endpoint-secret-0123",  # a fake value the tests look for
+)
+
+
+@pytest.mark.integration
+def test_an_endpoint_key_reaches_the_child_environment_only(
+    tmp_path: Path, policy: AgentPolicy
+) -> None:
+    agent = runner(tmp_path, endpoint=ENDPOINT, model="qwythos-coder")
+    info = agent.detect()
+    assert (info.usable, info.auth_method) == (True, "endpoint key")
+    result, _ = run(agent, policy)
+    record = read_record(tmp_path)
+    assert record["endpoint_keys"] == {"SPOOLHQ_ENDPOINT_KEY_LOCAL_LLM": ENDPOINT.key}
+    assert ENDPOINT.key not in " ".join(record["argv"])
+    assert 'model_provider="spoolhq_local-llm"' in record["argv"]
+    assert record["codex_token"] is None
+    assert ENDPOINT.key not in (result.error or "") + result.summary
+
+
+@pytest.mark.integration
+def test_an_error_quoting_the_key_has_it_redacted(tmp_path: Path, policy: AgentPolicy) -> None:
+    scenario = tmp_path / "cut.jsonl"
+    scenario.write_text('{"type":"thread.started","thread_id":"t"}\n', encoding="utf-8")
+    agent = runner(tmp_path, "--exit-code", "3", scenario=scenario, endpoint=ENDPOINT)
+    result, _ = run(agent, policy)
+    assert "fake codex: key [redacted]" in (result.error or "")
+    assert ENDPOINT.key not in (result.error or "")
+
+
+def test_a_refused_runner_never_starts_an_agent(policy: AgentPolicy) -> None:
+    refused = RefusedRunner("codex-cli", "endpoint 'gone' is not defined on this machine")
+    assert refused.detect().reason == "endpoint 'gone' is not defined on this machine"
+    assert not refused.detect().usable
+    with pytest.raises(BackendUnavailableError, match="'gone' is not defined"):
+        run(refused, policy)  # type: ignore[arg-type]

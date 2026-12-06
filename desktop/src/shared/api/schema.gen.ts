@@ -990,6 +990,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/endpoints/{name}/context-window": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Context Window
+         * @description A model's context window on this endpoint (T84), kept on this machine, not in a
+         *     project; null clears it, so Codex gets no override.
+         */
+        put: operations["put_context_window_api_settings_endpoints__name__context_window_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings/endpoints/test": {
         parameters: {
             query?: never;
@@ -1190,6 +1211,16 @@ export interface components {
             output_truncated: boolean;
             /** Timeout S */
             timeout_s: number;
+        };
+        /**
+         * ContextWindowInput
+         * @description ``PUT …/{name}/context-window``: ``context_window`` null clears it.
+         */
+        ContextWindowInput: {
+            /** Model */
+            model: string;
+            /** Context Window */
+            context_window?: number | null;
         };
         /**
          * CreateProject
@@ -1494,6 +1525,10 @@ export interface components {
             /** Key Set */
             key_set: boolean;
             last_test: components["schemas"]["LastTest"] | null;
+            /** Context Windows */
+            context_windows: {
+                [key: string]: number;
+            };
         };
         /** ErrorBody */
         ErrorBody: {
@@ -4668,6 +4703,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_context_window_api_settings_endpoints__name__context_window_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContextWindowInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndpointView"];
+                };
             };
             /** @description An error. */
             default: {

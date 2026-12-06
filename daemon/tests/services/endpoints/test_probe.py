@@ -131,3 +131,19 @@ def test_a_failure_message_quoting_the_key_has_it_redacted() -> None:
 
 def test_redact_leaves_text_alone_without_a_key() -> None:
     assert probe_module.redact("text", None) == "text"
+
+
+def test_a_404_on_the_responses_route_says_the_server_lacks_it() -> None:
+    transport = fake(httpx.Response(200, json=LISTED), httpx.Response(404, text="Not Found"))
+    result = probe_endpoint(endpoint("responses"), KEY, transport=transport)
+    assert not result.calls_tools.passed
+    assert result.calls_tools.message.startswith(
+        "this server does not serve the responses route (/responses)"
+    )
+    assert "translating proxy" in result.calls_tools.message
+
+
+def test_a_500_on_the_responses_route_is_still_the_generic_failure() -> None:
+    transport = fake(httpx.Response(200, json=LISTED), httpx.Response(500, text="boom"))
+    result = probe_endpoint(endpoint("responses"), KEY, transport=transport)
+    assert result.calls_tools.message == "the endpoint answered HTTP 500: boom"

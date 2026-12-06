@@ -13,6 +13,7 @@ from typing import Annotated
 import typer
 
 from spoolhq.cli.common import fail, settings
+from spoolhq.core.config import home_dir
 from spoolhq.core.search_path import extend_process_path
 from spoolhq.services.agents import (
     READ_ONLY_SHELL,
@@ -21,6 +22,7 @@ from spoolhq.services.agents import (
     temp_worktree_refusal,
 )
 from spoolhq.services.codegraph import TESTED_VERSION, Graphify, probe
+from spoolhq.services.endpoints.resolve import EndpointRefusal, resolve, role_endpoint
 from spoolhq.services.projects import Agents, ProjectError, Role, load_project
 
 ROLES: tuple[Role, ...] = ("planner", "implementer", "reviewer")
@@ -71,9 +73,10 @@ def describe_worktrees(worktrees_dir: Path) -> str:
     return f"  worktrees  no: {refused}" if refused else f"  worktrees  ok ({worktrees_dir})"
 
 
-def describe_roles(agents: Agents) -> list[str]:
+def describe_roles(agents: Agents, home: Path) -> list[str]:
     """One line per role: its backend, the model it uses and where that comes from (the
-    role, its backend, or the backend's own default), and the endpoint."""
+    role, its backend, or the backend's own default), and the endpoint. A named endpoint
+    (T84) shows whether it resolves on this machine, or the reason a run would refuse."""
     lines = []
     for role in ROLES:
         name = agents.backend_for(role)
@@ -81,6 +84,12 @@ def describe_roles(agents: Agents) -> list[str]:
         chosen, source = agents.model_for(role)
         model = f"{chosen} (from {source})" if chosen else "default"
         endpoint = backend.base_url if backend and backend.base_url else "default"
+        if (named := role_endpoint(agents, role)) is not None:
+            try:
+                resolve(home, named, name, chosen)
+                endpoint = f"{named} (resolved)"
+            except EndpointRefusal as exc:
+                endpoint = f"{named} (refused: {exc})"
         lines.append(f"{role:<12} {name}  model: {model}  endpoint: {endpoint}")
     return lines
 
@@ -97,7 +106,7 @@ def agents_command(
             agents = load_project(project, projects_dir=settings().projects_dir).agents
         except ProjectError as exc:
             fail(f"error: {exc}")
-        for line in describe_roles(agents):
+        for line in describe_roles(agents, home_dir()):
             typer.echo(line)
         for line in agents.shell_warnings():
             typer.echo(line, err=True)

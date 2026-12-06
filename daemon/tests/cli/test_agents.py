@@ -16,6 +16,7 @@ from spoolhq.services.agents import (
     ClaudeCliRunner,
     CodexCliRunner,
 )
+from spoolhq.services.endpoints import EndpointFields, add_endpoint
 from spoolhq.services.projects import BackendSettings, RoleSettings, load_project, save_project
 from tests.conftest import (
     AGENT_FIXTURES,
@@ -257,3 +258,28 @@ def test_agents_finds_a_cli_in_the_added_folders(
     use(monkeypatch, ClaudeCliRunner(which=which))
     assert runner.invoke(app, ["agents"]).exit_code == 0
     assert seen and seen[0].split(os.pathsep)[-1] == str(bin_dir)
+
+
+def test_project_shows_a_named_endpoint_resolved_or_refused(
+    workspace: Path, projects_dir: Path, home: Path
+) -> None:
+    home.mkdir(exist_ok=True)
+    url = "http://127.0.0.1:11434/v1"
+    add_endpoint(home, EndpointFields(name="local-llm", base_url=url), "placeholder")
+    settings = load_project("demo", projects_dir=projects_dir)
+    role = {"backend": "codex-cli", "model": "qwythos-coder"}
+    agents = settings.agents.model_copy(
+        update={
+            "implementer": RoleSettings(**role, endpoint="local-llm"),
+            "reviewer": RoleSettings(**role, endpoint="gone"),
+        }
+    )
+    save_project(settings.model_copy(update={"agents": agents}), projects_dir=projects_dir)
+    result = runner.invoke(app, ["agents", "--project", "demo"])
+    assert result.exit_code == 0, result.output
+    lines = result.stdout.splitlines()
+    assert lines[1].endswith("model: qwythos-coder (from role)  endpoint: local-llm (resolved)")
+    assert lines[2].endswith(
+        "endpoint: gone (refused: endpoint 'gone' is not defined on this machine; "
+        "define it in Settings → Agents on this machine)"
+    )

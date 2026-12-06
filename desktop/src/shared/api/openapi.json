@@ -3314,6 +3314,61 @@
         }
       }
     },
+    "/api/settings/endpoints/{name}/context-window": {
+      "put": {
+        "summary": "Put Context Window",
+        "description": "A model's context window on this endpoint (T84), kept on this machine, not in a\nproject; null clears it, so Codex gets no override.",
+        "operationId": "put_context_window_api_settings_endpoints__name__context_window_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContextWindowInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/settings/endpoints/test": {
       "post": {
         "summary": "Test Endpoint Route",
@@ -3843,6 +3898,35 @@
           "timeout_s"
         ],
         "title": "CommandTestResult"
+      },
+      "ContextWindowInput": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Model"
+          },
+          "context_window": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Window"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model"
+        ],
+        "title": "ContextWindowInput",
+        "description": "``PUT …/{name}/context-window``: ``context_window`` null clears it."
       },
       "CreateProject": {
         "properties": {
@@ -4653,6 +4737,13 @@
                 "type": "null"
               }
             ]
+          },
+          "context_windows": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Context Windows"
           }
         },
         "type": "object",
@@ -4662,7 +4753,8 @@
           "wire_api",
           "label",
           "key_set",
-          "last_test"
+          "last_test",
+          "context_windows"
         ],
         "title": "EndpointView"
       },

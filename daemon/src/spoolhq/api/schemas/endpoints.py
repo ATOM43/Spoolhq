@@ -28,3 +28,12 @@ class EndpointView(BaseModel):
     key_set: bool
     """Whether a key is stored; never the key."""
     last_test: LastTest | None
+    context_windows: dict[str, int]
+    """Model -> its context window, passed to Codex for a project's run (T84)."""
+
+
+class ContextWindowInput(BaseModel):
+    """``PUT …/{name}/context-window``: ``context_window`` null clears it."""
+
+    model: str = Field(min_length=1, max_length=100)
+    context_window: int | None = Field(default=None, ge=1, le=10_000_000)

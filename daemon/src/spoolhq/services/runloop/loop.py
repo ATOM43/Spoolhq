@@ -15,6 +15,7 @@ from functools import partial
 from pathlib import Path
 from typing import Literal
 
+from spoolhq.services.endpoints.resolve import first_refusal
 from spoolhq.services.gates import run_gates
 from spoolhq.services.git import GitError, Worktree, WorktreeManager, ensure_clean
 from spoolhq.services.git import ensure_no_operation_in_progress as ensure_no_operation
@@ -299,6 +300,8 @@ class RunLoop:
         settings, workspace, run_log = self._project(project)
         if settings.commands.test is None:
             raise RunLoopError(NO_TEST_COMMAND)
+        if self.agents is None and (refused := first_refusal(settings.agents, self.home)):
+            raise RunLoopError(refused)  # before a run row or worktree exists (T84)
         with self._mutex:
             self._check_free(project)
             lock = take_run_lock(workspace, project)

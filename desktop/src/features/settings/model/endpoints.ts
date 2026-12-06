@@ -46,3 +46,17 @@ export async function deleteEndpoint(name: string) {
 export function testEndpoint(input: EndpointInput) {
   return body(api.POST("/api/settings/endpoints/test", { body: input }));
 }
+
+/** A model's context window on endpoint `name`, kept on this machine; null clears it. */
+export function setContextWindow(
+  name: string,
+  model: string,
+  contextWindow: number | null,
+) {
+  return body(
+    api.PUT("/api/settings/endpoints/{name}/context-window", {
+      params: { path: { name } },
+      body: { model, context_window: contextWindow },
+    }),
+  );
+}

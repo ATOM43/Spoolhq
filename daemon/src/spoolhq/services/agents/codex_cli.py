@@ -7,6 +7,7 @@ configuration didn't hold (``CodexStreamParser``). The prompt goes to stdin only
 process call is an argument list. See ``docs/agents.md``.
 """
 
+import dataclasses
 import json
 import os
 import shutil
@@ -30,7 +31,7 @@ from spoolhq.services.agents.codex_config import (
     with_codex_home,
 )
 from spoolhq.services.agents.codex_stream import CodexStreamParser
-from spoolhq.services.agents.endpoint import endpoint_token, missing_token
+from spoolhq.services.agents.endpoint import CustomEndpoint, endpoint_token, missing_token
 from spoolhq.services.agents.model import (
     AgentPolicy,
     BackendInfo,
@@ -105,7 +106,9 @@ class CodexCliRunner:
     """``AgentRunner`` for the ``codex`` CLI (Codex CLI 0.166.0 or newer).
 
     ``base_url`` and ``model`` come from ``agents.backends`` in ``project.yaml``: a custom
-    endpoint becomes a per-run model provider with SpoolHQ's own token. ``codex_cmd``,
+    endpoint becomes a per-run model provider with SpoolHQ's own token. ``endpoint`` is
+    one the project names (T84), already resolved, which wins over ``base_url``: its key
+    goes into the child's environment only. ``codex_cmd``,
     ``platform``, ``which``, ``home`` and ``system_config`` are injectable for tests only,
     and so is ``allow_temp_worktree`` (tests' worktrees live in temp folders), which
     ``make_runner`` never sets: a worktree under a shared temp folder is refused.
@@ -123,9 +126,11 @@ class CodexCliRunner:
         *,
         base_url: str | None = None,
         model: str | None = None,
+        endpoint: CustomEndpoint | None = None,
         allow_temp_worktree: bool = False,
     ) -> None:
         self.base_url = base_url
+        self.endpoint = endpoint
         self._allow_temp_worktree = allow_temp_worktree
         self.model = model
         self._codex_cmd = tuple(codex_cmd) if codex_cmd is not None else None
@@ -192,7 +197,9 @@ class CodexCliRunner:
         version = format_version(parsed) if parsed else probed[1].strip() or None
 
         method: str | None
-        if self.base_url is not None:
+        if self.endpoint is not None:  # resolved with its key, or it would be refused
+            logged_in, method, login_hint = True, "endpoint key", LOGIN_HINT
+        elif self.base_url is not None:
             # A custom endpoint gets SpoolHQ's token, never the user's login.
             logged_in, method = self._token() is not None, "endpoint token"
             login_hint = missing_token(self.name, self.base_url)
@@ -276,6 +283,8 @@ class CodexCliRunner:
         if refused is not None:
             raise BackendUnavailableError(refused)
         env = {**self._env(), **policy.tool_env()}
+        if self.endpoint is not None:
+            env[self.endpoint.key_var] = self.endpoint.key
         in_temp = temp_worktree_refusal(policy.worktree, env)
         if in_temp is not None and not self._allow_temp_worktree:
             raise BackendUnavailableError(in_temp)
@@ -290,9 +299,15 @@ class CodexCliRunner:
         )
         if model is None:  # --ignore-user-config: never fall back to the CLI's default
             return parser.finish(Outcome.ERROR, no_model(BACKEND_NAME))
-        argv = build_argv(cmd, policy, model=model, base_url=self.base_url)
+        argv = build_argv(cmd, policy, model=model, base_url=self.base_url, endpoint=self.endpoint)
         session = Session(argv, policy.worktree, env, prompt, label="Codex CLI")
         try:
-            return session.drive(parser, budget, on_event, on_raw, cancel)
+            result = session.drive(parser, budget, on_event, on_raw, cancel)
         finally:
             session.close()
+        if self.endpoint is None:
+            return result
+        # Codex's own errors could quote what it was given; the key never leaves.
+        redact = self.endpoint.redact
+        error = None if result.error is None else redact(result.error)
+        return dataclasses.replace(result, summary=redact(result.summary), error=error)

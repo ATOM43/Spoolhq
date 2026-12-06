@@ -615,3 +615,8 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 609 · An endpoint's key is in the keychain as `endpoint-key:<name>`, write-only · docs/decisions/agents.md
 610 · Test probes the form's values; the result is kept only on the saved endpoint it describes · docs/decisions/agents.md
 611 · The probe timeout is 3 s; the 15 s constants are left alone · docs/decisions/agents.md
+612 · A role stores only an endpoint's name and model; its context window is kept per model on the endpoint · docs/decisions/agents.md
+613 · A role's endpoint is resolved when a run starts, and a failure refuses the run; nothing falls back · docs/decisions/agents.md
+614 · Every Codex `-c` value from stored or typed text goes through one TOML string helper; the provider id is `spoolhq_<name>` · docs/decisions/agents.md
+615 · The run's key comes from `SPOOLHQ_ENDPOINT_KEY_<NAME>`, then the keychain, and reaches only the child's environment · docs/decisions/agents.md
+616 · A 404 from the `/responses` route has its own message, in the Calls tools probe · docs/decisions/agents.md

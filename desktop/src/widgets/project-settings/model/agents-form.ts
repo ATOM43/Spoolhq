@@ -1,6 +1,7 @@
 /**
  * The Agents section's form and how it maps to `project.yaml`'s `agents`. A role is a
- * backend name, or `{backend, model}` when it has its own model; each backend's model
+ * backend name, or `{backend, model, endpoint}` when it has its own model or names an
+ * endpoint from this machine's Settings (T84: only the name); each backend's model
  * and base URL (`agents.backends.<name>`) are that backend's defaults. Only what the
  * user changed is touched; the daemon writes just those keys.
  */
@@ -15,6 +16,8 @@ export const ROLE_TITLES: Record<Role, string> = {
 };
 /** `agents.default` when the file doesn't set it (the daemon's model default). */
 export const DEFAULT_BACKEND = "claude-code-cli";
+/** The one backend that can run through a custom endpoint (T84). */
+export const ENDPOINT_BACKEND = "codex-cli";
 
 export interface BackendFields {
   model: string;
@@ -24,6 +27,9 @@ export interface BackendFields {
 export interface RoleFields {
   backend: string; // "" = Use default
   model: string; // "" = the backend's model
+  endpoint: string; // "" = none: the backend's own login
+  /** UI only: "a custom endpoint" is chosen, even before an endpoint is. */
+  custom: boolean;
 }
 
 export interface AgentsForm {
@@ -72,23 +78,35 @@ export function formFrom(settings: Data): AgentsForm {
 function roleFrom(value: unknown): RoleFields {
   const entry = typeof value === "string" ? { backend: value } : record(value);
   const backend = text(entry.backend);
+  const endpoint = text(entry.endpoint);
   return {
     backend: backend === USE_DEFAULT ? "" : backend,
     model: text(entry.model),
+    endpoint,
+    custom: endpoint !== "",
   };
 }
 
-/** A role as `project.yaml` holds it: a mapping only when it has a model. */
+/** A role as `project.yaml` holds it: a mapping only when it has a model or endpoint. */
 function roleValue(fields: RoleFields, before: unknown): unknown {
   const same = roleFrom(before);
-  if (same.backend === fields.backend && same.model === fields.model.trim()) {
+  const model = fields.model.trim();
+  const endpoint = fields.custom ? fields.endpoint : "";
+  if (
+    same.backend === fields.backend &&
+    same.model === model &&
+    same.endpoint === endpoint
+  ) {
     return before; // unchanged: keep the file's spelling
   }
-  const model = fields.model.trim();
-  if (!model) {
+  if (!model && !endpoint) {
     return fields.backend || undefined;
   }
-  return fields.backend ? { backend: fields.backend, model } : { model };
+  return {
+    ...(fields.backend ? { backend: fields.backend } : {}),
+    ...(model ? { model } : {}),
+    ...(endpoint ? { endpoint } : {}),
+  };
 }
 
 export function fieldsOf(form: AgentsForm, backend: string): BackendFields {

@@ -56,6 +56,7 @@ function endpoint(extra: Partial<Endpoint> = {}): Endpoint {
     label: "Llama",
     key_set: true,
     last_test: null,
+    context_windows: {},
     ...extra,
   };
 }
