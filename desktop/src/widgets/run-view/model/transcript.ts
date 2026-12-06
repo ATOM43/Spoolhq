@@ -20,7 +20,16 @@ export type Row =
       added: number | null;
       removed: number | null;
     }
-  | { kind: "note"; seq: number; text: string };
+  | { kind: "note"; seq: number; text: string }
+  | {
+      /** SpoolHQ ran the project's formatter on the attempt (T71): not the agent. */
+      kind: "repair";
+      seq: number;
+      command: string;
+      files: string[];
+      refused: string | null;
+      gatesPassed: boolean;
+    };
 
 const str = (value: unknown): string =>
   typeof value === "string" ? value : "";
@@ -135,6 +144,16 @@ export function toRows(events: readonly RunEvent[]): Row[] {
             text: `Paused by a usage limit · resumes ${time(data.reset_at)}`,
           });
         }
+        break;
+      case "attempt.repair":
+        rows.push({
+          kind: "repair",
+          seq: event.seq,
+          command: str(data.command),
+          files: Array.isArray(data.files) ? data.files.map(str) : [],
+          refused: typeof data.refused === "string" ? data.refused : null,
+          gatesPassed: data.gates_passed === true,
+        });
         break;
       case "attempt.started":
         rows.push({

@@ -1131,6 +1131,42 @@ export interface components {
             /** Fake Runner */
             fake_runner?: string | null;
         };
+        /**
+         * AttemptFailure
+         * @description What a failed attempt failed on (T71).
+         */
+        AttemptFailure: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "format" | "lint" | "test" | "coverage" | "file_size" | "secret_scan" | "test_guard" | "acceptance" | "review" | "agent_error" | "usage_limited" | "policy_denied" | "unknown";
+            /** Failed */
+            failed: string[];
+            /** Fingerprint */
+            fingerprint: string;
+            /** Stop */
+            stop?: "no_progress" | null;
+        };
+        /**
+         * AttemptRepair
+         * @description The project's formatter, run by SpoolHQ on the attempt instead of a retry (T71).
+         */
+        AttemptRepair: {
+            /** Command */
+            command: string;
+            /** Status */
+            status: string;
+            /**
+             * Files
+             * @default []
+             */
+            files: string[];
+            /** Refused */
+            refused?: string | null;
+            /** Gates Passed */
+            gates_passed: boolean;
+        };
         /** AttemptView */
         AttemptView: {
             /** Number */
@@ -1153,6 +1189,8 @@ export interface components {
             started_at: string;
             /** Ended At */
             ended_at: string | null;
+            failure?: components["schemas"]["AttemptFailure"] | null;
+            repair?: components["schemas"]["AttemptRepair"] | null;
         };
         /** BackendView */
         BackendView: {
@@ -2271,6 +2309,8 @@ export interface components {
             started_at: string;
             /** Ended At */
             ended_at: string | null;
+            failure?: components["schemas"]["AttemptFailure"] | null;
+            repair?: components["schemas"]["AttemptRepair"] | null;
             /** Run Id */
             run_id: number;
         };

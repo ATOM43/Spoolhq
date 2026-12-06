@@ -2,6 +2,7 @@ import { Clock, LoaderCircle } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
 import {
+  FailureBadge,
   useArtifact,
   type LoadProgress,
   type RunDetail,
@@ -82,6 +83,7 @@ export function RunLayout({
   const [file, setFile] = useState<string | null>(null);
   const diff = useArtifact("diff", project, run.id, attempt, live.stamps.diff);
   const max = useMaxAttempts(project);
+  const shownAttempt = run.attempts.find((a) => a.number === attempt);
   const title = useTickets(project).data?.tickets.find(
     (t) => t.id === run.ticket_id,
   )?.meta.title;
@@ -107,6 +109,7 @@ export function RunLayout({
             {max !== null && attempt <= max ? ` of ${String(max)}` : ""}
           </span>
         ) : null}
+        {shownAttempt ? <FailureBadge attempt={shownAttempt} /> : null}
         {backendLabel(backend) ? (
           <span className="text-sm text-ink-muted">
             {backendLabel(backend)}

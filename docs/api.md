@@ -308,6 +308,7 @@ What a run records, by `type` (the `data` models are in the OpenAPI components):
 | `run.started`, `run.status`, `run.interrupted`, `run.phase` | `RunStartedData`, `RunStatusData` (`from`, `to`, `reason`, `reset_at`), `RunInterruptedData`, `RunPhaseData` (`phase`, `text`) | the run itself; `run.phase` is the line `spool run` prints |
 | `step` | `StepData`: `step` (`worktree`, `implement`, `gates`, `review`, `policy`, `integrate`), `state` (`running`, `passed`, `failed`, `skipped`), `attempt`; while the gates run, `gate`, `command` and `done` (the gates finished so far: `name`, `command`, `status`, `duration_ms`) | each step starting and ending, and each gate starting (another `gates` `running` event); a retry starts again at `implement` with the next attempt number |
 | `attempt.started`, `attempt.finished` | `AttemptStartedData` (`number`, `kind`, `backend`, `model`), `AttemptFinishedData` (`number`, `status`) | |
+| `attempt.repair` | `command`, `status`, `files`, `refused`, `gates_passed` | SpoolHQ ran the project's `format` command on the attempt ([run loop](run-loop.md#failure-classes)) |
 | `agent.message` | `text` (at most 20,000 characters) | the implementer's text |
 | `agent.tool_call`, `agent.tool_result` | `id`, `name`, `input_summary` (JSON, cut to 2,000 characters); `id`, `text` (the first 200 lines), `lines` (how many it had), `is_error` | a result answers the call with the same `id`; the time between them is the call's duration |
 | `agent.file_edit` | `path`, `added`, `removed` (lines, null when unknown) | |

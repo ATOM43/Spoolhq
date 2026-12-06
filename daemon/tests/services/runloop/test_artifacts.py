@@ -12,7 +12,7 @@ from spoolhq.services.runloop.artifacts import PATCH_LINES
 
 
 def _stored(run: GateRun) -> dict[str, object]:
-    # As machine.run_gates writes gates.json.
+    # As quality.run_gates writes gates.json.
     return {"passed": run.passed, "results": [dataclasses.asdict(r) for r in run.results]}
 
 

@@ -133,6 +133,51 @@ class Discarded(BaseModel):
     status: Literal["ready"] = "ready"
 
 
+FailureKind = Literal[
+    "format",
+    "lint",
+    "test",
+    "coverage",
+    "file_size",
+    "secret_scan",
+    "test_guard",
+    "acceptance",
+    "review",
+    "agent_error",
+    "usage_limited",
+    "policy_denied",
+    "unknown",
+]
+
+
+class AttemptFailure(BaseModel):
+    """What a failed attempt failed on (T71)."""
+
+    kind: FailureKind
+    """The class of its first failure in run order."""
+    failed: list[str]
+    """Everything that failed, in run order: gate names, ``item N``, an outcome, a command."""
+    fingerprint: str
+    stop: Literal["no_progress"] | None = None
+    """``no_progress``: it failed like the attempt before it, so the ticket stopped."""
+
+    @classmethod
+    def of(cls, data: dict[str, Any] | None) -> "AttemptFailure | None":
+        return None if data is None else cls(**{**data, "kind": data["class"]})
+
+
+class AttemptRepair(BaseModel):
+    """The project's formatter, run by SpoolHQ on the attempt instead of a retry (T71)."""
+
+    command: str
+    status: str
+    """The formatter's gate status, or ``refused`` when it isn't a declared command."""
+    files: list[str] = []
+    """What it changed, committed on the attempt."""
+    refused: str | None = None
+    gates_passed: bool
+
+
 class AttemptView(BaseModel):
     number: int
     """Counts per ticket across its runs; the artifact URL uses it."""
@@ -146,6 +191,8 @@ class AttemptView(BaseModel):
     cost_micro_usd: int | None
     started_at: str
     ended_at: str | None
+    failure: AttemptFailure | None = None
+    repair: AttemptRepair | None = None
 
     @classmethod
     def of(cls, attempt: Attempt) -> "AttemptView":
@@ -160,6 +207,8 @@ class AttemptView(BaseModel):
             cost_micro_usd=attempt.cost_micro_usd,
             started_at=attempt.started_at,
             ended_at=attempt.ended_at,
+            failure=AttemptFailure.of(attempt.failure),
+            repair=AttemptRepair(**attempt.repair) if attempt.repair else None,
         )
 
 

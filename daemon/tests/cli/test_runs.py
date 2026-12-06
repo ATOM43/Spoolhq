@@ -5,7 +5,15 @@ from pathlib import Path
 from typer.testing import CliRunner
 
 from spoolhq.cli import app
-from spoolhq.services.runs import AttemptKind, AttemptStatus, RunLog, RunStatus, state_db_path
+from spoolhq.services.runs import (
+    AttemptKind,
+    AttemptStatus,
+    RunLog,
+    RunStatus,
+    record_failure,
+    record_repair,
+    state_db_path,
+)
 from tests.conftest import FixedClock
 
 runner = CliRunner()
@@ -74,6 +82,10 @@ def test_runs_list_filters_by_ticket(workspace: Path, clock: FixedClock) -> None
 
 def test_runs_show_lists_attempts_with_folders(workspace: Path, clock: FixedClock) -> None:
     first, _ = seed(workspace, clock)
+    with RunLog(workspace, clock=clock, daemon_instance="x") as log:
+        attempt = log.list_attempts(first)[0]
+        record_failure(log, attempt, {"class": "lint", "failed": ["lint"], "stop": "no_progress"})
+        record_repair(log, attempt, {"command": "just fmt", "files": [], "gates_passed": False})
 
     result = runner.invoke(app, ["runs", "show", "demo", str(first)])
 
@@ -87,8 +99,17 @@ def test_runs_show_lists_attempts_with_folders(workspace: Path, clock: FixedCloc
     assert "Attempts (2):" in out
     attempt_lines = [line.split() for line in out.splitlines() if "runs/T04/" in line]
     assert attempt_lines == [
-        ["1", "initial", "gates_failed", "100", "50", "$0.001500", "runs/T04/001"],
-        ["2", "gate_retry", "approved", "10", "5", "-", "runs/T04/002"],
+        [
+            "1",
+            "initial",
+            "gates_failed",
+            "lint(no_progress)+repair",
+            "100",
+            "50",
+            "$0.001500",
+            "runs/T04/001",
+        ],
+        ["2", "gate_retry", "approved", "-", "10", "5", "-", "runs/T04/002"],
     ]
 
 

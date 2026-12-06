@@ -5,6 +5,7 @@ import {
   CircleSlash,
   CircleX,
   Eye,
+  Repeat,
 } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -58,6 +59,20 @@ export function ResultPanel({
         </Result>
       );
     case "blocked":
+      if (run.attempts.at(-1)?.failure?.stop === "no_progress") {
+        // Not a dead end: unblocking with a note starts a fresh round of attempts.
+        return (
+          <Result icon={<Repeat />} tone="text-warning">
+            <span>Stopped, no progress: {run.reason ?? ""}</span>
+            <span className="text-ink-muted">
+              Say what should change and unblock it.
+            </span>
+            <Button size="sm" onClick={open}>
+              Unblock with a note
+            </Button>
+          </Result>
+        );
+      }
       return (
         <Result icon={<CircleX />} tone="text-danger">
           <span>Blocked: {run.reason ?? "no reason recorded"}</span>

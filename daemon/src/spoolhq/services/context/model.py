@@ -79,6 +79,18 @@ class PreviousAttempt:
     comments), from GitHub: untrusted, shown in its own fenced block."""
     system_note: str | None = None
     """SpoolHQ's own explanation: a timeout, a turn limit, a conflict ("Note from SpoolHQ")."""
+    attempt: int | None = None
+    """The number of the attempt this prompt is for (T71)."""
+    budget: int | None = None
+    """The most attempts the round takes: 1 + gate_retries + review_retries."""
+    failure_class: str | None = None
+    """The last attempt's failure class (``runloop/failures.py``), a closed list."""
+    format_command: str | None = None
+    """``commands.format``, named when the class is ``format``."""
+    lint_command: str | None = None
+    """``commands.lint``, named for a ``format`` failure when no format command is set."""
+    denied: tuple[str, ...] = ()
+    """Commands the last attempt's agent was denied by policy: untrusted agent text."""
 
     def __post_init__(self) -> None:
         if self.kind not in ATTEMPT_KINDS:

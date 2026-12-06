@@ -43,11 +43,35 @@ T04 · done
 
 The attempt folder `runs/<ticket>/<NNN>/` holds `prompt.md` (the implementer's rendered prompt), `transcript.jsonl` (the implementer's and then the reviewer's raw stream), `gates.json` and the gate logs, `diff.patch` and `review.json`. Token usage is recorded per attempt, so `run_usage` sums it per run.
 
+## Failure classes
+
+Every failed attempt gets one class from a closed list, stored in `attempts.failure` with everything that failed and a fingerprint. The API returns it as `failure`, the Run tab shows it as an icon and label, and `spool runs show` has it in its FAILURE column (`runloop/failures.py`, T71):
+
+| Class | When |
+| --- | --- |
+| `format` | the lint log shows a formatter's check failing (Prettier, ruff format, black, Biome, rustfmt) before any lint error |
+| `lint` | a lint or type check failed |
+| `test` | the test gate failed |
+| `coverage` | the test guard failed on coverage alone |
+| `file_size`, `secret_scan`, `test_guard`, `acceptance` | that gate failed |
+| `review` | gates passed, the reviewer asked for changes (identifiers: `item N`) |
+| `agent_error` | the agent crashed, timed out, hit a turn or budget limit, or returned no run note |
+| `usage_limited` | a usage limit (the run pauses) |
+| `policy_denied` | the agent was denied a command by policy and the run ended in error, or it edited a notes file |
+| `unknown` | anything else (an install or smoke failure) |
+
+An attempt failing several gates is classified by the first in run order; there is no format gate, so within the lint log whichever message comes first counts first.
+
+- **Formatting is repaired in code.** For a `format` failure in a project that declares `commands.format`, the loop runs that command once, matched token for token against the declared commands (never a prefix), commits what it changed and runs the gates again. This is not an attempt: no agent, no retry used. It is recorded on the attempt (`attempts.repair`), as an `attempt.repair` event the transcript shows, in `transcript.jsonl`, and as a phase line `T04 attempt 2 · repair · just fmt · 3 files · ✓ passed`. If the gates still fail, the attempt is rejected as usual. With no `format` command nothing runs, and the retry prompt names the lint command.
+- **No progress stops the ticket.** The fingerprint is the class plus the sorted identifiers. When a retry fails with the same fingerprint as the attempt before it, the ticket is blocked, `no progress: attempts 2 and 3 failed the same way, test (test)`, and the retries left aren't used (`failure.stop: no_progress`). An attempt a person starts (the first, or `pr_changes` after a rejection or an unblock) begins a fresh history, so unblocking with a note is the way on.
+- **The retry prompt** ends its `<previous_attempt>` block with "What failed, in short": the attempt number out of the round's maximum, the class, the 10,500-character cap on gate output, the exact command for a formatting failure, and any commands denied by policy, which stay denied.
+
 ## Counting retries
 
 - `limits.gate_retries` (default 3) counts gate rounds only, `limits.review_retries` (default 2) review rounds only. A gate retry doesn't reset the review counter, nor the other way round.
 - The counters are the number of the run's `gate_retry` or `review_retry` attempts, read from the attempt rows, so a resumed run counts exactly like one that never stopped.
 - An `interrupted` attempt (cut off by a usage limit, a pause or a crash) never counts. The attempt that resumes it has the same kind and counts once.
+- A round (from the newest attempt a person started) runs at most `1 + gate_retries + review_retries` attempts, 6 by default, conflict retries included: `attempts used up: 6 of 6 (1 + gate_retries + review_retries)`.
 
 ## Agent outcomes
 

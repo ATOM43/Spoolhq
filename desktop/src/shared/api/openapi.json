@@ -3651,6 +3651,103 @@
         ],
         "title": "AgentsView"
       },
+      "AttemptFailure": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "format",
+              "lint",
+              "test",
+              "coverage",
+              "file_size",
+              "secret_scan",
+              "test_guard",
+              "acceptance",
+              "review",
+              "agent_error",
+              "usage_limited",
+              "policy_denied",
+              "unknown"
+            ],
+            "title": "Kind"
+          },
+          "failed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Failed"
+          },
+          "fingerprint": {
+            "type": "string",
+            "title": "Fingerprint"
+          },
+          "stop": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "no_progress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "failed",
+          "fingerprint"
+        ],
+        "title": "AttemptFailure",
+        "description": "What a failed attempt failed on (T71)."
+      },
+      "AttemptRepair": {
+        "properties": {
+          "command": {
+            "type": "string",
+            "title": "Command"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files",
+            "default": []
+          },
+          "refused": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refused"
+          },
+          "gates_passed": {
+            "type": "boolean",
+            "title": "Gates Passed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "command",
+          "status",
+          "gates_passed"
+        ],
+        "title": "AttemptRepair",
+        "description": "The project's formatter, run by SpoolHQ on the attempt instead of a retry (T71)."
+      },
       "AttemptView": {
         "properties": {
           "number": {
@@ -3720,6 +3817,26 @@
               }
             ],
             "title": "Ended At"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttemptFailure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repair": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttemptRepair"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -7046,6 +7163,26 @@
               }
             ],
             "title": "Ended At"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttemptFailure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repair": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttemptRepair"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "run_id": {
             "type": "integer",

@@ -15,6 +15,7 @@ from spoolhq.services.runs.db import (
     state_db_path,
     utc_now,
 )
+from spoolhq.services.runs.failures import record_failure, record_repair
 from spoolhq.services.runs.files import (
     ARTIFACT_NAMES,
     ArtifactName,
@@ -128,7 +129,9 @@ __all__ = [
     "load_session",
     "save_session",
     "redact_attempt",
+    "record_failure",
     "record_prompt",
+    "record_repair",
     "record_run_note",
     "recover_interrupted",
     "set_pull_request",

@@ -34,6 +34,7 @@ from tests.services.runloop.conftest import (
     LoopFactory,
     Merging,
     Transcripts,
+    changing,
     failing,
     gate_result,
 )
@@ -171,9 +172,7 @@ def test_gates_failing_four_times_blocks(
     projects_dir: Path,
     worktrees: Path,
 ) -> None:
-    loop, gates = make_loop(
-        [transcripts.implement() for _ in range(4)], gates=[failing("tests/t.py::test_a")]
-    )
+    loop, gates = make_loop([transcripts.implement() for _ in range(4)], gates=changing(4))
 
     run = run_once(loop)
 
@@ -195,10 +194,10 @@ def test_gates_failing_four_times_blocks(
 def test_changes_requested_three_times_blocks(
     make_loop: LoopFactory, transcripts: Transcripts, registry: RunRegistry, worktrees: Path
 ) -> None:
-    unmet = (True, False, True)
+    unmet = [(True, False, True), (False, True, True), (True, False, True)]
     loop, _ = make_loop(
         [transcripts.implement() for _ in range(3)],
-        [transcripts.review("changes_requested", unmet) for _ in range(3)],
+        [transcripts.review("changes_requested", items) for items in unmet],
     )
 
     run = run_once(loop)
@@ -497,7 +496,7 @@ def test_the_block_reason_names_every_failing_gate_in_run_order(
             gate_result("test", GateStatus.FAILED, ["tests/t.py::test_a"]),
         )
     )
-    loop, _ = make_loop([transcripts.implement() for _ in range(4)], gates=[both])
+    loop, _ = make_loop([transcripts.implement() for _ in range(4)], gates=[*changing(3), both])
 
     run = run_once(loop)
 

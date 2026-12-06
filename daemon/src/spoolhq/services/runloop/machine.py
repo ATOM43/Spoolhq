@@ -20,7 +20,7 @@ from spoolhq.services.agents import (
     Outcome,
     RunResult,
 )
-from spoolhq.services.gates import GateResult, GateRun, check_done_when
+from spoolhq.services.gates import GateRun, check_done_when
 from spoolhq.services.git import (
     conclude_merge,
     conflict_files,
@@ -30,6 +30,14 @@ from spoolhq.services.git import (
 )
 from spoolhq.services.notes import RunNote, RunNoteError, parse_run_note
 from spoolhq.services.review import GateLine, ReviewInputs, ReviewResult, review
+from spoolhq.services.runloop.failures import (
+    Failure,
+    FailureClass,
+    classify_agent,
+    classify_gates,
+    classify_review,
+    reject,
+)
 from spoolhq.services.runloop.guards import (
     attempt_message,
     planted_settings,
@@ -37,29 +45,34 @@ from spoolhq.services.runloop.guards import (
     refused_settings,
 )
 from spoolhq.services.runloop.integrator import IntegrationStatus
-from spoolhq.services.runloop.model import Ending, EndKind, RunContext, record_step
+from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.preinstall import install_worktree
 from spoolhq.services.runloop.prompting import implementer_prompt
-from spoolhq.services.runloop.quality import builtin_gates
+from spoolhq.services.runloop.quality import run_gates
+from spoolhq.services.runloop.repair import run_format
+from spoolhq.services.runloop.retries import (
+    RETRIES_RESET,
+    Step,
+    attempts_used_up,
+    retries_used,
+    retry_or_block,
+)
 from spoolhq.services.runloop.transcript import Recorder
 from spoolhq.services.runs import (
     ArtifactName,
     Attempt,
     AttemptKind,
     AttemptStatus,
-    EventKind,
-    RunLog,
     append_transcript,
-    attempt_dir,
+    record_failure,
     record_prompt,
+    record_repair,
     record_run_note,
-    redact_attempt,
     write_artifact,
 )
 
 IMPLEMENTER_MAX_TURNS = 100
-RETRIES_RESET = "retries_reset_after"
-"""Log-event key: retries count only attempts after this attempt id (an unblock)."""
+__all__ = ["RETRIES_RESET", "drive", "next_kind", "retries_used"]
 PROMPTS_DIR = "prompts"
 EARLY_STOPS = (Outcome.TIMED_OUT, Outcome.MAX_TURNS, Outcome.BUDGET_EXHAUSTED)
 # Where the next attempt continues after the last finished one (see next_kind).
@@ -69,15 +82,9 @@ _NEXT_KIND = {
     AttemptStatus.ERROR: AttemptKind.GATE_RETRY,  # an implementer that stopped early
 }
 
-Step = Ending | AttemptKind
-
 
 def _git(ctx: RunContext, *args: str) -> str:
     return run_git(args, ctx.worktree.path).check().stdout
-
-
-def _retries(limit: int) -> str:
-    return f"{limit} retr{'y' if limit == 1 else 'ies'}"
 
 
 # --- deciding -------------------------------------------------------------------------
@@ -94,32 +101,6 @@ def next_kind(attempts: list[Attempt]) -> AttemptKind | None:
     if last.status in (AttemptStatus.APPROVED, AttemptStatus.NEEDS_HUMAN):
         return None
     return _NEXT_KIND.get(last.status, AttemptKind.INITIAL)
-
-
-def retry_or_block(ctx: RunContext, kind: AttemptKind, what: str, detail: str = "") -> Step:
-    """Start a retry of ``kind`` if the project's limit allows another, else block."""
-    limits = ctx.project.limits
-    limit = limits.gate_retries if kind is AttemptKind.GATE_RETRY else limits.review_retries
-    if retries_used(ctx.run_log, ctx.run.id, kind) < limit:
-        return kind
-    suffix = f": {detail}" if detail else ""
-    return Ending(EndKind.BLOCKED, f"{what} after {_retries(limit)}{suffix}")
-
-
-def retries_used(run_log: RunLog, run_id: int, kind: AttemptKind) -> int:
-    """The run's ``kind`` retries so far, counted from its latest unblock that reset them."""
-    after = 0
-    for event in run_log.events_since(0, run_id=run_id, limit=100_000):
-        reset = event.payload.get(RETRIES_RESET) if event.kind is EventKind.LOG else None
-        if isinstance(reset, int):
-            after = reset
-    return sum(
-        1
-        for attempt in run_log.list_attempts(run_id)
-        if attempt.id > after
-        and attempt.kind is kind
-        and attempt.status is not AttemptStatus.INTERRUPTED
-    )
 
 
 def over_budget(ctx: RunContext) -> str | None:
@@ -169,6 +150,9 @@ def agent_stopped(
     log = ctx.run_log
     if outcome is Outcome.CANCELLED:
         return interrupted(ctx, attempt) or Ending(EndKind.CANCELLED)
+    failure = classify_agent(log, attempt, outcome)
+    if outcome is Outcome.USAGE_LIMITED or outcome not in EARLY_STOPS:
+        record_failure(log, attempt, failure.record())
     cap_h = ctx.project.limits.max_usage_pause_h
     if outcome is Outcome.USAGE_LIMITED and (
         reset_at is not None and reset_at - ctx.clock() > timedelta(hours=cap_h)
@@ -190,19 +174,21 @@ def agent_stopped(
         return Ending(EndKind.BLOCKED, f"{role} error: {error or outcome}")
     if role == "implementer":
         write_artifact(attempt, ArtifactName.GATES, json.dumps({"stopped": outcome.value}))
-        log.finish_attempt(attempt.id, AttemptStatus.ERROR)
-        return retry_or_block(ctx, AttemptKind.GATE_RETRY, f"implementer stopped ({outcome})")
+        return reject(ctx, attempt, AttemptStatus.ERROR, failure) or retry_or_block(
+            ctx, AttemptKind.GATE_RETRY, f"implementer stopped ({outcome})"
+        )
     write_artifact(attempt, ArtifactName.REVIEW, json.dumps({"stopped": outcome.value}))
-    log.finish_attempt(attempt.id, AttemptStatus.CHANGES_REQUESTED)
-    return retry_or_block(ctx, AttemptKind.REVIEW_RETRY, f"reviewer stopped ({outcome})")
+    return reject(ctx, attempt, AttemptStatus.CHANGES_REQUESTED, failure) or retry_or_block(
+        ctx, AttemptKind.REVIEW_RETRY, f"reviewer stopped ({outcome})"
+    )
 
 
-def send_back(ctx: RunContext, attempt: Attempt, message: str) -> Step:
+def send_back(ctx: RunContext, attempt: Attempt, message: str, failure: Failure) -> Step:
     """Fail the attempt with ``message`` and hand it back to the agent as a gate retry."""
     ctx.phase("implement", f"{ctx.ticket_id} attempt {attempt.number} · {message}", attempt)
     write_artifact(attempt, ArtifactName.GATES, json.dumps({"stopped": message, "refused": True}))
-    ctx.run_log.finish_attempt(attempt.id, AttemptStatus.ERROR)
-    return retry_or_block(ctx, AttemptKind.GATE_RETRY, message)
+    ending = reject(ctx, attempt, AttemptStatus.ERROR, failure)
+    return ending or retry_or_block(ctx, AttemptKind.GATE_RETRY, message)
 
 
 # --- the steps ------------------------------------------------------------------------
@@ -210,7 +196,7 @@ def send_back(ctx: RunContext, attempt: Attempt, message: str) -> Step:
 
 def implement(ctx: RunContext, attempt: Attempt) -> tuple[RunResult, str]:
     """Run the implementer with the writing policy; its result and full final text."""
-    prompt = implementer_prompt(ctx, attempt.kind)
+    prompt = implementer_prompt(ctx, attempt)
     record_prompt(ctx.run_log, attempt, prompt)
     policy = AgentPolicy.for_worktree(
         ctx.worktree.path, ctx.project.commands.for_implementer(), ctx.home
@@ -265,52 +251,6 @@ def commit(ctx: RunContext, attempt: Attempt, label: str) -> None:
     text = f"{sha[:7]} ({len(files)} files)" if sha else "no changes"
     ctx.phase("commit", f"{label} · commit · {text}", attempt)
     write_artifact(attempt, ArtifactName.DIFF, _git(ctx, "diff", f"{ctx.worktree.base_sha}...HEAD"))
-
-
-def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
-    commands = ctx.project.commands.model_dump()
-
-    def started(name: str, done: tuple[GateResult, ...]) -> None:
-        # The Run tab's rows so far; output waits for gates.json.
-        rows = [
-            {
-                "name": r.name,
-                "command": r.command,
-                "status": r.status.value,
-                "duration_ms": round(r.duration_s * 1000),
-            }
-            for r in done
-        ]
-        extra = {"gate": name, "command": commands.get(name) or "", "done": rows}
-        record_step(ctx.run_log, ctx.run.id, "gates", "running", attempt, extra)
-
-    gate_run = ctx.gates(
-        ctx.worktree.path,
-        commands,
-        ctx.project.gates.command_timeouts(),
-        attempt_dir(ctx.workspace, attempt),
-        on_gate=started,
-        log_root=ctx.workspace.resolve(),  # attempt_dir is resolved too
-        smoke_enabled=ctx.project.gates.smoke.enabled,
-    )
-    built_in, coverage, found = builtin_gates(ctx, gate_run)
-    gate_run = GateRun((*gate_run.results, *built_in))
-    tests = [name for result in gate_run.results for name in result.failing_tests]
-    data = {
-        "passed": gate_run.passed,
-        "results": [dataclasses.asdict(result) for result in gate_run.results],
-        "failures": list(gate_run.to_gate_failures()),
-        "coverage": coverage,
-    }
-    write_artifact(attempt, ArtifactName.GATES, json.dumps(data, indent=2, default=str))
-    redact_attempt(ctx.run_log, attempt, found)  # under the run lock this worker holds
-    first = gate_run.first_failure
-    if first is None:
-        text = "✓ passed"
-    else:
-        text = f"✗ {first.name}" + (f" ({len(set(tests))} failing)" if tests else "")
-    ctx.phase("gates", f"{label} · gates · {text}", attempt)
-    return gate_run
 
 
 def _transcript(attempt: Attempt, message: dict[str, Any]) -> None:
@@ -388,6 +328,24 @@ def integrate(ctx: RunContext) -> Step:
     return Ending(EndKind.BLOCKED, result.message)
 
 
+def repair_format(ctx: RunContext, attempt: Attempt, label: str, gate_run: GateRun) -> GateRun:
+    """Format failed and nothing before it: run the project's formatter once, commit
+    what it changed and run the gates again. Not an attempt; recorded on this one and
+    in its transcript. Without a ``format`` command the gates' result stands."""
+    repair = run_format(ctx, attempt)
+    if repair is None:
+        return gate_run
+    if repair.get("files"):
+        commit(ctx, attempt, f"{label} · format")
+        gate_run = run_gates(ctx, attempt, label)
+    record_repair(ctx.run_log, attempt, {**repair, "gates_passed": gate_run.passed})
+    files = len(repair.get("files", []))
+    after = "✓ passed" if gate_run.passed else "✗ still failing"
+    text = f"{label} · repair · {repair['command']} · {files} files · {after}"
+    ctx.phase("repair", text, attempt)
+    return gate_run
+
+
 def check_resolved(ctx: RunContext, attempt: Attempt, conflicted: tuple[str, ...]) -> Ending | None:
     """After a conflict retry: nothing unmerged and no marker left, else blocked."""
     left = unresolved_files(ctx.worktree.path, conflicted)
@@ -434,9 +392,9 @@ def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:
         return ending
     if problem := protected_edit(ctx):
         ctx.step("policy", "failed", attempt)
-        return send_back(ctx, attempt, problem)
+        return send_back(ctx, attempt, problem, Failure(FailureClass.POLICY_DENIED, ("edit",)))
     if isinstance(note, str):
-        return send_back(ctx, attempt, note)
+        return send_back(ctx, attempt, note, Failure(FailureClass.AGENT_ERROR, ("run_note",)))
     decisions = [dataclasses.asdict(decision) for decision in note.decisions]
     ctx.run = record_run_note(ctx.run_log, ctx.run.id, note.progress, note.summary, decisions)
     if ending := interrupted(ctx, attempt):
@@ -444,10 +402,13 @@ def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:
 
     ctx.step("gates", "running", attempt)
     gate_run = run_gates(ctx, attempt, label)
+    if not gate_run.passed and classify_gates(gate_run).cls is FailureClass.FORMAT:
+        gate_run = repair_format(ctx, attempt, label, gate_run)
     ctx.step("gates", "passed" if gate_run.passed else "failed", attempt)
     if not gate_run.passed:
-        ctx.run_log.finish_attempt(attempt.id, AttemptStatus.GATES_FAILED)
-        return retry_or_block(ctx, AttemptKind.GATE_RETRY, "gates failed", gate_run.failed_commands)
+        failed = reject(ctx, attempt, AttemptStatus.GATES_FAILED, classify_gates(gate_run))
+        detail = gate_run.failed_commands
+        return failed or retry_or_block(ctx, AttemptKind.GATE_RETRY, "gates failed", detail)
     if ending := interrupted(ctx, attempt):
         return ending
 
@@ -471,8 +432,8 @@ def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:
         status = AttemptStatus.APPROVED if approved else AttemptStatus.NEEDS_HUMAN
         ctx.run_log.finish_attempt(attempt.id, status)
         return integrate(ctx)
-    ctx.run_log.finish_attempt(attempt.id, AttemptStatus.CHANGES_REQUESTED)
-    return retry_or_block(ctx, AttemptKind.REVIEW_RETRY, "changes requested")
+    failed = reject(ctx, attempt, AttemptStatus.CHANGES_REQUESTED, classify_review(reviewed))
+    return failed or retry_or_block(ctx, AttemptKind.REVIEW_RETRY, "changes requested")
 
 
 def drive(ctx: RunContext, kind: AttemptKind | None) -> Ending:
@@ -483,7 +444,7 @@ def drive(ctx: RunContext, kind: AttemptKind | None) -> Ending:
             return ending
         if ctx.ceiling is not None and (reason := ctx.ceiling()):
             return Ending(EndKind.PAUSED, reason)  # the run's budget, not this ticket's
-        if reason := over_budget(ctx):
+        if reason := over_budget(ctx) or attempts_used_up(ctx, step):
             return Ending(EndKind.BLOCKED, reason)
         attempt = ctx.run_log.start_attempt(ctx.run.id, step, backend=ctx.agents.implementer.name)
         step = attempt_once(ctx, attempt)

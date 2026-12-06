@@ -175,8 +175,14 @@ _V13 = """
 ALTER TABLE runs ADD COLUMN unattended TEXT;
 """
 
+# Failure classes (T71): what an attempt failed on, and the repair SpoolHQ made, as JSON.
+_V14 = """
+ALTER TABLE attempts ADD COLUMN failure TEXT;
+ALTER TABLE attempts ADD COLUMN repair TEXT;
+"""
+
 MIGRATIONS: tuple[str, ...] = (
-    _V1, _V2, _V3, _V4, _V5, _V6, _V7, _V8, _V9, _V10, _V11, _V12, _V13,
+    _V1, _V2, _V3, _V4, _V5, _V6, _V7, _V8, _V9, _V10, _V11, _V12, _V13, _V14,
 )  # fmt: skip
 """Migration ``n`` (1-based) takes the database from version ``n - 1`` to ``n``."""
 

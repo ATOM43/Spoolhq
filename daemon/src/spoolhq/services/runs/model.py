@@ -74,6 +74,8 @@ class EventKind(StrEnum):
     RUN_PHASE = "run.phase"
     ATTEMPT_STARTED = "attempt.started"
     ATTEMPT_FINISHED = "attempt.finished"
+    ATTEMPT_REPAIR = "attempt.repair"
+    """SpoolHQ ran the project's formatter on the attempt (T71): ``command``, ``files``."""
     AGENT_MESSAGE = "agent.message"
     AGENT_TOOL_CALL = "agent.tool_call"
     AGENT_FILE_EDIT = "agent.file_edit"
@@ -149,6 +151,10 @@ class Attempt:
     """The part of ``input_tokens`` read from the prompt cache."""
     prompt_sha256: str | None = None
     """The SHA-256 of the attempt's ``prompt.md``; ``None`` before it is written."""
+    failure: dict[str, Any] | None = None
+    """What it failed on (T71): ``class``, ``failed``, ``fingerprint``, maybe ``stop``."""
+    repair: dict[str, Any] | None = None
+    """The formatter SpoolHQ ran on it (T71): ``command``, ``files``, ``gates_passed``."""
 
 
 @dataclass(frozen=True)

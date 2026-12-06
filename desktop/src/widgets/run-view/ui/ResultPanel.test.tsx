@@ -47,6 +47,38 @@ describe("ResultPanel", () => {
     expect(calls.next).toHaveBeenCalled();
   });
 
+  it("stopped for no progress: names the failure and offers a way on", async () => {
+    const attempt = {
+      number: 2,
+      kind: "gate_retry",
+      status: "gates_failed",
+      backend: null,
+      model: null,
+      input_tokens: 0,
+      output_tokens: 0,
+      cost_micro_usd: null,
+      started_at: "2026-11-07T14:00:00Z",
+      ended_at: "2026-11-07T14:01:00Z",
+      failure: {
+        kind: "test" as const,
+        failed: ["test"],
+        fingerprint: "test:test",
+        stop: "no_progress" as const,
+      },
+      repair: null,
+    };
+    const reason =
+      "no progress: attempts 1 and 2 failed the same way, test (test)";
+    const calls = show(run({ status: "blocked", reason, attempts: [attempt] }));
+    expect(
+      screen.getByText(`Stopped, no progress: ${reason}`),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Unblock with a note" }),
+    );
+    expect(calls.open).toHaveBeenCalledWith("T15");
+  });
+
   it("blocked: the reason, and Unblock opens the drawer", async () => {
     const calls = show(
       run({ status: "blocked", reason: "gates failed after 3 retries" }),

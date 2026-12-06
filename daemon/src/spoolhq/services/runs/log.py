@@ -5,6 +5,7 @@ transaction. Events reach the bus only after their transaction commits, in id or
 a failed transaction publishes nothing.
 """
 
+import json
 import os
 import shutil
 import sqlite3
@@ -193,6 +194,8 @@ class RunLog:
             workspace=self.workspace,
             cache_read_tokens=row[14],
             prompt_sha256=row[15],
+            failure=json.loads(row[16]) if row[16] is not None else None,
+            repair=json.loads(row[17]) if row[17] is not None else None,
         )
 
     @staticmethod

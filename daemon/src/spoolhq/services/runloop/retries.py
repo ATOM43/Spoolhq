@@ -1,0 +1,68 @@
+"""How many attempts a ticket may still take: its gate and review retries, and the cap
+on attempts per round (T71). Retry counters come from the run's attempt rows, so a
+resumed run counts the same way; an ``interrupted`` attempt never counts."""
+
+from spoolhq.services.runloop.model import Ending, EndKind, RunContext
+from spoolhq.services.runs import Attempt, AttemptKind, AttemptStatus, EventKind, RunLog
+
+RETRIES_RESET = "retries_reset_after"
+"""Log-event key: retries count only attempts after this attempt id (an unblock)."""
+ROUND_STARTS = (AttemptKind.INITIAL, AttemptKind.PR_CHANGES)
+"""The attempts a person starts (a run, a rejection, an unblock); the rest are retries."""
+
+Step = Ending | AttemptKind
+
+
+def _retries(limit: int) -> str:
+    return f"{limit} retr{'y' if limit == 1 else 'ies'}"
+
+
+def retry_or_block(ctx: RunContext, kind: AttemptKind, what: str, detail: str = "") -> Step:
+    """Start a retry of ``kind`` if the project's limit allows another, else block."""
+    limits = ctx.project.limits
+    limit = limits.gate_retries if kind is AttemptKind.GATE_RETRY else limits.review_retries
+    if retries_used(ctx.run_log, ctx.run.id, kind) < limit:
+        return kind
+    suffix = f": {detail}" if detail else ""
+    return Ending(EndKind.BLOCKED, f"{what} after {_retries(limit)}{suffix}")
+
+
+def retries_used(run_log: RunLog, run_id: int, kind: AttemptKind) -> int:
+    """The run's ``kind`` retries so far, counted from its latest unblock that reset them."""
+    after = 0
+    for event in run_log.events_since(0, run_id=run_id, limit=100_000):
+        reset = event.payload.get(RETRIES_RESET) if event.kind is EventKind.LOG else None
+        if isinstance(reset, int):
+            after = reset
+    return sum(
+        1
+        for attempt in run_log.list_attempts(run_id)
+        if attempt.id > after
+        and attempt.kind is kind
+        and attempt.status is not AttemptStatus.INTERRUPTED
+    )
+
+
+def max_attempts(ctx: RunContext) -> int:
+    """The most attempts one round takes: the first, then every gate and review retry."""
+    return 1 + ctx.project.limits.gate_retries + ctx.project.limits.review_retries
+
+
+def this_round(attempts: list[Attempt]) -> list[Attempt]:
+    """The attempts since the newest one a person started, that one included; an
+    ``interrupted`` attempt never counts."""
+    counted = [a for a in attempts if a.status is not AttemptStatus.INTERRUPTED]
+    start = max((i for i, a in enumerate(counted) if a.kind in ROUND_STARTS), default=0)
+    return counted[start:]
+
+
+def attempts_used_up(ctx: RunContext, kind: AttemptKind) -> str | None:
+    """Why a ``kind`` retry may not start: the round already ran ``max_attempts``. Only
+    the conflict retry could go past it otherwise (it has no counter of its own)."""
+    if kind in ROUND_STARTS:
+        return None
+    used = len(this_round(ctx.run_log.list_attempts(ctx.run.id)))
+    cap = max_attempts(ctx)
+    if used < cap:
+        return None
+    return f"attempts used up: {used} of {cap} (1 + gate_retries + review_retries)"

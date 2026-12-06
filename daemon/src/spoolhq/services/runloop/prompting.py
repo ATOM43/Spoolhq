@@ -22,8 +22,17 @@ from spoolhq.services.context import (
 from spoolhq.services.gates import case_path, excerpt_summary, fit_excerpts
 from spoolhq.services.git import conflict_files, run_git
 from spoolhq.services.projects import Project, has_spec
+from spoolhq.services.runloop.failures import denied_commands
 from spoolhq.services.runloop.model import RunContext
-from spoolhq.services.runs import ArtifactName, AttemptKind, AttemptStatus, EventKind, attempt_files
+from spoolhq.services.runloop.retries import max_attempts
+from spoolhq.services.runs import (
+    ArtifactName,
+    Attempt,
+    AttemptKind,
+    AttemptStatus,
+    EventKind,
+    attempt_files,
+)
 from spoolhq.services.tickets import list_tickets
 
 PROMPTS_DIR = "prompts"
@@ -65,7 +74,9 @@ def _read(path: Path) -> str | None:
     return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
 
 
-def previous_attempt(ctx: RunContext, kind: AttemptKind) -> PreviousAttempt | None:
+def previous_attempt(
+    ctx: RunContext, kind: AttemptKind, number: int | None = None
+) -> PreviousAttempt | None:
     """What went wrong last time, read from the last finished attempt's files."""
     if kind is AttemptKind.INITIAL:
         return None
@@ -138,6 +149,12 @@ def previous_attempt(ctx: RunContext, kind: AttemptKind) -> PreviousAttempt | No
         system_note=note,
         pr_review=str(feedback["pr_review"]) if "pr_review" in feedback else None,
         user_note=str(feedback["user_note"]) if "user_note" in feedback else None,
+        attempt=number,
+        budget=max_attempts(ctx),
+        failure_class=str(last.failure["class"]) if last.failure else None,
+        format_command=ctx.project.commands.format,
+        lint_command=ctx.project.commands.lint,
+        denied=denied_commands(ctx.run_log, last),
     )
 
 
@@ -148,7 +165,8 @@ def _acceptance(ctx: RunContext) -> tuple[str, str] | None:
     return (path, folder) if (ctx.worktree.path / path).is_file() else None
 
 
-def implementer_prompt(ctx: RunContext, kind: AttemptKind) -> str:
+def implementer_prompt(ctx: RunContext, attempt: Attempt) -> str:
+    kind = attempt.kind
     listing = list_tickets(ctx.project.name, projects_dir=ctx.projects_dir)
     by_id = {ticket.id: ticket for ticket in listing.tickets}
     meta = ctx.ticket.meta
@@ -172,7 +190,7 @@ def implementer_prompt(ctx: RunContext, kind: AttemptKind) -> str:
         else None,
         repo_docs=read_repo_docs(repo, ctx.project.context.decisions_lines),
         commands=ctx.project.commands.for_implementer(),
-        previous=previous_attempt(ctx, kind),
+        previous=previous_attempt(ctx, kind, attempt.number),
         max_chars=ctx.project.context.max_chars,
         progress_entries=ctx.project.context.progress_entries,
         decisions_lines=ctx.project.context.decisions_lines,

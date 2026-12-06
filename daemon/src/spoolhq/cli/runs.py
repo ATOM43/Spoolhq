@@ -16,7 +16,7 @@ import typer
 from spoolhq.cli.common import fail, settings, table
 from spoolhq.services.projects import ProjectError, project_dir
 from spoolhq.services.runloop import describe
-from spoolhq.services.runs import Run, RunLog, RunLogError, Usage
+from spoolhq.services.runs import Attempt, Run, RunLog, RunLogError, Usage
 
 runs_app = typer.Typer(
     name="runs",
@@ -27,8 +27,20 @@ runs_app = typer.Typer(
 ProjectArg = Annotated[str, typer.Argument(help="Project name.")]
 
 LIST_COLUMNS = ("ID", "TICKET", "STATUS", "STARTED", "ATTEMPTS", "TOKENS", "WEIGHTED")
-ATTEMPT_COLUMNS = ("#", "KIND", "STATUS", "INPUT", "OUTPUT", "COST", "FOLDER")
+ATTEMPT_COLUMNS = ("#", "KIND", "STATUS", "FAILURE", "INPUT", "OUTPUT", "COST", "FOLDER")
 NONE = "-"
+
+
+def _failure(attempt: Attempt) -> str:
+    """The failure class (T71), ``(no_progress)`` if it stopped the ticket, and
+    ``+repair`` when SpoolHQ ran the formatter on it: ``format+repair``."""
+    failure, text = attempt.failure, ""
+    if failure:
+        stop = failure.get("stop")
+        text = str(failure["class"]) + (f"({stop})" if stop else "")
+    if attempt.repair:
+        text += "+repair"
+    return text or NONE
 
 
 def _workspace(project: str) -> Path:
@@ -155,6 +167,7 @@ def show_command(
             str(attempt.number),
             attempt.kind.value,
             attempt.status.value,
+            _failure(attempt),
             str(attempt.input_tokens),
             str(attempt.output_tokens),
             _cost(attempt.cost_micro_usd),

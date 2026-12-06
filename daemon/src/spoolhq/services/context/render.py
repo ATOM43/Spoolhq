@@ -31,6 +31,7 @@ from spoolhq.core.agent_policy import READ_ONLY_GIT
 from spoolhq.services.context.budget import (
     CLAUDE_MD_CAP,
     DECISIONS_CAP,
+    GATE_EXCERPT_MAX,
     MIN_CONTEXT_ROOM,
     PROGRESS_CAP,
     Trimmed,
@@ -238,6 +239,13 @@ def _previous_vars(previous: PreviousAttempt | None) -> dict[str, Any] | None:
             else None
         ),
         "system_note": _clean(previous.system_note, tag) if previous.system_note else None,
+        "attempt": previous.attempt,
+        "budget": previous.budget,
+        "failure_class": _clean(previous.failure_class, tag) if previous.failure_class else None,
+        "format_command": _clean(previous.format_command or "", tag) or None,
+        "lint_command": _clean(previous.lint_command or "", tag) or None,
+        "denied": [_clean(command, tag) for command in previous.denied],
+        "excerpt_max": f"{GATE_EXCERPT_MAX:,}",
     }
 
 

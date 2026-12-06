@@ -7,6 +7,7 @@ import {
   LoaderCircle,
   ShieldX,
   SquareTerminal,
+  WandSparkles,
 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 
@@ -172,6 +173,8 @@ function RowView({
           onOpenDiff={onOpenDiff}
         />
       );
+    case "repair":
+      return <RepairRow row={row} />;
     case "note":
       return (
         <p className="flex items-center gap-2 text-xs text-ink-muted">
@@ -249,6 +252,30 @@ function ToolRow({
           )}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** SpoolHQ's own step, set apart from the agent's rows: the formatter it ran, what it
+ * changed, and whether the gates then passed. A repair is never silent (T71). */
+function RepairRow({ row }: { row: Extract<Row, { kind: "repair" }> }) {
+  const files = row.files.length;
+  return (
+    <div className="flex flex-col gap-1 rounded-md border border-accent/50 bg-accent/10 px-3 py-2 text-sm">
+      <p className="flex items-center gap-2">
+        <WandSparkles aria-hidden className="size-4 shrink-0 text-accent" />
+        <span className="font-medium">Repair by SpoolHQ, not an attempt</span>
+        <code className="min-w-0 truncate font-mono text-xs">
+          {row.command}
+        </code>
+      </p>
+      <p className="text-xs text-ink-muted">
+        {row.refused !== null
+          ? `Not run: ${row.refused}`
+          : `Changed ${String(files)} file${files === 1 ? "" : "s"}${
+              files > 0 ? `: ${row.files.join(", ")}` : ""
+            } · gates ${row.gatesPassed ? "passed" : "still failing"}`}
+      </p>
     </div>
   );
 }

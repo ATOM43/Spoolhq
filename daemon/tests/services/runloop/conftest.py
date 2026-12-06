@@ -224,6 +224,22 @@ def failing(*tests: str) -> GateRun:
     )
 
 
+LINT_FAILING = GateRun(
+    (
+        gate_result("install", GateStatus.PASSED),
+        gate_result("lint", GateStatus.FAILED),
+        gate_result("test", GateStatus.PASSED),
+    )
+)
+"""A lint failure: a different fingerprint from ``failing()``'s, so no ``no_progress``."""
+
+
+def changing(count: int) -> list[GateRun]:
+    """``count`` failing gate runs, each failing differently from the one before (lint,
+    test, lint, …), so retries run out instead of stopping for no progress."""
+    return [LINT_FAILING if i % 2 == 0 else failing("tests/t.py::test_a") for i in range(count)]
+
+
 @dataclass
 class FakeGates:
     """Returns ``runs`` in order (the last one repeats) and records each worktree."""

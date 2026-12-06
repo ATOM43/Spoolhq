@@ -95,6 +95,31 @@ Note from the user:
 
 {{ previous.user_note }}
 {% endif %}
+{% if previous.failure_class or previous.denied %}
+
+### What failed, in short
+
+{% if previous.attempt %}
+- This is attempt {{ previous.attempt }}{% if previous.budget %} of at most {{ previous.budget }}{% endif %}.
+{% endif %}
+{% if previous.failure_class %}
+- Failure class: {{ previous.failure_class | code }}.
+{% endif %}
+{% if previous.gate_failures %}
+- Each gate's output above is cut to at most {{ previous.excerpt_max }} characters; a cut is marked `[… N characters cut …]`.
+{% endif %}
+{% if previous.failure_class == "format" and previous.format_command %}
+- Formatting failed. Run {{ previous.format_command | code }} to fix it; don't format by hand.
+{% elif previous.failure_class == "format" %}
+- Formatting failed and the project declares no format command. Run {{ (previous.lint_command or "the lint command") | code }} and change the formatting exactly as it reports.
+{% endif %}
+{% if previous.denied %}
+- SpoolHQ's policy denied these commands. They will stay denied, so don't run them again:
+{% for command in previous.denied %}
+  - {{ command | code }}
+{% endfor %}
+{% endif %}
+{% endif %}
 </previous_attempt>
 {% endif %}
 

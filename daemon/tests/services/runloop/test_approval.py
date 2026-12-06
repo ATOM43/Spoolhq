@@ -35,6 +35,9 @@ DETAILS = {
 }
 cli = CliRunner()
 
+UNMET = [(True, False, True), (False, True, True), (True, False, True)]
+"""Each review unmet on a different item from the one before: no ``no_progress`` stop."""
+
 
 def log_of(registry: RunRegistry) -> RunLog:
     return registry.get("demo").run_log
@@ -283,7 +286,7 @@ def test_runs_that_block_never_reach_the_policy(
     registry: RunRegistry,
 ) -> None:
     # Review retries used up: still blocked, as before.
-    reviews = [transcripts.review("changes_requested", (True, False, True)) for _ in range(3)]
+    reviews = [transcripts.review("changes_requested", items) for items in UNMET]
     loop, _ = make_loop(
         [transcripts.implement() for _ in range(3)], reviews, integrator=Delivery(clock=clock)
     )
@@ -324,7 +327,7 @@ def test_unblock_continues_the_blocked_run_with_the_note(
     registry: RunRegistry,
     projects_dir: Path,
 ) -> None:
-    reviews = [transcripts.review("changes_requested", (True, False, True)) for _ in range(3)]
+    reviews = [transcripts.review("changes_requested", items) for items in UNMET]
     loop, _ = make_loop(
         [transcripts.implement() for _ in range(4)],
         [*reviews, transcripts.review("approve")],
@@ -362,10 +365,11 @@ def test_unblock_resets_the_retry_count_only_when_asked(
     registry: RunRegistry,
     projects_dir: Path,
 ) -> None:
-    changes = transcripts.review("changes_requested", (True, False, True))
+    one = transcripts.review("changes_requested", (True, False, True))
+    other = transcripts.review("changes_requested", (False, True, True))
     loop, _ = make_loop(
         [transcripts.implement() for _ in range(5)],
-        [changes, changes, changes, changes, transcripts.review("approve")],
+        [one, other, one, other, transcripts.review("approve")],
         integrator=Delivery(clock=clock),
     )
     loop.start("demo", "next")

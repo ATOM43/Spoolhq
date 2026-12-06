@@ -12,7 +12,14 @@ from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runloop import RunLoop
 from spoolhq.services.runs import Run, RunRegistry, RunStatus
 from tests.conftest import FakeGraphify, run_git
-from tests.services.runloop.conftest import PASSING, LoopFactory, Merging, Transcripts, failing
+from tests.services.runloop.conftest import (
+    LINT_FAILING,
+    PASSING,
+    LoopFactory,
+    Merging,
+    Transcripts,
+    failing,
+)
 
 HELLO = {"hello.py": "def hello():\n    return 'hi'\n"}
 
@@ -97,7 +104,7 @@ def test_a_retry_updates_the_map_only_after_the_code_changed(
     # Attempt 1 adds hello.py; attempt 2 writes the same file again (no change).
     implementer = FakeRunner([transcripts.implement(HELLO) for _ in range(3)])
     reviewer = FakeRunner([transcripts.review("approve")])
-    loop, _ = make_loop(implementer, reviewer, gates=[failing("t::a"), failing("t::a"), PASSING])
+    loop, _ = make_loop(implementer, reviewer, gates=[failing("t::a"), LINT_FAILING, PASSING])
 
     run = run_once(loop, "T01")
 

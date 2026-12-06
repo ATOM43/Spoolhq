@@ -144,7 +144,8 @@ def test_blocked_fails_the_gates_every_time(
 ) -> None:
     current = run_next(dev_client("blocked"), token)
     assert current["run"]["status"] == "blocked"
-    assert current["attempts"] == 4  # the first attempt and gate_retries (3)
+    assert current["attempts"] == 2  # the same failure twice: no progress (T71)
+    assert current["run"]["reason"].startswith("no progress: attempts 1 and 2 failed the same way")
     assert not (git_repo / "backend").exists()
 
 

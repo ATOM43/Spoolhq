@@ -265,7 +265,7 @@ def test_unblock_a_blocked_ticket(
 ) -> None:
     loop = run_client.app.state.runloop  # type: ignore[attr-defined]
     implementer = FakeRunner([AGENT_FIXTURES / "success_writes_file.jsonl"] * 4)
-    reviews = [REVIEW_FIXTURES / "changes_requested.jsonl"] * 3
+    reviews = [REVIEW_FIXTURES / "changes_requested.jsonl"] * 2  # no progress: blocked
     reviewer = FakeRunner([*reviews, REVIEW_FIXTURES / "approve.jsonl"])
     monkeypatch.setattr(loop, "agents", Agents(implementer, reviewer))
     run_client.post("/api/projects/demo/run/next", headers=auth(token))

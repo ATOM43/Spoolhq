@@ -10,7 +10,15 @@ from fastapi.testclient import TestClient
 
 from spoolhq.services.agents import FakeRunner
 from spoolhq.services.runloop import Agents
-from spoolhq.services.runs import AttemptKind, AttemptStatus, RunLog, attempt_dir, write_artifact
+from spoolhq.services.runs import (
+    AttemptKind,
+    AttemptStatus,
+    RunLog,
+    attempt_dir,
+    record_failure,
+    record_repair,
+    write_artifact,
+)
 from tests.conftest import AGENT_FIXTURES, REVIEW_FIXTURES, run_git
 
 ROUTES = [
@@ -290,6 +298,28 @@ def test_one_run_with_its_attempts(client: TestClient, token: str, workspace: Pa
     assert [(a["number"], a["status"]) for a in body["attempts"]] == [(1, "changes_requested")]
     missing = client.get("/api/projects/demo/runs/999", headers=auth(token))
     assert (missing.status_code, missing.json()["error"]["code"]) == (404, "not_found")
+
+
+def test_an_attempt_carries_its_failure_class_and_repair(
+    client: TestClient, token: str, workspace: Path
+) -> None:
+    log = _log(client, workspace)
+    run = log.start_run("T01")
+    attempt = log.start_attempt(run.id, AttemptKind.INITIAL, backend="fake")
+    failure = {"class": "format", "failed": ["format", "lint"], "fingerprint": "format:format,lint"}
+    record_failure(log, attempt, {**failure, "stop": "no_progress"})
+    repair = {"command": "just fmt", "status": "passed", "files": ["a.py"], "gates_passed": False}
+    record_repair(log, attempt, repair)
+    log.finish_attempt(attempt.id, AttemptStatus.GATES_FAILED)
+    body = client.get(f"/api/projects/demo/runs/{run.id}", headers=auth(token)).json()
+    view = body["attempts"][0]
+    assert view["failure"] == {
+        "kind": "format",
+        "failed": ["format", "lint"],
+        "fingerprint": "format:format,lint",
+        "stop": "no_progress",
+    }
+    assert view["repair"] == {**repair, "refused": None}
 
 
 def test_attempt_artifacts(client: TestClient, token: str, workspace: Path, tmp_path: Path) -> None:

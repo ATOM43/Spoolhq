@@ -58,10 +58,9 @@ from spoolhq.services.notes import (
 from spoolhq.services.projects import Project
 from spoolhq.services.runloop.approval import approval_message, decide
 from spoolhq.services.runloop.integrator import IntegrationResult, IntegrationStatus
-from spoolhq.services.runloop.machine import run_gates
 from spoolhq.services.runloop.model import Merged, RunContext
 from spoolhq.services.runloop.policy import DeliveryMode, describe
-from spoolhq.services.runloop.quality import record_main_coverage
+from spoolhq.services.runloop.quality import record_main_coverage, run_gates
 from spoolhq.services.runs import (
     EventKind,
     Integration,

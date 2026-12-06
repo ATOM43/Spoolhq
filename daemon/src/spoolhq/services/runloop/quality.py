@@ -1,6 +1,8 @@
-"""The gates the run loop adds after the command gates (acceptance, file size, test guard,
-secret scan), and main's coverage total kept at each merge. See ``docs/gates.md``."""
+"""The gates step of an attempt: the command gates, then the gates the run loop adds
+(acceptance, file size, test guard, secret scan), and main's coverage total kept at each
+merge. See ``docs/gates.md``."""
 
+import dataclasses
 import json
 
 from spoolhq.services.gates import (
@@ -18,8 +20,16 @@ from spoolhq.services.gates import (
 )
 from spoolhq.services.runloop.acceptance import acceptance_gate
 from spoolhq.services.runloop.guards import ticket_changes
-from spoolhq.services.runloop.model import RunContext
-from spoolhq.services.runs import ArtifactName, RunLog, attempt_files
+from spoolhq.services.runloop.model import RunContext, record_step
+from spoolhq.services.runs import (
+    ArtifactName,
+    Attempt,
+    RunLog,
+    attempt_dir,
+    attempt_files,
+    redact_attempt,
+    write_artifact,
+)
 
 
 def _coverage(ctx: RunContext, commands: GateRun) -> Coverage:
@@ -88,3 +98,49 @@ def record_main_coverage(run_log: RunLog, run_id: int, ticket_id: str) -> None:
         return
     if isinstance(total, int | float) and not isinstance(total, bool):
         store_total(attempt.workspace, float(total), ticket_id)
+
+
+def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
+    commands = ctx.project.commands.model_dump()
+
+    def started(name: str, done: tuple[GateResult, ...]) -> None:
+        # The Run tab's rows so far; output waits for gates.json.
+        rows = [
+            {
+                "name": r.name,
+                "command": r.command,
+                "status": r.status.value,
+                "duration_ms": round(r.duration_s * 1000),
+            }
+            for r in done
+        ]
+        extra = {"gate": name, "command": commands.get(name) or "", "done": rows}
+        record_step(ctx.run_log, ctx.run.id, "gates", "running", attempt, extra)
+
+    gate_run = ctx.gates(
+        ctx.worktree.path,
+        commands,
+        ctx.project.gates.command_timeouts(),
+        attempt_dir(ctx.workspace, attempt),
+        on_gate=started,
+        log_root=ctx.workspace.resolve(),  # attempt_dir is resolved too
+        smoke_enabled=ctx.project.gates.smoke.enabled,
+    )
+    built_in, coverage, found = builtin_gates(ctx, gate_run)
+    gate_run = GateRun((*gate_run.results, *built_in))
+    tests = [name for result in gate_run.results for name in result.failing_tests]
+    data = {
+        "passed": gate_run.passed,
+        "results": [dataclasses.asdict(result) for result in gate_run.results],
+        "failures": list(gate_run.to_gate_failures()),
+        "coverage": coverage,
+    }
+    write_artifact(attempt, ArtifactName.GATES, json.dumps(data, indent=2, default=str))
+    redact_attempt(ctx.run_log, attempt, found)  # under the run lock this worker holds
+    first = gate_run.first_failure
+    if first is None:
+        text = "✓ passed"
+    else:
+        text = f"✗ {first.name}" + (f" ({len(set(tests))} failing)" if tests else "")
+    ctx.phase("gates", f"{label} · gates · {text}", attempt)
+    return gate_run

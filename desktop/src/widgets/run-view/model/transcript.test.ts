@@ -28,6 +28,25 @@ describe("toolTarget", () => {
 });
 
 describe("toRows", () => {
+  it("shows SpoolHQ's formatting repair as its own row", () => {
+    const [row] = toRows([
+      ev("attempt.repair", {
+        command: "just fmt",
+        status: "passed",
+        files: ["a.tsx", "b.tsx"],
+        gates_passed: true,
+      }),
+    ]);
+    expect(row).toEqual({
+      kind: "repair",
+      seq: row?.seq,
+      command: "just fmt",
+      files: ["a.tsx", "b.tsx"],
+      refused: null,
+      gatesPassed: true,
+    });
+  });
+
   it("joins a result to its call with the duration, and keeps the order", () => {
     const rows = toRows([
       ev("agent.tool_call", {

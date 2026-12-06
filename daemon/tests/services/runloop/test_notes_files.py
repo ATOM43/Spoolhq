@@ -170,11 +170,12 @@ def test_a_missing_note_is_retried_then_blocks_with_the_fixed_message(
     missing = [transcripts.implement(final="Done, no note.") for _ in range(4)]
     loop = merge_one(make_loop, transcripts, clock, *missing)
     status, reason, attempts = outcome(registry)
+    # The same failure twice: stopped for no progress, the other two retries unspent (T71).
     assert (status, reason) == (
         RunStatus.BLOCKED,
-        "The agent didn't return its run note after 3 retries",
+        "no progress: attempts 1 and 2 failed the same way, agent_error (run_note)",
     )
-    assert attempts == [("initial", "error")] + [("gate_retry", "error")] * 3
+    assert attempts == [("initial", "error"), ("gate_retry", "error")]
     assert "The agent didn't return its run note." in loop_prompts(loop)[1]
 
 
@@ -203,7 +204,11 @@ def test_an_agent_editing_a_notes_file_goes_back_to_the_agent(
     message = (
         f"The agent edited notes files: {path}; put progress and decisions in the run note instead"
     )
-    assert (status, reason) == (RunStatus.BLOCKED, f"{message} after 3 retries")
+    # The edit stays on the branch, so the retry is refused the same way: no progress.
+    assert (status, reason) == (
+        RunStatus.BLOCKED,
+        "no progress: attempts 1 and 2 failed the same way, policy_denied (edit)",
+    )
     assert attempts[0] == ("initial", "error")
     assert message in loop_prompts(loop)[1]
     assert run_git(repo, "log", "--format=%s", "main").splitlines()[0] != "T01: Say hello T01"

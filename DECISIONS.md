@@ -625,3 +625,8 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 619 · A run counts as going only while `active` and its own status agree · docs/decisions/desktop.md
 620 · The planner is running only when its run runs and the plan says `planning` · docs/decisions/desktop.md
 621 · Reconnecting is left to Rust's replay and to refetching on mount; there is no "reconnected" message · docs/decisions/desktop.md
+622 · A failed attempt carries a failure class from a closed list, and every failure in run order · docs/decisions/runloop.md
+623 · A formatting failure is repaired by running the declared `format` command once, as no attempt · docs/decisions/runloop.md
+624 · Two consecutive retries with the same fingerprint stop the ticket, blocked, for no progress · docs/decisions/runloop.md
+625 · A round runs at most 1 + gate_retries + review_retries attempts, conflict retries included · docs/decisions/runloop.md
+626 · The retry prompt ends with a short summary of what failed · docs/decisions/runloop.md
