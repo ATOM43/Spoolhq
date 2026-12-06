@@ -4,8 +4,11 @@ acceptance cases (``services/gates/cases.py``) before the ticket first runs.
 The agent reads the repository and answers with one ``<cases>`` block of YAML: the cases,
 and under ``declined`` each item the two case kinds can't check, with why. Code checks
 the answer: valid cases, ``http`` cases only when there is a ``start`` command, and
-command cases only from the implementer's own commands and those the ticket's
-``## Interface`` declares, and no literal integer id the ticket doesn't fix. An item
+command cases only from the implementer's own commands or exactly as the ticket's
+``## Interface`` declares one, no literal integer id the ticket doesn't fix, and no
+``json`` list longer than three items the ticket doesn't give the length of. A case that
+reads ``{{stepN.id}}`` from a declared list route, or runs a command the interface
+declares only with a placeholder, declines its item with why. An item
 neither covered nor declined is declined for it. Declining is a valid answer, not a
 failure: the ticket runs, and its acceptance gate reports those items ``not_checked``.
 An invalid answer is retried once with the errors. Everything the agent wrote is
@@ -14,6 +17,7 @@ untrusted and parsed with the safe loader.
 
 import json
 import re
+import shlex
 import threading
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
@@ -26,14 +30,23 @@ from ruamel.yaml.error import YAMLError
 from spoolhq.services.agents import AgentEvent, AgentPolicy, AgentRunner, Budget, Outcome, RunResult
 from spoolhq.services.context import escape_closing_tag, keep_head, render_template
 from spoolhq.services.gates import (
+    STEP_REF,
     Case,
     CaseError,
     Declined,
+    HttpCase,
     command_refusal,
     load_yaml,
     parse_case_file,
 )
-from spoolhq.services.planner.criteria import interface_commands, is_test_item, literal_numbers
+from spoolhq.services.planner.criteria import (
+    fixed_ids,
+    interface_commands,
+    is_test_item,
+    list_routes,
+    literal_numbers,
+    returns_list,
+)
 from spoolhq.services.planner.evidence import (
     Source,
     collect_evidence,
@@ -49,6 +62,8 @@ ATTEMPTS = 2
 _BLOCK_RE = re.compile(r"<cases>(.*?)</cases>", re.DOTALL)
 _FENCE_RE = re.compile(r"^```[a-zA-Z]*\n(.*)\n```$", re.DOTALL)
 UNCOVERED = "the authoring pass wrote no case for it"
+MAX_LIST = 3
+"""The longest expected ``json`` list a case may hold unless the ticket states its length."""
 
 
 @dataclass(frozen=True)
@@ -85,6 +100,7 @@ def render_acceptance_prompt(
     test_item = next((i for i, item in enumerate(items, 1) if is_test_item(item)), None)
     trimmed = keep_head(escape_closing_tag(spec, "spec"), max_chars // 2) if spec else None
     text, note = trim_evidence(list(evidence), evidence_chars) if evidence_chars else ("", None)
+    declared = interface_commands(ticket)
 
     def esc(value: str) -> str:
         return escape_closing_tag(value, "ticket")
@@ -102,6 +118,8 @@ def render_acceptance_prompt(
             {"text": escape_closing_tag(text, "evidence"), "note": note} if text else None
         ),
         "commands": list(commands),
+        "declared": [shlex.join(argv) for argv in declared.exact],
+        "unusable": [why for _command, why in declared.unusable],
         "has_start": has_start,
         "previous_errors": list(previous_errors) or None,
     }
@@ -143,21 +161,33 @@ def check_answer(
     def not_an_item(number: int) -> bool:
         return number > len(items) or is_test_item(items[number - 1])
 
+    declared = interface_commands(ticket)
+    routes = list_routes(ticket)
+    ticket_text = f"{ticket.meta.title}\n{ticket.text}"
+    fixed, stated = fixed_ids(ticket_text), literal_numbers(ticket_text)
+    # A case refused for what the interface leaves open declines its item, with why.
+    dropped: dict[int, str] = {}
+    kept: list[Case] = []
     for case in parsed.cases:
         if not_an_item(case.item):
             problems.append(f"{case.name}: item {case.item} is not an item to cover")
         if case.http is not None and not has_start:
             problems.append(f"{case.name}: no start command, so no http case can run")
-        if case.command is not None and (refused := command_refusal(case.command.argv, commands)):
-            problems.append(f"{case.name}: {refused}")
-    fixed = literal_numbers(f"{ticket.meta.title}\n{ticket.text}")
-    for case in parsed.cases:
-        for where, value in _literal_ids(case):
-            if value not in fixed:
-                problems.append(
-                    f"{case.name}: the id {value} in its {where} is not fixed by the ticket;"
-                    " take it from an earlier step with {{stepN.id}}, or decline the item"
-                )
+        if case.command is not None and (
+            refused := command_refusal(case.command.argv, commands, declared.exact)
+        ):
+            argv0 = case.command.argv[0]
+            why = next((w for c, w in declared.unusable if c.split()[0] == argv0), None)
+            if why is None:
+                problems.append(f"{case.name}: {refused}")
+            dropped.setdefault(case.item, why or refused)
+            continue
+        if case.http is not None:
+            if why := _id_from_list(case.http, routes):
+                dropped.setdefault(case.item, why)
+                continue
+            problems += _unfixed(case, fixed, stated)
+        kept.append(case)
     covered = {case.item for case in parsed.cases}
     for item in parsed.declined:
         if not_an_item(item.item) or item.item in covered:
@@ -165,13 +195,64 @@ def check_answer(
     if problems:
         raise CaseError("; ".join(problems))
     declined = list(parsed.declined)
+    covered = {case.item for case in kept}
+    declined += [
+        Declined(item=number, reason=why)
+        for number, why in dropped.items()
+        if number not in covered
+    ]
     said = covered | {item.item for item in declined}
     declined += [
         Declined(item=number, reason=UNCOVERED)
         for number, item in enumerate(items, 1)
         if number not in said and not is_test_item(item)
     ]
-    return tuple(parsed.cases), tuple(sorted(declined, key=lambda item: item.item))
+    return tuple(kept), tuple(sorted(declined, key=lambda item: item.item))
+
+
+def _id_from_list(http: HttpCase, routes: Sequence[tuple[str, str]]) -> str | None:
+    """Why the case reads ``{{stepN.id}}`` from a step whose declared route returns a
+    list, which has no ``id`` field, or ``None``."""
+    steps = [*http.before, http]
+    used = " ".join(json.dumps([step.path, step.body]) for step in steps)
+    for ref in STEP_REF.finditer(used + json.dumps(http.json_subset)):
+        step = steps[int(ref[1]) - 1]
+        if returns_list(routes, step.method, step.path):
+            return (
+                f"{ref[0]} reads the id of {step.method} {step.path}, which the interface"
+                " declares returns a list; a case can't read an id from a list"
+            )
+    return None
+
+
+def _unfixed(case: Case, fixed: set[str], stated: set[str]) -> list[str]:
+    """A literal id the ticket doesn't fix (in a path or after ``id``), and an expected
+    ``json`` list longer than three items whose length the ticket doesn't state: the
+    evidence shows only an excerpt of a list, so a whole one can't come from it."""
+    problems = [
+        f"{case.name}: the id {value} in its {where} is not fixed by the ticket;"
+        " take it from an earlier step with {{stepN.id}}, or decline the item"
+        for where, value in _literal_ids(case)
+        if value not in fixed
+    ]
+    problems += [
+        f"{case.name}: its json expects a list of {size} items and the ticket doesn't"
+        f" state {size}; evidence lists are excerpts, so expect at most {MAX_LIST} items"
+        for size in _list_sizes(case.http.json_subset if case.http else None)
+        if size > MAX_LIST and str(size) not in stated
+    ]
+    return problems
+
+
+def _list_sizes(value: Any) -> Iterator[int]:
+    if isinstance(value, dict):
+        value = list(value.values())
+    elif isinstance(value, list):
+        yield len(value)
+    else:
+        return
+    for item in value:
+        yield from _list_sizes(item)
 
 
 def _literal_ids(case: Case) -> Iterator[tuple[str, str]]:
@@ -216,8 +297,8 @@ def author_cases(
     and T69's evidence inventory."""
     found = sample_identifiers(settings)
     evidence = [*([found] if found else []), *collect_evidence(settings)]
-    # The ticket's own declared commands may be asserted, not only the implementer's.
-    commands = [*settings.commands.for_implementer().values(), *interface_commands(ticket)]
+    # The ticket's declared commands are allowed too, exactly (``check_answer``).
+    commands = list(settings.commands.for_implementer().values())
     has_start = bool(settings.gates.acceptance.start or settings.commands.start)
     policy = AgentPolicy.read_only_for(settings.repo_path, home, role="planner")
     results: list[RunResult] = []

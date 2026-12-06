@@ -8,9 +8,14 @@ from pathlib import Path
 import pytest
 
 from spoolhq.services.agents import FakeRunner
-from spoolhq.services.gates import CaseError
+from spoolhq.services.gates import Case, CaseError, Declined, command_refusal
 from spoolhq.services.planner import author_cases, check_answer
-from spoolhq.services.planner.criteria import interface_commands, ticket_undeclared
+from spoolhq.services.planner.criteria import (
+    EXACT_NEEDED,
+    interface_commands,
+    list_routes,
+    ticket_undeclared,
+)
 from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.tickets import Ticket, parse_ticket
 from tests.conftest import plan_transcript
@@ -28,12 +33,15 @@ needs_examples: ''
 
 ## Interface
 - `GET /api/revisions/compare?from={id}&to={id} → 200 {from, to}`
-- `uv run --directory backend python -m app.cli import-inputs [--input-dir PATH] → prints counts`
-- `uv <anything>` → too short to declare
+- `GET /api/revisions → 200 [{id, revision}]`
+- `GET /api/revisions/{id} → 200 {id, revision}`
+- `uv run --directory backend python -m app.cli import-inputs → prints counts`
+- `uv run --directory backend python -m app.cli import-inputs [--input-dir PATH] → counts`
+- `uv` → too short to declare
 - No external interface beyond these.
 
 ## Done when
-- [ ] Comparing revision 7 with another returns both, and rev1's page size is 50
+- [ ] Comparing revision id 7 with another returns both, and /api/pages/50 has rev1's page
 - [ ] Importing `Inputs/` reports 9 imported files
 - [ ] `just test` passes
 """
@@ -72,8 +80,9 @@ def test_a_literal_id_the_ticket_doesnt_fix_is_refused(spec: str, where: str) ->
 @pytest.mark.parametrize(
     "spec",
     [
-        # 7 and 50 are in the ticket's text; rev1 is a name, not a number.
+        # The ticket fixes 7 after `id` and 50 in a path; rev1 is a name, not a number.
         "{method: GET, path: '/api/revisions/compare?from=7&to=rev1&limit=50', status: 200}",
+        "{method: GET, path: /api/revisions/7, status: 200, json: {id: 7}}",
         "{method: GET, path: /api/x, status: 200, json: {count: 9, name: '12'}}",
         # An id taken from an earlier step, unquoted inside a flow mapping (T04's answer).
         "{before: [{method: GET, path: /api/projects/rev1}], method: GET,"
@@ -85,12 +94,15 @@ def test_ids_the_ticket_fixes_or_an_earlier_step_gives_are_accepted(spec: str) -
 
 
 def test_the_tickets_declared_commands_are_read_from_its_interface() -> None:
-    assert interface_commands(ticket()) == [IMPORT]
+    declared = interface_commands(ticket())
+    assert declared.exact == [IMPORT.split()]
+    assert [command for command, _why in declared.unusable] == [f"{IMPORT} [--input-dir PATH]"]
+    assert EXACT_NEEDED in declared.unusable[0][1]
 
 
 def test_a_crlf_ticket_reads_like_an_lf_one() -> None:
     crlf = ticket(TICKET.replace("\n", "\r\n"))
-    assert interface_commands(crlf) == [IMPORT]
+    assert interface_commands(crlf) == interface_commands(ticket())
     assert not ticket_undeclared(crlf)
     assert [item.text for item in crlf.done_when] == [item.text for item in ticket().done_when]
     assert "\r" not in crlf.text and "\r\n" in crlf.body  # saved byte for byte
@@ -115,5 +127,130 @@ def test_a_declared_command_may_be_a_case_and_the_sample_ids_reach_the_prompt(
     assert "Identifiers in the sample data (its folder and file names)\n- Bracket, rev1" in prompt
     assert f"`{IMPORT}`" in prompt  # offered as a command
 
+    longer = case.replace("import-inputs']", "import-inputs', extra]")
+    cases, declined = check_answer(  # nothing appended to a declaration: declined, not run
+        f"<cases>\ncases:\n{longer}</cases>", ticket(), commands=["just test"], has_start=True
+    )
+    assert cases == () and EXACT_NEEDED in declined[1].reason
+
+
+def declaring(*lines: str, done_when: str = "Importing reports 9 imported files") -> Ticket:
+    """A ticket whose ``## Interface`` declares ``lines``, each in backticks."""
+    interface = "\n".join(f"- `{line}`" for line in lines)
+    head = TICKET.split("## Interface")[0]
+    return ticket(f"{head}## Interface\n{interface}\n\n## Done when\n- [ ] {done_when}\n")
+
+
+def run_case(declared: Ticket, argv: list[str]) -> tuple[tuple[Case, ...], tuple[Declined, ...]]:
+    case = f"cases:\n  - name: c\n    item: 1\n    command: {{argv: {argv}, stdout: x}}\n"
+    return check_answer(f"<cases>\n{case}</cases>", declared, commands=[], has_start=True)
+
+
+EXACT = "uv run app import-inputs --dry-run"
+TARGET = "/tmp/x"  # noqa: S108 - only ever refused, never run
+
+
+def test_uv_run_script_is_refused_and_does_not_allow_uv_run_rm() -> None:
+    """The exploit: ``uv run <script>`` once allowed the prefix ``uv run``, so any program."""
+    declared = declaring("uv run <script> → imports the configured inputs")
+    assert interface_commands(declared).exact == []
+    cases, declined = run_case(declared, ["uv", "run", "rm", "-rf", TARGET])
+    assert cases == ()
+    assert EXACT_NEEDED in declined[0].reason
+    assert command_refusal(["uv", "run", "rm", "-rf", TARGET], [], []) is not None
+
+
+@pytest.mark.parametrize(
+    ("line", "argv"),
+    [
+        ("python -m <mod>", ["python", "-m", "http.server"]),
+        ("npx <pkg>", ["npx", "cowsay"]),
+        ("pnpm exec <x>", ["pnpm", "exec", "rm", "-rf", TARGET]),
+    ],
+)
+def test_other_launchers_with_a_placeholder_are_refused(line: str, argv: list[str]) -> None:
+    declared = declaring(line)
+    assert interface_commands(declared).exact == []
+    cases, declined = run_case(declared, argv)
+    assert cases == () and EXACT_NEEDED in declined[0].reason
+
+
+def test_a_fully_specified_declaration_allows_exactly_that_argv() -> None:
+    cases, declined = run_case(declaring(f"{EXACT} → prints counts"), EXACT.split())
+    assert [case.command.argv for case in cases if case.command] == [EXACT.split()]
+    assert declined == ()
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        [*EXACT.split(), "--force"],  # one argument appended
+        EXACT.split()[:-1],  # one argument removed
+        ["uv", "run", "app", "--dry-run", "import-inputs"],  # same tokens, another order
+    ],
+    ids=["appended", "removed", "reordered"],
+)
+def test_anything_but_the_declared_tokens_is_refused(argv: list[str]) -> None:
     with pytest.raises(CaseError, match="not one of the project's commands"):
-        check(f"cases:\n{case}")  # without the ticket's declaration, still refused
+        run_case(declaring(EXACT), argv)
+
+
+def test_an_unbalanced_quote_skips_the_declaration_and_says_why() -> None:
+    declared = interface_commands(declaring('uv run app import "Inputs → counts'))
+    assert declared.exact == []
+    assert len(declared.unusable) == 1
+    assert "can't be split into words" in declared.unusable[0][1]
+    assert "quotation" in declared.unusable[0][1]
+
+
+LISTS = (
+    "GET /api/projects → 200 [{id, name}]",
+    "GET /api/projects/{id} → 200 {id, name}",
+)
+
+
+def step_case(path: str) -> str:
+    return http(
+        f"{{before: [{{method: GET, path: {path}}}], method: GET,"
+        " path: '/api/projects/{{step1.id}}', status: 200, json: {name: rev1}}"
+    )
+
+
+def test_an_id_read_from_a_list_route_is_refused_and_the_item_declined() -> None:
+    declared = declaring(*LISTS, done_when="Project rev1 is served by name")
+    assert list_routes(declared) == [("GET", "/api/projects")]
+    answer = f"<cases>\n{step_case('/api/projects')}</cases>"
+    cases, declined = check_answer(answer, declared, commands=[], has_start=True)
+    assert cases == ()
+    assert "declares returns a list" in declined[0].reason
+    assert "{{step1.id}}" in declined[0].reason
+
+
+def test_an_id_read_from_an_object_route_is_accepted() -> None:
+    declared = declaring(*LISTS, done_when="Project rev1 is served by name")
+    answer = f"<cases>\n{step_case('/api/projects/rev1')}</cases>"
+    cases, declined = check_answer(answer, declared, commands=[], has_start=True)
+    assert len(cases) == 1 and declined == ()
+
+
+def json_list(size: int) -> str:
+    samples = ", ".join(f"{{hz: {n}}}" for n in range(size))
+    return http(f"{{method: GET, path: /api/samples, status: 200, json: {{samples: [{samples}]}}}}")
+
+
+def test_a_json_list_longer_than_three_needs_the_ticket_to_state_its_length() -> None:
+    fifteen = declaring("GET /api/samples → 200 {samples}", done_when="It returns 15 samples")
+    with pytest.raises(CaseError, match="list of 6 items and the ticket doesn't state 6"):
+        check_answer(f"<cases>\n{json_list(6)}</cases>", fifteen, commands=[], has_start=True)
+    check_answer(f"<cases>\n{json_list(3)}</cases>", fifteen, commands=[], has_start=True)
+    six = declaring("GET /api/samples → 200 {samples}", done_when="It returns 6 samples")
+    check_answer(f"<cases>\n{json_list(6)}</cases>", six, commands=[], has_start=True)
+
+
+def test_a_literal_id_counts_only_in_a_path_or_after_id() -> None:
+    case = f"<cases>\n{http('{method: GET, path: /api/revisions/15, status: 200}')}</cases>"
+    value = declaring("GET /api/revisions/{id} → 200 {id}", done_when="rev1 has threshold_mm 15")
+    with pytest.raises(CaseError, match="the id 15 in its path is not fixed"):
+        check_answer(case, value, commands=[], has_start=True)
+    named = declaring("GET /api/revisions/{id} → 200 {id}", done_when="revision id 15 is rev1")
+    check_answer(case, named, commands=[], has_start=True)

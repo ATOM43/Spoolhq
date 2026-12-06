@@ -605,3 +605,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 599 · A command the ticket's `## Interface` declares may be a case · docs/decisions/runloop.md
 600 · The authoring pass is told the sample data's folder and file names as identifiers · docs/decisions/runloop.md
 601 · Ticket bodies are parsed through `Ticket.text`, with `\n` line endings; `body` stays byte for byte · docs/decisions/projects-tickets.md
+602 · A declared command is a case only token for token, and only without a placeholder · docs/decisions/runloop.md
+603 · A case may not read `{{stepN.id}}` from a step whose declared route returns a list · docs/decisions/runloop.md
+604 · An expected `json` list holds at most three items unless the ticket states its length · docs/decisions/runloop.md
+605 · A literal id counts as fixed only in a path or right after the word `id` · docs/decisions/runloop.md

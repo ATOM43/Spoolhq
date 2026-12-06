@@ -356,3 +356,12 @@ def test_no_process_or_port_survives_a_run(
         assert "didn't accept connections" in result.excerpt
     if found == SLOW:
         assert result.excerpt.startswith("gate 'acceptance' timed out after its 4 s limit")
+
+
+def test_a_declared_command_must_match_token_for_token() -> None:
+    exact = [["uv", "run", "app", "import"]]
+    assert command_refusal(["uv", "run", "app", "import"], [], exact) is None
+    for argv in (["uv", "run", "app", "import", "x"], ["uv", "run", "app"], ["uv", "run", "rm"]):
+        assert command_refusal(argv, [], exact) == (
+            f"`{' '.join(argv)}` is not one of the project's commands (exactly `uv run app import`)"
+        )

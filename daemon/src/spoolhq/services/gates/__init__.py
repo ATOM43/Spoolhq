@@ -16,10 +16,12 @@ This package imports no other service. See ``docs/gates.md``.
 from spoolhq.services.gates.acceptance import command_refusal, run_acceptance
 from spoolhq.services.gates.cases import (
     DEFAULT_ACCEPTANCE_DIR,
+    STEP_REF,
     Case,
     CaseError,
     CaseFile,
     Declined,
+    HttpCase,
     case_path,
     dump_cases,
     load_cases,
@@ -90,8 +92,10 @@ from spoolhq.services.gates.testguard import (
 __all__ = [
     "ACCEPTANCE",
     "DEFAULT_ACCEPTANCE_DIR",
+    "STEP_REF",
     "Case",
     "CaseError",
+    "HttpCase",
     "CaseFile",
     "Declined",
     "case_path",

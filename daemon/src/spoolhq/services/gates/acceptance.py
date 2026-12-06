@@ -1,16 +1,17 @@
 """The acceptance gate: run a ticket's cases (``cases.py``) in its worktree.
 
 Command cases run without a shell, each argument list checked against the commands the
-implementer may run. For HTTP cases the runner binds a free ephemeral port, starts the
-app with the ``start`` command and that port as its last argument, waits a bounded time
-for it to accept connections, runs the cases against ``http://127.0.0.1:<port>``, and
-stops everything it started (``ProcessTree``) whether the cases pass, fail or time out.
-It then checks nothing listens on the port: a server left holding it fails the gate.
-See ``docs/gates.md#acceptance``.
+implementer may run, or matched token for token to one the ticket declares. For HTTP
+cases the runner binds a free ephemeral port, starts the app with the ``start`` command
+and that port as its last argument, waits a bounded time for it to accept connections,
+runs the cases against ``http://127.0.0.1:<port>``, and stops everything it started
+(``ProcessTree``) whether the cases pass, fail or time out. It then checks nothing
+listens on the port: a server left holding it fails the gate. See ``docs/gates.md#acceptance``.
 """
 
 import json
 import re
+import shlex
 import socket
 import subprocess
 import time
@@ -39,9 +40,15 @@ OUTPUT_CHARS = 400
 """How much of a mismatching response or stdout a failure line quotes."""
 
 
-def command_refusal(argv: Sequence[str], allowed: Sequence[str]) -> str | None:
+def command_refusal(
+    argv: Sequence[str], allowed: Sequence[str], exact: Sequence[Sequence[str]] = ()
+) -> str | None:
     """Why ``argv`` may not run, or ``None``: it must start with one of the commands
-    the implementer may run (``just test`` allows ``just test -k x``)."""
+    the implementer may run (``just test`` allows ``just test -k x``), or equal one of
+    ``exact`` token for token (a ticket's declared commands; a prefix of a model-written
+    declaration could end at a launcher such as ``uv run`` and run anything)."""
+    if any(list(argv) == list(command) for command in exact):
+        return None
     for command in allowed:
         try:
             prefix = split_command(command)
@@ -49,8 +56,10 @@ def command_refusal(argv: Sequence[str], allowed: Sequence[str]) -> str | None:
             continue
         if list(argv[: len(prefix)]) == prefix:
             return None
-    listed = ", ".join(f"`{command}`" for command in allowed) or "none"
-    return f"`{' '.join(argv)}` is not one of the project's commands ({listed})"
+    listed = ", ".join(
+        [*(f"`{command}`" for command in allowed), *(f"exactly `{shlex.join(c)}`" for c in exact)]
+    )
+    return f"`{' '.join(argv)}` is not one of the project's commands ({listed or 'none'})"
 
 
 def subset_mismatch(expected: Any, actual: Any, where: str = "$") -> str | None:
@@ -77,6 +86,7 @@ def run_acceptance(
     *,
     start: str | None,
     allowed: Sequence[str],
+    exact: Sequence[Sequence[str]] = (),
     env: Mapping[str, str],
     timeout_s: float,
     log_path: Path,
@@ -95,7 +105,7 @@ def run_acceptance(
     failed = timed_out = False
     for case in (c for c in cases if c.command is not None):
         assert case.command is not None  # noqa: S101 - filtered just above
-        problem = _run_command(case.command, worktree, env, allowed, deadline)
+        problem = _run_command(case.command, worktree, env, (allowed, exact), deadline)
         failed |= problem is not None
         timed_out |= time.monotonic() >= deadline
         lines.append(_line(case, problem))
@@ -151,10 +161,10 @@ def _run_command(
     case: CommandCase,
     worktree: Path,
     env: Mapping[str, str],
-    allowed: Sequence[str],
+    allowed: tuple[Sequence[str], Sequence[Sequence[str]]],
     deadline: float,
 ) -> str | None:
-    if refused := command_refusal(case.argv, allowed):
+    if refused := command_refusal(case.argv, *allowed):
         return refused
     program = resolve_program(case.argv[0], env)
     if program is None:

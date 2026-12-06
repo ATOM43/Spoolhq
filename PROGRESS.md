@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T70, T76, T81–T83 and the T43 and T48 follo
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
 
-## T70 · Acceptance tests land before the implementer
-
-A generated ticket now gets YAML acceptance cases (HTTP or command) written by the planner's backend and committed to main before its worktree exists. They run as their own `acceptance` gate after smoke, and any change to them sends the attempt back. An inexpressible item holds the ticket in `awaiting_approval`. On the dogfood plan only 2 of 11 tickets were expressible. Decisions 574–584. Full note: [T70](docs/plan/T70-acceptance-tests-land-before-the-implementer.md).
-
 ## Acceptance cases · Authored at plan approval
 
 Plan approval now writes and commits every generated ticket's acceptance cases in a background plan run, so they can be read and edited first; re-approving keeps a file the user edited. Items no case can check are declined with a reason, shown in the drawer, and the gate reports them `not_checked` instead of holding the ticket. An HTTP case may run `before` requests and use `{{stepN.id}}`. Decisions 585–590. Full note: [unticketed](docs/plan/unticketed.md).
@@ -31,3 +27,7 @@ Each generated ticket now carries an `## Interface` section (routes, commands, o
 ## Acceptance cases · No unfixed ids; declared commands count
 
 A case may no longer write an integer id the ticket doesn't fix. `{{stepN.id}}` reads the same quoted or not, a command the ticket's Interface declares may be a case, the pass gets the sample data's names, and ticket bodies are parsed with LF endings. Re-measured: 2 of 10 tickets get cases (T03, T04), but T04's can't pass as written, since its steps return lists. Decisions 597–601. Full note: [unticketed](docs/plan/unticketed.md).
+
+## Acceptance cases · A declared command must match exactly
+
+Security fix: 599 allowed a declared command's prefix up to its first placeholder, so `uv run <script>` let a case run any program. Now a case's `argv` must equal a placeholder-free declaration token for token. A `{{stepN.id}}` from a list route, or a placeholder declaration, declines the item; an expected `json` list over three items needs the ticket's count; an id is fixed only in a path or after `id`. Decisions 602–605. Full note: [unticketed](docs/plan/unticketed.md).

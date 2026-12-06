@@ -15,7 +15,9 @@ external interface. It never blocks approval either.
 """
 
 import re
-from collections.abc import Sequence
+import shlex
+from collections.abc import Iterator, Sequence
+from typing import NamedTuple
 
 from spoolhq.services.scheduler import PlanProblem
 from spoolhq.services.tickets import Ticket
@@ -35,6 +37,10 @@ NO_INTERFACE = "No external interface."
 _HTTP_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 # A word that stands for a value in a declared command: <dir>, [--flag X], {id}, ….
 _PLACEHOLDER_RE = re.compile(r"[<\[{…]|\.\.\.")
+# A declared response that is a list: ``→ [...]`` or ``→ 200 [...]``.
+_LIST_RE = re.compile(r"\s*(?:\d{3}\s*)?\[")
+# A number the ticket fixes as an id: in a path (``/api/x/15``) or after ``id`` (``id 15``).
+_FIXED_ID_RE = re.compile(r"(?:/|\bid\s+)(\d+)(?![\w.])", re.IGNORECASE)
 # The test-command item every ticket ends with: "`<command>` passes".
 _TEST_ITEM_RE = re.compile(r"^`[^`]+` passes$")
 
@@ -42,6 +48,12 @@ _TEST_ITEM_RE = re.compile(r"^`[^`]+` passes$")
 def literal_numbers(text: str) -> set[str]:
     """Every number not glued to a word in ``text``, as written."""
     return set(_NUMBER_RE.findall(text))
+
+
+def fixed_ids(text: str) -> set[str]:
+    """Each number ``text`` fixes as an id: in a path or right after the word ``id``. A
+    number elsewhere (``threshold_mm 15``) is a value, not an id."""
+    return set(_FIXED_ID_RE.findall(text))
 
 
 def has_literal(text: str) -> bool:
@@ -93,23 +105,76 @@ def ticket_undeclared(ticket: Ticket) -> bool:
     return not any(section.strip() for section in _INTERFACE_RE.findall(ticket.text))
 
 
-def interface_commands(ticket: Ticket) -> list[str]:
-    """The commands the ticket's ``## Interface`` section declares, each cut before its
-    first placeholder or its ``→``: ``uv run app import <dir> → …`` declares
-    ``uv run app import``. Only a line's first backtick span counts; HTTP routes and
-    anything shorter than two words are left out, so a declaration can't allow a bare
-    program."""
-    commands: list[str] = []
+class DeclaredCommands(NamedTuple):
+    """What a ticket's ``## Interface`` declares as commands: ``exact``, each usable as a
+    case only token for token, and ``unusable``, each declaration left out with why."""
+
+    exact: list[list[str]]
+    unusable: list[tuple[str, str]]
+    """``(declaration, why it can't be a case)``."""
+
+
+EXACT_NEEDED = "the interface must name the exact command for it to be checkable"
+
+
+def _interface_spans(ticket: Ticket) -> Iterator[str]:
+    """Each ``## Interface`` line's first backtick span; prose lines declare nothing."""
     for section in _INTERFACE_RE.findall(ticket.text):
         for line in section.splitlines():
-            span = re.search(r"`([^`]+)`", line)  # prose lines declare nothing
-            words = re.split(r"→|->", span[1])[0].split() if span else []
-            if not words or words[0] in _HTTP_METHODS:
-                continue
-            cut = next((i for i, w in enumerate(words) if _PLACEHOLDER_RE.search(w)), len(words))
-            if cut >= 2:
-                commands.append(" ".join(words[:cut]))
-    return commands
+            if span := re.search(r"`([^`]+)`", line):
+                yield span[1]
+
+
+def interface_commands(ticket: Ticket) -> DeclaredCommands:
+    """The commands the ticket's ``## Interface`` section declares, each the span before
+    its ``→`` split once with ``shlex.split``. A case may run one only when its ``argv``
+    equals it token for token: never a prefix, which ``uv run <script>`` would turn into
+    ``uv run`` and so into any program. A declaration with a placeholder (``<x>``,
+    ``{x}``, ``[x]``, ``…``) or an unbalanced quote is unusable, with why; HTTP routes and
+    spans under two words are left out, so a declaration can't allow a bare program."""
+    exact: list[list[str]] = []
+    unusable: list[tuple[str, str]] = []
+    for span in _interface_spans(ticket):
+        command = re.split(r"→|->", span)[0].strip()
+        words = command.split()
+        if len(words) < 2 or words[0] in _HTTP_METHODS:
+            continue
+        if _PLACEHOLDER_RE.search(command):
+            unusable.append((command, f"`{command}` has a placeholder; {EXACT_NEEDED}"))
+            continue
+        try:
+            exact.append(shlex.split(command))
+        except ValueError as exc:
+            why = f"`{command}` was skipped: it can't be split into words ({exc})"
+            unusable.append((command, why))
+    return DeclaredCommands(exact, unusable)
+
+
+def list_routes(ticket: Ticket) -> list[tuple[str, str]]:
+    """Each ``(method, path)`` the ``## Interface`` declares to return a list:
+    ``GET /api/projects → 200 [{id, name}]``."""
+    routes: list[tuple[str, str]] = []
+    for span in _interface_spans(ticket):
+        route, *returns = re.split(r"→|->", span, maxsplit=1)
+        words = route.split()
+        if len(words) >= 2 and words[0] in _HTTP_METHODS and _LIST_RE.match("".join(returns)):
+            routes.append((words[0], words[1].split("?")[0]))
+    return routes
+
+
+def returns_list(routes: Sequence[tuple[str, str]], method: str, path: str) -> bool:
+    """Whether ``method path`` (a case's step) is one of ``routes``, a declared segment
+    with a placeholder (``{id}``, ``<id>``, ``:id``) matching any one segment."""
+    actual = path.split("?")[0].split("/")
+    for declared_method, declared in routes:
+        segments = declared.split("/")
+        if declared_method == method and len(segments) == len(actual):
+            if all(
+                d == a or d.startswith(":") or _PLACEHOLDER_RE.search(d)
+                for d, a in zip(segments, actual, strict=True)
+            ):
+                return True
+    return False
 
 
 def interface_warnings(tickets: Sequence[Ticket]) -> list[PlanProblem]:

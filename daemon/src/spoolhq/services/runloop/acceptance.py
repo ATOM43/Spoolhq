@@ -337,10 +337,8 @@ def acceptance_gate(ctx: RunContext, commands: GateRun) -> GateResult:
             ctx.worktree.path,
             cases,
             start=settings.acceptance.start or ctx.project.commands.start,
-            allowed=[
-                *ctx.project.commands.for_implementer().values(),
-                *interface_commands(ctx.ticket),
-            ],
+            allowed=list(ctx.project.commands.for_implementer().values()),
+            exact=interface_commands(ctx.ticket).exact,
             env=gate_env(os.environ, platform=sys.platform),
             timeout_s=settings.acceptance.timeout_s,
             log_path=log,
