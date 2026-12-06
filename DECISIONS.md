@@ -609,3 +609,9 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 603 · A case may not read `{{stepN.id}}` from a step whose declared route returns a list · docs/decisions/runloop.md
 604 · An expected `json` list holds at most three items unless the ticket states its length · docs/decisions/runloop.md
 605 · A literal id counts as fixed only in a path or right after the word `id` · docs/decisions/runloop.md
+606 · A custom endpoint's `wire_api` defaults to `responses`, not `chat` · docs/decisions/agents.md
+607 · Endpoints live in `<home>/endpoints.yaml`, not `config.toml` · docs/decisions/agents.md
+608 · An endpoint's base URL is refused at the door if it could break out of a TOML value · docs/decisions/agents.md
+609 · An endpoint's key is in the keychain as `endpoint-key:<name>`, write-only · docs/decisions/agents.md
+610 · Test probes the form's values; the result is kept only on the saved endpoint it describes · docs/decisions/agents.md
+611 · The probe timeout is 3 s; the 15 s constants are left alone · docs/decisions/agents.md

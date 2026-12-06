@@ -70,3 +70,33 @@ def delete_secret(name: SecretName) -> None:
         keyring.delete_password(KEYRING_SERVICE, SECRETS[name][1])
     except PasswordDeleteError:
         return
+
+
+def endpoint_account(name: str) -> str:
+    """The keychain key for a custom endpoint's API key (T78), apart from the fixed ones."""
+    return f"endpoint-key:{name}"
+
+
+def read_endpoint_key(name: str) -> str | None:
+    """The endpoint's key, for the daemon's own requests only; None if none is stored."""
+    try:
+        stored = keyring.get_password(KEYRING_SERVICE, endpoint_account(name))
+    except (KeyringError, RuntimeError) as exc:
+        logger.warning("cannot read the OS keychain", extra={"error": type(exc).__name__})
+        return None
+    return (stored or "").strip() or None
+
+
+def store_endpoint_key(name: str, value: str) -> None:
+    """Save it; ValueError if empty, KeyringError without a keychain."""
+    if not value.strip():
+        raise ValueError("the key is empty; a local server that needs none takes any placeholder")
+    keyring.set_password(KEYRING_SERVICE, endpoint_account(name), value.strip())
+
+
+def delete_endpoint_key(name: str) -> None:
+    """Remove it; nothing happens if it isn't there."""
+    try:
+        keyring.delete_password(KEYRING_SERVICE, endpoint_account(name))
+    except PasswordDeleteError:
+        return

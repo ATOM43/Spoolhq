@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **80 tickets in 6 phases, about 187 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **81 tickets in 6 phases, about 189.5 hours** for one developer.
 
 **What v1 includes**
 
@@ -138,13 +138,14 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T74](docs/plan/T74-reserved-names-and-the-permission-line-in-the-context-pack.md) | Reserved names, and the permission line where the agent reads it | 5 Release | T46 | 2 |
 | [T75](docs/plan/T75-the-agent-can-run-the-project-s-own-tests-in-the-sandbox.md) | The agent can run the project's tests in its sandbox | 5 Release | T55 | 3 |
 | [T76](docs/plan/T76-unattended-mode.md) | Unattended mode | 5 Release | T67, T68 | 3.5 |
-| [T78](docs/plan/T78-a-locally-hosted-model-through-the-codex-backend.md) | A locally hosted model through the Codex backend | 3 Planner and Git | T27, T30 | 2 |
+| [T78](docs/plan/T78-define-openai-compatible-endpoints-in-app-settings.md) | Define OpenAI-compatible endpoints in app settings | 3 Planner and Git | T27, T30, T82 | 2.5 |
 | [T79](docs/plan/T79-codex-is-the-only-supported-backend.md) | Codex is the only supported backend | 3 Planner and Git | T27, T30 | 2 |
 | [T80](docs/plan/T80-unattended-mode-in-project-settings.md) | Unattended mode in project settings | 4 Desktop UI | T47, T76 | 2.5 |
 | [T81](docs/plan/T81-the-claude-code-backend-sends-an-explicit-model.md) | The Claude Code backend sends an explicit model | 3 Planner and Git | T27 | 2.5 |
 | [T82](docs/plan/T82-pick-a-model-from-a-list-and-test-it.md) | Pick a model from a list, and test it | 4 Desktop UI | T47, T27, T81 | 3.5 |
 | [T83](docs/plan/T83-the-planner-names-the-interface-each-ticket-creates.md) | The planner names the interface each ticket creates | 3 Planner and Git | T69, T70 | 3 |
-|  | **Total** |  |  | **187** |
+| [T84](docs/plan/T84-a-project-picks-an-endpoint-and-runs-use-it.md) | A project picks an endpoint and runs use it | 3 Planner and Git | T78 | 2 |
+|  | **Total** |  |  | **189.5** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T33 → T34 → T35 → T36 → T21 → T37 → T22 → T39 → T40 → T23 → T49 → T50 → T52 → T26 (48.5 h).
 
@@ -166,7 +167,7 @@ Gates and review each loop back to the implementer with their findings; only a t
 
 ## Phase 3 — Planner, templates and GitHub delivery
 
-Thirteen tickets add the parts around the loop: turning a spec into tickets, starting projects from templates, delivering through GitHub, more agent backends, the code graph, agent notes written by code, that notes layout in templates and old projects with a file-size gate for every project, and quality gates that keep weakened tests, secrets and unreviewed dependencies off main. From here the orchestrator implements its own tickets while you review.
+Sixteen tickets add the parts around the loop: turning a spec into tickets, starting projects from templates, delivering through GitHub, more agent backends, custom OpenAI-compatible endpoints, the code graph, agent notes written by code, that notes layout in templates and old projects with a file-size gate for every project, and quality gates that keep weakened tests, secrets and unreviewed dependencies off main. From here the orchestrator implements its own tickets while you review.
 
 ## Phase 4 — Desktop UI (v0 screens)
 

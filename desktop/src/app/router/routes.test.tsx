@@ -30,6 +30,7 @@ function renderAt(path: string) {
 const BODIES: Record<string, string> = {
   "/api/health": '{"status":"ok"}',
   "/api/projects": "[]",
+  "/api/settings/endpoints": "[]",
   "/api/agents": JSON.stringify({
     backends: [
       {

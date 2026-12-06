@@ -19,6 +19,7 @@ from spoolhq.cli.agents import agents_command
 from spoolhq.cli.client import ApiClient, ApiError, DaemonNotRunning
 from spoolhq.cli.common import fail as _fail
 from spoolhq.cli.common import settings as _settings
+from spoolhq.cli.endpoints import endpoints_app
 from spoolhq.cli.gates import gates_app
 from spoolhq.cli.github import github_app, secrets_app
 from spoolhq.cli.plan import plan_app
@@ -75,6 +76,7 @@ app.add_typer(templates_app)
 app.add_typer(github_app)
 app.add_typer(tracker_app)
 app.add_typer(secrets_app)
+app.add_typer(endpoints_app)
 app.command("agents")(agents_command)
 app.command("review")(review_command)
 

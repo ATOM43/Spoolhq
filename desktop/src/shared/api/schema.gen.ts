@@ -951,6 +951,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/endpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Endpoints */
+        get: operations["get_endpoints_api_settings_endpoints_get"];
+        put?: never;
+        /** Post Endpoint */
+        post: operations["post_endpoint_api_settings_endpoints_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/endpoints/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Endpoint */
+        put: operations["put_endpoint_api_settings_endpoints__name__put"];
+        post?: never;
+        /**
+         * Delete Endpoint Route
+         * @description Removes the endpoint and its keychain entry.
+         */
+        delete: operations["delete_endpoint_route_api_settings_endpoints__name__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/endpoints/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Endpoint Route
+         * @description Reachable and Calls tools against the form's values; kept on the saved endpoint
+         *     when it is the one tested.
+         */
+        post: operations["test_endpoint_route_api_settings_endpoints_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/shutdown": {
         parameters: {
             query?: never;
@@ -1367,6 +1427,74 @@ export interface components {
             /** Problems */
             problems: components["schemas"]["ProblemView"][];
         };
+        /** EndpointInput */
+        EndpointInput: {
+            /**
+             * Name
+             * @description Unique handle a project names: 1-40 of a-z 0-9 _ -
+             */
+            name: string;
+            /**
+             * Base Url
+             * @description The API root, e.g. http://127.0.0.1:8080/v1
+             */
+            base_url: string;
+            /**
+             * Wire Api
+             * @default responses
+             * @enum {string}
+             */
+            wire_api: "chat" | "responses";
+            /** Label */
+            label?: string | null;
+            /** Key */
+            key?: string | null;
+        };
+        /**
+         * EndpointTest
+         * @description The form's values, saved or not; ``key`` left out uses the stored one.
+         */
+        EndpointTest: {
+            /**
+             * Name
+             * @description Unique handle a project names: 1-40 of a-z 0-9 _ -
+             */
+            name: string;
+            /**
+             * Base Url
+             * @description The API root, e.g. http://127.0.0.1:8080/v1
+             */
+            base_url: string;
+            /**
+             * Wire Api
+             * @default responses
+             * @enum {string}
+             */
+            wire_api: "chat" | "responses";
+            /** Label */
+            label?: string | null;
+            /** Key */
+            key?: string | null;
+            /** Model */
+            model?: string | null;
+        };
+        /** EndpointView */
+        EndpointView: {
+            /** Name */
+            name: string;
+            /** Base Url */
+            base_url: string;
+            /**
+             * Wire Api
+             * @enum {string}
+             */
+            wire_api: "chat" | "responses";
+            /** Label */
+            label: string | null;
+            /** Key Set */
+            key_set: boolean;
+            last_test: components["schemas"]["LastTest"] | null;
+        };
         /** ErrorBody */
         ErrorBody: {
             /** Code */
@@ -1534,6 +1662,21 @@ export interface components {
             steps: components["schemas"]["StepView"][];
             rollback: components["schemas"]["RollbackView"] | null;
         };
+        /**
+         * LastTest
+         * @description The last Test, kept so Settings (and T84's dropdown) can show it without probing.
+         */
+        LastTest: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            reachable: components["schemas"]["ProbeResult"];
+            calls_tools: components["schemas"]["ProbeResult"];
+            /** Models */
+            models?: string[] | null;
+        };
         /** MergedView */
         MergedView: {
             /** Ticket Id */
@@ -1658,6 +1801,13 @@ export interface components {
             rules: components["schemas"]["RuleHitView"][];
             /** Summary */
             summary: string;
+        };
+        /** ProbeResult */
+        ProbeResult: {
+            /** Passed */
+            passed: boolean;
+            /** Message */
+            message: string;
         };
         /** ProblemView */
         ProblemView: {
@@ -4391,6 +4541,165 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SecretTest"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_endpoints_api_settings_endpoints_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndpointView"][];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    post_endpoint_api_settings_endpoints_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndpointInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndpointView"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_endpoint_api_settings_endpoints__name__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndpointInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndpointView"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_endpoint_route_api_settings_endpoints__name__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    test_endpoint_route_api_settings_endpoints_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndpointTest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LastTest"];
                 };
             };
             /** @description An error. */

@@ -15,6 +15,7 @@ from spoolhq.api import errors
 from spoolhq.api.routers import agents as agents_router
 from spoolhq.api.routers import (
     drafts,
+    endpoints,
     events,
     github,
     health,
@@ -172,6 +173,7 @@ def create_app(
         tracker,
         agents_router,
         settings_router,
+        endpoints,
         shutdown,
         templates,
         events,

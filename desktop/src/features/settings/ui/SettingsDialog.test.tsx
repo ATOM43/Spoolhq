@@ -105,7 +105,7 @@ describe("Settings", () => {
       if (path === "/api/settings") {
         return ok(settings());
       }
-      if (path === "/api/projects") {
+      if (path === "/api/projects" || path === "/api/settings/endpoints") {
         return ok([]);
       }
       throw new Error(`unexpected GET ${path}`);

@@ -54,6 +54,9 @@ The OpenAPI schema is at `/openapi.json` and `/docs` while the daemon runs. The 
 | `PUT /api/settings/desktop` | save `{"keep_running": bool}` to `[desktop]` in `config.toml`, keeping the file's other lines; 409 `config_not_saved` when the file sets it in a way that can't be edited safely (an inline table, a dotted key) |
 | `PUT`, `DELETE /api/settings/secrets/{name}` | store `{"value"}` in the OS keychain, or remove it (204) |
 | `POST /api/settings/secrets/{name}/test` | [try the stored secret](#testing-a-secret) against its provider: `{"ok", "message"}` |
+| `GET`, `POST /api/settings/endpoints` | list the [custom endpoints](agents.md#custom-openai-compatible-endpoints) (`name`, `base_url`, `wire_api`, `label`, `key_set`, `last_test`), or add one (201; `key` optional, write-only, to the OS keychain); 409 `endpoint_exists` for a taken name |
+| `PUT`, `DELETE /api/settings/endpoints/{name}` | change an endpoint (no rename; `key` left out keeps the stored one), or remove it and its keychain entry (204) |
+| `POST /api/settings/endpoints/test` | the Reachable and Calls tools probes against the body's values, saved or not (`key` and `model` optional); kept as `last_test` on the saved endpoint it matches |
 | `WS /api/projects/{name}/events?since=` | [live events](#event-websocket) |
 | `POST /api/shutdown` | [stop the daemon](#shutdown): cancel every active run, then exit; `{"cancelled": [run, …]}` |
 

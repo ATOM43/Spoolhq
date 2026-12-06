@@ -17,6 +17,8 @@ import { Button, EmptyState, ReasonButton } from "@/shared/ui";
 
 import { SET_UP_FIRST, useAgentBlocker } from "../model/queries";
 
+import { EndpointsSection } from "./EndpointsSection";
+
 /** Amber only when it blocks the user (no backend ready at all); the optional SDK key
  * never does. */
 function BackendStatus({
@@ -164,6 +166,7 @@ export function AgentsTab() {
           Check again
         </ReasonButton>
       </div>
+      <EndpointsSection />
     </div>
   );
 }

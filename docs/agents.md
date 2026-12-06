@@ -124,6 +124,42 @@ SpoolHQ hasn't been tested against a real local model. Keep in mind:
 - The policy checks still apply: the model must work through Claude Code's tools, and the run stops if `init` lists the wrong tools.
 - Local models are much weaker at multi-step tool use; set it per role (for example only `agents.reviewer`) if you want to try one.
 
+### Custom OpenAI-compatible endpoints
+
+A local server (llama.cpp, Ollama, vLLM) or any hosted OpenAI-compatible provider is defined once per machine, in the app's Settings → Agents → Custom endpoints, and listed with `spool endpoints`. Projects don't use them yet: T84 lets a project's agent config name an endpoint, and nothing more.
+
+**Why app-level.** A URL and a key describe this machine, not the project. `project.yaml` only ever names an endpoint, so a project stays portable and no URL or key is committed with it. Endpoints live in `~/.spoolhq/endpoints.yaml`, one entry per endpoint, kept with ruamel.yaml's round trip (comments survive). Nothing about an endpoint is written into any project.
+
+Each endpoint has:
+
+- `name`: required and unique, 1–40 of `a-z 0-9 _ -`. A project names the endpoint by this, and T84 derives a Codex provider id from it. An endpoint can't be renamed.
+- `base_url`: required, the API root (`http://127.0.0.1:8080/v1`, `https://api.example.com/v1`). SpoolHQ appends `/models`, `/responses` or `/chat/completions` as given, as Codex does. Only `http` and `https`, with a host and no user name or password. No quotes, backslashes, `#`, spaces or control characters, because T84 passes the value to Codex as a `-c` override, which Codex parses as TOML. Plain `http` only on `localhost`, `127.0.0.1` or `::1`.
+- `wire_api`: `responses` (the default) or `chat`. Codex 0.166.0 refuses `wire_api = "chat"` at startup ("no longer supported"), so keep `responses` unless your server has no `/responses` route and you will use it with a harness that speaks chat completions. Ollama, vLLM and recent llama.cpp builds serve `/v1/responses`.
+- `label`: optional, shown in the app.
+
+**The key** is stored in the OS keychain (service `spoolhq`, key `endpoint-key:<name>`), never in `endpoints.yaml`, a project, argv or a log. The app writes it and never reads it back. A key left empty when editing keeps the stored one. Deleting an endpoint deletes its key. **A local server that needs no key still needs a non-empty value**: store any placeholder, such as `local`.
+
+**Test** runs two probes, each with a 3 s timeout, and reports each as passed or failed:
+
+- **Reachable**: `GET <base_url>/models`. The model names it lists are shown. A server that lists no models (404, or no `data` list) is still reachable; 401/403, 5xx and no answer are failures.
+- **Calls tools**: one completion over the endpoint's wire API that declares a single trivial tool and requires it (`tool_choice: "required"`), using the first listed model (`spool endpoints test <name> --model <m>` names another). If no tool call comes back, it fails with "This endpoint answers but cannot call tools, so a run would fail". A small local model, or llama.cpp started without its chat template, answers in prose and never calls a tool. A run against such an endpoint fails in a way that is hard to read, so this probe is the one that matters.
+
+The key is redacted from every probe message. The last result (each probe's outcome, the models listed, the time) is kept on the endpoint, so Settings and `spool endpoints` show it without probing again. Changing the URL or wire API drops it. The app's Test button tests the form's values before they are saved.
+
+```text
+$ spool endpoints
+local (llama.cpp)
+  base url   http://127.0.0.1:8080/v1
+  wire api   responses
+  last test  2026-12-06 09:30 UTC · reachable passed · calls tools failed
+$ spool endpoints test local
+Reachable    passed  reachable; it lists 1 models
+Calls tools  failed  This endpoint answers but cannot call tools, so a run would fail: qwen3 answered without calling it
+Models       qwen3
+```
+
+`spool endpoints test` exits 1 when either probe fails.
+
 ## The four policy layers
 
 | Layer | What it does | Enforced by |

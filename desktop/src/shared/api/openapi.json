@@ -3146,6 +3146,218 @@
         }
       }
     },
+    "/api/settings/endpoints": {
+      "get": {
+        "summary": "Get Endpoints",
+        "operationId": "get_endpoints_api_settings_endpoints_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EndpointView"
+                  },
+                  "type": "array",
+                  "title": "Response Get Endpoints Api Settings Endpoints Get"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Post Endpoint",
+        "operationId": "post_endpoint_api_settings_endpoints_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndpointInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/settings/endpoints/{name}": {
+      "put": {
+        "summary": "Put Endpoint",
+        "operationId": "put_endpoint_api_settings_endpoints__name__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndpointInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Endpoint Route",
+        "description": "Removes the endpoint and its keychain entry.",
+        "operationId": "delete_endpoint_route_api_settings_endpoints__name__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/endpoints/test": {
+      "post": {
+        "summary": "Test Endpoint Route",
+        "description": "Reachable and Calls tools against the form's values; kept on the saved endpoint\nwhen it is the one tested.",
+        "operationId": "test_endpoint_route_api_settings_endpoints_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndpointTest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LastTest"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/shutdown": {
       "post": {
         "summary": "Shutdown",
@@ -4274,6 +4486,186 @@
         ],
         "title": "DraftView"
       },
+      "EndpointInput": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Unique handle a project names: 1-40 of a-z 0-9 _ -"
+          },
+          "base_url": {
+            "type": "string",
+            "title": "Base Url",
+            "description": "The API root, e.g. http://127.0.0.1:8080/v1"
+          },
+          "wire_api": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "responses"
+            ],
+            "title": "Wire Api",
+            "default": "responses"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "base_url"
+        ],
+        "title": "EndpointInput"
+      },
+      "EndpointTest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Unique handle a project names: 1-40 of a-z 0-9 _ -"
+          },
+          "base_url": {
+            "type": "string",
+            "title": "Base Url",
+            "description": "The API root, e.g. http://127.0.0.1:8080/v1"
+          },
+          "wire_api": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "responses"
+            ],
+            "title": "Wire Api",
+            "default": "responses"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "base_url"
+        ],
+        "title": "EndpointTest",
+        "description": "The form's values, saved or not; ``key`` left out uses the stored one."
+      },
+      "EndpointView": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "base_url": {
+            "type": "string",
+            "title": "Base Url"
+          },
+          "wire_api": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "responses"
+            ],
+            "title": "Wire Api"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "key_set": {
+            "type": "boolean",
+            "title": "Key Set"
+          },
+          "last_test": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastTest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "base_url",
+          "wire_api",
+          "label",
+          "key_set",
+          "last_test"
+        ],
+        "title": "EndpointView"
+      },
       "ErrorBody": {
         "properties": {
           "code": {
@@ -4752,6 +5144,43 @@
         ],
         "title": "JobView"
       },
+      "LastTest": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "reachable": {
+            "$ref": "#/components/schemas/ProbeResult"
+          },
+          "calls_tools": {
+            "$ref": "#/components/schemas/ProbeResult"
+          },
+          "models": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Models"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "reachable",
+          "calls_tools"
+        ],
+        "title": "LastTest",
+        "description": "The last Test, kept so Settings (and T84's dropdown) can show it without probing."
+      },
       "MergedView": {
         "properties": {
           "ticket_id": {
@@ -5073,6 +5502,24 @@
         ],
         "title": "PolicyView",
         "description": "The run's latest merge-policy decision."
+      },
+      "ProbeResult": {
+        "properties": {
+          "passed": {
+            "type": "boolean",
+            "title": "Passed"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "passed",
+          "message"
+        ],
+        "title": "ProbeResult"
       },
       "ProblemView": {
         "properties": {
