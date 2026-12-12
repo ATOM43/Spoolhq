@@ -3656,6 +3656,7 @@
           "kind": {
             "type": "string",
             "enum": [
+              "install",
               "format",
               "lint",
               "test",
@@ -3663,11 +3664,13 @@
               "file_size",
               "secret_scan",
               "test_guard",
+              "smoke",
               "acceptance",
               "review",
               "agent_error",
               "usage_limited",
               "policy_denied",
+              "merge_conflict",
               "unknown"
             ],
             "title": "Kind"

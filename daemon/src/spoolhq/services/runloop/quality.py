@@ -18,6 +18,7 @@ from spoolhq.services.gates import (
     store_total,
     stored_total,
 )
+from spoolhq.services.git import status_entries
 from spoolhq.services.runloop.acceptance import acceptance_gate
 from spoolhq.services.runloop.guards import ticket_changes
 from spoolhq.services.runloop.model import RunContext, record_step
@@ -114,7 +115,8 @@ def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
             }
             for r in done
         ]
-        extra = {"gate": name, "command": commands.get(name) or "", "done": rows}
+        command = (name == "format" and commands.get("format_check")) or commands.get(name)
+        extra = {"gate": name, "command": command or "", "done": rows}
         record_step(ctx.run_log, ctx.run.id, "gates", "running", attempt, extra)
 
     gate_run = ctx.gates(
@@ -125,6 +127,7 @@ def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
         on_gate=started,
         log_root=ctx.workspace.resolve(),  # attempt_dir is resolved too
         smoke_enabled=ctx.project.gates.smoke.enabled,
+        status=status_entries,
     )
     built_in, coverage, found = builtin_gates(ctx, gate_run)
     gate_run = GateRun((*gate_run.results, *built_in))

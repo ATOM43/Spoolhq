@@ -1,40 +1,35 @@
-"""The formatting repair (T71): code runs the project's declared formatter, once per
-attempt, matched token for token; it costs no attempt and is never silent."""
+"""The formatting repair (T71): when the format gate fails first, code runs the project's
+declared formatter once per attempt, matched token for token; it costs no attempt and is
+never silent."""
 
 import json
 from pathlib import Path
 
 import pytest
 
-from spoolhq.services.gates import GateResult, GateRun, GateStatus
+from spoolhq.services.gates import GateRun, GateStatus
 from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runloop import RunLoop, repair
-from spoolhq.services.runloop.repair import exact_command
 from spoolhq.services.runs import EventKind, RunLog, RunRegistry, RunStatus
 from tests.conftest import fake_tool_cmd
 from tests.services.runloop.conftest import PASSING, LoopFactory, Merging, Transcripts, gate_result
 
-PRETTIER = "[warn] hello.py\n[warn] Code style issues found. Run Prettier with --write to fix."
-
-
-def _format_failing() -> GateRun:
-    lint = gate_result("lint", GateStatus.FAILED)
-    return GateRun(
-        (
-            gate_result("install", GateStatus.PASSED),
-            GateResult(**{**lint.__dict__, "excerpt": PRETTIER}),
-            gate_result("test", GateStatus.PASSED),
-        )
+FORMAT_FAILING = GateRun(
+    (
+        gate_result("install", GateStatus.PASSED),
+        gate_result("format", GateStatus.FAILED),
+        gate_result("lint", GateStatus.PASSED),
+        gate_result("test", GateStatus.PASSED),
     )
+)
 
 
-FORMAT_FAILING = _format_failing()
-
-
-def declare_format(projects_dir: Path) -> str:
-    """A formatter that changes ``hello.py`` in the worktree (appends a line)."""
+def declare_format(projects_dir: Path, check: bool = True) -> str:
+    """A formatter that changes ``hello.py`` in the worktree (appends a line), with a
+    ``format_check`` so the gate didn't run it (``check=False``: ``format`` alone)."""
     settings = load_project("demo", projects_dir=projects_dir)
     settings.commands.format = fake_tool_cmd("append", "hello.py")
+    settings.commands.format_check = fake_tool_cmd("pass") if check else None
     save_project(settings, projects_dir=projects_dir)
     return settings.commands.format
 
@@ -125,18 +120,6 @@ def test_a_repair_between_two_identical_failures_does_not_reset_the_history(
     assert [a.repair is not None for a in log.list_attempts(1)] == [True, True]
 
 
-def test_the_repair_command_must_match_a_declared_command_exactly() -> None:
-    assert exact_command("prettier --write .", {"format": "prettier --write ."}) == [
-        "prettier",
-        "--write",
-        ".",
-    ]
-    for declared in ("prettier", "prettier --write", "prettier --write . --check"):
-        refused = exact_command("prettier --write .", {"format": declared, "lint": None})
-        assert isinstance(refused, str) and "is not one of the project's commands" in refused
-    assert isinstance(exact_command("fmt && rm -rf /", {"format": "fmt"}), str)
-
-
 def test_a_refused_repair_is_recorded_and_runs_nothing(
     make_loop: LoopFactory,
     transcripts: Transcripts,
@@ -165,3 +148,46 @@ def test_a_refused_repair_is_recorded_and_runs_nothing(
         "gates_passed": False,
     }
     assert json.dumps(first.repair)  # stored as JSON
+
+
+class FormatGateRan:
+    """Gates without ``format_check``: the format gate's own run of ``format`` changed
+    ``hello.py`` and failed; after the repair's commit they pass."""
+
+    def __init__(self) -> None:
+        self.calls: list[Path] = []
+
+    def __call__(self, worktree: Path, *args: object, **kwargs: object) -> GateRun:
+        self.calls.append(worktree)
+        if len(self.calls) == 1:
+            with (worktree / "hello.py").open("a", encoding="utf-8") as file:
+                file.write("formatted\n")
+            return FORMAT_FAILING
+        return PASSING
+
+
+@pytest.mark.integration
+def test_without_format_check_the_gates_run_of_format_is_the_repair(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    projects_dir: Path,
+    registry: RunRegistry,
+    tmp_path: Path,
+) -> None:
+    marker = tmp_path / "formatter-ran"
+    settings = load_project("demo", projects_dir=projects_dir)
+    settings.commands.format = command = fake_tool_cmd("marker", str(marker))
+    save_project(settings, projects_dir=projects_dir)
+    merging = Merging()
+    loop, _ = make_loop(
+        [transcripts.implement()], [transcripts.review("approve")], integrator=merging
+    )
+    gates = FormatGateRan()
+    loop.gates = gates  # type: ignore[assignment]
+    log = run(loop, registry)
+    (attempt,) = log.list_attempts(1)
+    assert log.get_run(1).status is RunStatus.DONE and len(gates.calls) == 2
+    expected = {"command": command, "status": "passed", "files": ["hello.py"], "gates_passed": True}
+    assert attempt.repair == expected
+    assert not marker.exists()  # the gate's run was the repair: no second run on top
+    assert merging.commits["T01"] == ["spool: T01 attempt 1", "spool: T01 attempt 1"]

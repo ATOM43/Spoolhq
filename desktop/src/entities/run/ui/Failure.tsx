@@ -3,9 +3,12 @@ import {
   CircleAlert,
   ClipboardCheck,
   FlaskConical,
+  Flame,
+  GitMerge,
   Gauge,
   KeyRound,
   ListX,
+  Package,
   MessageSquareWarning,
   Paintbrush,
   Percent,
@@ -22,6 +25,7 @@ import type { RunAttempt } from "../model/queries";
 type Kind = NonNullable<RunAttempt["failure"]>["kind"];
 
 const KINDS: Record<Kind, { icon: LucideIcon; label: string }> = {
+  install: { icon: Package, label: "Install" },
   format: { icon: Paintbrush, label: "Formatting" },
   lint: { icon: ListX, label: "Lint" },
   test: { icon: FlaskConical, label: "Tests" },
@@ -29,11 +33,13 @@ const KINDS: Record<Kind, { icon: LucideIcon; label: string }> = {
   file_size: { icon: Ruler, label: "File size" },
   secret_scan: { icon: KeyRound, label: "Secret scan" },
   test_guard: { icon: ShieldAlert, label: "Test guard" },
+  smoke: { icon: Flame, label: "Smoke test" },
   acceptance: { icon: ClipboardCheck, label: "Acceptance" },
   review: { icon: MessageSquareWarning, label: "Review" },
   agent_error: { icon: Bug, label: "Agent error" },
   usage_limited: { icon: Gauge, label: "Usage limit" },
   policy_denied: { icon: ShieldX, label: "Denied by policy" },
+  merge_conflict: { icon: GitMerge, label: "Merge conflict" },
   unknown: { icon: CircleAlert, label: "Unknown failure" },
 };
 

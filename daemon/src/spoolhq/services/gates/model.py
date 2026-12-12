@@ -17,10 +17,13 @@ GateName = Literal[
     "secret_scan",
 ]
 """The command gates, plus the built-in ones: file size (``size.py``), the test guard
-(``test_guard.py``) and the secret scan (``secrets.py``). ``format`` is never a gate;
-only the template contract check runs it."""
+(``test_guard.py``) and the secret scan (``secrets.py``). ``format`` is the format gate,
+which runs ``commands.format_check`` (or ``commands.format`` and asks git) right before
+``lint``."""
 GATE_NAMES: tuple[GateName, ...] = ("install", "lint", "test")
 """The stack commands every project sets, in the order they run."""
+FORMAT: GateName = "format"
+"""The optional gate that checks formatting, between ``install`` and ``lint``."""
 SMOKE: GateName = "smoke"
 """The optional gate that runs the project's own smoke command, right after ``test``."""
 ACCEPTANCE: GateName = "acceptance"

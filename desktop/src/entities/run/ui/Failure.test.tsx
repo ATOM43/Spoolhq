@@ -33,6 +33,22 @@ describe("FailureBadge", () => {
     expect(container.querySelectorAll("svg")).toHaveLength(3);
   });
 
+  it.each([
+    ["install", "Failed: Install"],
+    ["smoke", "Failed: Smoke test"],
+    ["merge_conflict", "Failed: Merge conflict"],
+  ] as const)("labels the %s class", (kind, label) => {
+    render(
+      <FailureBadge
+        attempt={{
+          failure: { kind, failed: [kind], fingerprint: kind, stop: null },
+          repair: null,
+        }}
+      />,
+    );
+    expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
   it("shows nothing for an attempt that didn't fail", () => {
     const { container } = render(
       <FailureBadge attempt={{ failure: null, repair: null }} />,

@@ -3,7 +3,7 @@
 import fnmatch
 import shlex
 import shutil
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from spoolhq.core.agent_policy import allowed_env
 
@@ -54,3 +54,36 @@ def gate_env(parent: Mapping[str, str], *, platform: str) -> dict[str, str]:
     }
     env.update(GATE_ENV_SET)
     return env
+
+
+def command_refusal(
+    argv: Sequence[str], allowed: Sequence[str], exact: Sequence[Sequence[str]] = ()
+) -> str | None:
+    """Why ``argv`` may not run, or ``None``: it must start with one of the commands
+    the implementer may run (``just test`` allows ``just test -k x``), or equal one of
+    ``exact`` token for token (a ticket's declared commands; a prefix of a model-written
+    declaration could end at a launcher such as ``uv run`` and run anything)."""
+    if any(list(argv) == list(command) for command in exact):
+        return None
+    for command in allowed:
+        try:
+            prefix = split_command(command)
+        except ValueError:
+            continue
+        if list(argv[: len(prefix)]) == prefix:
+            return None
+    listed = ", ".join(
+        [*(f"`{command}`" for command in allowed), *(f"exactly `{shlex.join(c)}`" for c in exact)]
+    )
+    return f"`{' '.join(argv)}` is not one of the project's commands ({listed or 'none'})"
+
+
+def exact_command(requested: str, declared: Mapping[str, str | None]) -> list[str] | str:
+    """``requested`` as an argument list if it equals one of ``declared``'s commands
+    token for token (never a prefix, substring or first token), else why not."""
+    try:
+        argv = split_command(requested)
+        exact = [split_command(command) for command in declared.values() if command]
+    except ValueError as exc:
+        return f"`{requested}` can't run: {exc}"
+    return command_refusal(argv, (), exact) or argv

@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 
 from spoolhq.cli import app
 from spoolhq.cli import gates as gates_cli
+from spoolhq.services.gates.runner import NO_FORMAT_NOTE
 from tests.conftest import fake_tool_cmd, patch_module
 
 pytestmark = pytest.mark.integration
@@ -47,9 +48,10 @@ def test_passing_gates_exit_0(workspace: Path, tmp_path: Path) -> None:
     lines = result.stdout.splitlines()
     assert lines[0].startswith("logs: ")
     assert Path(lines[0].removeprefix("logs: "), "test.log").is_file()
-    assert len(lines) == 5
-    assert lines[4] == "- smoke  not checked (no command declared)"
-    for line, name in zip(lines[1:4], ("install", "lint", "test"), strict=True):
+    assert len(lines) == 6
+    assert lines[2] == f"- format  {NO_FORMAT_NOTE}"
+    assert lines[5] == "- smoke  not checked (no command declared)"
+    for line, name in zip([lines[1], *lines[3:5]], ("install", "lint", "test"), strict=True):
         assert line.startswith(f"✓ {name}  {commands[name]}  ")
         assert line.endswith(" s")
 

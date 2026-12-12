@@ -331,8 +331,10 @@ def integrate(ctx: RunContext) -> Step:
 def repair_format(ctx: RunContext, attempt: Attempt, label: str, gate_run: GateRun) -> GateRun:
     """Format failed and nothing before it: run the project's formatter once, commit
     what it changed and run the gates again. Not an attempt; recorded on this one and
-    in its transcript. Without a ``format`` command the gates' result stands."""
-    repair = run_format(ctx, attempt)
+    in its transcript. Without a ``format`` command the gates' result stands. Without
+    ``format_check`` the format gate ran ``format`` itself, and that run is the repair."""
+    gate_ran = not ctx.project.commands.format_check
+    repair = run_format(ctx, attempt, gate_ran)
     if repair is None:
         return gate_run
     if repair.get("files"):
@@ -347,12 +349,14 @@ def repair_format(ctx: RunContext, attempt: Attempt, label: str, gate_run: GateR
 
 
 def check_resolved(ctx: RunContext, attempt: Attempt, conflicted: tuple[str, ...]) -> Ending | None:
-    """After a conflict retry: nothing unmerged and no marker left, else blocked."""
+    """After a conflict retry: nothing unmerged and no marker left, else blocked, the
+    attempt failed as ``merge_conflict`` on the files left."""
     left = unresolved_files(ctx.worktree.path, conflicted)
     if not left:
         return None
-    ctx.run_log.finish_attempt(attempt.id, AttemptStatus.CONFLICT)
-    return Ending(EndKind.BLOCKED, f"merge conflict with main in: {', '.join(left)}")
+    failure = Failure(FailureClass.MERGE_CONFLICT, tuple(left))
+    stopped = reject(ctx, attempt, AttemptStatus.CONFLICT, failure)
+    return stopped or Ending(EndKind.BLOCKED, f"merge conflict with main in: {', '.join(left)}")
 
 
 def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:

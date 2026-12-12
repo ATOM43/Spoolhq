@@ -22,7 +22,7 @@ def test_a_passing_template(tmp_path: Path) -> None:
     seen = []
     result = check_template(str(template), log_dir=tmp_path / "logs", on_resolved=seen.append)
     assert result.run.passed
-    assert [r.name for r in result.run.results] == ["install", "lint", "test", "smoke"]
+    assert [r.name for r in result.run.results] == ["install", "format", "lint", "test", "smoke"]
     assert result.contract.name == "fixture"
     assert [t.label for t in seen] == ["tpl"]
     assert (tmp_path / "logs" / "test.log").is_file()
@@ -33,7 +33,7 @@ def test_the_gates_run_in_a_git_work_tree(tmp_path: Path) -> None:
     contract = fixture_contract(lint="git rev-parse --is-inside-work-tree")
     template = make_template(tmp_path / "tpl", contract=contract)
     result = check_template(str(template), log_dir=tmp_path / "logs")
-    assert result.run.passed, result.run.results[1].excerpt
+    assert result.run.passed, result.run.results[2].excerpt
 
 
 def test_a_failing_gate(tmp_path: Path) -> None:
@@ -41,7 +41,7 @@ def test_a_failing_gate(tmp_path: Path) -> None:
     template = make_template(tmp_path / "tpl", contract=contract)
     result = check_template(str(template), log_dir=tmp_path / "logs")
     assert not result.run.passed
-    assert result.run.results[2].status is GateStatus.FAILED
+    assert result.run.results[3].status is GateStatus.FAILED
 
 
 def test_an_invalid_contract_runs_nothing(tmp_path: Path) -> None:
@@ -82,7 +82,7 @@ def test_declared_format_smoke_and_start_pass(
     template = make_template(tmp_path / "tpl", contract=contract)
     result = check_template(str(template), log_dir=tmp_path / "logs")
     assert result.passed, result.problems
-    assert result.run.results[3].status is GateStatus.PASSED
+    assert result.run.results[4].status is GateStatus.PASSED
     # start kept running and its process group was stopped afterwards.
     child = int(pids.read_text(encoding="utf-8"))
     deadline = time.monotonic() + 5
@@ -100,7 +100,7 @@ def test_a_failing_smoke_rejects_the_template_and_leaves_no_project(
     template = make_template(tmp_path / "tpl", contract=contract)
     result = check_template(str(template), log_dir=tmp_path / "logs")
     assert not result.passed
-    smoke = result.run.results[3]
+    smoke = result.run.results[4]
     assert (smoke.name, smoke.status) == ("smoke", GateStatus.FAILED)
     assert list(temp.iterdir()) == []
 
@@ -128,8 +128,17 @@ def test_a_failing_format_rejects_the_template(tmp_path: Path) -> None:
     assert "Name 'x' is not defined" in problem
 
 
+def test_a_failing_format_check_rejects_the_template(tmp_path: Path) -> None:
+    command = fake_tool_cmd("lint-error")
+    contract = fixture_contract(format=fake_tool_cmd("pass"), format_check=command)
+    template = make_template(tmp_path / "tpl", contract=contract)
+    result = check_template(str(template), log_dir=tmp_path / "logs")
+    (problem,) = result.problems
+    assert problem.startswith(f"template 'fixture': commands.format_check `{command}` exited 1\n")
+
+
 def test_no_optional_commands_still_passes(tmp_path: Path) -> None:
     result = check_template(str(make_template(tmp_path / "tpl")), log_dir=tmp_path / "logs")
     assert result.passed
     assert result.problems == ()
-    assert result.run.results[3].status is GateStatus.NOT_CHECKED
+    assert result.run.results[4].status is GateStatus.NOT_CHECKED

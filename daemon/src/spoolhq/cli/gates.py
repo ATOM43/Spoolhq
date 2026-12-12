@@ -12,6 +12,7 @@ import typer
 
 from spoolhq.cli.common import fail, settings
 from spoolhq.services.gates import GATE_OK, GateResult, GateRun, GateStatus, run_gates
+from spoolhq.services.git import status_entries
 from spoolhq.services.projects import ProjectError, load_project
 
 gates_app = typer.Typer(
@@ -24,7 +25,8 @@ gates_app = typer.Typer(
 def describe(result: GateResult) -> str:
     """``✓ lint  just lint  4.2 s`` or ``✗ test  just test  exit 1  12.8 s``."""
     if result.status is GateStatus.SKIPPED:
-        return f"- {result.name}  {result.command}  skipped"
+        why = result.excerpt or "skipped"  # the format gate's says no command is declared
+        return "  ".join(part for part in (f"- {result.name}", result.command, why) if part)
     if result.status is GateStatus.NOT_CHECKED:
         return f"- {result.name}  not checked (no command declared)"
     if result.status is GateStatus.PASSED:
@@ -62,6 +64,7 @@ def run_command(
         project_settings.gates.command_timeouts(),
         log_dir,
         smoke_enabled=project_settings.gates.smoke.enabled,
+        status=status_entries,
     )
     print_run(run)
     if not run.passed:

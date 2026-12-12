@@ -61,6 +61,7 @@ def test_smoke_runs_after_test_and_before_the_built_in_gates(
     names = [r["name"] for r in results(registry)]
     assert names == [
         "install",
+        "format",
         "lint",
         "test",
         "smoke",
@@ -69,7 +70,7 @@ def test_smoke_runs_after_test_and_before_the_built_in_gates(
         "test_guard",
         "secret_scan",
     ]
-    assert results(registry)[3]["status"] == "passed"
+    assert results(registry)[4]["status"] == "passed"
 
 
 def test_no_smoke_command_is_recorded_not_checked_and_the_attempt_is_reviewed(

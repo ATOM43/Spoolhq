@@ -9,6 +9,7 @@ import pytest
 
 from spoolhq.services.gates import (
     DEFAULT_TIMEOUTS,
+    GATE_ORDER,
     GateResult,
     GateRun,
     GateStatus,
@@ -17,6 +18,8 @@ from spoolhq.services.gates import (
     try_command,
 )
 from spoolhq.services.gates.output import EXCERPT_CHARS
+from spoolhq.services.gates.runner import NO_FORMAT_NOTE
+from spoolhq.services.git import status_entries
 from tests.conftest import fake_tool_cmd
 
 pytestmark = pytest.mark.integration
@@ -41,14 +44,20 @@ def test_all_passing(tmp_path: Path) -> None:
 
     assert run.passed
     assert run.first_failure is None
-    assert [r.status for r in run.results] == [*[GateStatus.PASSED] * 3, GateStatus.NOT_CHECKED]
-    assert run.results[2].log_path == tmp_path / "logs" / "test.log"
-    assert run.results[2].output_lines == 1
+    assert [r.status for r in run.results] == [
+        GateStatus.PASSED,
+        GateStatus.SKIPPED,  # no format command
+        GateStatus.PASSED,
+        GateStatus.PASSED,
+        GateStatus.NOT_CHECKED,
+    ]
+    assert run.results[3].log_path == tmp_path / "logs" / "test.log"
+    assert run.results[3].output_lines == 1
     assert run.to_gate_failures() == ()
 
 
 def test_failing_test(tmp_path: Path) -> None:
-    result = gates(tmp_path, test=fake_tool_cmd("fail-test")).results[2]
+    result = gates(tmp_path, test=fake_tool_cmd("fail-test")).results[3]
 
     assert result.status is GateStatus.FAILED
     assert result.exit_code == 1
@@ -58,7 +67,7 @@ def test_failing_test(tmp_path: Path) -> None:
 
 def test_lint_error(tmp_path: Path) -> None:
     run = gates(tmp_path, lint=fake_tool_cmd("lint-error"))
-    result = run.results[1]
+    result = run.results[2]
 
     assert result.status is GateStatus.FAILED
     assert "src/app.py:3:1: error: Name 'x' is not defined  [name-defined]" in result.excerpt
@@ -74,7 +83,7 @@ def test_timeout(tmp_path: Path) -> None:
         {**DEFAULT_TIMEOUTS, "test": 1},
         tmp_path / "logs",
     )  # no log_root: the footer names the full path
-    result = run.results[2]
+    result = run.results[3]
     footer = f"[full log: {(tmp_path / 'logs' / 'test.log').as_posix()}]"
 
     assert time.monotonic() - start < 10
@@ -91,7 +100,7 @@ def test_timeout(tmp_path: Path) -> None:
 
 
 def test_fifty_thousand_lines_keep_the_first_failure(tmp_path: Path) -> None:
-    result = gates(tmp_path, test=fake_tool_cmd("flood")).results[2]
+    result = gates(tmp_path, test=fake_tool_cmd("flood")).results[3]
 
     assert result.status is GateStatus.FAILED
     assert result.output_lines == 50_002
@@ -116,9 +125,10 @@ def test_failing_install_skips_lint_and_test(tmp_path: Path) -> None:
         GateStatus.FAILED,
         GateStatus.SKIPPED,
         GateStatus.SKIPPED,
+        GateStatus.SKIPPED,
         GateStatus.NOT_CHECKED,
     ]
-    assert run.results[1].log_path is None
+    assert run.results[2].log_path is None
 
 
 def test_failing_lint_still_runs_test(tmp_path: Path) -> None:
@@ -126,13 +136,14 @@ def test_failing_lint_still_runs_test(tmp_path: Path) -> None:
 
     assert [r.status for r in run.results] == [
         GateStatus.PASSED,
+        GateStatus.SKIPPED,
         GateStatus.FAILED,
         GateStatus.FAILED,
         GateStatus.NOT_CHECKED,
     ]
     assert [f["command"] for f in run.to_gate_failures()] == [
-        run.results[1].command,
         run.results[2].command,
+        run.results[3].command,
     ]
 
 
@@ -140,7 +151,7 @@ def test_secrets_never_reach_a_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     for name in ("ANTHROPIC_API_KEY", "GITHUB_TOKEN", "MY_SECRET", "CLICKUP_API_KEY"):
         monkeypatch.setenv(name, "secret-value")
 
-    result = gates(tmp_path, test=fake_tool_cmd("print-env")).results[2]
+    result = gates(tmp_path, test=fake_tool_cmd("print-env")).results[3]
 
     assert result.log_path is not None
     env = result.log_path.read_text(encoding="utf-8")
@@ -152,7 +163,7 @@ def test_secrets_never_reach_a_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
 def test_missing_program_is_an_error(tmp_path: Path) -> None:
     run = gates(tmp_path, test="no-such-program-spoolhq test")
-    result = run.results[2]
+    result = run.results[3]
 
     assert result.status is GateStatus.ERROR
     assert result.excerpt == "gate 'test': program 'no-such-program-spoolhq' not found on PATH"
@@ -164,7 +175,7 @@ def test_missing_program_is_an_error(tmp_path: Path) -> None:
 
 
 def test_shell_syntax_is_an_error_even_unvalidated(tmp_path: Path) -> None:
-    result = gates(tmp_path, test="just test && rm -rf /").results[2]
+    result = gates(tmp_path, test="just test && rm -rf /").results[3]
 
     assert result.status is GateStatus.ERROR
     assert result.excerpt == (
@@ -173,7 +184,7 @@ def test_shell_syntax_is_an_error_even_unvalidated(tmp_path: Path) -> None:
 
 
 def test_ansi_and_invalid_utf8_in_the_excerpt(tmp_path: Path) -> None:
-    result = gates(tmp_path, test=fake_tool_cmd("ansi")).results[2]
+    result = gates(tmp_path, test=fake_tool_cmd("ansi")).results[3]
 
     assert result.excerpt == (
         "FAILED tests/a.py::test_red - boom\nbad � byte\ndone\n[full log: logs/test.log]"
@@ -228,8 +239,8 @@ def test_done_when_with_just_test(tmp_path: Path) -> None:
     failing = dataclasses.replace(
         passing,
         results=(
-            *passing.results[:2],
-            dataclasses.replace(passing.results[2], status=GateStatus.FAILED),
+            *passing.results[:3],
+            dataclasses.replace(passing.results[3], status=GateStatus.FAILED),
         ),
     )
 
@@ -259,6 +270,7 @@ def test_an_unset_command_is_skipped_and_the_run_still_passes(tmp_path: Path) ->
     assert [r.status for r in run.results] == [
         GateStatus.SKIPPED,
         GateStatus.SKIPPED,
+        GateStatus.SKIPPED,
         GateStatus.PASSED,
         GateStatus.NOT_CHECKED,
     ]
@@ -276,8 +288,72 @@ def test_try_command_stops_when_cancelled(tmp_path: Path) -> None:
 
 def test_a_secret_in_gate_output_is_redacted(tmp_path: Path) -> None:
     key = "sk-ant-" + "api03-Zx9Yw8Vu7Ts6Rq5Po4Nm3Lk2"
-    result = gates(tmp_path, test=fake_tool_cmd("echo-fail", key)).results[2]
+    result = gates(tmp_path, test=fake_tool_cmd("echo-fail", key)).results[3]
     assert result.status is GateStatus.FAILED
     assert "[redacted: Anthropic key]" in result.excerpt
     assert key not in result.excerpt
     assert key not in (tmp_path / "logs" / "test.log").read_text(encoding="utf-8")
+
+
+# --- the format gate ---------------------------------------------------------------------
+
+
+def format_gate(worktree: Path, logs: Path, **commands: str) -> GateResult:
+    run = run_gates(
+        worktree,
+        {"install": PASS, "lint": PASS, "test": PASS, **commands},
+        DEFAULT_TIMEOUTS,
+        logs,
+        status=status_entries,
+    )
+    assert [r.name for r in run.results] == list(GATE_ORDER)
+    return run.results[1]
+
+
+def test_the_format_gate_runs_after_install_and_before_lint() -> None:
+    assert GATE_ORDER.index("format") == GATE_ORDER.index("install") + 1
+    assert GATE_ORDER.index("format") + 1 == GATE_ORDER.index("lint")
+
+
+def test_format_check_decides_by_its_exit_code(tmp_path: Path) -> None:
+    failed = format_gate(tmp_path, tmp_path / "l", format_check=fake_tool_cmd("echo-fail", "x"))
+    assert failed.status is GateStatus.FAILED and failed.exit_code == 1
+    passed = format_gate(tmp_path, tmp_path / "l", format_check=PASS, format="unused")
+    assert passed.status is GateStatus.PASSED and passed.command == PASS
+
+
+def test_format_alone_fails_when_it_changes_the_worktree(git_repo: Path, tmp_path: Path) -> None:
+    changing = fake_tool_cmd("append", "hello.py")
+    result = format_gate(git_repo, tmp_path / "l", format=changing)
+    assert (result.status, result.command) == (GateStatus.FAILED, changing)
+    assert "changed 1 files: ?? hello.py" in result.excerpt
+    assert (git_repo / "hello.py").read_text(encoding="utf-8") == "ran\n"  # left to commit
+
+
+def test_format_alone_passes_when_nothing_changes(git_repo: Path, tmp_path: Path) -> None:
+    assert format_gate(git_repo, tmp_path / "l", format=PASS).status is GateStatus.PASSED
+
+
+def test_format_alone_without_git_is_an_error_not_a_pass(tmp_path: Path) -> None:
+    result = format_gate(tmp_path, tmp_path / "l", format=PASS)  # not a repository
+    assert result.status is GateStatus.ERROR and "git status failed" in result.excerpt
+
+
+def test_no_format_command_is_skipped_with_its_reason(tmp_path: Path) -> None:
+    result = format_gate(tmp_path, tmp_path / "l")
+    assert result.status is GateStatus.SKIPPED
+    assert result.excerpt == NO_FORMAT_NOTE
+
+
+def test_a_format_command_with_shell_syntax_never_runs(tmp_path: Path) -> None:
+    marker = tmp_path / "marker"
+    rogue = fake_tool_cmd("marker", str(marker)) + " && echo"
+    result = format_gate(tmp_path, tmp_path / "l", format_check=rogue)
+    assert result.status is GateStatus.ERROR and not marker.exists()
+
+
+def test_done_when_naming_format_check_reads_the_format_gate(tmp_path: Path) -> None:
+    commands = {"install": PASS, "format_check": "just fmt-check", "lint": PASS, "test": PASS}
+    run = run_gates(tmp_path, {**commands, "format_check": PASS}, DEFAULT_TIMEOUTS, tmp_path / "l")
+    assert run.results[1].status is GateStatus.PASSED
+    assert check_done_when(["`just fmt-check` passes"], commands, run)[0].status == "passed"

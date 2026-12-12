@@ -47,22 +47,22 @@ def guard(text: str) -> GateResult:
 
 
 @pytest.mark.integration
-def test_a_formatting_only_failure_is_format(tmp_path: Path) -> None:
-    failure = classify_gates(gates(tmp_path, lint=fake_tool_cmd("echo-fail", PRETTIER)))
-    assert (failure.cls, failure.failed) == (FailureClass.FORMAT, ("format",))
+def test_the_format_gate_failing_is_format_whatever_the_lint_log_says(tmp_path: Path) -> None:
+    check = fake_tool_cmd("echo-fail", "3 files")  # nothing a formatter would print
+    run = gates(tmp_path, format_check=check, lint=fake_tool_cmd("echo-fail", MYPY))
+    failure = classify_gates(run)
+    assert (failure.cls, failure.failed) == (FailureClass.FORMAT, ("format", "lint"))
 
 
 @pytest.mark.integration
-def test_lint_and_formatting_failing_classify_by_order_and_list_both(tmp_path: Path) -> None:
-    both = fake_tool_cmd("echo-fail", f"{PRETTIER}\n{MYPY}")
-    failure = classify_gates(gates(tmp_path, lint=both))
-    assert (failure.cls, failure.failed) == (FailureClass.FORMAT, ("format", "lint"))
-    lint_first = classify_gates(
-        gates(tmp_path, lint=fake_tool_cmd("echo-fail", f"{MYPY}\n{PRETTIER}"))
+def test_a_lint_log_naming_a_formatter_is_lint_when_the_format_gate_passed(tmp_path: Path) -> None:
+    run = gates(
+        tmp_path, format_check=fake_tool_cmd("pass"), lint=fake_tool_cmd("echo-fail", PRETTIER)
     )
-    assert (lint_first.cls, lint_first.failed) == (FailureClass.LINT, ("lint", "format"))
-    plain = classify_gates(gates(tmp_path, lint=fake_tool_cmd("lint-error")))
-    assert (plain.cls, plain.failed) == (FailureClass.LINT, ("lint",))
+    failure = classify_gates(run)
+    assert (failure.cls, failure.failed) == (FailureClass.LINT, ("lint",))
+    unformatted = classify_gates(gates(tmp_path, lint=fake_tool_cmd("echo-fail", PRETTIER)))
+    assert unformatted.cls is FailureClass.LINT  # no format gate ran: never format
 
 
 @pytest.mark.integration
@@ -111,11 +111,11 @@ def test_agent_outcomes_classify(registry: RunRegistry) -> None:
     assert (failure.cls, failure.failed) == (FailureClass.POLICY_DENIED, ("curl x",))
 
 
-def test_an_unrecognised_failure_is_unknown_and_never_raises() -> None:
+def test_install_and_smoke_have_classes_and_nothing_else_raises() -> None:
     install = GateRun((gate_result("install", GateStatus.FAILED),))
     smoke = GateRun((*PASSING.results, gate_result("smoke", GateStatus.TIMED_OUT)))
-    assert classify_gates(install).cls is FailureClass.UNKNOWN
-    assert classify_gates(smoke).cls is FailureClass.UNKNOWN
+    assert classify_gates(install).cls is FailureClass.INSTALL
+    assert classify_gates(smoke).cls is FailureClass.SMOKE
     assert classify_gates(GateRun(())).cls is FailureClass.UNKNOWN
 
 

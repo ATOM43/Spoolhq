@@ -1,14 +1,12 @@
 """What a failed attempt failed on (T71): a class from a closed list, every identifier
 that failed, and the fingerprint the loop compares to stop when nothing improves.
 
-A gate run is classified by its first failing gate in run order. Formatting has no gate
-of its own (the project's lint command runs its formatter's check), so a failing lint
-gate's output is read for a formatter's message and a lint tool's: whichever comes first
-in the output comes first in the list. See ``docs/run-loop.md#failure-classes``.
+A gate run is classified by its first failing gate in run order; the format gate runs
+before lint, so formatting is ``format`` by that gate's exit code. No gate's output is
+read to decide a class. See ``docs/run-loop.md#failure-classes``.
 """
 
 import json
-import re
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
@@ -28,6 +26,7 @@ from spoolhq.services.runs import (
 
 
 class FailureClass(StrEnum):
+    INSTALL = "install"
     FORMAT = "format"
     LINT = "lint"
     TEST = "test"
@@ -35,34 +34,31 @@ class FailureClass(StrEnum):
     FILE_SIZE = "file_size"
     SECRET_SCAN = "secret_scan"  # noqa: S105 - a gate name
     TEST_GUARD = "test_guard"
+    SMOKE = "smoke"
     ACCEPTANCE = "acceptance"
     REVIEW = "review"
     AGENT_ERROR = "agent_error"
     USAGE_LIMITED = "usage_limited"
     POLICY_DENIED = "policy_denied"
+    MERGE_CONFLICT = "merge_conflict"
     UNKNOWN = "unknown"
 
 
 NO_PROGRESS = "no_progress"
 """``failure.stop`` of the attempt that ended its ticket for failing like the one before."""
-# A formatter's check: Prettier, ruff format and black, Biome, rustfmt, eslint-plugin-prettier.
-_FORMAT_SIGNS = re.compile(
-    r"code style issues|run prettier|would reformat|formatter would have printed"
-    r"|^diff in |prettier/prettier",
-    re.IGNORECASE | re.MULTILINE,
-)
-# A lint or type checker's errors: ruff and mypy, ESLint, tsc, clippy.
-_LINT_SIGNS = re.compile(
-    r"found \d+ errors?|\d+ problems? \(|error TS\d+|:\d+(:\d+)?: error|^error(\[\w+\])?:",
-    re.IGNORECASE | re.MULTILINE,
-)
-_LOG_CHARS = 1_000_000
 _GATE_CLASSES = {
     c.value: c
     for c in FailureClass
-    if c not in (FailureClass.REVIEW, FailureClass.AGENT_ERROR, FailureClass.USAGE_LIMITED)
+    if c
+    not in (
+        FailureClass.REVIEW,
+        FailureClass.AGENT_ERROR,
+        FailureClass.USAGE_LIMITED,
+        FailureClass.POLICY_DENIED,
+        FailureClass.MERGE_CONFLICT,
+    )
 }
-"""The classes a failing gate's name can be; install and smoke have none."""
+"""The classes a failing gate's name can be."""
 
 
 @dataclass(frozen=True)
@@ -88,26 +84,6 @@ class Failure:
         return {**data, "stop": stop} if stop else data
 
 
-def _output(result: GateResult) -> str:
-    """The gate's full log when it has one, else its excerpt."""
-    try:
-        if result.log_path is not None:
-            with result.log_path.open(encoding="utf-8", errors="replace") as log:
-                return log.read(_LOG_CHARS)
-    except OSError:
-        pass
-    return result.excerpt
-
-
-def _lint_ids(output: str) -> list[str]:
-    found = [
-        (match.start(), name)
-        for name, pattern in (("format", _FORMAT_SIGNS), ("lint", _LINT_SIGNS))
-        if (match := pattern.search(output))
-    ]
-    return [name for _, name in sorted(found)] or ["lint"]
-
-
 def _guard_ids(result: GateResult) -> list[str]:
     lines = [line for line in result.excerpt.splitlines() if line.strip()]
     coverage_only = bool(lines) and all(line.startswith("Coverage") for line in lines)
@@ -116,14 +92,12 @@ def _guard_ids(result: GateResult) -> list[str]:
 
 def classify_gates(gate_run: GateRun) -> Failure:
     """The class of the first failing gate, and every failing one in run order. A gate
-    with no class of its own (install, smoke) is ``unknown``."""
+    with no class of its own is ``unknown``."""
     failed: list[str] = []
     for result in gate_run.results:
         if result.status in GATE_OK:
             continue
-        if result.name == "lint":
-            failed += _lint_ids(_output(result))
-        elif result.name == "test_guard":
+        if result.name == "test_guard":
             failed += _guard_ids(result)
         else:
             failed.append(result.name)

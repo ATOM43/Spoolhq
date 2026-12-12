@@ -46,7 +46,7 @@ export interface RunLimits {
 /** `limits` from project.yaml (defaults 3 and 2); null until the settings load. */
 export function useRunLimits(project: string): RunLimits | null {
   const settings = useQuery({
-    queryKey: ["project-settings", project],
+    queryKey: queryKeys.runLimits(project),
     queryFn: () =>
       body(
         api.GET("/api/projects/{name}/settings", {

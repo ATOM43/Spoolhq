@@ -134,6 +134,7 @@ class Discarded(BaseModel):
 
 
 FailureKind = Literal[
+    "install",
     "format",
     "lint",
     "test",
@@ -141,11 +142,13 @@ FailureKind = Literal[
     "file_size",
     "secret_scan",
     "test_guard",
+    "smoke",
     "acceptance",
     "review",
     "agent_error",
     "usage_limited",
     "policy_denied",
+    "merge_conflict",
     "unknown",
 ]
 

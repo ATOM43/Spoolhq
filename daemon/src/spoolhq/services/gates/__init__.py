@@ -1,4 +1,4 @@
-"""Gates: a project's install, lint, test and smoke commands, run in a worktree.
+"""Gates: a project's install, format, lint, test and smoke commands, run in a worktree.
 
 ``run_gates`` runs them in order without a shell, in a scrubbed environment, with a
 timeout that stops the whole process tree, streams each one's output to a capped log
@@ -13,7 +13,7 @@ free port for HTTP cases and stopping everything it started (``tree.py``).
 This package imports no other service. See ``docs/gates.md``.
 """
 
-from spoolhq.services.gates.acceptance import command_refusal, run_acceptance
+from spoolhq.services.gates.acceptance import run_acceptance
 from spoolhq.services.gates.cases import (
     DEFAULT_ACCEPTANCE_DIR,
     STEP_REF,
@@ -33,12 +33,15 @@ from spoolhq.services.gates.cases import (
 from spoolhq.services.gates.command import (
     SHELL_SYNTAX_ERROR,
     check_gate_command,
+    command_refusal,
+    exact_command,
     gate_env,
     split_command,
 )
 from spoolhq.services.gates.coverage import read_total, store_total, stored_total
 from spoolhq.services.gates.model import (
     ACCEPTANCE,
+    FORMAT,
     GATE_NAMES,
     GATE_OK,
     SMOKE,
@@ -58,6 +61,7 @@ from spoolhq.services.gates.output import (
 )
 from spoolhq.services.gates.runner import (
     DEFAULT_TIMEOUTS,
+    GATE_ORDER,
     START_HOLD_S,
     check_done_when,
     check_start,
@@ -100,6 +104,9 @@ __all__ = [
     "Declined",
     "case_path",
     "command_refusal",
+    "exact_command",
+    "FORMAT",
+    "GATE_ORDER",
     "dump_cases",
     "load_cases",
     "load_yaml",

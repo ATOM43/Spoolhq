@@ -6,9 +6,9 @@ The code is `services/gates/`: the results in `model.py`, command splitting and 
 
 ## What runs
 
-`run_gates(worktree, commands, timeouts, log_dir)` runs **install → lint → test → [smoke](#smoke)** in `worktree`:
+`run_gates(worktree, commands, timeouts, log_dir)` runs **install → [format](#format) → lint → test → [smoke](#smoke)** in `worktree`:
 
-- If install fails, times out or can't start, lint, test and smoke are `skipped`.
+- If install fails, times out or can't start, format, lint, test and smoke are `skipped`.
 - Lint and test both run even if lint fails, so one retry sees every error.
 
 Each gate gets a `GateResult`: `name`, `command`, `status`, `exit_code`, `duration_s`, `excerpt`, `failing_tests`, `output_lines`, `output_truncated` and `log_path` (`<log_dir>/<gate>.log`, or `None` if the command never ran).
@@ -18,11 +18,23 @@ Each gate gets a `GateResult`: `name`, `command`, `status`, `exit_code`, `durati
 | `passed` | Exit code 0. |
 | `failed` | Any other exit code. |
 | `timed_out` | The timeout passed; `exit_code` is `None`. |
-| `skipped` | Install didn't pass, the command isn't set, or (smoke) the gate is turned off. |
+| `skipped` | Install didn't pass, the command isn't set (format: neither command, with that reason as its excerpt), or (smoke) the gate is turned off. |
 | `error` | The program wasn't found or couldn't start; `excerpt` holds the message. |
 | `not_checked` | Smoke: the project declares no smoke command. Acceptance: the ticket has no cases. Not a pass. |
 
-`GateRun` holds the results (in a run, the four plus [acceptance](#acceptance) and the built-in [file size](#file-size), [test guard](#test-guard) and [secret scan](#secret-scan)), `passed` (none failed, timed out or errored; `skipped` and `not_checked` don't fail a run), `first_failure` (the first gate that failed, timed out or errored) and `failed_commands` (every gate that didn't pass, in run order, comma separated: the block reason's detail). `to_gate_failures()` returns the failed and timed-out gates as plain dicts with the fields of T10's `GateFailure` (`command`, `exit_code`, `timed_out`, `output_excerpt`). Two runs on the same worktree give equal results apart from `duration_s`.
+`GateRun` holds the results (in a run, the five plus [acceptance](#acceptance) and the built-in [file size](#file-size), [test guard](#test-guard) and [secret scan](#secret-scan)), `passed` (none failed, timed out or errored; `skipped` and `not_checked` don't fail a run), `first_failure` (the first gate that failed, timed out or errored) and `failed_commands` (every gate that didn't pass, in run order, comma separated: the block reason's detail). `to_gate_failures()` returns the failed and timed-out gates as plain dicts with the fields of T10's `GateFailure` (`command`, `exit_code`, `timed_out`, `output_excerpt`). Two runs on the same worktree give equal results apart from `duration_s`.
+
+## Format
+
+The `format` gate runs right after install and **before lint**, because an attempt's [failure class](run-loop.md#failure-classes) is its first failing gate's: formatting must fail as `format` before lint reports the same files. Its exit code decides; no gate's output is read to classify a failure (decisions 627–628).
+
+| The project declares | The gate | Outcome |
+| --- | --- | --- |
+| `commands.format_check` | runs it | `passed` on exit 0, `failed` otherwise |
+| only `commands.format` | runs it, then compares `git status` before and after | `failed` if the worktree changed (the excerpt lists the files), else `passed`. The change stays in the worktree: in the run loop it is the attempt's one formatting repair, committed without running the formatter again |
+| neither | doesn't run | `skipped`, excerpt `skipped: project.yaml declares neither commands.format_check nor commands.format`. Never `passed` or `not_checked` |
+
+Either command must equal a declared command token for token (`exact_command` in `command.py`; never a prefix, substring or first token) and runs like any gate, with lint's timeout. The gates package doesn't call git: the caller passes `status` (the run loop and `spool gates` pass `status_entries`), and without it the `format`-only gate is an `error`. Without `format_check`, `spool gates run` formats the checkout it runs in (decision 629), so declare `format_check` where you can.
 
 ## Smoke
 
@@ -45,7 +57,8 @@ Settings in [`project.yaml`](project-yaml.md):
 
 ```yaml
 commands:
-  format: just format   # optional; the template contract check runs it
+  format: just format   # optional; the format gate's fallback and the repair
+  format_check: just format-check   # optional; the format gate runs it
   smoke: just smoke     # optional; the smoke gate runs it
   start: just start     # optional; starts the app without reload and keeps running
 gates:
@@ -54,7 +67,7 @@ gates:
     timeout_s: 300      # default; 1-7,200
 ```
 
-`format` and `start` are declared commands no gate runs yet; the [template contract check](templates.md#the-contract-check) checks them, and the implementer is offered `format` and `smoke` but never `start`, which doesn't exit.
+`start` is a declared command no gate runs; the [template contract check](templates.md#the-contract-check) checks it with `format` and `format_check`, and the implementer is offered `format`, `format_check` and `smoke` but never `start`, which doesn't exit.
 
 ## Acceptance
 
@@ -288,7 +301,7 @@ They become `failing_tests` in the retry prompt's previous attempt ([context](co
 
 ## "Done when" items that name a command
 
-`check_done_when(done_when_lines, commands, run)` looks for a backticked command followed by the word `passes`, as in `` `just test` passes ``. If the backticked text exactly equals one of the configured commands, the item's status is that gate's result (`passed`, or `failed` for any other status). Anything else, such as `` `rm -rf ~` passes ``, is `not_a_gate`: it is **never run**, because ticket text is untrusted, and the reviewer judges it. Items without a backticked command followed by `passes` are left out.
+`check_done_when(done_when_lines, commands, run)` looks for a backticked command followed by the word `passes`, as in `` `just test` passes ``. If the backticked text exactly equals one of the configured commands, the item's status is that gate's result (`format_check`'s is the format gate's) (`passed`, or `failed` for any other status). Anything else, such as `` `rm -rf ~` passes ``, is `not_a_gate`: it is **never run**, because ticket text is untrusted, and the reviewer judges it. Items without a backticked command followed by `passes` are left out.
 
 ## `spool gates run`
 

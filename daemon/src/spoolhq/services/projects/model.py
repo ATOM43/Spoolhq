@@ -117,13 +117,15 @@ NO_TEST_COMMAND = "Set the stack commands in project.yaml first"
 
 class Commands(_Strict):
     """Each optional; a project without ``test`` can't run tickets (NO_TEST_COMMAND).
-    ``smoke`` is the smoke gate's command; ``format`` and ``start`` (long-running, no
-    reload) are declared for the template contract and later tickets."""
+    ``smoke`` is the smoke gate's command; ``format_check`` (the formatter in check mode)
+    or else ``format`` the format gate's; ``start`` (long-running, no reload) is declared
+    for the template contract."""
 
     install: GateCommand | None = None
     lint: GateCommand | None = None
     test: GateCommand | None = None
     format: GateCommand | None = None
+    format_check: GateCommand | None = None
     smoke: GateCommand | None = None
     start: GateCommand | None = None
 

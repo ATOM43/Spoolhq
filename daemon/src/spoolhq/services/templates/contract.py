@@ -3,8 +3,8 @@
 It sits at the template root (and is never copied into the generated project): the
 template's name, a description for the planner and the ``install``, ``lint`` and
 ``test`` commands the gates run, with the same no-shell rule as ``project.yaml``, and
-optionally the coverage report its test command writes and its ``format``, ``smoke``
-and ``start`` commands.
+optionally the coverage report its test command writes and its ``format``,
+``format_check``, ``smoke`` and ``start`` commands.
 """
 
 from collections.abc import Mapping
@@ -65,6 +65,8 @@ class TemplateCommands(_Strict):
     test: Command
     dev: Command | None = None
     format: Command | None = None
+    format_check: Command | None = None
+    """The formatter in check mode: exits non-zero when files would change, alters none."""
     smoke: Command | None = None
     start: Command | None = None
     """Starts the app without reload on the port given as its last argument and keeps

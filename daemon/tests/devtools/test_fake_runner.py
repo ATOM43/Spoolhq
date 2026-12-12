@@ -134,7 +134,7 @@ def _check_reports(client: TestClient, token: str, run_id: int, scenario: str) -
         e["data"] for e in events.json()["items"] if e["type"] == "step" and e["data"].get("gate")
     ]
     assert [d["gate"] for d in started] == ["install", "lint", "test"]
-    assert [d["name"] for d in started[-1]["done"]] == ["install", "lint"]
+    assert [d["name"] for d in started[-1]["done"]] == ["install", "format", "lint"]
     assert "pytest" in started[-1]["command"]
 
 

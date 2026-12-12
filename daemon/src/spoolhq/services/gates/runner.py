@@ -1,5 +1,5 @@
-"""Run a project's install, lint, test and smoke gates in a worktree, and check "Done when"
-items."""
+"""Run a project's install, format, lint, test and smoke gates in a worktree, and check
+"Done when" items."""
 
 import os
 import re
@@ -8,13 +8,19 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
-from spoolhq.services.gates.command import gate_env, resolve_program, split_command
+from spoolhq.services.gates.command import (
+    exact_command,
+    gate_env,
+    resolve_program,
+    split_command,
+)
 from spoolhq.services.gates.model import (
-    GATE_NAMES,
+    FORMAT,
     GATE_OK,
     SMOKE,
     DoneWhenCheck,
@@ -39,6 +45,9 @@ START_HOLD_S = 5.0
 """How long a template's ``start`` command must keep running in the contract check."""
 NOT_CHECKED_NOTE = "not checked: project.yaml declares no commands.smoke"
 DISABLED_NOTE = "skipped: gates.smoke.enabled is false"
+NO_FORMAT_NOTE = "skipped: project.yaml declares neither commands.format_check nor commands.format"
+GATE_ORDER: tuple[GateName, ...] = ("install", FORMAT, "lint", "test", SMOKE)
+"""Format runs before lint: a failure's class is its first failing gate's."""
 # "`just test` passes": a backticked command followed by the word "passes".
 # A test run's output is only shown trimmed, so its log stays small.
 TRY_CAP_BYTES = 1_000_000
@@ -55,8 +64,9 @@ def run_gates(
     on_gate: Callable[[GateName, tuple[GateResult, ...]], None] | None = None,
     log_root: Path | None = None,
     smoke_enabled: bool = True,
+    status: Callable[[Path], Sequence[str]] | None = None,
 ) -> GateRun:
-    """Run install, lint, test and smoke in ``worktree``; each gate's output goes to
+    """Run install, format, lint, test and smoke in ``worktree``; each gate's output goes to
     ``<log_dir>/<gate>.log``. ``on_gate(name, done)`` is called before each gate that
     runs, with the results so far. An excerpt ends with its log's path, relative to
     ``log_root`` when given (the workspace).
@@ -64,14 +74,22 @@ def run_gates(
     If install doesn't pass, lint and test are skipped. Lint and test both run even
     if lint fails, so one retry sees every error. A command that isn't set is skipped,
     except smoke: it is ``not_checked``, which doesn't fail the run but isn't a pass.
-    A smoke command that times out fails, naming its limit.
+    A smoke command that times out fails, naming its limit. Format runs
+    ``format_check``, or else ``format`` and fails if that changed the worktree (the
+    change is left for the caller to commit, and ``status(worktree)``, the caller's
+    ``git status`` entries, is how it sees one); with neither it is skipped, never passed.
     """
     log_dir.mkdir(parents=True, exist_ok=True)
     env = gate_env(os.environ, platform=sys.platform)
     results: list[GateResult] = []
-    for name in (*GATE_NAMES, SMOKE):
+    for name in GATE_ORDER:
         command = commands.get(name) or ""
         install_failed = results and results[0].status not in GATE_OK
+        if name == FORMAT:
+            command = commands.get("format_check") or command
+            if not command and not install_failed:
+                results.append(_not_run(name, "", GateStatus.SKIPPED, NO_FORMAT_NOTE))
+                continue
         if name == SMOKE and not command:
             results.append(_not_run(name, "", GateStatus.NOT_CHECKED, NOT_CHECKED_NOTE))
             continue
@@ -84,21 +102,66 @@ def run_gates(
         if on_gate is not None:
             on_gate(name, tuple(results))
         log_path = log_dir / f"{name}.log"
-        result = _run_gate(
+        run = partial(
+            _run_gate,
             name,
             command,
             worktree=worktree,
             env=env,
-            timeout_s=timeouts[name],
+            timeout_s=timeouts.get(name) or timeouts["lint"],  # format: lint's limit
             log_path=log_path,
             cap_bytes=cap_bytes,
             log_label=(log_path.relative_to(log_root) if log_root else log_path).as_posix(),
         )
+        if name == FORMAT:
+            result = _format_gate(run, command, commands, partial(_status, status, worktree))
+        else:
+            result = run()
         if name == SMOKE and result.status is GateStatus.TIMED_OUT:
             limit = f"gate 'smoke': `{command}` timed out after its {timeouts[name]:g} s limit"
             result = replace(result, status=GateStatus.FAILED, excerpt=f"{limit}\n{result.excerpt}")
         results.append(result)
     return GateRun(tuple(results))
+
+
+def _format_gate(
+    run: Callable[[], GateResult],
+    command: str,
+    commands: Mapping[str, str | None],
+    status: Callable[[], Sequence[str] | None],
+) -> GateResult:
+    """Run the format command, matched token for token against the declared ones. A
+    check command decides by its exit code; ``format`` itself by whether git sees the
+    worktree change."""
+    refused = exact_command(command, commands)
+    if isinstance(refused, str):
+        return _not_run(FORMAT, command, GateStatus.ERROR, f"gate 'format': {refused}")
+    if commands.get("format_check"):
+        return run()
+    # shortcut: compares status entries, so reformatting a file that was already modified
+    # goes unseen; the run loop commits first, so upgrade only if `spool gates` needs it.
+    before = status()
+    result = run()
+    if result.status is not GateStatus.PASSED:
+        return result
+    after = status()
+    if before is None or after is None:
+        message = "gate 'format': git status failed, so a change by `format` can't be seen"
+        return replace(result, status=GateStatus.ERROR, excerpt=message)
+    if after == before:
+        return result
+    changed = sorted(set(after) - set(before))
+    excerpt = f"`{command}` changed {len(changed)} files: {', '.join(changed[:20])}"
+    return replace(result, status=GateStatus.FAILED, excerpt=excerpt)
+
+
+def _status(status: Callable[[Path], Sequence[str]] | None, worktree: Path) -> Sequence[str] | None:
+    if status is None:
+        return None
+    try:
+        return status(worktree)
+    except Exception:  # noqa: BLE001 - the caller's git error; this package imports no git
+        return None
 
 
 def try_command(
@@ -260,6 +323,7 @@ def check_done_when(
             continue
         command = match[1]
         name = by_command.get(command)
+        name = FORMAT if name == "format_check" else name
         if name is None:
             checks.append(DoneWhenCheck(item, command, "not_a_gate"))
         else:

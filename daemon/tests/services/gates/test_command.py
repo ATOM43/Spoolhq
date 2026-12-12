@@ -2,7 +2,7 @@
 
 import pytest
 
-from spoolhq.services.gates import SHELL_SYNTAX_ERROR, gate_env, split_command
+from spoolhq.services.gates import SHELL_SYNTAX_ERROR, exact_command, gate_env, split_command
 
 
 @pytest.mark.parametrize(
@@ -68,3 +68,15 @@ def test_gate_env_keeps_windows_system_variables() -> None:
     env = gate_env({"SystemRoot": "C:\\Windows", "Path": "C:\\bin"}, platform="win32")
     assert env["SystemRoot"] == "C:\\Windows"
     assert env["Path"] == "C:\\bin"
+
+
+def test_a_command_must_match_a_declared_one_token_for_token() -> None:
+    assert exact_command("prettier --write .", {"format": "prettier --write ."}) == [
+        "prettier",
+        "--write",
+        ".",
+    ]
+    for declared in ("prettier", "prettier --write", "prettier --write . --check"):
+        refused = exact_command("prettier --write .", {"format": declared, "lint": None})
+        assert isinstance(refused, str) and "is not one of the project's commands" in refused
+    assert isinstance(exact_command("fmt && rm -rf /", {"format": "fmt"}), str)

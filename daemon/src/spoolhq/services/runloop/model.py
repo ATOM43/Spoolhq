@@ -1,7 +1,7 @@
 """The run loop's values: the context one run works in, how it ends, and its errors."""
 
 import threading
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -28,7 +28,7 @@ class GatesFn(Protocol):
     """``run_gates(worktree, commands, timeouts, log_dir)``; tests pass a fake.
     ``on_gate(name, done)`` is called as each gate starts, with the results so far;
     excerpts name their log relative to ``log_root``; ``smoke_enabled`` is
-    ``gates.smoke.enabled``."""
+    ``gates.smoke.enabled``; ``status`` lists a worktree's ``git status`` entries."""
 
     def __call__(
         self,
@@ -41,6 +41,7 @@ class GatesFn(Protocol):
         on_gate: Callable[[str, tuple[GateResult, ...]], None] | None = None,
         log_root: Path | None = None,
         smoke_enabled: bool = True,
+        status: Callable[[Path], Sequence[str]] | None = None,
     ) -> GateRun: ...
 
 

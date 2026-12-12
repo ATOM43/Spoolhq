@@ -630,3 +630,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 624 · Two consecutive retries with the same fingerprint stop the ticket, blocked, for no progress · docs/decisions/runloop.md
 625 · A round runs at most 1 + gate_retries + review_retries attempts, conflict retries included · docs/decisions/runloop.md
 626 · The retry prompt ends with a short summary of what failed · docs/decisions/runloop.md
+627 · A format gate's exit code decides the `format` class; no gate's log is read to classify · docs/decisions/runloop.md
+628 · The format gate runs `format_check`, or else `format` and asks git; the change it makes is the repair · docs/decisions/runloop.md
+629 · Without `format_check`, `spool gates` and the integration's gate run may reformat files · docs/decisions/runloop.md

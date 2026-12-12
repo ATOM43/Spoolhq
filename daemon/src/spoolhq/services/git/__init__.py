@@ -65,6 +65,7 @@ from spoolhq.services.git.repo import (
     is_branch_name,
     is_work_tree,
     operation_in_progress,
+    status_entries,
     ticket_branch,
 )
 from spoolhq.services.git.runner import (
@@ -149,6 +150,7 @@ __all__ = [
     "has_local_branch",
     "is_branch_name",
     "ensure_clean",
+    "status_entries",
     "ensure_no_operation_in_progress",
     "is_work_tree",
     "recover_worktrees",

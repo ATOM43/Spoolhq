@@ -48,7 +48,7 @@ def smoke_of(run: GateRun) -> GateResult:
 def test_a_passing_smoke_command_passes_with_a_duration(tmp_path: Path) -> None:
     run = smoke_run(tmp_path, PASS)
     smoke = smoke_of(run)
-    assert [r.name for r in run.results] == ["install", "lint", "test", "smoke"]
+    assert [r.name for r in run.results] == ["install", "format", "lint", "test", "smoke"]
     assert (smoke.status, smoke.exit_code) == (GateStatus.PASSED, 0)
     assert smoke.duration_s > 0
     assert run.passed

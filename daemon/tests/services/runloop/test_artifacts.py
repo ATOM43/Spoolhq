@@ -70,8 +70,8 @@ def test_a_real_gate_run_reports_trimmed_output_and_progress(tmp_path: Path) -> 
         tmp_path / "logs",
         on_gate=lambda name, done: started.append((name, len(done))),
     )
-    assert started == [("test", 2)]  # install and lint skipped, before the test starts
-    row = gates_report(_stored(run)).results[2]
+    assert started == [("test", 3)]  # install, format and lint skipped, before the test
+    row = gates_report(_stored(run)).results[3]
     assert (row.state, row.truncated) == ("failed", True)
     assert row.first_failure_line is not None
     assert row.output.split("\n")[row.first_failure_line] == "FAILED t.py::x"

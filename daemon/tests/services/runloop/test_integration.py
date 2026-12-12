@@ -329,6 +329,12 @@ def test_markers_left_behind_block(
         "merge conflict with main in: hello.py",
     )
     assert kinds(log, run_id) == [("initial", "approved"), ("conflict_retry", "conflict")]
+    # Classified, so the no-progress check sees it like any other failure.
+    assert log.list_attempts(run_id)[-1].failure == {
+        "class": "merge_conflict",
+        "failed": ["hello.py"],
+        "fingerprint": "merge_conflict:hello.py",
+    }
     assert subjects(repo)[0] == "main's hello"
     assert (worktrees / "demo" / "T01").is_dir()  # kept for inspection
 

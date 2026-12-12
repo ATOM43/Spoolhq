@@ -20,7 +20,7 @@ Done when:
 - [x] A budget of N runs exactly N attempts
 - [x] The Run tab and `spool` show classifications, repairs and a no-progress stop, as icon + label, with no dead end
 - [x] Plan.md, the T71 file and the totals are updated
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+- [x] Lint and tests pass, and CI is green on Linux, macOS and Windows
 
 ## Progress
 

@@ -78,16 +78,17 @@ def check_template(
 
 
 def _optional_problems(contract: TemplateContract, project: Path) -> tuple[str, ...]:
-    """``format`` must exit 0 and ``start`` must keep running; run once the gates passed."""
+    """``format`` then ``format_check`` must exit 0 and ``start`` must keep running; run
+    once the gates passed."""
     commands, prefix = contract.commands, f"template {contract.name!r}"
     problems = []
-    if commands.format:
-        result = try_command("format", commands.format, project, DEFAULT_TIMEOUTS["lint"])
+    for name in ("format", "format_check"):
+        if not (command := getattr(commands, name)):
+            continue
+        result = try_command("format", command, project, DEFAULT_TIMEOUTS["lint"])
         if result.status is not GateStatus.PASSED:
             how = HOW.get(result.status, "couldn't run").format(code=result.exit_code)
-            problems.append(
-                f"{prefix}: commands.format `{commands.format}` {how}\n{result.excerpt}"
-            )
+            problems.append(f"{prefix}: commands.{name} `{command}` {how}\n{result.excerpt}")
     if commands.start and (problem := check_start(commands.start, project)):
         problems.append(f"{prefix}: commands.start {problem}")
     return tuple(problems)

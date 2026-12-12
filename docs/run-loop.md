@@ -49,20 +49,22 @@ Every failed attempt gets one class from a closed list, stored in `attempts.fail
 
 | Class | When |
 | --- | --- |
-| `format` | the lint log shows a formatter's check failing (Prettier, ruff format, black, Biome, rustfmt) before any lint error |
+| `install` | the install gate failed |
+| `format` | the [format gate](gates.md#format) failed |
 | `lint` | a lint or type check failed |
 | `test` | the test gate failed |
 | `coverage` | the test guard failed on coverage alone |
-| `file_size`, `secret_scan`, `test_guard`, `acceptance` | that gate failed |
+| `file_size`, `secret_scan`, `test_guard`, `smoke`, `acceptance` | that gate failed |
 | `review` | gates passed, the reviewer asked for changes (identifiers: `item N`) |
 | `agent_error` | the agent crashed, timed out, hit a turn or budget limit, or returned no run note |
 | `usage_limited` | a usage limit (the run pauses) |
 | `policy_denied` | the agent was denied a command by policy and the run ended in error, or it edited a notes file |
-| `unknown` | anything else (an install or smoke failure) |
+| `merge_conflict` | a conflict retry left conflicts unresolved (identifiers: the files) |
+| `unknown` | anything else |
 
-An attempt failing several gates is classified by the first in run order; there is no format gate, so within the lint log whichever message comes first counts first.
+An attempt failing several gates is classified by the first in run order. The format gate runs before lint, so a formatting failure is `format` by that gate's exit code; no gate's log is read to decide a class, and a lint log that mentions a formatter is still `lint`.
 
-- **Formatting is repaired in code.** For a `format` failure in a project that declares `commands.format`, the loop runs that command once, matched token for token against the declared commands (never a prefix), commits what it changed and runs the gates again. This is not an attempt: no agent, no retry used. It is recorded on the attempt (`attempts.repair`), as an `attempt.repair` event the transcript shows, in `transcript.jsonl`, and as a phase line `T04 attempt 2 · repair · just fmt · 3 files · ✓ passed`. If the gates still fail, the attempt is rejected as usual. With no `format` command nothing runs, and the retry prompt names the lint command.
+- **Formatting is repaired in code.** For a `format` failure in a project that declares `commands.format`, the loop runs that command once, matched token for token against the declared commands (never a prefix), commits what it changed and runs the gates again. Without `format_check` the format gate already ran `format`, so that run is the repair: the loop commits its change and doesn't run the formatter again. This is not an attempt: no agent, no retry used. It is recorded on the attempt (`attempts.repair`), as an `attempt.repair` event the transcript shows, in `transcript.jsonl`, and as a phase line `T04 attempt 2 · repair · just fmt · 3 files · ✓ passed`. If the gates still fail, the attempt is rejected as usual. With no `format` command nothing runs, and the retry prompt names the lint command.
 - **No progress stops the ticket.** The fingerprint is the class plus the sorted identifiers. When a retry fails with the same fingerprint as the attempt before it, the ticket is blocked, `no progress: attempts 2 and 3 failed the same way, test (test)`, and the retries left aren't used (`failure.stop: no_progress`). An attempt a person starts (the first, or `pr_changes` after a rejection or an unblock) begins a fresh history, so unblocking with a note is the way on.
 - **The retry prompt** ends its `<previous_attempt>` block with "What failed, in short": the attempt number out of the round's maximum, the class, the 10,500-character cap on gate output, the exact command for a formatting failure, and any commands denied by policy, which stay denied.
 

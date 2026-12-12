@@ -11,7 +11,6 @@ listens on the port: a server left holding it fails the gate. See ``docs/gates.m
 
 import json
 import re
-import shlex
 import socket
 import subprocess
 import time
@@ -24,7 +23,7 @@ from urllib.parse import quote
 import httpx
 
 from spoolhq.services.gates.cases import STEP_REF, Case, CommandCase, HttpCase, HttpStep
-from spoolhq.services.gates.command import resolve_program, split_command
+from spoolhq.services.gates.command import command_refusal, resolve_program, split_command
 from spoolhq.services.gates.model import ACCEPTANCE, GateResult, GateStatus
 from spoolhq.services.gates.output import clean
 from spoolhq.services.gates.runner import free_port
@@ -38,28 +37,6 @@ REQUEST_TIMEOUT_S = 30.0
 PORT_FREE_WAIT_S = 5.0
 OUTPUT_CHARS = 400
 """How much of a mismatching response or stdout a failure line quotes."""
-
-
-def command_refusal(
-    argv: Sequence[str], allowed: Sequence[str], exact: Sequence[Sequence[str]] = ()
-) -> str | None:
-    """Why ``argv`` may not run, or ``None``: it must start with one of the commands
-    the implementer may run (``just test`` allows ``just test -k x``), or equal one of
-    ``exact`` token for token (a ticket's declared commands; a prefix of a model-written
-    declaration could end at a launcher such as ``uv run`` and run anything)."""
-    if any(list(argv) == list(command) for command in exact):
-        return None
-    for command in allowed:
-        try:
-            prefix = split_command(command)
-        except ValueError:
-            continue
-        if list(argv[: len(prefix)]) == prefix:
-            return None
-    listed = ", ".join(
-        [*(f"`{command}`" for command in allowed), *(f"exactly `{shlex.join(c)}`" for c in exact)]
-    )
-    return f"`{' '.join(argv)}` is not one of the project's commands ({listed or 'none'})"
 
 
 def subset_mismatch(expected: Any, actual: Any, where: str = "$") -> str | None:

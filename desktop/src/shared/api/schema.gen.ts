@@ -1140,7 +1140,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "format" | "lint" | "test" | "coverage" | "file_size" | "secret_scan" | "test_guard" | "acceptance" | "review" | "agent_error" | "usage_limited" | "policy_denied" | "unknown";
+            kind: "install" | "format" | "lint" | "test" | "coverage" | "file_size" | "secret_scan" | "test_guard" | "smoke" | "acceptance" | "review" | "agent_error" | "usage_limited" | "policy_denied" | "merge_conflict" | "unknown";
             /** Failed */
             failed: string[];
             /** Fingerprint */

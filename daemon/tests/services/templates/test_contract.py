@@ -4,8 +4,12 @@ from pathlib import Path
 
 import pytest
 
+import spoolhq
 from spoolhq.services.templates import MAX_DESCRIPTION, TemplateError, load_contract
+from spoolhq.services.templates.contract import CONTRACT_FILE
 from tests.conftest import fixture_contract
+
+BUILT_IN = Path(spoolhq.__file__).parent / "templates"
 
 
 def write(folder: Path, text: str) -> Path:
@@ -82,3 +86,13 @@ def test_every_problem_is_listed(tmp_path: Path) -> None:
 )
 def test_bad_yaml(tmp_path: Path, text: str, message: str) -> None:
     assert error(write(tmp_path / "t", text)).startswith(message)
+
+
+def test_every_built_in_template_that_declares_format_declares_format_check() -> None:
+    roots = [path.parent for path in BUILT_IN.glob(f"*/{CONTRACT_FILE}")]
+    assert roots, "no built-in templates found"
+    for root in roots:
+        commands = load_contract(root, root.name).commands
+        assert commands.format_check or not commands.format, (
+            f"{root.name} declares format without format_check; the format gate needs it"
+        )
