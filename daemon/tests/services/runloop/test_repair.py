@@ -176,7 +176,7 @@ def test_without_format_check_the_gates_run_of_format_is_the_repair(
 ) -> None:
     marker = tmp_path / "formatter-ran"
     settings = load_project("demo", projects_dir=projects_dir)
-    settings.commands.format = command = fake_tool_cmd("marker", str(marker))
+    settings.commands.format = command = fake_tool_cmd("marker", marker.as_posix())
     save_project(settings, projects_dir=projects_dir)
     merging = Merging()
     loop, _ = make_loop(
