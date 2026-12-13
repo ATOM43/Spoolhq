@@ -13,6 +13,8 @@ A FastAPI backend and a React frontend, generated from SpoolHQ's `fastapi-react`
 | `just install` | Install the backend and frontend dependencies exactly as locked. |
 | `just dev` | Apply migrations, start the API on <http://127.0.0.1:8000> and the Vite dev server on <http://localhost:5173> (it proxies `/api`). |
 | `just lint` | ruff, mypy (strict), import-linter, the 500-line check, ESLint (with the layer rules), Prettier and `tsc`. |
+| `just format` | Format both packages in place (ruff format and Prettier). |
+| `just format-check` | Fail if `just format` would change a file; changes nothing. |
 | `just test` | pytest with an 80% coverage floor, and Vitest. |
 
 Settings come from environment variables with the `APP_` prefix, or a `.env` file (copy `.env.example`). The database defaults to SQLite in `backend/app.db`.

@@ -37,6 +37,8 @@ commands:
   lint: just lint
   test: just test
   dev: just dev     # optional
+  format: just format               # optional
+  format_check: just format-check   # optional; needed with format
   smoke: just smoke # optional
   start: just start # optional
 coverage_report: backend/coverage.xml   # optional
@@ -127,7 +129,7 @@ A built-in template also goes in `daemon/src/spoolhq/templates/<name>/`; that fo
 
 ## `fastapi-react`
 
-The first built-in: a FastAPI backend (`backend/`: SQLAlchemy 2 on SQLite, Alembic, pytest with an 80% coverage floor writing `backend/coverage.xml` (git-ignored; set as `gates.coverage_report`), ruff with `S` and `PLW1514` (preview limited to that named rule, as in SpoolHQ), mypy strict, `app/api` on top of `app/services/<domain>` on top of `app/core`, enforced by import-linter) and a React frontend (`frontend/`: Vite, strict TypeScript, Vitest and Testing Library, ESLint and Prettier, Feature-Sliced Design enforced by eslint-plugin-boundaries), with an example `items` domain through every layer, a justfile (`install`, `dev`, `start`, `lint` with a 500-line check on `backend/app`, `backend/migrations` and `frontend/src`, tests exempt, `test`, `smoke`), GitHub Actions CI, and the [notes layout](#the-notes-layout). The generated project's `README.md` describes its structure. Every dependency is pinned, in `backend/pyproject.toml` and `uv.lock` and in `frontend/package.json` and `pnpm-lock.yaml`.
+The first built-in: a FastAPI backend (`backend/`: SQLAlchemy 2 on SQLite, Alembic, pytest with an 80% coverage floor writing `backend/coverage.xml` (git-ignored; set as `gates.coverage_report`), ruff with `S` and `PLW1514` (preview limited to that named rule, as in SpoolHQ), mypy strict, `app/api` on top of `app/services/<domain>` on top of `app/core`, enforced by import-linter) and a React frontend (`frontend/`: Vite, strict TypeScript, Vitest and Testing Library, ESLint and Prettier, Feature-Sliced Design enforced by eslint-plugin-boundaries), with an example `items` domain through every layer, a justfile (`install`, `dev`, `start`, `lint` with a 500-line check on `backend/app`, `backend/migrations` and `frontend/src`, tests exempt, `format` and `format-check`, ruff format and Prettier over both packages, `test`, `smoke`), GitHub Actions CI, and the [notes layout](#the-notes-layout). The generated project's `README.md` describes its structure. Every dependency is pinned, in `backend/pyproject.toml` and `uv.lock` and in `frontend/package.json` and `pnpm-lock.yaml`.
 
 ### Its smoke recipe
 

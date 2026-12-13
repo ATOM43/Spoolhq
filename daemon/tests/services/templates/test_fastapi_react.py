@@ -81,6 +81,8 @@ def test_init_generates_one_commit_and_fills_the_commands(
         "install": "just install",
         "lint": "just lint",
         "test": "just test",
+        "format": "just format",
+        "format_check": "just format-check",
         "smoke": "just smoke",
         "start": "just start",
     }
@@ -99,6 +101,27 @@ def test_the_contract_check_passes_with_no_agent() -> None:
         assert f"✓ {gate}  just {gate}" in result.output
     assert "notes:" not in result.output  # the notes check passes before any ticket
     assert "template 'fastapi-react' passes its contract" in result.output
+
+
+def test_a_fresh_project_passes_format_check_and_format(generated: Path) -> None:
+    for recipe in ("format-check", "format"):
+        result = just(generated, recipe)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert run_git(generated, "diff", "--name-only") == ""  # the files are staged
+
+
+@pytest.mark.parametrize("name", ["backend/app/main.py", "frontend/src/app/App.tsx"])
+def test_format_check_fails_changing_nothing_and_format_repairs(generated: Path, name: str) -> None:
+    path = generated / name
+    original = path.read_bytes()
+    path.write_bytes(original + b"\n\n\n")
+    try:
+        assert just(generated, "format-check").returncode != 0
+        assert path.read_bytes() == original + b"\n\n\n"
+        assert just(generated, "format").returncode == 0
+        assert path.read_bytes() == original
+    finally:
+        path.write_bytes(original)
 
 
 def test_lint_catches_fastapi_in_services(generated: Path) -> None:

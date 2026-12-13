@@ -635,3 +635,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 629 · Without `format_check`, `spool gates` and the integration's gate run may reformat files · docs/decisions/runloop.md
 630 · On Windows a backslash in a declared command is a path separator, and a program named by a path is looked up where the command runs · docs/decisions/runloop.md
 631 · Outside the run loop the format gate never runs `format`; inside it nothing changes · docs/decisions/runloop.md
+632 · `fastapi-react` declares `format` (`just format`) and `format_check` (`just format-check`) · docs/decisions/projects-tickets.md

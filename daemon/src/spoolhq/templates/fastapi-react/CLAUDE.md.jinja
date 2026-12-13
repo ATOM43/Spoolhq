@@ -3,7 +3,7 @@
 Conventions for coding agents (and humans). The structure is described in [README.md](README.md#structure).
 
 - **Before finishing, run `just lint`, `just test` and `just smoke`** and fix every failure. Never skip or disable a check to make it pass.
-- Commands: `just install`, `just dev`, `just start`, `just lint`, `just test`, `just smoke`. They run without a shell wrapper, so don't chain commands with `&&` or pipes; add a justfile recipe instead.
+- Commands: `just install`, `just dev`, `just start`, `just lint`, `just format`, `just format-check`, `just test`, `just smoke`. They run without a shell wrapper, so don't chain commands with `&&` or pipes; add a justfile recipe instead.
 - **Never commit secrets** (`.env` is ignored; document new settings in `.env.example`).
 - Keep each change inside its ticket; note anything else you find instead of doing it.
 - Read the summary at the top of `PROGRESS.md` and the `DECISIONS.md` index first, then only the `docs/decisions/<area>.md` files your ticket touches.
