@@ -269,5 +269,6 @@ T71 shipped the formatting repair with no format gate: it read the failing lint 
 
 ## Five small fixes before T72 (2026-12-13)
 
-- **Design sources:** `docs/screens-prompt-v0.md`, `docs/design/v0/` (13 PNGs) and `docs/comparison-report.md` are committed byte for byte, and `CLAUDE.md` has a "UI work" section with the order of precedence. Until now no session could read them.
+- **Design sources:** `docs/screens-prompt-v0.md`, `docs/design/v0/` (12 PNGs) and `docs/comparison-report.md` are committed byte for byte, and `CLAUDE.md` has a "UI work" section with the order of precedence. Until now no session could read them.
 - **Windows paths in declared commands:** broken. `shlex.split(r".\scripts\fmt.ps1")` gives `['.scriptsfmt.ps1']` on every platform, so the command matched itself and then wasn't found. `split_args` keeps backslashes on Windows; a ticket's `## Interface` commands use it too. A second cause on every platform: a relative program (`./scripts/fmt`) was looked up in the daemon's folder, not the worktree. Matching is unchanged. Two limits stay: Windows can't start a `.ps1` directly (`powershell -File …` works), and the agent policy refuses a backslash in any command the implementer may run, so a run needs forward slashes there. Decision 630.
+- **Skipped tests are listed:** `just test-daemon` runs pytest with `-rs --no-fold-skipped`; `-rs` alone gives file and line, not the test's name.
