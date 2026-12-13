@@ -35,6 +35,12 @@ Full layout and where new code goes: [docs/architecture.md](docs/architecture.md
 - Backend: `api/` and `cli/` are thin (validate input, call a service, return the result). `services/` never import FastAPI, Starlette or Typer. `core/` imports nothing from `api/`, `cli/` or `services/`. No service imports `services/runloop`; it may import the others. import-linter enforces this.
 - Frontend (Feature-Sliced Design): a layer imports only from layers below it (app → pages → widgets → features → entities → shared); slices on the same layer never import each other; each slice exposes its public API through `index.ts`; cross-slice imports use the `@/` alias, relative paths only inside a slice. ESLint enforces this.
 
+## UI work
+
+- Match the PNGs in `docs/design/v0/` for layout and look.
+- `docs/screens-prompt-v0.md` wins where it and the PNGs disagree.
+- Security rules win over both.
+
 ## Testing
 
 How to run and lay out tests: [docs/testing.md](docs/testing.md).
