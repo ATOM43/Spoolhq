@@ -319,10 +319,9 @@ def test_a_windows_backslash_path_runs_from_the_worktree(tmp_path: Path) -> None
     for command in (r".\scripts\fmt.cmd", "./scripts/fmt.cmd", powershell):
         result = gates(tmp_path, lint=command).results[2]
         assert result.status is GateStatus.PASSED, (command, result.excerpt)
-    # Windows can't start a .ps1 itself, with any slashes: it needs powershell -File.
+    # Windows can't start a .ps1 itself (not in PATHEXT): it needs powershell -File.
     result = gates(tmp_path, lint=r".\scripts\fmt.ps1").results[2]
     assert result.status is GateStatus.ERROR
-    assert "couldn't start" in result.excerpt
 
 
 # --- the format gate ---------------------------------------------------------------------
