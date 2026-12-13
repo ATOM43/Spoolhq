@@ -1,5 +1,8 @@
 """Splitting gate commands without a shell, and the gate environment."""
 
+import shlex
+import sys
+
 import pytest
 
 from spoolhq.services.gates import SHELL_SYNTAX_ERROR, exact_command, gate_env, split_command
@@ -80,3 +83,46 @@ def test_a_command_must_match_a_declared_one_token_for_token() -> None:
         refused = exact_command("prettier --write .", {"format": declared, "lint": None})
         assert isinstance(refused, str) and "is not one of the project's commands" in refused
     assert isinstance(exact_command("fmt && rm -rf /", {"format": "fmt"}), str)
+
+
+# --- paths in a declared command, per platform ------------------------------------------
+
+windows_only = pytest.mark.skipif(
+    sys.platform != "win32", reason="a backslash is a path separator only on Windows"
+)
+posix_only = pytest.mark.skipif(
+    sys.platform == "win32", reason="a backslash is an escape only on Linux and macOS"
+)
+PS1 = r".\scripts\fmt.ps1"
+
+
+def test_plain_shlex_drops_the_backslashes_on_every_platform() -> None:
+    assert shlex.split(PS1) == [".scriptsfmt.ps1"]  # why split_args exists
+
+
+@windows_only
+def test_a_windows_backslash_path_is_kept_and_matches_only_itself() -> None:
+    assert split_command(PS1) == [PS1]
+    command = rf"powershell -File {PS1} --root=src\app"
+    argv = ["powershell", "-File", PS1, r"--root=src\app"]
+    assert exact_command(command, {"format": command}) == argv
+    for declared in (command.replace("\\", "/"), command.replace("\\", ""), "powershell"):
+        assert isinstance(exact_command(command, {"format": declared}), str)
+
+
+@windows_only
+def test_a_windows_quoted_path_with_a_space_is_one_argument() -> None:
+    command = r'"C:\My Tools\fmt.exe" --config="C:\My Tools\fmt.toml" .\src'
+    argv = [r"C:\My Tools\fmt.exe", r"--config=C:\My Tools\fmt.toml", r".\src"]
+    assert exact_command(command, {"format": command}) == argv
+
+
+@posix_only
+def test_a_posix_backslash_is_an_escape() -> None:
+    assert split_command(r"./my\ tools/fmt --check") == ["./my tools/fmt", "--check"]
+
+
+def test_a_forward_slash_path_splits_the_same_on_every_platform() -> None:
+    command = './scripts/fmt.sh "./my src" --check'
+    argv = ["./scripts/fmt.sh", "./my src", "--check"]
+    assert exact_command(command, {"format": command}) == argv

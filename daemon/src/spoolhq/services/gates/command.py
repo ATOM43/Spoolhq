@@ -1,9 +1,12 @@
 """Gate commands: split without a shell, resolve the program, scrub the environment."""
 
 import fnmatch
+import os
 import shlex
 import shutil
+import sys
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 from spoolhq.core.agent_policy import allowed_env
 
@@ -20,12 +23,23 @@ GATE_ENV_SET = {
 }
 
 
+def split_args(command: str) -> list[str]:
+    """``shlex.split``, except that on Windows a backslash is a path separator, not an
+    escape. Not ``posix=False``: that keeps the quotes and splits ``--x="a b"`` in two."""
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=False)
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    if sys.platform == "win32":
+        lexer.escape = ""
+    return list(lexer)
+
+
 def split_command(command: str) -> list[str]:
     """``command`` as an argument list; ``ValueError`` for shell syntax or bad quoting."""
     if any(token in command for token in SHELL_SYNTAX):
         raise ValueError(SHELL_SYNTAX_ERROR)
     try:
-        argv = shlex.split(command)
+        argv = split_args(command)
     except ValueError as exc:
         raise ValueError(f"can't be split into arguments: {exc}") from exc
     if not argv:
@@ -39,8 +53,11 @@ def check_gate_command(command: str) -> str:
     return command
 
 
-def resolve_program(program: str, env: Mapping[str, str]) -> str | None:
-    """The program's path, looked up on the scrubbed ``PATH``, or ``None``."""
+def resolve_program(program: str, env: Mapping[str, str], cwd: Path) -> str | None:
+    """The program's path, or ``None``: looked up on the scrubbed ``PATH``, or in ``cwd``,
+    where the command runs, when it names a folder (``./scripts/fmt``)."""
+    if os.path.dirname(program):
+        program = str(cwd.absolute() / program)
     path = next((value for name, value in env.items() if name.upper() == "PATH"), None)
     return shutil.which(program, path=path)
 

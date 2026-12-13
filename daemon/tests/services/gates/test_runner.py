@@ -1,6 +1,7 @@
 """``run_gates`` and ``check_done_when`` end to end with ``fake_tool.py``."""
 
 import dataclasses
+import sys
 import threading
 import time
 from pathlib import Path
@@ -293,6 +294,35 @@ def test_a_secret_in_gate_output_is_redacted(tmp_path: Path) -> None:
     assert "[redacted: Anthropic key]" in result.excerpt
     assert key not in result.excerpt
     assert key not in (tmp_path / "logs" / "test.log").read_text(encoding="utf-8")
+
+
+# --- a program named by its path in the worktree ------------------------------------------
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="runs a #! script; Windows has its own test")
+def test_a_relative_program_runs_from_the_worktree(tmp_path: Path) -> None:
+    script = tmp_path / "wt" / "scripts" / "lint.sh"
+    script.parent.mkdir(parents=True)
+    script.write_text("#!/bin/sh\necho ran\n", encoding="utf-8")
+    script.chmod(0o755)
+    result = gates(tmp_path, lint="./scripts/lint.sh").results[2]
+    assert result.status is GateStatus.PASSED, result.excerpt
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="runs .cmd and .ps1 scripts")
+def test_a_windows_backslash_path_runs_from_the_worktree(tmp_path: Path) -> None:
+    scripts = tmp_path / "wt" / "scripts"
+    scripts.mkdir(parents=True)
+    (scripts / "fmt.cmd").write_text("@echo ran\n", encoding="utf-8")
+    (scripts / "fmt.ps1").write_text("Write-Output ran\n", encoding="utf-8")
+    powershell = r"powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\fmt.ps1"
+    for command in (r".\scripts\fmt.cmd", "./scripts/fmt.cmd", powershell):
+        result = gates(tmp_path, lint=command).results[2]
+        assert result.status is GateStatus.PASSED, (command, result.excerpt)
+    # Windows can't start a .ps1 itself, with any slashes: it needs powershell -File.
+    result = gates(tmp_path, lint=r".\scripts\fmt.ps1").results[2]
+    assert result.status is GateStatus.ERROR
+    assert "couldn't start" in result.excerpt
 
 
 # --- the format gate ---------------------------------------------------------------------

@@ -15,10 +15,10 @@ external interface. It never blocks approval either.
 """
 
 import re
-import shlex
 from collections.abc import Iterator, Sequence
 from typing import NamedTuple
 
+from spoolhq.services.gates import split_args
 from spoolhq.services.scheduler import PlanProblem
 from spoolhq.services.tickets import Ticket
 
@@ -127,7 +127,7 @@ def _interface_spans(ticket: Ticket) -> Iterator[str]:
 
 def interface_commands(ticket: Ticket) -> DeclaredCommands:
     """The commands the ticket's ``## Interface`` section declares, each the span before
-    its ``→`` split once with ``shlex.split``. A case may run one only when its ``argv``
+    its ``→`` split once with ``split_args``. A case may run one only when its ``argv``
     equals it token for token: never a prefix, which ``uv run <script>`` would turn into
     ``uv run`` and so into any program. A declaration with a placeholder (``<x>``,
     ``{x}``, ``[x]``, ``…``) or an unbalanced quote is unusable, with why; HTTP routes and
@@ -143,7 +143,7 @@ def interface_commands(ticket: Ticket) -> DeclaredCommands:
             unusable.append((command, f"`{command}` has a placeholder; {EXACT_NEEDED}"))
             continue
         try:
-            exact.append(shlex.split(command))
+            exact.append(split_args(command))
         except ValueError as exc:
             why = f"`{command}` was skipped: it can't be split into words ({exc})"
             unusable.append((command, why))

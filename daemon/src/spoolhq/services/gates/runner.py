@@ -204,7 +204,7 @@ def check_start(command: str, cwd: Path, hold_s: float = START_HOLD_S) -> str | 
         argv = split_command(command)
     except ValueError as exc:
         return str(exc)
-    program = resolve_program(argv[0], env)
+    program = resolve_program(argv[0], env, cwd)
     if program is None:
         return f"program '{argv[0]}' not found on PATH"
     try:
@@ -254,7 +254,7 @@ def _run_gate(
         argv = split_command(command)
     except ValueError as exc:
         return _not_run(name, command, GateStatus.ERROR, f"gate '{name}': {exc}")
-    program = resolve_program(argv[0], env)
+    program = resolve_program(argv[0], env, worktree)
     if program is None:
         message = f"gate '{name}': program '{argv[0]}' not found on PATH"
         return _not_run(name, command, GateStatus.ERROR, message)

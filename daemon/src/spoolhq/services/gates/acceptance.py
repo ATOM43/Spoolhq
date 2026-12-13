@@ -143,7 +143,7 @@ def _run_command(
 ) -> str | None:
     if refused := command_refusal(case.argv, *allowed):
         return refused
-    program = resolve_program(case.argv[0], env)
+    program = resolve_program(case.argv[0], env, worktree)
     if program is None:
         return f"program '{case.argv[0]}' not found on PATH"
     try:
@@ -223,7 +223,7 @@ def _serve_and_request(
         argv = split_command(start)
     except ValueError as exc:
         return [], f"start command: {exc}"
-    program = resolve_program(argv[0], env)
+    program = resolve_program(argv[0], env, worktree)
     if program is None:
         return [], f"start command: program '{argv[0]}' not found on PATH"
     port = free_port()

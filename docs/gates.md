@@ -220,7 +220,7 @@ A hit reads `Possible secret in config.py:3 (Anthropic key)`, one per line (at m
 
 ## No shell
 
-A command is split with `shlex.split` (POSIX rules, so `pytest -k "adds two"` is three arguments) and run as an argument list. The program is looked up with `shutil.which` on the gate's scrubbed `PATH`. Nothing is expanded: `$HOME` or `*.py` reach the program literally.
+A command is split by POSIX shell rules (`split_args`, so `pytest -k "adds two"` is three arguments) and run as an argument list. On Windows a backslash is a path separator, not an escape, so `.\scripts\fmt.cmd` and `"C:\My Tools\fmt.exe"` keep theirs. The program is looked up with `shutil.which` on the gate's scrubbed `PATH`, or in the worktree when it names a folder (`./scripts/fmt`). Nothing is expanded: `$HOME` or `*.py` reach the program literally.
 
 Shell syntax is refused when `project.yaml` is validated, and again before a gate runs. Any of `&&`, `||`, `|`, `;`, `>`, `<`, `` ` `` or `$(` gives:
 
@@ -229,6 +229,8 @@ project.yaml: commands.test: shell syntax isn't supported; put it in a justfile 
 ```
 
 A command with an unclosed quote gives `project.yaml: commands.test: can't be split into arguments: No closing quotation`. A program that isn't on `PATH` gives the `error` status with `gate 'test': program 'just' not found on PATH`.
+
+**On Windows, prefer forward slashes** (`./scripts/fmt.cmd`): they work everywhere, while a command the implementer may run (all but `install` and `start`) is refused by the [agent policy](agents.md) when it holds a backslash, which the agent's Bash would read as an escape. Windows can't start a `.ps1` by itself; declare `powershell -File ./scripts/fmt.ps1`.
 
 ## Environment
 

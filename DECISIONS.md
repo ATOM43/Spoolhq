@@ -633,3 +633,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 627 · A format gate's exit code decides the `format` class; no gate's log is read to classify · docs/decisions/runloop.md
 628 · The format gate runs `format_check`, or else `format` and asks git; the change it makes is the repair · docs/decisions/runloop.md
 629 · Without `format_check`, `spool gates` and the integration's gate run may reformat files · docs/decisions/runloop.md
+630 · On Windows a backslash in a declared command is a path separator, and a program named by a path is looked up where the command runs · docs/decisions/runloop.md

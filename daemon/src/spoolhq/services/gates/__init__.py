@@ -36,6 +36,7 @@ from spoolhq.services.gates.command import (
     command_refusal,
     exact_command,
     gate_env,
+    split_args,
     split_command,
 )
 from spoolhq.services.gates.coverage import read_total, store_total, stored_total
@@ -156,6 +157,7 @@ __all__ = [
     "fit_excerpts",
     "gate_env",
     "run_gates",
+    "split_args",
     "split_command",
     "split_lines",
     "try_command",
