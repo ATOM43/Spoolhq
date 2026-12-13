@@ -12,7 +12,6 @@ import typer
 
 from spoolhq.cli.common import fail, settings
 from spoolhq.services.gates import GATE_OK, GateResult, GateRun, GateStatus, run_gates
-from spoolhq.services.git import status_entries
 from spoolhq.services.projects import ProjectError, load_project
 
 gates_app = typer.Typer(
@@ -47,7 +46,9 @@ def run_command(
         typer.Option(help="Folder to run the gates in (default: the project's repository)."),
     ] = None,
 ) -> None:
-    """Run install, lint, test and smoke; exit 1 unless all pass."""
+    """Run install, format_check, lint, test and smoke; exit 1 unless all pass.
+
+    Never runs a project's format command, which would rewrite files."""
     try:
         project_settings = load_project(project, projects_dir=settings().projects_dir)
     except ProjectError as exc:
@@ -64,7 +65,6 @@ def run_command(
         project_settings.gates.command_timeouts(),
         log_dir,
         smoke_enabled=project_settings.gates.smoke.enabled,
-        status=status_entries,
     )
     print_run(run)
     if not run.passed:

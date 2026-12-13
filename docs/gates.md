@@ -18,7 +18,7 @@ Each gate gets a `GateResult`: `name`, `command`, `status`, `exit_code`, `durati
 | `passed` | Exit code 0. |
 | `failed` | Any other exit code. |
 | `timed_out` | The timeout passed; `exit_code` is `None`. |
-| `skipped` | Install didn't pass, the command isn't set (format: neither command, with that reason as its excerpt), or (smoke) the gate is turned off. |
+| `skipped` | Install didn't pass, the command isn't set (format: no command it may run, with the reason as its excerpt), or (smoke) the gate is turned off. |
 | `error` | The program wasn't found or couldn't start; `excerpt` holds the message. |
 | `not_checked` | Smoke: the project declares no smoke command. Acceptance: the ticket has no cases. Not a pass. |
 
@@ -31,10 +31,11 @@ The `format` gate runs right after install and **before lint**, because an attem
 | The project declares | The gate | Outcome |
 | --- | --- | --- |
 | `commands.format_check` | runs it | `passed` on exit 0, `failed` otherwise |
-| only `commands.format` | runs it, then compares `git status` before and after | `failed` if the worktree changed (the excerpt lists the files), else `passed`. The change stays in the worktree: in the run loop it is the attempt's one formatting repair, committed without running the formatter again |
+| only `commands.format`, in the run loop | runs it, then compares `git status` before and after | `failed` if the worktree changed (the excerpt lists the files), else `passed`. The change stays in the worktree: it is the attempt's one formatting repair, committed without running the formatter again |
+| only `commands.format`, anywhere else (`spool gates run`) | doesn't run, because it would rewrite your files | `skipped`, the excerpt saying `commands.format_check` is needed to check formatting without changing files |
 | neither | doesn't run | `skipped`, excerpt `skipped: project.yaml declares neither commands.format_check nor commands.format`. Never `passed` or `not_checked` |
 
-Either command must equal a declared command token for token (`exact_command` in `command.py`; never a prefix, substring or first token) and runs like any gate, with lint's timeout. The gates package doesn't call git: the caller passes `status` (the run loop and `spool gates` pass `status_entries`), and without it the `format`-only gate is an `error`. Without `format_check`, `spool gates run` formats the checkout it runs in (decision 629), so declare `format_check` where you can.
+Either command must equal a declared command token for token (`exact_command` in `command.py`; never a prefix, substring or first token) and runs like any gate, with lint's timeout. The gates package doesn't call git: only the run loop passes `status` (`status_entries`), and that is what lets the `format`-only gate run there (decision 631); if git then fails, the gate is an `error`.
 
 ## Smoke
 

@@ -19,7 +19,7 @@ from spoolhq.services.gates import (
     try_command,
 )
 from spoolhq.services.gates.output import EXCERPT_CHARS
-from spoolhq.services.gates.runner import NO_FORMAT_NOTE
+from spoolhq.services.gates.runner import FORMAT_WRITES_NOTE, NO_FORMAT_NOTE
 from spoolhq.services.git import status_entries
 from tests.conftest import fake_tool_cmd
 
@@ -328,13 +328,14 @@ def test_a_windows_backslash_path_runs_from_the_worktree(tmp_path: Path) -> None
 # --- the format gate ---------------------------------------------------------------------
 
 
-def format_gate(worktree: Path, logs: Path, **commands: str) -> GateResult:
+def format_gate(worktree: Path, logs: Path, *, in_loop: bool = True, **commands: str) -> GateResult:
+    """``in_loop``: called as the run loop does, with ``git status``."""
     run = run_gates(
         worktree,
         {"install": PASS, "lint": PASS, "test": PASS, **commands},
         DEFAULT_TIMEOUTS,
         logs,
-        status=status_entries,
+        status=status_entries if in_loop else None,
     )
     assert [r.name for r in run.results] == list(GATE_ORDER)
     return run.results[1]
@@ -358,6 +359,30 @@ def test_format_alone_fails_when_it_changes_the_worktree(git_repo: Path, tmp_pat
     assert (result.status, result.command) == (GateStatus.FAILED, changing)
     assert "changed 1 files: ?? hello.py" in result.excerpt
     assert (git_repo / "hello.py").read_text(encoding="utf-8") == "ran\n"  # left to commit
+
+
+def test_format_alone_never_runs_outside_the_run_loop(git_repo: Path, tmp_path: Path) -> None:
+    changing = fake_tool_cmd("append", "hello.py")
+    result = format_gate(git_repo, tmp_path / "l", in_loop=False, format=changing)
+    assert (result.status, result.command) == (GateStatus.SKIPPED, changing)
+    assert result.excerpt == FORMAT_WRITES_NOTE
+    assert status_entries(git_repo) == []
+
+
+@pytest.mark.parametrize("mode", ["pass", "fail-test"])
+def test_format_check_is_the_same_in_and_outside_the_run_loop(
+    git_repo: Path, tmp_path: Path, mode: str
+) -> None:
+    commands = {"format_check": fake_tool_cmd(mode), "format": fake_tool_cmd("append", "x.py")}
+    inside, outside = (
+        dataclasses.replace(
+            format_gate(git_repo, tmp_path / "l", in_loop=in_loop, **commands), duration_s=0
+        )
+        for in_loop in (True, False)
+    )
+    assert inside == outside
+    assert inside.status is (GateStatus.PASSED if mode == "pass" else GateStatus.FAILED)
+    assert status_entries(git_repo) == []
 
 
 def test_format_alone_passes_when_nothing_changes(git_repo: Path, tmp_path: Path) -> None:

@@ -10,7 +10,9 @@ from typer.testing import CliRunner
 
 from spoolhq.cli import app
 from spoolhq.cli import gates as gates_cli
-from spoolhq.services.gates.runner import NO_FORMAT_NOTE
+from spoolhq.services.gates.runner import FORMAT_WRITES_NOTE, NO_FORMAT_NOTE
+from spoolhq.services.git import status_entries
+from spoolhq.services.projects import load_project, save_project
 from tests.conftest import fake_tool_cmd, patch_module
 
 pytestmark = pytest.mark.integration
@@ -73,6 +75,21 @@ def test_defaults_to_the_repository(workspace: Path, git_repo: Path) -> None:
     set_commands(workspace, "pass")
     result = runner.invoke(app, ["gates", "run", "demo"])
     assert result.exit_code == 0, result.output
+
+
+def test_the_checkout_is_not_reformatted(
+    workspace: Path, git_repo: Path, projects_dir: Path
+) -> None:
+    set_commands(workspace, "pass")
+    project = load_project("demo", projects_dir=projects_dir)
+    project.commands.format = command = fake_tool_cmd("append", "hello.py")
+    save_project(project, projects_dir=projects_dir)
+
+    result = runner.invoke(app, ["gates", "run", "demo"])
+
+    assert result.exit_code == 0, result.output
+    assert f"- format  {command}  {FORMAT_WRITES_NOTE}" in result.stdout.splitlines()
+    assert status_entries(git_repo) == []
 
 
 def test_unknown_project_and_missing_folder(workspace: Path, tmp_path: Path) -> None:

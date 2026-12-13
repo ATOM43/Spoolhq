@@ -46,6 +46,10 @@ START_HOLD_S = 5.0
 NOT_CHECKED_NOTE = "not checked: project.yaml declares no commands.smoke"
 DISABLED_NOTE = "skipped: gates.smoke.enabled is false"
 NO_FORMAT_NOTE = "skipped: project.yaml declares neither commands.format_check nor commands.format"
+FORMAT_WRITES_NOTE = (
+    "skipped: project.yaml declares commands.format but no commands.format_check, "
+    "which is needed to check formatting without changing files"
+)
 GATE_ORDER: tuple[GateName, ...] = ("install", FORMAT, "lint", "test", SMOKE)
 """Format runs before lint: a failure's class is its first failing gate's."""
 # "`just test` passes": a backticked command followed by the word "passes".
@@ -75,9 +79,10 @@ def run_gates(
     if lint fails, so one retry sees every error. A command that isn't set is skipped,
     except smoke: it is ``not_checked``, which doesn't fail the run but isn't a pass.
     A smoke command that times out fails, naming its limit. Format runs
-    ``format_check``, or else ``format`` and fails if that changed the worktree (the
-    change is left for the caller to commit, and ``status(worktree)``, the caller's
-    ``git status`` entries, is how it sees one); with neither it is skipped, never passed.
+    ``format_check``. With only ``format``, which rewrites files, it runs that only for a
+    caller that passes ``status`` (its ``git status`` entries), as the run loop does: it
+    fails if the worktree changed, and the change is left for the caller to commit. In
+    every other case it is skipped, never passed.
     """
     log_dir.mkdir(parents=True, exist_ok=True)
     env = gate_env(os.environ, platform=sys.platform)
@@ -89,6 +94,9 @@ def run_gates(
             command = commands.get("format_check") or command
             if not command and not install_failed:
                 results.append(_not_run(name, "", GateStatus.SKIPPED, NO_FORMAT_NOTE))
+                continue
+            if status is None and not commands.get("format_check") and not install_failed:
+                results.append(_not_run(name, command, GateStatus.SKIPPED, FORMAT_WRITES_NOTE))
                 continue
         if name == SMOKE and not command:
             results.append(_not_run(name, "", GateStatus.NOT_CHECKED, NOT_CHECKED_NOTE))
@@ -139,7 +147,7 @@ def _format_gate(
     if commands.get("format_check"):
         return run()
     # shortcut: compares status entries, so reformatting a file that was already modified
-    # goes unseen; the run loop commits first, so upgrade only if `spool gates` needs it.
+    # goes unseen; the run loop commits first, so upgrade only if another caller needs it.
     before = status()
     result = run()
     if result.status is not GateStatus.PASSED:
@@ -156,7 +164,7 @@ def _format_gate(
 
 
 def _status(status: Callable[[Path], Sequence[str]] | None, worktree: Path) -> Sequence[str] | None:
-    if status is None:
+    if status is None:  # only with format_check, which never asks
         return None
     try:
         return status(worktree)
