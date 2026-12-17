@@ -1620,6 +1620,13 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** Evidence */
+        Evidence: {
+            /** File */
+            file: string;
+            /** Location */
+            location: string;
+        };
         /** GateReport */
         GateReport: {
             /** Name */
@@ -2032,17 +2039,30 @@ export interface components {
         ReviewItem: {
             /** Text */
             text: string;
-            /** Met */
-            met: boolean;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "met" | "not_met" | "not_checked";
             /** Reason */
             reason: string;
+            /** Evidence */
+            evidence: components["schemas"]["Evidence"][];
+            /** Downgraded */
+            downgraded: string | null;
         };
         /** ReviewReport */
         ReviewReport: {
             /** Verdict */
-            verdict: ("approve" | "changes_requested" | "needs_human") | null;
+            verdict: ("approved" | "changes_requested" | "needs_human") | null;
+            /** Rule */
+            rule: string;
             /** Items */
             items: components["schemas"]["ReviewItem"][];
+            /** Scope Findings */
+            scope_findings: components["schemas"]["ScopeFinding"][];
+            /** Ignored */
+            ignored: string[];
             /** Summary */
             summary: string;
             /** Stopped */
@@ -2166,6 +2186,13 @@ export interface components {
             /** Pr Url */
             pr_url?: string | null;
             policy?: components["schemas"]["PolicyView"] | null;
+        };
+        /** ScopeFinding */
+        ScopeFinding: {
+            /** File */
+            file: string;
+            /** Reason */
+            reason: string;
         };
         /**
          * SecretTest

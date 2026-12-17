@@ -156,14 +156,18 @@ class Transcripts:
 
     def review(
         self,
-        verdict: str,
-        met: Sequence[bool] = (True, True, True),
+        kind: str,
+        met: Sequence[bool | None] = (True, True, True),
         reasons: Sequence[str] | None = None,
         *,
         tokens: int = 500,
         outcome: str = "success",
+        file: str = "hello.py",
+        scope: Mapping[str, str] | None = None,
     ) -> Path:
-        """A reviewer run ending with a ``<verdict>`` block."""
+        """A reviewer run ending with a ``<review>`` block, its evidence in ``file``.
+        ``met`` (``None``: not checked) and the ``scope`` findings decide the verdict;
+        ``kind`` only says which is meant, but ``unreadable`` ends without a block."""
         if outcome == "usage_limit":
             info = {"status": "rejected", "resetsAt": RESET_EPOCH, "rateLimitType": "five_hour"}
             return self._write(
@@ -174,11 +178,17 @@ class Transcripts:
                 ]
             )
         items = [
-            {"index": i, "met": ok, "reason": (reasons[i - 1] if reasons else f"item {i} ok")}
+            {
+                "index": i,
+                "result": "not_checked" if ok is None else "met" if ok else "not_met",
+                "evidence": [] if ok is None else [{"file": file, "location": "1"}],
+                "reason": reasons[i - 1] if reasons else f"item {i} ok",
+            }
             for i, ok in enumerate(met, start=1)
         ]
-        body = json.dumps({"items": items, "verdict": verdict, "summary": f"{verdict}."})
-        text = f"Reviewed.\n<verdict>{body}</verdict>"
+        findings = [{"file": path, "reason": why} for path, why in (scope or {}).items()]
+        body = json.dumps({"items": items, "scope_findings": findings})
+        text = "Reviewed." if kind == "unreadable" else f"Reviewed.\n<review>{body}</review>"
         return self._write(
             [
                 _init(REVIEW_TOOLS),

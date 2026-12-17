@@ -263,14 +263,25 @@ describe("ticket drawer", () => {
             ? notFound()
             : ok({
                 verdict: "changes_requested",
+                rule: "",
+                scope_findings: [],
+                ignored: [],
                 summary: "",
                 stopped: null,
                 items: [
-                  { text: "Migrations run", met: true, reason: "ok" },
+                  {
+                    text: "Migrations run",
+                    result: "met",
+                    reason: "ok",
+                    evidence: [],
+                    downgraded: null,
+                  },
                   {
                     text: "Rollback works",
-                    met: false,
+                    result: "not_met",
                     reason: "no down step",
+                    evidence: [],
+                    downgraded: null,
                   },
                 ],
               });

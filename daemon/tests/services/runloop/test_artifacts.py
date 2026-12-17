@@ -7,6 +7,7 @@ from pathlib import Path
 
 from spoolhq.services.gates import GateResult, GateRun, GateStatus
 from spoolhq.services.gates.runner import run_gates
+from spoolhq.services.review import Evidence, ScopeFinding
 from spoolhq.services.runloop import diff_report, gates_report, review_report
 from spoolhq.services.runloop.artifacts import PATCH_LINES
 
@@ -86,6 +87,7 @@ def test_stopped_attempts() -> None:
 
 
 def test_review_items_in_done_when_order() -> None:
+    """A review stored before T72: ``met`` and ``approve``, no evidence."""
     report = review_report(
         {
             "verdict": "changes_requested",
@@ -97,10 +99,37 @@ def test_review_items_in_done_when_order() -> None:
         }
     )
     assert report.verdict == "changes_requested"
-    assert [(i.text, i.met, i.reason) for i in report.items] == [
-        ("Migrations run", True, "ok"),
-        ("Rollback works", False, "no down step"),
+    assert [(i.text, i.result, i.reason) for i in report.items] == [
+        ("Migrations run", "met", "ok"),
+        ("Rollback works", "not_met", "no down step"),
     ]
+    assert (report.rule, report.scope_findings, report.ignored) == ("", [], [])
+    assert review_report({"verdict": "approve", "items": []}).verdict == "approved"
+
+
+def test_a_computed_review() -> None:
+    evidence = [{"file": "db.py", "location": "12-20"}]
+    item = {"index": 1, "item": "Migrations run", "reason": "ok", "evidence": evidence}
+    other = {"index": 2, "item": "Fast", "result": "not_checked", "reason": "?"}
+    report = review_report(
+        {
+            "verdict": "changes_requested",
+            "rule": "item 2 could not be checked",
+            "items": [
+                {**item, "result": "met", "downgraded": None},
+                {**other, "evidence": [], "downgraded": "it named no file"},
+                {"index": 3, "item": "Odd", "result": "passed", "reason": "r"},
+            ],
+            "scope_findings": [{"file": "api.py", "reason": "backend"}],
+            "ignored": ["a verdict"],
+        }
+    )
+    assert report.rule == "item 2 could not be checked"
+    assert report.items[0].evidence == [Evidence("db.py", "12-20")]
+    assert [i.result for i in report.items] == ["met", "not_checked", "not_checked"]
+    assert [i.downgraded for i in report.items] == [None, "it named no file", None]
+    assert report.scope_findings == [ScopeFinding("api.py", "backend")]
+    assert report.ignored == ["a verdict"]
 
 
 DIFF = """\

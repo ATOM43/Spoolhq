@@ -21,9 +21,9 @@ export const RULES = [
   },
   {
     name: "needs_human",
-    label: "Merge when the reviewer can't judge",
+    label: "Merge when the review can't be read",
     consequence:
-      "When the reviewer agent says it cannot judge a change and asks for a person, the change merges on the gates alone.",
+      "When the reviewer agent's answer can't be read twice in a row, the change merges on the gates alone, with no review.",
   },
   {
     name: "unanchored_criteria",

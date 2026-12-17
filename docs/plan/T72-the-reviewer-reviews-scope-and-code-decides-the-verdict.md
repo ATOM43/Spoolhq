@@ -1,35 +1,33 @@
-### T72 · The reviewer reviews scope, and code decides the verdict
+### T72 · The reviewer checks scope too, and code decides the verdict
 
-The reviewer currently checks the checklist and the verdict does not follow from its own items. *Depends on: T12 · 2.5 h*
+In dogfood run 2 the reviewer gave three different verdicts on the same work, approved a frontend-only ticket that changed the backend's API, and marked an item met on the strength of the agent's own run note. The model now reports what it observes, and code decides what that means. *Depends on: T12 · 3 h*
 
-- The reviewer's input gains the ticket's scope bullets and the implementer's
-  structured run note (the `decisions` array and the progress text only, never
-  the transcript). The transcript stays withheld, as T12 intended.
-- Its response schema gains a verdict per scope bullet — met or not met with a
-  reason — alongide the per-Done-when items.
-- **The overall verdict is computed by code**, not returned by the model: all
-  items and all scope bullets met → approve; any not met → changes_requested;
-  the model may still raise `needs_human`, which wins. A response whose flags
-  and reasons contradict each other — a `met: true` whose reason states the
-  opposite — is treated as an invalid response and retried once, then
-  `needs_human`.
-- One adversarial question is added to the reviewer prompt: name an input for
-  which this change gives a wrong answer, or state that you found none. Its
-  answer is recorded on the attempt and shown in the Review panel. It does not
-  by itself decide the verdict.
-- When the implementer's run note says a gate could not be verified, that
-  sentence is put in front of the reviewer and the human: it appears in the
-  Review panel and in the drawer's "Why it needs you".
+- **Code computes the verdict; the model never states one.** The reviewer returns a result and evidence per "Done when" item, and scope findings. Every item `met` and no finding is `approved`; any `not_met`, any `not_checked` or any finding is `changes_requested`. A verdict in the answer is ignored and recorded.
+- **Three results per item**: `met`, `not_met`, `not_checked`. `not_checked` means the diff and the repository can't show it, and is never a pass. A `met` or `not_met` names at least one changed file with a line range or a symbol; without that, code downgrades it to `not_checked` with the reason recorded. The model isn't asked again.
+- **Scope findings**: the reviewer gets the ticket's scope and the changed files, and reports each change outside the scope as a file and one line. A finding for a file that wasn't changed is dropped and recorded. The plan file, the decision entries, `PROGRESS.md` and the ticket's own file are never findings; that list is in one place in code.
+- **Not a dead end**: a ticket blocked on a `not_checked` item says the plan is at fault, names the item and is cleared by the existing unblock with a note. `spool` prints the same.
+- **The Review tab** shows each result as icon + label, its evidence, a downgrade, the scope findings, and the computed verdict with its rule.
+- Out of scope: the reviewer's model, backend and temperature; any numeric score; a second review pass or a retry of the reviewer; the gate vocabulary, the failure classes, the attempt cap and the no-progress rule; the coverage ratchet (T73).
 
 Done when:
 
-- [ ] Replaying the dogfood run's T10 attempt 4 returns `changes_requested`,
-      naming the scope bullet about linking demand origins to revision
-      comparisons
-- [ ] Replaying T11's first review, whose `met: true` contradicted its own
-      reason, is treated as invalid and retried
-- [ ] A review in which every item is met but the model returns
-      `changes_requested` resolves to `approve`, and the discrepancy is logged
-- [ ] An implementer note saying the test gate was unverified appears in the
-      Review panel and the drawer
+- [x] The reviewer produces per-item results and scope findings only; the verdict is computed in code from the rule above
+- [x] A model-stated verdict is ignored and its occurrence recorded
+- [x] Items are `met`, `not_met` or `not_checked`, and `not_checked` is never a pass
+- [x] A `met` or `not_met` without file evidence in the change is downgraded to `not_checked`, with the reason recorded
+- [x] Scope findings are reported per file, validated against the change, and any finding yields `changes_requested`
+- [x] The run-2 regression case, a frontend ticket changing a backend API with all items met, now returns `changes_requested`
+- [x] A `not_checked` block names the item, says the plan is at fault, and clears through the existing unblock-with-a-note path
+- [x] The Review tab shows results, evidence, downgrades, findings and the computed verdict with its rule
+- [x] Plan.md, the T72 file and the totals are updated
 - [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+
+## Progress
+
+**2026-12-17.** The reviewer reports, `services/review/verdict.py` decides (decisions 634–639).
+
+- **Answer**: a `<review>` block with `items` (`index`, `result`, `evidence`, `reason`) and `scope_findings`. `verdict` is the one extra key accepted, only to record it as ignored; any other (`score`, `summary`) is invalid, as before. `scope_findings` is required, so skipping the scope check is not read as "none".
+- **Code**: `check_review` drops what the change doesn't support, `compute_verdict` gives the verdict and its rule, `always_in_scope` holds the allowance, `plan_problem` writes the message about unverifiable items. `review.json` gains `rule`, `scope_findings`, `ignored` and, per item, `result`, `evidence` and `downgraded`. Older files are still read.
+- **Run loop**: `machine.after_rejection` blocks at once when unverifiable items are all that is wrong, else retries as before and names them if the ticket ends blocked. Scope findings are `scope <file>` in the failure and "out of scope, undo it" in the retry prompt. The review's diff starts at the merge base with main, so main's files are never blamed on the ticket.
+- **Surfaces**: the Review tab, the drawer's "Done when" list, `spool review`, the pull request body.
+- **Real reviewer**: five reviews with Sonnet (the seeded diff, recorded as the new fixture, and four throwaway repositories: the run-2 scope case twice, a clean ticket, an unverifiable item). All five came out as intended, none stated a verdict, and no evidence was downgraded. Those diffs are small.

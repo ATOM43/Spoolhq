@@ -16,6 +16,7 @@ def test_inputs_have_no_field_for_the_implementers_own_account() -> None:
         "done_when",
         "gate_checked",
         "diff",
+        "changed_files",
         "gate_summary",
         "worktree",
     }

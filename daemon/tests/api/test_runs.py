@@ -169,7 +169,7 @@ def test_a_needs_human_run_waits_then_is_rejected_and_approved(
 ) -> None:
     loop = run_client.app.state.runloop  # type: ignore[attr-defined]
     reviewer = FakeRunner(
-        [REVIEW_FIXTURES / "needs_human.jsonl", REVIEW_FIXTURES / "approve.jsonl"]
+        [*[REVIEW_FIXTURES / "no_verdict.jsonl"] * 2, REVIEW_FIXTURES / "approve.jsonl"]
     )
     implementer = loop.agents.implementer
     monkeypatch.setattr(loop, "agents", Agents(implementer, reviewer))

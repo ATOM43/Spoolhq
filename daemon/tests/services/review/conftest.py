@@ -25,6 +25,7 @@ def inputs(worktree: Path) -> ReviewInputs:
         done_when=tuple(item.text for item in ticket.done_when),
         gate_checked={},
         diff=(REVIEW_FIXTURES / "seeded.diff").read_text(encoding="utf-8"),
+        changed_files=("slugs.py",),
         gate_summary=(GateLine("test", "just test", "passed"),),
         worktree=worktree,
     )

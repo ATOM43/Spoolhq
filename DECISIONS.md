@@ -637,3 +637,9 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 631 · Outside the run loop the format gate never runs `format`; inside it nothing changes · docs/decisions/runloop.md
 632 · `fastapi-react` declares `format` (`just format`) and `format_check` (`just format-check`) · docs/decisions/projects-tickets.md
 633 · In CI an unlisted skip fails the job, and the template's own tests run in the Template smoke workflow · docs/decisions/core.md
+634 · Code computes the review verdict; the reviewer never states one · docs/decisions/runloop.md
+635 · A review result needs a changed file as evidence, or code makes it `not_checked` · docs/decisions/runloop.md
+636 · Scope findings name changed files; what is always in scope is one function · docs/decisions/runloop.md
+637 · Unverifiable items alone block the ticket at once, on its plan · docs/decisions/runloop.md
+638 · `needs_human` now only means the reviewer's answer could not be read twice · docs/decisions/runloop.md
+639 · The review's diff starts at the merge base with the default branch · docs/decisions/runloop.md

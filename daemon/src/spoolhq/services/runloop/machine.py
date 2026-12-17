@@ -22,6 +22,7 @@ from spoolhq.services.agents import (
 )
 from spoolhq.services.gates import GateRun, check_done_when
 from spoolhq.services.git import (
+    changed_paths,
     conclude_merge,
     conflict_files,
     merge_head,
@@ -29,7 +30,7 @@ from spoolhq.services.git import (
     unresolved_files,
 )
 from spoolhq.services.notes import RunNote, RunNoteError, parse_run_note
-from spoolhq.services.review import GateLine, ReviewInputs, ReviewResult, review
+from spoolhq.services.review import GateLine, ReviewInputs, ReviewResult, plan_problem, review
 from spoolhq.services.runloop.failures import (
     Failure,
     FailureClass,
@@ -40,6 +41,7 @@ from spoolhq.services.runloop.failures import (
 )
 from spoolhq.services.runloop.guards import (
     attempt_message,
+    merge_base,
     planted_settings,
     protected_edit,
     refused_settings,
@@ -270,13 +272,16 @@ def run_review(ctx: RunContext, attempt: Attempt, gate_run: GateRun) -> ReviewRe
         checks = check_done_when([item], commands, gate_run)
         if checks and checks[0].status != "not_a_gate":
             gate_checked[index] = checks[0].status == "passed"
+    # Not the worktree's base: after a merge of main, main's changes aren't the ticket's.
+    change = f"{merge_base(ctx)}...HEAD"
     inputs = ReviewInputs(
         ticket_id=ctx.ticket_id,
         title=ctx.ticket.meta.title,
         body=ctx.ticket.body,
         done_when=done_when,
         gate_checked=gate_checked,
-        diff=_git(ctx, "diff", f"{ctx.worktree.base_sha}...HEAD"),
+        diff=_git(ctx, "diff", change),
+        changed_files=changed_paths(ctx.worktree.path, change),
         gate_summary=tuple(GateLine(r.name, r.command, r.status.value) for r in gate_run.results),
         worktree=ctx.worktree.path,
     )
@@ -418,7 +423,7 @@ def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:
 
     ctx.step("review", "running", attempt)
     reviewed = run_review(ctx, attempt, gate_run)
-    passed = reviewed is not None and reviewed.verdict in ("approve", "needs_human")
+    passed = reviewed is not None and reviewed.verdict in ("approved", "needs_human")
     ctx.step("review", "passed" if passed else "failed", attempt)
     if reviewed is None:
         ctx.run_log.finish_attempt(attempt.id, AttemptStatus.ERROR)
@@ -427,17 +432,30 @@ def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:
         return agent_stopped(
             ctx, attempt, "reviewer", reviewed.run_outcome, reviewed.summary, reviewed.reset_at
         )
-    unmet = ", ".join(str(item.index) for item in reviewed.unmet())
-    detail = f" (item {unmet})" if unmet and reviewed.verdict == "changes_requested" else ""
+    detail = f" ({reviewed.rule})" if reviewed.verdict == "changes_requested" else ""
     ctx.phase("review", f"{label} · review · {reviewed.verdict}{detail}", attempt)
-    if reviewed.verdict in ("approve", "needs_human"):
-        # The gates passed; the merge policy sends a needs_human verdict to a person.
-        approved = reviewed.verdict == "approve"
+    if reviewed.verdict in ("approved", "needs_human"):
+        # needs_human: no readable review. The merge policy sends it to a person.
+        approved = reviewed.verdict == "approved"
         status = AttemptStatus.APPROVED if approved else AttemptStatus.NEEDS_HUMAN
         ctx.run_log.finish_attempt(attempt.id, status)
         return integrate(ctx)
     failed = reject(ctx, attempt, AttemptStatus.CHANGES_REQUESTED, classify_review(reviewed))
-    return failed or retry_or_block(ctx, AttemptKind.REVIEW_RETRY, "changes requested")
+    return after_rejection(ctx, reviewed, failed)
+
+
+def after_rejection(ctx: RunContext, reviewed: ReviewResult, stopped: Ending | None) -> Step:
+    """The step after ``changes_requested``. When items that could not be checked are all
+    that is wrong, the plan is at fault and another attempt can't fix it: blocked at once.
+    Otherwise retry as usual, and a block also names those items."""
+    problem = plan_problem(reviewed.items)
+    fixable = reviewed.scope_findings or any(i.result == "not_met" for i in reviewed.items)
+    if problem and not fixable:
+        return Ending(EndKind.BLOCKED, problem)
+    step = stopped or retry_or_block(ctx, AttemptKind.REVIEW_RETRY, "changes requested")
+    if problem and isinstance(step, Ending):
+        return dataclasses.replace(step, reason=f"{step.reason}; {problem}")
+    return step
 
 
 def drive(ctx: RunContext, kind: AttemptKind | None) -> Ending:

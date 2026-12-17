@@ -61,6 +61,8 @@ class ReviewNote:
     """The "Done when" line."""
     met: bool
     reason: str
+    label: str = ""
+    """What to show instead of ``met`` or ``not met``: ``not checked``, ``out of scope``."""
 
 
 @dataclass(frozen=True)

@@ -142,9 +142,12 @@ beforeEach(() => {
         case "review":
           return ok({
             verdict: "changes_requested",
+            rule: "",
             summary: `review of attempt ${n}`,
             stopped: null,
             items: [],
+            scope_findings: [],
+            ignored: [],
           });
         default:
           return ok({

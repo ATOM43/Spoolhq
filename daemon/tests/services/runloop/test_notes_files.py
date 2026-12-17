@@ -20,10 +20,14 @@ def run(loop: RunLoop) -> None:
 
 
 def merge_one(
-    make_loop: LoopFactory, transcripts: Transcripts, clock: ManualClock, *paths: Path
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    clock: ManualClock,
+    *paths: Path,
+    file: str = "hello.py",
 ) -> RunLoop:
     implement = list(paths) or [transcripts.implement()]
-    reviews = [transcripts.review("approve")] * len(implement)
+    reviews = [transcripts.review("approve", file=file)] * len(implement)
     loop, _ = make_loop(implement, reviews, integrator=LocalIntegrator(clock=clock))
     run(loop)
     return loop
@@ -249,7 +253,7 @@ def test_a_file_over_the_line_limit_fails_the_gates_and_goes_back(
     big = "".join(f"x{i} = {i}\n" for i in range(600))
     too_long = transcripts.implement({"big.py": big})
     split = transcripts.implement({"big.py": "x = 1\n"})
-    loop = merge_one(make_loop, transcripts, clock, too_long, split)
+    loop = merge_one(make_loop, transcripts, clock, too_long, split, file="big.py")
     message = "big.py: 600 lines, over the 500-line limit"
     status, _, attempts = outcome(registry)
     assert (status, attempts) == (

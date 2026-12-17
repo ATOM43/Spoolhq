@@ -45,6 +45,12 @@ def parse_numstat(out: str) -> list[ChangedFile]:
     return changed
 
 
+def changed_paths(repo: Path, revisions: str) -> tuple[str, ...]:
+    """Every path ``revisions`` (``main...HEAD``) touches; both names of a renamed file."""
+    out = run_git(["diff", "--name-only", "--no-renames", "-z", revisions], repo).check().stdout
+    return tuple(path for path in out.split("\0") if path)
+
+
 def staged_changes(worktree: Path, base: str) -> list[ChangedFile]:
     """Each file the index of ``worktree`` changes against ``base``."""
     out = run_git(

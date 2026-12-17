@@ -12,8 +12,11 @@ from typing import Literal
 
 from spoolhq.services.agents import Outcome
 
-Verdict = Literal["approve", "changes_requested", "needs_human"]
-VERDICTS: tuple[Verdict, ...] = ("approve", "changes_requested", "needs_human")
+Verdict = Literal["approved", "changes_requested", "needs_human"]
+"""Computed by ``verdict.compute_verdict``; ``needs_human`` only when the reviewer's
+answer could not be read twice. Never taken from the reviewer's answer."""
+ItemResult = Literal["met", "not_met", "not_checked"]
+"""``not_checked``: the diff and the repository can't show it. Never a pass."""
 
 
 @dataclass(frozen=True)
@@ -35,9 +38,19 @@ class ReviewInputs:
     """Item index → the gates' result, only for items the gates checked."""
     diff: str
     """``git diff <base>...HEAD`` of the committed work."""
+    changed_files: tuple[str, ...]
+    """Every path the diff touches, repo-relative; both names of a renamed file."""
     gate_summary: tuple[GateLine, ...]
     worktree: Path
     """Absolute; the reviewer's working directory, which it can read but not change."""
+
+
+@dataclass(frozen=True)
+class Evidence:
+    file: str
+    """A path in the change."""
+    location: str
+    """A line range or a symbol name, as the reviewer wrote it."""
 
 
 @dataclass(frozen=True)
@@ -45,9 +58,19 @@ class ItemVerdict:
     index: int
     item: str
     """The "Done when" item's text."""
-    met: bool
+    result: ItemResult
     reason: str
     source: Literal["reviewer", "gates"]
+    evidence: tuple[Evidence, ...] = ()
+    downgraded: str | None = None
+    """Why code made the reviewer's ``met`` or ``not_met`` a ``not_checked``."""
+
+
+@dataclass(frozen=True)
+class ScopeFinding:
+    file: str
+    """A changed file outside what the ticket's scope describes."""
+    reason: str
 
 
 @dataclass(frozen=True)
@@ -57,6 +80,8 @@ class ReviewResult:
     """``None`` when the run didn't complete; ``run_outcome`` says why."""
     items: tuple[ItemVerdict, ...]
     summary: str
+    """SpoolHQ's own text when there is no usable review: the run's error, or why the
+    answer could not be read. Empty otherwise."""
     attempts: int
     invalid_errors: tuple[str, ...]
     """Why an attempt's output was rejected, each prefixed ``attempt N: ``."""
@@ -66,7 +91,12 @@ class ReviewResult:
     cost_micro_usd: int | None
     reset_at: datetime | None
     cache_read_tokens: int = 0
+    rule: str = ""
+    """Why code computed this ``verdict``."""
+    scope_findings: tuple[ScopeFinding, ...] = ()
+    ignored: tuple[str, ...] = ()
+    """What code ignored in the reviewer's answer: a stated verdict, dropped findings."""
 
     def unmet(self) -> tuple[ItemVerdict, ...]:
-        """The items that are not met, for T10's ``review_notes`` on a retry."""
-        return tuple(item for item in self.items if not item.met)
+        """The items that are not met or could not be checked."""
+        return tuple(item for item in self.items if item.result != "met")

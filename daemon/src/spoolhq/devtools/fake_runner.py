@@ -3,7 +3,7 @@
 Implementer transcripts write ``backend/tests/test_spoolhq_fake.py`` (the built-in
 template's layout) through ``FakeRunner``'s worktree check, so the project's real gates
 run on a real change: the failing version fails the test gate. Reviewer transcripts get
-their verdict's items from the prompt's "Done when" list, so they fit any ticket. The
+their review's items from the prompt's "Done when" list, so they fit any ticket. The
 planner always returns the same three-ticket plan; asked to draft tickets, it returns one
 draft built from the request, or two linked drafts when the request says "split".
 """
@@ -34,30 +34,35 @@ SCENARIOS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 
 _DONE_WHEN = re.compile(r"<done_when>(.*?)</done_when>", re.DOTALL)
 _ITEM = re.compile(r"^(\d+)\. .*$", re.MULTILINE)
+_ONE_NOT_MET = "@@ITEMS_ONE_NOT_MET@@"
+_FAKE_TEST = "backend/tests/test_spoolhq_fake.py"
+"""The one file the implementer transcripts change."""
 _GATE_CHECKED = "(checked by the gates:"
 _REQUEST = re.compile(r"<request>\n(`{3,})\n(.*?)\n\1\n</request>", re.DOTALL)
 _SPLIT = re.compile(r"\bsplit\b", re.IGNORECASE)
 
 
-def fill_verdict(prompt: str, transcript: str) -> str:
-    """Puts one verdict item per "Done when" item of ``prompt`` into ``transcript``'s
-    ``@@ITEMS@@``. All are met, except that a ``changes_requested`` verdict leaves the
-    first item the gates don't check unmet (or the first item if they check all)."""
+def fill_review(prompt: str, transcript: str) -> str:
+    """Puts one result per "Done when" item of ``prompt`` into ``transcript``'s
+    ``@@ITEMS@@``, all met. ``@@ITEMS_ONE_NOT_MET@@`` instead leaves the first item the
+    gates don't check not met (or the first item if they check all)."""
     block = _DONE_WHEN.search(prompt)
     items = list(_ITEM.finditer(block.group(1))) if block else []
     unmet = None
-    if "changes_requested" in transcript and items:
+    if _ONE_NOT_MET in transcript and items:
         unmet = next((n for n, item in enumerate(items) if _GATE_CHECKED not in item[0]), 0)
-    verdict = [
+    results = [
         {
             "index": int(item[1]),
-            "met": n != unmet,
+            "result": "not_met" if n == unmet else "met",
+            "evidence": [{"file": _FAKE_TEST, "location": "test_fake_runner"}],
             "reason": "the fake runner wants one more test" if n == unmet else "looks done",
         }
         for n, item in enumerate(items)
     ]
     # The items sit inside a JSON string in the transcript, so they are escaped once more.
-    return transcript.replace("@@ITEMS@@", json.dumps(json.dumps(verdict))[1:-1])
+    filled = json.dumps(json.dumps(results))[1:-1]
+    return transcript.replace(_ONE_NOT_MET, filled).replace("@@ITEMS@@", filled)
 
 
 def fill_drafts(prompt: str, transcript: str) -> str:
@@ -97,7 +102,7 @@ def dev_agents(scenario: str, *, delay_s: float = DELAY_S) -> Agents:
             [SCENARIOS_DIR / name for name in names],
             delay_s=delay_s,
             cycle=True,
-            render=fill_verdict if review else None,
+            render=fill_review if review else None,
         )
 
     return Agents(

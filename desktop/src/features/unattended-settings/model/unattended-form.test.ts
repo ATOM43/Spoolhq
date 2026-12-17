@@ -77,7 +77,7 @@ describe("unattended form", () => {
   it("summarises the waivers, or says nothing when none is set", () => {
     expect(waiverSummary([])).toBeNull();
     expect(waiverSummary(["needs_human", "protected_paths"])).toBe(
-      "2 waived: Merge changes to protected paths; Merge when the reviewer can't judge",
+      "2 waived: Merge changes to protected paths; Merge when the review can't be read",
     );
   });
 });

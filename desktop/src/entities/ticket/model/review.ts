@@ -2,12 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 
 import { api, body, DaemonError, queryKeys, type Schemas } from "@/shared/api";
 
-/** One "Done when" item as the reviewer (or a gate) judged it. */
-export interface ItemVerdict {
-  text: string;
-  met: boolean;
-  reason: string;
-}
+/** One "Done when" item as the reviewer (or a gate) found it. */
+export type ItemVerdict = Schemas["ReviewItem"];
 
 /** A review that stopped early has no verdicts: an older attempt's count instead. */
 function verdicts(review: Schemas["ReviewReport"]): ItemVerdict[] | null {

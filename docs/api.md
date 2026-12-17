@@ -106,7 +106,7 @@ Each preset is written as `project.yaml` [`merge_policy`](merge-policy.md) keys:
 | --- | --- |
 | `direct_unless_risky` | nothing written: the defaults |
 | `always_pr` | `protected_paths: ['**']`: every change matches, so every ticket needs you (a pull request with a remote) |
-| `always_direct` | `max_diff_lines: 100000`, `protected_paths: []`: the diff-size and protected-path rules are off; `review_required` and a reviewer's `needs_human` still send the ticket to you |
+| `always_direct` | `max_diff_lines: 100000`, `protected_paths: []`: the diff-size and protected-path rules are off; `review_required` and an unreadable review (`needs_human`) still send the ticket to you |
 
 ### Projects without commands
 
@@ -277,7 +277,7 @@ The files the run loop writes (`gates.json`, `review.json`, `diff.patch`) stay a
 
 `…/gates` (written when the gates step ends, rewritten when the gates rerun on merged code): `{"passed", "results": [...], "stopped"}`. One result per command, in run order: `name` (`install`, `lint`, `test`), `command`, `state` (`passed`, `failed`, `timed_out`, `skipped`; a program that couldn't start is `failed`), `duration_ms`, `output` (the trimmed output of a gate that didn't pass, at most 8,000 characters; empty when it passed), `first_failure_line` (index of the first failure line in `output`'s lines, or null), `truncated` (lines were cut from `output`, or the log hit its 20 MB cap). `stopped` is the implementer's outcome (`max_turns`, `timed_out`, `budget_exhausted`) when it stopped early and no gate ran; `results` is then empty.
 
-`…/review` (written when the reviewer finishes): `{"verdict", "items": [...], "summary", "stopped"}`. `verdict` is `approve`, `changes_requested` or `needs_human`, null when the reviewer didn't finish (`stopped` says why). `items` are the ticket's "Done when" items in order: `text`, `met`, `reason` (the reviewer's, or the gates' for an item they check).
+`…/review` (written when the reviewer finishes): `{"verdict", "rule", "items": [...], "scope_findings": [...], "ignored": [...], "summary", "stopped"}`. `verdict` is computed by SpoolHQ ([review](review.md#the-verdict)) and `rule` says why: `approved`, `changes_requested` or `needs_human`, null when the reviewer didn't finish (`stopped` says why). `items` are the ticket's "Done when" items in order: `text`, `result` (`met`, `not_met`, `not_checked`), `reason` (the reviewer's, or the gates' for an item they check), `evidence` (`file`, `location`; empty for an item the gates check) and `downgraded` (why SpoolHQ made the reviewer's answer `not_checked`, else null). `scope_findings` are `file` and `reason`; `ignored` lists what was ignored in the reviewer's answer. `summary` is SpoolHQ's text when the answer could not be read (or the reviewer's, in a review from before T72).
 
 `…/diff` (written at each attempt's commit; `git diff <base>...HEAD`): `{"files": [...], "truncated"}`. One entry per file in diff order: `path`, `old_path` (before a rename, else null), `status` (`added`, `modified`, `deleted`, `renamed`), `additions`, `deletions`, `binary`, `patch` (the hunks from the first `@@` line; empty for a binary or mode-only change) and `truncated`. A patch over 2,000 lines is cut there with `truncated: true` (the counts are the whole file's); the top-level `truncated` is true when any file was cut. Paths are unquoted from git's C-style quoting.
 

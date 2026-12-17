@@ -84,8 +84,8 @@ def test_a_coverage_drop_with_tests_passing_is_coverage(tmp_path: Path) -> None:
 
 def test_a_review_rejection_is_review() -> None:
     items = (
-        ItemVerdict(1, "hello exists", True, "ok", "reviewer"),
-        ItemVerdict(2, "a test covers hello", False, "no test", "reviewer"),
+        ItemVerdict(1, "hello exists", "met", "ok", "reviewer"),
+        ItemVerdict(2, "a test covers hello", "not_met", "no test", "reviewer"),
     )
     result = ReviewResult(
         Outcome.COMPLETED, "changes_requested", items, "", 1, (), False, 0, 0, None, None

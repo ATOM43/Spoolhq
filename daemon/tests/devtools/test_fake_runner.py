@@ -16,7 +16,7 @@ from pydantic import TypeAdapter
 from spoolhq.api import create_app
 from spoolhq.core.config import load_settings
 from spoolhq.devtools import SCENARIOS, dev_agents, fake_runner
-from spoolhq.devtools.fake_runner import SCENARIOS_DIR, fill_verdict
+from spoolhq.devtools.fake_runner import SCENARIOS_DIR, fill_review
 from spoolhq.services.notes import parse_run_note
 from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runloop import DiffReport, GatesReport, ReviewReport
@@ -127,7 +127,7 @@ def _check_reports(client: TestClient, token: str, run_id: int, scenario: str) -
         review = TypeAdapter(ReviewReport).validate_python(
             client.get(f"{base}/1/review", headers=auth(token)).json()
         )
-        verdict = "changes_requested" if scenario == "review-changes" else "approve"
+        verdict = "changes_requested" if scenario == "review-changes" else "approved"
         assert review.verdict == verdict and review.items
     events = client.get(f"/api/projects/demo/runs/{run_id}/events?attempt=1", headers=auth(token))
     started = [
@@ -219,13 +219,13 @@ PROMPT = """<done_when>
 </done_when>"""
 
 
-def test_fill_verdict_fits_the_prompts_items() -> None:
-    approve = fill_verdict(PROMPT, '{"items": @@ITEMS@@, "verdict": "approve"}')
-    assert approve.count('\\"met\\": true') == 3
-    changes = fill_verdict(PROMPT, '{"items": @@ITEMS@@, "verdict": "changes_requested"}')
+def test_fill_review_fits_the_prompts_items() -> None:
+    approve = fill_review(PROMPT, "@@ITEMS@@")
+    assert approve.count('\\"result\\": \\"met\\"') == 3
+    changes = fill_review(PROMPT, "@@ITEMS_ONE_NOT_MET@@")
     # Item 1 is checked by the gates, so item 2 is the unmet one.
-    assert '{\\"index\\": 2, \\"met\\": false' in changes
-    assert fill_verdict("no list", "@@ITEMS@@") == "[]"
+    assert '{\\"index\\": 2, \\"result\\": \\"not_met\\"' in changes
+    assert fill_review("no list", "@@ITEMS@@") == "[]"
 
 
 @pytest.mark.integration

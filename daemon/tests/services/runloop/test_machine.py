@@ -211,7 +211,7 @@ def test_needs_human_with_passed_gates_waits_for_a_person(
     make_loop: LoopFactory, transcripts: Transcripts, registry: RunRegistry, worktrees: Path
 ) -> None:
     loop, _ = make_loop(
-        [transcripts.implement()], [transcripts.review("needs_human")], integrator=Delivery()
+        [transcripts.implement()], [*[transcripts.review("unreadable")] * 2], integrator=Delivery()
     )
 
     run = run_once(loop)
@@ -219,7 +219,7 @@ def test_needs_human_with_passed_gates_waits_for_a_person(
     final = log_of(registry).get_run(run.id)
     assert final.status is RunStatus.AWAITING_APPROVAL
     assert final.reason is not None
-    assert final.reason.startswith("T01 needs you: needs_human (needs_human.); approve with")
+    assert final.reason.startswith("T01 needs you: needs_human (reviewer returned invalid")
     attempts = log_of(registry).list_attempts(run.id)
     assert [a.status for a in attempts] == [AttemptStatus.NEEDS_HUMAN]
     assert (worktrees / "demo" / "T01").is_dir()
@@ -408,7 +408,7 @@ def test_run_all_stops_at_a_ticket_that_waits(
 ) -> None:
     loop, _ = make_loop(
         [transcripts.implement() for _ in range(2)],
-        [transcripts.review("approve"), transcripts.review("needs_human")],
+        [transcripts.review("approve"), *[transcripts.review("unreadable")] * 2],
         integrator=Delivery(),
     )
 
@@ -426,7 +426,7 @@ def test_run_commits_on_the_branch_and_main_is_untouched(
     make_loop: LoopFactory, transcripts: Transcripts, repo: Path
 ) -> None:
     loop, _ = make_loop(
-        [transcripts.implement()], [transcripts.review("needs_human")], integrator=Delivery()
+        [transcripts.implement()], [*[transcripts.review("unreadable")] * 2], integrator=Delivery()
     )
 
     run_once(loop)

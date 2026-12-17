@@ -59,7 +59,7 @@ export function gatesLine(
 }
 
 const VERDICT = {
-  approve: { tone: "passed", label: "approved" },
+  approved: { tone: "passed", label: "approved" },
   changes_requested: { tone: "failed", label: "changes requested" },
   needs_human: { tone: "waiting", label: "needs a person" },
 } as const;
@@ -81,7 +81,7 @@ export function reviewLine(
     return { tone: "none", text: "Review: stopped early" };
   }
   const { tone, label } = VERDICT[report.verdict];
-  const met = report.items.filter((item) => item.met).length;
+  const met = report.items.filter((item) => item.result === "met").length;
   return {
     tone,
     text: `Review: ${label} · ${String(met)} of ${String(report.items.length)} met`,

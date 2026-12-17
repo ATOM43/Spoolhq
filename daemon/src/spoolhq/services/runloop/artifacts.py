@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from spoolhq.services.gates import first_failure, split_lines
+from spoolhq.services.review import Evidence, ItemResult, ScopeFinding, Verdict
 
 GateState = Literal["passed", "failed", "timed_out", "skipped"]
 FileStatus = Literal["added", "modified", "deleted", "renamed"]
@@ -39,16 +40,27 @@ class GatesReport:
 @dataclass(frozen=True)
 class ReviewItem:
     text: str
-    met: bool
+    result: ItemResult
     reason: str
+    evidence: list[Evidence]
+    """Where the change shows it; empty for an item the gates checked."""
+    downgraded: str | None
+    """Why code made the reviewer's answer ``not_checked``; null when it stands."""
 
 
 @dataclass(frozen=True)
 class ReviewReport:
-    verdict: Literal["approve", "changes_requested", "needs_human"] | None
-    """None when the reviewer didn't finish; ``stopped`` says why."""
+    verdict: Verdict | None
+    """Computed by SpoolHQ, not the reviewer. None when the reviewer didn't finish;
+    ``stopped`` says why."""
+    rule: str
+    """Why the verdict is what it is; empty for a review from before T72."""
     items: list[ReviewItem]
     """In the ticket's "Done when" order."""
+    scope_findings: list[ScopeFinding]
+    """Changed files outside the ticket's scope."""
+    ignored: list[str]
+    """What SpoolHQ ignored in the reviewer's answer, one line each."""
     summary: str
     stopped: str | None
 
@@ -106,20 +118,50 @@ def gates_report(data: dict[str, Any]) -> GatesReport:
     return GatesReport(passed=bool(data.get("passed")), results=results, stopped=None)
 
 
+def item_result(item: dict[str, Any]) -> ItemResult:
+    """A stored review item's result; reviews from before T72 have only ``met``. Anything
+    unknown is ``not_checked``, never a pass."""
+    if "result" not in item:
+        return "met" if item.get("met") else "not_met"
+    result = item["result"]
+    return result if result in ("met", "not_met") else "not_checked"
+
+
 def review_report(data: dict[str, Any]) -> ReviewReport:
     """The report of a stored ``review.json``."""
     if "stopped" in data:
-        return ReviewReport(verdict=None, items=[], summary="", stopped=str(data["stopped"]))
+        return ReviewReport(
+            verdict=None,
+            rule="",
+            items=[],
+            scope_findings=[],
+            ignored=[],
+            summary="",
+            stopped=str(data["stopped"]),
+        )
     items = sorted(data.get("items", []), key=lambda item: int(item.get("index", 0)))
     verdict = data.get("verdict")
+    if verdict == "approve":  # before T72
+        verdict = "approved"
     return ReviewReport(
-        verdict=verdict if verdict in ("approve", "changes_requested", "needs_human") else None,
+        verdict=verdict if verdict in ("approved", "changes_requested", "needs_human") else None,
+        rule=str(data.get("rule") or ""),
         items=[
             ReviewItem(
-                text=str(i.get("item")), met=bool(i.get("met")), reason=str(i.get("reason") or "")
+                text=str(i.get("item")),
+                result=item_result(i),
+                reason=str(i.get("reason") or ""),
+                evidence=[
+                    Evidence(str(e["file"]), str(e["location"])) for e in i.get("evidence") or []
+                ],
+                downgraded=str(i["downgraded"]) if i.get("downgraded") else None,
             )
             for i in items
         ],
+        scope_findings=[
+            ScopeFinding(str(f["file"]), str(f["reason"])) for f in data.get("scope_findings") or []
+        ],
+        ignored=[str(line) for line in data.get("ignored") or []],
         summary=str(data.get("summary") or ""),
         stopped=None if verdict else str(data.get("run_outcome") or "error"),
     )

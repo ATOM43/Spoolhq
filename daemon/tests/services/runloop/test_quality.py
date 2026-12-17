@@ -56,7 +56,7 @@ def test_a_secret_goes_back_without_being_printed(
     fixed = transcripts.implement({"config.py": 'import os\nAPI = os.environ["API"]\n'})
     loop, _ = make_loop(
         [leaky, fixed],
-        [transcripts.review("approve")],
+        [transcripts.review("approve", file="config.py")],
         integrator=LocalIntegrator(clock=clock),
     )
     run(loop)
@@ -96,7 +96,7 @@ def test_a_high_entropy_value_is_redacted_after_the_scan_finds_it(
     fixed = transcripts.implement({"config.py": "blob = None\n"})
     loop, _ = make_loop(
         [leaky, fixed],
-        [transcripts.review("approve")],
+        [transcripts.review("approve", file="config.py")],
         integrator=LocalIntegrator(clock=clock),
     )
     run(loop)
@@ -132,7 +132,7 @@ def test_the_first_merge_stores_coverage_and_a_drop_goes_back(
     set_coverage_report(projects_dir)
     first, _ = make_loop(
         [transcripts.implement(report("0.912"))],
-        [transcripts.review("approve")],
+        [transcripts.review("approve", file="coverage.xml")],
         integrator=LocalIntegrator(clock=clock),
     )
     run(first)
@@ -144,7 +144,7 @@ def test_the_first_merge_stores_coverage_and_a_drop_goes_back(
     kept = transcripts.implement(report("0.909"))
     second, _ = make_loop(
         [dropped, kept],
-        [transcripts.review("approve")],
+        [transcripts.review("approve", file="coverage.xml")],
         integrator=LocalIntegrator(clock=clock),
     )
     run(second)

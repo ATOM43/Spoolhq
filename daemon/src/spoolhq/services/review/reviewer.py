@@ -1,8 +1,9 @@
 """``review()``: one independent, read-only agent run that checks a ticket's diff.
 
-Each attempt is a fresh run with a fresh prompt. Invalid output is retried once with
-the validation errors (never the previous output); a second invalid answer becomes
-``needs_human``. Run outcomes other than ``completed`` are passed through for the run
+The reviewer reports results, evidence and scope findings; the verdict is computed here
+in code (``verdict.py``). Each attempt is a fresh run with a fresh prompt. Invalid output
+is retried once with the validation errors (never the previous output); a second invalid
+answer becomes ``needs_human``. Run outcomes other than ``completed`` are passed through for the run
 loop (T13) to handle.
 """
 
@@ -21,8 +22,13 @@ from spoolhq.services.agents import (
 from spoolhq.services.agents.runner import EventCallback, RawCallback
 from spoolhq.services.context import escape_closing_tag, render_template
 from spoolhq.services.review.diff import trim_diff
-from spoolhq.services.review.model import ItemVerdict, ReviewInputs, ReviewResult
-from spoolhq.services.review.verdict import InvalidVerdict, ParsedVerdict, parse_verdict
+from spoolhq.services.review.model import ReviewInputs, ReviewResult
+from spoolhq.services.review.verdict import (
+    InvalidReview,
+    check_review,
+    compute_verdict,
+    parse_review,
+)
 
 REVIEWER_TEMPLATE = "reviewer.md.j2"
 DEFAULT_BUDGET = Budget(max_turns=20, max_usd=None, max_tokens=None, timeout_s=600)
@@ -70,25 +76,11 @@ def render_review_prompt(
             }
             for gate in inputs.gate_summary
         ],
+        "changed_files": [escape_closing_tag(f, "changed_files") for f in inputs.changed_files],
         "diff": escape_closing_tag(diff, "diff"),
     }
     text, _ = render_template(REVIEWER_TEMPLATE, variables, override_dir=override_dir)
     return text
-
-
-def _items(inputs: ReviewInputs, parsed: ParsedVerdict) -> tuple[ItemVerdict, ...]:
-    """One entry per item, in order; gate-checked items take the gates' answer."""
-    by_index = {item.index: item for item in parsed.items}
-    items = []
-    for index, text in enumerate(inputs.done_when, start=1):
-        said = by_index[index]
-        if index in inputs.gate_checked:
-            met = inputs.gate_checked[index]
-            reason = f"checked by the gates: {_gate_word(met)}"
-            items.append(ItemVerdict(index, text, met, reason, "gates"))
-        else:
-            items.append(ItemVerdict(index, text, said.met, said.reason, "reviewer"))
-    return tuple(items)
 
 
 def review(
@@ -165,19 +157,25 @@ def review(
         if result.outcome is not Outcome.COMPLETED:
             return finish(verdict=None, items=(), summary=result.error or "")
         try:
-            parsed = parse_verdict(
-                final[-1] if final else result.summary,
-                len(inputs.done_when),
-                gate_checked=inputs.gate_checked,
-            )
-        except InvalidVerdict as exc:
+            parsed = parse_review(final[-1] if final else result.summary, len(inputs.done_when))
+        except InvalidReview as exc:
             errors.append(exc.errors)
             continue
-        return finish(verdict=parsed.verdict, items=_items(inputs, parsed), summary=parsed.summary)
+        checked = check_review(inputs, parsed)
+        verdict, rule = compute_verdict(checked.items, checked.scope_findings)
+        return finish(
+            verdict=verdict,
+            rule=rule,
+            items=checked.items,
+            scope_findings=checked.scope_findings,
+            ignored=checked.ignored,
+            summary="",
+        )
 
     flat = "; ".join(error for attempt in errors for error in attempt)
     return finish(
         verdict="needs_human",
+        rule="the reviewer's answer could not be read twice, so a person decides",
         items=(),
         summary=f"reviewer returned invalid output twice: {flat}",
     )

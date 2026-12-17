@@ -1,5 +1,6 @@
 """`spool review`."""
 
+import json
 import shutil
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from spoolhq.services.agents import FakeRunner
 from tests.conftest import REVIEW_FIXTURES, commit_file, run_git, set_identity
 
 runner = CliRunner()
+EVIDENCE = [{"file": "slugs.py", "location": "1-2"}]
 
 
 @pytest.fixture
@@ -38,11 +40,10 @@ def test_changes_requested_exits_1(repo: Path, monkeypatch: pytest.MonkeyPatch) 
 
     assert result.exit_code == 1, result.stderr
     assert result.stdout.splitlines() == [
-        "✓ 1. `parse_slug` exists in `slugs.py`",
-        "✗ 2. A test covers parse_slug — no test for parse_slug",
-        "✓ 3. `just test` passes",
-        "verdict: changes_requested",
-        "parse_slug has no test.",
+        "✓ 1. `parse_slug` exists in `slugs.py` [slugs.py:parse_slug]",
+        "✗ 2. A test covers parse_slug — no test for parse_slug [slugs.py:parse_slug]",
+        "✓ 3. `just test` passes [slugs.py:parse_slug]",
+        "verdict: changes_requested (item 2 is not met)",
     ]
     assert "not yet checked by the gates: 3. `just test` passes" in result.stderr
     [(prompt, policy)] = agent.calls
@@ -57,7 +58,7 @@ def test_approve_exits_0_and_defaults_to_the_repo(
     fake(monkeypatch, "approve")
     result = runner.invoke(app, ["review", "demo", "T07", "--base", "main"])
     assert result.exit_code == 0, result.stderr
-    assert result.stdout.splitlines()[-2] == "verdict: approve"
+    assert result.stdout.splitlines()[-1].startswith("verdict: approved (every item is met")
 
 
 def test_unfinished_run_exits_2(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -112,3 +113,42 @@ def test_ticket_without_done_when_items(
     result = runner.invoke(app, ["review", "demo", "T07", "--path", str(repo)])
     assert result.exit_code == 1
     assert "T07 has no 'Done when' items" in result.stderr
+
+
+def test_not_checked_findings_and_ignored_parts_are_printed(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Item 3 names a gate, so only item 2 is the plan's fault."""
+    answer = {
+        "items": [
+            {"index": 1, "result": "met", "evidence": EVIDENCE, "reason": "r"},
+            {"index": 2, "result": "met", "evidence": [], "reason": "the run note says so"},
+            {"index": 3, "result": "not_checked", "evidence": [], "reason": "cannot run it"},
+        ],
+        "scope_findings": [
+            {"file": "slugs.py", "reason": "not asked"},
+            {"file": "gone.py", "reason": "not asked"},
+        ],
+        "verdict": "approve",
+    }
+    lines = (REVIEW_FIXTURES / "approve.jsonl").read_text(encoding="utf-8").splitlines()
+    last = {**json.loads(lines[-1]), "result": f"<review>{json.dumps(answer)}</review>"}
+    path = tmp_path / "answer.jsonl"
+    path.write_text("\n".join([*lines[:-1], json.dumps(last)]) + "\n", encoding="utf-8")
+    monkeypatch.setattr(review, "make_runner", lambda project: FakeRunner(path))
+
+    result = runner.invoke(app, ["review", "demo", "T07"])
+
+    assert result.exit_code == 1
+    assert result.stdout.splitlines() == [
+        "✓ 1. `parse_slug` exists in `slugs.py` [slugs.py:1-2]",
+        "? not checked 2. A test covers parse_slug — the reviewer said met, but it named no file",
+        "? not checked 3. `just test` passes — cannot run it",
+        "✗ outside the scope: slugs.py — not asked",
+        "verdict: changes_requested (items 2, 3 could not be checked; outside the ticket's "
+        "scope: slugs.py)",
+        'ignored: the reviewer stated a verdict ("approve"); code computes it',
+        "ignored: scope finding dropped: gone.py is not in the change",
+    ]
+    assert 'cannot be verified from a diff: "Done when" item 2 "A test covers' in result.stderr
+    assert "item 3 " not in result.stderr

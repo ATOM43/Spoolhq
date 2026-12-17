@@ -1,6 +1,6 @@
 # Merge policy
 
-After the reviewer approves a ticket (or says `needs_human`), the merge policy decides whether the work can land by itself or needs a person. It can only add human checks: no setting lets a `needs_human` verdict or a [diff-guard](integration.md#the-diff-guard) refusal go straight to main.
+After a review ends `approved` (or `needs_human`: the reviewer's answer could not be read), the merge policy decides whether the work can land by itself or needs a person. It can only add human checks: no setting lets a `needs_human` verdict or a [diff-guard](integration.md#the-diff-guard) refusal go straight to main.
 
 The code is in three parts. The policy itself is `services/runloop/policy.py`: plain values in, a `PolicyDecision` out, no git and no I/O. Its input, the files the squash diff changes with their line counts, comes from `services/git/diffstat.py` (`git diff --cached --numstat -z --find-renames`). The wiring is `services/runloop/approval.py` (the decision during integration, `approve` and `reject`), called from T14's `LocalIntegrator` and T17's `Delivery`.
 
@@ -14,7 +14,7 @@ Every rule is evaluated, and every one that holds is recorded, not just the firs
 
 | Rule | Holds when | Detail |
 | --- | --- | --- |
-| `needs_human` | the reviewer's verdict is `needs_human` (listed first, so you read the reviewer first) | the reviewer's summary, first 200 characters |
+| `needs_human` | the reviewer's answer could not be read twice, so the work has no review (listed first) | the errors, first 200 characters |
 | `review_required` | the ticket has `review_required: true` (set by the planner or you) | `the ticket is marked review_required` |
 | `diff_size` | added plus removed lines exceed `merge_policy.max_diff_lines` (default 400). Lockfiles (`uv.lock`, `poetry.lock`, `pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `Cargo.lock`, in any folder) don't count; binary files count as 0 lines | `812 lines > 400` |
 | `protected_paths` | any changed, added, deleted or renamed path (the old or the new name) matches a protected pattern | the matching paths, at most 10, then `and N more` |

@@ -22,6 +22,7 @@ from spoolhq.services.context import (
 from spoolhq.services.gates import case_path, excerpt_summary, fit_excerpts
 from spoolhq.services.git import conflict_files, run_git
 from spoolhq.services.projects import Project, has_spec
+from spoolhq.services.runloop.artifacts import item_result
 from spoolhq.services.runloop.failures import denied_commands
 from spoolhq.services.runloop.model import RunContext
 from spoolhq.services.runloop.retries import max_attempts
@@ -72,6 +73,19 @@ def planner_code_map(project: Project, workspace: Path) -> str | None:
 
 def _read(path: Path) -> str | None:
     return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
+
+
+def _review_notes(reviewed: dict[str, Any]) -> tuple[ReviewNote, ...]:
+    """The items not met or not checked, then the changes outside the ticket's scope."""
+    notes = []
+    for item in reviewed.get("items", []):
+        if (result := item_result(item)) != "met":
+            why = f" ({item['downgraded']})" if item.get("downgraded") else ""
+            label = result.replace("_", " ")
+            notes.append(ReviewNote(item["item"], False, item["reason"] + why, label))
+    for finding in reviewed.get("scope_findings", []):
+        notes.append(ReviewNote(finding["file"], False, finding["reason"], "out of scope, undo it"))
+    return tuple(notes)
 
 
 def previous_attempt(
@@ -140,11 +154,7 @@ def previous_attempt(
             )
             for failure, text in zip(failures, fitted, strict=True)
         ),
-        review_notes=tuple(
-            ReviewNote(item["item"], item["met"], item["reason"])
-            for item in reviewed.get("items", [])
-            if not item["met"]
-        ),
+        review_notes=_review_notes(reviewed),
         conflict_files=conflicts,
         system_note=note,
         pr_review=str(feedback["pr_review"]) if "pr_review" in feedback else None,

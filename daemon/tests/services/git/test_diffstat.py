@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from spoolhq.services.git import ChangedFile, parse_numstat, staged_changes
+from spoolhq.services.git import ChangedFile, changed_paths, parse_numstat, staged_changes
 from tests.conftest import commit_file, run_git
 
 
@@ -37,3 +37,11 @@ def test_staged_changes_names_both_sides_of_a_rename(wt_repo: Path) -> None:
         ChangedFile("moved.py", "x.py", 0, 0),
         ChangedFile("new.py", None, 2, 0),
     ]
+
+
+def test_changed_paths_lists_both_names_of_a_rename(wt_repo: Path) -> None:
+    base = commit_file(wt_repo, "x y.py", "a = 1\n", "x")
+    run_git(wt_repo, "mv", "x y.py", "é.py")
+    run_git(wt_repo, "commit", "--quiet", "-m", "move")
+    assert sorted(changed_paths(wt_repo, f"{base}...HEAD")) == ["x y.py", "é.py"]
+    assert changed_paths(wt_repo, "HEAD...HEAD") == ()

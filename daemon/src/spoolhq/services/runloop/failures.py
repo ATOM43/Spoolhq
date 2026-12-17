@@ -66,7 +66,8 @@ class Failure:
     cls: FailureClass
     failed: tuple[str, ...] = ()
     """What failed, in run order: gate names (``format`` and ``coverage`` included),
-    ``item N`` for unmet "Done when" items, the agent's outcome, denied commands."""
+    ``item N`` for "Done when" items not met or not checked, ``scope <file>``
+    for changes outside the scope, the agent's outcome, denied commands."""
 
     @property
     def fingerprint(self) -> str:
@@ -106,7 +107,9 @@ def classify_gates(gate_run: GateRun) -> Failure:
 
 
 def classify_review(result: ReviewResult) -> Failure:
-    return Failure(FailureClass.REVIEW, tuple(f"item {item.index}" for item in result.unmet()))
+    items = [f"item {item.index}" for item in result.unmet()]
+    files = [f"scope {finding.file}" for finding in result.scope_findings]
+    return Failure(FailureClass.REVIEW, tuple(dict.fromkeys([*items, *files])))
 
 
 def denied_commands(run_log: RunLog, attempt: Attempt) -> tuple[str, ...]:

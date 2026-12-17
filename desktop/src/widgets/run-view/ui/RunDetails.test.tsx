@@ -102,12 +102,34 @@ const REVIEW = (
   verdict: Schemas["ReviewReport"]["verdict"],
 ): Schemas["ReviewReport"] => ({
   verdict,
-  summary: "One item is missing.",
+  rule: "item 2 is not met; item 3 could not be checked",
+  summary: "",
   stopped: null,
   items: [
-    { text: "Migrations run", met: true, reason: "`just test` passed" },
-    { text: "Rollback works", met: false, reason: XSS },
+    {
+      text: "Migrations run",
+      result: "met",
+      reason: "`just test` passed",
+      evidence: [{ file: "db/migrate.py", location: "12-40" }],
+      downgraded: null,
+    },
+    {
+      text: "Rollback works",
+      result: "not_met",
+      reason: XSS,
+      evidence: [{ file: XSS, location: "down" }],
+      downgraded: null,
+    },
+    {
+      text: "It is fast",
+      result: "not_checked",
+      reason: "the run note says so",
+      evidence: [],
+      downgraded: "the reviewer said met, but it named no file",
+    },
   ],
+  scope_findings: [{ file: "backend/api.py", reason: XSS }],
+  ignored: ["the reviewer stated a verdict (approve); code computes it"],
 });
 
 const DIFF: Schemas["DiffReport"] = {
@@ -395,18 +417,76 @@ describe("Review panel", () => {
     expect(
       await within(details()).findByText("Changes requested"),
     ).toBeInTheDocument();
-    expect(within(details()).getByText("· 1 of 2 met")).toBeInTheDocument();
-    const items = within(
-      within(details()).getByRole("list", { name: "Done when" }),
-    ).getAllByRole("listitem");
+    expect(within(details()).getByText("· 1 of 3 met")).toBeInTheDocument();
+    const items = [
+      ...within(details()).getByRole("list", { name: "Done when" }).children,
+    ];
     expect(items[0]).toHaveTextContent("Met: Migrations run");
+    expect(items[0]).toHaveTextContent("db/migrate.py · 12-40");
     expect(items[1]).toHaveTextContent("Not met: Rollback works");
     expect(details().querySelector("script")).toBeNull();
     expect(details().querySelector('a[href^="javascript"]')).toBeNull();
   });
 
+  it("shows the rule, a downgrade, the scope findings and what was ignored", async () => {
+    reports.review = REVIEW("changes_requested");
+    stored = [step("review", "failed")];
+    await showLive();
+    await tab(/Review/);
+    const panel = within(details());
+    expect(
+      await panel.findByText(
+        "Computed by SpoolHQ from the results below: item 2 is not met; item 3 could not be checked.",
+      ),
+    ).toBeInTheDocument();
+    const fast = panel.getByRole("list", { name: "Done when" }).children[2];
+    expect(fast).toHaveTextContent("Not checked: It is fast");
+    expect(fast).toHaveTextContent(
+      "Downgraded: the reviewer said met, but it named no file.",
+    );
+    const scope = panel.getByRole("list", {
+      name: "Outside the ticket's scope",
+    });
+    expect(scope).toHaveTextContent("backend/api.py");
+    expect(
+      panel.getByRole("list", { name: "Ignored in the reviewer's answer" }),
+    ).toHaveTextContent("the reviewer stated a verdict (approve)");
+    expect(details().querySelector("script")).toBeNull();
+  });
+
+  it("says when nothing is outside the scope, and when there are no items", async () => {
+    const review: Schemas["ReviewReport"] = {
+      ...REVIEW("approved"),
+      rule: "every item is met and no change is outside the ticket's scope",
+      scope_findings: [],
+      ignored: [],
+    };
+    reports.review = review;
+    stored = [step("review", "passed")];
+    await showLive();
+    await tab(/Review/);
+    expect(
+      await within(details()).findByText(
+        "No change outside the ticket's scope was reported.",
+      ),
+    ).toBeInTheDocument();
+
+    reports.review = { ...review, verdict: "needs_human", items: [] };
+    await emit(step("review", "passed"));
+    expect(
+      await within(details()).findByText(
+        "This review has no results per “Done when” item.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(details()).queryByText(
+        "No change outside the ticket's scope was reported.",
+      ),
+    ).toBeNull();
+  });
+
   it.each([
-    ["approve", "Approved"],
+    ["approved", "Approved"],
     ["needs_human", "Needs a person"],
   ] as const)("shows %s as icon and label", async (verdict, label) => {
     reports.review = REVIEW(verdict);

@@ -63,10 +63,17 @@ def run_all(
     verdicts: Sequence[str],
 ) -> RunLoop:
     """``run all`` with one implementer run per entry of ``files`` and one review per
-    verdict, merging locally through the real merge policy."""
+    verdict, its evidence in the first of that ticket's files (an ``unreadable`` one is
+    asked twice, and ``none`` never gets that far), merging locally through the
+    real merge policy."""
+    reviewed = [
+        transcripts.review(v, file=next(iter(f)))
+        for v, f in zip(verdicts, files, strict=False)
+        for _ in range({"unreadable": 2, "none": 0}.get(v, 1))
+    ]
     loop, _ = make_loop(
         [transcripts.implement(f) for f in files],
-        [transcripts.review(v) for v in verdicts],
+        reviewed,
         integrator=Delivery(clock=clock),
     )
     loop.start("demo", "all")
@@ -148,7 +155,7 @@ def block_t02(rule: str, projects_dir: Path) -> tuple[dict[str, str], list[str],
         save_project(settings, projects_dir=projects_dir)
         files, reason = {"requirements.txt": "requests==2.32.0\n"}, held + "new_dependencies"
     elif rule == "needs_human":
-        verdicts[1], reason = "needs_human", held + "needs_human"
+        verdicts[1], reason = "unreadable", held + "needs_human"
     elif rule == "unanchored_criteria":
         ticket = load_ticket("demo", "T02", projects_dir=projects_dir)
         ticket.meta.unanchored_criteria = True
@@ -156,7 +163,7 @@ def block_t02(rule: str, projects_dir: Path) -> tuple[dict[str, str], list[str],
         reason = held + "unanchored_criteria"
     elif rule == "repo_safety":
         files[".claude/settings.json"] = '{"allow": ["Bash"]}'
-        verdicts, reason = verdicts[:2], "The agent changed agent settings"
+        verdicts[1], reason = "none", "The agent changed agent settings"
     else:  # the gates: no retry, so the first refusal blocks
         settings = load_project("demo", projects_dir=projects_dir)
         settings.limits.gate_retries = 0
@@ -165,7 +172,7 @@ def block_t02(rule: str, projects_dir: Path) -> tuple[dict[str, str], list[str],
             files["config.py"] = f'API = "{KEY}"\n'
         else:
             files["tests/test_t02.py"] = SKIPPED_TEST
-        verdicts, reason = verdicts[:2], "gates failed after 0 retries"
+        verdicts[1], reason = "none", "gates failed after 0 retries"
     return files, verdicts, reason
 
 
@@ -304,7 +311,7 @@ def test_an_interrupted_unattended_run_resumes_as_unattended_after_a_restart(
     configure(projects_dir, budget_tokens=10**9)
     after, _ = make_loop(
         [transcripts.implement(own_files(t)) for t in IDS[1:]],
-        [transcripts.review("approve")] * 2,
+        [transcripts.review("approve", file=next(iter(own_files(t)))) for t in IDS[1:]],
         integrator=Delivery(clock=clock),
     )
 
@@ -335,9 +342,8 @@ def test_the_minutes_ceiling_counts_working_time_only_and_pauses_resumably(
     implementer = Hooked(
         FakeRunner([transcripts.implement(own_files(t)) for t in IDS]), six_minutes
     )
-    loop, _ = make_loop(
-        implementer, [transcripts.review("approve")] * 3, integrator=Delivery(clock=clock)
-    )
+    reviews = [transcripts.review("approve", file=next(iter(own_files(t)))) for t in IDS]
+    loop, _ = make_loop(implementer, reviews, integrator=Delivery(clock=clock))
     loop.start("demo", "all")
     loop.wait("demo")
 

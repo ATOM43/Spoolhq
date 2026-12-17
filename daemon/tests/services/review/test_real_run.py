@@ -46,6 +46,7 @@ def test_real_review_names_the_missing_test(git_repo: Path, home: Path) -> None:
         done_when=tuple(item.text for item in ticket.done_when),
         gate_checked={},
         diff=run_git(git_repo, "diff", "main...HEAD"),
+        changed_files=("slugs.py",),
         gate_summary=(),
         worktree=git_repo,
     )
@@ -73,10 +74,11 @@ def test_real_review_names_the_missing_test(git_repo: Path, home: Path) -> None:
             encoding="utf-8",
         )
 
-    print(f"verdict={result.verdict} attempts={result.attempts} items={result.items}")
+    print(f"verdict={result.verdict} ({result.rule}) attempts={result.attempts}")
+    print(*result.items, *result.scope_findings, *result.ignored, *result.invalid_errors, sep="\n")
     assert result.run_outcome is Outcome.COMPLETED, result.summary
-    assert result.verdict in ("changes_requested", "needs_human"), result.summary
+    assert result.verdict == "changes_requested", result.summary
     by_index = {item.index: item for item in result.items}
     assert set(by_index) == {1, 2, 3}
-    assert by_index[2].met is False
+    assert by_index[2].result == "not_met", by_index[2]
     assert run_git(git_repo, "status", "--porcelain") == ""  # nothing changed

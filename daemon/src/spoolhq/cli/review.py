@@ -15,12 +15,26 @@ from spoolhq.cli.common import fail, settings
 from spoolhq.core.config import home_dir
 from spoolhq.services.agents import AgentRunner, BackendUnavailableError
 from spoolhq.services.gates import GateRun, check_done_when
-from spoolhq.services.git import DirtyRepoError, GitError, ensure_clean, is_work_tree, run_git
+from spoolhq.services.git import (
+    DirtyRepoError,
+    GitError,
+    changed_paths,
+    ensure_clean,
+    is_work_tree,
+    run_git,
+)
 from spoolhq.services.projects import Project, ProjectError, load_project, project_dir
-from spoolhq.services.review import ReviewInputs, ReviewResult, review
+from spoolhq.services.review import (
+    ItemVerdict,
+    ReviewInputs,
+    ReviewResult,
+    plan_problem,
+    review,
+)
 from spoolhq.services.tickets import TicketError, TicketValidationError, load_ticket
 
 PROMPTS_DIR = "prompts"
+MARKS = {"met": "✓", "not_met": "✗", "not_checked": "? not checked"}
 
 
 def make_runner(project: Project) -> AgentRunner:
@@ -28,15 +42,21 @@ def make_runner(project: Project) -> AgentRunner:
     return project.agents.runner_for("reviewer")
 
 
+def _item(item: ItemVerdict) -> str:
+    line = f"{MARKS[item.result]} {item.index}. {item.item}"
+    if item.result != "met":
+        line += f" — {item.downgraded or item.reason}"
+    where = ", ".join(f"{e.file}:{e.location}" for e in item.evidence)
+    return f"{line} [{where}]" if where else line
+
+
 def describe(result: ReviewResult) -> list[str]:
-    """``✓ 1. …`` / ``✗ 2. … — reason`` per item, then the verdict and summary."""
-    lines = [
-        f"✓ {item.index}. {item.item}"
-        if item.met
-        else f"✗ {item.index}. {item.item} — {item.reason}"
-        for item in result.items
-    ]
-    lines.append(f"verdict: {result.verdict}")
+    """Each item with its result and evidence, the scope findings, then the computed
+    verdict with its rule, and what was ignored in the reviewer's answer."""
+    lines = [_item(item) for item in result.items]
+    lines += [f"✗ outside the scope: {f.file} — {f.reason}" for f in result.scope_findings]
+    lines.append(f"verdict: {result.verdict} ({result.rule})")
+    lines += [f"ignored: {line}" for line in result.ignored]
     if result.summary:
         lines.append(result.summary)
     return lines
@@ -54,7 +74,7 @@ def review_command(
         typer.Option(help="Ref to diff against (default: the project's default branch)."),
     ] = None,
 ) -> None:
-    """Review a ticket's committed work; exit 0 approve, 1 changes or human, 2 not finished."""
+    """Review a ticket's committed work; exit 0 approved, 1 changes or human, 2 not finished."""
     projects_dir = settings().projects_dir
     try:
         project_settings = load_project(project, projects_dir=projects_dir)
@@ -68,16 +88,19 @@ def review_command(
         fail(f"error: not a git repository: {folder}")
     try:
         ensure_clean(folder)
-        diff = run_git(["diff", f"{base or project_settings.default_branch}...HEAD"], folder)
-        diff_text = diff.check().stdout
+        change = f"{base or project_settings.default_branch}...HEAD"
+        diff_text = run_git(["diff", change], folder).check().stdout
+        changed_files = changed_paths(folder, change)
     except (DirtyRepoError, GitError) as exc:
         fail(f"error: {exc}")
 
     done_when = tuple(item.text for item in ticket.done_when)
     commands = project_settings.commands.model_dump()
     # Without a gate run, every item naming a configured command is unchecked.
+    gated = set()
     for index, item in enumerate(done_when, start=1):
         if any(c.status != "not_a_gate" for c in check_done_when([item], commands, GateRun(()))):
+            gated.add(index)
             typer.echo(f"not yet checked by the gates: {index}. {item}", err=True)
     inputs = ReviewInputs(
         ticket_id=ticket.id,
@@ -86,6 +109,7 @@ def review_command(
         done_when=done_when,
         gate_checked={},
         diff=diff_text,
+        changed_files=changed_files,
         gate_summary=(),
         worktree=folder,
     )
@@ -107,5 +131,8 @@ def review_command(
         raise typer.Exit(code=2)
     for line in describe(result):
         typer.echo(line)
-    if result.verdict != "approve":
+    # An item a gate will check isn't the plan's fault.
+    if problem := plan_problem([item for item in result.items if item.index not in gated]):
+        typer.echo(problem, err=True)
+    if result.verdict != "approved":
         raise typer.Exit(code=1)

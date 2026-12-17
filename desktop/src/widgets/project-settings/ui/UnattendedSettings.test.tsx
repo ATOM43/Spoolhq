@@ -28,7 +28,7 @@ const TOGGLE = "Merge without asking me, and keep going past blocked tickets";
 const WAIVERS = [
   "Merge changes to protected paths",
   "Merge changes that add dependencies",
-  "Merge when the reviewer can't judge",
+  "Merge when the review can't be read",
   "Merge tickets whose criteria no gate checks",
 ];
 const OFF =
@@ -182,7 +182,7 @@ describe("Settings tab · Unattended mode", () => {
     show();
     expect(
       await screen.findByText(
-        "2 waived: Merge changes to protected paths; Merge when the reviewer can't judge",
+        "2 waived: Merge changes to protected paths; Merge when the review can't be read",
       ),
     ).toBeInTheDocument();
   });

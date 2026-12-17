@@ -9,7 +9,12 @@ main into a worktree, squash, fast-forward main, tag); ``remote.py`` fetches and
 """
 
 from spoolhq.core.ids import slugify
-from spoolhq.services.git.diffstat import ChangedFile, parse_numstat, staged_changes
+from spoolhq.services.git.diffstat import (
+    ChangedFile,
+    changed_paths,
+    parse_numstat,
+    staged_changes,
+)
 from spoolhq.services.git.direct import commit_file
 from spoolhq.services.git.integrate import (
     MergeIn,
@@ -93,6 +98,7 @@ __all__ = [
     "MergeIn",
     "advance",
     "branch_sha",
+    "changed_paths",
     "commit_message",
     "commit_staged",
     "conclude_merge",

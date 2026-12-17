@@ -1,18 +1,22 @@
-"""Review: a second, independent agent checks a ticket's diff against its "Done when" list.
+"""Review: a second, independent agent checks a ticket's diff against its "Done when" list
+and its scope; code computes the verdict from what it reports.
 
 ``review()`` runs a fresh, read-only agent (Read, Glob, Grep) in the worktree with the
 ticket, the gate results and the diff, and returns a validated ``ReviewResult``. It
 never sees the implementer's transcript, summary or progress note. This package
-imports only ``services.agents`` and ``services.context``. See ``docs/review.md``.
+imports only ``services.agents``, ``services.context`` and ``services.notes``. See
+``docs/review.md``.
 """
 
 from spoolhq.services.review.diff import DIFF_MAX_CHARS, trim_diff
 from spoolhq.services.review.model import (
-    VERDICTS,
+    Evidence,
     GateLine,
+    ItemResult,
     ItemVerdict,
     ReviewInputs,
     ReviewResult,
+    ScopeFinding,
     Verdict,
 )
 from spoolhq.services.review.reviewer import (
@@ -21,21 +25,37 @@ from spoolhq.services.review.reviewer import (
     render_review_prompt,
     review,
 )
-from spoolhq.services.review.verdict import InvalidVerdict, ParsedVerdict, parse_verdict
+from spoolhq.services.review.verdict import (
+    CheckedReview,
+    InvalidReview,
+    ParsedReview,
+    always_in_scope,
+    check_review,
+    compute_verdict,
+    parse_review,
+    plan_problem,
+)
 
 __all__ = [
     "DEFAULT_BUDGET",
     "DIFF_MAX_CHARS",
     "REVIEWER_TEMPLATE",
-    "VERDICTS",
+    "CheckedReview",
+    "Evidence",
     "GateLine",
-    "InvalidVerdict",
+    "InvalidReview",
+    "ItemResult",
     "ItemVerdict",
-    "ParsedVerdict",
+    "ParsedReview",
     "ReviewInputs",
     "ReviewResult",
+    "ScopeFinding",
     "Verdict",
-    "parse_verdict",
+    "always_in_scope",
+    "check_review",
+    "compute_verdict",
+    "parse_review",
+    "plan_problem",
     "render_review_prompt",
     "review",
     "trim_diff",

@@ -5040,6 +5040,24 @@
         "title": "EventList",
         "description": "``GET …/runs/{run_id}/events``: stored events, oldest first."
       },
+      "Evidence": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "title": "File"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "location"
+        ],
+        "title": "Evidence"
+      },
       "GateReport": {
         "properties": {
           "name": {
@@ -6168,20 +6186,45 @@
             "type": "string",
             "title": "Text"
           },
-          "met": {
-            "type": "boolean",
-            "title": "Met"
+          "result": {
+            "type": "string",
+            "enum": [
+              "met",
+              "not_met",
+              "not_checked"
+            ],
+            "title": "Result"
           },
           "reason": {
             "type": "string",
             "title": "Reason"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "type": "array",
+            "title": "Evidence"
+          },
+          "downgraded": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Downgraded"
           }
         },
         "type": "object",
         "required": [
           "text",
-          "met",
-          "reason"
+          "result",
+          "reason",
+          "evidence",
+          "downgraded"
         ],
         "title": "ReviewItem"
       },
@@ -6192,7 +6235,7 @@
               {
                 "type": "string",
                 "enum": [
-                  "approve",
+                  "approved",
                   "changes_requested",
                   "needs_human"
                 ]
@@ -6203,12 +6246,30 @@
             ],
             "title": "Verdict"
           },
+          "rule": {
+            "type": "string",
+            "title": "Rule"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/ReviewItem"
             },
             "type": "array",
             "title": "Items"
+          },
+          "scope_findings": {
+            "items": {
+              "$ref": "#/components/schemas/ScopeFinding"
+            },
+            "type": "array",
+            "title": "Scope Findings"
+          },
+          "ignored": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ignored"
           },
           "summary": {
             "type": "string",
@@ -6229,7 +6290,10 @@
         "type": "object",
         "required": [
           "verdict",
+          "rule",
           "items",
+          "scope_findings",
+          "ignored",
           "summary",
           "stopped"
         ],
@@ -6707,6 +6771,24 @@
           "progress_note"
         ],
         "title": "RunView"
+      },
+      "ScopeFinding": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "title": "File"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "reason"
+        ],
+        "title": "ScopeFinding"
       },
       "SecretTest": {
         "properties": {

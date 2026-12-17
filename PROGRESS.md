@@ -4,17 +4,13 @@ The five newest entries, newest at the bottom, each at most 80 words. A ticket's
 
 ## What exists
 
-Built: T01–T25, T27–T52, T54–T70, T76, T78, T81–T85 and the T43 and T48 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
+Built: T01–T25, T27–T52, T54–T72, T76, T78, T81–T85 and the T43 and T48 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
 
 - **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, smoke, acceptance, file size, test guard, coverage, secret scan), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, optional Graphify code map.
 - **API and CLI**: REST with one error format, ETags and WebSocket events with replay; `spool serve`, `init`, `project`, `tickets`, `plan`, `run`, `runs`, `review`, `gates`, `prompt`, `templates`, `agents`, `worktrees`, `github`, `secrets`, `tracker`.
 - **Desktop** (`desktop/`, Tauri 2 + React): Home with Needs you, the New project dialog, Settings, and the project panel (Spec, Tickets with plan review and the ticket drawer, Run with live run, gates, review, diff and past runs, Settings), Add ticket with planner drafts, the tracker sync line.
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
-
-## Settings Save · If-Match after the Run tab
-
-Saving a project's Settings failed with HTTP 428, no `If-Match`, when its Run tab had loaded first: `useRunLimits` cached the settings body without its ETag under the Settings tab's own query key, and the tab reused it. Run limits now have their own key, with a regression test. Full note: [unticketed](docs/plan/unticketed.md).
 
 ## T85 · A flag set on an action clears on every outcome
 
@@ -31,3 +27,7 @@ The v0 design PNGs and screens spec are committed, and `CLAUDE.md` points UI wor
 ## Template tests run in CI, and an unexpected skip fails the build
 
 All ten `test_fastapi_react.py` tests skipped on every CI system, because the daemon job has no pnpm. The Template smoke workflow now runs them on Linux, macOS and Windows. In CI, a skip not listed in `daemon/tests/expected_skips.toml` fails the job, and so does a listed test that neither skipped nor ran. Decision 633. Full note: [unticketed](docs/plan/unticketed.md).
+
+## T72 · The reviewer checks scope too, and code decides the verdict
+
+The reviewer reports met, not met or not checked per item, with a changed file as evidence, and any change outside the ticket's scope. Code downgrades unsupported results and computes the verdict; one the model states is ignored and recorded. Items no diff can show block the ticket on its plan. The Review tab shows it all. Decisions 634–639. Full note: [T72](docs/plan/T72-the-reviewer-reviews-scope-and-code-decides-the-verdict.md).

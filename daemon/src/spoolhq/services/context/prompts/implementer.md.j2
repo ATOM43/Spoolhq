@@ -63,10 +63,10 @@ The built-in gate ({{ failure.command }}) failed:
 {% endfor %}
 {% if previous.review_notes %}
 
-Review of the "Done when" items:
+Review of the "Done when" items and the scope:
 
 {% for note in previous.review_notes %}
-- {{ "met" if note.met else "not met" }}: {{ note.item }} — {{ note.reason }}
+- {{ note.label }}: {{ note.item }} — {{ note.reason }}
 {% endfor %}
 {% endif %}
 {% if previous.pr_review %}

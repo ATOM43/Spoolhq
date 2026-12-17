@@ -112,8 +112,12 @@ def test_each_role_starts_its_own_backend(
 
 def codex_review(path: Path) -> Path:
     """A Codex reviewer run approving the three Done-when items."""
-    items = [{"index": i, "met": True, "reason": f"item {i} ok"} for i in (1, 2, 3)]
-    verdict = json.dumps({"items": items, "verdict": "approve", "summary": "approve."})
+    evidence = [{"file": "hello.txt", "location": "1"}]
+    items = [
+        {"index": i, "result": "met", "evidence": evidence, "reason": f"item {i} ok"}
+        for i in (1, 2, 3)
+    ]
+    review = json.dumps({"items": items, "scope_findings": []})
     lines = [
         {"type": "thread.started", "thread_id": "review"},
         {"type": "turn.started"},
@@ -122,7 +126,7 @@ def codex_review(path: Path) -> Path:
             "item": {
                 "id": "r1",
                 "type": "agent_message",
-                "text": f"Reviewed.\n<verdict>{verdict}</verdict>",
+                "text": f"Reviewed.\n<review>{review}</review>",
             },
         },
         {"type": "turn.completed", "usage": {"input_tokens": 500, "output_tokens": 100}},
@@ -225,7 +229,7 @@ def test_a_ticket_runs_end_to_end_on_the_agent_sdk(
         )
 
     implementer = sdk(AGENT_FIXTURES / "success_writes_file.jsonl", "impl.json")
-    reviewer = sdk(transcripts.review("approve"), "review.json")
+    reviewer = sdk(transcripts.review("approve", file="hello.txt"), "review.json")
     # Agents.for_project builds the implementer, the reviewer, then the planner.
     roles = itertools.cycle([implementer, reviewer, implementer])
     monkeypatch.setitem(backends.BACKENDS, "claude-agent-sdk", lambda base_url, model: next(roles))

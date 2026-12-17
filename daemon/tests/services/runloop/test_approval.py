@@ -25,13 +25,18 @@ from tests.services.runloop.conftest import (
 from tests.services.runloop.test_pull_requests import FakeGitHub
 
 TOKEN = "ghp_fake0123456789abcdefTOKEN"  # noqa: S105 - a fake token
+UNREADABLE = (
+    "reviewer returned invalid output twice: no <review> block in the final message; "
+    "no <review> block in the final message"
+)
+"""The reviewer's answer had no review block, twice."""
 CASES = ["review_required", "diff_size", "protected_paths", "new_dependencies", "needs_human"]
 DETAILS = {
     "review_required": "the ticket is marked review_required",
     "diff_size": "401 lines > 400",
     "protected_paths": ".github/workflows/ci.yml",
     "new_dependencies": "requests",
-    "needs_human": "needs_human.",
+    "needs_human": UNREADABLE,
 }
 cli = CliRunner()
 
@@ -97,11 +102,14 @@ def run_case(
         settings.merge_policy.protected_paths = []  # manifests are protected by default
         save_project(settings, projects_dir=projects_dir)
         files = {"requirements.txt": "requests==2.32.0\n"}
-    verdict = "needs_human" if case == "needs_human" else "approve"
+    file = next(iter(files or {"hello.py": ""}))
+    kind = "unreadable" if case == "needs_human" else "approve"
     github = remote.client if remote is not None else None
     integrator = Delivery(clock=clock, github=github) if github else Delivery(clock=clock)
     loop, _ = make_loop(
-        [transcripts.implement(files)], [transcripts.review(verdict)], integrator=integrator
+        [transcripts.implement(files)],
+        [transcripts.review(kind, file=file)] * 2,
+        integrator=integrator,
     )
     loop.start("demo", "next")
     loop.wait("demo")
@@ -179,7 +187,7 @@ def test_approve_integrates_and_reject_needs_a_note(
 ) -> None:
     loop, _ = make_loop(
         [transcripts.implement()],
-        [transcripts.review("needs_human")],
+        [*[transcripts.review("unreadable")] * 2],
         integrator=Delivery(clock=clock),
     )
     loop.start("demo", "next")
@@ -199,7 +207,7 @@ def test_approve_integrates_and_reject_needs_a_note(
     assert first["mode"] == "approval"
     assert second == {
         "mode": "direct",
-        "rules": [{"rule": "needs_human", "detail": "needs_human."}],
+        "rules": [{"rule": "needs_human", "detail": UNREADABLE}],
         "approved_by_user": True,
     }
     with pytest.raises(RunLoopError, match="T01 is done, not awaiting approval"):
@@ -217,7 +225,7 @@ def test_reject_starts_a_pr_changes_attempt_with_the_note(
     implementer = FakeRunner([transcripts.implement(), transcripts.implement()])
     loop, _ = make_loop(
         implementer,
-        [transcripts.review("needs_human"), transcripts.review("approve")],
+        [*[transcripts.review("unreadable")] * 2, transcripts.review("approve")],
         integrator=Delivery(clock=clock),
     )
     loop.start("demo", "next")
@@ -304,7 +312,7 @@ def test_failing_gates_never_ask_the_reviewer_or_the_policy(
     clock: ManualClock,
     registry: RunRegistry,
 ) -> None:
-    reviewer = FakeRunner([transcripts.review("needs_human")])
+    reviewer = FakeRunner([transcripts.review("unreadable")])
     loop, _ = make_loop(
         [transcripts.implement() for _ in range(4)],
         reviewer,

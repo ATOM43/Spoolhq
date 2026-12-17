@@ -10,10 +10,12 @@ import re
 from typing import Any
 
 from spoolhq.services.git import commit_message
+from spoolhq.services.runloop.artifacts import item_result
 from spoolhq.services.tickets import Ticket
 
 BODY_MAX = 60_000
 CUT_NOTE = "\n\n*(cut at 60,000 characters)*"
+MARKS = {"met": "✅ met", "not_met": "❌ not met", "not_checked": "❔ not checked"}
 _SPECIAL_RE = re.compile(r"([\\`*_{}\[\]()#+\-.!|~=])")
 _SECTION_RE = re.compile(r"^##[ \t]+(.+?)[ \t]*$", re.MULTILINE)
 
@@ -50,7 +52,7 @@ def _done_when(ticket: Ticket, review: dict[str, Any]) -> list[str]:
         if verdict is None:
             lines.append(f"- ➖ no verdict: {md_escape(item.text)}")
             continue
-        mark = "✅ met" if verdict.get("met") else "❌ not met"
+        mark = MARKS[item_result(verdict)]
         reason = str(verdict.get("reason") or "")
         lines.append(
             f"- {mark}: {md_escape(item.text)}" + (f" — {md_escape(reason)}" if reason else "")

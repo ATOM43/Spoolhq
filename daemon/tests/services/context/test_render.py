@@ -118,12 +118,14 @@ def test_review_retry_lists_each_note() -> None:
         review_notes=(
             ReviewNote("`spool init` creates a valid workspace", True, "covered by a test"),
             ReviewNote("`just test` passes", False, "two tests fail"),
+            ReviewNote("It is fast", False, "no benchmark", "not checked"),
         ),
     )
     text = build_implementer_prompt(fixture_inputs(previous=previous)).text
     assert "The reviewer asked for changes (attempt 3)." in text
     assert "- met: `spool init` creates a valid workspace — covered by a test" in text
     assert "- not met: `just test` passes — two tests fail" in text
+    assert "- not checked: It is fast — no benchmark" in text
 
 
 def test_conflict_retry_lists_the_files() -> None:

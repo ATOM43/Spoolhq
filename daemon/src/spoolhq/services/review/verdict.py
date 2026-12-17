@@ -1,26 +1,42 @@
-"""Reading the reviewer's ``<verdict>`` block: pure and deterministic.
+"""Reading the reviewer's ``<review>`` block, and computing the verdict from it: pure and
+deterministic.
 
-The final message must end with one ``<verdict>{…JSON…}</verdict>`` block; the last one
-is used. The JSON is validated with Pydantic and then checked for consistency, so a
-reviewer talked into ``approve`` with an unmet item still fails validation.
+The reviewer reports a result with file evidence per "Done when" item, and the changes it
+finds outside the ticket's scope. Nothing here takes a verdict from it: one it states
+anyway is ignored and recorded. ``check_review`` drops what the change doesn't support,
+then ``compute_verdict`` applies the one rule.
 """
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass
+from pathlib import PurePosixPath
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from spoolhq.services.review.model import Verdict
+from spoolhq.services.notes import is_notes_path
+from spoolhq.services.review.model import (
+    Evidence,
+    ItemResult,
+    ItemVerdict,
+    ReviewInputs,
+    ScopeFinding,
+    Verdict,
+)
 
 REASON_MAX = 1000
-SUMMARY_MAX = 2000
+SHOWN_MAX = 200
+"""Untrusted text quoted in a message is cut to this many characters."""
+PLAN_FILE = "Plan.md"
+TICKET_DIRS = ("docs/plan", "tickets")
 
-_BLOCK_RE = re.compile(r"<verdict>(.*?)</verdict>", re.DOTALL | re.IGNORECASE)
+_BLOCK_RE = re.compile(r"<review>(.*?)</review>", re.DOTALL | re.IGNORECASE)
 _FENCE_RE = re.compile(r"\A```[A-Za-z]*\n(.*)\n```\Z", re.DOTALL)
 
 
-class InvalidVerdict(ValueError):
+class InvalidReview(ValueError):
     """The reviewer's output can't be used; ``errors`` says why, one line each."""
 
     def __init__(self, errors: list[str]) -> None:
@@ -28,47 +44,54 @@ class InvalidVerdict(ValueError):
         self.errors = errors
 
 
-class ParsedItem(BaseModel):
+class _Parsed(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
+
+class ParsedEvidence(_Parsed):
+    file: str
+    location: str = ""
+
+
+class ParsedItem(_Parsed):
     index: int
-    met: bool
+    result: ItemResult
+    # Optional here: missing evidence downgrades the item, it doesn't ask the model again.
+    evidence: tuple[ParsedEvidence, ...] = ()
     reason: str = Field(min_length=1, max_length=REASON_MAX, pattern=r"\S")
 
 
-class ParsedVerdict(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+class ParsedFinding(_Parsed):
+    file: str
+    reason: str = Field(min_length=1, max_length=REASON_MAX, pattern=r"\S")
 
+
+class ParsedReview(_Parsed):
     items: tuple[ParsedItem, ...]
-    verdict: Verdict
-    summary: str = Field(max_length=SUMMARY_MAX)
+    scope_findings: tuple[ParsedFinding, ...]
+    """Required, so a reviewer that skipped the scope check is not read as "none"."""
+    verdict: Any = None
+    """Never used: only recorded as ignored when the answer has one."""
+
+
+def one_line(text: str) -> str:
+    """Untrusted ``text`` on one line, cut to ``SHOWN_MAX`` characters."""
+    flat = " ".join(text.split())
+    return flat if len(flat) <= SHOWN_MAX else flat[: SHOWN_MAX - 1] + "…"
 
 
 def _location(loc: tuple[int | str, ...]) -> str:
-    return ".".join(str(part) for part in loc) or "verdict"
+    return ".".join(str(part) for part in loc) or "review"
 
 
-def consistency_errors(verdict: str, met: Mapping[int, bool]) -> list[str]:
-    """``approve`` needs every item met, ``changes_requested`` at least one not met."""
-    unmet = sorted(index for index, ok in met.items() if not ok)
-    if verdict == "approve":
-        return [f"verdict 'approve' but item {index} is not met" for index in unmet]
-    if verdict == "changes_requested" and not unmet:
-        return ["verdict 'changes_requested' but every item is met"]
-    return []
+def parse_review(final_text: str, n_items: int) -> ParsedReview:
+    """The last ``<review>`` block in ``final_text``, validated for ``n_items`` items.
 
-
-def parse_verdict(
-    final_text: str, n_items: int, *, gate_checked: Mapping[int, bool] | None = None
-) -> ParsedVerdict:
-    """The last ``<verdict>`` block in ``final_text``, validated for ``n_items`` items.
-
-    ``gate_checked`` (item index → gate result) replaces the reviewer's ``met`` for those
-    items before the consistency check. Raises InvalidVerdict listing every problem.
+    Raises InvalidReview listing every problem.
     """
     blocks = _BLOCK_RE.findall(final_text)
     if not blocks:
-        raise InvalidVerdict(["no <verdict> block in the final message"])
+        raise InvalidReview(["no <review> block in the final message"])
     raw = blocks[-1].strip()
     fence = _FENCE_RE.match(raw)
     if fence:
@@ -76,12 +99,12 @@ def parse_verdict(
     try:
         json.loads(raw)
     except json.JSONDecodeError as exc:
-        raise InvalidVerdict([f"the <verdict> block is not valid JSON: {exc}"]) from None
+        raise InvalidReview([f"the <review> block is not valid JSON: {exc}"]) from None
     try:
         # From the JSON text: strict mode accepts JSON arrays as tuples only there.
-        parsed = ParsedVerdict.model_validate_json(raw)
+        parsed = ParsedReview.model_validate_json(raw)
     except ValidationError as exc:
-        raise InvalidVerdict(
+        raise InvalidReview(
             [f"{_location(err['loc'])}: {err['msg']}" for err in exc.errors()]
         ) from None
 
@@ -95,10 +118,137 @@ def parse_verdict(
         seen.add(item.index)
     errors += [f"items: index {i} missing" for i in range(1, n_items + 1) if i not in seen]
     if errors:
-        raise InvalidVerdict(errors)
-    met = {item.index: item.met for item in parsed.items}
-    met.update(gate_checked or {})
-    errors = consistency_errors(parsed.verdict, met)
-    if errors:
-        raise InvalidVerdict(errors)
+        raise InvalidReview(errors)
     return parsed
+
+
+def always_in_scope(path: str, ticket_id: str) -> bool:
+    """Files any ticket may change, so never a scope finding: the plan file, the progress
+    and decision notes, and the ticket's own file. The one place this is decided."""
+    file = PurePosixPath(path)
+    own_file = (
+        str(file.parent) in TICKET_DIRS
+        and file.suffix == ".md"
+        and (file.stem == ticket_id or file.stem.startswith(f"{ticket_id}-"))
+    )
+    return path == PLAN_FILE or is_notes_path(path) or own_file
+
+
+def _repo_path(file: str, inputs: ReviewInputs) -> str:
+    """``file`` as git names it, if the reviewer wrote it absolute, with ``./`` or with
+    backslashes; a path that is already in the change is left as it is."""
+    file = file.strip()
+    if file in inputs.changed_files:
+        return file
+    file = file.replace("\\", "/").removeprefix(f"{inputs.worktree.as_posix()}/")
+    return file.removeprefix("./")
+
+
+def _evidence_problem(file: str, location: str, changed: Collection[str]) -> str | None:
+    shown = one_line(file)
+    if not shown:
+        return "it named no file"
+    if file not in changed:
+        return f"{shown} is not in the change"
+    if is_notes_path(file):
+        return f"{shown} holds run notes, not the work"
+    if not location:
+        return f"it gave no line range or symbol in {shown}"
+    return None
+
+
+def _checked_item(said: ParsedItem, text: str, inputs: ReviewInputs) -> ItemVerdict:
+    """The item with the evidence the change supports; ``not_checked`` without any."""
+    kept: list[Evidence] = []
+    problems: list[str] = []
+    for entry in said.evidence:
+        file, location = _repo_path(entry.file, inputs), one_line(entry.location)
+        if problem := _evidence_problem(file, location, inputs.changed_files):
+            problems.append(problem)
+        else:
+            kept.append(Evidence(file, location))
+    result, downgraded = said.result, None
+    if result != "not_checked" and not kept:
+        why = "; ".join(dict.fromkeys(problems)) or "it named no file"
+        label = "met" if result == "met" else "not met"
+        result, downgraded = "not_checked", f"the reviewer said {label}, but {why}"
+    return ItemVerdict(said.index, text, result, said.reason, "reviewer", tuple(kept), downgraded)
+
+
+@dataclass(frozen=True)
+class CheckedReview:
+    items: tuple[ItemVerdict, ...]
+    scope_findings: tuple[ScopeFinding, ...]
+    ignored: tuple[str, ...]
+
+
+def check_review(inputs: ReviewInputs, parsed: ParsedReview) -> CheckedReview:
+    """What ``parsed`` says that the change supports. Gate-checked items take the gates'
+    answer, a result without usable file evidence becomes ``not_checked``, a finding must
+    name a changed file that isn't always in scope; whatever is dropped is recorded."""
+    by_index = {item.index: item for item in parsed.items}
+    items: list[ItemVerdict] = []
+    for index, text in enumerate(inputs.done_when, start=1):
+        if index in inputs.gate_checked:
+            passed = inputs.gate_checked[index]
+            reason = f"checked by the gates: {'passed' if passed else 'failed'}"
+            items.append(ItemVerdict(index, text, "met" if passed else "not_met", reason, "gates"))
+        else:
+            items.append(_checked_item(by_index[index], text, inputs))
+
+    ignored: list[str] = []
+    if "verdict" in parsed.model_fields_set:
+        stated = one_line(json.dumps(parsed.verdict, ensure_ascii=False))
+        ignored.append(f"the reviewer stated a verdict ({stated}); code computes it")
+    findings: list[ScopeFinding] = []
+    for said in parsed.scope_findings:
+        file = _repo_path(said.file, inputs)
+        if file not in inputs.changed_files:
+            ignored.append(f"scope finding dropped: {one_line(file)} is not in the change")
+        elif always_in_scope(file, inputs.ticket_id):
+            ignored.append(f"scope finding dropped: {one_line(file)} is always in scope")
+        else:
+            findings.append(ScopeFinding(file, " ".join(said.reason.split())))
+    return CheckedReview(tuple(items), tuple(findings), tuple(ignored))
+
+
+def _numbered(items: Sequence[ItemVerdict], one: str, many: str) -> str:
+    numbers = ", ".join(str(item.index) for item in items)
+    return f"item {numbers} {one}" if len(items) == 1 else f"items {numbers} {many}"
+
+
+def compute_verdict(
+    items: Sequence[ItemVerdict], findings: Sequence[ScopeFinding]
+) -> tuple[Verdict, str]:
+    """The verdict and the rule that gave it: ``approved`` only when there are items,
+    every one is ``met`` and no change is outside the scope."""
+    if not items:
+        return "changes_requested", 'there is no "Done when" item to check'
+    why = []
+    if unmet := [item for item in items if item.result == "not_met"]:
+        why.append(_numbered(unmet, "is not met", "are not met"))
+    # Anything that is neither met nor not met counts as not checked, never as a pass.
+    if unchecked := [item for item in items if item.result not in ("met", "not_met")]:
+        why.append(_numbered(unchecked, "could not be checked", "could not be checked"))
+    if files := list(dict.fromkeys(finding.file for finding in findings)):
+        why.append(f"outside the ticket's scope: {', '.join(files)}")
+    if why:
+        return "changes_requested", "; ".join(why)
+    return "approved", "every item is met and no change is outside the ticket's scope"
+
+
+def plan_problem(items: Sequence[ItemVerdict]) -> str | None:
+    """What to tell a person about ``not_checked`` items: the plan is at fault, since no
+    diff can show them. None when every item was checked."""
+    unchecked = [item for item in items if item.result == "not_checked"]
+    if not unchecked:
+        return None
+    named = "; ".join(
+        f'item {item.index} "{one_line(item.item)}" ({one_line(item.downgraded or item.reason)})'
+        for item in unchecked
+    )
+    return (
+        f'the plan cannot be verified from a diff: "Done when" {named}. The plan is at fault, '
+        "not the implementation: reword the item in the ticket so the change can show it, "
+        "then unblock the ticket with a note"
+    )

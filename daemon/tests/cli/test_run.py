@@ -56,7 +56,7 @@ def test_next_follows_the_run_to_its_end(daemon: TestClient, git_repo: Path) -> 
     assert "T07 attempt 1 · implement (initial)" in lines
     assert any(line.startswith("T07 attempt 1 · commit · ") for line in lines)
     assert "T07 attempt 1 · gates · ✓ passed" in lines
-    assert "T07 attempt 1 · review · approve" in lines
+    assert "T07 attempt 1 · review · approved" in lines
     assert any(line.startswith("T07 · integrate · merged ") for line in lines)
     assert lines[-1] == "T07 · done"
     status = runner.invoke(app, ["run", "status", "demo"])
@@ -182,7 +182,7 @@ def test_needs_human_waits_then_approve_merges(
     daemon: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     loop = daemon.app.state.runloop  # type: ignore[attr-defined]
-    reviewer = FakeRunner(REVIEW_FIXTURES / "needs_human.jsonl")
+    reviewer = FakeRunner(REVIEW_FIXTURES / "no_verdict.jsonl")
     monkeypatch.setattr(loop, "agents", Agents(loop.agents.implementer, reviewer))
     result = runner.invoke(app, ["run", "next", "demo"])
     assert result.exit_code == 0, result.output

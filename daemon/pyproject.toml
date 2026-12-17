@@ -197,7 +197,7 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "services.review imports only services.agents and services.context"
+name = "services.review imports only services.agents, services.context and services.notes"
 type = "forbidden"
 source_modules = ["spoolhq.services.review"]
 forbidden_modules = [

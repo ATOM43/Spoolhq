@@ -104,7 +104,8 @@ def test_three_tickets_give_three_squash_commits_with_green_gates(
         )
         for n in (1, 2, 3)
     ]
-    loop, _ = make_loop(implement, [transcripts.review("approve")] * 3, integrator=local)
+    reviews = [transcripts.review("approve", file=f"mod{n}.py") for n in (1, 2, 3)]
+    loop, _ = make_loop(implement, reviews, integrator=local)
     initial = git(repo, "rev-parse", "main")
 
     run(loop, "all")

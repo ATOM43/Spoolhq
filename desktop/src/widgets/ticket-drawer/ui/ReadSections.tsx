@@ -1,4 +1,4 @@
-import { Circle, CircleCheck, CircleX } from "lucide-react";
+import { Circle, CircleCheck, CircleQuestionMark, CircleX } from "lucide-react";
 import type { ReactNode } from "react";
 
 import {
@@ -14,7 +14,7 @@ import { Markdown } from "@/shared/ui";
 import { Section } from "./Section";
 
 const VERDICT: Record<
-  "met" | "not_met" | "none",
+  ItemVerdict["result"] | "none",
   { icon: ReactNode; label: string }
 > = {
   met: {
@@ -24,6 +24,10 @@ const VERDICT: Record<
   not_met: {
     icon: <CircleX aria-hidden className="text-danger" />,
     label: "Not met",
+  },
+  not_checked: {
+    icon: <CircleQuestionMark aria-hidden className="text-warning" />,
+    label: "Not checked",
   },
   none: {
     icon: <Circle aria-hidden className="text-ink-muted" />,
@@ -109,7 +113,7 @@ export function ReadSections({
           <ul className="flex flex-col gap-2">
             {doneWhen.map((item, index) => {
               const verdict = verdicts.get(item.text);
-              const kind = verdict ? (verdict.met ? "met" : "not_met") : "none";
+              const kind = verdict?.result ?? "none";
               return (
                 <li
                   key={`${String(index)}:${item.text}`}
@@ -125,9 +129,9 @@ export function ReadSections({
                       {VERDICT[kind].label}
                     </span>
                   </span>
-                  {verdict && !verdict.met ? (
+                  {verdict && verdict.result !== "met" ? (
                     <span className="pl-6 text-xs text-ink-muted">
-                      {verdict.reason}
+                      {verdict.downgraded ?? verdict.reason}
                     </span>
                   ) : null}
                 </li>

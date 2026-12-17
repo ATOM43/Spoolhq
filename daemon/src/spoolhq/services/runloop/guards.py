@@ -83,7 +83,7 @@ def edited_cases(ctx: RunContext) -> list[str]:
     the merge base with the default branch. Any change counts: loosening a case is the
     YAML form of a skip marker. SpoolHQ commits the cases to main before the branch."""
     folder = ctx.project.gates.acceptance_dir.strip("/")
-    since = f"{_merge_base(ctx)}...HEAD"
+    since = f"{merge_base(ctx)}...HEAD"
     changed = _git(ctx, "diff", "--name-only", "--no-renames", "-z", since, "--", folder)
     return sorted(path for path in changed.split("\0") if path)
 
@@ -102,7 +102,8 @@ def protected_edit(ctx: RunContext) -> str | None:
     return None
 
 
-def _merge_base(ctx: RunContext) -> str:
+def merge_base(ctx: RunContext) -> str:
+    """Where the ticket's own changes start: main merged into the branch never counts."""
     base = run_git(("merge-base", ctx.project.default_branch, "HEAD"), ctx.worktree.path)
     return base.stdout.strip() if base.returncode == 0 else ctx.worktree.base_sha
 
@@ -139,7 +140,7 @@ def ticket_changes(ctx: RunContext, *, with_added: bool = True) -> list[FileChan
     """The files the ticket adds, changes, renames or deletes, each with its content
     before the ticket and its added lines, for the built-in gates. "Before" is the merge
     base with the default branch, so main merged into the branch never counts."""
-    since = _merge_base(ctx)
+    since = merge_base(ctx)
     status = _git(ctx, "diff", "--name-status", "-M", "--diff-filter=AMRD", "-z", since, "HEAD")
     fields = iter(status.split("\0"))
     found: list[FileChange] = []

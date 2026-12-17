@@ -34,8 +34,9 @@ Ignored when there is a purpose.
 """
 REVIEW = {
     "items": [
-        {"index": 1, "met": True, "reason": "found in **hello.py**"},
-        {"index": 2, "met": False, "reason": ""},
+        {"index": 1, "result": "met", "reason": "found in **hello.py**"},
+        {"index": 2, "result": "not_met", "reason": ""},
+        {"index": 3, "result": "not_checked", "reason": ""},
     ]
 }
 GATES = {
@@ -70,7 +71,8 @@ def test_the_body_renders_untrusted_text_as_text() -> None:
     assert "- ✅ met: `hello\\(\\)` exists".replace("`", "\\`") in body
     assert "— found in \\*\\*hello\\.py\\*\\*" in body
     assert "- ❌ not met: A test covers &lt;b&gt;hello&lt;/b&gt;\n" in body
-    assert "- ➖ no verdict: \\`just test\\` passes" in body
+    assert "- ❔ not checked: \\`just test\\` passes" in body
+    assert "- ➖ no verdict: \\`just test\\` passes" in pull_request_body(ticket(), 1, {}, {})
     assert "| just lint | ✅ pass | 1.2 s |" in body
     assert "| pytest \\| tee x | ❌ failed | 12.0 s |" in body
     assert body.endswith("SpoolHQ run 12 · ticket T04")

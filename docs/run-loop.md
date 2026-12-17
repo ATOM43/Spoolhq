@@ -9,13 +9,13 @@ The code is `services/runloop/`: the values (`RunContext`, `Ending`, `Flags`, th
 For each run:
 
 1. **Pick.** `next_ready()` ([scheduler](scheduler.md)), or the ticket named by the user if it is `ready`. The main repository must be clean with nothing in progress, or nothing starts. The ticket moves to `running` and the run row is created (`run.started`). A generated ticket whose acceptance cases plan approval didn't commit gets them written and committed first, in the run's worker ([acceptance](gates.md#acceptance)); then the worktree with its branch ([git](git.md)): one worktree per run, so every retry builds on the earlier attempts' work.
-2. **Implement.** A new attempt row (`initial`, `gate_retry`, `review_retry` or `conflict_retry`). The prompt is rendered ([context](context.md)) and written to the attempt's `prompt.md` before it is sent, with its SHA-256 on the attempt row (`record_prompt`); on a retry its `<previous_attempt>` block is read from the last finished attempt's `gates.json` and `review.json`: the failing tests and failing gates, or the review items that are not met with their reasons. The implementer runs with the writing policy ([agents](agents.md)) and a budget of 100 turns, 30 minutes and, if the project has a token budget, the weighted tokens left. Its [run note](context.md#the-run-note) is read from the full final text (not the 16,000-character summary). After the commit, a branch that edited a [notes file](integration.md#notes-files), or a note that is missing, unreadable or names an unknown decision area, fails the attempt and goes back to the agent as a gate retry; otherwise the note is stored on the run for integration.
+2. **Implement.** A new attempt row (`initial`, `gate_retry`, `review_retry` or `conflict_retry`). The prompt is rendered ([context](context.md)) and written to the attempt's `prompt.md` before it is sent, with its SHA-256 on the attempt row (`record_prompt`); on a retry its `<previous_attempt>` block is read from the last finished attempt's `gates.json` and `review.json`: the failing tests and failing gates, or the review items that are not met or not checked with their reasons, and the changes outside the scope. The implementer runs with the writing policy ([agents](agents.md)) and a budget of 100 turns, 30 minutes and, if the project has a token budget, the weighted tokens left. Its [run note](context.md#the-run-note) is read from the full final text (not the 16,000-character summary). After the commit, a branch that edited a [notes file](integration.md#notes-files), or a note that is missing, unreadable or names an unknown decision area, fails the attempt and goes back to the agent as a gate retry; otherwise the note is stored on the run for integration.
 3. **Commit.** SpoolHQ commits everything in the worktree on the run's branch, as `spool: T04 attempt 2`, with hooks and signing disabled (T08's `commit_all`); the agent never commits. The files changed come from git (`git diff --name-only`), not from the agent's edit events. `diff.patch` gets `git diff <base>...HEAD`.
 4. **Gates** ([gates](gates.md)), their logs in the attempt folder and the results in `gates.json`. If any gate fails: the attempt ends `gates_failed`; with gate retries left, a `gate_retry` attempt starts at step 2, else the run is blocked: `gates failed after 3 retries: just lint, test guard` (every gate that didn't pass, in run order; `GateRun.failed_commands`, also used for the gates on merged code).
-5. **Review** ([review](review.md)) of `git diff <base>...HEAD`, with the items the gates checked taken from `check_done_when`. The worktree's `HEAD` and `git status` must be the same before and after; if not, the run is blocked with `reviewer changed the worktree`. The verdict goes to `review.json`.
-   - `approve`: the attempt ends `approved`; step 6.
-   - `changes_requested`: with review retries left, a `review_retry` attempt starts at step 2 with the unmet items as review notes, else blocked: `changes requested after 2 retries`.
-   - `needs_human`: the attempt ends `needs_human` and the run goes to integration like an approved one; the [merge policy](merge-policy.md) then sends it to a person (a pull request with a remote, else local approval) with the reviewer's summary first.
+5. **Review** ([review](review.md)) of `git diff <base>...HEAD` (from the merge base with the default branch), with the items the gates checked taken from `check_done_when`. The worktree's `HEAD` and `git status` must be the same before and after; if not, the run is blocked with `reviewer changed the worktree`. The verdict, computed in code, goes to `review.json`.
+   - `approved`: the attempt ends `approved`; step 6.
+   - `changes_requested`: with review retries left, a `review_retry` attempt starts at step 2 with the unmet items and scope findings as review notes, else blocked: `changes requested after 2 retries`. If items that could not be checked are all that is wrong, it blocks at once, without a retry: `the plan cannot be verified from a diff: "Done when" item 2 …`. Reword the item in the ticket and unblock it with a note.
+   - `needs_human` (the reviewer's answer could not be read twice): the attempt ends `needs_human` and the run goes to integration like an approved one; the [merge policy](merge-policy.md) then sends it to a person (a pull request with a remote, else local approval) with the errors first.
 6. **Integrate.** The `Integrator` gets the approved run (see [The integration seam](#the-integration-seam) and [integration.md](integration.md)). A merge conflict with main starts one `conflict_retry` attempt; gates failing on the merged code start a `gate_retry`.
 
 Before each attempt the loop checks `agents.budget_per_ticket` (tokens and/or USD) against the run's total usage (tokens weighted, cache reads at a tenth); when it is used up the run is blocked: `budget used up: 2,104,331 of 2,000,000 weighted tokens` (or `budget used up: $2.10 of $2.00`).
@@ -34,7 +34,7 @@ T04 attempt 1 · gates · ✗ test (2 failing)
 T04 attempt 2 · implement (gate_retry)
 T04 attempt 2 · commit · 81d0e4b (1 files)
 T04 attempt 2 · gates · ✓ passed
-T04 attempt 2 · review · approve
+T04 attempt 2 · review · approved
 T04 · integrate · merged 3f2a9c1 · ticket/T04
 T04 · done
 ```
@@ -55,7 +55,7 @@ Every failed attempt gets one class from a closed list, stored in `attempts.fail
 | `test` | the test gate failed |
 | `coverage` | the test guard failed on coverage alone |
 | `file_size`, `secret_scan`, `test_guard`, `smoke`, `acceptance` | that gate failed |
-| `review` | gates passed, the reviewer asked for changes (identifiers: `item N`) |
+| `review` | gates passed, the reviewer change was sent back (identifiers: `item N`, `scope <file>`) |
 | `agent_error` | the agent crashed, timed out, hit a turn or budget limit, or returned no run note |
 | `usage_limited` | a usage limit (the run pauses) |
 | `policy_denied` | the agent was denied a command by policy and the run ended in error, or it edited a notes file |

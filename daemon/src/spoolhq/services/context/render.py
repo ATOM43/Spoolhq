@@ -228,7 +228,12 @@ def _previous_vars(previous: PreviousAttempt | None) -> dict[str, Any] | None:
             for failure in previous.gate_failures
         ],
         "review_notes": [
-            {"item": _clean(note.item, tag), "met": note.met, "reason": _clean(note.reason, tag)}
+            {
+                "item": _clean(note.item, tag),
+                "met": note.met,
+                "reason": _clean(note.reason, tag),
+                "label": note.label or ("met" if note.met else "not met"),
+            }
             for note in previous.review_notes
         ],
         "conflict_files": [_clean(path, tag) for path in previous.conflict_files],
