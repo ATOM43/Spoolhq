@@ -20,7 +20,9 @@ daemon/tests/
                    # context/ (prompt inputs and golden prompts in expected/),
                    # review/ (the T07 ticket, its seeded diff, reviewer transcripts),
                    # planner/ (the dashboard spec, its recorded plan run, the golden prompt)
+  skips.py         # pytest --expected-skips, checked against expected_skips.toml
   core/  api/  cli/
+  templates/       # generate, lint, format and smoke the real fastapi-react template
   services/
     projects/  tickets/  scheduler/  runs/
     git/           # conftest.py: wt_repo, wt_root, manager
@@ -30,7 +32,7 @@ daemon/tests/
     review/        # conftest.py: worktree, inputs (the T07 fixture ticket and seeded diff)
     planner/       # uses plan_project, dashboard_plan() and plan_transcript() from tests/conftest.py
     templates/     # uses make_template(), make_git_template(), fixture_contract() and git_identity
-                   # from tests/conftest.py; test_fastapi_react.py generates and checks the real template
+                   # from tests/conftest.py
     runloop/       # conftest.py: transcripts (generated), FakeGates, ManualClock, Merging, make_loop;
                    # crash_child.py (an integration that dies at a journal state)
 ```
@@ -56,6 +58,15 @@ daemon/tests/
 ### Unit and integration tests
 
 Unit tests never use the network, a real model or the real home folder. Tests that start a subprocess or are slow are marked `@pytest.mark.integration` (or `pytestmark = pytest.mark.integration` for a whole file, as in `tests/cli/test_serve.py`). `just test` and CI run both.
+
+### Expected skips
+
+In CI a skipped test fails the job unless `daemon/tests/expected_skips.toml` lists it, with its reason and the platforms it skips on. A listed test that neither skipped nor ran (renamed, deleted, deselected) fails too. The check is `pytest --expected-skips SECTION` (`tests/skips.py`), with one section per job:
+
+- `daemon`: the daemon job. Its entries are the tests that need a real agent or GitHub repository, the ones the Template smoke workflow runs instead, and the platform-specific ones.
+- `template`: the Template smoke workflow, which runs all of `tests/templates/`. It is empty: that job installs every tool, so nothing may skip.
+
+When the check fails, make the test run. Add an entry only if the test can't run in that job. `just test` doesn't apply the check, since a developer's machine may lack a tool; `just test-daemon --expected-skips=daemon` does.
 
 ## Running tests
 

@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T70, T76, T78, T81–T85 and the T43 and T48 
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
 
-## Local model turn and `just test` memory
-
-A llama.cpp model's chat template refused Codex's second system message (HTTP 500); with a patched template served through `--chat-template-file`, a real implementer turn through SpoolHQ completed. `docs/agents.md` has the recipe. `just test`'s legs already run one after another and leak no processes on Linux; the daemon leg peaked at 5.6 GB with 24 workers, so `test-daemon` caps xdist at 8 (3.0 GB, same tests and coverage). Decisions 617–618. Full note: [unticketed](docs/plan/unticketed.md).
-
 ## Settings Save · If-Match after the Run tab
 
 Saving a project's Settings failed with HTTP 428, no `If-Match`, when its Run tab had loaded first: `useRunLimits` cached the settings body without its ETag under the Settings tab's own query key, and the tab reused it. Run limits now have their own key, with a regression test. Full note: [unticketed](docs/plan/unticketed.md).
@@ -31,3 +27,7 @@ Every failed attempt now carries a failure class from a closed list and everythi
 ## Five small fixes before T72
 
 The v0 design PNGs and screens spec are committed, and `CLAUDE.md` points UI work at them. Windows backslash paths in declared commands survive splitting, and `./scripts/x` resolves in the worktree. `just test-daemon` lists skipped tests by name. `spool gates run` never runs `format`, so it no longer rewrites a checkout. `fastapi-react` declares `format` and `format_check`. Decisions 630–632 (631 supersedes 629). Full note: [unticketed](docs/plan/unticketed.md).
+
+## Template tests run in CI, and an unexpected skip fails the build
+
+All ten `test_fastapi_react.py` tests skipped on every CI system, because the daemon job has no pnpm. The Template smoke workflow now runs them on Linux, macOS and Windows. In CI, a skip not listed in `daemon/tests/expected_skips.toml` fails the job, and so does a listed test that neither skipped nor ran. Decision 633. Full note: [unticketed](docs/plan/unticketed.md).

@@ -7,11 +7,14 @@ import json
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 
 import pytest
+from ruamel.yaml import YAML
 
+from tests import skips
 from tests.conftest import FIXTURES_DIR, TESTS_DIR
 
 PACKAGE_DIR = TESTS_DIR.parent / "src" / "spoolhq"
@@ -976,3 +979,120 @@ def test_ci_wait_exit_code(
     gh = FakeGh({1: [("completed", conclusion)]}, appear={1: 1})
     assert ci_wait.main([], gh=gh) == code
     assert f"W1: {conclusion} (run 1)" in capsys.readouterr().out
+
+
+# Expected skips (tests/skips.py and expected_skips.toml) and the workflows that check them.
+
+SKIPPING = """
+import pytest
+
+@pytest.mark.skip(reason="no pnpm")
+def test_skips(): pass
+
+def test_runs(): pass
+"""
+
+
+def _skip_run(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, listed: list[str], *args: str
+) -> pytest.RunResult:
+    """Run the files in ``pytester`` with ``listed`` as the tests expected to skip here."""
+    skip_list = pytester.path / "expected_skips.toml"
+    skip_list.write_text(
+        "job = [\n"
+        + "".join(
+            f'{{ test = "{test}", platforms = ["{sys.platform}"], reason = "x" }},\n'
+            for test in listed
+        )
+        + "]\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(skips, "SKIP_LIST", skip_list)
+    pytester.makeconftest(  # xdist's workers import tests.skips too
+        f"import sys\nsys.path.append({str(TESTS_DIR.parent)!r})\n"
+        'pytest_plugins = ["tests.skips"]\n'
+    )
+    return pytester.runpytest_inprocess("--expected-skips=job", *args)
+
+
+def test_a_listed_skip_passes(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytester.makepyfile(test_x=SKIPPING)
+    # A listed test may also run: an opt-in test on a machine that opts in.
+    result = _skip_run(pytester, monkeypatch, ["test_x.py::test_skips", "test_x.py::test_runs"])
+    assert result.ret == pytest.ExitCode.OK
+
+
+def test_an_unlisted_skip_fails(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytester.makepyfile(test_x=SKIPPING)
+    result = _skip_run(pytester, monkeypatch, [])
+    assert result.ret == pytest.ExitCode.TESTS_FAILED
+    result.stdout.fnmatch_lines(["unexpected skip: test_x.py::test_skips (*no pnpm)"])
+
+
+def test_a_listed_test_that_neither_skips_nor_runs_fails(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytester.makepyfile(test_x=SKIPPING)
+    listed = ["test_x.py::test_skips", "test_x.py::test_renamed"]
+    result = _skip_run(pytester, monkeypatch, listed)
+    assert result.ret == pytest.ExitCode.TESTS_FAILED
+    result.stdout.fnmatch_lines(["listed, but neither skipped nor ran: test_x.py::test_renamed"])
+
+
+@pytest.mark.integration
+def test_an_unlisted_module_skip_fails_under_xdist(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytester.makepyfile(
+        test_x=SKIPPING, test_y='import pytest\npytest.skip("gone", allow_module_level=True)\n'
+    )
+    result = _skip_run(pytester, monkeypatch, ["test_x.py::test_skips"], "-n", "2")
+    assert result.ret == pytest.ExitCode.TESTS_FAILED
+    result.stdout.fnmatch_lines(["unexpected skip: test_y.py (*gone)"])
+    result.stdout.no_fnmatch_line("*test_x.py::test_skips*")
+
+
+def test_a_skip_listed_for_another_platform_is_not_expected_here() -> None:
+    windows = "tests/core/test_auth.py::test_loose_token_file_mode_is_tightened"
+    assert windows in skips.expected_skips("daemon", "win32")
+    assert windows not in skips.expected_skips("daemon", "linux")
+
+
+def test_every_expected_skip_has_platforms_and_a_reason() -> None:
+    entries = tomllib.loads(skips.SKIP_LIST.read_text(encoding="utf-8"))["daemon"]
+    for entry in entries:
+        assert entry["reason"].strip(), entry
+        assert entry["platforms"], entry
+        assert set(entry["platforms"]) <= {"linux", "darwin", "win32"}, entry
+    assert len({entry["test"] for entry in entries}) == len(entries)
+
+
+def _workflow(name: str) -> dict[str, Any]:
+    path = TESTS_DIR.parents[1] / ".github" / "workflows" / name
+    data: dict[str, Any] = YAML(typ="safe").load(path.read_text(encoding="utf-8"))
+    return data
+
+
+def _commands(workflow: dict[str, Any], job: str) -> list[str]:
+    return [step.get("run", "") for step in workflow["jobs"][job]["steps"]]
+
+
+def test_the_template_workflow_runs_every_template_test_on_template_changes() -> None:
+    workflow = _workflow("template.yml")
+    for event in ("push", "pull_request"):
+        assert {
+            "templates/**",
+            "daemon/src/spoolhq/templates/**",
+            "daemon/src/spoolhq/services/templates/**",
+            "daemon/tests/templates/**",
+            ".github/workflows/template.yml",
+        } <= set(workflow["on"][event]["paths"])
+    command = "uv run --directory daemon pytest -q --expected-skips=template tests/templates"
+    assert command in _commands(workflow, "template")
+
+
+def test_the_daemon_workflow_checks_its_skips() -> None:
+    (command,) = [
+        run for run in _commands(_workflow("daemon.yml"), "daemon") if "just test-daemon" in run
+    ]
+    assert "--expected-skips=daemon" in command

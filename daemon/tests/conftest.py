@@ -22,6 +22,8 @@ from spoolhq.services.agents import AgentRunner, backends
 from spoolhq.services.codegraph import tool as graphify_tool
 from spoolhq.services.projects import init_project
 
+pytest_plugins = ["pytester", "tests.skips"]
+
 TESTS_DIR = Path(__file__).parent
 FIXTURES_DIR = TESTS_DIR / "fixtures"
 """Shared fixture data: ticket files and the dashboard plan."""

@@ -67,4 +67,6 @@ jobs:
       # SpoolHQ needs git 2.36 or newer (docs/git.md).
       - run: git --version
       - run: just install-daemon
-      - run: just test-daemon
+      # The ignored file needs pnpm: template.yml runs it. A skip that isn't listed in
+      # tests/expected_skips.toml fails the job.
+      - run: just test-daemon --ignore=tests/templates/test_fastapi_react.py --expected-skips=daemon

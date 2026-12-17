@@ -1,0 +1,170 @@
+# The tests that may skip in CI, read by `pytest --expected-skips SECTION` (tests/skips.py).
+# Any other skip fails the job. List a test only if it can't run in that job, with the real
+# reason; a test that should run and doesn't is the bug. `platforms` are `sys.platform`
+# values: the systems it skips on.
+
+# The Template smoke workflow installs every tool its tests need, so nothing may skip.
+template = []
+
+# Opt-in: a real agent, model or GitHub repository. Never run in CI.
+
+[[daemon]]
+test = "tests/services/agents/test_agent_sdk_real_run.py::test_real_agent_sdk_run_creates_a_file_and_is_denied_ssh"
+platforms = ["linux", "darwin", "win32"]
+reason = "Calls a real model through the Agent SDK: it needs an API key and costs credit. Run by hand with SPOOLHQ_REAL_BACKENDS=agent-sdk."
+
+[[daemon]]
+test = "tests/services/agents/test_codex_real_run.py::test_real_codex_run_creates_a_file_and_cannot_read_ssh"
+platforms = ["linux", "darwin", "win32"]
+reason = "Runs the real Codex CLI against a real model: it needs a login. Run by hand with SPOOLHQ_REAL_BACKENDS=codex and SPOOLHQ_CODEX_MODEL."
+
+[[daemon]]
+test = "tests/services/agents/test_real_commands.py::test_the_backend_runs_the_lint_command_and_sees_its_exit_code[claude]"
+platforms = ["linux", "darwin", "win32"]
+reason = "Runs the real claude CLI against a real model: it needs a logged-in account. Run by hand with SPOOLHQ_REAL_BACKENDS=claude."
+
+[[daemon]]
+test = "tests/services/agents/test_real_commands.py::test_the_backend_runs_the_lint_command_and_sees_its_exit_code[codex]"
+platforms = ["linux", "darwin", "win32"]
+reason = "Runs the real Codex CLI against a real model: it needs a login. Run by hand with SPOOLHQ_REAL_BACKENDS=codex and SPOOLHQ_CODEX_MODEL."
+
+[[daemon]]
+test = "tests/services/agents/test_real_run.py::test_real_run_creates_a_file_and_is_denied_python"
+platforms = ["linux", "darwin", "win32"]
+reason = "Runs the real claude CLI against a real model: it needs a logged-in account and costs tokens. Run by hand with SPOOLHQ_REAL_AGENT=1."
+
+[[daemon]]
+test = "tests/services/planner/test_real_run.py::test_real_plan_for_a_small_cli_tool_validates"
+platforms = ["linux", "darwin", "win32"]
+reason = "Runs the real claude CLI against a real model: it needs a logged-in account and costs tokens. Run by hand with SPOOLHQ_REAL_AGENT=1."
+
+[[daemon]]
+test = "tests/services/review/test_real_run.py::test_real_review_names_the_missing_test"
+platforms = ["linux", "darwin", "win32"]
+reason = "Runs the real claude CLI against a real model: it needs a logged-in account and costs tokens. Run by hand with SPOOLHQ_REAL_AGENT=1."
+
+[[daemon]]
+test = "tests/services/runloop/test_real_run.py::test_real_run_implements_and_approves_a_tiny_ticket"
+platforms = ["linux", "darwin", "win32"]
+reason = "Runs the real claude CLI against a real model: it needs a logged-in account and costs tokens. Run by hand with SPOOLHQ_REAL_AGENT=1."
+
+[[daemon]]
+test = "tests/services/runloop/test_real_code_map.py::test_hello_with_and_without_the_code_map"
+platforms = ["linux", "darwin", "win32"]
+reason = "Runs the real claude CLI against a real model: it needs a logged-in account and costs tokens. Run by hand with SPOOLHQ_REAL_AGENT=1 and graphify on PATH."
+
+[[daemon]]
+test = "tests/services/runloop/test_github_real.py::test_direct_push_and_a_pull_request_on_github"
+platforms = ["linux", "darwin", "win32"]
+reason = "Pushes to a real, throwaway GitHub repository and opens a pull request. Run by hand with SPOOLHQ_GITHUB_TEST_REPO and SPOOLHQ_GITHUB_TEST_TOKEN."
+
+# Run by the Template smoke workflow instead.
+
+[[daemon]]
+test = "tests/templates/test_fastapi_react_smoke.py::test_the_contract_check_runs_smoke_and_passes"
+platforms = ["linux", "darwin", "win32"]
+reason = "Needs pnpm, Node and Chromium, which the daemon job doesn't install. Runs in the Template smoke workflow with SPOOLHQ_TEMPLATE_SMOKE=1."
+
+[[daemon]]
+test = "tests/templates/test_fastapi_react_smoke.py::test_a_fresh_project_passes"
+platforms = ["linux", "darwin", "win32"]
+reason = "Needs pnpm, Node and Chromium, which the daemon job doesn't install. Runs in the Template smoke workflow with SPOOLHQ_TEMPLATE_SMOKE=1."
+
+[[daemon]]
+test = "tests/templates/test_fastapi_react_smoke.py::test_a_500_from_a_read_endpoint_fails_naming_it"
+platforms = ["linux", "darwin", "win32"]
+reason = "Needs pnpm, Node and Chromium, which the daemon job doesn't install. Runs in the Template smoke workflow with SPOOLHQ_TEMPLATE_SMOKE=1."
+
+[[daemon]]
+test = "tests/templates/test_fastapi_react_smoke.py::test_an_empty_render_fails_with_a_screenshot"
+platforms = ["linux", "darwin", "win32"]
+reason = "Needs pnpm, Node and Chromium, which the daemon job doesn't install. Runs in the Template smoke workflow with SPOOLHQ_TEMPLATE_SMOKE=1."
+
+[[daemon]]
+test = "tests/templates/test_fastapi_react_smoke.py::test_a_component_that_throws_on_mount_fails_quoting_it"
+platforms = ["linux", "darwin", "win32"]
+reason = "Needs pnpm, Node and Chromium, which the daemon job doesn't install. Runs in the Template smoke workflow with SPOOLHQ_TEMPLATE_SMOKE=1."
+
+[[daemon]]
+test = "tests/templates/test_fastapi_react_smoke.py::test_a_console_error_fails_quoting_it"
+platforms = ["linux", "darwin", "win32"]
+reason = "Needs pnpm, Node and Chromium, which the daemon job doesn't install. Runs in the Template smoke workflow with SPOOLHQ_TEMPLATE_SMOKE=1."
+
+[[daemon]]
+test = "tests/templates/test_fastapi_react_smoke.py::test_a_backend_that_never_answers_times_out"
+platforms = ["linux", "darwin", "win32"]
+reason = "Needs pnpm, Node and Chromium, which the daemon job doesn't install. Runs in the Template smoke workflow with SPOOLHQ_TEMPLATE_SMOKE=1."
+
+[[daemon]]
+test = "tests/templates/test_fastapi_react_smoke.py::test_the_gate_s_timeout_leaves_nothing_running"
+platforms = ["linux", "darwin", "win32"]
+reason = "Needs pnpm, Node and Chromium, which the daemon job doesn't install. Runs in the Template smoke workflow with SPOOLHQ_TEMPLATE_SMOKE=1."
+
+# Windows behaviour: skipped on Linux and macOS.
+
+[[daemon]]
+test = "tests/services/gates/test_command.py::test_a_windows_backslash_path_is_kept_and_matches_only_itself"
+platforms = ["linux", "darwin"]
+reason = "Checks that a backslash is a path separator in a declared command, which is true only on Windows (decision 630)."
+
+[[daemon]]
+test = "tests/services/gates/test_command.py::test_a_windows_quoted_path_with_a_space_is_one_argument"
+platforms = ["linux", "darwin"]
+reason = "Checks that a backslash is a path separator in a declared command, which is true only on Windows (decision 630)."
+
+[[daemon]]
+test = "tests/services/gates/test_runner.py::test_a_windows_backslash_path_runs_from_the_worktree"
+platforms = ["linux", "darwin"]
+reason = "Runs .cmd and .ps1 scripts, which only Windows can start."
+
+[[daemon]]
+test = "tests/services/git/test_worktrees.py::test_paths_compare_case_insensitively_on_windows"
+platforms = ["linux", "darwin"]
+reason = "Checks that paths differing only in case are equal, which SpoolHQ assumes only on Windows."
+
+# POSIX behaviour: skipped on Windows.
+
+[[daemon]]
+test = "tests/api/test_jobs.py::test_a_read_only_path_the_rollback_cant_delete_is_listed"
+platforms = ["win32"]
+reason = "Makes a folder undeletable with POSIX permissions, which Windows doesn't apply."
+
+[[daemon]]
+test = "tests/core/test_auth.py::test_token_file_and_home_have_private_modes"
+platforms = ["win32"]
+reason = "Checks POSIX file modes (0600, 0700), which Windows doesn't have."
+
+[[daemon]]
+test = "tests/core/test_auth.py::test_loose_token_file_mode_is_tightened"
+platforms = ["win32"]
+reason = "Checks POSIX file modes (0600, 0700), which Windows doesn't have."
+
+[[daemon]]
+test = "tests/services/agents/test_claude_cli.py::test_stop_escalates_to_sigterm_and_sigkill[ignored0]"
+platforms = ["win32"]
+reason = "Checks SIGINT, then SIGTERM, then SIGKILL. Windows has no such signals; SpoolHQ uses terminate() and kill() there."
+
+[[daemon]]
+test = "tests/services/agents/test_claude_cli.py::test_stop_escalates_to_sigterm_and_sigkill[ignored1]"
+platforms = ["win32"]
+reason = "Checks SIGINT, then SIGTERM, then SIGKILL. Windows has no such signals; SpoolHQ uses terminate() and kill() there."
+
+[[daemon]]
+test = "tests/services/gates/test_command.py::test_a_posix_backslash_is_an_escape"
+platforms = ["win32"]
+reason = "Checks that a backslash is an escape character in a declared command, which is true only on Linux and macOS (decision 630)."
+
+[[daemon]]
+test = "tests/services/gates/test_runner.py::test_a_relative_program_runs_from_the_worktree"
+platforms = ["win32"]
+reason = "Runs a #! script, which Windows can't start; test_a_windows_backslash_path_runs_from_the_worktree covers Windows."
+
+[[daemon]]
+test = "tests/services/gates/test_smoke.py::test_no_process_of_the_smoke_group_outlives_the_gate"
+platforms = ["win32"]
+reason = "Checks POSIX process groups, which Windows doesn't have."
+
+[[daemon]]
+test = "tests/services/tickets/test_editor.py::test_editor_that_cannot_start"
+platforms = ["win32"]
+reason = "Needs a file that is marked executable but can't start; Windows has no executable bit."

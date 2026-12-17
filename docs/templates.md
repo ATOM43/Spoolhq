@@ -99,7 +99,7 @@ Generates the template into a temp folder (project name: the template's `name`),
 
 The optional commands are checked only when declared, after the gates pass: `smoke` runs as the [smoke gate](gates.md#smoke) and must pass; `format` must exit 0, then `format_check`; `start` is run with a free port as its last argument (`just start 54321`), so a busy port 8000 can't fail it, and must still be running after 5 seconds; its process group is then stopped. If it exits early and that port is now held by another program, the check says so instead of blaming the template. Failures print as `error: <problem>`, for example `error: template 'x': commands.start exited after 1.2s; it must keep running`, and the template fails its contract. A template that declares none of them still passes.
 
-The built-in templates are checked in SpoolHQ's CI on Linux, macOS and Windows (`daemon/tests/services/templates/test_fastapi_react.py`).
+The built-in templates are checked in SpoolHQ's CI on Linux, macOS and Windows by the Template smoke workflow (`daemon/tests/templates/`).
 
 ## Writing a template
 

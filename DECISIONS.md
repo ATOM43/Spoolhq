@@ -636,3 +636,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 630 · On Windows a backslash in a declared command is a path separator, and a program named by a path is looked up where the command runs · docs/decisions/runloop.md
 631 · Outside the run loop the format gate never runs `format`; inside it nothing changes · docs/decisions/runloop.md
 632 · `fastapi-react` declares `format` (`just format`) and `format_check` (`just format-check`) · docs/decisions/projects-tickets.md
+633 · In CI an unlisted skip fails the job, and the template's own tests run in the Template smoke workflow · docs/decisions/core.md

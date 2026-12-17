@@ -276,3 +276,10 @@ T71 shipped the formatting repair with no format gate: it read the failing lint 
 - **`fastapi-react` declares `format` and `format_check`:** `just format` (ruff format, then `prettier --write .`) and `just format-check` (the same with `--check`). On a fresh project both exit 0 and change nothing; a misformatted file on either side fails the check untouched and is restored by `format`. Decision 632.
 - **What CI skips** (run 49084529223): 32 tests on Linux, 32 on macOS, 37 on Windows. The real-formatter test (`test_format_gate_real.py`) runs on all three. All of `tests/services/templates/test_fastapi_react.py` is skipped on all three, because the daemon job installs no pnpm, so its new format tests run only locally; the `Template smoke` workflow runs the contract check, which includes `format` and `format_check`, on all three.
 - **CI:** `e873587` failed one new Windows test that expected the wrong error text for a bare `.ps1`; the commands it checks ran. Fixed in the follow-up commit.
+
+## Template tests run in CI, and an unexpected skip fails the build (2026-12-17)
+
+- **Template tests:** `test_fastapi_react.py` moved unchanged from `tests/services/templates/` to `tests/templates/`. The Template smoke workflow now runs that whole folder (18 tests, 10 of them moved) on Linux, macOS and Windows; the daemon job ignores the moved file. Local `just test` still runs it where pnpm is installed.
+- **Triggers:** the workflow already ran on pushes touching the template, the template service and gates, not only on demand; `templates/**` is added. `test_layout.py` reads the workflow file and fails if a template path or the whole-folder command is dropped.
+- **Skip check:** `pytest --expected-skips SECTION` (`tests/skips.py`) compares the run with `tests/expected_skips.toml`. Both jobs pass it; see [testing.md](../testing.md#expected-skips). Decision 633.
+- **The list**, seeded from run 49085555571: 10 tests that need a real agent, model or GitHub repository, 8 smoke tests the Template smoke workflow runs, 4 Windows-only and 9 POSIX-only tests. So the daemon job skips 22 on Linux and macOS and 27 on Windows, and the template job none.

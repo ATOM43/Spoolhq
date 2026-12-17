@@ -2,10 +2,12 @@ name: Template smoke
 
 # Generates the built-in fastapi-react template for real and runs its install, lint,
 # test and smoke, then breaks it on purpose to check smoke fails with a named cause and
-# leaves no process, port or file behind (daemon/tests/templates/).
+# leaves no process, port or file behind. Also runs the template's contract, lint-rule and
+# format tests, which need the same tools (all of daemon/tests/templates/).
 on:
   push:
     paths:
+      - templates/**
       - daemon/src/spoolhq/templates/**
       - daemon/src/spoolhq/services/templates/**
       - daemon/src/spoolhq/services/gates/**
@@ -13,6 +15,7 @@ on:
       - .github/workflows/template.yml
   pull_request:
     paths:
+      - templates/**
       - daemon/src/spoolhq/templates/**
       - daemon/src/spoolhq/services/templates/**
       - daemon/src/spoolhq/services/gates/**
@@ -68,6 +71,6 @@ jobs:
         with:
           node-version-file: daemon/src/spoolhq/templates/fastapi-react/frontend/.node-version
       - run: just install-daemon
-      - run: uv run --directory daemon pytest -q -m template_smoke tests/templates
+      - run: uv run --directory daemon pytest -q --expected-skips=template tests/templates
         env:
           SPOOLHQ_TEMPLATE_SMOKE: "1"

@@ -56,8 +56,8 @@ test: test-daemon test-desktop test-rust
 # At most 8 workers: `-n auto` starts one per core (24 on a dev laptop) and peaked at 5.6 GB
 # against 3 GB with 8, for ~12 s more; CI runners have fewer cores, so CI is unaffected (DECISIONS 618).
 # `-rs --no-fold-skipped` lists every skipped test by name, with its reason.
-test-daemon:
-    uv run --directory daemon pytest -n auto --maxprocesses 8 -rs --no-fold-skipped --cov=spoolhq --cov-report=term-missing:skip-covered --cov-fail-under=85
+test-daemon *args:
+    uv run --directory daemon pytest -n auto --maxprocesses 8 -rs --no-fold-skipped --cov=spoolhq --cov-report=term-missing:skip-covered --cov-fail-under=85 {{ args }}
 
 test-desktop:
     pnpm --dir desktop exec vitest run --coverage
