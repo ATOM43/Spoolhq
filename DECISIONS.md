@@ -650,3 +650,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 644 · The high-water mark is the best of the last `gates.coverage_window` merges, default 5 · docs/decisions/runloop.md
 645 · `spool coverage reset` is the one way to lower the mark by hand, and it refuses inside a run · docs/decisions/runloop.md
 646 · The coverage retry line states the rule and names no check that would catch a breach · docs/decisions/runloop.md
+647 · The coverage window defaults to 3, since the floor, not the window, bounds erosion · docs/decisions/runloop.md
+648 · A template may set `gates.coverage_floor`, and `fastapi-react` sets 80 · docs/decisions/projects-tickets.md

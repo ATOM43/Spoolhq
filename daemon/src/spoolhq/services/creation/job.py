@@ -252,6 +252,8 @@ class Runner:
             description = contract.description
             if contract.coverage_report is not None:
                 extra.setdefault("gates", {})["coverage_report"] = contract.coverage_report
+            if contract.coverage_floor is not None:
+                extra.setdefault("gates", {})["coverage_floor"] = contract.coverage_floor
             if contract.acceptance_dir is not None:
                 extra.setdefault("gates", {})["acceptance_dir"] = contract.acceptance_dir
             if contract.sample_data is not None:

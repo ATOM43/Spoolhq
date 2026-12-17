@@ -832,7 +832,7 @@ def test_the_coverage_settings_are_bounded(projects_dir: Path, git_repo: Path) -
         for bad in (-0.1, 100.1, "nan"):
             data["gates"] = {key: bad}
             assert errors_for(projects_dir, data)[0].startswith(f"project.yaml: gates.{key}: ")
-    assert gates.coverage_window == 5
+    assert gates.coverage_window == 3
     for wrong in (0, 1.5, 1001):
         data["gates"] = {"coverage_window": wrong}
         assert errors_for(projects_dir, data)[0].startswith("project.yaml: gates.coverage_window: ")

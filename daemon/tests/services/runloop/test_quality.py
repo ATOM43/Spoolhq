@@ -12,6 +12,7 @@ import pytest
 
 from spoolhq.services.gates import Coverage, GateRun, GateStatus
 from spoolhq.services.projects import load_project, save_project
+from spoolhq.services.projects.model import GatesSettings
 from spoolhq.services.runloop import LocalIntegrator
 from spoolhq.services.runloop.model import RunContext
 from spoolhq.services.runloop.quality import _coverage, record_merge
@@ -215,23 +216,25 @@ def mark(log: RunLog, window: int = 5) -> float | None:
     return coverage_mark(log, window).value
 
 
-def merge(log: RunLog, total: float, ticket: str = "T01") -> dict[str, object]:
+def merge(log: RunLog, total: float, ticket: str = "T01", window: int = 5) -> dict[str, object]:
     """Land a ticket whose gates measured ``total``; its ``integrate`` payload."""
     run = log.start_run(ticket)
     attempt = log.start_attempt(run.id, AttemptKind.INITIAL)
     write_artifact(attempt, ArtifactName.GATES, json.dumps({"coverage": total}))
     log.finish_attempt(attempt.id, "approved")
     log.set_run_status(run.id, RunStatus.DONE)
-    record_merge(log, run.id, ticket, {"commit": "abc"}, 5)
+    record_merge(log, run.id, ticket, {"commit": "abc"}, window)
     events = log.events_since(0, run_id=run.id, limit=1_000)
     return next(dict(e.payload) for e in events if e.kind is EventKind.INTEGRATE)
 
 
-def measure(worktree: Path, log: RunLog, total: float) -> Coverage:
+def measure(worktree: Path, log: RunLog, total: float, window: int = 5) -> Coverage:
     """The check of a ticket whose test command reported ``total``."""
     text = json.dumps({"totals": {"percent_covered": total}})
     (worktree / "coverage.json").write_text(text, encoding="utf-8")
-    return _coverage(coverage_ctx(worktree, log, "coverage.json", floor=85), PASSED_TEST)
+    return _coverage(
+        coverage_ctx(worktree, log, "coverage.json", floor=85, window=window), PASSED_TEST
+    )
 
 
 def test_a_merge_above_the_mark_raises_it_and_says_so(tmp_path: Path, log: RunLog) -> None:
@@ -275,29 +278,53 @@ def test_a_short_history_uses_what_there_is(tmp_path: Path, log: RunLog) -> None
     assert coverage_mark(log, 1) == CoverageMark(98.5, 1)  # the last merge's
 
 
-def test_dogfood_run_2_one_early_100_then_four_at_98_84(tmp_path: Path, log: RunLog) -> None:
-    """T01 merged at 100% on a nearly empty project; T06 to T09 merged at 98.84%. While the
-    100 is one of the last five merges, 98.84 is 1.16 below it and fails: the window bounds
-    how long that lasts, it doesn't let the first ones through."""
-    merge(log, 100)
+DEFAULT_WINDOW = GatesSettings().coverage_window
+
+
+def test_dogfood_run_2_one_early_100_then_98_84s(tmp_path: Path, log: RunLog) -> None:
+    """One 100% on a nearly empty project, then nothing but 98.84%. While the 100 is in the
+    window, 98.84 is 1.16 below it and fails; the window bounds how long that lasts."""
+    merge(log, 100, window=DEFAULT_WINDOW)
     states = []
-    for number in range(2, 8):
-        states.append(measure(tmp_path, log, 98.84).state)
-        merge(log, 98.84, f"T{number:02}")
-        if number == 6:
-            assert mark(log) == 98.84  # the sixth merge pushed the 100 out
-    assert states == ["failed"] * 5 + ["passed"]
+    for number in range(2, 6):
+        states.append(measure(tmp_path, log, 98.84, DEFAULT_WINDOW).state)
+        merge(log, 98.84, f"T{number:02}", DEFAULT_WINDOW)
+    assert states == ["failed", "failed", "failed", "passed"]
+    assert mark(log, DEFAULT_WINDOW) == 98.84
 
 
-def test_dogfood_run_2_as_it_merged(tmp_path: Path, log: RunLog) -> None:
-    """The real totals, T01 to T09. T06 and T07 still fail, because T01 and T02 both merged
-    at 100%; T08 and T09 pass, which the all-time mark refused."""
-    states = {}
-    totals = (100, 100, 99.65, 99.41, 99.27, 98.84, 98.84, 98.84, 98.84)
-    for number, total in enumerate(totals, 1):
-        states[f"T{number:02}"] = measure(tmp_path, log, total).state
-        merge(log, total, f"T{number:02}")
-    assert [ticket for ticket, state in states.items() if state == "failed"] == ["T06", "T07"]
+# Dogfood run 2 as recorded: each ticket's coverage rejections, then the total it merged at.
+RUN_2: dict[str, tuple[list[float], float]] = {
+    "T01": ([], 100),
+    "T02": ([90.91, 99.49, 99.49], 100),
+    "T03": ([96.5, 96.5], 99.65),
+    "T04": ([98.82, 99.12, 99.12], 99.41),
+    "T05": ([98.55], 99.27),
+    "T06": ([], 98.84),
+    "T07": ([], 98.84),
+    "T08": ([], 98.84),
+    "T09": ([], 98.84),
+    "T10": ([], 99.04),
+    "T11": ([], 99.04),
+}
+
+
+@pytest.mark.parametrize(("window", "refused"), [(DEFAULT_WINDOW, []), (5, ["T06", "T07"])])
+def test_dogfood_run_2_replayed(
+    tmp_path: Path, log: RunLog, window: int, refused: list[str]
+) -> None:
+    """The default refuses no ticket that merged, and four of the nine rejections pass. Five
+    would refuse T06 and T07, because T02 merged at 100% too."""
+    passing, merged_but_refused = [], []
+    for ticket, (rejected, total) in RUN_2.items():
+        for attempt in rejected:
+            if measure(tmp_path, log, attempt, window).state == "passed":
+                passing.append((ticket, attempt))
+        if measure(tmp_path, log, total, window).state == "failed":
+            merged_but_refused.append(ticket)
+        merge(log, total, ticket, window)
+    assert passing == [("T02", 99.49), ("T02", 99.49), ("T04", 99.12), ("T04", 99.12)]
+    assert merged_but_refused == refused
 
 
 def test_coverage_loses_at_most_the_tolerance_per_window(tmp_path: Path, log: RunLog) -> None:

@@ -3,7 +3,7 @@
 It sits at the template root (and is never copied into the generated project): the
 template's name, a description for the planner and the ``install``, ``lint`` and
 ``test`` commands the gates run, with the same no-shell rule as ``project.yaml``, and
-optionally the coverage report its test command writes and its ``format``,
+optionally the coverage report its test command writes, its coverage floor and its ``format``,
 ``format_check``, ``smoke`` and ``start`` commands.
 """
 
@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Any
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, ValidationError
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
 from ruamel.yaml.error import MarkedYAMLError, YAMLError
 
 from spoolhq.services.gates import check_gate_command
@@ -86,6 +86,8 @@ class TemplateContract(_Strict):
     commands: TemplateCommands
     coverage_report: PathPattern | None = None
     """The report its test command writes, set as ``gates.coverage_report``."""
+    coverage_floor: float | None = Field(default=None, ge=0, le=100)
+    """The total no ticket may go below, set as ``gates.coverage_floor``."""
     sample_data: PathPattern | None = None
     """The folder of sample data it ships, set as ``context.sample_data_dir``."""
     acceptance_dir: PathPattern | None = None

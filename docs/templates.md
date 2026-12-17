@@ -42,6 +42,7 @@ commands:
   smoke: just smoke # optional
   start: just start # optional
 coverage_report: backend/coverage.xml   # optional
+coverage_floor: 80                      # optional
 sample_data: Inputs                     # optional
 acceptance_dir: tests/acceptance        # optional
 ```
@@ -54,6 +55,7 @@ acceptance_dir: tests/acceptance        # optional
 | `commands.dev` | no | Same rule. Documentation only: SpoolHQ never runs it and `project.yaml` doesn't store it. |
 | `commands.format`, `commands.format_check`, `commands.smoke`, `commands.start` | no | Same rule. Checked by the [contract check](#the-contract-check) when declared, and copied into a generated project's `project.yaml` when declared (only the template sets them; the New project form doesn't). `format_check` is the formatter in check mode (non-zero when files would change, alters nothing), run by the [format gate](gates.md#format); a template declaring `format` declares it too (a test over the built-in templates checks). `smoke` is the [smoke gate](gates.md#smoke)'s command; `start` starts the app in a non-reload mode on the port given as its last argument and keeps running until stopped. |
 | `coverage_report` | no | The report the `test` command writes (Cobertura XML or a JSON summary), a repo-relative path without `..`. Copied into `project.yaml` as `gates.coverage_report`, so the [test guard](gates.md#coverage) compares totals from the first ticket. |
+| `coverage_floor` | no | Number from 0 to 100: the total no ticket may go below. Copied into `project.yaml` as `gates.coverage_floor`; without it a project has no floor. |
 | `acceptance_dir` | no | Where its projects keep the tickets' acceptance cases, a repo-relative path without `..`. Copied into `project.yaml` as `gates.acceptance_dir` ([acceptance](gates.md#acceptance)). |
 | `sample_data` | no | The folder of sample data the template ships, a repo-relative path without `..`. Copied into `project.yaml` as `context.sample_data_dir`, so the [planner](planner.md#inputs) anchors criteria to its values. |
 
@@ -121,7 +123,7 @@ A generated project starts in the split layout SpoolHQ writes at each merge ([no
 - `DECISIONS.md`: the index header (what the index is and that SpoolHQ adds the lines), no entries. Keep lines in it from starting with `N. `, `- ` or `* `, or the first merge would read them as old flat entries.
 - `docs/decisions/.gitkeep`, so the folder exists before the first decision.
 - `CLAUDE.md`: rules only. It says progress and decisions go in the run note, never into the notes files, that a ticket's full note ends up in `docs/progress/T<NN>.md` and its 80-word summary in `PROGRESS.md`, and that nothing is archived.
-- `project.yaml` (written by SpoolHQ, not the template) lists every setting with its default, including `notes.decision_areas`, `gates.max_file_lines` and, from the contract, `gates.coverage_report`.
+- `project.yaml` (written by SpoolHQ, not the template) lists every setting with its default, including `notes.decision_areas`, `gates.max_file_lines` and, from the contract, `gates.coverage_report` and `gates.coverage_floor`.
 
 A template keeps its own line check if it has one; SpoolHQ's built-in [file-size gate](gates.md#file-size) runs in every project anyway.
 
@@ -129,7 +131,7 @@ A built-in template also goes in `daemon/src/spoolhq/templates/<name>/`; that fo
 
 ## `fastapi-react`
 
-The first built-in: a FastAPI backend (`backend/`: SQLAlchemy 2 on SQLite, Alembic, pytest with an 80% coverage floor writing `backend/coverage.xml` (git-ignored; set as `gates.coverage_report`), ruff with `S` and `PLW1514` (preview limited to that named rule, as in SpoolHQ), mypy strict, `app/api` on top of `app/services/<domain>` on top of `app/core`, enforced by import-linter) and a React frontend (`frontend/`: Vite, strict TypeScript, Vitest and Testing Library, ESLint and Prettier, Feature-Sliced Design enforced by eslint-plugin-boundaries), with an example `items` domain through every layer, a justfile (`install`, `dev`, `start`, `lint` with a 500-line check on `backend/app`, `backend/migrations` and `frontend/src`, tests exempt, `format` and `format-check`, ruff format and Prettier over both packages, `test`, `smoke`), GitHub Actions CI, and the [notes layout](#the-notes-layout). The generated project's `README.md` describes its structure. Every dependency is pinned, in `backend/pyproject.toml` and `uv.lock` and in `frontend/package.json` and `pnpm-lock.yaml`.
+The first built-in: a FastAPI backend (`backend/`: SQLAlchemy 2 on SQLite, Alembic, pytest with an 80% coverage floor writing `backend/coverage.xml` (git-ignored; set as `gates.coverage_report`, with `gates.coverage_floor: 80`), ruff with `S` and `PLW1514` (preview limited to that named rule, as in SpoolHQ), mypy strict, `app/api` on top of `app/services/<domain>` on top of `app/core`, enforced by import-linter) and a React frontend (`frontend/`: Vite, strict TypeScript, Vitest and Testing Library, ESLint and Prettier, Feature-Sliced Design enforced by eslint-plugin-boundaries), with an example `items` domain through every layer, a justfile (`install`, `dev`, `start`, `lint` with a 500-line check on `backend/app`, `backend/migrations` and `frontend/src`, tests exempt, `format` and `format-check`, ruff format and Prettier over both packages, `test`, `smoke`), GitHub Actions CI, and the [notes layout](#the-notes-layout). The generated project's `README.md` describes its structure. Every dependency is pinned, in `backend/pyproject.toml` and `uv.lock` and in `frontend/package.json` and `pnpm-lock.yaml`.
 
 ### Its smoke recipe
 

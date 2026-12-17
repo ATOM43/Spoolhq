@@ -164,6 +164,33 @@ def test_two_identical_failures_stop_with_no_progress_and_spend_no_more(
     assert attempts[-1].status is AttemptStatus.GATES_FAILED
 
 
+@pytest.mark.parametrize("stopped", [True, False])
+def test_stopping_on_coverage_names_the_reset(
+    make_loop: LoopFactory, transcripts: Transcripts, registry: RunRegistry, stopped: bool
+) -> None:
+    line = "Coverage is more than the tolerance below the high-water mark: measured 95%"
+    test = gate_result("test", GateStatus.PASSED if stopped else GateStatus.FAILED)
+    failing = GateRun((test, guard(line)))
+    loop, _ = make_loop(
+        [transcripts.implement() for _ in range(2)],
+        [transcripts.review("approve")],
+        gates=[failing, failing],
+    )
+    loop.start("demo", "next")
+    loop.wait("demo")
+    run = registry.get("demo").run_log.get_run(1)
+    assert run.status is RunStatus.BLOCKED
+    reason = str(run.reason)
+    assert reason.startswith("no progress: attempts 1 and 2 failed the same way, ")
+    # A test that fails along with coverage is a test failure: the reset wouldn't help.
+    assert ("`spool coverage reset demo`" in reason) is stopped
+    if stopped:
+        assert reason.endswith(
+            "coverage (coverage). If lower coverage is right here, run `spool coverage reset demo` "
+            "to lower the mark (it doesn't change the floor), then unblock the ticket."
+        )
+
+
 def test_failures_that_change_do_not_stop(
     make_loop: LoopFactory, transcripts: Transcripts, registry: RunRegistry
 ) -> None:

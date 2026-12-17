@@ -28,3 +28,4 @@ commands:
   smoke: just smoke
   start: just start
 coverage_report: backend/coverage.xml
+coverage_floor: 80

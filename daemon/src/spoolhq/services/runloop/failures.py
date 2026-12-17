@@ -167,8 +167,13 @@ def reject(
     if before is None or (before.failure or {}).get("fingerprint") != failure.fingerprint:
         return None
     record_failure(log, attempt, failure.record(stop=NO_PROGRESS))
-    return Ending(
-        EndKind.BLOCKED,
+    reason = (
         f"no progress: attempts {before.number} and {attempt.number} failed the same way, "
-        f"{failure.describe()}",
+        f"{failure.describe()}"
     )
+    if failure.cls is FailureClass.COVERAGE:
+        reason += (
+            f". If lower coverage is right here, run `spool coverage reset {ctx.project.name}` "
+            "to lower the mark (it doesn't change the floor), then unblock the ticket."
+        )
+    return Ending(EndKind.BLOCKED, reason)

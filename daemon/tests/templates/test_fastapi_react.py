@@ -13,9 +13,9 @@ from typer.testing import CliRunner
 
 import spoolhq
 from spoolhq.cli import app
-from spoolhq.services.gates import gate_env, read_total
+from spoolhq.services.gates import Coverage, gate_env, read_total
 from spoolhq.services.projects import load_project
-from spoolhq.services.templates import init_repo, open_template, render
+from spoolhq.services.templates import init_repo, load_contract, open_template, render
 from tests.conftest import run_git
 
 pytestmark = [
@@ -90,6 +90,7 @@ def test_init_generates_one_commit_and_fills_the_commands(
     assert project.template.name == "fastapi-react"
     assert project.notes.decision_areas == ["general", "api", "data", "ui", "infra", "testing"]
     assert project.gates.coverage_report == "backend/coverage.xml"
+    assert project.gates.coverage_floor == 80
     assert "decision_areas:" in (projects_dir / "demo" / "project.yaml").read_text("utf-8")
     assert "Feature-Sliced Design" in (projects_dir / "demo" / "TEMPLATE.md").read_text("utf-8")
 
@@ -175,5 +176,9 @@ def test_the_test_recipe_writes_the_coverage_report(generated: Path) -> None:
     result = just(generated, "test")
     assert result.returncode == 0, result.stdout + result.stderr
     total = read_total(generated, "backend/coverage.xml")
-    assert total is not None and total >= 80
+    with open_template("fastapi-react") as template:
+        floor = load_contract(template.root, template.label).coverage_floor
+    assert floor == 80
+    # A fresh project passes its own floor, before there is any mark.
+    assert Coverage(total, floor=floor).state == "passed"
     assert run_git(generated, "status", "--porcelain", "--", "backend/coverage.xml") == ""

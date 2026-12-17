@@ -294,3 +294,10 @@ A follow-up to [T73](T73-coverage-ratchet-tolerance.md), whose all-time mark let
 - **The retry line** no longer says any check will reject tests written for the number. Decision 646 supersedes 643.
 - **The message and the Gates panel** say which merges the mark came from: `high-water mark 99.4% (best of the last 5 merges)`.
 - [x] CI is green on Linux, macOS and Windows
+
+## A window of three, and a floor in the template (2026-12-17)
+
+- **The window** defaults to 3 (`gates.coverage_window`), not 5. Run 2's recorded totals replayed: no ticket that merged is refused, and the same four rejections pass (T02 twice at 99.49, T04 twice at 99.12); the test also holds five, which refuses T06 and T07. One 100% followed only by 98.84s still refuses the first three and passes the fourth. Decision 647 supersedes 644.
+- **The floor:** `spoolhq-template.yaml` takes `coverage_floor`, and `fastapi-react` sets 80. Decision 648. A freshly generated project passes its gates with it.
+- **No progress on coverage:** the stop's reason names `spool coverage reset <project>`, and says it doesn't change the floor.
+- [ ] CI is green on Linux, macOS and Windows

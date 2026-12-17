@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T73, T76, T78, T81–T85 and the T43 and T48 
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
 
-## Five small fixes before T72
-
-The v0 design PNGs and screens spec are committed, and `CLAUDE.md` points UI work at them. Windows backslash paths in declared commands survive splitting, and `./scripts/x` resolves in the worktree. `just test-daemon` lists skipped tests by name. `spool gates run` never runs `format`, so it no longer rewrites a checkout. `fastapi-react` declares `format` and `format_check`. Decisions 630–632 (631 supersedes 629). Full note: [unticketed](docs/plan/unticketed.md).
-
 ## Template tests run in CI, and an unexpected skip fails the build
 
 All ten `test_fastapi_react.py` tests skipped on every CI system, because the daemon job has no pnpm. The Template smoke workflow now runs them on Linux, macOS and Windows. In CI, a skip not listed in `daemon/tests/expected_skips.toml` fails the job, and so does a listed test that neither skipped nor ran. Decision 633. Full note: [unticketed](docs/plan/unticketed.md).
@@ -31,3 +27,7 @@ The coverage check fails only below `gates.coverage_floor` (new, off by default)
 ## A recent coverage mark, a reset, and an honest retry line
 
 The coverage mark is now the best of the last `gates.coverage_window` merges (default 5), not the all-time best, so an early 100% ages out. `spool coverage reset` lowers it by hand, records why, and refuses inside a run. The coverage retry line no longer claims a check rejects tests written for the number. Messages name the window. Decisions 644–646 (644 supersedes 641, 646 supersedes 643). Full note: [unticketed](docs/plan/unticketed.md).
+
+## A window of three, and a floor in the template
+
+`gates.coverage_window` defaults to 3: replaying dogfood run 2, no ticket that merged is refused, and the same four coverage rejections pass. The floor, not the window, bounds erosion, so a template can set `coverage_floor` and `fastapi-react` sets 80. A ticket stopped for no progress on coverage names `spool coverage reset`. Decisions 647 (supersedes 644) and 648. Full note: [unticketed](docs/plan/unticketed.md).

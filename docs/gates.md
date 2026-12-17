@@ -183,7 +183,7 @@ Removed tests in backend/tests/test_review.py: 2 test functions before, 1 after 
 Added pytest.mark.skip in backend/tests/test_review.py:12 (test_limit_at_50hz); add the file to the ticket's allow_deletions if this is intended
 Deleted test file backend/tests/test_old.py; the ticket's Done when names it, so this looks intended, but it must be declared in the ticket's allow_deletions to be permitted
 Removed test adds two in src/sum.test.ts; add the file to the ticket's allow_deletions if this is intended
-Coverage is more than the tolerance below the high-water mark: measured 98.3%, high-water mark 99.4% (best of the last 5 merges), tolerance 1.0 points, floor 85%; the lowest that passes is 98.4%
+Coverage is more than the tolerance below the high-water mark: measured 98.3%, high-water mark 99.4% (best of the last 3 merges), tolerance 1.0 points, floor 85%; the lowest that passes is 98.4%
 ```
 
 ### Coverage
@@ -195,11 +195,11 @@ The check fails only when the total is:
 - below `gates.coverage_floor` (default 0: no floor), which no tolerance or mark overrides; or
 - more than `gates.coverage_tolerance` points (default 1.0) below the project's **high-water mark**. A tolerance of 0 fails any drop.
 
-**The high-water mark** is the highest total among the last `gates.coverage_window` merged tickets (default 5; fewer while the history is shorter). Every ticket is measured against it, not against the last merge, so coverage can lose at most the tolerance per window, not per ticket. An old high ages out after that many merges. Only a merge moves the window: if no ticket can meet the mark, nothing ages out, and it takes a reset, a smaller window or a larger tolerance.
+**The high-water mark** is the highest total among the last `gates.coverage_window` merged tickets (default 3; fewer while the history is shorter). Every ticket is measured against it, not against the last merge, so coverage can lose at most the tolerance per window, not per ticket. The window only slows erosion; what bounds it is `gates.coverage_floor`, so set one: without it, coverage can slide for as long as tickets keep landing at the limit. An old high ages out after that many merges. Only a merge moves the window: if no ticket can meet the mark, nothing ages out, and it takes a reset, a smaller window or a larger tolerance.
 
 Each merge's `integrate` event records the total in the `gates.json` that landed (the integration's gate rerun when main had moved, else the approved attempt's), and the mark before and after when it moved. The mark is read from those events in `state.db`, which is in the workspace, outside every worktree. Merges with no total don't count. The first merge with a total sets the mark; until then only the floor applies. A project from before the mark starts at the total in its `<workspace>/coverage.json`, which is only read.
 
-**Resetting it:** `spool coverage reset <project> [--reason "…"] [--yes]` is for a project that loses coverage on purpose, such as by deleting a well-tested module. It prints the mark now and after, and asks. The new mark is the last merge's total, and history starts again from there; if that already is the mark, the mark is cleared, and only the floor applies until the next merge sets it. Without `--yes` and a terminal it changes nothing. The reset is a `coverage.reset` event on the project's latest ticket run, shown by `spool runs list` and `spool runs show` and in that run's transcript.
+**Resetting it:** `spool coverage reset <project> [--reason "…"] [--yes]` is for a project that loses coverage on purpose, such as by deleting a well-tested module. It prints the mark now and after, and asks. A ticket [stopped for no progress](run-loop.md#failure-classes) on coverage names the command in its reason. The new mark is the last merge's total, and history starts again from there; if that already is the mark, the mark is cleared, and only the floor applies until the next merge sets it. Without `--yes` and a terminal it changes nothing. The reset is a `coverage.reset` event on the project's latest ticket run, shown by `spool runs list` and `spool runs show` and in that run's transcript.
 
 A run can't reset the mark: there is no API route, and the command refuses inside a worktree or where `SPOOLHQ_IN_RUN` is set, as it is for every agent and gate. That stops the command, not code determined to clear the variable or edit `state.db` itself: gates run as you, without a sandbox.
 
@@ -207,7 +207,7 @@ A configured report that is missing or unreadable **fails** the guard once there
 
 The guard's output always has the check's line. The Gates tab shows its numbers under the Test guard row, and `spool runs show` prints it per attempt:
 
-- `Coverage passed, 0.4 points to spare: measured 98.8%, high-water mark 99.4% (best of the last 5 merges), tolerance 1.0 points, floor 85%`
+- `Coverage passed, 0.4 points to spare: measured 98.8%, high-water mark 99.4% (best of the last 3 merges), tolerance 1.0 points, floor 85%`
 - `Coverage is below the floor: measured 84.9%, high-water mark 86% (the last merge), tolerance 1.0 points, floor 85%; the lowest that passes is 85%` (a total that fails both ways names the floor)
 - `Coverage not compared: no gates.coverage_report in project.yaml`
 - `Coverage not compared: the test gate didn't pass`

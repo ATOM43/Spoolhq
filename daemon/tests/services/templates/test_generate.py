@@ -155,6 +155,15 @@ def test_a_contract_may_name_its_coverage_report_inside_the_repo(tmp_path: Path)
         load_contract(template.root, template.label)
 
 
+def test_a_contract_may_set_a_coverage_floor(tmp_path: Path) -> None:
+    ok = make_template(tmp_path / "ok", contract=fixture_contract() + "coverage_floor: 80\n")
+    with open_template(str(ok)) as template:
+        assert load_contract(template.root, template.label).coverage_floor == 80
+    bad = make_template(tmp_path / "bad", contract=fixture_contract() + "coverage_floor: 101\n")
+    with pytest.raises(TemplateError, match="coverage_floor"), open_template(str(bad)) as template:
+        load_contract(template.root, template.label)
+
+
 def test_a_contract_may_declare_its_sample_data_inside_the_repo(tmp_path: Path) -> None:
     ok = make_template(tmp_path / "ok", contract=fixture_contract() + "sample_data: data/in\n")
     with open_template(str(ok)) as template:

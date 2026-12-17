@@ -260,7 +260,7 @@ class GatesSettings(_Strict):
     """The coverage report the test command writes (Cobertura XML or a JSON summary)."""
     coverage_tolerance: float = Field(default=DEFAULT_TOLERANCE, ge=0, le=100)
     """How many points below the project's coverage mark a ticket may be."""
-    coverage_window: int = Field(default=5, ge=1, le=1000)
+    coverage_window: int = Field(default=3, ge=1, le=1000)
     """The mark is the highest coverage among this many of the latest merges."""
     coverage_floor: float = Field(default=0, ge=0, le=100)
     """The coverage no ticket may go below, whatever the tolerance; 0 is no floor."""
