@@ -375,6 +375,7 @@ describe("Gates panel", () => {
     state: "passed",
     measured: 98.8,
     mark: 99.4,
+    merges: 5,
     tolerance: 1,
     floor: 85,
     lowest: 98.4,
@@ -385,12 +386,22 @@ describe("Gates panel", () => {
     [
       "a pass within the tolerance, with the room left",
       {},
-      "Coverage passed0.4 points to spareMeasured 98.8%High-water mark 99.4%Tolerance 1 pointsFloor 85%",
+      "Coverage passed0.4 points to spareMeasured 98.8%High-water mark 99.4% (best of the last 5 merges)Tolerance 1 pointsFloor 85%",
     ],
     [
       "a failure, with what it needs",
       { state: "failed", measured: 98.3 },
-      "Coverage failedneeds at least 98.4%Measured 98.3%High-water mark 99.4%Tolerance 1 pointsFloor 85%",
+      "Coverage failedneeds at least 98.4%Measured 98.3%High-water mark 99.4% (best of the last 5 merges)Tolerance 1 pointsFloor 85%",
+    ],
+    [
+      "a mark from a single merge",
+      { merges: 1 },
+      "Coverage passed0.4 points to spareMeasured 98.8%High-water mark 99.4% (the last merge)Tolerance 1 pointsFloor 85%",
+    ],
+    [
+      "a check from before the window",
+      { merges: null },
+      "Coverage passed0.4 points to spareMeasured 98.8%High-water mark 99.4%Tolerance 1 pointsFloor 85%",
     ],
     [
       "a project with no mark yet",

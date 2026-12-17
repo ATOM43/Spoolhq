@@ -183,6 +183,7 @@ def test_child_env_is_an_allowlist() -> None:
         "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1",
         "DISABLE_AUTOUPDATER": "1",
         "npm_config_verify_deps_before_run": "false",
+        "SPOOLHQ_IN_RUN": "1",
     }
 
 

@@ -21,7 +21,7 @@ For an approved run of T04, with `main` as the default branch:
    - If `main` moved, the worktree goes back to its branch and integration starts over at step 1. After 3 tries the run is blocked: `main kept moving during integration`.
    - **Journal: `advanced`.**
 6. **Tag** `ticket/T04`, lightweight. **Journal: `tagged`.**
-7. **Finish:** the ticket and the run are `done`, the worktree and its branch are torn down, the event `integrate` records `{"commit", "tag"}`, plus the new [coverage high-water mark](gates.md#coverage) when the landed `gates.json` (the rerun's, or the approved attempt's) raises it, and the run prints `T04 · integrate · merged 3f2a9c1 · ticket/T04`. **Journal: `done`.**
+7. **Finish:** the ticket and the run are `done`, the worktree and its branch are torn down, the event `integrate` records `{"commit", "tag"}`, plus the coverage of the landed `gates.json` (the rerun's, or the approved attempt's) and the new [high-water mark](gates.md#coverage) when that moves it, and the run prints `T04 · integrate · merged 3f2a9c1 · ticket/T04`. **Journal: `done`.**
 
 Each journal state is committed to `state.db` in its own transaction before the next step starts.
 

@@ -1,6 +1,6 @@
 """The shared environment allowlist for subprocesses (agents, gates, Graphify)."""
 
-from spoolhq.core.agent_policy import allowed_env
+from spoolhq.core.agent_policy import IN_RUN_VAR, allowed_env
 
 PARENT = {
     "PATH": "/usr/bin",
@@ -30,7 +30,7 @@ def test_windows_gets_what_processes_need_to_start() -> None:
 
 def test_windows_names_match_in_any_case() -> None:
     env = allowed_env({"SystemRoot": "C:\\Windows", "Temp": "C:\\T"}, platform="win32")
-    assert env == {"SystemRoot": "C:\\Windows", "Temp": "C:\\T"}
+    assert env == {"SystemRoot": "C:\\Windows", "Temp": "C:\\T", IN_RUN_VAR: "1"}
 
 
 def test_secrets_never_pass_on_any_platform() -> None:
@@ -48,5 +48,6 @@ def test_posix_output_is_unchanged() -> None:
         "TMPDIR": "/var/scratch/u",
         "TEMP": "C:\\Temp",
         "TMP": "C:\\Tmp",
+        IN_RUN_VAR: "1",
     }
     assert allowed_env(PARENT, platform="darwin") == allowed_env(PARENT, platform="linux")

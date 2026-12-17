@@ -73,7 +73,7 @@ describe("toRows", () => {
     expect(tool?.kind === "tool" && tool.result?.isError).toBe(true);
   });
 
-  it("notes a merge that moved the coverage high-water mark, and only that", () => {
+  it("notes each move of the coverage high-water mark, and only that", () => {
     const rows = toRows([
       ev("integrate", { commit: "a", coverage_mark: 99.4 }),
       ev("integrate", {
@@ -82,10 +82,28 @@ describe("toRows", () => {
         coverage_mark_before: 99.4,
       }),
       ev("integrate", { commit: "c" }),
+      ev("integrate", {
+        commit: "d",
+        coverage_mark: 98.8,
+        coverage_mark_before: 99.6,
+      }),
+      ev("coverage.reset", {
+        coverage_mark: 97,
+        coverage_mark_before: 98.8,
+        reason: "dropped the importer",
+      }),
+      ev("coverage.reset", {
+        coverage_mark: null,
+        coverage_mark_before: 97,
+        reason: null,
+      }),
     ]);
     expect(rows.map((row) => row.kind === "note" && row.text)).toEqual([
       "Coverage high-water mark set at 99.4%",
       "Coverage high-water mark rose from 99.4% to 99.6%",
+      "Coverage high-water mark moved from 99.6% to 98.8%: an older merge left the window",
+      "You reset the coverage high-water mark from 98.8% to 97%: dropped the importer",
+      "You reset the coverage high-water mark from 97% to none",
     ]);
   });
 

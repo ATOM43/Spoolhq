@@ -26,7 +26,9 @@ from spoolhq.services.runs import (
     RunLogError,
     Usage,
     attempt_files,
-    mark_rise,
+    mark_move,
+    mark_resets,
+    reset_text,
 )
 
 runs_app = typer.Typer(
@@ -125,11 +127,14 @@ def list_command(
     workspace = _workspace(project)
     with _run_log(workspace) as run_log:
         rows: list[tuple[str, ...]] = []
+        resets: list[str] = []
         if run_log is not None:
             try:
                 runs = run_log.list_runs(ticket_id=ticket, limit=limit)
             except ValueError as exc:
                 fail(f"error: {exc}")
+            if ticket is None:
+                resets = [reset_text(event) for event in mark_resets(run_log)]
             for run in runs:
                 attempts = run_log.list_attempts(run.id)
                 usage = run_log.run_usage(run.id)
@@ -149,6 +154,10 @@ def list_command(
         return
     for line in table([LIST_COLUMNS, *rows]):
         typer.echo(line)
+    if resets:
+        typer.echo("\nCoverage mark resets:")
+        for line in resets:
+            typer.echo(f"  {line}")
 
 
 @runs_app.command("show")
@@ -172,6 +181,7 @@ def show_command(
             for event in run_log.events_since(0, run_id=run_id, limit=100_000)
             if event.kind is EventKind.INTEGRATE
         ]
+        resets = [reset_text(event) for event in mark_resets(run_log) if event.run_id == run_id]
 
     fields = {
         "id": str(run.id),
@@ -185,8 +195,10 @@ def show_command(
         "cost": _cost(usage.cost_micro_usd),
         "daemon": run.daemon_instance,
     }
-    if rises := [rise for payload in merges if (rise := mark_rise(payload))]:
-        fields["coverage mark"] = rises[-1]
+    if moves := [move for payload in merges if (move := mark_move(payload))]:
+        fields["coverage mark"] = moves[-1]
+    if resets:
+        fields["coverage reset"] = "; ".join(resets)
     width = max(len(key) for key in fields) + 1
     for key, value in fields.items():
         typer.echo(f"{key + ':':<{width}} {value}")

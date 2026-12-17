@@ -227,7 +227,7 @@ Never edit the GGUF. The patched template belongs with the server's configuratio
 | 1. `--restricted` | Removes the command-running tools unless `--tools` names them, confines the built-in file tools to the worktree, loads only managed settings and `--settings` (a repository's `.claude/settings.json` and its hooks are never loaded), refuses `bypassPermissions`. | Claude Code |
 | 2. An allowlist | `--permission-mode dontAsk` with `--permission-prompts none`: nothing that isn't pre-approved runs, and denials are reported as `permission_denied` messages and in the result's `permission_denials`. `--disallowedTools WebFetch WebSearch mcp__*` and `--strict-mcp-config` remove web and MCP tools. | Claude Code |
 | 3. The OS sandbox | Bash commands run in bubblewrap (Linux) or Seatbelt (macOS): writes only to the worktree, a temp folder and the main repository's `.git` (not its `hooks/` or `config`), no network, and the credential files below denied. | The operating system, configured by Claude Code |
-| 4. A scrubbed environment | The `claude` process gets only allowlisted variables; Claude Code removes its own credentials from the commands it runs. | SpoolHQ (`child_env`) and Claude Code |
+| 4. A scrubbed environment | The `claude` process gets only allowlisted variables, plus `SPOOLHQ_IN_RUN=1`; Claude Code removes its own credentials from the commands it runs. | SpoolHQ (`child_env`) and Claude Code |
 
 SpoolHQ never passes `--dangerously-skip-permissions` or `bypassPermissions`; a test fails if either appears in `services/agents/` outside comments and docstrings.
 

@@ -1282,6 +1282,8 @@ export interface components {
             lowest: number;
             /** Text */
             text: string;
+            /** Merges */
+            merges?: number | null;
         };
         /**
          * CreateProject

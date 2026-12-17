@@ -64,6 +64,7 @@ def test_gate_env_drops_secrets_and_adds_ci_settings() -> None:
         "FORCE_COLOR": "0",
         "PY_COLORS": "0",
         "TZ": "UTC",
+        "SPOOLHQ_IN_RUN": "1",
     }
 
 

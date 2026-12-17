@@ -283,3 +283,14 @@ T71 shipped the formatting repair with no format gate: it read the failing lint 
 - **Triggers:** the workflow already ran on pushes touching the template, the template service and gates, not only on demand; `templates/**` is added. `test_layout.py` reads the workflow file and fails if a template path or the whole-folder command is dropped.
 - **Skip check:** `pytest --expected-skips SECTION` (`tests/skips.py`) compares the run with `tests/expected_skips.toml`. Both jobs pass it; see [testing.md](../testing.md#expected-skips). Decision 633.
 - **The list**, seeded from run 49085555571: 10 tests that need a real agent, model or GitHub repository, 8 smoke tests the Template smoke workflow runs, 4 Windows-only and 9 POSIX-only tests. So the daemon job skips 22 on Linux and macOS and 27 on Windows, and the template job none.
+
+## A recent coverage mark, a reset, and an honest retry line (2026-12-17)
+
+A follow-up to [T73](T73-coverage-ratchet-tolerance.md), whose all-time mark let one early ticket at 100% refuse every later one.
+
+- **The window:** the mark is the best of the last `gates.coverage_window` merges (new, default 5). Every merge's `integrate` event now records its coverage; T73's events and the old `coverage.json` total still count. No schema version. Decision 644 supersedes 641.
+- **Run 2, replayed on its recorded totals:** four of the nine coverage rejections pass (T02 twice at 99.49, T04 twice at 99.12), as under T73. Of the four tickets merged at 98.84%, T08 and T09 now pass; **T06 and T07 would still be refused**, because T01 and T02 both merged at 100% and are still among the last five. A window of 3 refuses none of them. With one 100 followed only by 98.84s, the first five are refused and the sixth passes. If refused tickets never merge, nothing ages out: that takes a reset.
+- **The reset:** `spool coverage reset <project> [--reason] [--yes]`, recorded as a `coverage.reset` event and shown in `spool runs list`, `spool runs show` and the transcript. Agents and gates get `SPOOLHQ_IN_RUN=1`, and the command refuses there and in a worktree. Decision 645.
+- **The retry line** no longer says any check will reject tests written for the number. Decision 646 supersedes 643.
+- **The message and the Gates panel** say which merges the mark came from: `high-water mark 99.4% (best of the last 5 merges)`.
+- [ ] CI is green on Linux, macOS and Windows

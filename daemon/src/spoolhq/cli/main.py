@@ -19,6 +19,7 @@ from spoolhq.cli.agents import agents_command
 from spoolhq.cli.client import ApiClient, ApiError, DaemonNotRunning
 from spoolhq.cli.common import fail as _fail
 from spoolhq.cli.common import settings as _settings
+from spoolhq.cli.coverage import coverage_app
 from spoolhq.cli.endpoints import endpoints_app
 from spoolhq.cli.gates import gates_app
 from spoolhq.cli.github import github_app, secrets_app
@@ -71,6 +72,7 @@ app.add_typer(prompt_app)
 app.add_typer(gates_app)
 app.add_typer(runs_app)
 app.add_typer(run_app)
+app.add_typer(coverage_app)
 app.add_typer(worktrees_app)
 app.add_typer(templates_app)
 app.add_typer(github_app)

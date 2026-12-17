@@ -647,3 +647,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 641 · The high-water mark is the highest one the merges' `integrate` events record · docs/decisions/runloop.md
 642 · `gates.coverage_floor` is new and off by default · docs/decisions/runloop.md
 643 · The coverage retry prompt warns against tests written for the number · docs/decisions/runloop.md
+644 · The high-water mark is the best of the last `gates.coverage_window` merges, default 5 · docs/decisions/runloop.md
+645 · `spool coverage reset` is the one way to lower the mark by hand, and it refuses inside a run · docs/decisions/runloop.md
+646 · The coverage retry line states the rule and names no check that would catch a breach · docs/decisions/runloop.md

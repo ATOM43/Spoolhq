@@ -4096,6 +4096,17 @@
           "text": {
             "type": "string",
             "title": "Text"
+          },
+          "merges": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merges"
           }
         },
         "type": "object",

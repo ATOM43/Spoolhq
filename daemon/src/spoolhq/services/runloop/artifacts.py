@@ -43,6 +43,8 @@ class CoverageReport:
     """The lowest total that passes."""
     text: str
     """The check in one line: the result and its numbers, or why there was none."""
+    merges: int | None = None
+    """How many merges the mark is the best of; null from when it was the best of all."""
 
 
 @dataclass(frozen=True)

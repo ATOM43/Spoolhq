@@ -43,20 +43,22 @@ def test_the_total_from_before_the_mark_is_still_read(tmp_path: Path) -> None:
 
 def test_the_t10_case_99_4_to_98_8_passes() -> None:
     """Dogfood: T10 was blocked by "Coverage fell from 99.4% to 98.8%"."""
-    check = Coverage(98.8, 99.4, 1.0, 85)
+    check = Coverage(98.8, 99.4, 1.0, 85, merges=3)
     assert check.state == "passed"
     assert check.text == (
         "Coverage passed, 0.4 points to spare: "
-        "measured 98.8%, high-water mark 99.4%, tolerance 1.0 points, floor 85%"
+        "measured 98.8%, high-water mark 99.4% (best of the last 3 merges), "
+        "tolerance 1.0 points, floor 85%"
     )
 
 
 def test_more_than_the_tolerance_below_the_mark_fails_and_names_every_number() -> None:
-    check = Coverage(98.3, 99.4, 1.0, 85)
+    check = Coverage(98.3, 99.4, 1.0, 85, merges=5)
     assert check.state == "failed"
     assert check.text == (
         "Coverage is more than the tolerance below the high-water mark: "
-        "measured 98.3%, high-water mark 99.4%, tolerance 1.0 points, floor 85%; "
+        "measured 98.3%, high-water mark 99.4% (best of the last 5 merges), "
+        "tolerance 1.0 points, floor 85%; "
         "the lowest that passes is 98.4%"
     )
 
@@ -66,7 +68,7 @@ def test_below_the_floor_fails_on_the_floor_not_the_tolerance() -> None:
     assert floor.state == "failed"
     assert floor.text == (
         "Coverage is below the floor: "
-        "measured 84.9%, high-water mark 86%, tolerance 1.0 points, floor 85%; "
+        "measured 84.9%, high-water mark 86% (the last merge), tolerance 1.0 points, floor 85%; "
         "the lowest that passes is 85%"
     )
 

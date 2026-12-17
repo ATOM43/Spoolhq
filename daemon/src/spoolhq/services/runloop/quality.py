@@ -1,10 +1,9 @@
 """The gates step of an attempt: the command gates, then the gates the run loop adds
-(acceptance, file size, test guard, secret scan), and the merge's event, which raises the
-coverage high-water mark. See ``docs/gates.md``."""
+(acceptance, file size, test guard, secret scan), and the merge's event, which carries the
+coverage that landed. See ``docs/gates.md``."""
 
 import dataclasses
 import json
-from pathlib import Path
 from typing import Any
 
 from spoolhq.services.gates import (
@@ -17,13 +16,13 @@ from spoolhq.services.gates import (
     high_entropy_values,
     read_total,
     scan_secrets,
-    stored_total,
 )
 from spoolhq.services.git import status_entries
 from spoolhq.services.runloop.acceptance import acceptance_gate
 from spoolhq.services.runloop.guards import ticket_changes
 from spoolhq.services.runloop.model import RunContext, record_phase, record_step
 from spoolhq.services.runs import (
+    COVERAGE,
     MARK,
     MARK_BEFORE,
     ArtifactName,
@@ -33,17 +32,12 @@ from spoolhq.services.runs import (
     attempt_dir,
     attempt_files,
     coverage_mark,
-    mark_rise,
+    has_merged,
+    mark_move,
+    merged_totals,
     redact_attempt,
     write_artifact,
 )
-
-
-def high_water_mark(run_log: RunLog, workspace: Path) -> float | None:
-    """The project's highest merged coverage; a project from before T73 starts at the
-    total SpoolHQ last stored for main."""
-    marks = [coverage_mark(run_log), stored_total(workspace)]
-    return max((mark for mark in marks if mark is not None), default=None)
 
 
 def _coverage(ctx: RunContext, commands: GateRun) -> Coverage:
@@ -53,7 +47,8 @@ def _coverage(ctx: RunContext, commands: GateRun) -> Coverage:
     if report is None:
         note = "Coverage not compared: no gates.coverage_report in project.yaml"
         return dataclasses.replace(check, note=note)
-    check = dataclasses.replace(check, mark=high_water_mark(ctx.run_log, ctx.workspace))
+    mark = coverage_mark(ctx.run_log, settings.coverage_window)
+    check = dataclasses.replace(check, mark=mark.value, merges=mark.merges)
     test = next((r for r in commands.results if r.name == "test"), None)
     if test is None or test.status is not GateStatus.PASSED:
         return dataclasses.replace(check, note="Coverage not compared: the test gate didn't pass")
@@ -99,13 +94,12 @@ def builtin_gates(
     return (acceptance, sizes, guard, secrets), coverage, found
 
 
-def _landed_coverage(run_log: RunLog, run_id: int) -> tuple[float, Path] | None:
-    """The coverage total of the gates that landed, and its workspace."""
+def _landed_coverage(run_log: RunLog, run_id: int) -> float | None:
+    """The coverage total of the gates that landed."""
     attempts = run_log.list_attempts(run_id)
     if not attempts:
         return None
-    workspace = attempts[-1].workspace
-    path = attempt_files(workspace, attempts[-1]).get(ArtifactName.GATES.value)
+    path = attempt_files(attempts[-1].workspace, attempts[-1]).get(ArtifactName.GATES.value)
     if path is None:
         return None
     try:
@@ -114,21 +108,27 @@ def _landed_coverage(run_log: RunLog, run_id: int) -> tuple[float, Path] | None:
         return None
     if not isinstance(total, int | float) or isinstance(total, bool):
         return None
-    return float(total), workspace
+    return float(total)
 
 
-def record_merge(run_log: RunLog, run_id: int, ticket_id: str, payload: dict[str, Any]) -> None:
-    """Append the merge's ``integrate`` event. Coverage above the high-water mark (or the
-    first measured) raises it: the event carries the new mark and the one before."""
-    if (landed := _landed_coverage(run_log, run_id)) is not None:
-        total, workspace = landed
-        mark = high_water_mark(run_log, workspace)
-        if mark is None or total > mark:
-            payload = {**payload, MARK: total, MARK_BEFORE: mark}
+def record_merge(
+    run_log: RunLog, run_id: int, ticket_id: str, payload: dict[str, Any], window: int
+) -> None:
+    """Append the merge's ``integrate`` event with the coverage that landed and, when that
+    moves the high-water mark (a new best, or an old one leaving the window), the new mark
+    and the one before. Safe to repeat: a merge counts once in the window."""
+    if has_merged(run_log, run_id):
+        return
+    if (total := _landed_coverage(run_log, run_id)) is not None:
+        recent = merged_totals(run_log, window)
+        before, after = max(recent, default=None), max([total, *recent][:window])
+        payload = {**payload, COVERAGE: total}
+        if after != before:
+            payload |= {MARK: after, MARK_BEFORE: before}
     run_log.append_event(run_id, EventKind.INTEGRATE, payload)
-    if rise := mark_rise(payload):
+    if move := mark_move(payload):
         record_phase(
-            run_log, run_id, "coverage", f"{ticket_id} · coverage · high-water mark {rise}"
+            run_log, run_id, "coverage", f"{ticket_id} · coverage · high-water mark {move}"
         )
 
 

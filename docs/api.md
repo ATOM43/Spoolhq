@@ -315,7 +315,8 @@ What a run records, by `type` (the `data` models are in the OpenAPI components):
 | `agent.usage` | `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_creation_tokens` | per model message |
 | `agent.denied` | `tool`, `input_summary`, `reason` | a tool call the policy refused |
 | `agent.rate_limit`, `agent.warning` | `status`, `reset_at`; `text`, `line` | usage-limit notices; a line of output the parser skipped |
-| `log`, `integrate`, `policy.decision` | `LogData`, `IntegrateData` (`commit`, `tag`, `pr`), `PolicyDecisionData` | |
+| `log`, `integrate`, `policy.decision` | `LogData`, `IntegrateData` (`commit`, `tag`, `pr`; `coverage`, `coverage_mark`, `coverage_mark_before` when measured), `PolicyDecisionData` | |
+| `coverage.reset` | `coverage_mark` (null when cleared), `coverage_mark_before`, `reason` | a person ran `spool coverage reset` ([coverage](gates.md#coverage)) |
 
 The `agent.*` events are the implementer's, recorded on its attempt; the reviewer's stream stays in the attempt's `transcript.jsonl` only. Agent and tool text is untrusted. Codex reports no tool results (its calls have no `agent.tool_result`).
 

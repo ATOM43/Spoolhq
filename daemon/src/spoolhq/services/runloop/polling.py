@@ -273,7 +273,8 @@ class GitHubPoller:
                 logger.warning("cannot delete the PR branch", extra={"error": str(exc)})
         apply_transition(settings.name, tid, "done", projects_dir=self.loop.projects_dir)
         run_log.set_run_status(run.id, RunStatus.DONE)
-        record_merge(run_log, run.id, tid, {"commit": merge, "tag": tag, "pr": number})
+        payload = {"commit": merge, "tag": tag, "pr": number}
+        record_merge(run_log, run.id, tid, payload, settings.gates.coverage_window)
         if journal := pull_request_integration(run_log, run.id):
             set_integration_state(run_log, journal.id, IntegrationState.DONE, commit_sha=merge)
         record_phase(run_log, run.id, "done", f"{tid} · done · PR #{number} merged as {merge[:7]}")

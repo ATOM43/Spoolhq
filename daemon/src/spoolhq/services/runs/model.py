@@ -90,6 +90,8 @@ class EventKind(StrEnum):
     REVIEW_VERDICT = "review.verdict"
     LOG = "log"
     INTEGRATE = "integrate"
+    COVERAGE_RESET = "coverage.reset"
+    """A person lowered the coverage mark (``spool coverage reset``), never a run."""
     POLICY_DECISION = "policy.decision"
     TRACKER_FAILED = "tracker.failed"
     """A tracker action failed for good: ``{"action", "ticket_id", "error"}`` (T24)."""

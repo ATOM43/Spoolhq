@@ -1,5 +1,6 @@
 """The test guard and secret scan through whole runs: a found secret goes back to the
-implementer and is stored nowhere, and merges raise the coverage high-water mark, never lower it."""
+implementer and is stored nowhere, and the coverage high-water mark is the best of the
+recent merges."""
 
 import json
 import logging
@@ -13,16 +14,19 @@ from spoolhq.services.gates import Coverage, GateRun, GateStatus
 from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runloop import LocalIntegrator
 from spoolhq.services.runloop.model import RunContext
-from spoolhq.services.runloop.quality import _coverage, high_water_mark, record_merge
+from spoolhq.services.runloop.quality import _coverage, record_merge
 from spoolhq.services.runs import (
     ArtifactName,
     AttemptKind,
+    CoverageMark,
     EventKind,
     RunLog,
     RunRegistry,
     RunStatus,
     attempt_dir,
     coverage_mark,
+    mark_resets,
+    reset_mark,
     state_db_path,
     write_artifact,
 )
@@ -153,7 +157,7 @@ def test_the_first_merge_sets_the_mark_and_a_drop_goes_back(
         "measured 91.2%, high-water mark none yet, tolerance 1.0 points, floor 0%"
     )
     log = registry.get("demo").run_log
-    assert coverage_mark(log) == 91.2
+    assert mark(log) == 91.2
     assert "T01 · coverage · high-water mark none → 91.2%" in phases(log)
 
     dropped = transcripts.implement(report("0.884"))
@@ -166,11 +170,12 @@ def test_the_first_merge_sets_the_mark_and_a_drop_goes_back(
     run(second)
     prompt = loop_prompts(second)[1]
     assert "the lowest that passes is 90.2%" in prompt
-    assert "Tests written to raise the percentage" in prompt
-    assert "Tests written to raise the percentage" not in loop_prompts(second)[0]
+    assert "A test written only to move the percentage" in prompt
+    assert "A test written only to move the percentage" not in loop_prompts(second)[0]
     latest = log.list_runs()[0]
     assert latest.status is RunStatus.DONE
-    assert coverage_mark(log) == 91.2  # 90.9 landed within the tolerance
+    assert mark(log) == 91.2  # 90.9 landed within the tolerance
+    assert mark_resets(log) == []
     # The mark is in the workspace's run history, outside every worktree.
     worktree = second.agents.implementer.calls[0][1].worktree  # type: ignore[attr-defined]
     assert state_db_path(project).is_file()
@@ -183,10 +188,10 @@ def phases(log: RunLog) -> list[str]:
 
 
 def coverage_ctx(
-    worktree: Path, run_log: RunLog, report: str | None, tolerance: float = 1.0, floor: float = 0
+    worktree: Path, run_log: RunLog, report: str | None, floor: float = 0, window: int = 5
 ) -> RunContext:
     gates = SimpleNamespace(
-        coverage_report=report, coverage_tolerance=tolerance, coverage_floor=floor
+        coverage_report=report, coverage_tolerance=1.0, coverage_floor=floor, coverage_window=window
     )
     ctx = SimpleNamespace(
         project=SimpleNamespace(gates=gates),
@@ -206,6 +211,10 @@ def log(registry: RunRegistry) -> RunLog:
     return registry.get("demo").run_log
 
 
+def mark(log: RunLog, window: int = 5) -> float | None:
+    return coverage_mark(log, window).value
+
+
 def merge(log: RunLog, total: float, ticket: str = "T01") -> dict[str, object]:
     """Land a ticket whose gates measured ``total``; its ``integrate`` payload."""
     run = log.start_run(ticket)
@@ -213,7 +222,7 @@ def merge(log: RunLog, total: float, ticket: str = "T01") -> dict[str, object]:
     write_artifact(attempt, ArtifactName.GATES, json.dumps({"coverage": total}))
     log.finish_attempt(attempt.id, "approved")
     log.set_run_status(run.id, RunStatus.DONE)
-    record_merge(log, run.id, ticket, {"commit": "abc"})
+    record_merge(log, run.id, ticket, {"commit": "abc"}, 5)
     events = log.events_since(0, run_id=run.id, limit=1_000)
     return next(dict(e.payload) for e in events if e.kind is EventKind.INTEGRATE)
 
@@ -228,32 +237,111 @@ def measure(worktree: Path, log: RunLog, total: float) -> Coverage:
 def test_a_merge_above_the_mark_raises_it_and_says_so(tmp_path: Path, log: RunLog) -> None:
     assert merge(log, 99.4) == {
         "commit": "abc",
+        "coverage": 99.4,
         "coverage_mark": 99.4,
         "coverage_mark_before": None,
     }
     assert measure(tmp_path, log, 99.6).state == "passed"
-    assert coverage_mark(log) == 99.4  # measuring alone moves nothing
+    assert mark(log) == 99.4  # measuring alone moves nothing
     raised = merge(log, 99.6, "T02")
     assert (raised["coverage_mark_before"], raised["coverage_mark"]) == (99.4, 99.6)
-    assert coverage_mark(log) == 99.6
+    assert mark(log) == 99.6
     assert "T02 · coverage · high-water mark 99.4% → 99.6%" in phases(log)
 
 
 def test_a_merge_below_the_mark_does_not_lower_it(log: RunLog) -> None:
     merge(log, 99.4)
-    assert merge(log, 98.8, "T02") == {"commit": "abc"}
-    assert coverage_mark(log) == 99.4
+    assert merge(log, 98.8, "T02") == {"commit": "abc", "coverage": 98.8}
+    assert mark(log) == 99.4
 
 
-def test_ten_drops_within_the_tolerance_cannot_walk_the_mark_down(
-    tmp_path: Path, log: RunLog
-) -> None:
+def test_the_mark_is_the_best_of_the_window_and_an_old_best_ages_out(log: RunLog) -> None:
+    for number, total in enumerate((100, 99.5, 99.0, 98.9, 98.8), 1):
+        merge(log, total, f"T{number:02}")
+    assert coverage_mark(log, 5) == CoverageMark(100, 5)
+    sixth = merge(log, 98.8, "T06")
+    assert coverage_mark(log, 5) == CoverageMark(99.5, 5)
+    # The move is recorded, not silent.
+    assert (sixth["coverage_mark_before"], sixth["coverage_mark"]) == (100, 99.5)
+    assert "T06 · coverage · high-water mark 100% → 99.5%" in phases(log)
+
+
+def test_a_short_history_uses_what_there_is(tmp_path: Path, log: RunLog) -> None:
+    assert coverage_mark(log, 5) == CoverageMark(None, 0)
+    assert measure(tmp_path, log, 85.1).state == "passed"  # no mark: only the floor applies
+    for number, total in enumerate((98.0, 99.0, 98.5), 1):
+        merge(log, total, f"T{number:02}")
+    assert coverage_mark(log, 5) == CoverageMark(99.0, 3)
+    assert coverage_mark(log, 1) == CoverageMark(98.5, 1)  # the last merge's
+
+
+def test_dogfood_run_2_one_early_100_then_four_at_98_84(tmp_path: Path, log: RunLog) -> None:
+    """T01 merged at 100% on a nearly empty project; T06 to T09 merged at 98.84%. While the
+    100 is one of the last five merges, 98.84 is 1.16 below it and fails: the window bounds
+    how long that lasts, it doesn't let the first ones through."""
+    merge(log, 100)
+    states = []
+    for number in range(2, 8):
+        states.append(measure(tmp_path, log, 98.84).state)
+        merge(log, 98.84, f"T{number:02}")
+        if number == 6:
+            assert mark(log) == 98.84  # the sixth merge pushed the 100 out
+    assert states == ["failed"] * 5 + ["passed"]
+
+
+def test_dogfood_run_2_as_it_merged(tmp_path: Path, log: RunLog) -> None:
+    """The real totals, T01 to T09. T06 and T07 still fail, because T01 and T02 both merged
+    at 100%; T08 and T09 pass, which the all-time mark refused."""
+    states = {}
+    totals = (100, 100, 99.65, 99.41, 99.27, 98.84, 98.84, 98.84, 98.84)
+    for number, total in enumerate(totals, 1):
+        states[f"T{number:02}"] = measure(tmp_path, log, total).state
+        merge(log, total, f"T{number:02}")
+    assert [ticket for ticket, state in states.items() if state == "failed"] == ["T06", "T07"]
+
+
+def test_coverage_loses_at_most_the_tolerance_per_window(tmp_path: Path, log: RunLog) -> None:
+    """Every ticket lands at the lowest total that passes."""
     merge(log, 99.4)
+    landed = []
     for number in range(2, 12):
-        assert measure(tmp_path, log, 98.5).state == "passed"
-        merge(log, 98.5, f"T{number:02}")
-    assert coverage_mark(log) == 99.4
-    assert measure(tmp_path, log, 98.3).state == "failed"
+        lowest = measure(tmp_path, log, 99).lowest
+        landed.append(lowest)
+        merge(log, lowest, f"T{number:02}")
+    assert landed == [98.4] * 5 + [97.4] * 5
+
+
+def test_a_merge_recorded_twice_counts_once(log: RunLog) -> None:
+    """Recovery after a crash repeats ``finish``."""
+    merge(log, 99.4)
+    merge(log, 98.8, "T02")
+    run = log.list_runs()[0]
+    record_merge(log, run.id, "T02", {"commit": "abc"}, 5)
+    assert coverage_mark(log, 5) == CoverageMark(99.4, 2)
+
+
+def test_t73s_events_count_with_the_mark_they_raised(log: RunLog) -> None:
+    run = log.start_run("T01")
+    log.append_event(run.id, EventKind.INTEGRATE, {"commit": "a", "coverage_mark": 99.4})
+    log.append_event(run.id, EventKind.INTEGRATE, {"commit": "b"})  # below it: no total kept
+    assert coverage_mark(log, 5) == CoverageMark(99.4, 1)
+
+
+def test_a_reset_lowers_the_mark_and_history_starts_there(tmp_path: Path, log: RunLog) -> None:
+    merge(log, 100)
+    merge(log, 98.84, "T02")
+    assert measure(tmp_path, log, 98.5).state == "failed"
+    reset_mark(log, 100, 98.84, "T01 was an empty project")
+    assert coverage_mark(log, 5) == CoverageMark(98.84, 1)
+    after = measure(tmp_path, log, 98.5)
+    assert (after.state, after.mark) == ("passed", 98.84)
+    merge(log, 98.5, "T03")
+    assert coverage_mark(log, 5) == CoverageMark(98.84, 2)
+    reset_mark(log, 98.84, None)
+    assert coverage_mark(log, 5) == CoverageMark(None, 0)
+    assert measure(tmp_path, log, 90).state == "passed"
+    merge(log, 90, "T04")
+    assert coverage_mark(log, 5) == CoverageMark(90, 1)
 
 
 def test_nothing_in_the_worktree_can_set_the_mark(tmp_path: Path, log: RunLog) -> None:
@@ -270,13 +358,17 @@ def test_nothing_in_the_worktree_can_set_the_mark(tmp_path: Path, log: RunLog) -
 
 
 def test_a_project_from_before_the_mark_starts_at_mains_stored_total(log: RunLog) -> None:
-    assert high_water_mark(log, log.workspace) is None
+    assert mark(log) is None
     stored = log.workspace / "coverage.json"
     stored.write_text('{"total": 99.04, "ticket": "T11"}', encoding="utf-8")
-    assert high_water_mark(log, log.workspace) == 99.04
+    assert coverage_mark(log, 5) == CoverageMark(99.04, 1)
     assert "coverage_mark" not in merge(log, 98.5)
-    merge(log, 99.5, "T02")
-    assert high_water_mark(log, log.workspace) == 99.5
+    assert coverage_mark(log, 5) == CoverageMark(99.04, 2)
+    for number in range(2, 6):
+        merge(log, 98.5, f"T{number:02}")
+    assert mark(log) == 98.5  # it ages out like a merge
+    reset_mark(log, 98.5, None)
+    assert mark(log) is None  # and doesn't come back after a reset
 
 
 @pytest.mark.parametrize("content", [None, "not a report", '{"totals": {}}'])

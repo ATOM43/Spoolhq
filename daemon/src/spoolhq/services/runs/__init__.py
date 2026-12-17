@@ -8,7 +8,21 @@ drives these is ``services/runloop``. See ``docs/runs.md``.
 """
 
 from spoolhq.services.runs.bus import EventBus, Subscription
-from spoolhq.services.runs.coverage import MARK, MARK_BEFORE, coverage_mark, mark_rise
+from spoolhq.services.runs.coverage import (
+    COVERAGE,
+    MARK,
+    MARK_BEFORE,
+    CoverageMark,
+    coverage_mark,
+    has_merged,
+    mark_after_reset,
+    mark_move,
+    mark_resets,
+    mark_text,
+    merged_totals,
+    reset_mark,
+    reset_text,
+)
 from spoolhq.services.runs.db import (
     SCHEMA_VERSION,
     RunLogError,
@@ -78,10 +92,19 @@ from spoolhq.services.runs.totals import (
 )
 
 __all__ = [
+    "COVERAGE",
     "MARK",
     "MARK_BEFORE",
+    "CoverageMark",
     "coverage_mark",
-    "mark_rise",
+    "has_merged",
+    "mark_after_reset",
+    "mark_move",
+    "mark_resets",
+    "mark_text",
+    "merged_totals",
+    "reset_mark",
+    "reset_text",
     "EventPage",
     "page_events",
     "TicketActivity",

@@ -226,6 +226,7 @@ def test_child_env_is_an_allowlist() -> None:
         "CODEX_HOME": "/home/me/.codex-alt",
         "CODEX_CA_CERTIFICATE": "/etc/ssl/corp.pem",
         "npm_config_verify_deps_before_run": "false",
+        "SPOOLHQ_IN_RUN": "1",
     }
     with_token = child_env(parent, platform="linux", endpoint_token="spool-token")  # noqa: S106
     assert set(with_token) - set(env) == {"SPOOLHQ_ENDPOINT_TOKEN_CODEX_CLI"}

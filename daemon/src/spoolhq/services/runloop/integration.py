@@ -132,7 +132,7 @@ def _set_run(run_log: RunLog, run_id: int, status: RunStatus, reason: str | None
 def finish(
     run_log: RunLog,
     manager: WorktreeManager,
-    project: str,
+    project: Project,
     projects_dir: Path,
     journal: Integration,
     branch: str | None,
@@ -143,7 +143,7 @@ def finish(
     if sha is None:
         raise ValueError(f"integration {journal.id} has no commit")
     create_tag(manager.repo, tag, sha)
-    apply_transition(project, journal.ticket_id, "done", projects_dir=projects_dir)
+    apply_transition(project.name, journal.ticket_id, "done", projects_dir=projects_dir)
     # Detached during the squash, so git can't name the branch; it is passed in.
     path = manager.path_for(journal.ticket_id)
     if branch is not None:
@@ -151,7 +151,8 @@ def finish(
     else:
         manager.teardown(journal.ticket_id)
     _set_run(run_log, journal.run_id, RunStatus.DONE)
-    record_merge(run_log, journal.run_id, journal.ticket_id, {"commit": sha, "tag": tag})
+    payload, window = {"commit": sha, "tag": tag}, project.gates.coverage_window
+    record_merge(run_log, journal.run_id, journal.ticket_id, payload, window)
     set_integration_state(run_log, journal.id, IntegrationState.DONE)
 
 
@@ -350,7 +351,7 @@ class LocalIntegrator:
         finish(
             ctx.run_log,
             ctx.worktrees,
-            ctx.project.name,
+            ctx.project,
             ctx.projects_dir,
             journal,
             ctx.worktree.branch,
@@ -436,12 +437,12 @@ def recover_integrations(
                     pass  # main catches up at the next integration's fetch
                 create_tag(repo, tag_name(tid), sha)
                 publish_tag(project, tid)
-                finish(run_log, manager, project.name, projects_dir, journal, run_branch)
+                finish(run_log, manager, project, projects_dir, journal, run_branch)
                 actions.append(f"{tid}: finished, pushed as {sha[:7]}")
                 continue
         main = branch_sha(repo, branch)
         if sha is not None and main is not None and is_ancestor(repo, sha, main):
-            finish(run_log, manager, project.name, projects_dir, journal, run_branch)
+            finish(run_log, manager, project, projects_dir, journal, run_branch)
             actions.append(f"{tid}: finished, merged as {sha[:7]}")
             continue
         try:

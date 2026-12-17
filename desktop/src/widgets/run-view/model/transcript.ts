@@ -165,9 +165,21 @@ export function toRows(events: readonly RunEvent[]): Row[] {
             text:
               before === null
                 ? `Coverage high-water mark set at ${String(mark)}%`
-                : `Coverage high-water mark rose from ${String(before)}% to ${String(mark)}%`,
+                : mark > before
+                  ? `Coverage high-water mark rose from ${String(before)}% to ${String(mark)}%`
+                  : `Coverage high-water mark moved from ${String(before)}% to ${String(mark)}%: an older merge left the window`,
           });
         }
+        break;
+      }
+      case "coverage.reset": {
+        const mark = num(data.coverage_mark);
+        const reason = str(data.reason);
+        rows.push({
+          kind: "note",
+          seq: event.seq,
+          text: `You reset the coverage high-water mark from ${String(num(data.coverage_mark_before))}% to ${mark === null ? "none" : `${String(mark)}%`}${reason === "" ? "" : `: ${reason}`}`,
+        });
         break;
       }
       case "attempt.started":

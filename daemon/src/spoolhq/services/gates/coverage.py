@@ -70,9 +70,11 @@ class Coverage:
 
     total: float | None = None
     mark: float | None = None
-    """The highest total a merged ticket reached; None until one merged with a total."""
+    """The best total of the recent merges; None until one merged with a total."""
     tolerance: float = DEFAULT_TOLERANCE
     floor: float = 0.0
+    merges: int = 1
+    """How many merges the mark is the best of."""
     note: str = ""
     """Why nothing was measured."""
     problem: str = ""
@@ -99,7 +101,8 @@ class Coverage:
         relies on to tell a coverage failure from the guard's others."""
         if self.problem or self.total is None:
             return self.problem or self.note
-        mark = "none yet" if self.mark is None else f"{self.mark:g}%"
+        window = f"best of the last {self.merges} merges" if self.merges > 1 else "the last merge"
+        mark = "none yet" if self.mark is None else f"{self.mark:g}% ({window})"
         numbers = (
             f"measured {self.total:g}%, high-water mark {mark}, "
             f"tolerance {self.tolerance} points, floor {self.floor:g}%"
@@ -121,6 +124,7 @@ class Coverage:
             "state": self.state,
             "measured": self.total,
             "mark": self.mark,
+            "merges": self.merges,
             "tolerance": self.tolerance,
             "floor": self.floor,
             "lowest": self.lowest,

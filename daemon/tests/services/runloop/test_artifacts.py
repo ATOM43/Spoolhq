@@ -200,7 +200,7 @@ def test_an_empty_diff_has_no_files() -> None:
 
 
 def test_the_coverage_check_is_reported_and_old_files_have_none() -> None:
-    check = Coverage(98.8, 99.4, 1.0, 85)
+    check = Coverage(98.8, 99.4, 1.0, 85, merges=3)
     report = gates_report({"passed": True, "results": [], "coverage_check": check.record()})
     assert report.coverage is not None
     assert (report.coverage.state, report.coverage.measured, report.coverage.mark) == (
@@ -209,5 +209,8 @@ def test_the_coverage_check_is_reported_and_old_files_have_none() -> None:
         99.4,
     )
     assert (report.coverage.tolerance, report.coverage.lowest) == (1.0, 98.4)
-    assert report.coverage.text == check.text
+    assert (report.coverage.merges, report.coverage.text) == (3, check.text)
+    old = {key: value for key, value in check.record().items() if key != "merges"}
+    before = gates_report({"passed": True, "results": [], "coverage_check": old}).coverage
+    assert before is not None and before.merges is None
     assert gates_report({"passed": True, "results": [], "coverage": 98.8}).coverage is None

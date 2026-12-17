@@ -42,14 +42,17 @@ ENV_ALLOWED_WINDOWS = frozenset(
 )
 ENV_ALLOWED_PREFIXES = ("LC_",)
 
+# Set for every such child, so a command only a person may run can refuse inside a run.
+IN_RUN_VAR = "SPOOLHQ_IN_RUN"
+
 
 def allowed_env(
     parent: Mapping[str, str], *, platform: str, extra: Collection[str] = ()
 ) -> dict[str, str]:
-    """The variables of ``parent`` on the allowlist (plus ``extra``), nothing else."""
+    """The variables of ``parent`` on the allowlist (plus ``extra``), and IN_RUN_VAR."""
     windows = platform == "win32"
     allowed = ENV_ALLOWED | ENV_ALLOWED_WINDOWS if windows else ENV_ALLOWED
-    env: dict[str, str] = {}
+    env = {IN_RUN_VAR: "1"}
     for name, value in parent.items():
         key = name.upper() if windows else name  # Windows names ignore case
         if key in allowed or key in extra or key.startswith(ENV_ALLOWED_PREFIXES):

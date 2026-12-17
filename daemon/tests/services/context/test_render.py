@@ -382,3 +382,16 @@ def test_a_ticket_too_big_even_without_gate_output_is_still_a_budget_error() -> 
     inputs = fixture_inputs(ticket=fixture_ticket(body="word " * 400_000), previous=previous)
     with pytest.raises(ContextBudgetError):
         build_implementer_prompt(inputs)
+
+
+def test_the_coverage_line_states_the_rule_and_claims_no_enforcement() -> None:
+    text = build_implementer_prompt(fixture_inputs(previous=gate_retry(failure_class="coverage")))
+    line = next(line for line in text.text.splitlines() if line.startswith("- Coverage failed"))
+    assert line == (
+        "- Coverage failed; the output above gives the lowest total that passes. The fix is to "
+        "test behaviour this ticket actually added. A test written only to move the percentage "
+        "(asserting an unreachable state, asserting on a constant, running code without checking "
+        "its result) is not acceptable work."
+    )
+    claims = ("reject", "guard", "review", "detect", "caught", "blocked", "gate", "will be")
+    assert not [word for word in claims if word in line.lower()]
