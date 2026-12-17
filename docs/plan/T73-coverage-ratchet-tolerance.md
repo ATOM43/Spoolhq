@@ -21,7 +21,7 @@ Done when:
 - [x] The `coverage` retry prompt carries the threshold and the line about not writing tests for the number
 - [x] The Gates panel and `spool` show measured, mark and tolerance, and a pass within tolerance reads as a pass
 - [x] Plan.md, the T73 file and the totals are updated
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+- [x] Lint and tests pass, and CI is green on Linux, macOS and Windows
 
 ## Progress
 
