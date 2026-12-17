@@ -1,18 +1,23 @@
 """`spool runs list|show`: read-only views of a project's run log."""
 
+import json
 from pathlib import Path
 
 from typer.testing import CliRunner
 
 from spoolhq.cli import app
+from spoolhq.services.gates import Coverage
 from spoolhq.services.runs import (
+    ArtifactName,
     AttemptKind,
     AttemptStatus,
+    EventKind,
     RunLog,
     RunStatus,
     record_failure,
     record_repair,
     state_db_path,
+    write_artifact,
 )
 from tests.conftest import FixedClock
 
@@ -111,6 +116,26 @@ def test_runs_show_lists_attempts_with_folders(workspace: Path, clock: FixedCloc
         ],
         ["2", "gate_retry", "approved", "-", "10", "5", "-", "runs/T04/002"],
     ]
+
+
+def test_runs_show_prints_each_coverage_check_and_the_marks_rise(
+    workspace: Path, clock: FixedClock
+) -> None:
+    first, _ = seed(workspace, clock)
+    before = runner.invoke(app, ["runs", "show", "demo", str(first)])
+    assert "overage" not in before.output
+    failed, passed = Coverage(98.3, 99.4), Coverage(99.6, 99.4)
+    with RunLog(workspace, clock=clock, daemon_instance="x") as log:
+        for attempt, check in zip(log.list_attempts(first), (failed, passed), strict=True):
+            data = {"passed": False, "results": [], "coverage_check": check.record()}
+            write_artifact(attempt, ArtifactName.GATES, json.dumps(data))
+        payload = {"commit": "abc", "coverage_mark": 99.6, "coverage_mark_before": 99.4}
+        log.append_event(first, EventKind.INTEGRATE, payload)
+    result = runner.invoke(app, ["runs", "show", "demo", str(first)])
+    assert result.exit_code == 0, result.output
+    assert f"1  ✗ {failed.text}" in result.output
+    assert f"2  ✓ {passed.text}" in result.output
+    assert "coverage mark: 99.4% → 99.6%" in result.output
 
 
 def test_runs_show_a_run_without_attempts(workspace: Path, clock: FixedClock) -> None:

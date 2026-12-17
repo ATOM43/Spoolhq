@@ -643,3 +643,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 637 · Unverifiable items alone block the ticket at once, on its plan · docs/decisions/runloop.md
 638 · `needs_human` now only means the reviewer's answer could not be read twice · docs/decisions/runloop.md
 639 · The review's diff starts at the merge base with the default branch · docs/decisions/runloop.md
+640 · The coverage check fails only below a floor, or past a tolerance below the high-water mark · docs/decisions/runloop.md
+641 · The high-water mark is the highest one the merges' `integrate` events record · docs/decisions/runloop.md
+642 · `gates.coverage_floor` is new and off by default · docs/decisions/runloop.md
+643 · The coverage retry prompt warns against tests written for the number · docs/decisions/runloop.md

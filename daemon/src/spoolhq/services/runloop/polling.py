@@ -51,7 +51,7 @@ from spoolhq.services.runloop.delivery import GitHubFactory
 from spoolhq.services.runloop.integration import publish_tag, tag_name
 from spoolhq.services.runloop.loop import RunLoop
 from spoolhq.services.runloop.model import RunLoopError, record_phase, user_errors
-from spoolhq.services.runloop.quality import record_main_coverage
+from spoolhq.services.runloop.quality import record_merge
 from spoolhq.services.runs import (
     AttemptKind,
     EventKind,
@@ -272,11 +272,8 @@ class GitHubPoller:
             except GitError as exc:
                 logger.warning("cannot delete the PR branch", extra={"error": str(exc)})
         apply_transition(settings.name, tid, "done", projects_dir=self.loop.projects_dir)
-        record_main_coverage(run_log, run.id, tid)
         run_log.set_run_status(run.id, RunStatus.DONE)
-        run_log.append_event(
-            run.id, EventKind.INTEGRATE, {"commit": merge, "tag": tag, "pr": number}
-        )
+        record_merge(run_log, run.id, tid, {"commit": merge, "tag": tag, "pr": number})
         if journal := pull_request_integration(run_log, run.id):
             set_integration_state(run_log, journal.id, IntegrationState.DONE, commit_sha=merge)
         record_phase(run_log, run.id, "done", f"{tid} · done · PR #{number} merged as {merge[:7]}")

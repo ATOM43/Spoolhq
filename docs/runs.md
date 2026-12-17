@@ -136,7 +136,7 @@ Every lifecycle change appends its event in the same transaction:
 | `run.status` | `set_run_status`, `reopen_run` | `{"from", "to", "reason"}`, plus `"reset_at"` when set |
 | `run.interrupted` | `recover_interrupted` | `{"from", "reason", "attempt_ids"}` |
 | `run.phase` | the run loop | `{"phase", "text"}`: one per phase change; `text` is the line `spool run` prints |
-| `integrate` | integration | `{"commit", "tag"}`: the ticket's squash commit landed on the default branch |
+| `integrate` | integration | `{"commit", "tag"}`: the ticket's squash commit landed on the default branch; plus `"coverage_mark"` and `"coverage_mark_before"` when the merge raised the [coverage high-water mark](gates.md#coverage), which is read back from these events |
 | `policy.decision` | `record_policy` (integration) | `{"mode", "rules"}`, plus `"approved_by_user": true` after `spool run approve`: the [merge policy](merge-policy.md)'s decision |
 | `tracker.failed` | the tracker sync | `{"action", "ticket_id", "error"}`: a [tracker action](tracker.md#the-outbox-and-failures) failed for the 5th time; recorded on the ticket's latest run (the run itself for a run comment) |
 | `attempt.started` | `start_attempt` | `{"number", "kind", "dir", "backend", "model"}` |
@@ -207,7 +207,7 @@ error: another SpoolHQ daemon is already running (pid 4242)
 
 ```sh
 spool runs list <project> [--ticket T04] [--limit 50]   # id, ticket, status, started, attempts, tokens; newest first
-spool runs show <project> <run_id>                      # the run, then its attempts with usage and folder
+spool runs show <project> <run_id>                      # the run, its attempts with usage and folder, and their coverage checks
 ```
 
 Like `spool tickets` and `spool plan`, these call the service directly, so the daemon need not be running. They open `state.db` read-only (`file:…?mode=ro`, `query_only`), so they never migrate, never run recovery and never change anything; a project with no `state.db` yet has no runs. An unknown project or run exits 1 with a one-line message (`error: run 99 not found`).

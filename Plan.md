@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **82 tickets in 6 phases, about 194.5 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **82 tickets in 6 phases, about 195 hours** for one developer.
 
 **What v1 includes**
 
@@ -134,7 +134,7 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T70](docs/plan/T70-acceptance-tests-land-before-the-implementer.md) | Acceptance tests land before the implementer | 5 Release | T67, T69 | 4 |
 | [T71](docs/plan/T71-classify-failures-stop-on-no-progress-format-by-code.md) | Classify a failure, fix the mechanical ones in code, stop when nothing improves | 5 Release | T13, T67 | 4 |
 | [T72](docs/plan/T72-the-reviewer-reviews-scope-and-code-decides-the-verdict.md) | The reviewer checks scope too, and code decides the verdict | 5 Release | T12 | 3 |
-| [T73](docs/plan/T73-coverage-ratchet-tolerance.md) | Coverage ratchet tolerance | 5 Release | T48 | 1.5 |
+| [T73](docs/plan/T73-coverage-ratchet-tolerance.md) | Coverage ratchet tolerance | 5 Release | T48 | 2 |
 | [T74](docs/plan/T74-reserved-names-and-the-permission-line-in-the-context-pack.md) | Reserved names, and the permission line where the agent reads it | 5 Release | T46 | 2 |
 | [T75](docs/plan/T75-the-agent-can-run-the-project-s-own-tests-in-the-sandbox.md) | The agent can run the project's tests in its sandbox | 5 Release | T55 | 3 |
 | [T76](docs/plan/T76-unattended-mode.md) | Unattended mode | 5 Release | T67, T68 | 3.5 |
@@ -146,7 +146,7 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T83](docs/plan/T83-the-planner-names-the-interface-each-ticket-creates.md) | The planner names the interface each ticket creates | 3 Planner and Git | T69, T70 | 3 |
 | [T84](docs/plan/T84-a-project-picks-an-endpoint-and-runs-use-it.md) | A project picks an endpoint and runs use it | 3 Planner and Git | T78 | 3 |
 | [T85](docs/plan/T85-a-flag-set-on-an-action-clears-on-every-outcome.md) | A flag set on an action clears on every outcome | 4 Desktop UI | T32, T39, T40 | 3 |
-|  | **Total** |  |  | **194.5** |
+|  | **Total** |  |  | **195** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T33 → T34 → T35 → T36 → T21 → T37 → T22 → T39 → T40 → T23 → T49 → T50 → T52 → T26 (48.5 h).
 

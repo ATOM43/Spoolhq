@@ -164,7 +164,7 @@ The fifth gate, `test_guard` ("Test guard" in the app), keeps a ticket from maki
 
 - deletes a test file;
 - removes tests from a test file it keeps, or adds a skip or focus marker to one (below);
-- lowers coverage (below).
+- fails the coverage check (below).
 
 **Python test files** that parse before and after are read with the standard library's `ast`, never run:
 
@@ -183,20 +183,29 @@ Removed tests in backend/tests/test_review.py: 2 test functions before, 1 after 
 Added pytest.mark.skip in backend/tests/test_review.py:12 (test_limit_at_50hz); add the file to the ticket's allow_deletions if this is intended
 Deleted test file backend/tests/test_old.py; the ticket's Done when names it, so this looks intended, but it must be declared in the ticket's allow_deletions to be permitted
 Removed test adds two in src/sum.test.ts; add the file to the ticket's allow_deletions if this is intended
-Coverage fell from 91.2% to 88.4%
+Coverage is more than the tolerance below the high-water mark: measured 98.3%, high-water mark 99.4%, tolerance 1.0 points, floor 85%; the lowest that passes is 98.4%
 ```
 
 ### Coverage
 
-With `gates.coverage_report` set (a repo-relative path the test command writes), the guard reads the ticket's total after the test gate passes: Cobertura XML (the root tag's `line-rate`, read with a regex, never an XML parser), coverage.py's JSON (`totals.percent_covered`) or Istanbul's `coverage-summary.json` (`total.lines.pct`). A path that leaves the worktree counts as missing. The total goes into the attempt's `gates.json` as `coverage`.
+With `gates.coverage_report` set (a repo-relative path the test command writes), the guard reads the ticket's total after the test gate passes: Cobertura XML (the root tag's `line-rate`, read with a regex, never an XML parser), coverage.py's JSON (`totals.percent_covered`) or Istanbul's `coverage-summary.json` (`total.lines.pct`). A path that leaves the worktree counts as missing. The total goes into the attempt's `gates.json` as `coverage`, and the whole check as `coverage_check`.
 
-Main's total lives in `<workspace>/coverage.json`. Once it has one, a configured report that is missing or unreadable **fails** the guard with `Coverage report backend/coverage.xml wasn't written; the test command must write it`: a ticket can't skip the comparison by no longer writing the file. While main has no total yet, it is skipped with a note (below). At each merge (a local or direct one, at the integration's finish, and a merged pull request, when the poller sees it), the total in the `gates.json` that landed becomes main's: the integration's gate rerun when main had moved, else the approved attempt's. The gate fails when the ticket's total is more than 0.5 points below main's. Otherwise the gate output says what happened and the gate passes:
+The check fails only when the total is:
 
-- `Coverage 90.9% (main 91.2%)`
-- `Coverage 91.2% recorded; main has none stored yet` (the first merge stores it)
+- below `gates.coverage_floor` (default 0: no floor), which no tolerance or mark overrides; or
+- more than `gates.coverage_tolerance` points (default 1.0) below the project's **high-water mark**. A tolerance of 0 fails any drop.
+
+**The high-water mark** is the highest total a merged ticket reached. Every ticket is measured against it, not against the last merge, so a run of small drops can't walk coverage down: after ten tickets at 98.5% under a mark of 99.4%, 98.3% still fails. A merge above it raises it, with the total in the `gates.json` that landed: the integration's gate rerun when main had moved, else the approved attempt's. The merge's `integrate` event records the new mark and the one before, and the mark is the highest any event holds. Events are append-only, so nothing lowers it, and `state.db` is in the workspace, outside every worktree. There is no way to reset it. The first merge with a total sets it; until then only the floor applies. A project from before the mark starts at the total in its `<workspace>/coverage.json`, which is now only read.
+
+A configured report that is missing or unreadable **fails** the guard once there is a mark or a floor, with `Coverage report backend/coverage.xml wasn't written; the test command must write it`: a ticket can't skip the check by no longer writing the file.
+
+The guard's output always has the check's line. The Gates tab shows its numbers under the Test guard row, and `spool runs show` prints it per attempt:
+
+- `Coverage passed, 0.4 points to spare: measured 98.8%, high-water mark 99.4%, tolerance 1.0 points, floor 85%`
+- `Coverage is below the floor: measured 84.9%, high-water mark 86%, tolerance 1.0 points, floor 85%; the lowest that passes is 85%` (a total that fails both ways names the floor)
 - `Coverage not compared: no gates.coverage_report in project.yaml`
 - `Coverage not compared: the test gate didn't pass`
-- `Coverage not compared: backend/coverage.xml is missing or unreadable` (only while main has no total)
+- `Coverage not compared: backend/coverage.xml is missing or unreadable` (only with no mark and no floor)
 
 ## Secret scan
 

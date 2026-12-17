@@ -817,3 +817,20 @@ def test_file_size_gate_settings(projects_dir: Path, git_repo: Path) -> None:
     assert errors_for(projects_dir, data)[0].startswith(
         "project.yaml: gates.max_file_lines_exempt[0]: "
     )
+
+
+def test_coverage_tolerance_and_floor_are_bounded_settings(
+    projects_dir: Path, git_repo: Path
+) -> None:
+    data = valid_data(git_repo)
+    write_project(projects_dir, data)
+    gates = load_project("demo", projects_dir=projects_dir).gates
+    assert (gates.coverage_tolerance, gates.coverage_floor) == (1.0, 0)
+    data["gates"] = {"coverage_tolerance": 0, "coverage_floor": 85}
+    write_project(projects_dir, data)
+    gates = load_project("demo", projects_dir=projects_dir).gates
+    assert (gates.coverage_tolerance, gates.coverage_floor) == (0, 85)
+    for key in ("coverage_tolerance", "coverage_floor"):
+        for bad in (-0.1, 100.1, "nan"):
+            data["gates"] = {key: bad}
+            assert errors_for(projects_dir, data)[0].startswith(f"project.yaml: gates.{key}: ")

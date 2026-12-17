@@ -1,6 +1,6 @@
 """The test guard: deleted, removed, skipped or focused tests fail unless the ticket's
 allow_deletions covers the file (a "Done when" item naming them only changes the message);
-coverage may fall at most half a point."""
+a failing coverage check fails it too."""
 
 from pathlib import Path
 
@@ -159,18 +159,10 @@ def test_non_test_files_are_ignored(tmp_path: Path) -> None:
     assert guard(tmp_path, [change])[0] is GateStatus.PASSED
 
 
-def test_coverage_more_than_half_a_point_down_fails(tmp_path: Path) -> None:
-    status, text = guard(tmp_path, [], coverage=Coverage(88.4, 91.2))
-    assert status is GateStatus.FAILED
-    assert text == "Coverage fell from 91.2% to 88.4%"
-
-
-def test_coverage_within_half_a_point_passes(tmp_path: Path) -> None:
-    assert guard(tmp_path, [], coverage=Coverage(90.9, 91.2)) == (
-        GateStatus.PASSED,
-        "Coverage 90.9% (main 91.2%)",
-    )
-    assert guard(tmp_path, [], coverage=Coverage(90.7, 91.2))[0] is GateStatus.PASSED
+def test_the_coverage_rule_decides_and_its_line_is_the_output(tmp_path: Path) -> None:
+    low, fine = Coverage(88.4, 91.2), Coverage(90.9, 91.2)
+    assert guard(tmp_path, [], coverage=low) == (GateStatus.FAILED, low.text)
+    assert guard(tmp_path, [], coverage=fine) == (GateStatus.PASSED, fine.text)
 
 
 def test_a_skipped_coverage_check_says_why(tmp_path: Path) -> None:
@@ -180,7 +172,7 @@ def test_a_skipped_coverage_check_says_why(tmp_path: Path) -> None:
 
 def test_a_coverage_problem_fails_the_guard(tmp_path: Path) -> None:
     problem = "Coverage report coverage.xml wasn't written; the test command must write it"
-    coverage = Coverage(stored=91.2, problem=problem)
+    coverage = Coverage(mark=91.2, problem=problem)
     assert guard(tmp_path, [], coverage=coverage) == (GateStatus.FAILED, problem)
 
 

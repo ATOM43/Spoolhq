@@ -82,7 +82,7 @@ const GATES: Schemas["GatesReport"] = {
       command: "test guard",
       state: "passed",
       duration_ms: 3,
-      output: "Coverage 90.9% (main 91.2%)",
+      output: "Coverage passed, 0.7 points to spare: measured 90.9%",
       first_failure_line: null,
       truncated: false,
     },
@@ -369,6 +369,46 @@ describe("Gates panel", () => {
     // Untrusted output stays text.
     expect(details().querySelector("script, a")).toBeNull();
     expect(within(details()).getAllByText(XSS).length).toBeGreaterThan(0);
+  });
+
+  const COVERAGE: Schemas["CoverageReport"] = {
+    state: "passed",
+    measured: 98.8,
+    mark: 99.4,
+    tolerance: 1,
+    floor: 85,
+    lowest: 98.4,
+    text: "Coverage passed",
+  };
+
+  it.each<[string, Partial<Schemas["CoverageReport"]>, string]>([
+    [
+      "a pass within the tolerance, with the room left",
+      {},
+      "Coverage passed0.4 points to spareMeasured 98.8%High-water mark 99.4%Tolerance 1 pointsFloor 85%",
+    ],
+    [
+      "a failure, with what it needs",
+      { state: "failed", measured: 98.3 },
+      "Coverage failedneeds at least 98.4%Measured 98.3%High-water mark 99.4%Tolerance 1 pointsFloor 85%",
+    ],
+    [
+      "a project with no mark yet",
+      { mark: null, lowest: 85 },
+      "Coverage passed13.8 points to spareMeasured 98.8%High-water mark none yetTolerance 1 pointsFloor 85%",
+    ],
+    [
+      "why nothing was measured",
+      { state: "not_checked", measured: null, text: XSS },
+      `Coverage not checked${XSS}`,
+    ],
+  ])("shows the coverage check: %s", async (_, change, text) => {
+    reports.gates = { ...GATES, coverage: { ...COVERAGE, ...change } };
+    stored = [step("gates", "failed")];
+    await showLive();
+    expect(
+      await within(details()).findByRole("group", { name: "Coverage" }),
+    ).toHaveTextContent(text);
   });
 
   it("says when the implementer stopped and shows load errors with Retry", async () => {

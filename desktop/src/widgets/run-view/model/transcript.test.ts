@@ -73,6 +73,22 @@ describe("toRows", () => {
     expect(tool?.kind === "tool" && tool.result?.isError).toBe(true);
   });
 
+  it("notes a merge that moved the coverage high-water mark, and only that", () => {
+    const rows = toRows([
+      ev("integrate", { commit: "a", coverage_mark: 99.4 }),
+      ev("integrate", {
+        commit: "b",
+        coverage_mark: 99.6,
+        coverage_mark_before: 99.4,
+      }),
+      ev("integrate", { commit: "c" }),
+    ]);
+    expect(rows.map((row) => row.kind === "note" && row.text)).toEqual([
+      "Coverage high-water mark set at 99.4%",
+      "Coverage high-water mark rose from 99.4% to 99.6%",
+    ]);
+  });
+
   it("notes a usage-limit pause and a new attempt", () => {
     const rows = toRows([
       ev("attempt.started", { number: 2, kind: "gate_retry" }),

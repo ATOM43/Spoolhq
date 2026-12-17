@@ -63,6 +63,8 @@ gates:
   max_file_lines_exempt: ["**/*.lock", "**/*-lock.*", "**/*.min.*"]   # optional
   test_paths: ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/*.test.*", "**/*.spec.*"]   # optional
   coverage_report: backend/coverage.xml       # optional: what the test command writes
+  coverage_tolerance: 1.0                     # optional: points a ticket may be below the highest merged total
+  coverage_floor: 0                           # optional: the total no ticket may go below, 0 = none
   acceptance_dir: tests/acceptance            # default: the tickets' acceptance cases
   acceptance:
     start: just start                         # optional: overrides commands.start for the acceptance gate
@@ -121,7 +123,9 @@ run:
 | `gates.acceptance_dir` | no | `tests/acceptance` | Where each ticket's acceptance cases live, `<ticket>.yaml`; the implementer may not change anything under it ([acceptance](gates.md#acceptance)). Set from a template's `acceptance_dir`. |
 | `gates.acceptance.start` | no | none | A start command for the acceptance gate's HTTP cases, given a free port as its last argument; overrides `commands.start`, for a repo with no template. |
 | `gates.acceptance.timeout_s` | no | 300 | 1 to 7,200 seconds for the whole acceptance gate. |
-| `gates.coverage_report` | no | none | The coverage report the test command writes, repo-relative (Cobertura XML or a JSON summary with a total). Set: a ticket may not lower the total by more than 0.5 points ([coverage](gates.md#coverage)). |
+| `gates.coverage_report` | no | none | The coverage report the test command writes, repo-relative (Cobertura XML or a JSON summary with a total). Set: the test guard checks the total against the next two settings ([coverage](gates.md#coverage)). |
+| `gates.coverage_tolerance` | no | `1.0` | Number from 0 to 100: how many percentage points below the project's high-water mark a ticket's total may be; `0` fails any drop. |
+| `gates.coverage_floor` | no | `0` | Number from 0 to 100: the total no ticket may go below, whatever the tolerance; `0` is no floor. |
 | `gates.secret_scan_allow` | no | `[]` | Repo-relative globs the [secret scan](gates.md#secret-scan) skips, such as test fixtures with fake keys. |
 | `run.integration` | no | `local` | `local` merges each approved ticket into the default branch as one commit ([integration](integration.md)); `hold` keeps every ticket in `awaiting_approval` until `spool run approve` (the merge policy's `hold_mode` rule). |
 | `run.unattended` | no | `false` | `true` grants the pauses that only ask a person (`review_required`, `diff_size`) and makes `run all` carry on past a blocked ticket, ending with a summary ([unattended mode](run-loop.md#unattended-mode)). |

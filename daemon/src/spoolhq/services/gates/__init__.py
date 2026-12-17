@@ -39,7 +39,13 @@ from spoolhq.services.gates.command import (
     split_args,
     split_command,
 )
-from spoolhq.services.gates.coverage import read_total, store_total, stored_total
+from spoolhq.services.gates.coverage import (
+    DEFAULT_TOLERANCE,
+    Coverage,
+    CoverageState,
+    read_total,
+    stored_total,
+)
 from spoolhq.services.gates.model import (
     ACCEPTANCE,
     FORMAT,
@@ -90,7 +96,6 @@ from spoolhq.services.gates.size import (
 from spoolhq.services.gates.testguard import (
     DEFAULT_TEST_PATHS,
     TEST_GUARD,
-    Coverage,
     check_tests,
 )
 
@@ -119,6 +124,8 @@ __all__ = [
     "SECRET_SCAN",
     "TEST_GUARD",
     "Coverage",
+    "CoverageState",
+    "DEFAULT_TOLERANCE",
     "check_tests",
     "read_total",
     "scan_secrets",
@@ -128,7 +135,6 @@ __all__ = [
     "redact",
     "redact_data",
     "redact_file",
-    "store_total",
     "stored_total",
     "DEFAULT_EXEMPT",
     "DEFAULT_MAX_FILE_LINES",

@@ -1,9 +1,11 @@
 """The gates step of an attempt: the command gates, then the gates the run loop adds
-(acceptance, file size, test guard, secret scan), and main's coverage total kept at each
-merge. See ``docs/gates.md``."""
+(acceptance, file size, test guard, secret scan), and the merge's event, which raises the
+coverage high-water mark. See ``docs/gates.md``."""
 
 import dataclasses
 import json
+from pathlib import Path
+from typing import Any
 
 from spoolhq.services.gates import (
     Coverage,
@@ -15,48 +17,61 @@ from spoolhq.services.gates import (
     high_entropy_values,
     read_total,
     scan_secrets,
-    store_total,
     stored_total,
 )
 from spoolhq.services.git import status_entries
 from spoolhq.services.runloop.acceptance import acceptance_gate
 from spoolhq.services.runloop.guards import ticket_changes
-from spoolhq.services.runloop.model import RunContext, record_step
+from spoolhq.services.runloop.model import RunContext, record_phase, record_step
 from spoolhq.services.runs import (
+    MARK,
+    MARK_BEFORE,
     ArtifactName,
     Attempt,
+    EventKind,
     RunLog,
     attempt_dir,
     attempt_files,
+    coverage_mark,
+    mark_rise,
     redact_attempt,
     write_artifact,
 )
 
 
+def high_water_mark(run_log: RunLog, workspace: Path) -> float | None:
+    """The project's highest merged coverage; a project from before T73 starts at the
+    total SpoolHQ last stored for main."""
+    marks = [coverage_mark(run_log), stored_total(workspace)]
+    return max((mark for mark in marks if mark is not None), default=None)
+
+
 def _coverage(ctx: RunContext, commands: GateRun) -> Coverage:
-    report = ctx.project.gates.coverage_report
+    settings = ctx.project.gates
+    report = settings.coverage_report
+    check = Coverage(tolerance=settings.coverage_tolerance, floor=settings.coverage_floor)
     if report is None:
-        return Coverage(note="Coverage not compared: no gates.coverage_report in project.yaml")
+        note = "Coverage not compared: no gates.coverage_report in project.yaml"
+        return dataclasses.replace(check, note=note)
+    check = dataclasses.replace(check, mark=high_water_mark(ctx.run_log, ctx.workspace))
     test = next((r for r in commands.results if r.name == "test"), None)
     if test is None or test.status is not GateStatus.PASSED:
-        return Coverage(note="Coverage not compared: the test gate didn't pass")
+        return dataclasses.replace(check, note="Coverage not compared: the test gate didn't pass")
     total = read_total(ctx.worktree.path, report)
-    stored = stored_total(ctx.workspace)
-    if total is None and stored is not None:
+    if total is None and (check.mark is not None or check.floor > 0):
         problem = f"Coverage report {report} wasn't written; the test command must write it"
-        return Coverage(stored=stored, problem=problem)
+        return dataclasses.replace(check, problem=problem)
     if total is None:
-        return Coverage(note=f"Coverage not compared: {report} is missing or unreadable")
-    if stored is None:
-        return Coverage(total, None, f"Coverage {total:.1f}% recorded; main has none stored yet")
-    return Coverage(total, stored)
+        note = f"Coverage not compared: {report} is missing or unreadable"
+        return dataclasses.replace(check, note=note)
+    return dataclasses.replace(check, total=total)
 
 
 def builtin_gates(
     ctx: RunContext, commands: GateRun
-) -> tuple[tuple[GateResult, ...], float | None, set[str]]:
+) -> tuple[tuple[GateResult, ...], Coverage, set[str]]:
     """The ticket's acceptance cases, then the built-in gates' results on its diff; its
-    coverage total, and the high-entropy values the secret scan found (to redact from
+    coverage check, and the high-entropy values the secret scan found (to redact from
     the attempt's records)."""
     acceptance = acceptance_gate(ctx, commands)
     settings = ctx.project.gates
@@ -81,24 +96,40 @@ def builtin_gates(
     found = set()
     if secrets.status is GateStatus.FAILED:
         found = high_entropy_values(changes, settings.secret_scan_allow)
-    return (acceptance, sizes, guard, secrets), coverage.total, found
+    return (acceptance, sizes, guard, secrets), coverage, found
 
 
-def record_main_coverage(run_log: RunLog, run_id: int, ticket_id: str) -> None:
-    """At a merge: the coverage total of the gates that landed becomes main's."""
+def _landed_coverage(run_log: RunLog, run_id: int) -> tuple[float, Path] | None:
+    """The coverage total of the gates that landed, and its workspace."""
     attempts = run_log.list_attempts(run_id)
     if not attempts:
-        return
-    attempt = attempts[-1]
-    path = attempt_files(attempt.workspace, attempt).get(ArtifactName.GATES.value)
+        return None
+    workspace = attempts[-1].workspace
+    path = attempt_files(workspace, attempts[-1]).get(ArtifactName.GATES.value)
     if path is None:
-        return
+        return None
     try:
         total = json.loads(path.read_text(encoding="utf-8")).get("coverage")
     except (OSError, ValueError, AttributeError):
-        return
-    if isinstance(total, int | float) and not isinstance(total, bool):
-        store_total(attempt.workspace, float(total), ticket_id)
+        return None
+    if not isinstance(total, int | float) or isinstance(total, bool):
+        return None
+    return float(total), workspace
+
+
+def record_merge(run_log: RunLog, run_id: int, ticket_id: str, payload: dict[str, Any]) -> None:
+    """Append the merge's ``integrate`` event. Coverage above the high-water mark (or the
+    first measured) raises it: the event carries the new mark and the one before."""
+    if (landed := _landed_coverage(run_log, run_id)) is not None:
+        total, workspace = landed
+        mark = high_water_mark(run_log, workspace)
+        if mark is None or total > mark:
+            payload = {**payload, MARK: total, MARK_BEFORE: mark}
+    run_log.append_event(run_id, EventKind.INTEGRATE, payload)
+    if rise := mark_rise(payload):
+        record_phase(
+            run_log, run_id, "coverage", f"{ticket_id} · coverage · high-water mark {rise}"
+        )
 
 
 def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
@@ -136,7 +167,8 @@ def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
         "passed": gate_run.passed,
         "results": [dataclasses.asdict(result) for result in gate_run.results],
         "failures": list(gate_run.to_gate_failures()),
-        "coverage": coverage,
+        "coverage": coverage.total,
+        "coverage_check": coverage.record(),
     }
     write_artifact(attempt, ArtifactName.GATES, json.dumps(data, indent=2, default=str))
     redact_attempt(ctx.run_log, attempt, found)  # under the run lock this worker holds

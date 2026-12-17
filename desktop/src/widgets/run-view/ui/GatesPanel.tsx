@@ -14,6 +14,7 @@ import { gateLabel, type GateReport, type GatesReport } from "@/entities/run";
 import { cn } from "@/shared/lib";
 
 import { formatDuration, type LiveDetails } from "../model/details";
+import { CoverageRow } from "./CoverageRow";
 import { Note } from "./Note";
 
 type RowState = GateReport["state"] | "running";
@@ -121,6 +122,9 @@ export function GatesPanel({
                 });
               }}
             />
+            {gate.name === "test_guard" && report.coverage ? (
+              <CoverageRow check={report.coverage} />
+            ) : null}
             {canOpen && open ? <Output gate={gate} /> : null}
           </li>
         );

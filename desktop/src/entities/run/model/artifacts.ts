@@ -7,6 +7,7 @@ import { useRunEvents, type RunEvent } from "./events";
 
 export type GatesReport = Schemas["GatesReport"];
 export type GateReport = Schemas["GateReport"];
+export type CoverageReport = Schemas["CoverageReport"];
 export type ReviewReport = Schemas["ReviewReport"];
 export type DiffReport = Schemas["DiffReport"];
 export type DiffFile = Schemas["DiffFile"];

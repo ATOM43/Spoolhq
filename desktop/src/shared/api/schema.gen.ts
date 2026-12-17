@@ -1261,6 +1261,29 @@ export interface components {
             context_window?: number | null;
         };
         /**
+         * CoverageReport
+         * @description The test guard's coverage check (T73), as ``Coverage.record`` stored it.
+         */
+        CoverageReport: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "passed" | "failed" | "not_checked";
+            /** Measured */
+            measured: number | null;
+            /** Mark */
+            mark: number | null;
+            /** Tolerance */
+            tolerance: number;
+            /** Floor */
+            floor: number;
+            /** Lowest */
+            lowest: number;
+            /** Text */
+            text: string;
+        };
+        /**
          * CreateProject
          * @description ``POST /api/projects`` and ``spool init``: a new project and where its repo comes from.
          */
@@ -1655,6 +1678,7 @@ export interface components {
             results: components["schemas"]["GateReport"][];
             /** Stopped */
             stopped: string | null;
+            coverage?: components["schemas"]["CoverageReport"] | null;
         };
         /** GeneratePlan */
         GeneratePlan: {

@@ -155,6 +155,21 @@ export function toRows(events: readonly RunEvent[]): Row[] {
           gatesPassed: data.gates_passed === true,
         });
         break;
+      case "integrate": {
+        const mark = num(data.coverage_mark);
+        const before = num(data.coverage_mark_before);
+        if (mark !== null) {
+          rows.push({
+            kind: "note",
+            seq: event.seq,
+            text:
+              before === null
+                ? `Coverage high-water mark set at ${String(mark)}%`
+                : `Coverage high-water mark rose from ${String(before)}% to ${String(mark)}%`,
+          });
+        }
+        break;
+      }
       case "attempt.started":
         rows.push({
           kind: "note",

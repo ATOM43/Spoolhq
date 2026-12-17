@@ -1,5 +1,5 @@
 """The test guard and secret scan through whole runs: a found secret goes back to the
-implementer and is stored nowhere, and main's coverage is stored at merges."""
+implementer and is stored nowhere, and merges raise the coverage high-water mark, never lower it."""
 
 import json
 import logging
@@ -9,12 +9,23 @@ from typing import cast
 
 import pytest
 
-from spoolhq.services.gates import GateRun, GateStatus, store_total, stored_total
+from spoolhq.services.gates import Coverage, GateRun, GateStatus
 from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runloop import LocalIntegrator
 from spoolhq.services.runloop.model import RunContext
-from spoolhq.services.runloop.quality import _coverage
-from spoolhq.services.runs import RunRegistry, RunStatus, attempt_dir, state_db_path
+from spoolhq.services.runloop.quality import _coverage, high_water_mark, record_merge
+from spoolhq.services.runs import (
+    ArtifactName,
+    AttemptKind,
+    EventKind,
+    RunLog,
+    RunRegistry,
+    RunStatus,
+    attempt_dir,
+    coverage_mark,
+    state_db_path,
+    write_artifact,
+)
 from tests.services.runloop.conftest import LoopFactory, ManualClock, Transcripts, gate_result
 from tests.services.runloop.test_notes_files import loop_prompts, outcome, run
 
@@ -121,7 +132,7 @@ def report(rate: str) -> dict[str, str]:
 
 
 @pytest.mark.integration
-def test_the_first_merge_stores_coverage_and_a_drop_goes_back(
+def test_the_first_merge_sets_the_mark_and_a_drop_goes_back(
     make_loop: LoopFactory,
     transcripts: Transcripts,
     clock: ManualClock,
@@ -137,8 +148,13 @@ def test_the_first_merge_stores_coverage_and_a_drop_goes_back(
     )
     run(first)
     guard = {r["name"]: r for r in gates_json(registry)["results"]}["test_guard"]  # type: ignore[attr-defined]
-    assert guard["excerpt"] == "Coverage 91.2% recorded; main has none stored yet"
-    assert stored_total(project) == 91.2
+    assert guard["excerpt"] == (
+        "Coverage passed, 91.2 points to spare: "
+        "measured 91.2%, high-water mark none yet, tolerance 1.0 points, floor 0%"
+    )
+    log = registry.get("demo").run_log
+    assert coverage_mark(log) == 91.2
+    assert "T01 · coverage · high-water mark none → 91.2%" in phases(log)
 
     dropped = transcripts.implement(report("0.884"))
     kept = transcripts.implement(report("0.909"))
@@ -148,19 +164,35 @@ def test_the_first_merge_stores_coverage_and_a_drop_goes_back(
         integrator=LocalIntegrator(clock=clock),
     )
     run(second)
-    assert "Coverage fell from 91.2% to 88.4%" in loop_prompts(second)[1]
-    log = registry.get("demo").run_log
+    prompt = loop_prompts(second)[1]
+    assert "the lowest that passes is 90.2%" in prompt
+    assert "Tests written to raise the percentage" in prompt
+    assert "Tests written to raise the percentage" not in loop_prompts(second)[0]
     latest = log.list_runs()[0]
     assert latest.status is RunStatus.DONE
-    assert stored_total(project) == 90.9
+    assert coverage_mark(log) == 91.2  # 90.9 landed within the tolerance
+    # The mark is in the workspace's run history, outside every worktree.
+    worktree = second.agents.implementer.calls[0][1].worktree  # type: ignore[attr-defined]
+    assert state_db_path(project).is_file()
+    assert not state_db_path(project).resolve().is_relative_to(worktree.resolve())
 
 
-def coverage_ctx(worktree: Path, workspace: Path, report: str | None) -> RunContext:
-    gates = SimpleNamespace(coverage_report=report)
+def phases(log: RunLog) -> list[str]:
+    events = log.events_since(0, limit=100_000)
+    return [str(e.payload["text"]) for e in events if e.kind is EventKind.RUN_PHASE]
+
+
+def coverage_ctx(
+    worktree: Path, run_log: RunLog, report: str | None, tolerance: float = 1.0, floor: float = 0
+) -> RunContext:
+    gates = SimpleNamespace(
+        coverage_report=report, coverage_tolerance=tolerance, coverage_floor=floor
+    )
     ctx = SimpleNamespace(
         project=SimpleNamespace(gates=gates),
         worktree=SimpleNamespace(path=worktree),
-        workspace=workspace,
+        workspace=run_log.workspace,
+        run_log=run_log,
     )
     return cast(RunContext, ctx)
 
@@ -169,25 +201,111 @@ PASSED_TEST = GateRun((gate_result("test", GateStatus.PASSED),))
 MISSING = "Coverage report coverage.xml wasn't written; the test command must write it"
 
 
+@pytest.fixture
+def log(registry: RunRegistry) -> RunLog:
+    return registry.get("demo").run_log
+
+
+def merge(log: RunLog, total: float, ticket: str = "T01") -> dict[str, object]:
+    """Land a ticket whose gates measured ``total``; its ``integrate`` payload."""
+    run = log.start_run(ticket)
+    attempt = log.start_attempt(run.id, AttemptKind.INITIAL)
+    write_artifact(attempt, ArtifactName.GATES, json.dumps({"coverage": total}))
+    log.finish_attempt(attempt.id, "approved")
+    log.set_run_status(run.id, RunStatus.DONE)
+    record_merge(log, run.id, ticket, {"commit": "abc"})
+    events = log.events_since(0, run_id=run.id, limit=1_000)
+    return next(dict(e.payload) for e in events if e.kind is EventKind.INTEGRATE)
+
+
+def measure(worktree: Path, log: RunLog, total: float) -> Coverage:
+    """The check of a ticket whose test command reported ``total``."""
+    text = json.dumps({"totals": {"percent_covered": total}})
+    (worktree / "coverage.json").write_text(text, encoding="utf-8")
+    return _coverage(coverage_ctx(worktree, log, "coverage.json", floor=85), PASSED_TEST)
+
+
+def test_a_merge_above_the_mark_raises_it_and_says_so(tmp_path: Path, log: RunLog) -> None:
+    assert merge(log, 99.4) == {
+        "commit": "abc",
+        "coverage_mark": 99.4,
+        "coverage_mark_before": None,
+    }
+    assert measure(tmp_path, log, 99.6).state == "passed"
+    assert coverage_mark(log) == 99.4  # measuring alone moves nothing
+    raised = merge(log, 99.6, "T02")
+    assert (raised["coverage_mark_before"], raised["coverage_mark"]) == (99.4, 99.6)
+    assert coverage_mark(log) == 99.6
+    assert "T02 · coverage · high-water mark 99.4% → 99.6%" in phases(log)
+
+
+def test_a_merge_below_the_mark_does_not_lower_it(log: RunLog) -> None:
+    merge(log, 99.4)
+    assert merge(log, 98.8, "T02") == {"commit": "abc"}
+    assert coverage_mark(log) == 99.4
+
+
+def test_ten_drops_within_the_tolerance_cannot_walk_the_mark_down(
+    tmp_path: Path, log: RunLog
+) -> None:
+    merge(log, 99.4)
+    for number in range(2, 12):
+        assert measure(tmp_path, log, 98.5).state == "passed"
+        merge(log, 98.5, f"T{number:02}")
+    assert coverage_mark(log) == 99.4
+    assert measure(tmp_path, log, 98.3).state == "failed"
+
+
+def test_nothing_in_the_worktree_can_set_the_mark(tmp_path: Path, log: RunLog) -> None:
+    """The agent plants every file the mark is or was kept in; only the workspace counts."""
+    worktree = tmp_path / "wt"
+    worktree.mkdir()
+    merge(log, 99.4)
+    with RunLog(worktree, daemon_instance="agent") as planted:
+        merge(planted, 10)
+    (worktree / "coverage.json").write_text('{"total": 10, "ticket": "T01"}', encoding="utf-8")
+    assert _coverage(coverage_ctx(worktree, log, "coverage.xml"), PASSED_TEST).mark == 99.4
+    assert log.db_path == state_db_path(log.workspace)
+    assert not log.db_path.resolve().is_relative_to(worktree.resolve())
+
+
+def test_a_project_from_before_the_mark_starts_at_mains_stored_total(log: RunLog) -> None:
+    assert high_water_mark(log, log.workspace) is None
+    stored = log.workspace / "coverage.json"
+    stored.write_text('{"total": 99.04, "ticket": "T11"}', encoding="utf-8")
+    assert high_water_mark(log, log.workspace) == 99.04
+    assert "coverage_mark" not in merge(log, 98.5)
+    merge(log, 99.5, "T02")
+    assert high_water_mark(log, log.workspace) == 99.5
+
+
 @pytest.mark.parametrize("content", [None, "not a report", '{"totals": {}}'])
-def test_a_missing_or_unreadable_report_fails_once_main_has_a_total(
-    tmp_path: Path, content: str | None
+def test_a_missing_or_unreadable_report_fails_once_there_is_a_mark(
+    tmp_path: Path, log: RunLog, content: str | None
 ) -> None:
     if content is not None:
         (tmp_path / "coverage.xml").write_text(content, encoding="utf-8")
-    store_total(tmp_path, 91.2, "T01")
-    coverage = _coverage(coverage_ctx(tmp_path, tmp_path, "coverage.xml"), PASSED_TEST)
-    assert (coverage.problem, coverage.stored, coverage.total) == (MISSING, 91.2, None)
+    merge(log, 91.2)
+    coverage = _coverage(coverage_ctx(tmp_path, log, "coverage.xml"), PASSED_TEST)
+    assert (coverage.problem, coverage.mark, coverage.total) == (MISSING, 91.2, None)
+    assert coverage.state == "failed"
 
 
-def test_a_missing_report_skips_while_main_has_no_total(tmp_path: Path) -> None:
-    coverage = _coverage(coverage_ctx(tmp_path, tmp_path, "coverage.xml"), PASSED_TEST)
-    assert coverage.problem == ""
+def test_a_missing_report_fails_with_a_floor_even_before_the_first_mark(
+    tmp_path: Path, log: RunLog
+) -> None:
+    coverage = _coverage(coverage_ctx(tmp_path, log, "coverage.xml", floor=85), PASSED_TEST)
+    assert coverage.problem == MISSING
+
+
+def test_a_missing_report_skips_while_there_is_no_mark(tmp_path: Path, log: RunLog) -> None:
+    coverage = _coverage(coverage_ctx(tmp_path, log, "coverage.xml"), PASSED_TEST)
+    assert coverage.state == "not_checked"
     assert coverage.note == "Coverage not compared: coverage.xml is missing or unreadable"
 
 
-def test_no_coverage_report_changes_nothing(tmp_path: Path) -> None:
-    store_total(tmp_path, 91.2, "T01")
-    coverage = _coverage(coverage_ctx(tmp_path, tmp_path, None), PASSED_TEST)
-    assert coverage.problem == ""
+def test_no_coverage_report_changes_nothing(tmp_path: Path, log: RunLog) -> None:
+    merge(log, 91.2)
+    coverage = _coverage(coverage_ctx(tmp_path, log, None), PASSED_TEST)
+    assert coverage.state == "not_checked"
     assert coverage.note == "Coverage not compared: no gates.coverage_report in project.yaml"

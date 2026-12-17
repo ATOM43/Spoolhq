@@ -31,6 +31,7 @@ export {
   type DiffFile,
   type DiffReport,
   type GateReport,
+  type CoverageReport,
   type GatesReport,
   type ReviewReport,
 } from "./model/artifacts";

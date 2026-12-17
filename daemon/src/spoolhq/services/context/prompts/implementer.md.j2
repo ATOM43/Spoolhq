@@ -112,6 +112,8 @@ Note from the user:
 - Formatting failed. Run {{ previous.format_command | code }} to fix it; don't format by hand.
 {% elif previous.failure_class == "format" %}
 - Formatting failed and the project declares no format command. Run {{ (previous.lint_command or "the lint command") | code }} and change the formatting exactly as it reports.
+{% elif previous.failure_class == "coverage" %}
+- Coverage failed; the output above gives the lowest total that passes. Test the behaviour this ticket added. Tests written to raise the percentage (testing unreachable states, asserting on constants, running code without checking its result) will be rejected by the test guard.
 {% endif %}
 {% if previous.denied %}
 - SpoolHQ's policy denied these commands. They will stay denied, so don't run them again:

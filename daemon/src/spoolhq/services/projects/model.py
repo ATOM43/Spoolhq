@@ -24,6 +24,7 @@ from spoolhq.services.gates import (
     DEFAULT_MAX_FILE_LINES,
     DEFAULT_TEST_PATHS,
     DEFAULT_TIMEOUTS,
+    DEFAULT_TOLERANCE,
     check_gate_command,
 )
 from spoolhq.services.git import (
@@ -257,6 +258,10 @@ class GatesSettings(_Strict):
     """Globs naming test files, for the test guard; replaces the default list."""
     coverage_report: PathPattern | None = None
     """The coverage report the test command writes (Cobertura XML or a JSON summary)."""
+    coverage_tolerance: float = Field(default=DEFAULT_TOLERANCE, ge=0, le=100)
+    """How many points below the project's highest merged coverage a ticket may be."""
+    coverage_floor: float = Field(default=0, ge=0, le=100)
+    """The coverage no ticket may go below, whatever the tolerance; 0 is no floor."""
     secret_scan_allow: list[PathPattern] = Field(default_factory=list)
     """Globs the secret scan skips."""
 

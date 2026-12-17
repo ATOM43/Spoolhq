@@ -8,6 +8,7 @@ drives these is ``services/runloop``. See ``docs/runs.md``.
 """
 
 from spoolhq.services.runs.bus import EventBus, Subscription
+from spoolhq.services.runs.coverage import MARK, MARK_BEFORE, coverage_mark, mark_rise
 from spoolhq.services.runs.db import (
     SCHEMA_VERSION,
     RunLogError,
@@ -77,6 +78,10 @@ from spoolhq.services.runs.totals import (
 )
 
 __all__ = [
+    "MARK",
+    "MARK_BEFORE",
+    "coverage_mark",
+    "mark_rise",
     "EventPage",
     "page_events",
     "TicketActivity",

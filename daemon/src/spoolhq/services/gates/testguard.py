@@ -16,17 +16,15 @@ import re
 import time
 from collections import Counter
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
 from pathlib import Path
 
 from spoolhq.core.globs import glob_matches
+from spoolhq.services.gates.coverage import Coverage
 from spoolhq.services.gates.model import FileChange, GateName, GateResult, GateStatus
 from spoolhq.services.gates.size import is_exempt
 
 TEST_GUARD: GateName = "test_guard"
 DEFAULT_TEST_PATHS = ("**/tests/**", "**/test_*.py", "**/*_test.py", "**/*.test.*", "**/*.spec.*")
-COVERAGE_DROP = 0.5
-"""How many points below main's total a ticket's total may fall."""
 # The most specific first: the first marker found on a line is the one reported.
 MARKERS = (
     "pytest.mark.skipif",
@@ -62,17 +60,6 @@ INTENDED = (
 JS_SUFFIXES = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts")
 _PY_TEST = re.compile(r"^[ \t]*(?:async[ \t]+)?def[ \t]+(test\w*)[ \t]*\(", re.MULTILINE)
 _JS_TEST = re.compile(r"""\b(?:it|test)(?:\.\w+)*\s*\(\s*(["'`])(.+?)\1""")
-
-
-@dataclass(frozen=True)
-class Coverage:
-    """The ticket's total, main's stored one, why the comparison is skipped, and a
-    problem that fails the guard (a missing report once main has a total)."""
-
-    total: float | None = None
-    stored: float | None = None
-    note: str = ""
-    problem: str = ""
 
 
 def _tests(path: str, text: str) -> list[tuple[int, str]]:
@@ -248,27 +235,20 @@ def check_tests(
     allow_deletions: Sequence[str] = (),
 ) -> GateResult:
     """Fail on a deleted test file, a removed test, an added skip or focus marker (none
-    of them in a file an ``allow_deletions`` glob matches), or a coverage total more
-    than ``COVERAGE_DROP`` points below main's."""
+    of them in a file an ``allow_deletions`` glob matches), or a coverage total that
+    fails its rule (``Coverage``)."""
     start = time.monotonic()
     problems = [
         problem
         for change in changes
         for problem in _file_problems(worktree, change, test_paths, done_when, allow_deletions)
     ]
-    if coverage.problem:
-        problems.append(coverage.problem)
-    notes = [coverage.note] if coverage.note else []
-    if coverage.total is not None and coverage.stored is not None:
-        if round(coverage.stored - coverage.total, 6) > COVERAGE_DROP:
-            problems.append(f"Coverage fell from {coverage.stored:.1f}% to {coverage.total:.1f}%")
-        else:
-            notes.append(f"Coverage {coverage.total:.1f}% (main {coverage.stored:.1f}%)")
-    lines = problems + notes
+    failed = bool(problems) or coverage.state == "failed"
+    lines = [*problems, coverage.text] if coverage.text else problems
     return GateResult(
         name=TEST_GUARD,
         command="test guard",
-        status=GateStatus.FAILED if problems else GateStatus.PASSED,
+        status=GateStatus.FAILED if failed else GateStatus.PASSED,
         exit_code=None,
         duration_s=time.monotonic() - start,
         excerpt="\n".join(lines),

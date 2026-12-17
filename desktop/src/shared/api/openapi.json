@@ -4048,6 +4048,69 @@
         "title": "ContextWindowInput",
         "description": "``PUT …/{name}/context-window``: ``context_window`` null clears it."
       },
+      "CoverageReport": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failed",
+              "not_checked"
+            ],
+            "title": "State"
+          },
+          "measured": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured"
+          },
+          "mark": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mark"
+          },
+          "tolerance": {
+            "type": "number",
+            "title": "Tolerance"
+          },
+          "floor": {
+            "type": "number",
+            "title": "Floor"
+          },
+          "lowest": {
+            "type": "number",
+            "title": "Lowest"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "measured",
+          "mark",
+          "tolerance",
+          "floor",
+          "lowest",
+          "text"
+        ],
+        "title": "CoverageReport",
+        "description": "The test guard's coverage check (T73), as ``Coverage.record`` stored it."
+      },
       "CreateProject": {
         "properties": {
           "name": {
@@ -5137,6 +5200,16 @@
               }
             ],
             "title": "Stopped"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoverageReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",

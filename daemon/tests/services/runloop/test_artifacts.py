@@ -5,7 +5,7 @@ import shlex
 import sys
 from pathlib import Path
 
-from spoolhq.services.gates import GateResult, GateRun, GateStatus
+from spoolhq.services.gates import Coverage, GateResult, GateRun, GateStatus
 from spoolhq.services.gates.runner import run_gates
 from spoolhq.services.review import Evidence, ScopeFinding
 from spoolhq.services.runloop import diff_report, gates_report, review_report
@@ -197,3 +197,17 @@ def test_a_3000_line_patch_is_cut() -> None:
 
 def test_an_empty_diff_has_no_files() -> None:
     assert diff_report("").files == []
+
+
+def test_the_coverage_check_is_reported_and_old_files_have_none() -> None:
+    check = Coverage(98.8, 99.4, 1.0, 85)
+    report = gates_report({"passed": True, "results": [], "coverage_check": check.record()})
+    assert report.coverage is not None
+    assert (report.coverage.state, report.coverage.measured, report.coverage.mark) == (
+        "passed",
+        98.8,
+        99.4,
+    )
+    assert (report.coverage.tolerance, report.coverage.lowest) == (1.0, 98.4)
+    assert report.coverage.text == check.text
+    assert gates_report({"passed": True, "results": [], "coverage": 98.8}).coverage is None

@@ -4,6 +4,7 @@ Read-only: the commands open ``state.db`` directly in SQLite's read-only mode, s
 work without the daemon and never run recovery or change anything.
 """
 
+import json
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -15,8 +16,18 @@ import typer
 
 from spoolhq.cli.common import fail, settings, table
 from spoolhq.services.projects import ProjectError, project_dir
-from spoolhq.services.runloop import describe
-from spoolhq.services.runs import Attempt, Run, RunLog, RunLogError, Usage
+from spoolhq.services.runloop import describe, gates_report
+from spoolhq.services.runs import (
+    ArtifactName,
+    Attempt,
+    EventKind,
+    Run,
+    RunLog,
+    RunLogError,
+    Usage,
+    attempt_files,
+    mark_rise,
+)
 
 runs_app = typer.Typer(
     name="runs",
@@ -29,6 +40,7 @@ ProjectArg = Annotated[str, typer.Argument(help="Project name.")]
 LIST_COLUMNS = ("ID", "TICKET", "STATUS", "STARTED", "ATTEMPTS", "TOKENS", "WEIGHTED")
 ATTEMPT_COLUMNS = ("#", "KIND", "STATUS", "FAILURE", "INPUT", "OUTPUT", "COST", "FOLDER")
 NONE = "-"
+COVERAGE_MARKS = {"passed": "✓", "failed": "✗", "not_checked": "-"}
 
 
 def _failure(attempt: Attempt) -> str:
@@ -41,6 +53,21 @@ def _failure(attempt: Attempt) -> str:
     if attempt.repair:
         text += "+repair"
     return text or NONE
+
+
+def _coverage(attempt: Attempt) -> str | None:
+    """The attempt's coverage check (T73): ``1  ✓ Coverage passed, 0.4 points to spare: …``;
+    None when its gates didn't run or are from before T73."""
+    path = attempt_files(attempt.workspace, attempt).get(ArtifactName.GATES.value)
+    if path is None:
+        return None
+    try:
+        check = gates_report(json.loads(path.read_text(encoding="utf-8"))).coverage
+    except (OSError, ValueError):
+        return None  # a damaged file hides its line, not the run
+    if check is None:
+        return None
+    return f"{attempt.number}  {COVERAGE_MARKS[check.state]} {check.text}"
 
 
 def _workspace(project: str) -> Path:
@@ -140,6 +167,11 @@ def show_command(
             fail(f"error: {exc.args[0]}")
         attempts = run_log.list_attempts(run_id)
         usage = run_log.run_usage(run_id)
+        merges = [
+            event.payload
+            for event in run_log.events_since(0, run_id=run_id, limit=100_000)
+            if event.kind is EventKind.INTEGRATE
+        ]
 
     fields = {
         "id": str(run.id),
@@ -153,6 +185,8 @@ def show_command(
         "cost": _cost(usage.cost_micro_usd),
         "daemon": run.daemon_instance,
     }
+    if rises := [rise for payload in merges if (rise := mark_rise(payload))]:
+        fields["coverage mark"] = rises[-1]
     width = max(len(key) for key in fields) + 1
     for key, value in fields.items():
         typer.echo(f"{key + ':':<{width}} {value}")
@@ -177,3 +211,7 @@ def show_command(
     ]
     for line in table([ATTEMPT_COLUMNS, *rows]):
         typer.echo(f"  {line}")
+    if checks := [check for attempt in attempts if (check := _coverage(attempt))]:
+        typer.echo("\nCoverage:")
+        for check in checks:
+            typer.echo(f"  {check}")

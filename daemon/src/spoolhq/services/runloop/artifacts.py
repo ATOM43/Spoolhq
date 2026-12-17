@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from spoolhq.services.gates import first_failure, split_lines
+from spoolhq.services.gates import CoverageState, first_failure, split_lines
 from spoolhq.services.review import Evidence, ItemResult, ScopeFinding, Verdict
 
 GateState = Literal["passed", "failed", "timed_out", "skipped"]
@@ -30,11 +30,29 @@ class GateReport:
 
 
 @dataclass(frozen=True)
+class CoverageReport:
+    """The test guard's coverage check (T73), as ``Coverage.record`` stored it."""
+
+    state: CoverageState
+    measured: float | None
+    mark: float | None
+    """The high-water mark; null until a ticket merged with a coverage total."""
+    tolerance: float
+    floor: float
+    lowest: float
+    """The lowest total that passes."""
+    text: str
+    """The check in one line: the result and its numbers, or why there was none."""
+
+
+@dataclass(frozen=True)
 class GatesReport:
     passed: bool
     results: list[GateReport]
     stopped: str | None
     """The implementer stopped early (``max_turns``, …) and no gate ran."""
+    coverage: CoverageReport | None = None
+    """Null when no gate ran, or the attempt is from before T73."""
 
 
 @dataclass(frozen=True)
@@ -115,7 +133,13 @@ def gates_report(data: dict[str, Any]) -> GatesReport:
                 truncated=bool(item.get("output_truncated") or item.get("excerpt_trimmed")),
             )
         )
-    return GatesReport(passed=bool(data.get("passed")), results=results, stopped=None)
+    check = data.get("coverage_check")
+    return GatesReport(
+        passed=bool(data.get("passed")),
+        results=results,
+        stopped=None,
+        coverage=CoverageReport(**check) if check else None,
+    )
 
 
 def item_result(item: dict[str, Any]) -> ItemResult:
