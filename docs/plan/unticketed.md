@@ -293,4 +293,4 @@ A follow-up to [T73](T73-coverage-ratchet-tolerance.md), whose all-time mark let
 - **The reset:** `spool coverage reset <project> [--reason] [--yes]`, recorded as a `coverage.reset` event and shown in `spool runs list`, `spool runs show` and the transcript. Agents and gates get `SPOOLHQ_IN_RUN=1`, and the command refuses there and in a worktree. Decision 645.
 - **The retry line** no longer says any check will reject tests written for the number. Decision 646 supersedes 643.
 - **The message and the Gates panel** say which merges the mark came from: `high-water mark 99.4% (best of the last 5 merges)`.
-- [ ] CI is green on Linux, macOS and Windows
+- [x] CI is green on Linux, macOS and Windows
