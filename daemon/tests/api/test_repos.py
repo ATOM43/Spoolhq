@@ -34,6 +34,7 @@ def test_inspect_a_repo(client: TestClient, token: str, git_repo: Path) -> None:
         },
         "agent_settings": [".claude/settings.json"],
         "notes_missing": ["PROGRESS.md", "DECISIONS.md"],
+        "branch_notice": None,
     }
 
 

@@ -155,6 +155,9 @@ The URLs are fixed in the code (`services/secrets/check.py`); redirects are not 
 | `commands` | `install`, `lint`, `test` and the `source` file, from the first of: a `justfile` with matching recipes (`just install`…), a `Makefile` with matching targets (`make install`…), `package.json` (`<pm> install`, `<pm> run lint` and `<pm> test` when those scripts exist; `pm` is pnpm with `pnpm-lock.yaml`, yarn with `yarn.lock`, else npm), `pyproject.toml` with `uv.lock` (`uv sync`, `uv run ruff check .` when ruff is configured, `uv run pytest` when pytest is a dependency). Anything not detected is null |
 | `agent_settings` | the repo's own agent settings files ([repo safety](agents.md#repo-safety)), which runs ignore |
 | `notes_missing` | which of `PROGRESS.md` and `DECISIONS.md` don't exist; the first merge creates them |
+| `branch_notice` | `SpoolHQ will merge tickets into <branch>` when the checked-out branch isn't the repo's default (the branch `origin/HEAD` names, or `main` or `master` when there is no `origin/HEAD`), else null. Tickets merge into the checked-out branch, so a feature branch would receive them; the dialog shows it as a warning |
+
+The dialog never copies `origin` into the remote field: a remote makes every ticket under the merge limits push straight to the branch, so it shows `Origin: <url>` with **Use as push target**, and, once the field is set, `Each merged ticket will be pushed to <branch> on <owner/repo>`. `spool init --source existing --remote <url>` prints the same line, and the branch notice, before it creates anything.
 
 ## Shutdown
 

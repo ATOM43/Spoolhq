@@ -46,7 +46,9 @@ from spoolhq.services.creation import (
     StackCommands,
     check_request,
 )
+from spoolhq.services.creation.inspect import branch_notice
 from spoolhq.services.creation.request import MergePreset, Source
+from spoolhq.services.git import github_repo
 from spoolhq.services.github import github_token
 from spoolhq.services.projects import ProjectError, load_project
 from spoolhq.services.projects.workspace import REPO_NOTES
@@ -268,6 +270,12 @@ def init(
         _fail("\n".join(f"error: {error['msg']}" for error in exc.errors()))
     except CreationError as exc:
         _fail(f"error: {exc.field}: {exc.message}")
+    if request.source == "existing" and remote is not None:
+        # check_request accepted the remote only as a GitHub URL, so it parses.
+        where = github_repo(remote)
+        typer.echo(f"Each merged ticket will be pushed to {checked.branch} on {where}")
+        if notice := branch_notice(checked.repo, checked.branch):
+            typer.echo(notice)
     job = Job(id="cli", project=name, source=request.source)
     lock, cancel = threading.Lock(), threading.Event()
     Runner(

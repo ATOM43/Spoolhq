@@ -6250,6 +6250,17 @@
             },
             "type": "array",
             "title": "Notes Missing"
+          },
+          "branch_notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Notice"
           }
         },
         "type": "object",
@@ -6260,7 +6271,8 @@
           "origin",
           "commands",
           "agent_settings",
-          "notes_missing"
+          "notes_missing",
+          "branch_notice"
         ],
         "title": "RepoInspectionView"
       },

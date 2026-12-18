@@ -166,6 +166,37 @@ def test_a_github_origin(git_repo: Path, url: str, origin: str | None) -> None:
     assert inspect_repo(str(git_repo), own_folders=[]).origin == origin
 
 
+def set_origin_head(repo: Path, branch: str) -> None:
+    """``origin/HEAD`` → ``origin/<branch>``, as ``git clone`` records it."""
+    run_git(repo, "update-ref", f"refs/remotes/origin/{branch}", "HEAD")
+    run_git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", f"refs/remotes/origin/{branch}")
+
+
+def test_no_branch_notice_on_the_origin_head_branch(git_repo: Path) -> None:
+    set_origin_head(git_repo, "main")
+    assert inspect_repo(str(git_repo), own_folders=[]).branch_notice is None
+
+
+def test_no_branch_notice_on_master_without_origin_head(git_repo: Path) -> None:
+    run_git(git_repo, "branch", "-m", "master")
+    found = inspect_repo(str(git_repo), own_folders=[])
+    assert (found.branch, found.branch_notice) == ("master", None)
+
+
+def test_a_feature_branch_gets_a_notice(git_repo: Path) -> None:
+    run_git(git_repo, "checkout", "--quiet", "-b", "active-dev/circle-vnext-qr-flow")
+    assert inspect_repo(str(git_repo), own_folders=[]).branch_notice == (
+        "SpoolHQ will merge tickets into active-dev/circle-vnext-qr-flow"
+    )
+
+
+def test_main_gets_a_notice_when_origin_head_names_another_branch(git_repo: Path) -> None:
+    set_origin_head(git_repo, "develop")
+    assert inspect_repo(str(git_repo), own_folders=[]).branch_notice == (
+        "SpoolHQ will merge tickets into main"
+    )
+
+
 def test_agent_settings_are_listed(git_repo: Path) -> None:
     write(git_repo, {".claude/settings.json": "{}", ".mcp.json": "{}", ".codex/config.toml": ""})
     found = inspect_repo(str(git_repo), own_folders=[])

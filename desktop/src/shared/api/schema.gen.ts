@@ -2060,6 +2060,8 @@ export interface components {
             agent_settings: string[];
             /** Notes Missing */
             notes_missing: string[];
+            /** Branch Notice */
+            branch_notice: string | null;
         };
         /** ReviewItem */
         ReviewItem: {

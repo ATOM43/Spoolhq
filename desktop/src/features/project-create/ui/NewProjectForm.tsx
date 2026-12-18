@@ -254,11 +254,9 @@ export function NewProjectForm({
           open={moreOpen}
           setOpen={setMoreOpen}
           errorFor={errorFor}
-          remoteHint={
-            found?.origin && form.remote === found.origin
-              ? "Detected from origin"
-              : undefined
-          }
+          origin={found?.origin}
+          // A template or empty repo starts on main; an existing one on its checked-out branch.
+          branch={form.source === "existing" ? found?.branch : "main"}
         />
       </fieldset>
       {job ? <Checklist job={job} form={form} /> : null}

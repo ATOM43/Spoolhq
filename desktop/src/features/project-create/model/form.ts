@@ -76,8 +76,9 @@ export function withTemplate(form: Form, template: Template): Form {
   };
 }
 
-/** The form with what inspect found: each detected command, and a GitHub origin as
- * the remote when none is set. Undetected commands keep what they had. */
+/** The form with each command inspect detected; undetected commands keep what they had.
+ * The remote is never filled in: a remote is a push target, so it is the user's choice
+ * (the origin is offered as a suggestion). */
 export function withInspection(form: Form, found: Inspection): Form {
   const commands = { ...form.commands };
   for (const gate of GATES) {
@@ -86,9 +87,16 @@ export function withInspection(form: Form, found: Inspection): Form {
       commands[gate] = command;
     }
   }
-  const remote =
-    form.remote.trim() === "" && found.origin ? found.origin : form.remote;
-  return { ...form, commands, remote };
+  return { ...form, commands };
+}
+
+const GITHUB_URL =
+  /^(?:https:\/\/github\.com\/|git@github\.com:)([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/;
+
+/** `owner/repo` of a GitHub HTTPS or SSH URL; the URL as given when it isn't one. */
+export function ownerRepo(url: string): string {
+  const match = GITHUB_URL.exec(url.trim());
+  return match ? `${match[1] ?? ""}/${match[2] ?? ""}` : url.trim();
 }
 
 export const DIRTY_REASON = "Commit or stash the repo's changes first";

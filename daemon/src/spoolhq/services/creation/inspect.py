@@ -45,6 +45,8 @@ class RepoInspection:
     commands: DetectedCommands
     agent_settings: list[str] = field(default_factory=list)
     notes_missing: list[str] = field(default_factory=list)
+    branch_notice: str | None = None
+    """Set when ``branch`` isn't the repo's default branch, which tickets merge into."""
 
 
 def _read(path: Path) -> str | None:
@@ -153,6 +155,22 @@ def _origin(repo: Path) -> str | None:
     return url
 
 
+def _default_branch(repo: Path) -> str | None:
+    """The branch ``origin/HEAD`` names; ``None`` when there is none."""
+    result = run_git(["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"], repo)
+    ref = result.stdout.strip()
+    prefix = "refs/remotes/origin/"
+    return ref.removeprefix(prefix) if result.returncode == 0 and ref.startswith(prefix) else None
+
+
+def branch_notice(repo: Path, branch: str) -> str | None:
+    """A notice when ``branch`` isn't the default: ``origin/HEAD``'s branch, or ``main`` or
+    ``master`` when there is no ``origin/HEAD``. Read-only."""
+    default = _default_branch(repo)
+    usual = branch == default if default is not None else branch in ("main", "master")
+    return None if usual else f"SpoolHQ will merge tickets into {branch}"
+
+
 def inspect_repo(raw_path: str, *, own_folders: list[Path]) -> RepoInspection:
     """Inspect the repo at ``raw_path``; CreationError (field ``repo_path``) for a path
     ``check_request`` would refuse, except a dirty repo, which is reported."""
@@ -165,6 +183,7 @@ def inspect_repo(raw_path: str, *, own_folders: list[Path]) -> RepoInspection:
         branch = current_branch(repo)
         dirty = status_entries(repo)
         origin = _origin(repo)
+        notice = branch_notice(repo, branch)
     except GitError as exc:
         raise CreationError("repo_path", "git couldn't read the repository") from exc
     return RepoInspection(
@@ -175,4 +194,5 @@ def inspect_repo(raw_path: str, *, own_folders: list[Path]) -> RepoInspection:
         commands=detect_commands(repo),
         agent_settings=settings_files(repo),
         notes_missing=[name for name in NOTES if not (repo / name).is_file()],
+        branch_notice=notice,
     )

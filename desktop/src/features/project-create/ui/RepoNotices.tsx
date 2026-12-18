@@ -37,6 +37,12 @@ export function RepoNotices({
           </ul>
         </div>
       )}
+      {found.branch_notice ? (
+        <p className="flex items-center gap-2 text-warning">
+          <TriangleAlert aria-hidden />
+          {found.branch_notice}
+        </p>
+      ) : null}
       {found.agent_settings.length > 0 ? (
         <p className="flex items-start gap-2">
           <Info aria-hidden className="mt-0.5 text-accent" />

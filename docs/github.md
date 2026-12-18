@@ -54,6 +54,10 @@ local main has commits that are not on https://github.com/acme/demo; push or res
 
 SpoolHQ never pushes your own unpushed commits: the squash commit's parent is always a commit the remote already has, and this is checked again just before the push.
 
+### Pushes go to the literal URL
+
+Every fetch and push names the URL in `git.remote` on the command line, never a remote by name. So your repository's `remote.origin.pushurl` and any `url.<base>.pushInsteadOf` rule do not apply: a push goes to exactly the URL in `project.yaml`, even if your own `git push` would go elsewhere. To push somewhere else, set `git.remote` to that URL. Opening an existing repo never sets `git.remote` from `origin` on its own; the New project dialog offers the origin and you choose it.
+
 ## Direct mode: push before advancing
 
 1. Merge main into the worktree, rerun the gates if that brought anything, and build the squash commit on top of `main` (now equal to the remote's) — all as in [integration](integration.md#the-steps). **Journal: `committed`.**

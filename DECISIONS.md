@@ -660,3 +660,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 654 · The declared gates are read from `project.yaml`; `acceptance`, `test_guard` and `secret_scan` are always declared · docs/decisions/projects-tickets.md
 655 · `gate:<name>` items reach the reviewer through T72's `gate_checked`; a named command still wins · docs/decisions/runloop.md
 656 · The drawer shows each item's check; rejected items are banner problems; unvalidated items are one banner notice · docs/decisions/desktop.md
+657 · Inspect reports `branch_notice`; the dialog offers the origin and never fills the remote with it · docs/decisions/api.md
+658 · Pushes go to the literal `git.remote` URL, so `pushurl` and `pushInsteadOf` don't apply; documented, not changed · docs/decisions/git-github.md

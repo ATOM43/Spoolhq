@@ -31,3 +31,6 @@ class RepoInspectionView(BaseModel):
     """The repo's own agent settings files, which runs ignore."""
     notes_missing: list[str]
     """Which of ``PROGRESS.md`` and ``DECISIONS.md`` don't exist."""
+    branch_notice: str | None
+    """``SpoolHQ will merge tickets into <branch>`` when ``branch`` isn't the default
+    (``origin/HEAD``'s branch, else ``main`` or ``master``); null otherwise."""

@@ -457,6 +457,7 @@ const INSPECTION: Inspection = {
   },
   agent_settings: [],
   notes_missing: [],
+  branch_notice: null,
 };
 
 describe("New project from an existing repo", () => {
@@ -527,15 +528,94 @@ describe("New project from an existing repo", () => {
     expect(screen.getByText("Clean · on main")).toBeVisible();
   });
 
-  it("pre-fills a GitHub origin as the remote", async () => {
+  const remoteField = () => screen.getByLabelText(/GitHub remote/);
+  const useOrigin = () =>
+    screen.getByRole("button", { name: "Use as push target" });
+
+  it("offers the origin as a push target but never fills it in", async () => {
     await pick();
+    await screen.findByText(/Detected from justfile\./);
     await userEvent.click(screen.getByText("More"));
+    expect(remoteField()).toHaveValue("");
+    expect(screen.getByText(/^Origin:/)).toHaveTextContent(
+      "Origin: https://github.com/me/demo",
+    );
+    expect(useOrigin()).toBeVisible();
+    expect(screen.queryByText(/will be pushed/)).toBeNull();
+  });
+
+  it.each([
+    "git@github.com:ATOM43/sim-results-dashboard.git",
+    "https://github.com/ATOM43/sim-results-dashboard.git",
+  ])("names the branch and repo it pushes to for %s", async (origin) => {
+    inspection = { ...INSPECTION, origin };
+    await pick();
+    await screen.findByText(/Detected from justfile\./);
+    await userEvent.click(screen.getByText("More"));
+    await userEvent.click(useOrigin());
+    expect(remoteField()).toHaveValue(origin);
+    expect(
+      screen.getByText(
+        "Each merged ticket will be pushed to main on ATOM43/sim-results-dashboard",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/^Origin:/)).toBeNull();
+  });
+
+  it("names an unparseable remote as given", async () => {
+    await pick();
+    await screen.findByText(/Detected from justfile\./);
+    await userEvent.click(screen.getByText("More"));
+    await userEvent.type(remoteField(), "ssh://example.com/x");
+    expect(
+      screen.getByText(
+        "Each merged ticket will be pushed to main on ssh://example.com/x",
+      ),
+    ).toBeVisible();
+  });
+
+  it.each([false, true])(
+    "warns about a non-default branch (remote set: %s)",
+    async (withRemote) => {
+      inspection = {
+        ...INSPECTION,
+        branch: "active-dev/circle-vnext-qr-flow",
+        branch_notice:
+          "SpoolHQ will merge tickets into active-dev/circle-vnext-qr-flow",
+      };
+      await pick();
+      expect(
+        await screen.findByText(
+          "SpoolHQ will merge tickets into active-dev/circle-vnext-qr-flow",
+        ),
+      ).toBeVisible();
+      if (withRemote) {
+        await userEvent.click(screen.getByText("More"));
+        await userEvent.click(useOrigin());
+        expect(
+          screen.getByText(
+            "SpoolHQ will merge tickets into active-dev/circle-vnext-qr-flow",
+          ),
+        ).toBeVisible();
+        expect(
+          screen.getByText(
+            "Each merged ticket will be pushed to active-dev/circle-vnext-qr-flow on me/demo",
+          ),
+        ).toBeVisible();
+      }
+    },
+  );
+
+  it("sends no remote when the dialog is submitted unchanged", async () => {
+    await pick();
+    await screen.findByText(/Detected from justfile\./);
+    await userEvent.type(screen.getByLabelText("lint"), "just lint");
+    await userEvent.click(create());
     await waitFor(() => {
-      expect(screen.getByLabelText(/GitHub remote/)).toHaveValue(
-        "https://github.com/me/demo",
-      );
+      expect(POST).toHaveBeenCalledWith("/api/projects", {
+        body: expect.objectContaining({ git_remote: null }) as unknown,
+      });
     });
-    expect(screen.getByText("Detected from origin")).toBeVisible();
   });
 
   it("says the repo's own agent settings are ignored", async () => {

@@ -26,7 +26,8 @@ def test_init_an_existing_repo_then_validate(projects_dir: Path, git_repo: Path)
     )
     assert result.exit_code == 0, result.output
     folder = projects_dir / "demo"
-    assert result.output.splitlines()[:4] == [
+    assert result.output.splitlines()[:5] == [
+        "Each merged ticket will be pushed to main on ATOM43/spoolhq",
         "passed   Create workspace",
         "passed   Prepare repo",
         "passed   Check commands",
@@ -40,6 +41,24 @@ def test_init_an_existing_repo_then_validate(projects_dir: Path, git_repo: Path)
     validate = runner.invoke(app, ["project", "validate", "demo"])
     assert validate.exit_code == 0, validate.output
     assert validate.output == "valid\n"
+
+
+@pytest.mark.parametrize("remote", [True, False])
+def test_init_names_the_push_target_and_a_feature_branch(
+    projects_dir: Path, git_repo: Path, remote: bool
+) -> None:
+    run_git(git_repo, "checkout", "--quiet", "-b", "active-dev/circle-vnext-qr-flow")
+    extra = ["--remote", "https://github.com/acme/demo.git"] if remote else []
+    result = runner.invoke(app, ["init", "demo", "--repo", str(git_repo), *COMMANDS, *extra])
+    assert result.exit_code == 0, result.output
+    lines = [
+        "Each merged ticket will be pushed to active-dev/circle-vnext-qr-flow on acme/demo",
+        "SpoolHQ will merge tickets into active-dev/circle-vnext-qr-flow",
+    ]
+    if remote:
+        assert result.output.splitlines()[:2] == lines
+    else:
+        assert "pushed" not in result.output and "will merge" not in result.output
 
 
 def test_init_refuses_a_bad_request_before_anything(projects_dir: Path, tmp_path: Path) -> None:
