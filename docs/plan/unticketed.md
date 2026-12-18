@@ -314,4 +314,4 @@ A follow-up to [T83](T83-the-planner-names-the-interface-each-ticket-creates.md)
 - **App:** the drawer shows each item's check as icon + label; rejected items are banner problems with reasons and disable Approve plan; unvalidated items are one notice. Decision 656.
 - **Re-score:** run 2 (sim-dashboard, 11 tickets, 33 items): 1 rejected, T11 item 2 (DECISIONS.md). sim-dashboard-detailed-local (20 tickets, 97 items): none. Only fakes were used; the real planner was not run.
 - **Left out:** tickets drafted from a request (Add ticket) don't ask for checks; their items are unmarked and reported as unvalidated.
-- [ ] CI is green on Linux, macOS and Windows
+- [x] CI is green on Linux, macOS and Windows
