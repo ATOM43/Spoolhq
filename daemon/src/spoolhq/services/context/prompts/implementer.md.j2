@@ -155,7 +155,9 @@ SpoolHQ wrote this ticket's acceptance cases to {{ acceptance.file | code }} and
 ## The repository's CLAUDE.md
 
 <claude_md>
+{% if claude_md.text %}
 {{ claude_md.text | fenced }}
+{% endif %}
 {% if claude_md.note %}
 {{ claude_md.note }}
 {% endif %}
@@ -177,7 +179,9 @@ SpoolHQ wrote this ticket's acceptance cases to {{ acceptance.file | code }} and
 ## Progress so far (PROGRESS.md)
 
 <progress_log>
+{% if progress_log.text %}
 {{ progress_log.text | fenced }}
+{% endif %}
 {% if progress_log.note %}
 {{ progress_log.note }}
 {% endif %}
@@ -188,7 +192,9 @@ SpoolHQ wrote this ticket's acceptance cases to {{ acceptance.file | code }} and
 ## Decisions so far (DECISIONS.md)
 
 <decisions>
+{% if decisions.text %}
 {{ decisions.text | fenced }}
+{% endif %}
 {% if decisions.note %}
 {{ decisions.note }}
 {% endif %}

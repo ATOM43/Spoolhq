@@ -350,7 +350,14 @@ def build_implementer_prompt(
     sources = _slot_sources(inputs)
     for name, label, trim in slots:
         raw = sources[name]
+        prefix = f"{label}: "
+        notes = [n.removeprefix(prefix) for n in inputs.repo_docs.notes if n.startswith(prefix)]
+        cuts += [f"{label}: {note}" for note in notes]
         if raw is None:
+            if notes:  # a skipped file: its block holds only the note
+                candidate = {**variables, name: {"text": "", "note": "\n".join(notes)}}
+                if (size := len(template.render(candidate))) <= inputs.max_chars:
+                    variables, current = candidate, size
             continue
         text = _clean(raw, name)
         if not text.strip():
@@ -362,7 +369,8 @@ def build_implementer_prompt(
         # around the text; shrink the room by the overshoot and try again.
         for _ in range(_FIT_ATTEMPTS):
             trimmed = trim(text, room, ticket_words)
-            candidate = {**variables, name: {"text": trimmed.text, "note": trimmed.note}}
+            note = "\n".join(n for n in (trimmed.note, *notes) if n) or None
+            candidate = {**variables, name: {"text": trimmed.text, "note": note}}
             size = len(template.render(candidate))
             if not trimmed.text.strip() or size <= inputs.max_chars:
                 break

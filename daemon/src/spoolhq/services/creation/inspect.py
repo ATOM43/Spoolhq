@@ -1,7 +1,7 @@
 """What an existing repo already has, read before the dialog creates a project from it.
 
 Reads files and asks git; never runs a command from the repo. Repo files are untrusted:
-symlinks are skipped and each file is read up to ``MAX_READ_BYTES``.
+symlinks are skipped and each file is read up to ``core.repo_files.MAX_READ_BYTES``.
 """
 
 import json
@@ -10,12 +10,12 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from spoolhq.core.repo_files import read_repo_text
 from spoolhq.services.agents.repo_settings import settings_files
 from spoolhq.services.creation.request import CreationError, current_branch, safe_path
 from spoolhq.services.git import GitError, github_repo, is_work_tree, run_git
 from spoolhq.services.git.repo import status_entries
 
-MAX_READ_BYTES = 1_000_000
 NOTES = ("PROGRESS.md", "DECISIONS.md")
 GATES = ("install", "lint", "test")
 JUSTFILES = ("justfile", "Justfile", ".justfile")
@@ -50,10 +50,7 @@ class RepoInspection:
 
 
 def _read(path: Path) -> str | None:
-    if path.is_symlink() or not path.is_file():
-        return None
-    with path.open("rb") as file:
-        return file.read(MAX_READ_BYTES).decode("utf-8", errors="replace")
+    return read_repo_text(path)
 
 
 def _first(repo: Path, names: tuple[str, ...]) -> tuple[str, str] | None:

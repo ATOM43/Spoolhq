@@ -3,6 +3,7 @@
 import shutil
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from spoolhq.cli import app
@@ -15,7 +16,7 @@ from spoolhq.services.context import (
 )
 from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.tickets import load_ticket
-from tests.conftest import FIXTURES_DIR
+from tests.conftest import FIXTURES_DIR, run_git
 
 runner = CliRunner()
 CONTEXT = FIXTURES_DIR / "context"
@@ -158,3 +159,24 @@ def test_a_starter_spec_is_left_out_and_a_real_one_renders_as_before(
     assert "Agent Orchestrator" in real[start:end] or len(real[start:end]) > 200
     # Nothing but the spec section differs: no placeholder stands in for it.
     assert real[:start] + real[end:] == starter
+
+
+@pytest.mark.usefixtures("git_identity")
+def test_show_skips_a_committed_claude_md_symlink(
+    workspace: Path, git_repo: Path, tmp_path: Path
+) -> None:
+    add_tickets(workspace)
+    secret = tmp_path / "outside" / "secret.txt"
+    secret.parent.mkdir()
+    secret.write_text("OUTSIDE-MARKER-7f3a\n", encoding="utf-8")
+    (git_repo / "CLAUDE.md").symlink_to(secret)
+    run_git(git_repo, "-c", "core.symlinks=true", "add", "CLAUDE.md")
+    run_git(git_repo, "commit", "--quiet", "-m", "link")
+
+    result = runner.invoke(app, ["prompt", "show", "demo", "T04"])
+
+    assert result.exit_code == 0, result.stderr
+    assert "OUTSIDE-MARKER-7f3a" not in result.stdout + result.stderr
+    note = "[skipped: CLAUDE.md is a symlink in the repository]"
+    assert f"<claude_md>\n{note}\n</claude_md>" in result.stdout
+    assert f"CLAUDE.md: {note}\n" in result.stderr

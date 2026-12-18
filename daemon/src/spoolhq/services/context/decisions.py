@@ -3,15 +3,18 @@
 A full log (the usual layout) is returned as it is; the renderer keeps its newest lines.
 An index (``NNN · title · docs/decisions/<area>.md`` lines, SpoolHQ's own layout) is
 expanded: the newest ``count`` numbers are loaded in full from their area files, in
-number order. The repository is untrusted, so an area path is read only when it is
-relative, has no ``..``, and resolves (symlinks followed) to a file inside the repo.
-A decision that can't be loaded keeps its index line, and one warning is logged.
+number order. The repository is untrusted: no symlink is followed, each file is read
+up to ``MAX_READ_BYTES``, and an area path is read only when it is relative, has no
+``..`` or drive, and neither it nor any folder on the way to it is a symlink. A skipped
+or capped note file adds a line to ``RepoDocs.notes``. A decision that can't be loaded
+keeps its index line, and one warning is logged.
 """
 
 import logging
 import re
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
+from spoolhq.core.repo_files import MAX_READ_BYTES, read_repo_text
 from spoolhq.services.context.model import RepoDocs
 
 logger = logging.getLogger(__name__)
@@ -21,15 +24,32 @@ _ENTRY_START = re.compile(r"(\d+)\. ")
 
 
 def read_repo_docs(repo: Path, decisions_count: int) -> RepoDocs:
-    """``CLAUDE.md``, ``PROGRESS.md`` and ``DECISIONS.md`` from ``repo`` (``None`` if missing)."""
-    decisions = _read(repo / "DECISIONS.md")
+    """``CLAUDE.md``, ``PROGRESS.md`` and ``DECISIONS.md`` from ``repo`` (``None`` if
+    missing or a symlink)."""
+    notes: list[str] = []
+    claude_md, progress_md, decisions = (
+        _read(repo, name, notes) for name in ("CLAUDE.md", "PROGRESS.md", "DECISIONS.md")
+    )
     expanded = expand_index(repo, decisions, decisions_count) if decisions else None
     return RepoDocs(
-        claude_md=_read(repo / "CLAUDE.md"),
-        progress_md=_read(repo / "PROGRESS.md"),
+        claude_md=claude_md,
+        progress_md=progress_md,
         decisions_md=expanded if expanded is not None else decisions,
         decisions_selected=expanded is not None,
+        notes=tuple(notes),
     )
+
+
+def _read(repo: Path, name: str, notes: list[str]) -> str | None:
+    """``repo / name`` through ``read_repo_text``; a skip or a cut appends ``name: [note]``."""
+    path = repo / name
+    if path.is_symlink():
+        notes.append(f"{name}: [skipped: {name} is a symlink in the repository]")
+        return None
+    text = read_repo_text(path)
+    if text is not None and path.stat().st_size > MAX_READ_BYTES:
+        notes.append(f"{name}: [trimmed: kept the first {MAX_READ_BYTES:,} bytes]")
+    return text
 
 
 def expand_index(repo: Path, text: str, count: int) -> str | None:
@@ -67,7 +87,10 @@ def _area_entries(repo: Path, rel: str) -> dict[int, str] | None:
         return None
     entries: dict[int, list[str]] = {}
     current: list[str] | None = None
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    text = read_repo_text(path)
+    if text is None:
+        return None
+    for line in text.splitlines():
         if match := _ENTRY_START.match(line):
             number = int(match[1])
             current = None if number in entries else entries.setdefault(number, [line])
@@ -79,17 +102,14 @@ def _area_entries(repo: Path, rel: str) -> dict[int, str] | None:
 
 
 def _inside(repo: Path, rel: str) -> Path | None:
-    """``repo / rel`` if it is a file inside ``repo``; ``None`` for anything else."""
+    """``repo / rel`` if it is a file inside ``repo`` reached through no symlink; ``None``
+    for anything else."""
     forms = (PurePosixPath(rel), PureWindowsPath(rel))
     if any(form.is_absolute() or form.drive or ".." in form.parts for form in forms):
         return None
-    root = repo.resolve()
-    try:
-        path = (root / rel).resolve()
-    except (OSError, RuntimeError):
-        return None
-    return path if path.is_relative_to(root) and path.is_file() else None
-
-
-def _read(path: Path) -> str | None:
-    return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
+    path = repo
+    for part in Path(rel).parts:
+        path = path / part
+        if path.is_symlink():
+            return None
+    return path if path.is_file() else None

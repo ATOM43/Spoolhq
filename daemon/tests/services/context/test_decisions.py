@@ -7,7 +7,9 @@ from pathlib import Path
 
 import pytest
 
+from spoolhq.core.repo_files import MAX_READ_BYTES
 from spoolhq.services.context import build_implementer_prompt, read_repo_docs
+from tests.conftest import run_git
 from tests.services.context.conftest import (
     CONTEXT_FIXTURES,
     EXPECTED_DIR,
@@ -136,16 +138,86 @@ def test_paths_outside_the_repo_are_never_read(
         file.write(index)
 
     read: list[Path] = []
-    original = Path.read_text
+    original = Path.open
 
-    def spy(self: Path, *args: object, **kwargs: object) -> str:
+    def spy(self: Path, *args: object, **kwargs: object) -> object:
         read.append(self.resolve())
-        return original(self, *args, **kwargs)  # type: ignore[arg-type]
+        return original(self, *args, **kwargs)  # type: ignore[call-overload]
 
-    monkeypatch.setattr(Path, "read_text", spy)
+    monkeypatch.setattr(Path, "open", spy)
     docs = read_repo_docs(repo, 20)
 
     assert secret.resolve() not in read
     assert docs.decisions_md is not None and "Secret" not in docs.decisions_md
     assert docs.decisions_md.splitlines()[0] == entry(1)
     assert docs.decisions_md.splitlines()[1:] == index.splitlines()
+
+
+MARKER = "OUTSIDE-MARKER-7f3a"
+
+
+@pytest.mark.usefixtures("git_identity")
+def test_a_committed_claude_md_symlink_is_skipped_with_a_note(tmp_path: Path) -> None:
+    outside = tmp_path / "outside" / "secret.txt"
+    outside.parent.mkdir()
+    outside.write_text(f"{MARKER}\n", encoding="utf-8")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    run_git(repo, "init", "--quiet", "--initial-branch=main")
+    (repo / "CLAUDE.md").symlink_to(outside)
+    run_git(repo, "-c", "core.symlinks=true", "add", "CLAUDE.md")
+    run_git(repo, "commit", "--quiet", "-m", "link")
+
+    docs = read_repo_docs(repo, 20)
+    prompt = build_implementer_prompt(fixture_inputs(repo_docs=docs))
+
+    note = "[skipped: CLAUDE.md is a symlink in the repository]"
+    assert docs.claude_md is None
+    assert docs.notes == (f"CLAUDE.md: {note}",)
+    assert MARKER not in prompt.text
+    assert block(prompt.text, "claude_md") == note
+    assert f"CLAUDE.md: {note}" in prompt.cuts
+
+
+def test_a_huge_decisions_md_is_capped_with_a_note(tmp_path: Path) -> None:
+    line = "- a decision line that is not an index line\n"
+    (tmp_path / "DECISIONS.md").write_text(line * (5_000_000 // len(line)), encoding="utf-8")
+
+    docs = read_repo_docs(tmp_path, 20)
+    prompt = build_implementer_prompt(fixture_inputs(repo_docs=docs))
+
+    note = f"[trimmed: kept the first {MAX_READ_BYTES:,} bytes]"
+    assert docs.decisions_md is not None and len(docs.decisions_md.encode()) == MAX_READ_BYTES
+    assert docs.notes == (f"DECISIONS.md: {note}",)
+    assert block(prompt.text, "decisions").endswith(note)
+    assert f"DECISIONS.md: {note}" in prompt.cuts
+
+
+@pytest.mark.parametrize("linked", ["file", "folder"])
+def test_a_symlinked_area_path_keeps_its_index_line(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, linked: str
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    write_split(repo, range(1, 2))
+    target = repo / "docs" / "real"
+    target.mkdir()
+    (target / "a.md").write_text(f"2. **{MARKER}** never read.\n", encoding="utf-8")
+    if linked == "file":
+        (repo / "docs" / "link.md").symlink_to(target / "a.md")
+        rel = "docs/link.md"
+    else:  # a folder on the way is the link; its target is inside the repo
+        (repo / "docs" / "linked").symlink_to(target, target_is_directory=True)
+        rel = "docs/linked/a.md"
+    # Only `.md` paths are index lines: the absolute one ends in `.md` to be refused, not ignored.
+    paths = [rel, "../outside.md", "/etc/passwd.md", "C:\\x.md"]
+    index = "".join(f"{n:03d} · Decision {n} · {p}\n" for n, p in enumerate(paths, start=2))
+    with (repo / "DECISIONS.md").open("a", encoding="utf-8") as file:
+        file.write(index)
+
+    with caplog.at_level(logging.WARNING):
+        docs = read_repo_docs(repo, 20)
+
+    assert docs.decisions_md is not None and MARKER not in docs.decisions_md
+    assert docs.decisions_md.splitlines() == [entry(1), *index.splitlines()]
+    assert len([r for r in caplog.records if r.levelno == logging.WARNING]) == 1

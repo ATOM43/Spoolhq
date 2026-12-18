@@ -41,6 +41,9 @@ class RepoDocs:
     decisions_md: str | None = None
     decisions_selected: bool = False
     """``decisions_md`` already holds only the newest decisions (an expanded index)."""
+    notes: tuple[str, ...] = ()
+    """``<file>: [skipped: …]`` or ``<file>: [trimmed: …]`` for a note file left out
+    because it is a symlink, or cut at ``MAX_READ_BYTES``; shown at the end of its block."""
 
 
 @dataclass(frozen=True)

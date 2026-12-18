@@ -662,3 +662,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 656 · The drawer shows each item's check; rejected items are banner problems; unvalidated items are one banner notice · docs/decisions/desktop.md
 657 · Inspect reports `branch_notice`; the dialog offers the origin and never fills the remote with it · docs/decisions/api.md
 658 · Pushes go to the literal `git.remote` URL, so `pushurl` and `pushInsteadOf` don't apply; documented, not changed · docs/decisions/git-github.md
+659 · The prompt's repo docs come from the worktree, symlink-free and capped at 1 MB, through a reader in `core/` · docs/decisions/runloop.md

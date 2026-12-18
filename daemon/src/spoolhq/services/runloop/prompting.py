@@ -180,7 +180,8 @@ def implementer_prompt(ctx: RunContext, attempt: Attempt) -> str:
     listing = list_tickets(ctx.project.name, projects_dir=ctx.projects_dir)
     by_id = {ticket.id: ticket for ticket in listing.tickets}
     meta = ctx.ticket.meta
-    repo = ctx.project.repo_path
+    # The ticket's committed notes: untracked and git-ignored files never reach the prompt.
+    repo = ctx.worktree.path
     inputs = ContextInputs(
         ticket=TicketView(
             id=ctx.ticket_id,
