@@ -15,9 +15,11 @@ from spoolhq.services.gates import (
     GateRun,
     GateStatus,
     check_done_when,
+    gate_checked,
     run_gates,
     try_command,
 )
+from spoolhq.services.gates.model import GateName
 from spoolhq.services.gates.output import EXCERPT_CHARS
 from spoolhq.services.gates.runner import FORMAT_WRITES_NOTE, NO_FORMAT_NOTE
 from spoolhq.services.git import status_entries
@@ -411,3 +413,28 @@ def test_done_when_naming_format_check_reads_the_format_gate(tmp_path: Path) -> 
     run = run_gates(tmp_path, {**commands, "format_check": PASS}, DEFAULT_TIMEOUTS, tmp_path / "l")
     assert run.results[1].status is GateStatus.PASSED
     assert check_done_when(["`just fmt-check` passes"], commands, run)[0].status == "passed"
+
+
+def _result(name: GateName, status: GateStatus) -> GateResult:
+    return GateResult(name, f"just {name}", status, 0, 0.0, "", (), 0, False, None)
+
+
+def test_gate_checked_maps_commands_then_declared_gates() -> None:
+    run = GateRun(
+        (
+            _result("test", GateStatus.PASSED),
+            _result("smoke", GateStatus.FAILED),
+            _result("secret_scan", GateStatus.PASSED),
+        )
+    )
+    commands = {"test": "just test", "smoke": "just smoke"}
+    items = [
+        ("`just test` passes", None),  # names a command: T72's path, as before
+        ("No secret is committed", "gate:secret_scan"),
+        ("The app starts and answers /health", "gate:smoke"),
+        ("GET /api/x returns 200", "diff"),
+        ("An older item", None),
+        ("Never run", "gate:$(touch pwned)"),  # only looked up, never run
+    ]
+
+    assert gate_checked(items, commands, run) == {1: True, 2: True, 3: False, 6: False}

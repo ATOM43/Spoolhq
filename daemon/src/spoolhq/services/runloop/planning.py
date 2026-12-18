@@ -172,6 +172,8 @@ class PlanJobs:
         reason: str | None
         if error is None and result is not None:
             reason = f"{len(result.written)} draft tickets written"
+            if result.rejected:
+                reason += f"; {len(result.rejected)} items to fix before approval"
             statuses = (AttemptStatus.APPROVED, RunStatus.DONE)
         elif cancelled:
             reason, statuses = "cancelled", (AttemptStatus.CANCELLED, RunStatus.CANCELLED)

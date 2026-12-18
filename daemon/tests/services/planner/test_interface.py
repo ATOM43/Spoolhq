@@ -33,7 +33,9 @@ def planned(ticket_id: str, interface: list[str] | None, **extra: object) -> dic
         "purpose": "Serve one revision of a part.",
         "estimate_h": 2,
         "scope": ["Add the revision route"],
-        "done_when": ["GET /api/revisions/rev1 returns 200 with threshold_mm 15"],
+        "done_when": [
+            {"text": "GET /api/revisions/rev1 returns 200 with threshold_mm 15", "check": "diff"}
+        ],
         **extra,
     }
     if interface is not None:

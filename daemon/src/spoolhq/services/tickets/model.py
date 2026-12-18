@@ -126,4 +126,9 @@ class DoneItem(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     text: str
+    """The item without its check marker."""
     checked: bool
+    check: str | None = None
+    """How the item is proved, from a trailing ``<!-- check: X -->``: ``diff`` or
+    ``gate:<name>`` when valid, anything else as written; None when there is no marker
+    (a ticket older than the rule, read as ``diff``)."""

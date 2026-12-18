@@ -5,7 +5,7 @@ You are planning a software project: turn the spec below into a list of tickets 
 - Each ticket takes 1.5 to 4 hours (`estimate_h` from 1.5 to 4). Split anything larger.
 - One ticket is one branch and one merge. Every ticket adds or updates tests for its own work.
 - Each ticket has a one-line purpose, a short list of scope bullets and a "Done when" list of checks that a reviewer can verify from the code and the tests.
-- The last "Done when" item of every ticket is exactly: `` `just test` passes ``
+- The last "Done when" item of every ticket is exactly: `` `just test` passes ``, with `"check": "gate:test"`.
 - Set `review_required: true` for database migrations, authentication, CI, security-sensitive code or anything destructive; `false` otherwise.
 - `depends_on` lists the ids a ticket needs to be done first. No cycles. Order the work so the earliest tickets unblock the most.
 - When a ticket's scope deletes a test file, removes a test function from a test file it keeps, or adds a skip marker to one, list each such file in `allow_deletions` as a path glob that starts with a literal folder and wildcards only below it, like `backend/tests/test_items*.py` or `backend/tests/items/**` (never `*`, `**` or a bare file pattern). Otherwise leave it out: the test guard blocks every undeclared removal, including a test removed or skipped inside a file that stays.
@@ -26,8 +26,8 @@ A "Done when" item is only checkable if it names a concrete expected value; pros
 
 Worked example of each:
 
-- With a value: `"done_when": ["GET /api/parts/Bracket/compare?from=rev1&to=rev2 returns 200 with a peak delta of +2.1 mm", ...]` and no `needs_examples`.
-- With a reason: `"done_when": ["The settings page has a dark-mode toggle that persists across restarts", ...], "needs_examples": "UI layout only; no data-dependent behaviour"`.
+- With a value: `"done_when": [{"text": "GET /api/parts/Bracket/compare?from=rev1&to=rev2 returns 200 with a peak delta of +2.1 mm", "check": "diff"}, ...]` and no `needs_examples`.
+- With a reason: `"done_when": [{"text": "The dark-mode setting is saved to settings.json and read back on start, as a test asserts", "check": "diff"}, ...], "needs_examples": "UI preference only; no data-dependent behaviour"`.
 
 Another anchored item:
 
@@ -52,12 +52,30 @@ A criterion about behaviour can only be checked, and built the same way by whoev
 
 Worked example of each:
 
-- With a route: `"interface": ["GET /api/revisions/{id} → 200 {id, part, revision, threshold_mm, ceiling_hz}; 404 {detail} for an unknown id"], "done_when": ["GET /api/revisions/rev1 returns 200 with threshold_mm 15 and ceiling_hz 50", "GET /api/revisions/nope returns 404", ...]`.
+- With a route: `"interface": ["GET /api/revisions/{id} → 200 {id, part, revision, threshold_mm, ceiling_hz}; 404 {detail} for an unknown id"], "done_when": [{"text": "GET /api/revisions/rev1 returns 200 with threshold_mm 15 and ceiling_hz 50", "check": "diff"}, {"text": "GET /api/revisions/nope returns 404", "check": "diff"}, ...]`.
 - With none: `"title": "Database models for parts, revisions and samples", "interface": []`.
 
 Counter-example (do not write this):
 
-- `"done_when": ["A revision response includes the assessment threshold"]` with no `interface`: it names no route, so the implementer designs the API and no test can be written before it does.
+- `"done_when": [{"text": "A revision response includes the assessment threshold", "check": "diff"}]` with no `interface`: it names no route, so the implementer designs the API and no test can be written before it does.
+
+## How each "Done when" item is checked
+
+A reviewer can only confirm an item that the change itself proves. Every item says how, in its `check`:
+
+- `"gate:<name>"`: a gate that runs a command proves it.- `"diff"`: reading the change and the repository shows that it holds: a test asserts it, the code does it, a file contains it.
+
+There is no other value. An item that neither a named gate nor reading the change can prove must be rewritten until one can, or dropped. These never qualify, and an item naming them is rejected whatever its `check`:
+
+- Text in `PROGRESS.md`, `DECISIONS.md` or `docs/decisions/`. SpoolHQ writes those itself when it merges the ticket, so the implementer never produces that text and the change never shows it.
+- Anything stated in the agent's run note or report rather than in the code. That is the agent's word about its work, not evidence of it.
+- Anything only a person can observe by looking at the running application.
+- Anything about state outside the repository: a deployed service, an account, another machine.
+
+Rewrite example:
+
+- Not this: `{"text": "A decision entry is recorded in DECISIONS.md explaining why results are cached", "check": "diff"}`
+- But this: `{"text": "A second GET /api/results within 60 s returns the cached body without re-reading the file, as tests/test_cache.py asserts", "check": "diff"}`: the behaviour the decision describes, which the diff shows. Or drop the item: recording the decision is SpoolHQ's job, not the ticket's.
 
 ## Ticket ids
 
@@ -113,11 +131,12 @@ End your final message with exactly one `<plan>…</plan>` block holding this JS
       "review_required": false,
       "scope": ["…"],
       "interface": ["…"],
-      "done_when": ["…", "`just test` passes"]
+      "done_when": [{"text": "…", "check": "diff"}, {"text": "`just test` passes", "check": "gate:test"}]
     }
   ]
 }
 ```
 
 - Every key is required except `depends_on` (default `[]`), `review_required` (default `false`), `allow_deletions` (default `[]`) and `needs_examples` (a one-line string, required when no "Done when" item has a concrete value); no other keys.
-- `scope` and `done_when` are non-empty lists of one-line strings; `interface` is a list of one-line strings, `[]` for no external interface.
+- `scope` is a non-empty list of one-line strings; `interface` is a list of one-line strings, `[]` for no external interface.
+- `done_when` is a non-empty list of objects, each with a one-line `text` and a `check` that is `"diff"` or `"gate:<name>"`; no other keys.

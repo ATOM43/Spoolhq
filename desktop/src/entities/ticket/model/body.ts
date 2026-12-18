@@ -1,12 +1,26 @@
 /** One "Done when" checklist item, as written in the ticket. */
 export interface DoneItem {
+  /** The item without its check marker. */
   text: string;
   checked: boolean;
+  /** How the item is proved (`diff`, `gate:<name>` or a wrong value as written), from a
+   * trailing `<!-- check: X -->`; absent for an item written before checks existed. */
+  check?: string;
 }
 
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
 const ITEM = /^[ \t]*[-*+][ \t]+\[([ xX])\](?:[ \t]+(.*?))?[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+// The marker that says how an item is proved, at the end of its line.
+const CHECK = /[ \t]*<!--[ \t]*check:[ \t]*(.*?)[ \t]*-->$/;
+
+/** An item's text without its check marker, and the marker's value. */
+function splitCheck(raw: string): Omit<DoneItem, "checked"> {
+  const match = CHECK.exec(raw);
+  return match
+    ? { text: raw.slice(0, match.index), check: match[1] ?? "" }
+    : { text: raw };
+}
 
 /**
  * The body without its `## Done when` section, and that section's checklist items.
@@ -54,7 +68,7 @@ export function splitDoneWhen(body: string): {
     }
     const item = fence === null ? ITEM.exec(line) : null;
     if (item) {
-      doneWhen.push({ text: item[2] ?? "", checked: item[1] !== " " });
+      doneWhen.push({ ...splitCheck(item[2] ?? ""), checked: item[1] !== " " });
     }
   }
   return { scope: kept.join("\n").trim(), doneWhen };

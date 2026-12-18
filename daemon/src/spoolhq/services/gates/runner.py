@@ -338,3 +338,25 @@ def check_done_when(
             passed = statuses.get(name) is GateStatus.PASSED
             checks.append(DoneWhenCheck(item, command, "passed" if passed else "failed"))
     return tuple(checks)
+
+
+GATE_CHECK = "gate:"
+"""The prefix of a "Done when" item's ``check`` that names the gate proving it."""
+
+
+def gate_checked(
+    items: Sequence[tuple[str, str | None]], commands: Mapping[str, str | None], run: GateRun
+) -> dict[int, bool]:
+    """Item number (from 1) → whether its gate passed, for each ``(text, check)`` item the
+    gates check: one naming a configured command (``check_done_when``), else one whose
+    check is ``gate:<name>``. The name is only looked up among ``run``'s results; nothing
+    in an item is ever run."""
+    passed = {result.name for result in run.results if result.status is GateStatus.PASSED}
+    checked: dict[int, bool] = {}
+    for number, (text, check) in enumerate(items, start=1):
+        named = check_done_when([text], commands, run)
+        if named and named[0].status != "not_a_gate":
+            checked[number] = named[0].status == "passed"
+        elif check and check.startswith(GATE_CHECK):
+            checked[number] = check.removeprefix(GATE_CHECK) in passed
+    return checked

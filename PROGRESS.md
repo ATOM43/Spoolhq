@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T73, T76, T78, T81–T85 and the T43 and T48 
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
 
-## Template tests run in CI, and an unexpected skip fails the build
-
-All ten `test_fastapi_react.py` tests skipped on every CI system, because the daemon job has no pnpm. The Template smoke workflow now runs them on Linux, macOS and Windows. In CI, a skip not listed in `daemon/tests/expected_skips.toml` fails the job, and so does a listed test that neither skipped nor ran. Decision 633. Full note: [unticketed](docs/plan/unticketed.md).
-
 ## T72 · The reviewer checks scope too, and code decides the verdict
 
 The reviewer reports met, not met or not checked per item, with a changed file as evidence, and any change outside the ticket's scope. Code downgrades unsupported results and computes the verdict; one the model states is ignored and recorded. Items no diff can show block the ticket on its plan. The Review tab shows it all. Decisions 634–639. Full note: [T72](docs/plan/T72-the-reviewer-reviews-scope-and-code-decides-the-verdict.md).
@@ -31,3 +27,7 @@ The coverage mark is now the best of the last `gates.coverage_window` merges (de
 ## A window of three, and a floor in the template
 
 `gates.coverage_window` defaults to 3: replaying dogfood run 2, no ticket that merged is refused, and the same four coverage rejections pass. The floor, not the window, bounds erosion, so a template can set `coverage_floor` and `fastapi-react` sets 80. A ticket stopped for no progress on coverage names `spool coverage reset`. Decisions 647 (supersedes 644) and 648. Full note: [unticketed](docs/plan/unticketed.md).
+
+## Every "Done when" item says how it will be checked
+
+Each item ends with `<!-- check: diff -->` or `<!-- check: gate:<name> -->`. The planner is told what never qualifies; code refuses a missing or unknown check, an undeclared gate, and items naming `PROGRESS.md`, `DECISIONS.md`, `docs/decisions/`, the run note or the agent's report. One re-ask, then the items block approval. Old plans read as `diff`, reported once. Decisions 649–656. Full note: [unticketed](docs/plan/unticketed.md).

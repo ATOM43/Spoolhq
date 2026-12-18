@@ -1,4 +1,12 @@
-import { Circle, CircleCheck, CircleQuestionMark, CircleX } from "lucide-react";
+import {
+  Circle,
+  CircleCheck,
+  CircleQuestionMark,
+  CircleX,
+  FileDiff,
+  SquareTerminal,
+  TriangleAlert,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
 import {
@@ -34,6 +42,36 @@ const VERDICT: Record<
     label: "Not reviewed yet",
   },
 };
+
+/** How an item is proved, as icon and label; the plan banner gives the reason a check
+ * is wrong. */
+function CheckLabel({ check }: { check: string | undefined }) {
+  const [icon, label, tone] =
+    check === undefined
+      ? [<FileDiff key="i" />, "Diff · not validated", "text-ink-muted"]
+      : check === "diff"
+        ? [<FileDiff key="i" />, "Diff", "text-ink-muted"]
+        : /^gate:\S+$/.test(check)
+          ? [
+              <SquareTerminal key="i" />,
+              `Gate: ${check.slice(5)}`,
+              "text-ink-muted",
+            ]
+          : [
+              <TriangleAlert key="i" />,
+              `Invalid check: ${check || "none"}`,
+              "text-danger",
+            ];
+  return (
+    <span
+      className={`flex items-center gap-1 pl-6 text-xs ${tone} [&_svg]:size-3`}
+      title="How this item is proved"
+    >
+      {icon}
+      {label}
+    </span>
+  );
+}
 
 /** Sections 2–5: Scope, Done when, Dependencies and Details, as the file has them. */
 export function ReadSections({
@@ -129,6 +167,7 @@ export function ReadSections({
                       {VERDICT[kind].label}
                     </span>
                   </span>
+                  <CheckLabel check={item.check} />
                   {verdict && verdict.result !== "met" ? (
                     <span className="pl-6 text-xs text-ink-muted">
                       {verdict.downgraded ?? verdict.reason}

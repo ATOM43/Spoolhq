@@ -8,14 +8,21 @@ graph (kept tickets plus the new plan) goes through the scheduler's plan validat
 
 import json
 import re
+from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Any
 
 from pydantic import ValidationError
 
 from spoolhq.core.ids import TICKET_ID_RE, id_key
+from spoolhq.services.planner.checks import item_problems
 from spoolhq.services.planner.model import InvalidPlan, PlanOutput
-from spoolhq.services.planner.store import Existing, draft_file_name, render_draft
+from spoolhq.services.planner.store import (
+    Existing,
+    done_when_items,
+    draft_file_name,
+    render_draft,
+)
 from spoolhq.services.scheduler import validate_plan
 from spoolhq.services.tickets import Ticket, TicketValidationError, parse_ticket
 
@@ -71,6 +78,9 @@ class CheckedPlan:
     """File name → text of each draft file, in id order."""
     tickets: tuple[Ticket, ...]
     """The drafts as parsed by the tickets store, in id order."""
+    rejected: tuple[str, ...] = ()
+    """``T05: item 2 "…": why`` for each item whose check is missing or wrong, or whose
+    text names what no change can show (``checks.item_problems``)."""
 
 
 def _id_errors(output: PlanOutput, existing: Existing) -> list[str]:
@@ -91,9 +101,11 @@ def _id_errors(output: PlanOutput, existing: Existing) -> list[str]:
     return errors
 
 
-def check_plan(output: PlanOutput, existing: Existing, test_command: str) -> CheckedPlan:
+def check_plan(
+    output: PlanOutput, existing: Existing, test_command: str, *, gates: Collection[str]
+) -> CheckedPlan:
     """Check ``output`` against the tickets that exist; raises InvalidPlan listing every
-    problem.
+    problem but the items' checks, which ``rejected`` lists for a project with ``gates``.
     New ids may reuse the ids of the drafts being replaced; any other id must come after
     the highest existing one."""
     errors = _id_errors(output, existing)
@@ -123,4 +135,9 @@ def check_plan(output: PlanOutput, existing: Existing, test_command: str) -> Che
             errors.append(problem.message)
     if errors:
         raise InvalidPlan(errors)
-    return CheckedPlan(drafts, tuple(tickets))
+    rejected = [
+        f"{planned.id}: {problem}"
+        for planned in sorted(output.tickets, key=lambda planned: id_key(planned.id))
+        for problem in item_problems(done_when_items(planned, test_command), gates)
+    ]
+    return CheckedPlan(drafts, tuple(tickets), tuple(rejected))

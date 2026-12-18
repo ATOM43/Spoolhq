@@ -13,11 +13,12 @@ def block(data: Any) -> str:
 
 
 NONE = Existing((), ())
+GATES = ("install", "lint", "test")
 
 
 def errors(text: str, existing: Existing = NONE) -> list[str]:
     with pytest.raises(InvalidPlan) as info:
-        check_plan(parse_plan(text), existing, "just test")
+        check_plan(parse_plan(text), existing, "just test", gates=GATES)
     return info.value.errors
 
 
@@ -30,7 +31,9 @@ def existing_ticket(ticket_id: str, status: str = "done", deps: str = "[]") -> A
 
 
 def test_the_dashboard_plan_checks_out() -> None:
-    checked = check_plan(parse_plan(block(dashboard_plan())), Existing((), ()), "just test")
+    checked = check_plan(
+        parse_plan(block(dashboard_plan())), Existing((), ()), "just test", gates=GATES
+    )
     assert [t.id for t in checked.tickets] == [f"T{n:02d}" for n in range(1, 19)]
     assert list(checked.drafts)[0] == "T01-repository-and-tooling.md"
 
@@ -82,7 +85,10 @@ def test_ids_of_kept_tickets_cannot_be_reused() -> None:
 def test_replaced_drafts_free_their_ids() -> None:
     replaceable = Existing((existing_ticket("T05"),), (existing_ticket("T01", "draft"),))
     data = {"tickets": dashboard_plan()["tickets"][:1]}
-    assert check_plan(parse_plan(block(data)), replaceable, "just test").tickets[0].id == "T01"
+    assert (
+        check_plan(parse_plan(block(data)), replaceable, "just test", gates=GATES).tickets[0].id
+        == "T01"
+    )
 
 
 def test_next_id_follows_every_existing_ticket() -> None:
@@ -95,5 +101,7 @@ def test_next_id_follows_every_existing_ticket() -> None:
 def test_the_test_command_item_is_added_when_missing() -> None:
     data = {"tickets": dashboard_plan()["tickets"][:1]}
     data["tickets"][0]["done_when"] = ["CI is green"]
-    [ticket] = check_plan(parse_plan(block(data)), Existing((), ()), "make check").tickets
+    [ticket] = check_plan(
+        parse_plan(block(data)), Existing((), ()), "make check", gates=GATES
+    ).tickets
     assert [item.text for item in ticket.done_when] == ["CI is green", "`make check` passes"]

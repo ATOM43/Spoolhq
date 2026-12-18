@@ -72,6 +72,7 @@ from spoolhq.services.gates.runner import (
     START_HOLD_S,
     check_done_when,
     check_start,
+    gate_checked,
     run_gates,
     try_command,
 )
@@ -157,6 +158,7 @@ __all__ = [
     "GateRun",
     "GateStatus",
     "check_done_when",
+    "gate_checked",
     "check_gate_command",
     "excerpt_summary",
     "first_failure",

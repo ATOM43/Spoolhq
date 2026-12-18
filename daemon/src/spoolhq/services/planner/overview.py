@@ -7,9 +7,10 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
+from spoolhq.services.planner.checks import declared_gates, unvalidated_warning
 from spoolhq.services.planner.criteria import criteria_warnings, interface_warnings
 from spoolhq.services.planner.store import PLAN_FILE, plan_problems
-from spoolhq.services.projects import project_dir
+from spoolhq.services.projects import load_project, project_dir
 from spoolhq.services.scheduler import PlanProblem
 from spoolhq.services.tickets import list_tickets
 
@@ -26,8 +27,9 @@ class PlanOverview:
     total_h: float
     problems: tuple[PlanProblem, ...]
     warnings: tuple[PlanProblem, ...] = ()
-    """``unanchored_criteria`` and ``undeclared_interface`` per ticket: shown in the
-    banner, never blocking approval."""
+    """``unanchored_criteria`` and ``undeclared_interface`` per ticket, and one
+    ``unvalidated_checks`` for items with no check: shown in the banner, never blocking
+    approval."""
 
 
 def _generated_at(workspace: Path) -> str | None:
@@ -39,8 +41,10 @@ def _generated_at(workspace: Path) -> str | None:
 
 
 def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -> PlanOverview:
-    """The project's plan; raises TicketError for an unknown project."""
+    """The project's plan; raises TicketError for an unknown project, ProjectError for an
+    invalid ``project.yaml``."""
     listing = list_tickets(project, projects_dir=projects_dir)
+    gates = declared_gates(load_project(project, projects_dir=projects_dir))
     drafts = [ticket for ticket in listing.tickets if ticket.meta.status == "draft"]
     state: PlanState = (
         "planning" if planning else "draft" if drafts else "approved" if listing.tickets else "none"
@@ -52,6 +56,10 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
         generated_at=_generated_at(project_dir(project, projects_dir)),
         ticket_count=len(counted),
         total_h=float(hours),
-        problems=tuple(plan_problems(listing.tickets, listing.invalid)),
-        warnings=(*criteria_warnings(listing.tickets), *interface_warnings(listing.tickets)),
+        problems=tuple(plan_problems(listing.tickets, listing.invalid, gates=gates)),
+        warnings=(
+            *criteria_warnings(listing.tickets),
+            *interface_warnings(listing.tickets),
+            *unvalidated_warning(listing.tickets),
+        ),
     )

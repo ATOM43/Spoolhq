@@ -15,6 +15,7 @@ This package may import ``services.agents``, ``services.context``, ``services.ga
 """
 
 from spoolhq.services.planner.acceptance import Authored, author_cases, check_answer
+from spoolhq.services.planner.checks import check_problems, declared_gates, unvalidated_warning
 from spoolhq.services.planner.draft import (
     REQUEST_MAX,
     UNREADABLE,
@@ -97,6 +98,9 @@ __all__ = [
     "parse_plan",
     "plan_overview",
     "plan_problems",
+    "check_problems",
+    "declared_gates",
+    "unvalidated_warning",
     "read_spec",
     "render_draft",
     "render_planner_prompt",

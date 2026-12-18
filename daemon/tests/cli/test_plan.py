@@ -310,6 +310,9 @@ def test_show_lists_the_drafts_and_the_problems(
     write(plan_project / "tickets", "T19", "T99", status="draft")
     shown = runner.invoke(app, ["plan", "show", "demo"]).stdout
     assert "  T19 depends on T99, which does not exist" in shown
+    # T19 is written in the old format: its items are read as diff, said once.
+    [note] = [line for line in shown.splitlines() if line.startswith("note: ")]
+    assert note.startswith("note: T19: some 'Done when' items say nothing about how")
 
 
 def test_approve_moves_the_drafts_then_has_nothing_to_approve(
@@ -335,3 +338,18 @@ def test_approve_refuses_a_cycle(plan_project: Path) -> None:
 
     assert result.exit_code == 1
     assert result.stderr == "error: cannot approve the plan: cycle: T01 → T02 → T01\n"
+
+
+def test_generate_names_the_items_still_failing_after_the_re_ask(
+    plan_project: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    data = {"tickets": dashboard_plan()["tickets"][:1]}
+    data["tickets"][0]["done_when"] = [{"text": "PROGRESS.md has an entry", "check": "diff"}]
+    bad = plan_transcript(tmp_path / "bad.jsonl", data)
+    use_planner(monkeypatch, bad, bad)
+
+    result = runner.invoke(app, ["plan", "generate", "demo"])
+
+    assert result.exit_code == 0, result.output
+    assert "1 items still fail the check rules after a re-ask;" in result.stdout
+    assert '  T01 item 1 "PROGRESS.md has an entry": names PROGRESS.md' in result.stdout

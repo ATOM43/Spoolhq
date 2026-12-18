@@ -2,7 +2,9 @@
 
 The agent runs in the project's repository with Read, Glob and Grep only. Its
 ``<plan>`` block is validated in code; invalid output is retried once with the errors
-(never the previous output), and a second invalid answer fails with nothing written.
+(never the previous output), and a second invalid answer fails with nothing written,
+unless all that is wrong is items' checks: then the plan is written with those items as
+they are, and approval stays blocked until the user fixes them.
 """
 
 import threading
@@ -20,6 +22,7 @@ from spoolhq.services.agents import (
     repo_settings_refusal,
 )
 from spoolhq.services.agents.runner import RawCallback
+from spoolhq.services.planner.checks import declared_gates
 from spoolhq.services.planner.evidence import collect_evidence
 from spoolhq.services.planner.model import InvalidPlan, PlannerError, PlanResult
 from spoolhq.services.planner.prompt import render_planner_prompt
@@ -98,7 +101,10 @@ def generate_plan(
     errors: list[str] = []
 
     def finish(
-        error: str | None, written: tuple[str, ...] = (), deleted: tuple[str, ...] = ()
+        error: str | None,
+        written: tuple[str, ...] = (),
+        deleted: tuple[str, ...] = (),
+        rejected: tuple[str, ...] = (),
     ) -> PlanResult:
         costs = [r.cost_micro_usd for r in results if r.cost_micro_usd is not None]
         return PlanResult(
@@ -107,6 +113,7 @@ def generate_plan(
             written=written,
             deleted=deleted,
             kept=tuple(ticket.id for ticket in existing.kept),
+            rejected=rejected,
             attempts=len(results),
             input_tokens=sum(r.input_tokens for r in results),
             output_tokens=sum(r.output_tokens for r in results),
@@ -123,7 +130,8 @@ def generate_plan(
         if on_raw is not None:
             on_raw(message)
 
-    for _attempt in range(2):
+    gates = declared_gates(settings)
+    for attempt in range(2):
         left = None
         if limit is not None and limit.tokens is not None:
             used = sum(
@@ -145,6 +153,7 @@ def generate_plan(
             code_map_chars=settings.context.code_map_chars,
             evidence=evidence,
             evidence_chars=evidence_chars,
+            gates=gates,
         )
         result = runner.run(
             prompt,
@@ -164,11 +173,16 @@ def generate_plan(
                 parse_plan(final[-1] if final else result.summary),
                 existing,
                 test_command,
+                gates=gates,
             )
         except InvalidPlan as exc:
             errors = exc.errors
             continue
+        if checked.rejected and attempt == 0:
+            errors = list(checked.rejected)
+            continue
         deleted = write_plan(project, checked.drafts, existing, projects_dir=projects_dir)
-        return finish(None, tuple(ticket.id for ticket in checked.tickets), deleted)
+        written = tuple(ticket.id for ticket in checked.tickets)
+        return finish(None, written, deleted, checked.rejected)
 
     return finish("planner output invalid: " + "; ".join(errors))

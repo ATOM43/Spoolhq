@@ -301,3 +301,17 @@ A follow-up to [T73](T73-coverage-ratchet-tolerance.md), whose all-time mark let
 - **The floor:** `spoolhq-template.yaml` takes `coverage_floor`, and `fastapi-react` sets 80. Decision 648. A freshly generated project passes its gates with it.
 - **No progress on coverage:** the stop's reason names `spool coverage reset <project>`, and says it doesn't change the floor.
 - [x] CI is green on Linux, macOS and Windows
+
+## Every "Done when" item says how it will be checked (2026-12-18)
+
+A follow-up to [T83](T83-the-planner-names-the-interface-each-ticket-creates.md) and T72: the planner wrote items no change could prove, like dogfood run 2's T11 item "DECISIONS.md covers the required assumptions, …", which now blocks at once under T72.
+
+- **Format:** each item ends with `<!-- check: diff -->` or `<!-- check: gate:<name> -->`; the tickets store reads it into `DoneItem.check` and strips it from the text. Frontmatter is untouched, so files round-trip byte for byte. Decision 649.
+- **Planner:** `done_when` items are `{text, check}` objects; the prompt has a new section with what never qualifies and one rewrite, and lists the project's declared gates (`checks.declared_gates`). Decisions 650, 654.
+- **Validation** (`services/planner/checks.py`): no check, any value but the two, a gate the project doesn't declare (the message lists the real ones), or text naming `PROGRESS.md`, `DECISIONS.md`, `docs/decisions/`, the run note or the agent's report. The backstop is that fixed list; "records the reviewer's decision" passes. A failing plan is re-asked once with the items; a second answer wrong only in checks is written and each item blocks approval as `invalid_check`. Decisions 651, 652.
+- **Old plans:** unmarked items are read as `diff`, never blocked or rewritten, and reported once as `unvalidated_checks` (banner, `spool plan show`/`generate`). Decision 653.
+- **Reviewer:** `gate:<name>` items reach T72's `gate_checked` through one function, `gates.gate_checked`, used by the run loop and `spool review`. Decision 655.
+- **App:** the drawer shows each item's check as icon + label; rejected items are banner problems with reasons and disable Approve plan; unvalidated items are one notice. Decision 656.
+- **Re-score:** run 2 (sim-dashboard, 11 tickets, 33 items): 1 rejected, T11 item 2 (DECISIONS.md). sim-dashboard-detailed-local (20 tickets, 97 items): none. Only fakes were used; the real planner was not run.
+- **Left out:** tickets drafted from a request (Add ticket) don't ask for checks; their items are unmarked and reported as unvalidated.
+- [ ] CI is green on Linux, macOS and Windows

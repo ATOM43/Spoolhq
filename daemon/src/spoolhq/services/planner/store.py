@@ -9,15 +9,16 @@ error while swapping them in puts the old files back.
 
 import hashlib
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from spoolhq.core.ids import TICKET_ID_RE, id_key, slugify
+from spoolhq.services.planner.checks import GATE, check_problems, declared_gates, marker
 from spoolhq.services.planner.criteria import NO_INTERFACE, ticket_unanchored, unanchored
 from spoolhq.services.planner.model import PlanInvalid, PlannedTicket, PlannerError
-from spoolhq.services.projects import project_dir
+from spoolhq.services.projects import ProjectError, load_project, project_dir
 from spoolhq.services.projects.yaml_io import dump, to_node
 from spoolhq.services.scheduler import (
     PlanProblem,
@@ -43,11 +44,17 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def done_when_items(planned: PlannedTicket, test_command: str) -> tuple[str, ...]:
-    """The ticket's items, ending with `` `<test command>` passes`` (added if missing)."""
+def done_when_items(
+    planned: PlannedTicket, test_command: str
+) -> tuple[tuple[str, str | None], ...]:
+    """The ticket's ``(text, check)`` items, ending with `` `<test command>` passes``
+    (added if missing), which the test gate checks unless the planner said otherwise."""
     last = f"`{test_command}` passes"
-    items = planned.done_when
-    return items if items[-1] == last else (*items, last)
+    items = tuple((item.text, item.check) for item in planned.done_when)
+    check = None
+    if items[-1][0] == last:
+        items, check = items[:-1], items[-1][1]
+    return (*items, (last, check or f"{GATE}test"))
 
 
 def draft_file_name(planned: PlannedTicket) -> str:
@@ -71,7 +78,8 @@ def render_draft(planned: PlannedTicket, test_command: str) -> str:
     if planned.allow_deletions:
         frontmatter["allow_deletions"] = list(planned.allow_deletions)
     frontmatter["needs_examples"] = planned.needs_examples or ""
-    if unanchored(done_when_items(planned, test_command), planned.needs_examples):
+    items = done_when_items(planned, test_command)
+    if unanchored([text for text, _ in items], planned.needs_examples):
         frontmatter["unanchored_criteria"] = True
     lines = ["## Purpose", planned.purpose, "", "## Scope"]
     lines += [f"- {item}" for item in planned.scope]
@@ -79,7 +87,8 @@ def render_draft(planned: PlannedTicket, test_command: str) -> str:
         lines += ["", "## Interface"]
         lines += [f"- {item}" for item in planned.interface or (NO_INTERFACE,)]
     lines += ["", "## Done when"]
-    lines += [f"- [ ] {item}" for item in done_when_items(planned, test_command)]
+    # A missing check is written empty, so the file shows it as one to fix.
+    lines += [f"- [ ] {text}{marker(check or '')}" for text, check in items]
     return f"---\n{dump(to_node(frontmatter))}---\n\n" + "\n".join(lines) + "\n"
 
 
@@ -212,11 +221,12 @@ def _invalid_problem(invalid: InvalidTicket) -> PlanProblem:
 
 
 def plan_problems(
-    tickets: Sequence[Ticket], invalid: Sequence[InvalidTicket] = ()
+    tickets: Sequence[Ticket], invalid: Sequence[InvalidTicket] = (), *, gates: Collection[str]
 ) -> list[PlanProblem]:
-    """Invalid files, the scheduler's graph problems, then open tickets with no "Done
-    when" items (the reviewer has nothing to check them against). These block approval;
-    ``criteria_warnings`` are the ones that don't."""
+    """Invalid files, the scheduler's graph problems, open tickets with no "Done when"
+    items (the reviewer has nothing to check them against), then items whose check is
+    wrong for a project with ``gates``. These block approval; ``criteria_warnings`` are
+    the ones that don't."""
     problems = [_invalid_problem(ticket) for ticket in invalid]
     problems += validate_plan(tickets)
     problems += [
@@ -224,7 +234,7 @@ def plan_problems(
         for ticket in tickets
         if ticket.meta.status != "done" and not ticket.done_when
     ]
-    return problems
+    return problems + check_problems(tickets, gates)
 
 
 def approve_plan(project: str, *, projects_dir: Path) -> tuple[str, ...]:
@@ -237,9 +247,10 @@ def approve_plan(project: str, *, projects_dir: Path) -> tuple[str, ...]:
     """
     try:
         listing = list_tickets(project, projects_dir=projects_dir)
-    except TicketError as exc:
+        gates = declared_gates(load_project(project, projects_dir=projects_dir))
+    except (TicketError, ProjectError) as exc:
         raise PlannerError(str(exc)) from exc
-    problems = plan_problems(listing.tickets, listing.invalid)
+    problems = plan_problems(listing.tickets, listing.invalid, gates=gates)
     if problems:
         raise PlanInvalid(problems)
     drafts = [ticket for ticket in listing.tickets if ticket.meta.status == "draft"]

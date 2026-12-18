@@ -75,8 +75,8 @@ const T04: Ticket = {
     "",
     "## Done when",
     "- [ ] Migrations run",
-    "- [ ] Rollback works",
-    "- [ ] `just test` passes",
+    "- [ ] Rollback works <!-- check: diff -->",
+    "- [ ] `just test` passes <!-- check: gate:test -->",
     "",
   ].join("\n"),
   activity: {
@@ -387,6 +387,11 @@ describe("ticket drawer", () => {
     expect(items).toHaveLength(3);
     expect(within(done).getByText("Not reviewed yet")).toBeInTheDocument();
     expect(within(done).getByText("no down step")).toBeInTheDocument();
+    // Each item's check: the verdicts still match items with a marker.
+    expect(within(done).getByText("Diff · not validated")).toBeInTheDocument();
+    expect(within(done).getByText("Diff")).toBeInTheDocument();
+    expect(within(done).getByText("Gate: test")).toBeInTheDocument();
+    expect(within(done).queryByText(/<!--/)).toBeNull();
 
     const deps = within(aside.getByRole("region", { name: "Dependencies" }));
     expect(deps.getByRole("button", { name: "Open T01" })).toHaveAttribute(

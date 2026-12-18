@@ -20,7 +20,7 @@ from spoolhq.services.agents import (
     Outcome,
     RunResult,
 )
-from spoolhq.services.gates import GateRun, check_done_when
+from spoolhq.services.gates import GateRun, gate_checked
 from spoolhq.services.git import (
     changed_paths,
     conclude_merge,
@@ -265,13 +265,9 @@ def _worktree_state(ctx: RunContext) -> tuple[str, str]:
 
 def run_review(ctx: RunContext, attempt: Attempt, gate_run: GateRun) -> ReviewResult | None:
     """Review the committed diff; None if the reviewer changed the worktree."""
-    commands = ctx.project.commands.model_dump()
     done_when = tuple(item.text for item in ctx.ticket.done_when)
-    gate_checked = {}
-    for index, item in enumerate(done_when, start=1):
-        checks = check_done_when([item], commands, gate_run)
-        if checks and checks[0].status != "not_a_gate":
-            gate_checked[index] = checks[0].status == "passed"
+    items = [(item.text, item.check) for item in ctx.ticket.done_when]
+    checked = gate_checked(items, ctx.project.commands.model_dump(), gate_run)
     # Not the worktree's base: after a merge of main, main's changes aren't the ticket's.
     change = f"{merge_base(ctx)}...HEAD"
     inputs = ReviewInputs(
@@ -279,7 +275,7 @@ def run_review(ctx: RunContext, attempt: Attempt, gate_run: GateRun) -> ReviewRe
         title=ctx.ticket.meta.title,
         body=ctx.ticket.body,
         done_when=done_when,
-        gate_checked=gate_checked,
+        gate_checked=checked,
         diff=_git(ctx, "diff", change),
         changed_files=changed_paths(ctx.worktree.path, change),
         gate_summary=tuple(GateLine(r.name, r.command, r.status.value) for r in gate_run.results),

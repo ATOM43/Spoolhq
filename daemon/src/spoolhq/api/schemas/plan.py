@@ -24,8 +24,8 @@ class PlanApproved(BaseModel):
 class PlanProblemView(BaseModel):
     code: str
     """``cycle``, ``unknown_dependency``, ``duplicate_id``, ``missing_done_when``,
-    ``invalid_ticket`` or, as warnings only, ``unanchored_criteria`` and
-    ``undeclared_interface``."""
+    ``invalid_ticket``, ``invalid_check`` or, as warnings only, ``unanchored_criteria``,
+    ``undeclared_interface`` and ``unvalidated_checks``."""
     message: str
     ticket_ids: list[str]
     """The tickets it is about; a cycle's members in work order."""
@@ -46,8 +46,8 @@ class PlanView(BaseModel):
     problems: list[PlanProblemView]
     """What stops approval."""
     warnings: list[PlanProblemView]
-    """``unanchored_criteria`` and ``undeclared_interface`` per ticket: shown, never
-    blocking approval."""
+    """``unanchored_criteria`` and ``undeclared_interface`` per ticket, and one
+    ``unvalidated_checks``: shown, never blocking approval."""
 
     @classmethod
     def of(cls, plan: PlanOverview) -> "PlanView":

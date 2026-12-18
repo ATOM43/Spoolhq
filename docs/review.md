@@ -84,7 +84,7 @@ When `not_checked` items are all that is wrong, the run loop blocks the ticket a
 
 ## Items the gates checked
 
-Items that T11's `check_done_when` mapped to a gate (`` `just test` passes ``) are listed in the prompt as "checked by the gates: passed". They are not the reviewer's call: whatever it says about them, the result uses the gate's answer, with `source="gates"` and the reason `checked by the gates: passed`. The reviewer still returns an entry for each, so indices stay simple.
+Items that T11's `check_done_when` mapped to a gate (`` `just test` passes ``), and items whose check is `gate:<name>` ([planner](planner.md#each-item-says-how-it-is-checked)), are listed in the prompt as "checked by the gates: passed". Both come from `gate_checked` in `services/gates/runner.py`: a named command wins, then the declared gate, whose result is `passed` only if that gate ran and passed. They are not the reviewer's call: whatever it says about them, the result uses the gate's answer, with `source="gates"` and the reason `checked by the gates: passed`. The reviewer still returns an entry for each, so indices stay simple.
 
 ## Invalid output is retried once
 
@@ -133,7 +133,7 @@ An override from before T72 asks for the old `<verdict>` block, which is now inv
 uv run --directory daemon spool review my-app T07 [--path <worktree>] [--base <ref>]
 ```
 
-Reviews the committed work in `--path` (default: the project's repository) against `--base` (default: the project's default branch), with the diff from `git diff <base>...HEAD`. A folder with uncommitted changes is refused with the dirty-repo message, since only committed work is reviewed. No gates run: items naming a configured command are listed on stderr as `not yet checked by the gates: 3. `just test` passes`, and the reviewer judges them from the code. It prints:
+Reviews the committed work in `--path` (default: the project's repository) against `--base` (default: the project's default branch), with the diff from `git diff <base>...HEAD`. A folder with uncommitted changes is refused with the dirty-repo message, since only committed work is reviewed. No gates run: items naming a configured command or declaring `gate:<name>` are listed on stderr as `not yet checked by the gates: 3. `just test` passes`, and the reviewer judges them from the code. It prints:
 
 ```text
 ✓ 1. `parse_slug` exists in `slugs.py` [slugs.py:4-5]

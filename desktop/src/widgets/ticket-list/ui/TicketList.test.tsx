@@ -397,6 +397,50 @@ describe("Tickets tab", () => {
     expect(onOpen).toHaveBeenLastCalledWith("T01");
   });
 
+  it("blocks Approve on a rejected check and says once that old items are unvalidated", async () => {
+    tickets = [ticket("T01", "draft"), ticket("T02", "draft")];
+    plan = {
+      ...PLAN,
+      state: "draft",
+      ticket_count: 2,
+      total_h: 4,
+      problems: [
+        {
+          code: "invalid_check",
+          message:
+            'T01 item 2 "DECISIONS.md covers the choices": names DECISIONS.md, which SpoolHQ writes at merge',
+          ticket_ids: ["T01"],
+        },
+      ],
+      warnings: [
+        {
+          code: "unvalidated_checks",
+          message:
+            "T02: some 'Done when' items say nothing about how they are checked",
+          ticket_ids: ["T02"],
+        },
+      ],
+    };
+    show();
+
+    const banner = await screen.findByRole("region", { name: "Draft plan" });
+    expect(banner).toHaveTextContent("1 problem to fix before you can approve");
+    const approve = screen.getByRole("button", { name: "Approve plan" });
+    expect(approve).toBeDisabled();
+    expect(approve).toHaveAccessibleDescription("Fix 1 problem first");
+    expect(
+      within(
+        screen.getByRole("list", { name: "Unvalidated checks" }),
+      ).getAllByRole("listitem"),
+    ).toHaveLength(1);
+    expect(banner).toHaveTextContent("treated as checked by the diff");
+    expect(banner).not.toHaveTextContent("no concrete expected value");
+    await userEvent.click(
+      screen.getByRole("button", { name: /names DECISIONS.md/ }),
+    );
+    expect(onOpen).toHaveBeenLastCalledWith("T01");
+  });
+
   it("approves a clean plan through the confirm", async () => {
     tickets = [
       ticket("T01", "draft", { review_required: true }),

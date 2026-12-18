@@ -73,8 +73,10 @@ def render_planner_prompt(
     code_map_chars: int = 0,
     evidence: Sequence[Source] = (),
     evidence_chars: int = 0,
+    gates: Sequence[str] = (),
 ) -> str:
     """The planner's prompt; ``override_dir`` is the workspace's ``prompts/`` folder.
+    ``gates`` are the project's declared gates (``checks.declared_gates``).
     ``code_map`` (untrusted) is cut to ``code_map_chars``, least connected parts first;
     ``evidence`` (``collect_evidence``'s parts) to ``evidence_chars``, last parts first."""
     variables: dict[str, Any] = {
@@ -89,6 +91,7 @@ def render_planner_prompt(
         "previous_errors": list(previous_errors) if previous_errors else None,
         "code_map": _code_map(code_map, code_map_chars),
         "evidence": _evidence(evidence, evidence_chars),
+        "gates": list(gates),
     }
     text, _ = render_template(PLANNER_TEMPLATE, variables, override_dir=override_dir)
     return text

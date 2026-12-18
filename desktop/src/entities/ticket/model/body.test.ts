@@ -25,6 +25,23 @@ describe("splitDoneWhen", () => {
     });
   });
 
+  it("reads each item's check marker apart from its text", () => {
+    const body = [
+      "## Done when",
+      "- [ ] GET /api/x returns 200 <!-- check: diff -->",
+      "- [x] `just test` passes <!--check: gate:test-->",
+      "- [ ] written before checks",
+      "- [ ] a wrong one <!-- check: both -->",
+    ].join("\n");
+    expect(splitDoneWhen(body).doneWhen).toEqual([
+      { text: "GET /api/x returns 200", checked: false, check: "diff" },
+      { text: "`just test` passes", checked: true, check: "gate:test" },
+      { text: "written before checks", checked: false },
+      { text: "a wrong one", checked: false, check: "both" },
+    ]);
+    expect(splitDoneWhen(body).doneWhen[2]).not.toHaveProperty("check");
+  });
+
   it("ignores headings and items inside fenced code", () => {
     const body = [
       "```md",

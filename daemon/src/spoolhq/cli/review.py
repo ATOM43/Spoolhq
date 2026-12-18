@@ -14,7 +14,7 @@ import typer
 from spoolhq.cli.common import fail, settings
 from spoolhq.core.config import home_dir
 from spoolhq.services.agents import AgentRunner, BackendUnavailableError
-from spoolhq.services.gates import GateRun, check_done_when
+from spoolhq.services.gates import GateRun, gate_checked
 from spoolhq.services.git import (
     DirtyRepoError,
     GitError,
@@ -96,12 +96,11 @@ def review_command(
 
     done_when = tuple(item.text for item in ticket.done_when)
     commands = project_settings.commands.model_dump()
-    # Without a gate run, every item naming a configured command is unchecked.
-    gated = set()
-    for index, item in enumerate(done_when, start=1):
-        if any(c.status != "not_a_gate" for c in check_done_when([item], commands, GateRun(()))):
-            gated.add(index)
-            typer.echo(f"not yet checked by the gates: {index}. {item}", err=True)
+    # Without a gate run, every item a gate checks is unchecked.
+    items = [(item.text, item.check) for item in ticket.done_when]
+    gated = gate_checked(items, commands, GateRun(()))
+    for index in gated:
+        typer.echo(f"not yet checked by the gates: {index}. {done_when[index - 1]}", err=True)
     inputs = ReviewInputs(
         ticket_id=ticket.id,
         title=ticket.meta.title,

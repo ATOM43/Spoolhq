@@ -75,9 +75,13 @@ export function PlanBanner({
   const generate = useGeneratePlan(project);
   const agent = useAgentBlocker();
   const problems = plan.problems;
-  // Never blocking: criteria with no concrete value (T69), or no interface (T83).
+  // Never blocking: criteria with no concrete value (T69), no interface (T83), or
+  // items written before each said how it is checked.
   const unanchored = plan.warnings.filter(
-    (w) => w.code !== "undeclared_interface",
+    (w) => w.code === "unanchored_criteria",
+  );
+  const unvalidated = plan.warnings.filter(
+    (w) => w.code === "unvalidated_checks",
   );
   const undeclared = plan.warnings.filter(
     (w) => w.code === "undeclared_interface",
@@ -150,6 +154,12 @@ export function PlanBanner({
           label="Undeclared interfaces"
           intro={`${plural(undeclared.length, "ticket")} with no declared interface. You can still approve; name each route or command under Interface, or write that it has none:`}
           warnings={undeclared}
+          onOpen={onOpen}
+        />
+        <WarningList
+          label="Unvalidated checks"
+          intro="Some Done when items were written before each item said how it is checked. They are treated as checked by the diff and were not validated; re-plan to bring them onto the new format:"
+          warnings={unvalidated}
           onOpen={onOpen}
         />
       </div>

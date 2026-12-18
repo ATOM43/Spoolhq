@@ -320,7 +320,7 @@ They become `failing_tests` in the retry prompt's previous attempt ([context](co
 
 ## "Done when" items that name a command
 
-`check_done_when(done_when_lines, commands, run)` looks for a backticked command followed by the word `passes`, as in `` `just test` passes ``. If the backticked text exactly equals one of the configured commands, the item's status is that gate's result (`format_check`'s is the format gate's) (`passed`, or `failed` for any other status). Anything else, such as `` `rm -rf ~` passes ``, is `not_a_gate`: it is **never run**, because ticket text is untrusted, and the reviewer judges it. Items without a backticked command followed by `passes` are left out.
+`check_done_when(done_when_lines, commands, run)` looks for a backticked command followed by the word `passes`, as in `` `just test` passes ``. If the backticked text exactly equals one of the configured commands, the item's status is that gate's result (`format_check`'s is the format gate's) (`passed`, or `failed` for any other status). Anything else, such as `` `rm -rf ~` passes ``, is `not_a_gate`: it is **never run**, because ticket text is untrusted, and the reviewer judges it. Items without a backticked command followed by `passes` are left out. `gate_checked(items, commands, run)` builds the reviewer's `gate_checked` from it, and adds items whose check is `gate:<name>` with that gate's result; the name is only looked up among the run's results, never run.
 
 ## `spool gates run`
 

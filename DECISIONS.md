@@ -652,3 +652,11 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 646 · The coverage retry line states the rule and names no check that would catch a breach · docs/decisions/runloop.md
 647 · The coverage window defaults to 3, since the floor, not the window, bounds erosion · docs/decisions/runloop.md
 648 · A template may set `gates.coverage_floor`, and `fastapi-react` sets 80 · docs/decisions/projects-tickets.md
+649 · A "Done when" item's check is a trailing `<!-- check: X -->` on its line, not a frontmatter key · docs/decisions/projects-tickets.md
+650 · The planner's `done_when` items are `{text, check}` objects; a bare string is an item with no check · docs/decisions/projects-tickets.md
+651 · A second answer wrong only in its items' checks is written, and each bad item blocks approval as `invalid_check` · docs/decisions/projects-tickets.md
+652 · The backstop is a fixed list: `PROGRESS.md`, `DECISIONS.md`, `docs/decisions/`, `run note`, `agent's report` · docs/decisions/projects-tickets.md
+653 · An item with no marker is read as `diff`, never blocked, and reported once as `unvalidated_checks` · docs/decisions/projects-tickets.md
+654 · The declared gates are read from `project.yaml`; `acceptance`, `test_guard` and `secret_scan` are always declared · docs/decisions/projects-tickets.md
+655 · `gate:<name>` items reach the reviewer through T72's `gate_checked`; a named command still wins · docs/decisions/runloop.md
+656 · The drawer shows each item's check; rejected items are banner problems; unvalidated items are one banner notice · docs/decisions/desktop.md

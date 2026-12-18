@@ -15,7 +15,15 @@ import typer
 from spoolhq.cli.common import fail, hours, settings, table
 from spoolhq.core.config import home_dir
 from spoolhq.services.agents import AgentRunner, BackendUnavailableError
-from spoolhq.services.planner import PlannerError, PlanResult, approve_plan, generate_plan
+from spoolhq.services.planner import (
+    PlannerError,
+    PlanResult,
+    approve_plan,
+    check_problems,
+    declared_gates,
+    generate_plan,
+    unvalidated_warning,
+)
 from spoolhq.services.projects import ProjectError, load_project, project_dir
 from spoolhq.services.runloop import author_plan, cases_to_write
 from spoolhq.services.scheduler import (
@@ -133,10 +141,17 @@ def make_runner(project: str) -> AgentRunner:
     return settings_.agents.runner_for("planner")
 
 
-def _problem_lines(listing: TicketListing) -> list[str]:
+def _problem_lines(project: str, listing: TicketListing) -> list[str]:
+    """The plan's problems, then once, unindented, the note on items with no check."""
+    try:
+        gates = declared_gates(load_project(project, projects_dir=settings().projects_dir))
+    except ProjectError as exc:
+        fail(f"error: {exc}")
     problems = [problem.message for problem in validate_plan(listing.tickets)]
     problems += [error for ticket in listing.invalid for error in ticket.errors]
-    return [f"  {problem}" for problem in problems] or ["  none"]
+    problems += [problem.message for problem in check_problems(listing.tickets, gates)]
+    notes = [f"note: {w.message}" for w in unvalidated_warning(listing.tickets)]
+    return ([f"  {problem}" for problem in problems] or ["  none"]) + notes
 
 
 def _path_line(listing: TicketListing) -> str:
@@ -148,7 +163,7 @@ def _path_line(listing: TicketListing) -> str:
     return f"critical path: {ARROW.join(path.ticket_ids)} ({hours(path.hours)})"
 
 
-def describe_plan(result: PlanResult, listing: TicketListing) -> list[str]:
+def describe_plan(project: str, result: PlanResult, listing: TicketListing) -> list[str]:
     """Count, hours, kept and deleted tickets, the critical path and the problems."""
     written = set(result.written)
     total = sum(t.meta.estimate_h for t in listing.tickets if t.id in written)
@@ -158,7 +173,10 @@ def describe_plan(result: PlanResult, listing: TicketListing) -> list[str]:
         lines.append(f"kept: {', '.join(result.kept)}")
     if result.deleted:
         lines.append(f"deleted: {', '.join(result.deleted)}")
-    lines += [_path_line(listing), "problems:", *_problem_lines(listing)]
+    if result.rejected:
+        lines.append(f"{len(result.rejected)} items still fail the check rules after a re-ask;")
+        lines.append("fix them in the ticket files before approving (listed under problems)")
+    lines += [_path_line(listing), "problems:", *_problem_lines(project, listing)]
     return lines
 
 
@@ -194,7 +212,7 @@ def generate_command(
         fail(f"error: {exc}")
     if result.error is not None:
         fail(f"error: {result.error}")
-    for line in describe_plan(result, _listing(project)):
+    for line in describe_plan(project, result, _listing(project)):
         typer.echo(line)
     typer.echo(f"review the drafts (spool plan show {project}), then: spool plan approve {project}")
 
@@ -222,7 +240,7 @@ def show_command(project: ProjectArg) -> None:
     else:
         typer.echo("no draft tickets")
     typer.echo("problems:")
-    for line in _problem_lines(listing):
+    for line in _problem_lines(project, listing):
         typer.echo(line)
 
 

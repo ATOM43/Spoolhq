@@ -43,7 +43,8 @@ def test_one_line_drops_control_and_format_characters() -> None:
 
 def test_text_fields_are_cleaned_to_one_line() -> None:
     planned = parse(purpose="Two\nlines", scope=["a\nb"], done_when=["x\r\ny"])
-    assert (planned.purpose, planned.scope, planned.done_when) == ("Two lines", ("a b",), ("x y",))
+    assert (planned.purpose, planned.scope) == ("Two lines", ("a b",))
+    assert [(item.text, item.check) for item in planned.done_when] == [("x y", None)]
 
 
 @pytest.mark.parametrize(
@@ -53,7 +54,6 @@ def test_text_fields_are_cleaned_to_one_line() -> None:
         ({"estimate_h": 1}, "estimate_h", "greater than or equal to 1.5"),
         ({"scope": []}, "scope", "at least 1 item"),
         ({"done_when": []}, "done_when", "at least 1 item"),
-        ({"done_when": ["\n"]}, "done_when", "items must not be empty"),
         ({"title": "\x07 \n"}, "title", "must not be empty"),
         ({"id": "T1"}, "id", "must be T followed by 2 or 3 digits"),
         ({"estimate_h": "2"}, "estimate_h", "valid number"),
@@ -66,3 +66,10 @@ def test_invalid_tickets_are_refused(changes: dict[str, Any], location: str, mes
     [error] = info.value.errors()
     assert error["loc"][0] == location
     assert message in error["msg"]
+
+
+def test_a_blank_done_when_item_is_refused() -> None:
+    with pytest.raises(ValidationError) as info:
+        parse(done_when=["\n"])
+    assert info.value.errors()[0]["loc"] == ("done_when", 0, "text")
+    assert "must not be empty" in info.value.errors()[0]["msg"]

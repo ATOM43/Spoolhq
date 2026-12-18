@@ -71,6 +71,27 @@ def _clean_items(value: tuple[str, ...]) -> tuple[str, ...]:
     return items
 
 
+class PlannedItem(BaseModel):
+    """One "Done when" item: its text and how it is proved. ``check`` is checked by
+    ``checks.check_problem`` after parsing, so a missing or wrong one is re-asked or shown
+    at approval rather than failing the whole plan."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+    text: str
+    check: str | None = None
+
+    @field_validator("text")
+    @classmethod
+    def _text(cls, value: str) -> str:
+        return _not_blank(one_line(value))
+
+    @field_validator("check")
+    @classmethod
+    def _check(cls, value: str | None) -> str | None:
+        return None if value is None else one_line(value)
+
+
 class PlannedTicket(BaseModel):
     """One ticket in the planner's ``<plan>`` block."""
 
@@ -84,7 +105,8 @@ class PlannedTicket(BaseModel):
     estimate_h: float = Field(ge=MIN_ESTIMATE_H, le=MAX_ESTIMATE_H, allow_inf_nan=False)
     review_required: bool = False
     scope: tuple[str, ...] = Field(min_length=1)
-    done_when: tuple[str, ...] = Field(min_length=1)
+    done_when: tuple[PlannedItem, ...] = Field(min_length=1)
+    """A bare string is an item with no check, which validation then rejects."""
     allow_deletions: tuple[str, ...] = ()
     """Test files the ticket's scope removes, as anchored globs."""
     needs_examples: str | None = None
@@ -110,10 +132,17 @@ class PlannedTicket(BaseModel):
     def _purpose(cls, value: str) -> str:
         return _not_blank(one_line(value))
 
-    @field_validator("scope", "done_when")
+    @field_validator("scope")
     @classmethod
     def _items(cls, value: tuple[str, ...]) -> tuple[str, ...]:
         return _clean_items(value)
+
+    @field_validator("done_when", mode="before")
+    @classmethod
+    def _bare_items(cls, value: object) -> object:
+        if isinstance(value, list | tuple):
+            return tuple({"text": item} if isinstance(item, str) else item for item in value)
+        return value
 
     @field_validator("interface")
     @classmethod
@@ -151,6 +180,9 @@ class PlanResult:
     """Ids of the unedited drafts the new plan dropped."""
     kept: tuple[str, ...]
     """Ids of the tickets kept as they were (not drafts, edited or hand-made drafts)."""
+    rejected: tuple[str, ...]
+    """The items still failing the check rules after the re-ask, written as they are:
+    approval is blocked until the user fixes them."""
     attempts: int
     input_tokens: int
     output_tokens: int

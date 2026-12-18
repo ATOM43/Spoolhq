@@ -32,6 +32,7 @@ A fresh `claude` process with the reviewer's read-only policy (`AgentPolicy.read
 - `review_required: true` for migrations, authentication, CI, security-sensitive code or anything destructive.
 - A ticket whose scope deletes a test file, removes a test function from a kept one or adds a skip marker to one lists that file in `allow_deletions` as [anchored globs](ticket-format.md#allow_deletions) (`backend/tests/test_items*.py`); the schema refuses an over-broad one like any other field, and drafts get a `broad_glob` problem. In the app that problem blocks saving the draft ("Fix 1 problem first"); the globs are kept as the planner wrote them, never dropped.
 - Every ticket gives exactly one of two things. Either a "Done when" item stating a concrete expected value, written as an assertion and taken from `<evidence>` or the spec's worked examples, never invented. Or a non-empty `needs_examples`: one line saying why no value applies, for example that the ticket has no data-dependent behaviour, or which values are missing. The prompt has a worked example of each, plus one more anchored item and two counter-examples from dogfood run 2. `needs_examples` is stored in the ticket's frontmatter.
+- Every "Done when" item says how it is checked: `"check": "diff"` (reading the change and the repository shows it) or `"check": "gate:<name>"` (a gate the project declares proves it; the prompt lists them). There is no third value. The prompt names what never qualifies: text in `PROGRESS.md`, `DECISIONS.md` or `docs/decisions/` (SpoolHQ writes them at merge), the agent's run note or report, anything only a person can see in the running app, and state outside the repository, with one rewrite example. See [checks](#each-item-says-how-it-is-checked).
 - With a template, its setup counts as done and the plan starts at the real work.
 - The ids to use: the kept tickets' ids are taken, the replaced drafts' ids may be reused, and new ids continue from the first number after every existing ticket.
 
@@ -47,6 +48,7 @@ A project can override the prompt with `<workspace>/prompts/planner.md.j2`, rend
 | `test_item` | `` `just test` passes `` |
 | `previous_errors` | `None`, or the list of validation errors on a retry |
 | `evidence` | `None`, or `text` (the inventory) and `note` (what was trimmed, or `None`) |
+| `gates` | The gates the project declares, in run order (`install`, `format`, `lint`, `test`, `smoke`, `acceptance`, `file_size`, `test_guard`, `secret_scan`, as configured) |
 
 ## The output
 
@@ -64,7 +66,10 @@ The final message must end with one `<plan>…</plan>` block holding JSON; with 
       "estimate_h": 1.5,
       "review_required": true,
       "scope": ["Monorepo layout with lint, format, type-check and test commands, and CI."],
-      "done_when": ["`just lint` and `just test` pass in CI", "`just test` passes"]
+      "done_when": [
+        {"text": "`just lint` passes on a clean checkout", "check": "gate:lint"},
+        {"text": "`just test` passes", "check": "gate:test"}
+      ]
     }
   ]
 }
@@ -72,15 +77,17 @@ The final message must end with one `<plan>…</plan>` block holding JSON; with 
 
 It is checked in this order, and every problem is reported at once:
 
-1. **Schema** (Pydantic, strict, unknown keys refused): `id` is `T` and 2 or 3 digits; `phase` 0 or more; `estimate_h` from 1.5 to 4; `scope` and `done_when` non-empty; `depends_on`, `review_required`, `allow_deletions` (anchored globs) and `needs_examples` (one line, blank dropped) optional. Errors name the ticket: `T07: estimate_h: Input should be less than or equal to 4`.
+1. **Schema** (Pydantic, strict, unknown keys refused): `id` is `T` and 2 or 3 digits; `phase` 0 or more; `estimate_h` from 1.5 to 4; `scope` and `done_when` non-empty, each `done_when` item an object with `text` and `check` (a bare string is read as an item with no check); `depends_on`, `review_required`, `allow_deletions` (anchored globs) and `needs_examples` (one line, blank dropped) optional. Errors name the ticket: `T07: estimate_h: Input should be less than or equal to 4`.
 2. **Cleaning**: `title`, `purpose` and every item become one line (whitespace runs become one space, control and format characters are removed); titles are cut to 80 characters. A title with a newline and 120 characters becomes one clean line of at most 80. An item that is empty after cleaning is an error.
 3. **Ids**: unique (`T01: the id appears more than once`), not a kept ticket's (`T05: the id belongs to a kept ticket`), and either a replaced draft's id or after every existing one (`T01: new ids continue from T06`).
 4. **The ticket store**: each ticket is rendered as a draft file and parsed back, so the file rules apply (`depends_on: T01 cannot depend on itself`).
 5. **The whole graph**: kept tickets plus the new plan go through the scheduler's [plan validation](scheduler.md#plan-validation) (unknown dependency, cycle, duplicate id). A kept ticket that depends on a draft the new plan drops gets its own message: `T18 is kept and depends on T17, which the new plan drops`.
 
-The "Done when" list gets `` `<test command>` passes `` appended when its last item isn't exactly that.
+The "Done when" list gets `` `<test command>` passes `` appended when its last item isn't exactly that; that item's check is `gate:test` unless the planner gave another.
 
-**Invalid output is retried once.** The retry is a fresh run with the same prompt plus a "Your previous answer was invalid:" section listing the exact errors; the previous output is never included. A second invalid answer fails with `planner output invalid: <errors>` and writes nothing. A run that doesn't complete (`usage_limited`, `max_turns`, `timed_out`, `cancelled`, `error`, `budget_exhausted`) fails with `planner run ended: <outcome>[: <error>]` and writes nothing.
+6. **Each item's check** ([below](#each-item-says-how-it-is-checked)): missing, not `diff` or `gate:<name>`, a gate the project doesn't declare, or an item naming what no change can show. These are listed apart from the other errors.
+
+**Invalid output is retried once.** The retry is a fresh run with the same prompt plus a "Your previous answer was invalid:" section listing the exact errors; the previous output is never included. A second invalid answer fails with `planner output invalid: <errors>` and writes nothing, unless all that is still wrong is items' checks: then the plan is written with those items as they are (a missing check as an empty `<!-- check:  -->`), `spool plan generate` and the run's reason say how many items need fixing, and approval is blocked by an `invalid_check` problem for each until you fix them in the ticket file. The planner never runs a third time. A run that doesn't complete (`usage_limited`, `max_turns`, `timed_out`, `cancelled`, `error`, `budget_exhausted`) fails with `planner run ended: <outcome>[: <error>]` and writes nothing.
 
 ## Draft files
 
@@ -104,9 +111,9 @@ Load the CSV folders into the database and keep them in sync.
 - Import CSV folders into the database and keep them in sync.
 
 ## Done when
-- [ ] Re-running the import changes nothing
-- [ ] A changed file updates its rows
-- [ ] `just test` passes
+- [ ] Re-running the import changes nothing <!-- check: diff -->
+- [ ] A changed file updates its rows <!-- check: diff -->
+- [ ] `just test` passes <!-- check: gate:test -->
 ```
 
 The files round-trip through the tickets store byte for byte.
@@ -139,6 +146,19 @@ A missing or unreadable `plan.json` records nothing, so every draft is kept. If 
 **`unanchored_criteria` never blocks.** The planner must give every ticket either a "Done when" item, other than the test-command one, containing a value (a number not glued to a word, a quoted string, or a backtick or bold span; a ticket id like `T05` never counts) or a non-empty `needs_examples` saying why no value applies. A ticket with neither is flagged. Nothing guesses which tickets need values: matching ticket text against the evidence inventory was tried and dropped, because ticket scopes use domain words the inventory doesn't hold. The inventory only feeds the prompt. The rule applies to generated tickets only: the planner always writes the `needs_examples` key (empty when it gave no reason), and a ticket file without the key (hand-written, or older than the rule) is exempt. The plan overview (and the API's `warnings`) lists flagged tickets and the Tickets tab's banner shows them. Each draft gets `unanchored_criteria: true` in its frontmatter when written, recomputed at approval so it reflects your edits, and it stays on the approved ticket. The rule can't tell a meaningful value from an incidental one (`1.5 hours` counts); it is a prompt for you, not a proof.
 
 **`undeclared_interface` never blocks either** (T83). The planner gives every ticket an `interface`: the routes and commands it adds or changes, with paths and field names it chooses where the spec doesn't fix them, or `[]` for none. The draft carries it as an `## Interface` section ([ticket format](ticket-format.md#interface)), `No external interface.` for `[]`. A generated ticket (with a `needs_examples` key) whose body has no non-empty `## Interface` section is listed in the plan overview's `warnings` as `undeclared_interface`, named by its id and title, and the banner lists it apart from the unanchored ones. Nothing guesses from the scope which tickets have external behaviour, as for `unanchored_criteria`: the declaration is the signal, and a planner that leaves `interface` out gets the warning instead of a retry. A hand-written ticket is exempt. An interface you edit in a draft survives a re-plan (the edited draft is kept) and approval (only `status` changes).
+
+## Each item says how it is checked
+
+An item is only reviewable if reading the change and the repository shows it holds, or a gate that runs a command checks it. The planner says which for every item; code checks the answer.
+
+- In a ticket file the check ends the item's line as an HTML comment, `<!-- check: diff -->` or `<!-- check: gate:test -->`, so a rendered ticket doesn't show it and the frontmatter round-trips through ruamel.yaml unchanged. The tickets store reads it into the item's `check` and leaves it out of the item's text, so review verdicts still match items by text.
+- **Declared gates** come from `project.yaml`: `install`, `lint`, `test` when their command is set, `format` with `format_check` or `format`, `smoke` with a command and `gates.smoke.enabled`, `file_size` while `gates.max_file_lines` isn't 0, and always `acceptance`, `test_guard` and `secret_scan`. A `gate:<name>` outside them is refused, and the message lists the ones that exist.
+- **The backstop**: an item whose text names `PROGRESS.md`, `DECISIONS.md`, `docs/decisions/`, the run note or the agent's report is refused whatever its check, compared case-insensitively. It is that fixed list, not a reading of the prose: "records the reviewer's decision" passes. It exists for dogfood run 2's T11, whose item "DECISIONS.md covers the required assumptions, …" no change could prove.
+- **The reviewer** gets `gate:<name>` items through the same path as items naming a configured command ([review](review.md)): the gate's result stands, so the reviewer isn't asked to prove them from the diff. A gate that was skipped or had nothing to check counts as not passed.
+- **Plans written before this** have no markers. Nothing rewrites them and nothing blocks them: an unmarked item is read as `diff`, the backstop doesn't apply to it, and the plan overview's `warnings` carry one `unvalidated_checks` entry naming the tickets, shown in the banner and as one `note:` line in `spool plan show` and `generate`. Re-planning the project brings its drafts onto the new format; edited and approved tickets stay as they are, so add markers by hand where you want them checked.
+- The Tickets tab's drawer shows each item's check as an icon and a label (`Diff`, `Gate: test`, `Diff · not validated`, or `Invalid check: …`); a refused item is a problem in the banner with its reason, and Approve plan says "Fix N problems first".
+
+Tickets drafted from a request (Add ticket) don't ask for checks yet; their items are unmarked and reported as unvalidated.
 
 ## Commands
 

@@ -9,6 +9,15 @@ DONE_WHEN = "done when"
 _HEADING_RE = re.compile(r" {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*")
 _ITEM_RE = re.compile(r"[ \t]*[-*+][ \t]+\[([ xX])\](?:[ \t]+(.*?))?[ \t]*")
 _FENCE_RE = re.compile(r" {0,3}(`{3,}|~{3,})")
+# The marker that says how an item is proved, at the end of its line.
+_CHECK_RE = re.compile(r"[ \t]*<!--[ \t]*check:[ \t]*(.*?)[ \t]*-->$")
+
+
+def split_check(text: str) -> tuple[str, str | None]:
+    """``text`` without its trailing ``<!-- check: X -->``, and ``X`` (None if absent)."""
+    match = _CHECK_RE.search(text)
+    return (text[: match.start()], match[1]) if match else (text, None)
+
 
 NO_SECTION = "no '## Done when' section"
 NO_ITEMS = "the '## Done when' section has no checklist items"
@@ -48,7 +57,8 @@ def parse_done_when(body: str) -> tuple[list[DoneItem], list[str]]:
         if level is not None:
             item = _ITEM_RE.fullmatch(line)
             if item:
-                items.append(DoneItem(text=item[2] or "", checked=item[1] != " "))
+                text, check = split_check(item[2] or "")
+                items.append(DoneItem(text=text, checked=item[1] != " ", check=check))
     if not found:
         return [], [NO_SECTION]
     return items, ([] if items else [NO_ITEMS])

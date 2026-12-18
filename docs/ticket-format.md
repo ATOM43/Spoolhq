@@ -98,6 +98,7 @@ The checklist under the `## Done when` heading is read for later steps (the revi
 - The heading may be any level and any case (`### Done When`); the section ends at the next heading of the same or a higher level, so sub-headings stay inside it.
 - Headings and items inside fenced code blocks are ignored.
 - A missing section, or one with no checklist items, is a warning, not an error.
+- An item may end with `<!-- check: diff -->` or `<!-- check: gate:<name> -->`, saying how it is proved ([planner](planner.md#each-item-says-how-it-is-checked)). The marker is read as the item's `check` and is not part of its text. An item without one is read as `diff` and reported as unvalidated; a marker with any other value, or naming a gate the project doesn't declare, blocks approval.
 
 ## Errors
 
