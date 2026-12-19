@@ -667,3 +667,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 661 · A provider overload is read only from a structured field: Claude Code and the Agent SDK have one, Codex doesn't · docs/decisions/agents.md
 662 · A provider overload pauses and resumes by itself after 5, 15 and 45 minutes, then waits for a person; it never blocks · docs/decisions/runloop.md
 663 · A paused run shows its own reason, and a timed pause offers Resume now · docs/decisions/desktop.md
+664 · An expected `json` value matches by one rule: lists by length and position, objects by the keys they name, scalars by value and type · docs/decisions/runloop.md

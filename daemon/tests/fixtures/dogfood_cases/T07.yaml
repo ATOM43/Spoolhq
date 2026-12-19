@@ -1,0 +1,29 @@
+# Acceptance cases for T07, committed by SpoolHQ before the ticket runs.
+# You may edit them until then; the implementer may not change this file.
+# spoolhq-sha256: 86570d3c9604ac705bb5ce0b9360d5761c201b107caf69c20de8244cc9380f47
+ticket: T07
+cases:
+- name: unknown result id returns 404
+  item: 3
+  http:
+    method: GET
+    path: /api/results/999
+    status: 404
+- name: revisions of unknown component id return 404
+  item: 3
+  http:
+    method: GET
+    path: /api/components/999/revisions
+    status: 404
+declined:
+- item: 1
+  reason: the Bracket component's id is assigned by the database and not fixed 
+    by the ticket; the only routes exposing it (GET /api/projects, GET 
+    /api/projects/{id}/components) return lists, so {{stepN.id}} cannot be used 
+    and no other route returns the component as an object
+- item: 2
+  reason: the Bracket rev1 result id is assigned by the database and not fixed 
+    by the ticket; no existing or declared route returns that result as an 
+    object to take its id from (the revisions route returns a list, POST 
+    /api/import returns only counts), so the request cannot be addressed without
+    guessing an id

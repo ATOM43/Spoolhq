@@ -36,25 +36,44 @@ POLL_S = 0.1
 REQUEST_TIMEOUT_S = 30.0
 PORT_FREE_WAIT_S = 5.0
 OUTPUT_CHARS = 400
-"""How much of a mismatching response or stdout a failure line quotes."""
+"""How much of a mismatching value, response or stdout a failure line quotes (decision 664)."""
 
 
 def subset_mismatch(expected: Any, actual: Any, where: str = "$") -> str | None:
-    """Where ``actual`` fails to contain ``expected``, or ``None``. Objects match when every
-    field ``expected`` names matches (others are ignored); anything else, lists included,
-    must be equal, and a boolean never equals a number."""
+    """The path to the first place ``actual`` doesn't match ``expected``, with both values,
+    or ``None``. The whole rule, with no modes: a list matches a list of the same length
+    item by item, in order; an object matches when every key it names is present and
+    matches (others are ignored); a scalar or ``null`` must be equal and of the same type
+    (``1`` is neither ``"1"``, ``1.0`` nor ``true``)."""
     if isinstance(expected, dict):
         if not isinstance(actual, dict):
-            return f"{where}: expected an object, got {json.dumps(actual)[:80]}"
+            return f"{where}: expected an object, got {_brief(actual)}"
         for key, value in expected.items():
             if key not in actual:
-                return f"{where}.{key}: missing"
+                return f"{where}.{key}: missing, expected {_brief(value)}"
             if found := subset_mismatch(value, actual[key], f"{where}.{key}"):
                 return found
         return None
-    if expected != actual or isinstance(expected, bool) != isinstance(actual, bool):
-        return f"{where}: expected {json.dumps(expected)[:80]}, got {json.dumps(actual)[:80]}"
+    if isinstance(expected, list):
+        if not isinstance(actual, list):
+            return f"{where}: expected a list, got {_brief(actual)}"
+        if len(expected) != len(actual):
+            return f"{where}: expected {len(expected)} items, got {len(actual)}: {_brief(actual)}"
+        for index, (want, got) in enumerate(zip(expected, actual, strict=True)):
+            if found := subset_mismatch(want, got, f"{where}[{index}]"):
+                return found
+        return None
+    if type(expected) is not type(actual) or expected != actual:
+        return f"{where}: expected {_brief(expected)}, got {_brief(actual)}"
     return None
+
+
+def _brief(value: Any) -> str:
+    """``value`` as JSON, at most ``OUTPUT_CHARS`` characters, marked when cut."""
+    text = json.dumps(value, ensure_ascii=False)
+    if len(text) <= OUTPUT_CHARS:
+        return text
+    return f"{text[:OUTPUT_CHARS]}… (truncated, {len(text):,} characters)"
 
 
 def acceptance_summary(cased: int, declined: int) -> str:

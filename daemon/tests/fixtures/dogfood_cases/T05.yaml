@@ -1,0 +1,29 @@
+# Acceptance cases for T05, committed by SpoolHQ before the ticket runs.
+# You may edit them until then; the implementer may not change this file.
+# spoolhq-sha256: 1bdd8a2e569c85b573e3924f9c5865184e784bd0bbc1a55716c7f2e6d7285953
+ticket: T05
+cases:
+- name: a second POST /api/import reports all nine files unchanged
+  item: 2
+  http:
+    method: POST
+    path: /api/import
+    before:
+    - method: POST
+      path: /api/import
+    status: 200
+    json:
+      imported: 0
+      updated: 0
+      unchanged: 9
+      failed: []
+declined:
+- item: 1
+  reason: The CLI (`uv run --directory backend python -m app.cli import`) and 
+    the `just import` recipe cannot be run, because a command case must start 
+    with `just lint`, `just test` or `just smoke`, and none of those runs the 
+    import CLI. No HTTP request shows the CLI's stdout or exit code either.
+- item: 3
+  reason: It needs a broken 10th CSV in the Inputs folder before importing. The 
+    supplied Inputs holds only 9 valid files, and no declared route or allowed 
+    command can add a file, so no case can set up this state.

@@ -21,6 +21,7 @@ from spoolhq.services.gates.acceptance import (
 )
 from spoolhq.services.gates.cases import Case, parse_cases
 from spoolhq.services.gates.runner import free_port
+from tests.conftest import FIXTURES_DIR
 from tests.services.gates.test_process import alive
 
 pytestmark = pytest.mark.integration
@@ -121,8 +122,8 @@ def test_a_subset_matches_named_fields_and_ignores_the_rest() -> None:
     assert subset_mismatch({"a": {"b": 1}}, actual) is None
     assert subset_mismatch({"a": {"c": [1, 2]}}, actual) is None
     assert subset_mismatch({"a": {"b": 2}}, actual) == "$.a.b: expected 2, got 1"
-    assert subset_mismatch({"a": {"d": 1}}, actual) == "$.a.d: missing"
-    assert subset_mismatch({"a": {"c": [1]}}, actual) == "$.a.c: expected [1], got [1, 2]"
+    assert subset_mismatch({"a": {"d": 1}}, actual) == "$.a.d: missing, expected 1"
+    assert subset_mismatch({"a": {"c": [1]}}, actual) == "$.a.c: expected 1 items, got 2: [1, 2]"
     assert subset_mismatch({"extra": 1}, actual) == "$.extra: expected 1, got true"
     assert subset_mismatch({"a": 1}, [1]) == "$: expected an object, got [1]"
 
@@ -369,3 +370,30 @@ def test_a_declared_command_must_match_token_for_token() -> None:
         assert command_refusal(argv, [], exact) == (
             f"`{' '.join(argv)}` is not one of the project's commands (exactly `uv run app import`)"
         )
+
+
+# --- the dogfood project's T11, against a stub whose rows carry ids and more --------------
+
+T11 = (FIXTURES_DIR / "dogfood_cases" / "T11.yaml").read_text(encoding="utf-8")
+
+
+def test_t11s_open_and_resolved_cases_pass_against_full_rows(tmp_path: Path) -> None:
+    open_case, resolved_case = parse_cases(T11, "T11")
+    assert open_case.http is not None and resolved_case.http is not None
+    assert "status=Open" in open_case.http.path and "status=Resolved" in resolved_case.http.path
+    pid_file = tmp_path / "pids"
+    result = run(tmp_path, (open_case, resolved_case), start=app("serve", pid_file))
+    assert (result.status, result.excerpt) == (GateStatus.PASSED, "")
+
+
+def test_t11s_resolved_case_passes_on_an_empty_list(tmp_path: Path) -> None:
+    resolved = parse_cases(T11, "T11")[1:]
+    result = run(tmp_path, resolved, start=app("serve", tmp_path / "pids"))
+    assert result.status is GateStatus.PASSED, result.excerpt
+
+
+def test_a_genuinely_wrong_expectation_still_fails(tmp_path: Path) -> None:
+    four = T11.replace("    - status: Open\n", "    - status: Open\n    - status: Open\n", 1)
+    result = run(tmp_path, parse_cases(four, "T11")[:1], start=app("serve", tmp_path / "pids"))
+    assert result.status is GateStatus.FAILED
+    assert "(step 4): $: expected 4 items, got 3: [{" in result.excerpt

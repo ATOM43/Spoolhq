@@ -8,6 +8,8 @@ A case on main that breaks a structural authoring rule is withdrawn by code for 
 - The case file is never rewritten, and a case that only failed at run time is never withdrawn.
 - Reasoning: [automatic-block-resolution.md](../design/automatic-block-resolution.md), §2, §4 and proposal C.
 
+**Sequencing.** No project's plan may be regenerated with `check:` markers until T92, T93 and T94 have all landed: under decision 660 every declined `gate:acceptance` item then reaches the reviewer, and under decision 637 an item it cannot evidence blocks the ticket.
+
 Interface:
 
 - Event `acceptance.withdrawn` with `ticket`, `case`, `reason`, `items` and `user_edited`.

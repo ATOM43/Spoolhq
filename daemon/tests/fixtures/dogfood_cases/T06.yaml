@@ -1,0 +1,30 @@
+# Acceptance cases for T06, committed by SpoolHQ before the ticket runs.
+# You may edit them until then; the implementer may not change this file.
+# spoolhq-sha256: ade8c9cf705854fb17851054ed656689a8616026585201a91cbe62f527306a6e
+ticket: T06
+cases:
+- name: after importing Inputs there is one project named Simulation with three 
+    components
+  item: 1
+  http:
+    method: GET
+    path: /api/projects
+    before:
+    - method: POST
+      path: /api/import
+    status: 200
+    json:
+    - name: Simulation
+      component_count: 3
+- name: components of an unknown project return 404
+  item: 3
+  http:
+    method: GET
+    path: /api/projects/999/components
+    status: 404
+declined:
+- item: 2
+  reason: the project id is assigned by the app and can't be obtained in a 
+    before step. GET /api/projects returns a list (so {{stepN.id}} is not 
+    allowed with it), and POST /api/import returns a report with no id field, so
+    no case can address /api/projects/{id}/components without guessing the id

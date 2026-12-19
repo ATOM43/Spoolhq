@@ -3,7 +3,8 @@
 A case is exactly one of two kinds, declarative and with nothing evaluated:
 
 - ``http``: method, path, optional JSON body, the expected status and an expected
-  response subset (``json``): the fields it names must match, others are ignored.
+  response (``json``): objects by the fields they name, lists by length and item by item
+  (``subset_mismatch``).
   Optional ``before`` requests run first, in order, and must only not fail; a later
   step's path, body or ``json`` may use ``{{stepN.id}}``, the ``id`` field of step N's
   JSON response (steps count from 1, ``before`` first). No other variable;

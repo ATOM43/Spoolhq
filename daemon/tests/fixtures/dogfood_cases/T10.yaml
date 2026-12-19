@@ -1,0 +1,48 @@
+# Acceptance cases for T10, committed by SpoolHQ before the ticket runs.
+# You may edit them until then; the implementer may not change this file.
+# spoolhq-sha256: a7f361106e16ed9db2aae5a411af2807d2456f3b21ff2a0925112193227f1986
+ticket: T10
+cases:
+- name: patching a demand's status to 'Closed' is rejected
+  item: 3
+  http:
+    method: PATCH
+    path: /api/demands/{{step1.id}}
+    body:
+      status: Closed
+    before:
+    - method: POST
+      path: /api/demands
+      body:
+        origin_type: manual
+        description: Check bracket stiffness
+    status: 422
+- name: patching a demand's origin_value_mm is rejected
+  item: 3
+  http:
+    method: PATCH
+    path: /api/demands/{{step1.id}}
+    body:
+      origin_value_mm: 19.9
+    before:
+    - method: POST
+      path: /api/demands
+      body:
+        origin_type: manual
+        description: Check bracket stiffness
+    status: 422
+declined:
+- item: 1
+  reason: The request needs the Bracket rev1 result's database id as 
+    origin_result_id. The ticket doesn't give it, and every route that would 
+    lead to it (projects, project components, component revisions) returns a 
+    list, so a before step can't pass it along with {{stepN.id}}.
+- item: 2
+  reason: The request needs the Bracket rev3 result's database id as 
+    origin_result_id. The ticket doesn't give it, and the only routes that would
+    lead to it return lists, so a before step can't pass it along.
+- item: 4
+  reason: This needs a demand created from the Bracket rev1 result (whose id 
+    can't be obtained through an object-returning route), and it also needs 
+    rev1/Bracket.csv changed on disk before re-importing. Neither an http case 
+    nor a just command can do that.

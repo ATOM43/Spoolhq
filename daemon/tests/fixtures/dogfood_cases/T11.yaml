@@ -1,0 +1,66 @@
+# Acceptance cases for T11, committed by SpoolHQ before the ticket runs.
+# You may edit them until then; the implementer may not change this file.
+# spoolhq-sha256: 3b8173bef3d242401b2842e2d357fc3275c3df0ee2748cc45c62bd126906c07c
+ticket: T11
+cases:
+- name: Open filter returns three open demands
+  item: 2
+  http:
+    method: GET
+    path: /api/demands?status=Open
+    before:
+    - method: POST
+      path: /api/demands
+      body:
+        origin_type: manual
+        description: Bracket
+    - method: POST
+      path: /api/demands
+      body:
+        origin_type: manual
+        description: Housing
+    - method: POST
+      path: /api/demands
+      body:
+        origin_type: manual
+        description: Lens
+    status: 200
+    json:
+    - status: Open
+    - status: Open
+    - status: Open
+- name: Resolved filter excludes all three open demands
+  item: 2
+  http:
+    method: GET
+    path: /api/demands?status=Resolved
+    before:
+    - method: POST
+      path: /api/demands
+      body:
+        origin_type: manual
+        description: Bracket
+    - method: POST
+      path: /api/demands
+      body:
+        origin_type: manual
+        description: Housing
+    - method: POST
+      path: /api/demands
+      body:
+        origin_type: manual
+        description: Lens
+    status: 200
+    json: []
+declined:
+- item: 1
+  reason: Neither the declared seed-demands CLI invocation nor just seed-demands
+    is an allowed command.
+- item: 3
+  reason: The supplied Inputs contain only rev1 through rev3. No supported HTTP 
+    request or allowed command can create a rev4 folder before triggering 
+    import.
+- item: 4
+  reason: Creating a Bracket-linked demand requires a component or result ID. 
+    Discovery returns lists whose IDs cannot be extracted by the case format, 
+    and the seed command cannot run as HTTP setup.
