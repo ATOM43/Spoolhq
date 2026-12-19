@@ -20,7 +20,7 @@ Done when:
 - [x] No gate writes into the worktree; `git status` there is clean afterwards <!-- check: gate:test -->
 - [x] The gate output names the directory and that it started empty <!-- check: gate:test -->
 - [x] Plan.md, the T96 file and the totals are updated, with T96 before T93 <!-- check: diff -->
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows <!-- check: gate:test -->
+- [x] Lint and tests pass, and CI is green on Linux, macOS and Windows <!-- check: gate:test -->
 
 ## Progress
 
