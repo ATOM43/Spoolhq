@@ -57,6 +57,12 @@ def subset_mismatch(expected: Any, actual: Any, where: str = "$") -> str | None:
     return None
 
 
+def acceptance_summary(cased: int, declined: int) -> str:
+    """The gate's command when items were declined: they are the reviewer's, never a pass."""
+    items = f"{cased} item{'' if cased == 1 else 's'}"
+    return f"acceptance cases: {items} with cases, {declined} declined and left to the reviewer"
+
+
 def run_acceptance(
     worktree: Path,
     cases: Sequence[Case],
@@ -102,11 +108,7 @@ def run_acceptance(
     shown = [line for line in lines if not line.startswith("✓")] if failed else []
     shown += not_checked.splitlines()
     left = len(not_checked.splitlines())
-    cased = len({case.item for case in cases})
-    command = (
-        f"acceptance cases: {cased} item{'' if cased == 1 else 's'} with cases, "
-        f"{left} declined and left to the reviewer"
-    )
+    command = acceptance_summary(len({case.item for case in cases}), left)
     result = _result(status, "\n".join(shown), began, log_path, len(lines))
     return replace(result, command=command) if left else result
 

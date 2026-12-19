@@ -13,7 +13,7 @@ free port for HTTP cases and stopping everything it started (``tree.py``).
 This package imports no other service. See ``docs/gates.md``.
 """
 
-from spoolhq.services.gates.acceptance import run_acceptance
+from spoolhq.services.gates.acceptance import acceptance_summary, run_acceptance
 from spoolhq.services.gates.cases import (
     DEFAULT_ACCEPTANCE_DIR,
     STEP_REF,
@@ -119,6 +119,7 @@ __all__ = [
     "load_yaml",
     "parse_case_file",
     "parse_cases",
+    "acceptance_summary",
     "run_acceptance",
     "written_by_spoolhq",
     "DEFAULT_TEST_PATHS",

@@ -151,6 +151,10 @@ def test_a_ticket_whose_items_are_all_declined_runs_and_reports_why_not_checked(
         "left to the reviewer: Done when item 1: it names no interface\n"
         "left to the reviewer: Done when item 2: it is about how the tests are written",
     )
+    assert (
+        row["command"]
+        == "acceptance cases: 0 items with cases, 2 declined and left to the reviewer"
+    )
 
 
 def test_a_declined_item_beside_a_case_still_runs_the_case(

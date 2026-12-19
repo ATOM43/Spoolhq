@@ -33,6 +33,7 @@ from spoolhq.services.gates import (
     GateResult,
     GateRun,
     GateStatus,
+    acceptance_summary,
     case_path,
     dump_cases,
     gate_env,
@@ -370,4 +371,6 @@ def acceptance_gate(ctx: RunContext, commands: GateRun) -> GateResult:
     declined = "\n".join(DECLINED.format(item=d.item, reason=d.reason) for d in found.declined)
     if found.cases:  # the declined items still show in the gate's own output
         return run(tuple(found.cases), declined)
-    return run((), declined or NOT_CHECKED.format(ticket=tid))
+    if not declined:
+        return run((), NOT_CHECKED.format(ticket=tid))
+    return replace(run((), declined), command=acceptance_summary(0, len(found.declined)))
