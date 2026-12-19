@@ -182,8 +182,8 @@ def test_a_command_case_fails_on_a_different_exit_code(tmp_path: Path) -> None:
 
 
 DECLINED = (
-    "not checked: Done when item 1: it is a UI label\n"
-    "not checked: Done when item 2: it names no interface"
+    "left to the reviewer: Done when item 1: it is a UI label\n"
+    "left to the reviewer: Done when item 2: it names no interface"
 )
 
 
@@ -191,7 +191,9 @@ def test_a_partly_checked_pass_says_what_it_did_not_check(tmp_path: Path) -> Non
     found = command_case("print('rev1')", 0, "rev1")
     result = run(tmp_path, found, allowed=[COMMAND], not_checked=DECLINED)
     assert (result.status, result.excerpt) == (GateStatus.PASSED, DECLINED)
-    assert result.command == "acceptance cases, 2 Done when items not checked"
+    assert (
+        result.command == "acceptance cases: 1 item with cases, 2 declined and left to the reviewer"
+    )
 
 
 def test_a_partly_checked_failure_lists_the_failure_then_what_it_did_not_check(
@@ -205,7 +207,9 @@ def test_a_partly_checked_failure_lists_the_failure_then_what_it_did_not_check(
         "✗ cli (Done when item 3): stdout doesn't contain 'rev1'; got 'rev2'",
         one,
     ]
-    assert result.command == "acceptance cases, 1 Done when item not checked"
+    assert (
+        result.command == "acceptance cases: 1 item with cases, 1 declined and left to the reviewer"
+    )
 
 
 def test_a_command_case_fails_when_stdout_lacks_the_match(tmp_path: Path) -> None:

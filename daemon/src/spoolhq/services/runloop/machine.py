@@ -31,6 +31,7 @@ from spoolhq.services.git import (
 )
 from spoolhq.services.notes import RunNote, RunNoteError, parse_run_note
 from spoolhq.services.review import GateLine, ReviewInputs, ReviewResult, plan_problem, review
+from spoolhq.services.runloop.acceptance import declined_items
 from spoolhq.services.runloop.failures import (
     Failure,
     FailureClass,
@@ -267,7 +268,8 @@ def run_review(ctx: RunContext, attempt: Attempt, gate_run: GateRun) -> ReviewRe
     """Review the committed diff; None if the reviewer changed the worktree."""
     done_when = tuple(item.text for item in ctx.ticket.done_when)
     items = [(item.text, item.check) for item in ctx.ticket.done_when]
-    checked = gate_checked(items, ctx.project.commands.model_dump(), gate_run)
+    declined = declined_items(ctx.worktree.path, ctx.project.gates.acceptance_dir, ctx.ticket_id)
+    checked = gate_checked(items, ctx.project.commands.model_dump(), gate_run, declined)
     # Not the worktree's base: after a merge of main, main's changes aren't the ticket's.
     change = f"{merge_base(ctx)}...HEAD"
     inputs = ReviewInputs(

@@ -102,7 +102,11 @@ def run_acceptance(
     shown = [line for line in lines if not line.startswith("✓")] if failed else []
     shown += not_checked.splitlines()
     left = len(not_checked.splitlines())
-    command = f"acceptance cases, {left} Done when item{'' if left == 1 else 's'} not checked"
+    cased = len({case.item for case in cases})
+    command = (
+        f"acceptance cases: {cased} item{'' if cased == 1 else 's'} with cases, "
+        f"{left} declined and left to the reviewer"
+    )
     result = _result(status, "\n".join(shown), began, log_path, len(lines))
     return replace(result, command=command) if left else result
 

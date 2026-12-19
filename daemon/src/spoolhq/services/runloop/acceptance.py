@@ -58,7 +58,7 @@ HELD = (
     "{path} on {branch} yourself, then approve it to try again"
 )
 NOT_CHECKED = "not checked: {ticket} has no acceptance cases"
-DECLINED = "not checked: Done when item {item}: {reason}"
+DECLINED = "left to the reviewer: Done when item {item}: {reason}"
 UNANCHORED = "not checked: {ticket} carries unanchored_criteria, so no acceptance cases exist"
 
 
@@ -89,6 +89,16 @@ def main_cases(settings: Project, ticket_id: str) -> MainCases | None:
         return MainCases(path, shown.stdout, (), str(exc), written=written)
     cases, declined = tuple(found.cases), tuple(found.declined)
     return MainCases(path, shown.stdout, cases, None, declined, written)
+
+
+def declined_items(worktree: Path, acceptance_dir: str, ticket_id: str) -> frozenset[int]:
+    """Numbers of the "Done when" items the authoring pass declined; none without a
+    readable case file (the acceptance gate then reports not_checked itself)."""
+    try:
+        found = load_cases(worktree, acceptance_dir, ticket_id)
+    except CaseError:
+        return frozenset()
+    return frozenset(d.item for d in found.declined) if found else frozenset()
 
 
 def case_counts(settings: Project, ticket_ids: Iterable[str]) -> dict[str, int]:

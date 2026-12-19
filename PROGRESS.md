@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T73, T76, T78, T81–T85, T87, T88 and the T4
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
 
-## T73 · Coverage ratchet tolerance
-
-The coverage check fails only below `gates.coverage_floor` (new, off by default) or more than `gates.coverage_tolerance` (1.0 points) below the high-water mark, the highest merged total. The mark is read from the merges' `integrate` events, so it only rises and needed no schema version. The message names every number; the Gates tab and `spool runs show` show them. Decisions 640–643. Full note: [T73](docs/plan/T73-coverage-ratchet-tolerance.md).
-
 ## A recent coverage mark, a reset, and an honest retry line
 
 The coverage mark is now the best of the last `gates.coverage_window` merges (default 5), not the all-time best, so an early 100% ages out. `spool coverage reset` lowers it by hand, records why, and refuses inside a run. The coverage retry line no longer claims a check rejects tests written for the number. Messages name the window. Decisions 644–646 (644 supersedes 641, 646 supersedes 643). Full note: [unticketed](docs/plan/unticketed.md).
@@ -31,3 +27,7 @@ Each item ends with `<!-- check: diff -->` or `<!-- check: gate:<name> -->`. The
 ## T87 · The origin is never a push target, and T88 · repo docs are read safely
 
 Inspect no longer fills the remote from `origin`: the dialog offers it and, once chosen, names the branch and `owner/repo` each merge is pushed to; `branch_notice` warns of a non-default branch. The prompt's `CLAUDE.md`, `PROGRESS.md` and `DECISIONS.md` come from the worktree, skip symlinks and stop at 1 MB, each noted. Decisions 657–659. Full notes: [T87](docs/plan/T87-the-origin-is-never-a-push-target-by-default.md), [T88](docs/plan/T88-repo-docs-are-read-safely-from-the-worktree.md).
+
+## T90 · A declined acceptance item is never a pass
+
+`gate_checked` now skips items the case file declined, so a `gate:acceptance` item no case covers goes to the reviewer as an ordinary item (decision 635 needs file evidence) instead of counting as met. Items with cases are unchanged. The gate's command reads `N items with cases, M declined and left to the reviewer`. Decision 660; see [T90](docs/plan/T90-an-unchecked-acceptance-item-is-never-a-pass.md).

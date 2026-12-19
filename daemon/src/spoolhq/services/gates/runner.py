@@ -8,7 +8,7 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
@@ -345,18 +345,22 @@ GATE_CHECK = "gate:"
 
 
 def gate_checked(
-    items: Sequence[tuple[str, str | None]], commands: Mapping[str, str | None], run: GateRun
+    items: Sequence[tuple[str, str | None]],
+    commands: Mapping[str, str | None],
+    run: GateRun,
+    declined: Collection[int] = (),
 ) -> dict[int, bool]:
     """Item number (from 1) → whether its gate passed, for each ``(text, check)`` item the
     gates check: one naming a configured command (``check_done_when``), else one whose
     check is ``gate:<name>``. The name is only looked up among ``run``'s results; nothing
-    in an item is ever run."""
+    in an item is ever run. A ``declined`` item (no acceptance case could check it) is
+    not the gates' business and is left to the reviewer, never counted as a pass."""
     passed = {result.name for result in run.results if result.status is GateStatus.PASSED}
     checked: dict[int, bool] = {}
     for number, (text, check) in enumerate(items, start=1):
         named = check_done_when([text], commands, run)
         if named and named[0].status != "not_a_gate":
             checked[number] = named[0].status == "passed"
-        elif check and check.startswith(GATE_CHECK):
+        elif number not in declined and check and check.startswith(GATE_CHECK):
             checked[number] = check.removeprefix(GATE_CHECK) in passed
     return checked

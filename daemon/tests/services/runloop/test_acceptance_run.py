@@ -148,8 +148,8 @@ def test_a_ticket_whose_items_are_all_declined_runs_and_reports_why_not_checked(
     row = acceptance_row(registry)
     assert (row["status"], row["excerpt"]) == (
         "not_checked",
-        "not checked: Done when item 1: it names no interface\n"
-        "not checked: Done when item 2: it is about how the tests are written",
+        "left to the reviewer: Done when item 1: it names no interface\n"
+        "left to the reviewer: Done when item 2: it is about how the tests are written",
     )
 
 
@@ -175,10 +175,10 @@ def test_a_declined_item_beside_a_case_still_runs_the_case(
     row = acceptance_row(registry)
     assert (row["status"], row["command"]) == (
         "passed",
-        "acceptance cases, 1 Done when item not checked",
+        "acceptance cases: 1 item with cases, 1 declined and left to the reviewer",
     )
     assert row["excerpt"] == (
-        "not checked: Done when item 2: the authoring pass wrote no case for it"
+        "left to the reviewer: Done when item 2: the authoring pass wrote no case for it"
     )
 
 
@@ -391,3 +391,16 @@ def test_a_command_the_tickets_interface_declares_runs_as_a_case(
     run(loop)
     assert outcome(registry)[0] is RunStatus.DONE
     assert acceptance_row(registry)["status"] == "passed"
+
+
+def test_declined_items_numbers_come_from_the_worktree_case_file(tmp_path: Path) -> None:
+    from spoolhq.services.runloop.acceptance import declined_items
+
+    folder = tmp_path / "acceptance"
+    folder.mkdir()
+    (folder / "T11.yaml").write_text(
+        "ticket: T11\ncases: []\ndeclined:\n- {item: 2, reason: a}\n- {item: 4, reason: b}\n",
+        encoding="utf-8",
+    )
+    assert declined_items(tmp_path, "acceptance", "T11") == {2, 4}
+    assert declined_items(tmp_path, "acceptance", "T99") == frozenset()
