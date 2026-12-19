@@ -13,7 +13,7 @@ Done when:
 - [x] `[{status: Open} ×3]` matches three full demand rows that are each `Open`, and fails on two rows or on one `Resolved` row <!-- check: gate:test -->
 - [x] Every existing acceptance test passes, the dogfood project's committed cases still match, scalars compare by type, and `true` still never equals `1` <!-- check: gate:test -->
 - [x] A length mismatch reports both lengths, and an item mismatch reports its path and both values <!-- check: gate:test -->
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows <!-- check: gate:test -->
+- [x] Lint and tests pass, and CI is green on Linux, macOS and Windows <!-- check: gate:test -->
 
 ## Progress
 
