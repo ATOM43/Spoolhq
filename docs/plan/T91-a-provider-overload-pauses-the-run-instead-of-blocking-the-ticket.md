@@ -19,7 +19,7 @@ Done when:
 - [x] Resumes back off and stop at `limits.max_overload_resumes`; after that the run is paused for a person and the ticket is not blocked <!-- check: gate:test -->
 - [x] An `error` outcome with no overload signal still blocks as before <!-- check: gate:test -->
 - [x] An overload message in free text with no structured field is not treated as an overload <!-- check: gate:test -->
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows <!-- check: gate:test -->
+- [x] Lint and tests pass, and CI is green on Linux, macOS and Windows <!-- check: gate:test -->
 
 ## Progress
 
