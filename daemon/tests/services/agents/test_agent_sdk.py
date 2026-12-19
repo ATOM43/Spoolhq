@@ -303,6 +303,14 @@ def test_a_billing_or_quota_error_blocks(
     assert result.error is not None and "add credit or raise the limit" in result.error
 
 
+def test_an_overload_is_reported_through_the_sdk_as_through_the_cli(
+    tmp_path: Path, policy: AgentPolicy, stored_key: str
+) -> None:
+    # The SDK drives the same CLI, so the result's api_error_type reaches the same parser.
+    result, _, _ = run(runner(tmp_path, AGENT_FIXTURES / "overloaded.jsonl"), policy)
+    assert (result.outcome, result.reset_at) == (Outcome.OVERLOADED, None)
+
+
 def test_a_failed_cli_reports_its_stderr(
     tmp_path: Path, policy: AgentPolicy, stored_key: str
 ) -> None:

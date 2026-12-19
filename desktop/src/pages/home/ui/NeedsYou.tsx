@@ -56,7 +56,7 @@ const CHIP: Record<
   },
   usage_limit: {
     icon: <CirclePause aria-hidden />,
-    label: "Paused · usage limit",
+    label: "Paused · resumes by itself",
     tone: "bg-warning/10 text-warning",
   },
   cleanup: {

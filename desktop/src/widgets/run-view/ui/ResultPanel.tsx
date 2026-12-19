@@ -21,7 +21,7 @@ const sentence = (text: string | null): string =>
 /**
  * The end of a run and its next action (screens spec, Run tab): merged (with the next
  * ticket when one started), blocked (Unblock), needs approval (Review), paused by a
- * usage limit (it resumes by itself), cancelled or interrupted (Run next).
+ * usage limit or a provider overload (it resumes by itself), cancelled or interrupted (Run next).
  */
 export function ResultPanel({
   run,
@@ -94,7 +94,8 @@ export function ResultPanel({
       return (
         <Result icon={<CirclePause />} tone="text-warning">
           <span>
-            Paused · resumes {run.reset_at ? time(run.reset_at) : "later"}
+            Paused{run.reason ? `: ${sentence(run.reason)}` : ""} · resumes{" "}
+            {run.reset_at ? time(run.reset_at) : "later"}
           </span>
           <span className="text-ink-muted">The run continues by itself.</span>
         </Result>

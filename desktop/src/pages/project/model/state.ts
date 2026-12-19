@@ -15,8 +15,14 @@ export type PanelState =
       attempt: number;
       tab: Tab;
     }
-  | { kind: "paused"; ticket: string; tab: Tab }
-  | { kind: "paused_limit"; ticket: string; resumesAt: string | null; tab: Tab }
+  | { kind: "paused"; ticket: string; reason: string | null; tab: Tab }
+  | {
+      kind: "paused_limit";
+      ticket: string;
+      reason: string | null;
+      resumesAt: string | null;
+      tab: Tab;
+    }
   | { kind: "idle"; reason: string; tab: Tab };
 
 const time = (iso: string) =>
@@ -64,10 +70,16 @@ export function panelState(
         ? {
             kind: "paused_limit",
             ticket: run.ticket_id,
+            reason: run.reason,
             resumesAt: time(run.reset_at),
             tab: "run",
           }
-        : { kind: "paused", ticket: run.ticket_id, tab: "run" };
+        : {
+            kind: "paused",
+            ticket: run.ticket_id,
+            reason: run.reason,
+            tab: "run",
+          };
     }
     return {
       kind: "running",

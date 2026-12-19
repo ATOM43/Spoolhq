@@ -97,6 +97,17 @@ def _result(
     }
 
 
+# A provider overload as Claude Code 2.1.353 ends the run on it (T91).
+OVERLOADED = _result(
+    "API Error: Repeated 529 Overloaded errors",
+    0,
+    is_error=True,
+    api_error_status=529,
+    api_error_type="overloaded_error",
+    terminal_reason="api_error",
+)
+
+
 class Transcripts:
     """Writes stream-json transcripts for ``FakeRunner`` into a temp folder."""
 
@@ -124,7 +135,7 @@ class Transcripts:
         outcome: str = "success",
     ) -> Path:
         """An implementer run writing ``files``; ``outcome``: success, usage_limit,
-        error, policy_violation or max_turns. The final message ends with a run note of
+        overloaded, error, policy_violation or max_turns. The final message ends with a run note of
         ``note``, ``summary`` (left out if None) and ``decisions``, unless ``final``
         replaces the whole message."""
         if outcome == "policy_violation":
@@ -143,6 +154,8 @@ class Transcripts:
             info = {"status": "rejected", "resetsAt": RESET_EPOCH, "rateLimitType": "five_hour"}
             lines.append({"type": "rate_limit_event", "rate_limit_info": info})
             lines.append(_result(f"Claude AI usage limit reached|{RESET_EPOCH}", 0, is_error=True))
+        elif outcome == "overloaded":
+            lines.append(OVERLOADED)
         elif outcome == "error":
             lines.append(_result("", 0, "error_during_execution", errors=["API Error: 500"]))
         elif outcome == "max_turns":
@@ -168,6 +181,8 @@ class Transcripts:
         """A reviewer run ending with a ``<review>`` block, its evidence in ``file``.
         ``met`` (``None``: not checked) and the ``scope`` findings decide the verdict;
         ``kind`` only says which is meant, but ``unreadable`` ends without a block."""
+        if outcome == "overloaded":
+            return self._write([_init(REVIEW_TOOLS), OVERLOADED])
         if outcome == "usage_limit":
             info = {"status": "rejected", "resetsAt": RESET_EPOCH, "rateLimitType": "five_hour"}
             return self._write(

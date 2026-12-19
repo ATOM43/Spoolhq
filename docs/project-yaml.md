@@ -33,6 +33,7 @@ limits:
   gate_retries: 3
   review_retries: 2
   max_usage_pause_h: 24          # optional: a later reset blocks instead of pausing
+  max_overload_resumes: 3        # optional: automatic resumes after a provider overload
 merge_policy:
   max_diff_lines: 400                         # optional
   protected_paths_extra: ["infra/**"]         # optional: added to the default list
@@ -103,6 +104,7 @@ run:
 | `limits.gate_retries` | no | `3` | Whole number from 0 to 10. |
 | `limits.review_retries` | no | `2` | Whole number from 0 to 10. |
 | `limits.max_usage_pause_h` | no | `24` | Whole number from 1 to 720. A usage limit resetting further out blocks the ticket, naming the reset time, instead of pausing ([run loop](run-loop.md)). |
+| `limits.max_overload_resumes` | no | `3` | Whole number from 0 to 10. Provider overloads in a row the run resumes from by itself before it waits for a person ([run loop](run-loop.md#provider-overload)). |
 | `merge_policy.max_diff_lines` | no | `400` | Whole number from 10 to 100,000. A squash diff with more added plus removed lines (lockfiles not counted) needs a person ([merge policy](merge-policy.md)). |
 | `merge_policy.protected_paths` | no | the [default list](merge-policy.md#protected-paths) | List of repo-relative patterns (`**` spans folders); replaces the default. A ticket touching a match needs a person. Absolute patterns, `..` folders and empty ones are refused. |
 | `merge_policy.protected_paths_extra` | no | `[]` | Patterns added to `protected_paths`; same rules. |

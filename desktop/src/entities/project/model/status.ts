@@ -51,7 +51,7 @@ export function projectState(project: ProjectSummary): ProjectState {
   }
   if (project.run_state === "paused") {
     return run?.reset_at
-      ? { kind: "paused_limit", label: "Paused · usage limit" }
+      ? { kind: "paused_limit", label: "Paused · resumes by itself" }
       : { kind: "paused", label: "Paused" };
   }
   if (project.needs_you > 0) {

@@ -118,6 +118,22 @@ describe("ResultPanel", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
+  it("a timed pause names its reason", () => {
+    const resets = "2026-11-07T14:30:00Z";
+    const time = new Date(resets).toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    const reason =
+      "the implementer's provider is overloaded; automatic resume 1 of 3";
+    show(run({ status: "paused", reset_at: resets, reason }));
+    expect(
+      screen.getByText(
+        `Paused: The implementer's provider is overloaded; automatic resume 1 of 3 · resumes ${time}`,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it.each([
     ["cancelled", "Cancelled"],
     ["interrupted", "Interrupted: The daemon stopped"],

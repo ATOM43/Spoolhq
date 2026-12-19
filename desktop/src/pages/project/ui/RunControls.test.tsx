@@ -186,7 +186,7 @@ describe("run controls", () => {
     expect(button("Cancel")).toBeEnabled();
   });
 
-  it("paused by a usage limit: says when it resumes, offers Cancel only", () => {
+  it("paused until a time: names the reason and when it resumes, offers Resume now and Cancel", () => {
     const reset = "2026-11-01T14:30:00";
     const at = new Date(reset).toLocaleTimeString([], {
       hour: "2-digit",
@@ -194,13 +194,32 @@ describe("run controls", () => {
     });
     show(
       project({ run_state: "paused" }),
-      current({ status: "paused", reset_at: reset }),
+      current({
+        status: "paused",
+        reset_at: reset,
+        reason:
+          "the implementer's provider is overloaded; automatic resume 1 of 3",
+      }),
     );
     expect(
-      screen.getByText(`Paused · usage limit · resumes ${at}`),
+      screen.getByText(
+        `Paused T15 · the implementer's provider is overloaded; automatic resume 1 of 3 · resumes ${at}`,
+      ),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+    expect(button("Resume now")).toBeEnabled();
     expect(button("Cancel")).toBeEnabled();
+  });
+
+  it("paused for a person after the overload resumes: names why, offers Resume", () => {
+    const reason =
+      "the implementer's provider is overloaded after 3 automatic resumes " +
+      "(limits.max_overload_resumes); resume the run to try again, or cancel it";
+    show(
+      project({ run_state: "paused" }),
+      current({ status: "paused", reason }),
+    );
+    expect(screen.getByText(`Paused T15 · ${reason}`)).toBeInTheDocument();
+    expect(button("Resume")).toBeEnabled();
   });
 
   it("nothing ready: names the blocked ticket", () => {

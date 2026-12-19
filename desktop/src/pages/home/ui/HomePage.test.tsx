@@ -451,7 +451,7 @@ describe("Home", () => {
       within(plan).getByRole("link", { name: "Review plan" }),
     ).toHaveAttribute("href", "/p/beta?tab=tickets");
     expect(
-      within(card(/Paused · usage limit: delta T02/)).getByRole("link", {
+      within(card(/Paused · resumes by itself: delta T02/)).getByRole("link", {
         name: "Open run",
       }),
     ).toHaveAttribute("href", "/p/delta?tab=run&ticket=T02");

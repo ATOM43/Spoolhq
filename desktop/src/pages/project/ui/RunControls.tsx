@@ -88,11 +88,15 @@ export function RunControls({
           </ReasonButton>
           {cancel}
         </>
-      ) : state.kind === "paused" ? (
+      ) : state.kind === "paused" || state.kind === "paused_limit" ? (
         <>
           <span className="flex items-center gap-1.5 text-sm text-warning">
             <CirclePause aria-hidden className="size-4" />
             Paused {state.ticket}
+            {state.reason ? ` · ${state.reason}` : ""}
+            {state.kind === "paused_limit" && state.resumesAt
+              ? ` · resumes ${state.resumesAt}`
+              : ""}
           </span>
           <ReasonButton
             reason={reason}
@@ -101,17 +105,8 @@ export function RunControls({
             }}
           >
             <Play aria-hidden />
-            Resume
+            {state.kind === "paused_limit" ? "Resume now" : "Resume"}
           </ReasonButton>
-          {cancel}
-        </>
-      ) : state.kind === "paused_limit" ? (
-        <>
-          <span className="flex items-center gap-1.5 text-sm text-warning">
-            <CirclePause aria-hidden className="size-4" />
-            Paused · usage limit
-            {state.resumesAt ? ` · resumes ${state.resumesAt}` : ""}
-          </span>
           {cancel}
         </>
       ) : (

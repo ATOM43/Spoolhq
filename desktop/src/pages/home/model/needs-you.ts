@@ -123,7 +123,7 @@ export function needsYouCards(
         project: project.name,
         ticket: { id: run.ticket_id, title: "" },
         title: null,
-        reason: `Usage limit · resumes ${time(run.reset_at)}`,
+        reason: `${sentence(run.reason ?? "paused")} · resumes ${time(run.reset_at)}`,
         at: project.last_activity ?? null,
       });
     }

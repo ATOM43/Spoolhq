@@ -286,6 +286,9 @@ class Outcome(StrEnum):
     BUDGET_EXHAUSTED = "budget_exhausted"
     USAGE_LIMITED = "usage_limited"
     """A subscription usage limit; the run should pause until ``reset_at``."""
+    OVERLOADED = "overloaded"
+    """The provider said it was overloaded (a structured error field, never text); the
+    run should pause and try again (T91)."""
     TIMED_OUT = "timed_out"
     CANCELLED = "cancelled"
     ERROR = "error"

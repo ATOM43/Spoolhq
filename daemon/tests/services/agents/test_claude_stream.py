@@ -390,6 +390,26 @@ def test_an_unknown_error_code_still_pauses_and_is_logged(
     assert "five_hour_window" in caplog.text
 
 
+def test_an_overload_is_read_from_the_results_structured_fields(worktree: Path) -> None:
+    # The fields CLI 2.1.353 documents on the result: api_error_type, api_error_status (T91).
+    _, parser = parse(worktree, "overloaded.jsonl")
+    run = parser.finish()
+    assert (run.outcome, run.reset_at) == (Outcome.OVERLOADED, None)
+    assert run.error == "API Error: Repeated 529 Overloaded errors"
+    for fields in ({"api_error_type": "overloaded_error"}, {"api_error_status": 529}):
+        parser = ClaudeStreamParser(worktree, billing="subscription")
+        replay(parser, [INIT, result(is_error=True, result="API Error", **fields)])
+        assert parser.finish().outcome is Outcome.OVERLOADED
+
+
+def test_overload_prose_without_a_structured_field_is_an_error(worktree: Path) -> None:
+    # Never matched from text: another tool's wording changes silently (T91).
+    for text in ("API Error: 529 Overloaded", "overloaded_error"):
+        parser = ClaudeStreamParser(worktree, billing="subscription")
+        replay(parser, [INIT, result(is_error=True, result=text, api_error_status=500)])
+        assert parser.finish().outcome is Outcome.ERROR
+
+
 def test_api_retry_on_rate_limit_is_reported(worktree: Path) -> None:
     parser = ClaudeStreamParser(worktree, billing="subscription")
     retry = {"type": "system", "subtype": "api_retry", "error": "rate_limit", "attempt": 1}

@@ -4,17 +4,13 @@ The five newest entries, newest at the bottom, each at most 80 words. A ticket's
 
 ## What exists
 
-Built: T01–T25, T27–T52, T54–T73, T76, T78, T81–T85, T87, T88 and the T43 and T48 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
+Built: T01–T25, T27–T52, T54–T73, T76, T78, T81–T85, T87, T88, T91 and the T43 and T48 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
 
 - **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, smoke, acceptance, file size, test guard, coverage, secret scan), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, optional Graphify code map.
 - **API and CLI**: REST with one error format, ETags and WebSocket events with replay; `spool serve`, `init`, `project`, `tickets`, `plan`, `run`, `runs`, `coverage`, `review`, `gates`, `prompt`, `templates`, `agents`, `worktrees`, `github`, `secrets`, `tracker`.
 - **Desktop** (`desktop/`, Tauri 2 + React): Home with Needs you, the New project dialog, Settings, and the project panel (Spec, Tickets with plan review and the ticket drawer, Run with live run, gates, review, diff and past runs, Settings), Add ticket with planner drafts, the tracker sync line.
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
-
-## A recent coverage mark, a reset, and an honest retry line
-
-The coverage mark is now the best of the last `gates.coverage_window` merges (default 5), not the all-time best, so an early 100% ages out. `spool coverage reset` lowers it by hand, records why, and refuses inside a run. The coverage retry line no longer claims a check rejects tests written for the number. Messages name the window. Decisions 644–646 (644 supersedes 641, 646 supersedes 643). Full note: [unticketed](docs/plan/unticketed.md).
 
 ## A window of three, and a floor in the template
 
@@ -31,3 +27,7 @@ Inspect no longer fills the remote from `origin`: the dialog offers it and, once
 ## T90 · A declined acceptance item is never a pass
 
 `gate_checked` now skips items the case file declined, so a `gate:acceptance` item no case covers goes to the reviewer as an ordinary item (decision 635 needs file evidence) instead of counting as met. Items with cases are unchanged. The gate's command reads `N items with cases, M declined and left to the reviewer`. Decision 660; see [T90](docs/plan/T90-an-unchecked-acceptance-item-is-never-a-pass.md).
+
+## T91 · A provider overload pauses the run instead of blocking the ticket
+
+Claude Code and the Agent SDK report an overload in the result's `api_error_type`/`api_error_status`; Codex only in prose, so it still blocks. An overloaded attempt is `interrupted` (class `provider_overloaded`), spends no retry and skips the no-progress check; the run resumes by itself after 5, 15 and 45 minutes, then waits for a person (`limits.max_overload_resumes`, default 3). The Run tab shows the reason with Resume now. Decisions 661–663. See [T91](docs/plan/T91-a-provider-overload-pauses-the-run-instead-of-blocking-the-ticket.md).

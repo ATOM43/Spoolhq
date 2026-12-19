@@ -158,6 +158,14 @@ def test_a_usage_limit_pauses_without_a_reset_time(worktree: Path) -> None:
     assert (result.outcome, result.reset_at, result.error) == (Outcome.USAGE_LIMITED, None, None)
 
 
+def test_an_overload_stays_an_error_as_codex_reports_it_only_in_prose(worktree: Path) -> None:
+    # Recorded (detailed-local T01): `error` and `turn.failed` carry only a message, so
+    # Codex has no structured overload signal and keeps today's behaviour (T91).
+    _, result = feed(worktree, fixture("high_demand"))
+    assert result.outcome is Outcome.ERROR
+    assert "high demand" in (result.error or "")
+
+
 def test_a_refused_model_is_an_error_naming_the_setting(worktree: Path) -> None:
     _, result = feed(worktree, fixture("model_refused"))  # recorded from Codex 0.166.0
     assert result.outcome is Outcome.ERROR

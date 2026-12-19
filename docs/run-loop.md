@@ -58,6 +58,7 @@ Every failed attempt gets one class from a closed list, stored in `attempts.fail
 | `review` | gates passed, the reviewer change was sent back (identifiers: `item N`, `scope <file>`) |
 | `agent_error` | the agent crashed, timed out, hit a turn or budget limit, or returned no run note |
 | `usage_limited` | a usage limit (the run pauses) |
+| `provider_overloaded` | the backend reported a provider overload in a structured field (the run pauses; [below](#provider-overload)) |
 | `policy_denied` | the agent was denied a command by policy and the run ended in error, or it edited a notes file |
 | `merge_conflict` | a conflict retry left conflicts unresolved (identifiers: the files) |
 | `unknown` | anything else |
@@ -72,7 +73,7 @@ An attempt failing several gates is classified by the first in run order. The fo
 
 - `limits.gate_retries` (default 3) counts gate rounds only, `limits.review_retries` (default 2) review rounds only. A gate retry doesn't reset the review counter, nor the other way round.
 - The counters are the number of the run's `gate_retry` or `review_retry` attempts, read from the attempt rows, so a resumed run counts exactly like one that never stopped.
-- An `interrupted` attempt (cut off by a usage limit, a pause or a crash) never counts. The attempt that resumes it has the same kind and counts once.
+- An `interrupted` attempt (cut off by a usage limit, a provider overload, a pause or a crash) never counts. The attempt that resumes it has the same kind and counts once.
 - A round (from the newest attempt a person started) runs at most `1 + gate_retries + review_retries` attempts, 6 by default, conflict retries included: `attempts used up: 6 of 6 (1 + gate_retries + review_retries)`.
 
 ## Agent outcomes
@@ -81,17 +82,28 @@ An attempt failing several gates is classified by the first in run order. The fo
 | --- | --- | --- |
 | `completed` | commit, then gates | the verdict decides |
 | `usage_limited` | attempt `interrupted`, run `paused` with `reset_at` | same |
+| `overloaded` | attempt `interrupted`, run `paused`; see [Provider overload](#provider-overload) | same |
 | `timed_out`, `max_turns`, `budget_exhausted` | the work so far is committed; attempt `error`; uses a gate retry (blocked if none left: `implementer stopped (max_turns) after 3 retries`) | attempt `changes_requested`; uses a review retry |
 | `error` (a policy violation included) | blocked at once with the error text; never retried | same |
 | `cancelled` | see [Cancel](#cancel) | same |
 
 After an early stop the next prompt's `<previous_attempt>` says so (`Your last attempt stopped before the checks ran (max_turns)…` or `The reviewer stopped before giving a verdict…`), under the template's "Note from SpoolHQ" heading; "Note from the user" is only for what a user wrote.
 
+## Provider overload
+
+An agent run the backend ends on a provider overload, after the backend's own retries, pauses the run instead of blocking the ticket (T91). Only a structured field counts, never the error text: Claude Code's and the Agent SDK's `result` with `api_error_type: "overloaded_error"` or `api_error_status: 529`. Codex reports an overload only as a message, so it still blocks as an `error`.
+
+- The attempt is `interrupted` with failure class `provider_overloaded`: it uses no retry, no place in the round, and never enters the no-progress check. The Run tab, `spool run status` and the unattended summary don't count it as an attempt.
+- The run resumes by itself after 5, then 15, then 45 minutes (plus the timer's 60 s), up to `limits.max_overload_resumes` (default 3) overloads in a row. The reason says which: `the implementer's provider is overloaded; automatic resume 1 of 3`.
+- After that it stays `paused` with no resume time, waiting for a person: `… after 3 automatic resumes (limits.max_overload_resumes); resume the run to try again, or cancel it`. It never blocks the ticket. A completed agent run ends the streak.
+- In unattended mode the pauses and resumes need nobody, and the summary line of each ticket says `paused N× for a provider overload`.
+- A daemon restart turns the paused run `interrupted`, like any paused run; `spool run resume` continues it, and the streak count carries on from the attempt rows.
+
 ## Paused, blocked, cancelled, interrupted
 
 | Run status | How | Ticket | Worktree | What next |
 | --- | --- | --- | --- | --- |
-| `paused` | a usage limit resetting within `limits.max_usage_pause_h` (default 24; a later reset blocks the ticket, naming the reset time), or `spool run pause` | `running` | kept | resumes by itself at `reset_at` + 60 s (usage limit, daemon running), or `spool run resume` |
+| `paused` | a usage limit resetting within `limits.max_usage_pause_h` (default 24; a later reset blocks the ticket, naming the reset time), a [provider overload](#provider-overload), or `spool run pause` | `running` | kept | resumes by itself at `reset_at` + 60 s (usage limit or overload, daemon running), or `spool run resume` |
 | `blocked` | retries used up, an agent error, budget used up, the reviewer changed the worktree, an internal error | `blocked` | kept, for inspection | unblock it with a note (`POST …/tickets/{id}/unblock`: the same run continues in the kept worktree with a `pr_changes` attempt whose prompt has the note), or `spool run discard` and run again |
 | `cancelled` | `spool run cancel` | `ready` | removed, with its branch | — |
 | `interrupted` | the daemon stopped while the run was active ([runs](runs.md#recovery)) | `running` | kept | `spool run resume`, or `spool run discard` |

@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from spoolhq.services.projects import Project
+from spoolhq.services.runloop.failures import overload_paused
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runs import EventKind, Run, RunLog, RunStatus, load_session, save_session
 from spoolhq.services.scheduler.graph import sort_tickets
@@ -152,12 +153,15 @@ def summary(ctx: RunContext, session: Session) -> dict[str, Any]:
             )
         else:
             reason = "not reached"
+        attempts = log.list_attempts(latest.id) if latest is not None else []
+        overloads = sum(overload_paused(a) for a in attempts)
         rows.append(
             {
                 "ticket_id": ticket.id,
                 "status": status,
                 "reason": reason,
-                "attempts": len(log.list_attempts(latest.id)) if latest is not None else 0,
+                "attempts": len(attempts) - overloads,
+                "overload_pauses": overloads,
                 "tokens": log.run_usage(latest.id).weighted_tokens if latest is not None else 0,
             }
         )
@@ -178,6 +182,8 @@ def record_summary(ctx: RunContext, session: Session) -> None:
     for row in data["tickets"]:
         why = f" · {row['reason']}" if row["reason"] else ""
         usage = f"{row['attempts']} attempts · {row['tokens']:,} tokens"
+        if row["overload_pauses"]:
+            usage += f" · paused {row['overload_pauses']}× for a provider overload"
         lines.append(f"  {row['ticket_id']} {row['status']} · {usage}{why}")
     c = data["ceilings"]
     lines.append(

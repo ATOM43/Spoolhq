@@ -6,6 +6,7 @@ from typing import Literal
 
 from spoolhq.services.git import GitError, github_repo, ticket_branch
 from spoolhq.services.projects import Project
+from spoolhq.services.runloop.failures import overload_paused
 from spoolhq.services.runloop.integration import last_merged, tag_name
 from spoolhq.services.runloop.machine import retries_used
 from spoolhq.services.runloop.model import Current
@@ -113,7 +114,7 @@ def current(
         active=active,
         working=working,
         run=run,
-        attempts=len(run_log.list_attempts(run.id)),
+        attempts=sum(not overload_paused(a) for a in run_log.list_attempts(run.id)),
         usage=run_log.run_usage(run.id),
         phases=tuple(
             (event.id, str(event.payload.get("text", "")))

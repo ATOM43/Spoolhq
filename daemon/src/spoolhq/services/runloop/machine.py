@@ -38,6 +38,7 @@ from spoolhq.services.runloop.failures import (
     classify_agent,
     classify_gates,
     classify_review,
+    overloaded,
     reject,
 )
 from spoolhq.services.runloop.guards import (
@@ -156,6 +157,8 @@ def agent_stopped(
     failure = classify_agent(log, attempt, outcome)
     if outcome is Outcome.USAGE_LIMITED or outcome not in EARLY_STOPS:
         record_failure(log, attempt, failure.record())
+    if outcome is Outcome.OVERLOADED:
+        return overloaded(ctx, attempt, role)
     cap_h = ctx.project.limits.max_usage_pause_h
     if outcome is Outcome.USAGE_LIMITED and (
         reset_at is not None and reset_at - ctx.clock() > timedelta(hours=cap_h)
@@ -384,7 +387,7 @@ def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:
         if ending := planted_settings(ctx, attempt):
             return ending
     if result.outcome is not Outcome.COMPLETED:
-        if result.outcome not in (Outcome.CANCELLED, Outcome.USAGE_LIMITED):
+        if result.outcome not in (Outcome.CANCELLED, Outcome.USAGE_LIMITED, Outcome.OVERLOADED):
             ctx.step("implement", "failed", attempt)
         return agent_stopped(
             ctx, attempt, "implementer", result.outcome, result.error, result.reset_at

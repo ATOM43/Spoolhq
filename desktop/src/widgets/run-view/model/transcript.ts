@@ -141,7 +141,7 @@ export function toRows(events: readonly RunEvent[]): Row[] {
           rows.push({
             kind: "note",
             seq: event.seq,
-            text: `Paused by a usage limit · resumes ${time(data.reset_at)}`,
+            text: `Paused · ${typeof data.reason === "string" ? data.reason : "waiting"} · resumes ${time(data.reset_at)}`,
           });
         }
         break;

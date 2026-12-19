@@ -664,3 +664,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 658 · Pushes go to the literal `git.remote` URL, so `pushurl` and `pushInsteadOf` don't apply; documented, not changed · docs/decisions/git-github.md
 659 · The prompt's repo docs come from the worktree, symlink-free and capped at 1 MB, through a reader in `core/` · docs/decisions/runloop.md
 660 · A declined acceptance item leaves the gate path: not a pass, not `not_checked`, not a block · docs/decisions/runloop.md
+661 · A provider overload is read only from a structured field: Claude Code and the Agent SDK have one, Codex doesn't · docs/decisions/agents.md
+662 · A provider overload pauses and resumes by itself after 5, 15 and 45 minutes, then waits for a person; it never blocks · docs/decisions/runloop.md
+663 · A paused run shows its own reason, and a timed pause offers Resume now · docs/decisions/desktop.md

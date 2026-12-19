@@ -37,6 +37,7 @@ describe("FailureBadge", () => {
     ["install", "Failed: Install"],
     ["smoke", "Failed: Smoke test"],
     ["merge_conflict", "Failed: Merge conflict"],
+    ["provider_overloaded", "Failed: Provider overloaded"],
   ] as const)("labels the %s class", (kind, label) => {
     render(
       <FailureBadge

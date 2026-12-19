@@ -147,6 +147,7 @@ FailureKind = Literal[
     "review",
     "agent_error",
     "usage_limited",
+    "provider_overloaded",
     "policy_denied",
     "merge_conflict",
     "unknown",

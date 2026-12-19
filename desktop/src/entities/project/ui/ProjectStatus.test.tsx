@@ -56,7 +56,7 @@ const CASES: [string, Partial<ProjectSummary>, string, string][] = [
       run_state: "paused",
       run: { ...RUN, status: "paused", reset_at: "2026-11-05T14:30:00Z" },
     },
-    "Paused · usage limit",
+    "Paused · resumes by itself",
     "lucide-circle-pause",
   ],
   [

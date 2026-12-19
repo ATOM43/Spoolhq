@@ -110,12 +110,18 @@ describe("toRows", () => {
   it("notes a usage-limit pause and a new attempt", () => {
     const rows = toRows([
       ev("attempt.started", { number: 2, kind: "gate_retry" }),
-      ev("run.status", { to: "paused", reset_at: "2026-11-07T14:30:00Z" }),
+      ev("run.status", {
+        to: "paused",
+        reason: "the implementer hit a usage limit",
+        reset_at: "2026-11-07T14:30:00Z",
+      }),
       ev("run.status", { to: "paused", reset_at: null }),
     ]);
     expect(rows.map((row) => row.kind === "note" && row.text)).toEqual([
       "Attempt 2 started (gate retry)",
-      expect.stringMatching(/^Paused by a usage limit · resumes /),
+      expect.stringMatching(
+        /^Paused · the implementer hit a usage limit · resumes /,
+      ),
     ]);
   });
 });

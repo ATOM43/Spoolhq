@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **90 tickets in 6 phases, about 216.5 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **90 tickets in 6 phases, about 218.5 hours** for one developer.
 
 **What v1 includes**
 
@@ -149,12 +149,12 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T87](docs/plan/T87-the-origin-is-never-a-push-target-by-default.md) | The origin is never a push target by default | 5 Release | T43 | 2 |
 | [T88](docs/plan/T88-repo-docs-are-read-safely-from-the-worktree.md) | Repo docs are read safely, from the worktree | 5 Release | T10 | 1.5 |
 | [T90](docs/plan/T90-an-unchecked-acceptance-item-is-never-a-pass.md) | An unchecked acceptance item is never a pass | 5 Release | — | 1.5 |
-| [T91](docs/plan/T91-a-provider-overload-pauses-the-run-instead-of-blocking-the-ticket.md) | A provider overload pauses the run instead of blocking the ticket | 5 Release | T71 | 3 |
+| [T91](docs/plan/T91-a-provider-overload-pauses-the-run-instead-of-blocking-the-ticket.md) | A provider overload pauses the run instead of blocking the ticket | 5 Release | T71 | 5 |
 | [T92](docs/plan/T92-an-acceptance-case-s-expected-list-matches-item-by-item.md) | An acceptance case's expected list matches item by item | 5 Release | T70 | 2 |
 | [T93](docs/plan/T93-a-case-step-reads-an-id-from-a-list-by-a-named-field.md) | A case step reads an id from a list by a named field | 5 Release | T92 | 4 |
 | [T94](docs/plan/T94-cases-the-authoring-rules-refuse-are-withdrawn-and-shown.md) | Cases the authoring rules refuse are withdrawn and shown | 5 Release | T90 | 3.5 |
 | [T95](docs/plan/T95-the-automatic-block-resolver.md) | The automatic block resolver | 5 Release | T92, T90, T93 | 4 |
-|  | **Total** |  |  | **216.5** |
+|  | **Total** |  |  | **218.5** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T33 → T34 → T35 → T36 → T21 → T37 → T22 → T39 → T40 → T23 → T49 → T50 → T52 → T26 (48.5 h).
 

@@ -146,6 +146,9 @@ class Limits(_Strict):
     review_retries: int = Field(default=2, ge=0, le=10)
     max_usage_pause_h: int = Field(default=24, ge=1, le=720)
     """A usage limit resetting further out blocks the ticket instead of pausing (T81)."""
+    max_overload_resumes: int = Field(default=3, ge=0, le=10)
+    """Automatic resumes after a provider overload, in a row, before the run waits for a
+    person (T91)."""
 
 
 def _check_path_pattern(value: str) -> str:

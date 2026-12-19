@@ -330,6 +330,8 @@ Worktrees live inside the SpoolHQ home by default (`~/.spoolhq/worktrees/<projec
 
 A subscription usage limit is not a failure. The runner returns outcome `usage_limited` with `reset_at` (from the `rate_limit_event`'s `rate_limit_info.resetsAt`, or the epoch after `usage limit…|` in the error text, or `None` if neither is known), and `error` holds `usage limit (exit <code>)` and the CLI's stderr, for diagnosis. The run loop turns it into a paused run that resumes after `reset_at`, unless that is more than `limits.max_usage_pause_h` away ([run-loop.md](run-loop.md#paused-blocked-cancelled-interrupted)).
 
+A provider overload is outcome `overloaded`, read only from structured fields (T91). Claude Code (and the Agent SDK, which drives the same CLI) ends with a `result` whose `api_error_type` is the API body's `error.type` and `api_error_status` its HTTP status; `overloaded_error` or `529` is an overload, and `error` keeps the result text. Codex's `codex exec --json` gives only `{"type":"error","message":…}` and `turn.failed.error.message`, so an overload there stays `error`: SpoolHQ does not match another tool's wording. The run loop pauses on it ([run-loop.md](run-loop.md#provider-overload)).
+
 The `rate_limit_event` fields, as observed from Claude Code 2.1.302 and in the Agent SDK's `SDKRateLimitEvent` type: `{"type": "rate_limit_event", "rate_limit_info": {"status": "allowed" | "allowed_warning" | "rejected", "resetsAt": <epoch seconds>, "rateLimitType": …, …}}`. Values above 10¹¹ are read as milliseconds.
 
 ## Cost and tokens

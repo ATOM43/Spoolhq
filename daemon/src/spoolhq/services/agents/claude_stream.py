@@ -61,6 +61,10 @@ MODEL_SETTING = f"agents.backends.{BACKEND_NAME}.model"
 # errorCodes meaning this account may not use the model at all, so waiting won't help.
 # Add a code only once it is seen and understood: an unknown one still pauses (T81).
 ENTITLEMENT_CODES = frozenset({"credits_required"})
+# The result's structured error fields for a provider overload (T91): the API body's
+# error.type, or Anthropic's overloaded status when the body had no type.
+OVERLOADED_TYPE = "overloaded_error"
+OVERLOADED_STATUS = 529
 
 
 class PolicyViolation(Exception):
@@ -443,6 +447,11 @@ class ClaudeStreamParser:
             return Outcome.USAGE_LIMITED, None
         if self._limit_seen and result.get("api_error_status") == 429:
             return Outcome.USAGE_LIMITED, None
+        if (
+            result.get("api_error_type") == OVERLOADED_TYPE
+            or result.get("api_error_status") == OVERLOADED_STATUS
+        ):
+            return Outcome.OVERLOADED, text
         return Outcome.ERROR, text
 
     @staticmethod

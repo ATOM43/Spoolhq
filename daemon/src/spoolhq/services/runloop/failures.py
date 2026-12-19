@@ -8,6 +8,7 @@ read to decide a class. See ``docs/run-loop.md#failure-classes``.
 
 import json
 from dataclasses import dataclass
+from datetime import timedelta
 from enum import StrEnum
 from typing import Any
 
@@ -39,11 +40,14 @@ class FailureClass(StrEnum):
     REVIEW = "review"
     AGENT_ERROR = "agent_error"
     USAGE_LIMITED = "usage_limited"
+    PROVIDER_OVERLOADED = "provider_overloaded"
     POLICY_DENIED = "policy_denied"
     MERGE_CONFLICT = "merge_conflict"
     UNKNOWN = "unknown"
 
 
+# Waits before each automatic resume after a provider overload (T91), the last repeated.
+OVERLOAD_BACKOFF = (timedelta(minutes=5), timedelta(minutes=15), timedelta(minutes=45))
 NO_PROGRESS = "no_progress"
 """``failure.stop`` of the attempt that ended its ticket for failing like the one before."""
 _GATE_CLASSES = {
@@ -54,6 +58,7 @@ _GATE_CLASSES = {
         FailureClass.REVIEW,
         FailureClass.AGENT_ERROR,
         FailureClass.USAGE_LIMITED,
+        FailureClass.PROVIDER_OVERLOADED,
         FailureClass.POLICY_DENIED,
         FailureClass.MERGE_CONFLICT,
     )
@@ -140,10 +145,43 @@ def classify_agent(run_log: RunLog, attempt: Attempt, outcome: Outcome) -> Failu
     or an agent error (crash, timeout, turn or budget limit, nothing returned)."""
     if outcome is Outcome.USAGE_LIMITED:
         return Failure(FailureClass.USAGE_LIMITED, (outcome.value,))
+    if outcome is Outcome.OVERLOADED:
+        return Failure(FailureClass.PROVIDER_OVERLOADED, (outcome.value,))
     denied = denied_commands(run_log, attempt) if outcome is Outcome.ERROR else ()
     if denied:
         return Failure(FailureClass.POLICY_DENIED, denied)
     return Failure(FailureClass.AGENT_ERROR, (outcome.value,))
+
+
+def overload_paused(attempt: Attempt) -> bool:
+    """An attempt a provider overload cut off (T91): a pause, never counted as an attempt."""
+    return (attempt.failure or {}).get("class") == FailureClass.PROVIDER_OVERLOADED.value
+
+
+def overloaded(ctx: RunContext, attempt: Attempt, role: str) -> Ending:
+    """Pause after a provider overload: the attempt is ``interrupted``, so it never counts
+    against the retries or the no-progress check. Resume by itself after a backing-off
+    wait, up to ``limits.max_overload_resumes`` in a row; then wait for a person."""
+    log = ctx.run_log
+    log.finish_attempt(attempt.id, AttemptStatus.INTERRUPTED)
+    in_a_row = 0
+    for earlier in reversed(log.list_attempts(ctx.run.id)):
+        if not overload_paused(earlier):
+            break
+        in_a_row += 1
+    resumes = in_a_row - 1  # this attempt is one of them
+    most = ctx.project.limits.max_overload_resumes
+    reason = f"the {role}'s provider is overloaded"
+    if resumes >= most:
+        return Ending(
+            EndKind.PAUSED,
+            f"{reason} after {resumes} automatic resumes (limits.max_overload_resumes); "
+            "resume the run to try again, or cancel it",
+        )
+    wait = OVERLOAD_BACKOFF[min(resumes, len(OVERLOAD_BACKOFF) - 1)]
+    return Ending(
+        EndKind.PAUSED, f"{reason}; automatic resume {resumes + 1} of {most}", ctx.clock() + wait
+    )
 
 
 def reject(
