@@ -3,7 +3,11 @@
 ``serve``: the process starts a child that serves HTTP on ``port`` and waits for it, so
 the server is a grandchild of whoever started this. ``detach``: the child serves and
 this process exits 0 once it listens (a child left behind after a normal exit).
-``silent``: runs but never listens. Every process appends its pid to the pid file.
+``silent``: runs but never listens. ``ignore``: as ``serve``, but its state goes to the
+working folder even when ``SPOOLHQ_DATA_DIR`` is set. Every process appends its pid to the
+pid file, and the server writes the ``SPOOLHQ_DATA_DIR`` it got to ``<pid file>.datadir``.
+State (things and demands) is kept in ``state.json`` under ``SPOOLHQ_DATA_DIR``, or in the
+working folder without it, like an app's database: it outlives the process.
 Routes: ``GET /api/items``, ``POST /api/echo`` (201, the body back), ``POST /api/things``
 (201, the body stored with a new ``id``), ``GET /api/things/<id>``, ``POST /api/demands`` (201,
 a full demand row: an ``id``, the body, ``status: Open`` and more), ``GET /api/demands?status=X``
@@ -21,6 +25,18 @@ from pathlib import Path
 ITEMS = {"items": [{"id": 1, "name": "rev1", "mass_kg": 2.5}], "count": 1, "extra": "x"}
 THINGS: dict[str, object] = {}
 DEMANDS: list[dict[str, object]] = []
+STATE = Path("state.json")
+
+
+def load() -> None:
+    if STATE.exists():
+        data = json.loads(STATE.read_text(encoding="utf-8"))
+        THINGS.update(data["things"])
+        DEMANDS.extend(data["demands"])
+
+
+def save() -> None:
+    STATE.write_text(json.dumps({"things": THINGS, "demands": DEMANDS}), encoding="utf-8")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -55,6 +71,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/demands":
             body = {"id": len(DEMANDS) + 1, "component_id": None, **body, "status": "Open"}
             DEMANDS.append({**body, "history": [], "latest": None})
+        save()
         self._send(201, body)
 
     def log_message(self, format: str, *args: object) -> None:
@@ -69,7 +86,13 @@ def record(pid_file: Path) -> None:
 def main() -> int:
     mode, pid_file, port = sys.argv[1], Path(sys.argv[2]), int(sys.argv[-1])
     record(pid_file)
-    if mode == "child":
+    if mode.startswith("child"):
+        global STATE
+        data_dir = os.environ.get("SPOOLHQ_DATA_DIR", "")
+        Path(f"{pid_file}.datadir").write_text(data_dir, encoding="utf-8")
+        if data_dir and mode != "child-ignore":
+            STATE = Path(data_dir) / "state.json"
+        load()
         server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
         Path(f"{pid_file}.ready").write_text("1", encoding="utf-8")
         server.serve_forever()
@@ -77,7 +100,8 @@ def main() -> int:
     if mode == "silent":
         time.sleep(600)
         return 0
-    child = subprocess.Popen([sys.executable, __file__, "child", str(pid_file), str(port)])  # noqa: S603
+    kind = "child-ignore" if mode == "ignore" else "child"
+    child = subprocess.Popen([sys.executable, __file__, kind, str(pid_file), str(port)])  # noqa: S603
     if mode == "detach":
         ready = Path(f"{pid_file}.ready")
         while not ready.exists():

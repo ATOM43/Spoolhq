@@ -13,7 +13,14 @@ from typer.testing import CliRunner
 
 import spoolhq
 from spoolhq.cli import app
-from spoolhq.services.gates import Coverage, gate_env, read_total
+from spoolhq.services.gates import (
+    Coverage,
+    GateStatus,
+    gate_env,
+    parse_cases,
+    read_total,
+    run_acceptance,
+)
 from spoolhq.services.projects import load_project
 from spoolhq.services.templates import init_repo, load_contract, open_template, render
 from tests.conftest import run_git
@@ -182,3 +189,42 @@ def test_the_test_recipe_writes_the_coverage_report(generated: Path) -> None:
     # A fresh project passes its own floor, before there is any mark.
     assert Coverage(total, floor=floor).state == "passed"
     assert run_git(generated, "status", "--porcelain", "--", "backend/coverage.xml") == ""
+
+
+ITEM_CASES = """\
+ticket: T01
+cases:
+- name: one created item is the only item
+  item: 1
+  http:
+    method: GET
+    path: /api/items
+    before: [{method: POST, path: /api/items, body: {name: rev1}}]
+    status: 200
+    json: [{name: rev1}]
+"""
+
+
+def test_a_fresh_project_keeps_its_state_in_spoolhq_data_dir_and_repeats(
+    generated: Path, tmp_path: Path
+) -> None:
+    """T96: started with SPOOLHQ_DATA_DIR on a new, empty folder, its database goes there,
+    so a counting case passes on every run and nothing lands in the repository."""
+    found = parse_cases(ITEM_CASES, "T01")
+    before = run_git(generated, "status", "--porcelain", "--ignored")
+    results = [
+        run_acceptance(
+            generated,
+            found,
+            start="just start",
+            allowed=(),
+            env=gate_env(os.environ, platform=sys.platform),
+            timeout_s=180,
+            log_path=tmp_path / f"run-{number}" / "acceptance.log",
+            not_checked="",
+        )
+        for number in (1, 2)
+    ]
+    assert [r.status for r in results] == [GateStatus.PASSED] * 2, results[-1].excerpt
+    assert not (generated / "backend" / "app.db").exists()
+    assert run_git(generated, "status", "--porcelain", "--ignored") == before

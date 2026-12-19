@@ -19,6 +19,7 @@ from spoolhq.services.gates.command import (
     resolve_program,
     split_command,
 )
+from spoolhq.services.gates.datadir import data_dir_line, fresh_data_dir
 from spoolhq.services.gates.model import (
     FORMAT,
     GATE_OK,
@@ -123,6 +124,8 @@ def run_gates(
         )
         if name == FORMAT:
             result = _format_gate(run, command, commands, partial(_status, status, worktree))
+        elif name == SMOKE:
+            result = _smoke_gate(run, env, log_path)
         else:
             result = run()
         if name == SMOKE and result.status is GateStatus.TIMED_OUT:
@@ -161,6 +164,22 @@ def _format_gate(
     changed = sorted(set(after) - set(before))
     excerpt = f"`{command}` changed {len(changed)} files: {', '.join(changed[:20])}"
     return replace(result, status=GateStatus.FAILED, excerpt=excerpt)
+
+
+def _smoke_gate(
+    run: Callable[..., GateResult], env: Mapping[str, str], log_path: Path
+) -> GateResult:
+    """Smoke starts the app: it gets its own new, empty ``SPOOLHQ_DATA_DIR``, removed after,
+    named at the end of its log and, when it doesn't pass, at the start of its excerpt."""
+    with fresh_data_dir(env) as (data_env, data):
+        result = run(env=data_env)
+    where = data_dir_line(data)
+    if log_path.exists():
+        with log_path.open("a", encoding="utf-8") as log:
+            log.write(f"{where}\n")
+    if result.status is GateStatus.PASSED:
+        return result
+    return replace(result, excerpt=f"{where}\n{result.excerpt}")
 
 
 def _status(status: Callable[[Path], Sequence[str]] | None, worktree: Path) -> Sequence[str] | None:
@@ -205,8 +224,8 @@ def try_command(
 
 def check_start(command: str, cwd: Path, hold_s: float = START_HOLD_S) -> str | None:
     """Start a long-running command (a template's ``start``) with a free port as its last
-    argument and stop its process group after ``hold_s``. Returns why it fails the check,
-    or ``None`` if it kept running."""
+    argument and a new, empty ``SPOOLHQ_DATA_DIR``, and stop its process group after
+    ``hold_s``. Returns why it fails the check, or ``None`` if it kept running."""
     env = gate_env(os.environ, platform=sys.platform)
     try:
         argv = split_command(command)
@@ -217,9 +236,10 @@ def check_start(command: str, cwd: Path, hold_s: float = START_HOLD_S) -> str | 
         return f"program '{argv[0]}' not found on PATH"
     try:
         port = free_port()
-        exited_after = seconds_alive(
-            [program, *argv[1:], str(port)], cwd=cwd, env=env, hold_s=hold_s
-        )
+        with fresh_data_dir(env) as (data_env, _):
+            exited_after = seconds_alive(
+                [program, *argv[1:], str(port)], cwd=cwd, env=data_env, hold_s=hold_s
+            )
     except OSError as exc:
         return f"couldn't start '{argv[0]}': {exc.strerror or exc}"
     if exited_after is None:

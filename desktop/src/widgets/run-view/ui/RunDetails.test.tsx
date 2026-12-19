@@ -422,6 +422,35 @@ describe("Gates panel", () => {
     ).toHaveTextContent(text);
   });
 
+  it("shows a not-checked acceptance gate open, with its icon, label and reason", async () => {
+    const reason =
+      "not checked: the project does not keep its state under SPOOLHQ_DATA_DIR";
+    reports.gates = {
+      ...GATES,
+      passed: true,
+      results: [
+        {
+          name: "acceptance",
+          command: "acceptance cases",
+          state: "not_checked",
+          duration_ms: 900,
+          output: `${reason}\ndata directory: SPOOLHQ_DATA_DIR=/tmp/x`,
+          first_failure_line: null,
+          truncated: false,
+        },
+      ],
+    };
+    stored = [step("gates", "passed")];
+    await showLive();
+    const row = await within(details()).findByRole("button", {
+      name: /acceptance cases.*Not checked/,
+    });
+    expect(row).toHaveAttribute("aria-expanded", "true");
+    expect(
+      within(details()).getByText(reason, { exact: false }),
+    ).toBeInTheDocument();
+  });
+
   it("says when the implementer stopped and shows load errors with Retry", async () => {
     reports.gates = { passed: false, results: [], stopped: "max_turns" };
     stored = [step("gates", "failed")];

@@ -7,6 +7,7 @@ import json
 from typing import Any
 
 from spoolhq.services.gates import (
+    ACCEPTANCE,
     Coverage,
     GateResult,
     GateRun,
@@ -132,6 +133,15 @@ def record_merge(
         )
 
 
+def _unchecked_cases(gate_run: GateRun) -> str | None:
+    """The reason, when the acceptance gate ran cases but couldn't vouch for them (T96: the
+    app ignored ``SPOOLHQ_DATA_DIR``). Having no cases at all is not this: it has no log."""
+    for result in gate_run.results:
+        if result.name == ACCEPTANCE and result.status is GateStatus.NOT_CHECKED:
+            return result.excerpt.split("\n", 1)[0] if result.log_path is not None else None
+    return None
+
+
 def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
     commands = ctx.project.commands.model_dump()
 
@@ -173,7 +183,10 @@ def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
     write_artifact(attempt, ArtifactName.GATES, json.dumps(data, indent=2, default=str))
     redact_attempt(ctx.run_log, attempt, found)  # under the run lock this worker holds
     first = gate_run.first_failure
-    if first is None:
+    unchecked = _unchecked_cases(gate_run)
+    if first is None and unchecked is not None:
+        text = f"? acceptance {unchecked}"
+    elif first is None:
         text = "✓ passed"
     else:
         text = f"✗ {first.name}" + (f" ({len(set(tests))} failing)" if tests else "")

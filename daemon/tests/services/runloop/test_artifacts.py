@@ -46,10 +46,10 @@ def test_timed_out_error_and_skipped_states() -> None:
     assert [r.truncated for r in rows] == [True, False, False, True]
 
 
-def test_not_checked_shows_as_skipped_in_the_report_never_as_passed() -> None:
-    run = GateRun((_result(GateStatus.NOT_CHECKED, "not checked"),))
+def test_not_checked_shows_as_its_own_state_with_its_reason_never_as_passed() -> None:
+    run = GateRun((_result(GateStatus.NOT_CHECKED, "not checked: why"),))
     (row,) = gates_report(_stored(run)).results
-    assert row.state == "skipped"
+    assert (row.state, row.output) == ("not_checked", "not checked: why")
 
 
 def test_a_real_gate_run_reports_trimmed_output_and_progress(tmp_path: Path) -> None:

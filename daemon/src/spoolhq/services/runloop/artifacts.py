@@ -10,7 +10,7 @@ from typing import Any, Literal
 from spoolhq.services.gates import CoverageState, first_failure, split_lines
 from spoolhq.services.review import Evidence, ItemResult, ScopeFinding, Verdict
 
-GateState = Literal["passed", "failed", "timed_out", "skipped"]
+GateState = Literal["passed", "failed", "timed_out", "skipped", "not_checked"]
 FileStatus = Literal["added", "modified", "deleted", "renamed"]
 PATCH_LINES = 2_000
 """A file's patch is cut after this many lines."""
@@ -107,11 +107,8 @@ class DiffReport:
 
 
 def _state(status: str) -> GateState:
-    if status in ("passed", "timed_out", "skipped"):
+    if status in ("passed", "timed_out", "skipped", "not_checked"):
         return status  # type: ignore[return-value]
-    if status == "not_checked":
-        # shortcut: the Run tab has no not_checked row yet; T39 gives the panel one.
-        return "skipped"
     return "failed"  # failed, and error: the program couldn't start
 
 

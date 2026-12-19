@@ -668,3 +668,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 662 · A provider overload pauses and resumes by itself after 5, 15 and 45 minutes, then waits for a person; it never blocks · docs/decisions/runloop.md
 663 · A paused run shows its own reason, and a timed pause offers Resume now · docs/decisions/desktop.md
 664 · An expected `json` value matches by one rule: lists by length and position, objects by the keys they name, scalars by value and type · docs/decisions/runloop.md
+665 · Every gate that starts the app gets its own new, empty `SPOOLHQ_DATA_DIR`, outside the worktree, removed afterwards; nothing is reset · docs/decisions/runloop.md
+666 · An app that ignores `SPOOLHQ_DATA_DIR` makes the acceptance gate `not_checked`, by a structural check only · docs/decisions/runloop.md
+667 · `fastapi-react` puts its database in `SPOOLHQ_DATA_DIR/app.db` when that is set, over `APP_DATABASE_URL` and `.env` · docs/decisions/projects-tickets.md
+668 · The Gates panel shows `not_checked` as its own row state, opened to show its reason · docs/decisions/desktop.md

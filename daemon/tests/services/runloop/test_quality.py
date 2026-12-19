@@ -2,6 +2,7 @@
 implementer and is stored nowhere, and the coverage high-water mark is the best of the
 recent merges."""
 
+import dataclasses
 import json
 import logging
 from pathlib import Path
@@ -15,7 +16,7 @@ from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.projects.model import GatesSettings
 from spoolhq.services.runloop import LocalIntegrator
 from spoolhq.services.runloop.model import RunContext
-from spoolhq.services.runloop.quality import _coverage, record_merge
+from spoolhq.services.runloop.quality import _coverage, _unchecked_cases, record_merge
 from spoolhq.services.runs import (
     ArtifactName,
     AttemptKind,
@@ -428,3 +429,13 @@ def test_no_coverage_report_changes_nothing(tmp_path: Path, log: RunLog) -> None
     coverage = _coverage(coverage_ctx(tmp_path, log, None), PASSED_TEST)
     assert coverage.state == "not_checked"
     assert coverage.note == "Coverage not compared: no gates.coverage_report in project.yaml"
+
+
+def test_an_acceptance_gate_that_ran_cases_but_is_not_checked_says_why_in_the_phase() -> None:
+    """T96: the app ignored SPOOLHQ_DATA_DIR. Having no cases at all (no log) stays quiet."""
+    reason = "not checked: the project does not keep its state under SPOOLHQ_DATA_DIR"
+    base = gate_result("acceptance", GateStatus.NOT_CHECKED)
+    ran = dataclasses.replace(base, excerpt=f"{reason}\nx", log_path=Path("acceptance.log"))
+    none = dataclasses.replace(base, excerpt="not checked: T01 has no cases", log_path=None)
+    assert _unchecked_cases(GateRun((ran,))) == reason
+    assert _unchecked_cases(GateRun((none,))) is None

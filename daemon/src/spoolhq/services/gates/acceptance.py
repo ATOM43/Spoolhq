@@ -6,7 +6,8 @@ cases the runner binds a free ephemeral port, starts the app with the ``start`` 
 and that port as its last argument, waits a bounded time for it to accept connections,
 runs the cases against ``http://127.0.0.1:<port>``, and stops everything it started
 (``ProcessTree``) whether the cases pass, fail or time out. It then checks nothing
-listens on the port: a server left holding it fails the gate. See ``docs/gates.md#acceptance``.
+listens on the port: a server left holding it fails the gate. Each run gets its own new,
+empty ``SPOOLHQ_DATA_DIR`` (``datadir.py``). See ``docs/gates.md#acceptance``.
 """
 
 import json
@@ -24,6 +25,7 @@ import httpx
 
 from spoolhq.services.gates.cases import STEP_REF, Case, CommandCase, HttpCase, HttpStep
 from spoolhq.services.gates.command import command_refusal, resolve_program, split_command
+from spoolhq.services.gates.datadir import data_dir_line, fresh_data_dir, ignored_reason, is_empty
 from spoolhq.services.gates.model import ACCEPTANCE, GateResult, GateStatus
 from spoolhq.services.gates.output import clean
 from spoolhq.services.gates.runner import free_port
@@ -37,6 +39,8 @@ REQUEST_TIMEOUT_S = 30.0
 PORT_FREE_WAIT_S = 5.0
 OUTPUT_CHARS = 400
 """How much of a mismatching value, response or stdout a failure line quotes (decision 664)."""
+WRITES = ("POST", "PUT", "PATCH", "DELETE")
+"""Methods whose success should leave state in ``SPOOLHQ_DATA_DIR`` (GET, HEAD, OPTIONS don't)."""
 
 
 def subset_mismatch(expected: Any, actual: Any, where: str = "$") -> str | None:
@@ -97,7 +101,12 @@ def run_acceptance(
     """Run ``cases``; with none, ``not_checked`` (the reason) and never a pass. Each case
     gets one line in ``log_path``; the excerpt lists the failing ones, then
     ``not_checked``, the items no case covers, whatever the outcome: a partly checked
-    ticket says so in the gate's command and excerpt."""
+    ticket says so in the gate's command and excerpt.
+
+    The cases run against a new, empty ``SPOOLHQ_DATA_DIR``, removed afterwards however the
+    gate ends. If a ``before`` step's non-GET request succeeded and that directory is still
+    empty once the app is stopped, the app keeps its state elsewhere and results aren't
+    repeatable: the gate is ``not_checked``, never passed, whatever the cases said."""
     began = time.monotonic()
     if not cases:
         return _result(GateStatus.NOT_CHECKED, not_checked, began, None, 0)
@@ -105,26 +114,33 @@ def run_acceptance(
     log_path.parent.mkdir(parents=True, exist_ok=True)
     lines: list[str] = []
     failed = timed_out = False
-    for case in (c for c in cases if c.command is not None):
-        assert case.command is not None  # noqa: S101 - filtered just above
-        problem = _run_command(case.command, worktree, env, (allowed, exact), deadline)
-        failed |= problem is not None
-        timed_out |= time.monotonic() >= deadline
-        lines.append(_line(case, problem))
-    http = [case for case in cases if case.http is not None]
-    if http:
-        server_log = log_path.with_name(f"{log_path.stem}-start.log")
-        problems, server = _run_http(http, worktree, env, start, deadline, server_log)
-        failed |= server is not None or any(p is not None for p in problems)
-        lines += [_line(case, problem) for case, problem in zip(http, problems, strict=True)]
-        lines += [f"✗ {server}"] if server else []
-        timed_out |= time.monotonic() >= deadline
-    log_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    writes: list[str] = []  # the before steps' successful non-GET requests
+    with fresh_data_dir(env) as (env, data):
+        for case in (c for c in cases if c.command is not None):
+            assert case.command is not None  # noqa: S101 - filtered just above
+            problem = _run_command(case.command, worktree, env, (allowed, exact), deadline)
+            failed |= problem is not None
+            timed_out |= time.monotonic() >= deadline
+            lines.append(_line(case, problem))
+        http = [case for case in cases if case.http is not None]
+        if http:
+            server_log = log_path.with_name(f"{log_path.stem}-start.log")
+            problems, server = _run_http(http, worktree, env, start, deadline, server_log, writes)
+            failed |= server is not None or any(p is not None for p in problems)
+            lines += [_line(case, problem) for case, problem in zip(http, problems, strict=True)]
+            lines += [f"✗ {server}"] if server else []
+            timed_out |= time.monotonic() >= deadline
+        ignored = ignored_reason(writes[0], data) if writes and is_empty(data) else None
+    where = data_dir_line(data)
+    logged = [where, *lines, *([ignored] if ignored else [])]
+    log_path.write_text("\n".join(logged) + "\n", encoding="utf-8")
     redact_file(log_path)
     if timed_out and failed:
         lines.insert(0, f"gate 'acceptance' timed out after its {timeout_s:g} s limit")
     status = GateStatus.FAILED if failed else GateStatus.PASSED
-    shown = [line for line in lines if not line.startswith("✓")] if failed else []
+    shown = [line for line in lines if not line.startswith("✓")] + [where] if failed else []
+    if ignored is not None:
+        status, shown = GateStatus.NOT_CHECKED, [ignored, where]
     shown += not_checked.splitlines()
     left = len(not_checked.splitlines())
     command = acceptance_summary(len({case.item for case in cases}), left)
@@ -223,11 +239,13 @@ def _run_http(
     start: str | None,
     deadline: float,
     server_log: Path,
+    writes: list[str],
 ) -> tuple[list[str | None], str | None]:
     """One problem (or ``None``) per case, and any problem with the server itself; when
-    the server never answered, every case is marked as not run."""
+    the server never answered, every case is marked as not run. ``writes`` gets each
+    ``before`` step's successful non-GET request."""
     with server_log.open("wb") as output:
-        problems, server = _serve_and_request(cases, worktree, env, start, deadline, output)
+        problems, server = _serve_and_request(cases, worktree, env, start, deadline, output, writes)
     redact_file(server_log)
     if server is not None and not problems:
         return [f"not run: {server}"] * len(cases), None
@@ -241,6 +259,7 @@ def _serve_and_request(
     start: str | None,
     deadline: float,
     output: IO[bytes],
+    writes: list[str],
 ) -> tuple[list[str | None], str | None]:
     if not start:
         return [], "no `start` command: declare commands.start or gates.acceptance.start"
@@ -279,7 +298,8 @@ def _serve_and_request(
             for case in cases:
                 assert case.http is not None  # noqa: S101 - only HTTP cases come here
                 left = deadline - time.monotonic()
-                problems.append("timed out" if left <= 0 else _request(client, case.http, left))
+                found = "timed out" if left <= 0 else _request(client, case.http, left, writes)
+                problems.append(found)
     finally:
         tree.stop()
         if not _port_released(port):
@@ -308,8 +328,9 @@ def fill(value: Any, ids: dict[int, Any], *, in_path: bool = False) -> Any:
     return STEP_REF.sub(one, value)
 
 
-def _request(client: httpx.Client, case: HttpCase, left: float) -> str | None:
-    """Run ``case``'s steps in order; the expectations apply to the last one."""
+def _request(client: httpx.Client, case: HttpCase, left: float, writes: list[str]) -> str | None:
+    """Run ``case``'s steps in order; the expectations apply to the last one. A ``before``
+    step's non-GET request that succeeds is added to ``writes``."""
     ids: dict[int, Any] = {}
     end = time.monotonic() + left
     steps: list[HttpStep] = [*case.before, case]
@@ -333,6 +354,8 @@ def _request(client: httpx.Client, case: HttpCase, left: float) -> str | None:
             return _expect(case, response, shown, ids)
         if response.status_code >= 400:
             return f"{shown}: status {response.status_code}, so the steps after it can't run"
+        if step.method in WRITES and response.is_success:
+            writes.append(f"{step.method} {step.path}")
         try:
             found = response.json()
         except ValueError:

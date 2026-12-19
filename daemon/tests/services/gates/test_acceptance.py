@@ -86,6 +86,11 @@ def run(
     )
 
 
+def cases_only(text: str) -> str:
+    """A gate's excerpt or log without the line naming its data directory (``test_datadir``)."""
+    return "\n".join(line for line in text.split("\n") if not line.startswith("data directory: "))
+
+
 def pids(pid_file: Path) -> list[int]:
     return [int(line) for line in pid_file.read_text(encoding="utf-8").split()]
 
@@ -172,14 +177,17 @@ def test_a_command_case_passes_on_its_exit_code_and_stdout(tmp_path: Path) -> No
     result = run(tmp_path, found, allowed=[COMMAND])
     assert (result.status, result.excerpt) == (GateStatus.PASSED, "")
     log = (tmp_path / "logs" / "acceptance.log").read_text(encoding="utf-8")
-    assert log == "✓ cli (Done when item 3)\n"
+    assert cases_only(log) == "✓ cli (Done when item 3)\n"
 
 
 def test_a_command_case_fails_on_a_different_exit_code(tmp_path: Path) -> None:
     found = command_case("import sys; print('rev1'); sys.exit(3)", 0, "rev1")
     result = run(tmp_path, found, allowed=[COMMAND])
     assert result.status is GateStatus.FAILED
-    assert result.excerpt == "✗ cli (Done when item 3): exit code 3, expected 0; stdout 'rev1'"
+    assert (
+        cases_only(result.excerpt)
+        == "✗ cli (Done when item 3): exit code 3, expected 0; stdout 'rev1'"
+    )
 
 
 DECLINED = (
@@ -204,7 +212,7 @@ def test_a_partly_checked_failure_lists_the_failure_then_what_it_did_not_check(
     one = DECLINED.splitlines()[0]
     result = run(tmp_path, found, allowed=[COMMAND], not_checked=one)
     assert result.status is GateStatus.FAILED
-    assert result.excerpt.splitlines() == [
+    assert cases_only(result.excerpt).splitlines() == [
         "✗ cli (Done when item 3): stdout doesn't contain 'rev1'; got 'rev2'",
         one,
     ]
@@ -217,7 +225,10 @@ def test_a_command_case_fails_when_stdout_lacks_the_match(tmp_path: Path) -> Non
     found = command_case("print('rev2')", 0, "rev1")
     result = run(tmp_path, found, allowed=[COMMAND])
     assert result.status is GateStatus.FAILED
-    assert result.excerpt == "✗ cli (Done when item 3): stdout doesn't contain 'rev1'; got 'rev2'"
+    assert (
+        cases_only(result.excerpt)
+        == "✗ cli (Done when item 3): stdout doesn't contain 'rev1'; got 'rev2'"
+    )
 
 
 def test_a_command_outside_the_allowlist_never_runs(tmp_path: Path) -> None:
@@ -281,7 +292,7 @@ def test_an_http_case_fails_when_one_named_field_differs(tmp_path: Path) -> None
     pid_file = tmp_path / "pids"
     result = run(tmp_path, cases(ITEMS_OK + ITEMS_WRONG), start=app("serve", pid_file))
     assert result.status is GateStatus.FAILED
-    assert result.excerpt == (
+    assert cases_only(result.excerpt) == (
         "✗ items count is 2 (Done when item 1): GET /api/items: $.count: expected 2, got 1"
     )
     assert gone(pid_file)
@@ -290,13 +301,16 @@ def test_an_http_case_fails_when_one_named_field_differs(tmp_path: Path) -> None
 def test_an_http_case_fails_on_a_different_status(tmp_path: Path) -> None:
     missing = "- name: gone\n  item: 1\n  http: {method: GET, path: /nope, status: 200}\n"
     result = run(tmp_path, cases(missing), start=app("serve", tmp_path / "pids"))
-    assert result.excerpt == "✗ gone (Done when item 1): GET /nope: status 404, expected 200"
+    assert (
+        cases_only(result.excerpt)
+        == "✗ gone (Done when item 1): GET /nope: status 404, expected 200"
+    )
 
 
 def test_http_cases_without_a_start_command_fail_and_say_so(tmp_path: Path) -> None:
     result = run(tmp_path, cases(ITEMS_OK))
     assert result.status is GateStatus.FAILED
-    assert result.excerpt == (
+    assert cases_only(result.excerpt) == (
         "✗ items list rev1 (Done when item 1): not run: no `start` command:"
         " declare commands.start or gates.acceptance.start"
     )

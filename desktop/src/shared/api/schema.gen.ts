@@ -1662,7 +1662,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "passed" | "failed" | "timed_out" | "skipped";
+            state: "passed" | "failed" | "timed_out" | "skipped" | "not_checked";
             /** Duration Ms */
             duration_ms: number;
             /** Output */

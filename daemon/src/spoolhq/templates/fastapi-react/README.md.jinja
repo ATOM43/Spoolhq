@@ -17,7 +17,7 @@ A FastAPI backend and a React frontend, generated from SpoolHQ's `fastapi-react`
 | `just format-check` | Fail if `just format` would change a file; changes nothing. |
 | `just test` | pytest with an 80% coverage floor, and Vitest. |
 
-Settings come from environment variables with the `APP_` prefix, or a `.env` file (copy `.env.example`). The database defaults to SQLite in `backend/app.db`.
+Settings come from environment variables with the `APP_` prefix, or a `.env` file (copy `.env.example`). The database defaults to SQLite in `backend/app.db`. When `SPOOLHQ_DATA_DIR` is set (SpoolHQ's gates set it to a new, empty folder), the database is `app.db` in that folder instead, whatever `APP_DATABASE_URL` says: keep any new state, such as uploads, there too.
 
 ## Structure
 

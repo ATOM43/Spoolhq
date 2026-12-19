@@ -59,6 +59,16 @@ acceptance_dir: tests/acceptance        # optional
 | `acceptance_dir` | no | Where its projects keep the tickets' acceptance cases, a repo-relative path without `..`. Copied into `project.yaml` as `gates.acceptance_dir` ([acceptance](gates.md#acceptance)). |
 | `sample_data` | no | The folder of sample data the template ships, a repo-relative path without `..`. Copied into `project.yaml` as `context.sample_data_dir`, so the [planner](planner.md#inputs) anchors criteria to its values. |
 
+### `SPOOLHQ_DATA_DIR`
+
+The app's side of the contract (decision 665). When a gate starts the app (`start` for acceptance cases, the `smoke` command, the contract check), SpoolHQ sets `SPOOLHQ_DATA_DIR` to a new, empty directory outside the repository. An application under SpoolHQ must, when the variable is set:
+
+- keep **all** of its mutable state under that directory: database files, uploads, caches, anything a request can change;
+- start cleanly when it points at an empty directory (create the database, run its migrations);
+- let it win over its own settings, such as a database URL in `.env`.
+
+Unset, the app keeps its usual locations, so local development is unchanged. This is what makes [acceptance cases](gates.md#a-fresh-data-directory-per-run) repeatable: every run starts from nothing, so a case that creates three rows and counts them sees three every time. An app that writes elsewhere is detected after a successful write leaves the directory empty, and its acceptance gate is `not_checked`, never passed. There is no `reset` command in the contract: SpoolHQ never deletes a project's data, it only points new state elsewhere.
+
 Unknown keys are errors. Every problem is reported at once, one line each, in `project.yaml`'s style:
 
 | Problem | Message |
@@ -131,13 +141,13 @@ A built-in template also goes in `daemon/src/spoolhq/templates/<name>/`; that fo
 
 ## `fastapi-react`
 
-The first built-in: a FastAPI backend (`backend/`: SQLAlchemy 2 on SQLite, Alembic, pytest with an 80% coverage floor writing `backend/coverage.xml` (git-ignored; set as `gates.coverage_report`, with `gates.coverage_floor: 80`), ruff with `S` and `PLW1514` (preview limited to that named rule, as in SpoolHQ), mypy strict, `app/api` on top of `app/services/<domain>` on top of `app/core`, enforced by import-linter) and a React frontend (`frontend/`: Vite, strict TypeScript, Vitest and Testing Library, ESLint and Prettier, Feature-Sliced Design enforced by eslint-plugin-boundaries), with an example `items` domain through every layer, a justfile (`install`, `dev`, `start`, `lint` with a 500-line check on `backend/app`, `backend/migrations` and `frontend/src`, tests exempt, `format` and `format-check`, ruff format and Prettier over both packages, `test`, `smoke`), GitHub Actions CI, and the [notes layout](#the-notes-layout). The generated project's `README.md` describes its structure. Every dependency is pinned, in `backend/pyproject.toml` and `uv.lock` and in `frontend/package.json` and `pnpm-lock.yaml`.
+The first built-in: a FastAPI backend (`backend/`: SQLAlchemy 2 on SQLite, its database in `SPOOLHQ_DATA_DIR/app.db` when that is set, over `APP_DATABASE_URL`, else `backend/app.db`, Alembic, pytest with an 80% coverage floor writing `backend/coverage.xml` (git-ignored; set as `gates.coverage_report`, with `gates.coverage_floor: 80`), ruff with `S` and `PLW1514` (preview limited to that named rule, as in SpoolHQ), mypy strict, `app/api` on top of `app/services/<domain>` on top of `app/core`, enforced by import-linter) and a React frontend (`frontend/`: Vite, strict TypeScript, Vitest and Testing Library, ESLint and Prettier, Feature-Sliced Design enforced by eslint-plugin-boundaries), with an example `items` domain through every layer, a justfile (`install`, `dev`, `start`, `lint` with a 500-line check on `backend/app`, `backend/migrations` and `frontend/src`, tests exempt, `format` and `format-check`, ruff format and Prettier over both packages, `test`, `smoke`), GitHub Actions CI, and the [notes layout](#the-notes-layout). The generated project's `README.md` describes its structure. Every dependency is pinned, in `backend/pyproject.toml` and `uv.lock` and in `frontend/package.json` and `pnpm-lock.yaml`.
 
 ### Its smoke recipe
 
 `just smoke` (declared as `commands.smoke`; `just start` is `commands.start`) checks the product, not the code. `frontend/scripts/smoke.js` runs it, in order:
 
-1. Starts the API with `just start <port>` (migrations, then uvicorn without reload) on a free port and a fresh database, `.smoke/smoke.db`, and waits up to 60 s for `GET /api/health`.
+1. Starts the API with `just start <port>` (migrations, then uvicorn without reload) on a free port and a fresh database, `.smoke/smoke.db` (under a gate, `app.db` in `SPOOLHQ_DATA_DIR` instead), and waits up to 60 s for `GET /api/health`.
 2. Seeds one item through `POST /api/items`, then checks it comes back from `GET /api/items` and `GET /api/items/{id}`. No sample files, no fixtures written to the database.
 3. Builds the frontend with Vite, serves the build (`vite preview`, proxying `/api`) and loads `/` in headless Chromium (Playwright, pinned in `frontend/package.json`; `just install` downloads the browser).
 4. Fails unless the page's `main` shows the seeded item, with no uncaught exception and nothing written to `console.error`.

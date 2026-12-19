@@ -4,17 +4,13 @@ The five newest entries, newest at the bottom, each at most 80 words. A ticket's
 
 ## What exists
 
-Built: T01–T25, T27–T52, T54–T73, T76, T78, T81–T85, T87, T88, T91, T92 and the T43 and T48 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
+Built: T01–T25, T27–T52, T54–T73, T76, T78, T81–T85, T87, T88, T91, T92, T96 and the T43 and T48 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
 
 - **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, smoke, acceptance, file size, test guard, coverage, secret scan), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, optional Graphify code map.
 - **API and CLI**: REST with one error format, ETags and WebSocket events with replay; `spool serve`, `init`, `project`, `tickets`, `plan`, `run`, `runs`, `coverage`, `review`, `gates`, `prompt`, `templates`, `agents`, `worktrees`, `github`, `secrets`, `tracker`.
 - **Desktop** (`desktop/`, Tauri 2 + React): Home with Needs you, the New project dialog, Settings, and the project panel (Spec, Tickets with plan review and the ticket drawer, Run with live run, gates, review, diff and past runs, Settings), Add ticket with planner drafts, the tracker sync line.
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
-
-## Every "Done when" item says how it will be checked
-
-Each item ends with `<!-- check: diff -->` or `<!-- check: gate:<name> -->`. The planner is told what never qualifies; code refuses a missing or unknown check, an undeclared gate, and items naming `PROGRESS.md`, `DECISIONS.md`, `docs/decisions/`, the run note or the agent's report. One re-ask, then the items block approval. Old plans read as `diff`, reported once. Decisions 649–656. Full note: [unticketed](docs/plan/unticketed.md).
 
 ## T87 · The origin is never a push target, and T88 · repo docs are read safely
 
@@ -31,3 +27,7 @@ Claude Code and the Agent SDK report an overload in the result's `api_error_type
 ## T92 · An acceptance case's expected list matches item by item
 
 An expected `json` value now matches by one rule: lists by length and position, objects by the keys they name, scalars by value and type (`1` ≠ `1.0`). A mismatch names the path and both values, quoting up to 400 characters, marked when cut. The authoring prompt no longer asks for whole lists. T11's cases pass on a fresh database; the gate's reused `app.db` still breaks reruns. Decision 664; see [T92](docs/plan/T92-an-acceptance-case-s-expected-list-matches-item-by-item.md).
+
+## T96 · Each acceptance run starts from an empty database
+
+Acceptance, smoke and the contract check's `start` each give the app a new, empty `SPOOLHQ_DATA_DIR` in the temp folder, removed however the gate ends; the worktree's data is never touched. It is now template contract, and `fastapi-react` keeps its database there. A successful `before` write that leaves it empty makes acceptance `not_checked`. T11's counting case passes twice in a row. Decisions 665–668; see [T96](docs/plan/T96-each-acceptance-run-starts-from-an-empty-database.md).

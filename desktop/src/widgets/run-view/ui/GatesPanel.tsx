@@ -2,6 +2,7 @@ import {
   ChevronDown,
   ChevronRight,
   CircleCheck,
+  CircleHelp,
   CircleMinus,
   CircleX,
   LoaderCircle,
@@ -27,11 +28,20 @@ const LOOK: Record<
   failed: { icon: CircleX, tone: "text-danger", label: "Failed" },
   timed_out: { icon: TimerOff, tone: "text-danger", label: "Timed out" },
   skipped: { icon: CircleMinus, tone: "text-ink-muted", label: "Skipped" },
+  not_checked: {
+    icon: CircleHelp,
+    tone: "text-warning",
+    label: "Not checked",
+  },
   running: { icon: LoaderCircle, tone: "text-accent", label: "Running" },
 };
 
 const failing = (state: RowState) =>
   state === "failed" || state === "timed_out";
+
+/** Rows that open on their own: a failure, or a gate that couldn't vouch for its result. */
+const opensByDefault = (state: RowState) =>
+  failing(state) || state === "not_checked";
 
 /** The progress event's status (`error` is a failure, as in the report). */
 const asState = (status: string): RowState =>
@@ -42,7 +52,7 @@ const asState = (status: string): RowState =>
       : "skipped";
 
 /**
- * One row per gate command, then the built-in "File size", "Test guard" and "Secret scan" rows. A failed row opens on its own and scrolls to the first
+ * One row per gate command, then the built-in "File size", "Test guard" and "Secret scan" rows. A failed or not-checked row opens on its own (the latter to show its reason and what to do); a failed one scrolls to the first
  * failure line; output is plain monospace text (untrusted). While the gates run, the
  * rows done so far come from the step events, then "Running <command>…".
  */
@@ -102,7 +112,7 @@ export function GatesPanel({
   return (
     <ul aria-label="Gates" className="flex flex-col divide-y rounded-md border">
       {report.results.map((gate) => {
-        const open = failing(gate.state) !== toggled.has(gate.name);
+        const open = opensByDefault(gate.state) !== toggled.has(gate.name);
         const canOpen = gate.output !== "";
         return (
           <li key={gate.name}>

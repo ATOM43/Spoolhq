@@ -50,7 +50,9 @@ It runs right after `test` and before the built-in gates, in the worktree, witho
 | `skipped` | A command is declared but `gates.smoke.enabled` is `false`; it never runs. |
 | `not_checked` | No `commands.smoke` is declared. |
 
-`skipped` and `not_checked` don't fail the attempt or block the merge: the attempt goes on to review as before. Both are stored in the attempt's `gates.json`, so a later merge-policy rule can act on them. Until the Run tab's Gates panel gets its own "Smoke" row (T39), it shows `not_checked` as skipped; `gates.json` keeps the real outcome.
+`skipped` and `not_checked` don't fail the attempt or block the merge: the attempt goes on to review as before. Both are stored in the attempt's `gates.json`, so a later merge-policy rule can act on them. The Run tab's Gates panel shows `not_checked` as its own row state, "Not checked" with a question-mark icon, opened to show the reason (T96).
+
+The command gets its own new, empty [data directory](#a-fresh-data-directory-per-run) in `SPOOLHQ_DATA_DIR`; its log ends with a line naming it, and a failed run's excerpt starts with that line.
 
 The command runs in its own process group (POSIX), stopped as a whole on a timeout or cancel, and anything it leaves in its group is killed when it exits, so no server it started outlives the gate ([timeouts](#timeouts)).
 
@@ -130,7 +132,7 @@ The file SpoolHQ writes ends its header with `# spoolhq-sha256: <hash>`, the has
 | `failed` | A case failed (the excerpt names each, with its item), the app never answered, the gate ran past `gates.acceptance.timeout_s`, or a port stayed held. |
 | `skipped` | Install or smoke failed: the app can't be judged by its criteria then. |
 | `error` | The ticket's file in the worktree is invalid. |
-| `not_checked` | The ticket has no cases (the excerpt lists each declined item and why), or carries `unanchored_criteria`. Never a pass. |
+| `not_checked` | The ticket has no cases (the excerpt lists each declined item and why), or carries `unanchored_criteria`, or the app [ignored `SPOOLHQ_DATA_DIR`](#a-fresh-data-directory-per-run). Never a pass. |
 
 ```yaml
 gates:
@@ -247,6 +249,14 @@ project.yaml: commands.test: shell syntax isn't supported; put it in a justfile 
 A command with an unclosed quote gives `project.yaml: commands.test: can't be split into arguments: No closing quotation`. A program that isn't on `PATH` gives the `error` status with `gate 'test': program 'just' not found on PATH`.
 
 **On Windows, prefer forward slashes** (`./scripts/fmt.cmd`): they work everywhere, while a command the implementer may run (all but `install` and `start`) is refused by the [agent policy](agents.md) when it holds a backslash, which the agent's Bash would read as an escape. Windows can't start a `.ps1` by itself; declare `powershell -File ./scripts/fmt.ps1`.
+
+### A fresh data directory per run
+
+An app that keeps its data in the worktree carries it from one gate run to the next: T11's worktree held 60 demands after ten runs, so a case that creates three and counts them could pass only the first time (decision 665). So every gate that starts the application (acceptance, smoke, and the [template contract check](templates.md#the-contract-check)'s `start`) gets **its own new, empty directory** in the system temp folder (`spoolhq-data-*`), outside the worktree, passed to the app as `SPOOLHQ_DATA_DIR` in its environment and removed when the gate ends, also on a failure, a timeout or a cancel (`services/gates/datadir.py`). Two gates in one attempt never share one. The worktree's own data, such as `fastapi-react`'s `backend/app.db`, is never read, reset or deleted by SpoolHQ; an app that honours the variable simply never opens it during a gate. Keeping state under it is part of the [template contract](templates.md#spoolhq_data_dir).
+
+The acceptance log starts with `data directory: SPOOLHQ_DATA_DIR=<path> (new and empty at the start)`, and a failed or not-checked gate's excerpt includes that line, so a wrong count can be told apart from leftover data.
+
+**An app that ignores it is never a pass** (decision 666). If any `before` step's `POST`, `PUT`, `PATCH` or `DELETE` got a 2xx and the directory is still empty once the app is stopped, the app keeps its state somewhere else and the cases can't be repeated: the gate is `not_checked`, whatever the cases said, its excerpt starting `not checked: the project does not keep its state under SPOOLHQ_DATA_DIR, so case results are not repeatable: …` and saying what to change. The check is structural only: SpoolHQ reads no response text and no project file to guess where the data went, and names no case as affected. `GET`, `HEAD` and `OPTIONS` steps, and the last request of a case, don't count. `spool run`'s gates line reads `? acceptance not checked: …` instead of `✓ passed`, and the Gates panel opens the row with its reason.
 
 ## Environment
 

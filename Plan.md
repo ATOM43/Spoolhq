@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **90 tickets in 6 phases, about 218.5 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **91 tickets in 6 phases, about 221.5 hours** for one developer.
 
 **What v1 includes**
 
@@ -151,10 +151,11 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T90](docs/plan/T90-an-unchecked-acceptance-item-is-never-a-pass.md) | An unchecked acceptance item is never a pass | 5 Release | — | 1.5 |
 | [T91](docs/plan/T91-a-provider-overload-pauses-the-run-instead-of-blocking-the-ticket.md) | A provider overload pauses the run instead of blocking the ticket | 5 Release | T71 | 5 |
 | [T92](docs/plan/T92-an-acceptance-case-s-expected-list-matches-item-by-item.md) | An acceptance case's expected list matches item by item | 5 Release | T70 | 2 |
+| [T96](docs/plan/T96-each-acceptance-run-starts-from-an-empty-database.md) | Each acceptance run starts from an empty database | 5 Release | T92 | 3 |
 | [T93](docs/plan/T93-a-case-step-reads-an-id-from-a-list-by-a-named-field.md) | A case step reads an id from a list by a named field | 5 Release | T92 | 4 |
 | [T94](docs/plan/T94-cases-the-authoring-rules-refuse-are-withdrawn-and-shown.md) | Cases the authoring rules refuse are withdrawn and shown | 5 Release | T90 | 3.5 |
 | [T95](docs/plan/T95-the-automatic-block-resolver.md) | The automatic block resolver | 5 Release | T92, T90, T93 | 4 |
-|  | **Total** |  |  | **218.5** |
+|  | **Total** |  |  | **221.5** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T33 → T34 → T35 → T36 → T21 → T37 → T22 → T39 → T40 → T23 → T49 → T50 → T52 → T26 (48.5 h).
 
@@ -184,7 +185,7 @@ Twenty-six tickets put a minimal face on the daemon, package it and keep it up t
 
 ## Phase 5 — Tracker, dogfood and release
 
-Thirty-four tickets connect ClickUp, build a benchmark from the hand-built dashboard, prove the tool on it, fix what the dogfood run found (T54–T60; T54, T55 and T56 land before it resumes), split this plan into one file per ticket (T61), move progress notes into those files (T63), give managed projects the same notes layout (T64), keep a vanished event-stream client out of the error log (T65), and publish v0.1.0 (milestone M2). Dogfood run 2 then produced a second fix wave (T67–T75): a stack-neutral smoke gate and the first template recipe that fills it (T67, T68), acceptance tests written from the project's own data before the implementer starts (T69, T70), failure classification and a no-progress stop in the run loop (T71), a reviewer that checks scope with the verdict computed by code (T72), and four smaller corrections (T73–T75). The existing-repo onboarding audit added two more: the origin is never a push target unless chosen (T87), and the repository's notes reach a prompt only from the worktree, with no symlink followed (T88). The block-resolution analysis added six: an unchecked acceptance item is never a pass (T90), a provider overload pauses instead of blocking (T91), expected lists match item by item and a step can read an id from a list by a field (T92, T93), cases the authoring rules refuse are withdrawn and shown (T94), and an automatic resolver, for unattended runs, that edits only acceptance cases and "Done when" items, recorded and reversible (T95). These land before M2.
+Thirty-five tickets connect ClickUp, build a benchmark from the hand-built dashboard, prove the tool on it, fix what the dogfood run found (T54–T60; T54, T55 and T56 land before it resumes), split this plan into one file per ticket (T61), move progress notes into those files (T63), give managed projects the same notes layout (T64), keep a vanished event-stream client out of the error log (T65), and publish v0.1.0 (milestone M2). Dogfood run 2 then produced a second fix wave (T67–T75): a stack-neutral smoke gate and the first template recipe that fills it (T67, T68), acceptance tests written from the project's own data before the implementer starts (T69, T70), failure classification and a no-progress stop in the run loop (T71), a reviewer that checks scope with the verdict computed by code (T72), and four smaller corrections (T73–T75). The existing-repo onboarding audit added two more: the origin is never a push target unless chosen (T87), and the repository's notes reach a prompt only from the worktree, with no symlink followed (T88). The block-resolution analysis added seven: an unchecked acceptance item is never a pass (T90), a provider overload pauses instead of blocking (T91), expected lists match item by item, each acceptance run starts from an empty database, and a step can read an id from a list by a field (T92, T96, T93), cases the authoring rules refuse are withdrawn and shown (T94), and an automatic resolver, for unattended runs, that edits only acceptance cases and "Done when" items, recorded and reversible (T95). These land before M2.
 
 ## Later phases
 
