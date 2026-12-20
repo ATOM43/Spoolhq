@@ -7,8 +7,9 @@ the answer: valid cases, ``http`` cases only when there is a ``start`` command, 
 command cases only from the implementer's own commands or exactly as the ticket's
 ``## Interface`` declares one, no literal integer id the ticket doesn't fix, and no
 ``json`` list longer than three items the ticket doesn't give the length of. A case that
-reads ``{{stepN.id}}`` from a declared list route, or runs a command the interface
-declares only with a placeholder, declines its item with why. An item
+reads ``{{stepN.id}}`` from a declared list route is refused too, pointing at ``select``
+(decision 669). A case that runs a command the interface declares only with a
+placeholder declines its item with why. An item
 neither covered nor declined is declined for it. Declining is a valid answer, not a
 failure: the ticket runs, and its acceptance gate reports those items ``not_checked``.
 An invalid answer is retried once with the errors. Everything the agent wrote is
@@ -184,8 +185,7 @@ def check_answer(
             continue
         if case.http is not None:
             if why := _id_from_list(case.http, routes):
-                dropped.setdefault(case.item, why)
-                continue
+                problems.append(f"{case.name}: {why}")
             problems += _unfixed(case, fixed, stated)
         kept.append(case)
     covered = {case.item for case in parsed.cases}
@@ -212,7 +212,7 @@ def check_answer(
 
 def _id_from_list(http: HttpCase, routes: Sequence[tuple[str, str]]) -> str | None:
     """Why the case reads ``{{stepN.id}}`` from a step whose declared route returns a
-    list, which has no ``id`` field, or ``None``."""
+    list, which has no ``id`` field, or ``None``: ``select`` is the way to read one."""
     steps = [*http.before, http]
     used = " ".join(json.dumps([step.path, step.body]) for step in steps)
     for ref in STEP_REF.finditer(used + json.dumps(http.json_subset)):
@@ -220,7 +220,9 @@ def _id_from_list(http: HttpCase, routes: Sequence[tuple[str, str]]) -> str | No
         if returns_list(routes, step.method, step.path):
             return (
                 f"{ref[0]} reads the id of {step.method} {step.path}, which the interface"
-                " declares returns a list; a case can't read an id from a list"
+                " declares returns a list; give that step a `select` block that picks the"
+                " one element by a field the fixture data makes unique, and use"
+                " {{<as>}}, or decline the item"
             )
     return None
 
@@ -231,7 +233,7 @@ def _unfixed(case: Case, fixed: set[str], stated: set[str]) -> list[str]:
     evidence shows only an excerpt of a list, so a whole one can't come from it."""
     problems = [
         f"{case.name}: the id {value} in its {where} is not fixed by the ticket;"
-        " take it from an earlier step with {{stepN.id}}, or decline the item"
+        " take it from an earlier step with {{stepN.id}} or a `select`, or decline the item"
         for where, value in _literal_ids(case)
         if value not in fixed
     ]
@@ -266,6 +268,8 @@ def _literal_ids(case: Case) -> Iterator[tuple[str, str]]:
         values = [*url.path.split("/"), *(v for _k, v in parse_qsl(url.query))]
         yield from (("path", v) for v in values if v.isdigit())
         yield from (("body", v) for v in _id_fields(step.body))
+        select = getattr(step, "select", None)
+        yield from (("select", v) for v in _id_fields(select.where if select else None))
     yield from (("json", v) for v in _id_fields(case.http.json_subset))
 
 

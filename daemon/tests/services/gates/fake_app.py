@@ -11,7 +11,10 @@ working folder without it, like an app's database: it outlives the process.
 Routes: ``GET /api/items``, ``POST /api/echo`` (201, the body back), ``POST /api/things``
 (201, the body stored with a new ``id``), ``GET /api/things/<id>``, ``POST /api/demands`` (201,
 a full demand row: an ``id``, the body, ``status: Open`` and more), ``GET /api/demands?status=X``
-(those rows), ``GET /slow`` (sleeps 60 s); anything else is a JSON 404. Standard library only.
+(those rows), ``GET /api/things`` (the list), ``POST /api/components`` (201, stored with a new
+integer ``id``), ``GET /api/components`` (the list), ``PATCH /api/components/<id>`` (the row,
+updated), ``GET /slow`` (sleeps 60 s); anything else is a JSON 404 naming the path it got.
+Standard library only.
 """
 
 import json
@@ -21,10 +24,12 @@ import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 
 ITEMS = {"items": [{"id": 1, "name": "rev1", "mass_kg": 2.5}], "count": 1, "extra": "x"}
 THINGS: dict[str, object] = {}
 DEMANDS: list[dict[str, object]] = []
+COMPONENTS: list[dict[str, object]] = []
 STATE = Path("state.json")
 
 
@@ -33,10 +38,12 @@ def load() -> None:
         data = json.loads(STATE.read_text(encoding="utf-8"))
         THINGS.update(data["things"])
         DEMANDS.extend(data["demands"])
+        COMPONENTS.extend(data["components"])
 
 
 def save() -> None:
-    STATE.write_text(json.dumps({"things": THINGS, "demands": DEMANDS}), encoding="utf-8")
+    state = {"things": THINGS, "demands": DEMANDS, "components": COMPONENTS}
+    STATE.write_text(json.dumps(state), encoding="utf-8")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -51,6 +58,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if self.path == "/api/items":
             self._send(200, ITEMS)
+        elif self.path == "/api/things":
+            self._send(200, list(THINGS.values()))
+        elif self.path == "/api/components":
+            self._send(200, COMPONENTS)
         elif self.path.startswith("/api/things/") and self.path[12:] in THINGS:
             self._send(200, THINGS[self.path[12:]])
         elif self.path.startswith("/api/demands?status="):
@@ -60,17 +71,32 @@ class Handler(BaseHTTPRequestHandler):
             time.sleep(60)
             self._send(200, {})
         else:
-            self._send(404, {"detail": "not found"})
+            self._send(404, {"detail": "not found", "path": self.path})
+
+    def _body(self) -> Any:
+        length = int(self.headers.get("Content-Length") or 0)
+        return json.loads(self.rfile.read(length) or b"null")
+
+    def do_PATCH(self) -> None:
+        body = self._body()
+        for row in COMPONENTS:
+            if self.path == f"/api/components/{row['id']}" and isinstance(body, dict):
+                row.update(body)
+                save()
+                return self._send(200, row)
+        self._send(404, {"detail": "not found", "path": self.path})
 
     def do_POST(self) -> None:
-        length = int(self.headers.get("Content-Length") or 0)
-        body = json.loads(self.rfile.read(length) or b"null")
+        body = self._body()
         if self.path == "/api/things":
             body = {**body, "id": f"t{len(THINGS) + 1}"}
             THINGS[body["id"]] = body
         elif self.path == "/api/demands":
             body = {"id": len(DEMANDS) + 1, "component_id": None, **body, "status": "Open"}
             DEMANDS.append({**body, "history": [], "latest": None})
+        elif self.path == "/api/components":
+            body = {**body, "id": len(COMPONENTS) + 1}
+            COMPONENTS.append(body)
         save()
         self._send(201, body)
 

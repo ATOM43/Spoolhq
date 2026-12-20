@@ -11,7 +11,6 @@ empty ``SPOOLHQ_DATA_DIR`` (``datadir.py``). See ``docs/gates.md#acceptance``.
 """
 
 import json
-import re
 import socket
 import subprocess
 import time
@@ -23,7 +22,16 @@ from urllib.parse import quote
 
 import httpx
 
-from spoolhq.services.gates.cases import STEP_REF, Case, CommandCase, HttpCase, HttpStep
+from spoolhq.services.gates.cases import (
+    BIND_REF,
+    STEP_REF,
+    BeforeStep,
+    Case,
+    CommandCase,
+    HttpCase,
+    HttpStep,
+    Select,
+)
 from spoolhq.services.gates.command import command_refusal, resolve_program, split_command
 from spoolhq.services.gates.datadir import data_dir_line, fresh_data_dir, ignored_reason, is_empty
 from spoolhq.services.gates.model import ACCEPTANCE, GateResult, GateStatus
@@ -307,38 +315,73 @@ def _serve_and_request(
     return problems, server
 
 
-def fill(value: Any, ids: dict[int, Any], *, in_path: bool = False) -> Any:
-    """``value`` with each ``{{stepN.id}}`` replaced by step N's id: a string that is only
-    the placeholder becomes the id itself (a number stays a number); in a path it is
-    URL-quoted. KeyError names a step that returned no id."""
+def fill(
+    value: Any,
+    ids: dict[int, Any],
+    *,
+    in_path: bool = False,
+    bound: Mapping[str, Any] | None = None,
+) -> Any:
+    """``value`` with each ``{{stepN.id}}`` replaced by step N's id and each ``{{name}}`` by
+    the value a ``select`` bound: a string that is only the placeholder becomes the value
+    itself (a number stays a number); in a path it is percent-encoded as one segment, so
+    ``/``, ``?`` or ``#`` can't change the route. KeyError names a step that returned no id.
+    ``cases.py`` already refused a ``{{name}}`` that isn't a whole body value or isn't bound."""
+    bound = bound or {}
     if isinstance(value, dict):
-        return {key: fill(item, ids) for key, item in value.items()}
+        return {key: fill(item, ids, bound=bound) for key, item in value.items()}
     if isinstance(value, list):
-        return [fill(item, ids) for item in value]
+        return [fill(item, ids, bound=bound) for item in value]
     if not isinstance(value, str):
         return value
-    if (whole := STEP_REF.fullmatch(value)) and not in_path:
-        return ids[int(whole[1])]
+    if not in_path:
+        if whole := STEP_REF.fullmatch(value):
+            return ids[int(whole[1])]
+        if whole := BIND_REF.fullmatch(value):
+            return bound[whole[1]]
 
-    def one(ref: re.Match[str]) -> str:
-        found = ids[int(ref[1])]
-        text = found if isinstance(found, str) else json.dumps(found)
-        return quote(text, safe="") if in_path else text
+    def text(found: Any) -> str:
+        shown = found if isinstance(found, str) else json.dumps(found)
+        return quote(shown, safe="") if in_path else shown
 
-    return STEP_REF.sub(one, value)
+    value = STEP_REF.sub(lambda ref: text(ids[int(ref[1])]), value)
+    return BIND_REF.sub(lambda ref: text(bound[ref[1]]), value) if in_path else value
+
+
+def select_value(chosen: Select, found: Any) -> tuple[Any, str | None]:
+    """The bound value of ``chosen`` on the response ``found``, or why there is none: the
+    response is not a list, not exactly one element matches ``where`` (by the json rule),
+    or the matched ``field`` is missing, not a scalar, or holds a control character."""
+    where = _brief(chosen.where)
+    if not isinstance(found, list):
+        kind = {dict: "an object", type(None): "not JSON or null"}.get(type(found), _brief(found))
+        return None, f"select needs a JSON list, but the response was {kind}"
+    matches = [row for row in found if subset_mismatch(chosen.where, row) is None]
+    if len(matches) != 1:
+        return None, f"select where {where} matched {len(matches)} elements, not exactly 1"
+    if chosen.field not in matches[0]:
+        return None, f"select where {where}: the element has no field '{chosen.field}'"
+    value = matches[0][chosen.field]
+    if value is None or isinstance(value, dict | list):
+        return None, f"select where {where}: '{chosen.field}' is {_brief(value)}, not a value"
+    if isinstance(value, str) and any(ord(c) < 32 or 127 <= ord(c) < 160 for c in value):
+        return None, f"select where {where}: '{chosen.field}' holds a control character"
+    return value, None
 
 
 def _request(client: httpx.Client, case: HttpCase, left: float, writes: list[str]) -> str | None:
     """Run ``case``'s steps in order; the expectations apply to the last one. A ``before``
     step's non-GET request that succeeds is added to ``writes``."""
     ids: dict[int, Any] = {}
+    bound: dict[str, Any] = {}
     end = time.monotonic() + left
     steps: list[HttpStep] = [*case.before, case]
     for number, step in enumerate(steps, 1):
         last = number == len(steps)
         shown = f"{step.method} {step.path}" + ("" if len(steps) == 1 else f" (step {number})")
         try:
-            path, body = fill(step.path, ids, in_path=True), fill(step.body, ids)
+            path = fill(step.path, ids, in_path=True, bound=bound)
+            body = fill(step.body, ids, bound=bound)
         except KeyError as exc:
             return f"{shown}: step {exc.args[0]}'s response had no id"
         remaining = end - time.monotonic()
@@ -362,6 +405,11 @@ def _request(client: httpx.Client, case: HttpCase, left: float, writes: list[str
             found = None
         if isinstance(found, dict) and "id" in found:
             ids[number] = found["id"]
+        if isinstance(step, BeforeStep) and step.select is not None:
+            value, why = select_value(step.select, found)
+            if why is not None:
+                return f"{shown}: {why}"
+            bound[step.select.as_] = value
     return None  # pragma: no cover - the last step always returns
 
 

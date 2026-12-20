@@ -672,3 +672,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 666 · An app that ignores `SPOOLHQ_DATA_DIR` makes the acceptance gate `not_checked`, by a structural check only · docs/decisions/runloop.md
 667 · `fastapi-react` puts its database in `SPOOLHQ_DATA_DIR/app.db` when that is set, over `APP_DATABASE_URL` and `.env` · docs/decisions/projects-tickets.md
 668 · The Gates panel shows `not_checked` as its own row state, opened to show its reason · docs/decisions/desktop.md
+669 · A `before` step may `select` one element of a list response and bind one field as `{{name}}`; nothing more · docs/decisions/runloop.md
+670 · A bare `{{stepN.id}}` on a declared list route is now an invalid answer pointing at `select`, not a decline · docs/decisions/runloop.md

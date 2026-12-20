@@ -7,7 +7,10 @@ A case is exactly one of two kinds, declarative and with nothing evaluated:
   (``subset_mismatch``).
   Optional ``before`` requests run first, in order, and must only not fail; a later
   step's path, body or ``json`` may use ``{{stepN.id}}``, the ``id`` field of step N's
-  JSON response (steps count from 1, ``before`` first). No other variable;
+  JSON response (steps count from 1, ``before`` first). A ``before`` step whose response
+  is a list may ``select`` the one element matching a flat ``where`` and bind one of its
+  scalar fields ``as`` a name, which a later step's path or body uses as ``{{name}}``
+  (decision 669). No other variable;
 - ``command``: an argument list, the expected exit code and a substring that stdout
   must contain.
 
@@ -49,8 +52,12 @@ WRITTEN = "# spoolhq-sha256: {digest}\n"
 """The last header line: the hash of the rest. A file whose rest no longer matches was
 edited by someone, and re-authoring keeps it."""
 STEP_REF = re.compile(r"\{\{step(\d+)\.id\}\}")
-_STAND_IN = "__spoolhq_step{}_id__"
-_STAND_IN_RE = re.compile(r"__spoolhq_step(\d+)_id__")
+NAME = r"[a-z][a-z0-9_]*"
+BIND_REF = re.compile(rf"\{{\{{({NAME})\}}\}}")
+"""``{{name}}``: a value a ``select`` bound (``[a-z][a-z0-9_]*``)."""
+_REF = re.compile(rf"\{{\{{(step\d+\.id|{NAME})\}}\}}")
+_STAND_IN = "spoolhq-ref-{}-fer"
+_STAND_IN_RE = re.compile(r"spoolhq-ref-([a-z0-9_.]+)-fer")
 Text = Annotated[str, StringConstraints(min_length=1, max_length=2_000)]
 
 
@@ -70,8 +77,31 @@ class HttpStep(_Strict):
     """Sent as JSON when set."""
 
 
+class Select(_Strict):
+    """Pick the one element of a list response that ``where`` matches and bind its
+    ``field`` as ``{{<as>}}``. Nothing else: no operators, nesting, index or expression."""
+
+    where: dict[Text, Any] = Field(min_length=1, max_length=10)
+    """Field to literal scalar; an element matches by the json rule (key, value and type)."""
+    field: Text
+    as_: Annotated[str, StringConstraints(pattern=rf"^{NAME}$", max_length=64)] = Field(alias="as")
+
+    @model_validator(mode="after")
+    def _flat(self) -> "Select":
+        if nested := [key for key, value in self.where.items() if isinstance(value, dict | list)]:
+            raise ValueError(f"where.{nested[0]} must be a literal value, not an object or list")
+        if re.fullmatch(r"step\d+", self.as_):
+            raise ValueError(f"'as: {self.as_}' collides with the {{{{stepN.id}}}} names")
+        return self
+
+
+class BeforeStep(HttpStep):
+    select: Select | None = None
+    """Runs on this step's response once it succeeded; the response must be a list."""
+
+
 class HttpCase(HttpStep):
-    before: list[HttpStep] = Field(default=[], max_length=MAX_STEPS)
+    before: list[BeforeStep] = Field(default=[], max_length=MAX_STEPS)
     """Requests run first, in order; each must only not fail (no error, status < 400)."""
     status: int = Field(ge=100, le=599)
     json_subset: Any = Field(default=None, alias="json")
@@ -86,7 +116,44 @@ class HttpCase(HttpStep):
             for ref in STEP_REF.finditer(" ".join(used)):
                 if not 1 <= int(ref[1]) < number:
                     raise ValueError(f"step {number} uses {ref[0]}, not an earlier step")
+        _check_bindings(self)
         return self
+
+
+def _check_bindings(case: HttpCase) -> None:
+    """Each ``{{name}}`` is bound by an earlier step's ``select`` and fills a whole body
+    value or part of a path, nowhere else; each ``as`` is bound once."""
+    bound: set[str] = set()
+    for number, step in enumerate([*case.before, case], 1):
+        for ref in BIND_REF.finditer(step.path):
+            if ref[1] not in bound:
+                raise ValueError(f"step {number} uses {ref[0]}, which no earlier step binds")
+        for text in _strings(step.body):
+            for ref in BIND_REF.finditer(text):
+                if ref[1] not in bound:
+                    raise ValueError(f"step {number} uses {ref[0]}, which no earlier step binds")
+                if text != ref[0]:
+                    raise ValueError(
+                        f"step {number}'s body puts {ref[0]} inside {text!r}; a bound value"
+                        " must be a whole body value"
+                    )
+        if isinstance(step, BeforeStep) and step.select is not None:
+            if step.select.as_ in bound:
+                raise ValueError(f"step {number} binds '{step.select.as_}' a second time")
+            bound.add(step.select.as_)
+    if used := BIND_REF.search(" ".join(_strings(case.json_subset))):
+        raise ValueError(f"json uses {used[0]}; a bound value is only for a path or a body")
+
+
+def _strings(value: Any) -> list[str]:
+    """Every string in ``value``, keys included."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, list):
+        return [text for item in value for text in _strings(item)]
+    if isinstance(value, dict):
+        return [text for pair in value.items() for item in pair for text in _strings(item)]
+    return []
 
 
 class CommandCase(_Strict):
@@ -134,15 +201,15 @@ def _errors(exc: ValidationError) -> str:
 
 
 def load_yaml(text: str) -> Any:
-    """``text`` through the safe loader, with ``{{stepN.id}}`` read the same quoted or not:
-    unquoted, its braces would start a flow mapping. Raises YAMLError."""
-    data = YAML(typ="safe", pure=True).load(STEP_REF.sub(lambda m: _STAND_IN.format(m[1]), text))
+    """``text`` through the safe loader, with ``{{stepN.id}}`` and ``{{name}}`` read the same
+    quoted or not: unquoted, their braces would start a flow mapping. Raises YAMLError."""
+    data = YAML(typ="safe", pure=True).load(_REF.sub(lambda m: _STAND_IN.format(m[1]), text))
     return _restore(data)
 
 
 def _restore(value: Any) -> Any:
     if isinstance(value, str):
-        return _STAND_IN_RE.sub(lambda m: f"{{{{step{m[1]}.id}}}}", value)
+        return _STAND_IN_RE.sub(lambda m: f"{{{{{m[1]}}}}}", value)
     if isinstance(value, list):
         return [_restore(item) for item in value]
     if isinstance(value, dict):

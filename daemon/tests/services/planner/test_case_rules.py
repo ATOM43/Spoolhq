@@ -216,14 +216,44 @@ def step_case(path: str) -> str:
     )
 
 
-def test_an_id_read_from_a_list_route_is_refused_and_the_item_declined() -> None:
+def test_an_id_read_from_a_list_route_is_refused_and_points_at_select() -> None:
+    """T93: the item is no longer declined for it; the answer is retried with the fix."""
     declared = declaring(*LISTS, done_when="Project rev1 is served by name")
     assert list_routes(declared) == [("GET", "/api/projects")]
     answer = f"<cases>\n{step_case('/api/projects')}</cases>"
+    with pytest.raises(
+        CaseError, match=r"\{\{step1.id\}\} reads the id of GET /api/projects.*`select`"
+    ):
+        check_answer(answer, declared, commands=[], has_start=True)
+
+
+SELECTS = (
+    "{before: [{method: GET, path: /api/projects, select: {where: {name: rev1}, field: id,"
+    " as: rev1_id}}], method: GET, path: '/api/projects/{{rev1_id}}', status: 200,"
+    " json: {name: rev1}}"
+)
+
+
+def test_a_select_on_a_list_route_gets_a_case_and_other_declines_are_unchanged() -> None:
+    declared = declaring(
+        *LISTS,
+        "uv run app seed <file> → seeds",
+        done_when="Project rev1 is served by name\n- [ ] Seeds",
+    )
+    seed = "  - name: s\n    item: 2\n    command: {argv: [uv, run, app, seed, x], stdout: x}\n"
+    answer = f"<cases>\n{http(SELECTS)}{seed}</cases>"
     cases, declined = check_answer(answer, declared, commands=[], has_start=True)
-    assert cases == ()
-    assert "declares returns a list" in declined[0].reason
-    assert "{{step1.id}}" in declined[0].reason
+    assert [case.item for case in cases] == [1]
+    assert [(d.item, d.reason) for d in declined] == [
+        (2, f"`uv run app seed <file>` has a placeholder; {EXACT_NEEDED}")
+    ]
+
+
+def test_a_select_where_with_an_unfixed_literal_id_is_refused() -> None:
+    declared = declaring(*LISTS, done_when="Project rev1 is served by name")
+    answer = f"<cases>\n{http(SELECTS.replace('{name: rev1}', '{id: 4}'))}</cases>"
+    with pytest.raises(CaseError, match="the id 4 in its select is not fixed"):
+        check_answer(answer, declared, commands=[], has_start=True)
 
 
 def test_an_id_read_from_an_object_route_is_accepted() -> None:

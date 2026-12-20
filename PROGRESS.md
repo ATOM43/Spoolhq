@@ -4,17 +4,13 @@ The five newest entries, newest at the bottom, each at most 80 words. A ticket's
 
 ## What exists
 
-Built: T01–T25, T27–T52, T54–T73, T76, T78, T81–T85, T87, T88, T91, T92, T96 and the T43 and T48 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
+Built: T01–T25, T27–T52, T54–T73, T76, T78, T81–T85, T87, T88, T91, T92, T93, T96 and the T43 and T48 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
 
 - **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, smoke, acceptance, file size, test guard, coverage, secret scan), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, optional Graphify code map.
 - **API and CLI**: REST with one error format, ETags and WebSocket events with replay; `spool serve`, `init`, `project`, `tickets`, `plan`, `run`, `runs`, `coverage`, `review`, `gates`, `prompt`, `templates`, `agents`, `worktrees`, `github`, `secrets`, `tracker`.
 - **Desktop** (`desktop/`, Tauri 2 + React): Home with Needs you, the New project dialog, Settings, and the project panel (Spec, Tickets with plan review and the ticket drawer, Run with live run, gates, review, diff and past runs, Settings), Add ticket with planner drafts, the tracker sync line.
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
-
-## T87 · The origin is never a push target, and T88 · repo docs are read safely
-
-Inspect no longer fills the remote from `origin`: the dialog offers it and, once chosen, names the branch and `owner/repo` each merge is pushed to; `branch_notice` warns of a non-default branch. The prompt's `CLAUDE.md`, `PROGRESS.md` and `DECISIONS.md` come from the worktree, skip symlinks and stop at 1 MB, each noted. Decisions 657–659. Full notes: [T87](docs/plan/T87-the-origin-is-never-a-push-target-by-default.md), [T88](docs/plan/T88-repo-docs-are-read-safely-from-the-worktree.md).
 
 ## T90 · A declined acceptance item is never a pass
 
@@ -31,3 +27,7 @@ An expected `json` value now matches by one rule: lists by length and position, 
 ## T96 · Each acceptance run starts from an empty database
 
 Acceptance, smoke and the contract check's `start` each give the app a new, empty `SPOOLHQ_DATA_DIR` in the temp folder, removed however the gate ends; the worktree's data is never touched. It is now template contract, and `fastapi-react` keeps its database there. A successful `before` write that leaves it empty makes acceptance `not_checked`. T11's counting case passes twice in a row. Decisions 665–668; see [T96](docs/plan/T96-each-acceptance-run-starts-from-an-empty-database.md).
+
+## T93 · A case step reads an id from a list by a named field
+
+A `before` step may `select` the one element of a list response whose flat `where` matches by T92's rule, and bind one scalar field `as` a name for later paths (percent-encoded) and whole body values (JSON type kept); zero or several matches fail. A bare `{{stepN.id}}` on a list route now gets a retry pointing at `select`. Dogfood re-score: 6 of 19 format-limited declines get cases (estimate 13). Decisions 669–670; see [T93](docs/plan/T93-a-case-step-reads-an-id-from-a-list-by-a-named-field.md).
