@@ -20,7 +20,7 @@ Done when:
 - [x] Failures and genuine denials are counted separately in the attempt summary, `spool runs show` and the transcript
 - [x] The dogfood history is re-scored and reported
 - [x] Plan.md, the T98 file and the totals are updated
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+- [x] Lint and tests pass, and CI is green on Linux, macOS and Windows
 
 ## Progress
 
