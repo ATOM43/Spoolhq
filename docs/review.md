@@ -121,7 +121,7 @@ A project can override it with `<workspace>/prompts/reviewer.md.j2`, rendered wi
 | Variable | Contents |
 | --- | --- |
 | `items` | `index`, `text`, `gate` (`None`, or how the gates checked it: `acceptance passed, case "…"`, `` `just test` passed ``) |
-| `shell_reads` | `True` when the reviewer's backend reads only through shell commands (Codex), so the prompt tells it to read with `cat`, `sed -n` and `rg`, directly, never with git |
+| `shell_reads` | `True` when the reviewer's backend reads only through shell commands (Codex), so the prompt tells it to read with `cat`, `sed -n` and `rg`, directly, never with git. Missing counts as `False` (693) |
 | `previous_errors` | `None`, or the list of validation errors on a retry |
 | `ticket` | `id`, `title`, `body` |
 | `gates` | `name`, `command`, `status` |

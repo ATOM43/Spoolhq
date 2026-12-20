@@ -26,6 +26,7 @@ from spoolhq.services.agents import (
     Budget,
     Outcome,
     RunResult,
+    reads_with_shell,
     repo_settings_refusal,
 )
 from spoolhq.services.agents.runner import RawCallback
@@ -301,6 +302,7 @@ def draft_tickets(
             override_dir=workspace / PROMPTS_DIR,
             code_map=code_map,
             code_map_chars=settings.context.code_map_chars,
+            shell_reads=reads_with_shell(runner.name),
         )
         result = runner.run(
             prompt,

@@ -74,11 +74,13 @@ def render_planner_prompt(
     evidence: Sequence[Source] = (),
     evidence_chars: int = 0,
     gates: Sequence[str] = (),
+    shell_reads: bool = False,
 ) -> str:
     """The planner's prompt; ``override_dir`` is the workspace's ``prompts/`` folder.
     ``gates`` are the project's declared gates (``checks.declared_gates``).
     ``code_map`` (untrusted) is cut to ``code_map_chars``, least connected parts first;
-    ``evidence`` (``collect_evidence``'s parts) to ``evidence_chars``, last parts first."""
+    ``evidence`` (``collect_evidence``'s parts) to ``evidence_chars``, last parts first.
+    ``shell_reads``: the backend reads only through shell commands (Codex)."""
     variables: dict[str, Any] = {
         "spec": escape_closing_tag(spec, "spec"),
         "template": (
@@ -92,6 +94,7 @@ def render_planner_prompt(
         "code_map": _code_map(code_map, code_map_chars),
         "evidence": _evidence(evidence, evidence_chars),
         "gates": list(gates),
+        "shell_reads": shell_reads,
     }
     text, _ = render_template(PLANNER_TEMPLATE, variables, override_dir=override_dir)
     return text
@@ -108,6 +111,7 @@ def render_draft_prompt(
     override_dir: Path | None = None,
     code_map: str | None = None,
     code_map_chars: int = 0,
+    shell_reads: bool = False,
 ) -> str:
     """The prompt that drafts tickets from ``request``: the spec (None when there is no
     real one) gets at most half of ``max_chars``, the code map a quarter; the existing
@@ -133,6 +137,7 @@ def render_draft_prompt(
         "test_item": f"`{test_command}` passes",
         "previous_error": previous_error,
         "code_map": _code_map(code_map, min(code_map_chars, max_chars // 4)),
+        "shell_reads": shell_reads,
     }
     text, _ = render_template(DRAFT_TEMPLATE, variables, override_dir=override_dir)
     return text

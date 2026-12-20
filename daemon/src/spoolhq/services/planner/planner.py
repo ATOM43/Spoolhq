@@ -19,6 +19,7 @@ from spoolhq.services.agents import (
     Budget,
     Outcome,
     RunResult,
+    reads_with_shell,
     repo_settings_refusal,
 )
 from spoolhq.services.agents.runner import RawCallback
@@ -154,6 +155,7 @@ def generate_plan(
             evidence=evidence,
             evidence_chars=evidence_chars,
             gates=gates,
+            shell_reads=reads_with_shell(runner.name),
         )
         result = runner.run(
             prompt,

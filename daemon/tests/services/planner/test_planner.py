@@ -490,3 +490,33 @@ def test_a_planned_ticket_that_removes_a_test_inside_a_kept_file_declares_that_f
     assert IN_FILE_RULE in runner.calls[0][0]
     [written] = list_tickets("demo", projects_dir=projects_dir).tickets
     assert written.meta.allow_deletions == ["backend/tests/test_items.py"]
+
+
+# How the planner reads, per backend (T99 follow-up) ------------------------------------
+
+CODEX_READS = "You read files by running read-only shell commands such as `cat`, `sed -n`, `rg`"
+CLAUDE_READS = "You can read files (Read, Glob, Grep) to see what already exists, but you cannot"
+
+
+def test_a_codex_planner_is_told_to_read_with_shell_commands(
+    plan_project: Path, projects_dir: Path, home: Path
+) -> None:
+    runner = FakeRunner(DASHBOARD_PLAN, name="codex-cli")
+    plan(runner, projects_dir, home)
+    prompt = " ".join(runner.calls[0][0].split())
+
+    assert CODEX_READS in prompt
+    assert "Read, Glob, Grep" not in prompt and "cannot change them or run commands" not in prompt
+    # Its folder is the repository itself, where git works: not ruled out as for the reviewer.
+    assert "do not use git" not in prompt
+
+
+@pytest.mark.parametrize("backend", ["claude-code-cli", "claude-agent-sdk"])
+def test_a_claude_planner_keeps_its_read_tools(
+    plan_project: Path, projects_dir: Path, home: Path, backend: str
+) -> None:
+    runner = FakeRunner(DASHBOARD_PLAN, name=backend)
+    plan(runner, projects_dir, home)
+    prompt = " ".join(runner.calls[0][0].split())
+
+    assert CLAUDE_READS in prompt and CODEX_READS not in prompt

@@ -282,3 +282,27 @@ def test_refusals_before_the_agent(
             home=home,
             cancel=threading.Event(),
         )
+
+
+# How the drafter reads, per backend (T99 follow-up) ------------------------------------
+
+CODEX_READS = "You read files by running read-only shell commands such as `cat`, `sed -n`, `rg`"
+CLAUDE_READS = "You can read files (Read, Glob, Grep) to see what already exists, but you cannot"
+
+
+@pytest.mark.parametrize(
+    ("backend", "wanted", "unwanted"),
+    [
+        ("codex-cli", CODEX_READS, "Read, Glob, Grep"),
+        ("claude-code-cli", CLAUDE_READS, CODEX_READS),
+        ("claude-agent-sdk", CLAUDE_READS, CODEX_READS),
+    ],
+)
+def test_the_drafter_is_told_how_to_read_for_its_backend(
+    project: Path, projects_dir: Path, backend: str, wanted: str, unwanted: str
+) -> None:
+    runner = FakeRunner(SCENARIOS_DIR / "plan.jsonl", render=fill_drafts, name=backend)
+    run(runner, projects_dir, project.parent / "home")
+    prompt = " ".join(runner.calls[0][0].split())
+
+    assert wanted in prompt and unwanted not in prompt

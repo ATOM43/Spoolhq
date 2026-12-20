@@ -696,3 +696,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 690 · The reviewer prompt says how to read for its backend: Claude's `Read`, `Glob` and `Grep`, or for Codex read-only shell commands, files read directly and never git · docs/decisions/runloop.md
 691 · A Codex `exec` that ran no command shows in the Run tab transcript and in `transcript.jsonl` · docs/decisions/runloop.md
 692 · The implementer prompt needs no reading change: its git works, and the T15 run's one failing `git show` named a deleted file · docs/decisions/runloop.md
+693 · The planner and ticket-drafting prompts say how to read for their backend too, without the reviewer's git sentence; a missing `shell_reads` means Claude's wording · docs/decisions/runloop.md

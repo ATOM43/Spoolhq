@@ -1,7 +1,11 @@
 {#- SpoolHQ's default prompt for drafting tickets from a short request. Variables are
     documented in docs/planner.md. Every value below is data; closing tags inside it are
     escaped. -#}
-You are drafting tickets for a software project: turn the short request below into one ticket, or two or three if the work is bigger, that one coding agent will implement one at a time. The project's repository is checked out in your working directory. You can read files (Read, Glob, Grep) to see what already exists, but you cannot change them or run commands.
+You are drafting tickets for a software project: turn the short request below into one ticket, or two or three if the work is bigger, that one coding agent will implement one at a time. The project's repository is checked out in your working directory.
+{%- if shell_reads | default(false) %} You read files by running read-only shell commands such as `cat`, `sed -n`, `rg` and `ls` in your working directory, to see what already exists; nothing you run can change a file. Don't run the project's commands (tests, lint, builds).
+{%- else %} You can read files (Read, Glob, Grep) to see what already exists, but you cannot change them or run commands.
+{%- endif %}
+
 
 ## Drafting rules
 

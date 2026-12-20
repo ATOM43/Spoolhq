@@ -48,6 +48,7 @@ A project can override the prompt with `<workspace>/prompts/planner.md.j2`, rend
 | `test_item` | `` `just test` passes `` |
 | `previous_errors` | `None`, or the list of validation errors on a retry |
 | `evidence` | `None`, or `text` (the inventory) and `note` (what was trimmed, or `None`) |
+| `shell_reads` | `True` when the planner's backend reads only through shell commands (Codex): the prompt then says to read with `cat`, `sed -n`, `rg` and `ls` and not to run the project's commands, instead of naming `Read`, `Glob` and `Grep`. Missing counts as `False` (decision 693) |
 | `gates` | The gates the project declares, in run order (`install`, `format`, `lint`, `test`, `smoke`, `acceptance`, `file_size`, `test_guard`, `secret_scan`, as configured) |
 
 ## The output
@@ -194,6 +195,7 @@ The planner's work is recorded in the [run log](runs.md) as a run of kind `plan`
 | `phase` | The highest phase in use (0 without tickets), for the example |
 | `test_item` | `` `just test` passes `` |
 | `previous_error` | `None`, or why the last answer couldn't be read |
+| `shell_reads` | As for the planner: `True` for a Codex backend (decision 693) |
 | `code_map` | As for planning, capped at a quarter of `context.max_chars` |
 
 The answer is a `<drafts>` block with `{"drafts": [...]}`. If its shape can't be read (no block, not JSON, not 1 to 3 objects with refs `D1`, `D2`, `D3` in order), it is retried once with the reason, then fails with "The planner's answer couldn't be read". Everything else is checked per draft and reported as problems (`schema`, `unknown_dependency`, `cycle`, `missing_done_when`, `estimate_too_high`) with the field to fix; a missing test item is appended, as for a plan. The daemon runs it as a draft job (`services/runloop/drafting.py`, `DraftJobs`), recorded as a run of kind `draft` (ticket id `draft`, attempts in `runs/draft/<NNN>/`); see the [API](api.md#drafting-tickets).
