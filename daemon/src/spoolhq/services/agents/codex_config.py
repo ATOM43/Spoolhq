@@ -179,14 +179,33 @@ def toml_string(value: str) -> str:
     return '"' + "".join(out) + '"'
 
 
-def permission_profile(policy: AgentPolicy, install: Path | None = None) -> str:
+def uses_network_proxy(policy: AgentPolicy, platform: str) -> bool:
+    """Whether a writing role's commands get Codex's managed network proxy instead of its
+    seccomp network filter: on Linux only (T75). The filter refuses ``sendto`` on every
+    socket, an AF_UNIX socketpair included, and asyncio drops that error when it wakes
+    its loop from another thread, so Starlette's ``TestClient`` hung forever. The proxy
+    keeps the commands in a private network namespace and refuses every domain."""
+    return platform.startswith("linux") and not policy.read_only
+
+
+NETWORK_OFF = "network={enabled=false}"
+NETWORK_PROXIED = "network={enabled=true}"
+"""Only with ``features.network_proxy=true``: no route out but Codex's proxy, which
+allows no domain (none is configured), and a loopback of the namespace's own."""
+
+
+def permission_profile(
+    policy: AgentPolicy, install: Path | None = None, *, network_proxy: bool = False
+) -> str:
     """The profile as a TOML inline table, for ``-c permissions.spoolhq=…``.
 
     Writing: Codex's ``:workspace`` (writes to the workspace roots and temp folders, the
     worktree's ``.git`` read-only). Read-only: no writes, and reads only in the worktree
     and Codex's ``:minimal`` runtime paths. Both: every denied path ``deny`` (no reads,
-    no writes) and no network for the agent's commands. ``install`` is Codex's own
-    folder, readable in a read-only profile so Codex can start its sandbox helper.
+    no writes) and no network for the agent's commands: off, or with ``network_proxy``
+    routed only to a proxy that refuses everything (``uses_network_proxy``). ``install``
+    is Codex's own folder, readable in a read-only profile so Codex can start its
+    sandbox helper.
     """
     entries = [f'{toml_string(path)}="deny"' for path in policy.denied_read_paths]
     if policy.scratch_dir is not None and not policy.read_only:
@@ -199,7 +218,8 @@ def permission_profile(policy: AgentPolicy, install: Path | None = None) -> str:
         entries = [*confined, *entries]
     else:
         head = 'extends=":workspace",'
-    return f"{{{head}filesystem={{{','.join(entries)}}},network={{enabled=false}}}}"
+    network = NETWORK_PROXIED if network_proxy else NETWORK_OFF
+    return f"{{{head}filesystem={{{','.join(entries)}}},{network}}}"
 
 
 def build_argv(
@@ -209,15 +229,18 @@ def build_argv(
     model: str | None = None,
     base_url: str | None = None,
     endpoint: CustomEndpoint | None = None,
+    network_proxy: bool = False,
 ) -> list[str]:
     """The full ``codex exec`` command line; the prompt comes from stdin (``-``). A named
     ``endpoint`` (T84) wins over ``base_url`` and adds only provider overrides: the
-    sandbox and approval ones are the same either way."""
+    sandbox and approval ones are the same either way. ``network_proxy``: see
+    ``uses_network_proxy``."""
     install = install_dir(codex_cmd[0]) if codex_cmd and Path(codex_cmd[0]).is_absolute() else None
     overrides = [
         'approval_policy="never"',
         f"default_permissions={toml_string(PROFILE)}",
-        f"permissions.{PROFILE}={permission_profile(policy, install)}",
+        f"permissions.{PROFILE}={permission_profile(policy, install, network_proxy=network_proxy)}",
+        *(["features.network_proxy=true"] if network_proxy else []),
         'web_search="disabled"',
         "features.apps=false",
         "features.plugins=false",

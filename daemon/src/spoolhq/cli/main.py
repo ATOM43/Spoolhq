@@ -1,5 +1,6 @@
 """The `spool` command."""
 
+import json
 import logging
 import os
 import sys
@@ -175,6 +176,14 @@ class _Server(uvicorn.Server):
         uvicorn re-raises recorded signals once stopped. The answer in flight is sent."""
         self._close_streams()
         self.should_exit = True
+
+
+@app.command("egress-probe", hidden=True)
+def egress_probe() -> None:
+    """Run inside an agent's sandbox by the daemon: try to reach the network, print JSON."""
+    from spoolhq.services.agents.egress import probe
+
+    typer.echo(json.dumps(probe()))
 
 
 @app.command()

@@ -1133,12 +1133,18 @@ export interface components {
         };
         /**
          * AttemptCommands
-         * @description The agent's commands that failed, and those a backend reported refusing in a
-         *     structured field (T98). A failure is never shown as a denial.
+         * @description The agent's commands that failed, those a signal interrupted (T75), and those a
+         *     backend reported refusing in a structured field (T98). A failure is never shown as a
+         *     denial, and an interrupted command is neither.
          */
         AttemptCommands: {
             /** Failed */
             failed: components["schemas"]["FailedCommandView"][];
+            /**
+             * Interrupted
+             * @default []
+             */
+            interrupted: components["schemas"]["InterruptedCommandView"][];
             /** Denied */
             denied: string[];
         };
@@ -1786,6 +1792,15 @@ export interface components {
         InspectRepo: {
             /** Path */
             path: string;
+        };
+        /** InterruptedCommandView */
+        InterruptedCommandView: {
+            /** Command */
+            command: string;
+            /** Exit Code */
+            exit_code: number;
+            /** Duration S */
+            duration_s: number | null;
         };
         /** InvalidTicketView */
         InvalidTicketView: {

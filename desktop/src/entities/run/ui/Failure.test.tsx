@@ -11,8 +11,9 @@ describe("FailureBadge", () => {
           commands: {
             failed: [
               { command: "just lint", exit_code: 1 },
-              { command: "just test", exit_code: 130 },
+              { command: "just test", exit_code: 2 },
             ],
+            interrupted: [],
             denied: [],
           },
         }}
@@ -20,15 +21,40 @@ describe("FailureBadge", () => {
     );
     expect(screen.getByText("2 commands failed")).toBeInTheDocument();
     expect(
-      screen.getByText(/just lint \(exit 1\), just test \(exit 130\)/),
+      screen.getByText(/just lint \(exit 1\), just test \(exit 2\)/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/denied/)).toBeNull();
+  });
+
+  it("lists interrupted commands apart from failures, with their duration (T75)", () => {
+    render(
+      <FailureBadge
+        attempt={{
+          commands: {
+            failed: [],
+            interrupted: [
+              { command: "just test", exit_code: 130, duration_s: 74.6 },
+              { command: "just lint", exit_code: 143, duration_s: null },
+            ],
+            denied: [],
+          },
+        }}
+      />,
+    );
+    const badge = screen.getByText("2 commands interrupted").parentElement;
+    expect(badge).toHaveClass("text-warning");
+    expect(badge).toHaveTextContent(
+      "just test (exit 130, after 75 s), just lint (exit 143)",
+    );
+    expect(screen.queryByText(/failed/)).toBeNull();
   });
 
   it("shows a genuine denial in red, apart from failures", () => {
     render(
       <FailureBadge
-        attempt={{ commands: { failed: [], denied: ["curl x"] } }}
+        attempt={{
+          commands: { failed: [], interrupted: [], denied: ["curl x"] },
+        }}
       />,
     );
     const denied = screen.getByText("1 command denied").parentElement;

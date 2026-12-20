@@ -167,6 +167,29 @@ def test_runs_show_counts_failed_commands_apart_from_denials(
     assert "  2  0 failed · 1 denied" in out
     assert "     denied: curl x" in out
     assert "denied: just" not in out
+    assert "interrupted" not in out  # none recorded
+
+
+def test_runs_show_lists_interrupted_commands_with_their_duration(
+    workspace: Path, clock: FixedClock
+) -> None:
+    first, _ = seed(workspace, clock)
+    with RunLog(workspace, clock=clock, daemon_instance="x") as log:
+        codex, claude = log.list_attempts(first)
+        stopped = [
+            {"command": "just test", "exit_code": 130, "duration_s": 74.6},
+            {"command": "just lint", "exit_code": 143, "duration_s": None},
+        ]
+        failed = [{"command": "just smoke", "exit_code": 1, "output": "x"}]
+        record_commands(log, codex, {"failed": failed, "interrupted": stopped, "denied": []})
+
+    out = runner.invoke(app, ["runs", "show", "demo", str(first)]).output
+
+    assert "  1  1 failed · 0 denied · 2 interrupted" in out
+    assert "     failed (exit 1): just smoke" in out
+    assert "     interrupted by a signal (exit 130, after 75 s): just test" in out
+    assert "     interrupted by a signal (exit 143): just lint" in out
+    assert "killed" not in out
 
 
 def test_runs_show_prints_each_coverage_check_and_the_marks_rise(

@@ -10,6 +10,7 @@ from spoolhq.services.context import (
     ContextBudgetError,
     FailedCommand,
     GateFailure,
+    InterruptedCommand,
     PreviousAttempt,
     PromptTemplateError,
     RepoDocs,
@@ -406,7 +407,7 @@ CODEX_FAILURES = (
         1,
         "secret-tool: Could not connect: Operation not permitted\nsrc/App.tsx: 2 ESLint errors",
     ),
-    FailedCommand("just test", 130, "[… 2,000 characters cut …]\ntests/test_comparison_api.py ."),
+    FailedCommand("just test", 2, "[… 2,000 characters cut …]\ntests/test_comparison_api.py F"),
 )
 
 
@@ -419,7 +420,7 @@ def test_a_codex_retry_lists_failures_and_never_claims_a_denial() -> None:
     text = retry_section(build_implementer_prompt(fixture_inputs(previous=previous)).text)
 
     assert "`just lint` exited with code 1:" in text
-    assert "`just test` exited with code 130:" in text
+    assert "`just test` exited with code 2:" in text
     assert "ESLint errors" in text
     assert "a cut is marked `[… N characters cut …]`" in text
     assert "at most 1,500 characters" in text
@@ -433,6 +434,30 @@ def test_a_claude_code_retry_lists_its_denials_as_staying_denied() -> None:
     assert "denied these commands" in text and "will stay denied" in text
     assert "`curl x`" in text
     assert "failed" not in text.split("### What failed, in short")[1].replace("What failed", "")
+
+
+def test_an_interrupted_command_is_said_not_to_have_finished_and_shows_no_result() -> None:
+    stopped = InterruptedCommand("just test", 130, 74.6)
+    previous = gate_retry(gate_failures=(), interrupted_commands=(stopped,), failure_class="lint")
+    text = retry_section(build_implementer_prompt(fixture_inputs(previous=previous)).text)
+
+    assert "were interrupted and did not finish" in text
+    assert (
+        "- `just test`: interrupted by a signal (exit 130) after 75 s on SpoolHQ's clock." in text
+    )
+    short = text.split("### What failed, in short")[1]
+    assert "1 of your commands was interrupted and did not finish" in short
+    assert "don't report them as passing or failing" in short
+    assert "Commands you ran that failed" not in text  # not presented as a failure
+    assert "kill" not in text.lower() and "sandbox" not in text.lower()
+
+
+def test_an_interrupted_command_without_a_start_event_names_no_duration() -> None:
+    stopped = InterruptedCommand("just test", 143, None)
+    previous = gate_retry(gate_failures=(), interrupted_commands=(stopped,))
+    text = retry_section(build_implementer_prompt(fixture_inputs(previous=previous)).text)
+
+    assert "- `just test`: interrupted by a signal (exit 143).\n" in text
 
 
 def test_the_failed_command_output_is_fenced_and_escaped() -> None:

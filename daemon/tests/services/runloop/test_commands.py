@@ -67,11 +67,85 @@ def test_codex_failures_from_the_dogfood_runs_are_failures_not_denials(
     commands = agent_commands(log, attempt)
 
     assert commands["denied"] == []
-    assert [(f["command"], f["exit_code"]) for f in commands["failed"]] == [
-        ("just lint", 1),
-        ("just test", 130),
-    ]
+    assert [(f["command"], f["exit_code"]) for f in commands["failed"]] == [("just lint", 1)]
     assert commands["failed"][0]["output"].startswith(PROFILE_LINE)
+    # The stalled test run the agent stopped with Ctrl-C didn't fail: it didn't finish (T75).
+    assert [(i["command"], i["exit_code"]) for i in commands["interrupted"]] == [("just test", 130)]
+
+
+def started(item_id: str, command: str) -> dict[str, Any]:
+    item = {"id": item_id, "type": "command_execution", "command": command}
+    return {"type": "item.started", "item": {**item, "status": "in_progress"}}
+
+
+def record_codex(log: RunLog, attempt: Attempt, path: Path, *lines: dict[str, Any]) -> None:
+    now = iter(float(n) for n in range(0, 1000, 25))  # SpoolHQ's clock: 25 s a tick
+    parser = CodexStreamParser(path, read_only=False, clock=lambda: next(now))
+    record = Recorder(log, attempt)
+    for line in lines:
+        for event in parser.feed(line):
+            record(event)
+
+
+def test_a_command_ended_by_a_signal_is_interrupted_with_its_duration_not_failed(
+    registry: RunRegistry, tmp_path: Path
+) -> None:
+    log, attempt = attempt_of(registry)
+    record_codex(
+        log,
+        attempt,
+        tmp_path,
+        started("c1", "just test"),
+        codex_command("c1", "just test", "tests/test_comparison_api.py .", 130),
+        codex_command("c2", "just lint", "", 143),  # no start event: no duration
+    )
+
+    commands = agent_commands(log, attempt)
+
+    assert commands["failed"] == []
+    assert commands["interrupted"] == [
+        {"command": "just test", "exit_code": 130, "duration_s": 25.0},
+        {"command": "just lint", "exit_code": 143, "duration_s": None},
+    ]
+
+
+def test_interrupted_or_failed_is_decided_by_the_exit_code_never_the_output(
+    registry: RunRegistry, tmp_path: Path
+) -> None:
+    # Output that reads like the opposite verdict changes nothing (T75, as T98).
+    log, attempt = attempt_of(registry)
+    record_codex(
+        log,
+        attempt,
+        tmp_path,
+        codex_command("c1", "just test", "KeyboardInterrupt\nInterrupted: killed", 1),
+        codex_command("c2", "just lint", "64 passed in 1.41s", 130),
+        codex_command("c3", "just smoke", "Terminated", 128),  # 128 is not a signal
+    )
+
+    commands = agent_commands(log, attempt)
+
+    assert [f["command"] for f in commands["failed"]] == ["just test", "just smoke"]
+    assert [i["command"] for i in commands["interrupted"]] == ["just lint"]
+    assert "output" not in commands["interrupted"][0]
+
+
+def test_a_later_finished_run_replaces_an_earlier_interrupted_one(
+    registry: RunRegistry, tmp_path: Path
+) -> None:
+    log, attempt = attempt_of(registry)
+    record_codex(
+        log,
+        attempt,
+        tmp_path,
+        codex_command("c1", "just test", "", 130),
+        codex_command("c2", "just test", "1 failed", 1),
+    )
+
+    commands = agent_commands(log, attempt)
+
+    assert [f["command"] for f in commands["failed"]] == ["just test"]
+    assert commands["interrupted"] == []
 
 
 def test_claude_codes_structured_refusal_is_a_denial_and_not_also_a_failure(
@@ -163,6 +237,7 @@ def test_the_attempt_records_its_commands_and_the_retry_prompt_lists_them(
     first = registry.get("demo").run_log.list_attempts(run_id)[0]
     assert first.commands == {
         "failed": [{"command": "just lint", "exit_code": None, "output": "lint broke"}],
+        "interrupted": [],
         "denied": ["curl x"],
     }
     retry = loop.agents.implementer.calls[1][0]  # type: ignore[attr-defined]

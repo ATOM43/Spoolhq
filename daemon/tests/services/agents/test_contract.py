@@ -42,6 +42,7 @@ from tests.conftest import (
     AGENT_FIXTURES,
     AGENT_PROMPT,
     CODEX_FIXTURES,
+    REFUSED_PROBE,
     TEST_API_KEY,
     fake_claude_cmd,
     fake_codex_cmd,
@@ -122,6 +123,7 @@ def codex_cli(tmp_path: Path, scenario: Path, hang: bool) -> AgentRunner:
         system_config=tmp_path / "no-system-config.toml",
         allow_temp_worktree=True,  # pytest's tmp_path is a temp folder
         model="codex-test-model",
+        egress_probe=REFUSED_PROBE,
     )
 
 
@@ -375,7 +377,9 @@ def test_each_adapter_gets_the_offline_uv_settings_and_their_writable_folder(
     if case.name == "codex-cli":
         profile = next(arg for arg in argv if arg.startswith("permissions.spoolhq="))
         assert f'{json.dumps(str(scratch))}="write"' in profile
-        assert profile.endswith("network={enabled=false}}")
+        # On Linux: no route out but Codex's proxy, which allows no domain (T75).
+        assert profile.endswith("network={enabled=true}}")
+        assert "features.network_proxy=true" in argv
     else:
         settings = json.loads(argv[argv.index("--settings") + 1])
         assert settings["sandbox"]["filesystem"] == {"allowWrite": [str(scratch)]}

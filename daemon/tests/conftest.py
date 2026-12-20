@@ -290,6 +290,20 @@ def fake_codex_cmd(scenario: Path, record: Path, *options: str) -> list[str]:
     return fake_claude_cmd(scenario, record, "--version-string", CODEX_VERSION, *options)
 
 
+def egress_probe_printing(*out: bool) -> list[str]:
+    """An egress probe (T75) that reports each check as ``out`` says, with no network call:
+    the fake ``codex sandbox`` runs it without a sandbox."""
+    from spoolhq.services.agents.egress import CHECKS
+
+    names = [name for name, _ in CHECKS]
+    found = [{"check": n, "got_out": o, "detail": "stub"} for n, o in zip(names, out, strict=True)]
+    return [sys.executable, "-c", f"print({json.dumps(found)!r})"]
+
+
+REFUSED_PROBE = egress_probe_printing(False, False, False)
+"""The probe of a sandbox that lets nothing out; give it to every fake-Codex runner."""
+
+
 def sandbox_which(name: str) -> str | None:
     """A ``which`` that finds the Linux sandbox packages (bwrap, socat) and nothing else."""
     return f"/usr/bin/{name}" if name in {"bwrap", "socat"} else None

@@ -236,6 +236,9 @@ class ToolResult:
     is_error: bool
     exit_code: int | None = None
     """A command's exit code, when the backend reports it in a field (Codex does)."""
+    duration_s: float | None = None
+    """How long the command ran, on SpoolHQ's clock from its start event to its result;
+    None when the backend sends no start event for it (T75)."""
     kind: str = field(default="tool_result", init=False)
 
 

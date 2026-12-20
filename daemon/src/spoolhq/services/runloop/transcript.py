@@ -39,6 +39,7 @@ def _result(event: ToolResult) -> dict[str, Any]:
         "lines": len(lines),
         "is_error": event.is_error,
         "exit_code": event.exit_code,
+        "duration_s": event.duration_s,
     }
 
 

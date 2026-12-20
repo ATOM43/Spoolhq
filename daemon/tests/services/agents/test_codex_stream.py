@@ -27,7 +27,9 @@ from tests.conftest import CODEX_FIXTURES
 def feed(
     worktree: Path, lines: list[dict[str, Any]], read_only: bool = False
 ) -> tuple[list[AgentEvent], RunResult]:
-    parser = CodexStreamParser(worktree, read_only=read_only, model="m", backend_version="0.166.0")
+    parser = CodexStreamParser(
+        worktree, read_only=read_only, model="m", backend_version="0.166.0", clock=lambda: 0.0
+    )
     events = [event for line in lines for event in parser.feed(line)]
     return events, parser.finish()
 
@@ -57,7 +59,7 @@ def test_a_run_that_writes_a_file(worktree: Path) -> None:
     assert events == [
         Started(model="m", tools=(), backend_version="0.166.0"),
         ToolCall(id="item_1", name="command_execution", input_summary='"bash -lc ls"'),
-        ToolResult(id="item_1", text="README.md\n", is_error=False, exit_code=0),
+        ToolResult(id="item_1", text="README.md\n", is_error=False, exit_code=0, duration_s=0.0),
         ToolCall(
             id="item_2",
             name="file_change",
@@ -167,6 +169,23 @@ def test_a_command_killed_with_exit_130_is_a_failure(worktree: Path) -> None:
     )
     assert result.denials == ()
     assert results(events)[0].exit_code == 130
+
+
+def test_a_command_is_timed_on_spoolhqs_clock_from_its_start_to_its_result(
+    worktree: Path,
+) -> None:
+    now = iter([100.0, 174.62])
+    parser = CodexStreamParser(worktree, read_only=False, clock=lambda: next(now))
+    command = {"type": "command_execution", "command": "just test", "status": "in_progress"}
+    parser.feed(item("item.started", **command))
+    parser.feed(item("item.updated", **command))  # an update doesn't restart the timer
+    [result] = results(parser.feed(failed_command("tests/test_comparison_api.py .", 130)))
+    assert (result.exit_code, result.duration_s) == (130, 74.6)
+
+
+def test_a_command_without_a_start_event_has_no_duration(worktree: Path) -> None:
+    events, _ = feed(worktree, [failed_command("x", exit_code=1)])
+    assert results(events)[0].duration_s is None
 
 
 def test_the_sandbox_probe_fixture_is_a_failure(worktree: Path) -> None:

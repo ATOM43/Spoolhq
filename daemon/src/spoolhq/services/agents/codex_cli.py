@@ -23,14 +23,18 @@ from spoolhq.services.agents.claude_cli import format_version, parse_version
 from spoolhq.services.agents.claude_config import check_worktree
 from spoolhq.services.agents.codex_config import (
     BACKEND_NAME,
+    PROFILE,
     build_argv,
     child_env,
     policy_parts,
     refusal,
     temp_worktree_refusal,
+    uses_network_proxy,
     with_codex_home,
 )
 from spoolhq.services.agents.codex_stream import NO_COMMAND, SPOOLHQ_NOTE, CodexStreamParser
+from spoolhq.services.agents.egress import check as egress_check
+from spoolhq.services.agents.egress import sandbox_argv, self_command
 from spoolhq.services.agents.endpoint import CustomEndpoint, endpoint_token, missing_token
 from spoolhq.services.agents.model import (
     AgentEvent,
@@ -113,7 +117,9 @@ class CodexCliRunner:
     goes into the child's environment only. ``codex_cmd``,
     ``platform``, ``which``, ``home`` and ``system_config`` are injectable for tests only,
     and so is ``allow_temp_worktree`` (tests' worktrees live in temp folders), which
-    ``make_runner`` never sets: a worktree under a shared temp folder is refused.
+    ``make_runner`` never sets: a worktree under a shared temp folder is refused. So is
+    ``egress_probe``, the command the egress check runs in the sandbox (``spool
+    egress-probe`` otherwise).
     """
 
     name = BACKEND_NAME
@@ -130,6 +136,7 @@ class CodexCliRunner:
         model: str | None = None,
         endpoint: CustomEndpoint | None = None,
         allow_temp_worktree: bool = False,
+        egress_probe: Sequence[str] | None = None,
     ) -> None:
         self.base_url = base_url
         self.endpoint = endpoint
@@ -140,6 +147,7 @@ class CodexCliRunner:
         self._which = which
         self._home = home if home is not None else Path.home()
         self._system_config = system_config
+        self._egress_probe = tuple(egress_probe) if egress_probe is not None else None
 
     # --- detection ------------------------------------------------------------------
 
@@ -301,7 +309,20 @@ class CodexCliRunner:
         )
         if model is None:  # --ignore-user-config: never fall back to the CLI's default
             return parser.finish(Outcome.ERROR, no_model(BACKEND_NAME))
-        argv = build_argv(cmd, policy, model=model, base_url=self.base_url, endpoint=self.endpoint)
+        argv = build_argv(
+            cmd,
+            policy,
+            model=model,
+            base_url=self.base_url,
+            endpoint=self.endpoint,
+            network_proxy=uses_network_proxy(policy, self._platform),
+        )
+        if not policy.read_only:  # the writing profile: check no network gets out (T75)
+            probe = self._egress_probe or self_command()
+            check_argv = sandbox_argv(argv, cmd, policy.worktree, probe, PROFILE)
+            leaked = egress_check(check_argv, policy.worktree, env, self._platform)
+            if leaked is not None:
+                return parser.finish(Outcome.ERROR, leaked)
         session = Session(argv, policy.worktree, env, prompt, label="Codex CLI")
 
         def noted(event: AgentEvent) -> None:

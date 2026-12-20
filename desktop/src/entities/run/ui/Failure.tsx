@@ -25,6 +25,7 @@ import {
   Ruler,
   ShieldAlert,
   ShieldX,
+  TimerOff,
   WandSparkles,
   type LucideIcon,
 } from "lucide-react";
@@ -74,7 +75,8 @@ const count = (n: number, what: string) =>
 /** What a failed attempt failed on (T71), always an icon and its label; with the
  * no-progress stop, SpoolHQ's formatting repair and its dependency step (lock commit,
  * approval, restore: SpoolHQ's own, not the agent's) when the attempt had them; and the
- * agent's commands that failed apart from those genuinely denied (T98). */
+ * agent's commands that failed apart from those genuinely denied (T98) and those a
+ * signal interrupted before they finished, with how long they ran (T75). */
 export function FailureBadge({
   attempt,
 }: {
@@ -83,7 +85,15 @@ export function FailureBadge({
   const { failure, repair, lock } = attempt;
   const failed = attempt.commands?.failed ?? [];
   const denied = attempt.commands?.denied ?? [];
-  if (!failure && !repair && !lock && !failed.length && !denied.length) {
+  const interrupted = attempt.commands?.interrupted ?? [];
+  if (
+    !failure &&
+    !repair &&
+    !lock &&
+    !failed.length &&
+    !denied.length &&
+    !interrupted.length
+  ) {
     return null;
   }
   const kind = failure ? KINDS[failure.kind] : null;
@@ -116,6 +126,30 @@ export function FailureBadge({
                 exit_code === null
                   ? command
                   : `${command} (exit ${String(exit_code)})`,
+              )
+              .join(", ")}
+          </code>
+        </span>
+      ) : null}
+      {interrupted.length ? (
+        <span
+          className="flex min-w-0 items-center gap-1 text-warning"
+          title="Ended by a signal before finishing; the time is SpoolHQ's clock"
+        >
+          <TimerOff aria-hidden className="size-4 shrink-0" />
+          <span className="font-medium">
+            {count(interrupted.length, "interrupted")}
+          </span>
+          <code className="truncate font-mono text-xs">
+            ·{" "}
+            {interrupted
+              .map(
+                ({ command, exit_code, duration_s }) =>
+                  `${command} (exit ${String(exit_code)}${
+                    duration_s == null
+                      ? ""
+                      : `, after ${String(Math.round(duration_s))} s`
+                  })`,
               )
               .join(", ")}
           </code>

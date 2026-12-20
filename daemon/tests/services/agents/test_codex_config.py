@@ -24,6 +24,7 @@ from spoolhq.services.agents.codex_config import (
     policy_parts,
     refusal,
     toml_string,
+    uses_network_proxy,
     with_codex_home,
 )
 from spoolhq.services.agents.endpoint import CustomEndpoint
@@ -108,6 +109,27 @@ def test_the_scratch_folder_is_the_one_writable_path_added_and_the_network_stays
     reviewer = AgentPolicy.read_only_for(policy.worktree, Path("/nonexistent-home"))
     reviewer = dataclasses.replace(reviewer, scratch_dir=tmp_path)
     assert str(tmp_path) not in profile_of(build_argv(["codex"], reviewer))["filesystem"]
+
+
+def test_on_linux_the_implementer_gets_the_network_proxy_and_read_only_roles_dont(
+    policy: AgentPolicy, worktree: Path, home: Path
+) -> None:
+    # T75: the seccomp network filter refused asyncio's self-pipe wakeup, so a TestClient
+    # suite hung; the proxy keeps a private namespace and allows no domain.
+    assert uses_network_proxy(policy, "linux")
+    assert not uses_network_proxy(policy, "darwin")  # untested there: network stays off
+    reviewer = AgentPolicy.read_only_for(worktree, home)
+    assert not uses_network_proxy(reviewer, "linux")
+
+    argv = build_argv(["codex"], policy, network_proxy=True)
+    assert profile_of(argv)["network"] == {"enabled": True}
+    proxy = argv.index("features.network_proxy=true")
+    assert argv[proxy - 1] == "-c"
+    assert argv[proxy - 2].startswith("permissions.spoolhq=")  # right after the profile
+    assert not any("domains" in arg for arg in argv)  # no domain allowed
+    off = build_argv(["codex"], policy)
+    assert profile_of(off)["network"] == {"enabled": False}
+    assert "features.network_proxy=true" not in off
 
 
 def test_argv_for_a_read_only_role(worktree: Path, home: Path) -> None:

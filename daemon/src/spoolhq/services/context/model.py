@@ -70,6 +70,17 @@ class FailedCommand:
 
 
 @dataclass(frozen=True)
+class InterruptedCommand:
+    """A command the agent ran that a signal ended before it finished (exit above 128,
+    T75): it has no result, so the prompt never presents one."""
+
+    command: str
+    exit_code: int
+    duration_s: float | None
+    """On SpoolHQ's clock; None when the backend sent no start event."""
+
+
+@dataclass(frozen=True)
 class ReviewNote:
     item: str
     """The "Done when" line."""
@@ -109,6 +120,7 @@ class PreviousAttempt:
     """Commands a backend reported refusing in a structured field (T98): untrusted agent
     text. Only a backend with a per-command allowlist (Claude Code, the Agent SDK) has any."""
     failed_commands: tuple[FailedCommand, ...] = ()
+    interrupted_commands: tuple[InterruptedCommand, ...] = ()
     """Commands the last attempt's agent ran that failed (T98): untrusted output."""
 
     def __post_init__(self) -> None:

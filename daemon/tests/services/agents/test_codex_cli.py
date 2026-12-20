@@ -33,7 +33,9 @@ from tests.conftest import (
     AGENT_PROMPT,
     AGENT_SECRETS,
     CODEX_FIXTURES,
+    REFUSED_PROBE,
     MemoryKeyring,
+    egress_probe_printing,
     fake_codex_cmd,
     patch_module,
     sandbox_which,
@@ -76,7 +78,7 @@ def runner(
         home=tmp_path / "user-home",
         system_config=system_config or tmp_path / "no-system-config.toml",
         # pytest's tmp_path is a temp folder
-        **{"allow_temp_worktree": True, "model": MODEL, **kwargs},
+        **{"allow_temp_worktree": True, "model": MODEL, "egress_probe": REFUSED_PROBE, **kwargs},
     )
 
 
@@ -221,7 +223,7 @@ def test_run_end_to_end(tmp_path: Path, policy: AgentPolicy, worktree: Path) -> 
     env = child_env(os.environ, platform="linux")
     home = tmp_path / "user-home"
     with_home = with_codex_home(policy, env, home=home, codex_exe=sys.executable)
-    expected = build_argv([], with_home, model=MODEL)
+    expected = build_argv([], with_home, model=MODEL, network_proxy=True)  # Linux (T75)
     assert record["argv"] == expected
     assert record["stdin"] == AGENT_PROMPT  # on stdin, never in argv
     assert AGENT_PROMPT not in record["argv"]
@@ -547,3 +549,47 @@ def test_an_exec_that_ran_no_command_is_noted_in_the_raw_transcript(
     note = {"type": SPOOLHQ_NOTE, "item_id": "item_1", "text": NO_COMMAND}
     assert raw[2:4] == [lines[2], note]  # right after the exec's own line
     assert ToolResult("item_1", NO_COMMAND, is_error=False) in events
+
+
+# --- the egress check (T75) -----------------------------------------------------------
+
+
+def test_the_implementer_session_starts_after_the_egress_check_in_its_own_sandbox(
+    tmp_path: Path, policy: AgentPolicy
+) -> None:
+    result, _ = run(runner(tmp_path), policy)
+
+    assert result.outcome is Outcome.COMPLETED
+    checked = json.loads((tmp_path / "record.json.sandbox").read_text(encoding="utf-8"))
+    session = read_record(tmp_path)["argv"]
+    assert checked[:2] == ["sandbox", "-C"]
+    assert checked[checked.index("--") + 1 :] == REFUSED_PROBE
+    # The very profile of the session, the network proxy included (Linux).
+    profile = [a for a in session if a.startswith("permissions.spoolhq=")]
+    assert profile and profile[0] in checked
+    assert "features.network_proxy=true" in checked and "features.network_proxy=true" in session
+
+
+def test_a_session_whose_sandbox_lets_something_out_fails_and_never_starts(
+    tmp_path: Path, policy: AgentPolicy
+) -> None:
+    agent = runner(tmp_path, egress_probe=egress_probe_printing(False, False, True))
+
+    result, events = run(agent, policy)
+
+    assert result.outcome is Outcome.ERROR
+    assert result.error == (
+        "egress check: the sandbox on linux let out: HTTP request to http://example.com/ (stub)"
+    )
+    assert events == []
+    assert not (tmp_path / "record.json").exists()  # codex exec never ran
+
+
+def test_a_read_only_role_runs_no_egress_check(tmp_path: Path, worktree: Path, home: Path) -> None:
+    agent = runner(tmp_path, egress_probe=egress_probe_printing(True, True, True))
+
+    result, _ = run(agent, read_only(worktree, home))
+
+    assert "egress" not in (result.error or "")
+    assert (tmp_path / "record.json").exists()  # the session ran
+    assert not (tmp_path / "record.json.sandbox").exists()

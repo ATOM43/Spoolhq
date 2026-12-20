@@ -22,6 +22,7 @@ from tests.conftest import (
     AGENT_FIXTURES,
     CODEX_FIXTURES,
     DASHBOARD_PLAN,
+    REFUSED_PROBE,
     TEST_API_KEY,
     FakeBackend,
     fake_claude_cmd,
@@ -154,6 +155,7 @@ def test_a_ticket_runs_end_to_end_on_codex(
             system_config=tmp_path / "no-system-config.toml",
             allow_temp_worktree=True,  # pytest's tmp_path is a temp folder
             model="codex-test-model",
+            egress_probe=REFUSED_PROBE,
         )
 
     implementer = codex(

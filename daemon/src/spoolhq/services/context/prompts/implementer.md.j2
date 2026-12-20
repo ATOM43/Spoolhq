@@ -94,6 +94,14 @@ Commands you ran that failed (the end of each output, at most {{ previous.comman
 {{ failed.output | fenced }}
 {% endfor %}
 {% endif %}
+{% if previous.interrupted_commands %}
+
+Commands you ran that were interrupted and did not finish (a signal ended them, so they have no result, neither a pass nor a failure):
+
+{% for stopped in previous.interrupted_commands %}
+- {{ stopped.command | code }}: interrupted by a signal (exit {{ stopped.exit_code }}){% if stopped.seconds is not none %} after {{ stopped.seconds }} s on SpoolHQ's clock{% endif %}.
+{% endfor %}
+{% endif %}
 {% if previous.conflict_files %}
 
 Files with conflicts:
@@ -114,7 +122,7 @@ Note from the user:
 
 {{ previous.user_note }}
 {% endif %}
-{% if previous.failure_class or previous.denied or previous.failed_commands %}
+{% if previous.failure_class or previous.denied or previous.failed_commands or previous.interrupted_commands %}
 
 ### What failed, in short
 
@@ -136,6 +144,9 @@ Note from the user:
 {% endif %}
 {% if previous.failed_commands %}
 - {{ previous.failed_commands | length }} of your commands failed; they are listed above with their output. Fix what made them fail, then run them again to check your work.
+{% endif %}
+{% if previous.interrupted_commands %}
+- {{ previous.interrupted_commands | length }} of your commands {{ "was" if previous.interrupted_commands | length == 1 else "were" }} interrupted and did not finish. Their outcome is unknown: don't report them as passing or failing, and don't treat that work as checked. Run them again and let them finish.
 {% endif %}
 {% if previous.denied %}
 - SpoolHQ's permission rules denied these commands. They aren't in your allowed commands and will stay denied, so don't run them again:

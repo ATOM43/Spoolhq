@@ -6,8 +6,10 @@ adapter tests.
 ``--version`` prints ``--version-string``; ``auth status`` prints Claude Code's login
 JSON (exit 1 with ``--logged-out``, unless ``ANTHROPIC_API_KEY`` is set: then
 ``api_key``); ``login status`` prints Codex's login line (``--auth-method api_key`` for
-an API key; exit 1 with ``--logged-out``). Anything else is a run: it records its argv,
-cwd, environment variable names, ``ANTHROPIC_BASE_URL``, ``ANTHROPIC_AUTH_TOKEN``,
+an API key; exit 1 with ``--logged-out``). ``sandbox <flags> -- <command…>`` records its
+argv to ``--record`` with ``.sandbox`` added, then runs the command (without a sandbox)
+and exits with its code, as Codex's ``codex sandbox`` would. Anything else is a run: it
+records its argv, cwd, environment variable names, ``ANTHROPIC_BASE_URL``, ``ANTHROPIC_AUTH_TOKEN``,
 Codex's endpoint token, stdin and pid to ``--record``, writes ``--write <name>`` (``x =
 1``) in its cwd, prints the scenario's lines, then sleeps for ``--sleep`` seconds
 (``--spawn-child`` first starts a child process that sleeps too, and records its pid)
@@ -81,6 +83,10 @@ def main() -> int:
         else:
             print("Logged in using ChatGPT", file=sys.stderr)
         return 0
+    if claude_args[:1] == ["sandbox"]:
+        Path(options["--record"] + ".sandbox").write_text(json.dumps(claude_args), "utf-8")
+        command = claude_args[claude_args.index("--") + 1 :]
+        return subprocess.run(command, check=False).returncode  # noqa: S603
     if claude_args[:2] == ["auth", "status"]:
         logged_out = "--logged-out" in options
         method = "none" if logged_out else options.get("--auth-method", "claude.ai")

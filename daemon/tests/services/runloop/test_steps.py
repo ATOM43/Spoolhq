@@ -106,6 +106,7 @@ def test_the_implementer_transcript_is_recorded_on_its_attempt(
         "lines": 1,
         "is_error": False,
         "exit_code": None,
+        "duration_s": None,  # Claude Code sends no start event to time (T75)
     }
     assert by_kind[EventKind.AGENT_USAGE]["input_tokens"] == 1000
 

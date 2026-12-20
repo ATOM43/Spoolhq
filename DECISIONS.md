@@ -697,3 +697,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 691 · A Codex `exec` that ran no command shows in the Run tab transcript and in `transcript.jsonl` · docs/decisions/runloop.md
 692 · The implementer prompt needs no reading change: its git works, and the T15 run's one failing `git show` named a deleted file · docs/decisions/runloop.md
 693 · The planner and ticket-drafting prompts say how to read for their backend too, without the reviewer's git sentence; a missing `shell_reads` means Claude's wording · docs/decisions/runloop.md
+694 · On Linux, a writing Codex role's commands get Codex's managed network proxy instead of its seccomp network filter; "no network" now rests on that proxy's deny-all default · docs/decisions/agents.md
+695 · Every Codex implementer session starts with an egress check in the sandbox it will get; anything that gets out, or a check that can't run, fails the run · docs/decisions/agents.md
+696 · A command that exits above 128 was interrupted by a signal, not failed; its duration is SpoolHQ's own clock, and SpoolHQ runs no command timer · docs/decisions/runloop.md
+697 · The retry prompt says an interrupted command did not finish and shows no output; the Run tab and `spool runs show` list it apart · docs/decisions/runloop.md

@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **94 tickets in 6 phases, about 230 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **94 tickets in 6 phases, about 232 hours** for one developer.
 
 **What v1 includes**
 
@@ -136,7 +136,7 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T72](docs/plan/T72-the-reviewer-reviews-scope-and-code-decides-the-verdict.md) | The reviewer checks scope too, and code decides the verdict | 5 Release | T12 | 3 |
 | [T73](docs/plan/T73-coverage-ratchet-tolerance.md) | Coverage ratchet tolerance | 5 Release | T48 | 2 |
 | [T74](docs/plan/T74-reserved-names-and-the-permission-line-in-the-context-pack.md) | Reserved names, and the permission line where the agent reads it | 5 Release | T46 | 2 |
-| [T75](docs/plan/T75-the-agent-can-run-the-project-s-own-tests-in-the-sandbox.md) | The agent can run the project's tests in its sandbox | 5 Release | T55 | 3 |
+| [T75](docs/plan/T75-the-agent-can-run-the-project-s-own-tests-in-the-sandbox.md) | The agent can run the project's tests in its sandbox, and an interrupted command is reported as interrupted | 5 Release | T55 | 5 |
 | [T76](docs/plan/T76-unattended-mode.md) | Unattended mode | 5 Release | T67, T68 | 3.5 |
 | [T78](docs/plan/T78-define-openai-compatible-endpoints-in-app-settings.md) | Define OpenAI-compatible endpoints in app settings | 3 Planner and Git | T27, T30, T82 | 2.5 |
 | [T79](docs/plan/T79-codex-is-the-only-supported-backend.md) | Codex is the only supported backend | 3 Planner and Git | T27, T30 | 2 |
@@ -158,7 +158,7 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T95](docs/plan/T95-the-automatic-block-resolver.md) | The automatic block resolver | 5 Release | T92, T90, T93 | 4 |
 | [T97](docs/plan/T97-the-agent-declares-a-dependency-spoolhq-locks-it.md) | The agent declares a dependency, SpoolHQ locks it | 5 Release | T71 | 4 |
 | [T98](docs/plan/T98-a-failed-command-is-not-a-denial.md) | A failed command is not a denial | 5 Release | T71 | 2.5 |
-|  | **Total** |  |  | **230** |
+|  | **Total** |  |  | **232** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T33 → T34 → T35 → T36 → T21 → T37 → T22 → T39 → T40 → T23 → T49 → T50 → T52 → T26 (48.5 h).
 

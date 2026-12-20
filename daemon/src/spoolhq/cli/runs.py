@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 
@@ -66,12 +66,22 @@ def _commands(attempt: Attempt) -> list[str]:
     if attempt.commands is None:
         return []
     failed, denied = attempt.commands.get("failed", []), attempt.commands.get("denied", [])
-    lines = [f"{attempt.number}  {len(failed)} failed · {len(denied)} denied"]
+    stopped = attempt.commands.get("interrupted", [])  # T75; absent before it
+    count = f"{len(failed)} failed · {len(denied)} denied"
+    lines = [f"{attempt.number}  {count}" + (f" · {len(stopped)} interrupted" if stopped else "")]
     for entry in failed:
         code = entry.get("exit_code")
         lines.append(f"   failed{'' if code is None else f' (exit {code})'}: {entry['command']}")
+    for entry in stopped:
+        lines.append(f"   interrupted by a signal ({interrupted_text(entry)}): {entry['command']}")
     lines += [f"   denied: {command}" for command in denied]
     return lines
+
+
+def interrupted_text(entry: dict[str, Any]) -> str:
+    """``exit 130, after 75 s``: a signal ended it; the time is SpoolHQ's clock (T75)."""
+    seconds = entry.get("duration_s")
+    return f"exit {entry['exit_code']}" + ("" if seconds is None else f", after {seconds:.0f} s")
 
 
 def _coverage(attempt: Attempt) -> str | None:

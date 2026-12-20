@@ -3660,6 +3660,14 @@
             "type": "array",
             "title": "Failed"
           },
+          "interrupted": {
+            "items": {
+              "$ref": "#/components/schemas/InterruptedCommandView"
+            },
+            "type": "array",
+            "title": "Interrupted",
+            "default": []
+          },
           "denied": {
             "items": {
               "type": "string"
@@ -3674,7 +3682,7 @@
           "denied"
         ],
         "title": "AttemptCommands",
-        "description": "The agent's commands that failed, and those a backend reported refusing in a\nstructured field (T98). A failure is never shown as a denial."
+        "description": "The agent's commands that failed, those a signal interrupted (T75), and those a\nbackend reported refusing in a structured field (T98). A failure is never shown as a\ndenial, and an interrupted command is neither."
       },
       "AttemptFailure": {
         "properties": {
@@ -5527,6 +5535,36 @@
           "path"
         ],
         "title": "InspectRepo"
+      },
+      "InterruptedCommandView": {
+        "properties": {
+          "command": {
+            "type": "string",
+            "title": "Command"
+          },
+          "exit_code": {
+            "type": "integer",
+            "title": "Exit Code"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          }
+        },
+        "type": "object",
+        "required": [
+          "command",
+          "exit_code",
+          "duration_s"
+        ],
+        "title": "InterruptedCommandView"
       },
       "InvalidTicketView": {
         "properties": {

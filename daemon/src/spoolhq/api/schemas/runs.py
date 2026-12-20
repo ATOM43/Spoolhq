@@ -221,11 +221,21 @@ class FailedCommandView(BaseModel):
     """None when the backend reports no exit code in a field."""
 
 
+class InterruptedCommandView(BaseModel):
+    command: str
+    exit_code: int
+    """Above 128: a signal ended the command before it finished (T75)."""
+    duration_s: float | None
+    """On SpoolHQ's clock; None when the backend sent no start event."""
+
+
 class AttemptCommands(BaseModel):
-    """The agent's commands that failed, and those a backend reported refusing in a
-    structured field (T98). A failure is never shown as a denial."""
+    """The agent's commands that failed, those a signal interrupted (T75), and those a
+    backend reported refusing in a structured field (T98). A failure is never shown as a
+    denial, and an interrupted command is neither."""
 
     failed: list[FailedCommandView]
+    interrupted: list[InterruptedCommandView] = []
     denied: list[str]
 
     @classmethod
@@ -236,7 +246,8 @@ class AttemptCommands(BaseModel):
             FailedCommandView(**{k: e.get(k) for k in ("command", "exit_code")})
             for e in data["failed"]
         ]
-        return cls(failed=failed, denied=list(data["denied"]))
+        interrupted = [InterruptedCommandView(**e) for e in data.get("interrupted", [])]
+        return cls(failed=failed, interrupted=interrupted, denied=list(data["denied"]))
 
 
 class AttemptView(BaseModel):

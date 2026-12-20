@@ -297,7 +297,7 @@ The implementer may run the project's lint and test commands (and read-only git)
 - **Dependencies are installed first**, by the run loop, outside the sandbox, before the first implement ([run loop](run-loop.md#the-state-machine)). The implementer itself never runs `commands.install` and still can't download anything.
 - **uv works offline against the installed `.venv`.** Each implement gets a fresh per-run folder in the system temp folder (`spoolhq-cache-*`, never in the repository, removed after the run). The agent's environment gets `UV_OFFLINE=1`, `UV_FROZEN=1` and `UV_CACHE_DIR=<that folder>`, and the folder is the one path added to the sandbox's writable set: `sandbox.filesystem.allowWrite` for Claude Code and the Agent SDK, `"<folder>"="write"` in Codex's profile (writing roles only). uv writes its cache (a lock, interpreter info) even when the `.venv` is complete, and fails with `Could not acquire lock` when it can't; offline, it fails at once with `Network connectivity is disabled, but the requested data wasn't found in the cache` instead of on a DNS timeout.
 - **pnpm needs nothing more**: with `node_modules` installed and `npm_config_verify_deps_before_run=false`, `pnpm exec` and `pnpm run` work offline with a read-only home.
-- **The network stays off** for every role (`network={enabled=false}`, `allowedDomains: []`); a test asserts it.
+- **The network stays off** for every role (`allowedDomains: []` for Claude Code; for Codex `network={enabled=false}`, or on Linux for the implementer Codex's deny-all proxy, [below](#the-network-proxy-and-the-egress-check)); a test asserts it.
 
 Checked on 2026-11-28 with a synced uv project and a lint error: Codex 0.166.0 without the cache folder got exit code 2 (uv couldn't lock `~/.cache/uv`), with it the real exit code 1. Claude Code 2.1.332 reported exit code 1 either way (its sandbox already let uv write its default cache); the settings are the same for it so the two behave alike.
 
@@ -374,7 +374,7 @@ codex exec --json --ephemeral --ignore-user-config --ignore-rules --cd <worktree
 A writing policy (the implementer) gets Codex's `:workspace` profile plus SpoolHQ's deny list; a read-only one (the reviewer and the planner) may read only the worktree and Codex's `:minimal` runtime paths and write nothing:
 
 ```toml
-# implementer
+# implementer (on Linux: network={enabled=true} with -c features.network_proxy=true, below)
 {extends=":workspace", filesystem={"~/.ssh"="deny", …, "~/.codex"="deny"}, network={enabled=false}}
 # reviewer, planner
 {filesystem={":root"="deny", ":minimal"="read", ":workspace_roots"={"."="read"}, "~/.ssh"="deny", …}, network={enabled=false}}
@@ -384,6 +384,10 @@ The deny list is the [credential deny list](#the-credential-deny-list) plus Code
 
 Codex runs its own binary again inside bubblewrap, and the standalone installer puts it in `~/.codex/packages/standalone/releases/<version>/`. When the `codex` on `PATH` resolves into a denied Codex folder, that folder isn't denied as a whole: every entry is, except the folders on the way down to the release (the same rule as for a worktree inside the SpoolHQ home; symlinks are skipped, since bubblewrap can't mount over them and their targets are denied on their own). So `auth.json`, sessions and logs stay unreadable while the release (binaries only) can run. A read-only profile also gets `"<release>"="read"`, since `:root` is denied there and `:minimal` doesn't cover it.
 
+### The network proxy and the egress check
+
+On Linux, Codex's network-off sandbox is a seccomp filter that refuses `sendto` on every socket, a Unix socketpair included. asyncio wakes its event loop from another thread with exactly that call and ignores the error, so anything that drives a loop from a second thread, such as Starlette's `TestClient`, hung forever (T75; decision 694). So on Linux the implementer's profile is `network={enabled=true}` with `-c features.network_proxy=true`: its commands run in a private network namespace whose only way out is Codex's proxy, which allows no domain. DNS fails, a direct connection is unreachable, the proxy answers 403, and the namespace has its own loopback (the host's services can't be reached). That rests on the proxy's deny-all default rather than on the kernel, so each implementer session starts with an **egress check** (decision 695): `codex sandbox` with the session's profile runs `spool egress-probe`, which tries a DNS lookup, a direct TCP connection and an HTTP request. If any gets out, or the check can't run, the run ends as `error` naming what got out or why the check couldn't run. Read-only roles keep `network={enabled=false}`. macOS keeps network off and is untested; the check runs there too and stops the run if it can't run.
+
 ### The policy mapping
 
 | Part | Roles | How Codex enforces it |
@@ -391,7 +395,7 @@ Codex runs its own binary again inside bubblewrap, and the standalone installer 
 | Writes confined to the worktree | implementer | The `:workspace` profile: commands and file edits write only in the workspace root (the worktree) and the temp folders (all of `/tmp` on Linux: a real run wrote to a folder under `/tmp` outside its worktree, so a worktree in a temp folder is [refused](#refusals)); its `.git`, `.agents` and `.codex` stay read-only. Bubblewrap and seccomp on Linux, Seatbelt on macOS; Codex refuses a command it can't sandbox. |
 | Read-only | reviewer, planner | A profile with no `write` entry, reads confined to the worktree and `:minimal`. A file change by a read-only run stops it (`policy not enforced: …`). |
 | Approvals never asked | all | `approval_policy="never"`: nothing waits for a person and no command is escalated outside the sandbox. |
-| Network off | all | `network={enabled=false}` for the agent's commands, `web_search="disabled"`, apps (connectors), plugins and multi-agent off; MCP servers come only from the config files SpoolHQ doesn't load, and an `mcp_tool_call` or `web_search` item stops the run. |
+| Network off | all | `network={enabled=false}` for the agent's commands (the implementer on Linux: the [deny-all proxy](#the-network-proxy-and-the-egress-check), checked each session), `web_search="disabled"`, apps (connectors), plugins and multi-agent off; MCP servers come only from the config files SpoolHQ doesn't load, and an `mcp_tool_call` or `web_search` item stops the run. |
 | Denied reads | all | Every denied path is `deny` (no reads, no writes) in the profile, enforced by the same OS sandbox. |
 | The shell allowlist | all | Codex has no per-command allowlist. The OS sandbox with network off and denied reads stands in for it (below). |
 

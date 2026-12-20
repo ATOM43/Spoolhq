@@ -6,12 +6,13 @@ and ``error``; items are ``agent_message``, ``reasoning``, ``command_execution``
 ``file_change``, ``mcp_tool_call``, ``web_search``, ``todo_list`` and ``error``
 (https://learn.chatgpt.com/docs/non-interactive-mode, and the TypeScript SDK's
 ``events.ts`` and ``items.ts``). Like ``ClaudeStreamParser`` it is pure: it only looks at
-what it is fed.
+what it is fed, and at ``clock`` to time each command (T75).
 """
 
 import logging
 import re
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -83,8 +84,11 @@ class CodexStreamParser:
         read_only: bool,
         model: str = "",
         backend_version: str = "",
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._root = worktree.resolve()
+        self._clock = clock
+        self._command_starts: dict[str, float] = {}
         self._read_only = read_only
         self.model = model
         self.backend_version = backend_version
@@ -180,6 +184,7 @@ class CodexStreamParser:
                 # shortcut: a command counts for every open exec; two concurrent execs, one
                 # empty, would hide the empty one. Codex has shown only one at a time.
                 self._open_execs = {key: n + 1 for key, n in self._open_execs.items()}
+                self._command_starts.setdefault(item_id, self._clock())
             return self._command(kind, item_id, item)
         if kind == "item.started":
             return []
@@ -226,7 +231,9 @@ class CodexStreamParser:
         # Codex reports no refusal in any field, so a failed command is a failure, never a
         # denial: its output is another tool's prose and is not read to classify (T98).
         text = output if isinstance(output, str) else ""
-        events.append(ToolResult(item_id, text, failed, exit_code))
+        start = self._command_starts.pop(item_id, None)
+        duration = None if start is None else round(self._clock() - start, 1)
+        events.append(ToolResult(item_id, text, failed, exit_code, duration))
         return events
 
     def _file_change(self, item_id: str, item: Mapping[str, Any]) -> list[AgentEvent]:

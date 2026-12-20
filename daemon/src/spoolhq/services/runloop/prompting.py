@@ -14,6 +14,7 @@ from spoolhq.services.context import (
     DependencyView,
     FailedCommand,
     GateFailure,
+    InterruptedCommand,
     PreviousAttempt,
     ReviewNote,
     TicketView,
@@ -174,6 +175,9 @@ def previous_attempt(
         lint_command=ctx.project.commands.lint,
         denied=tuple(commands["denied"]),
         failed_commands=tuple(FailedCommand(**entry) for entry in commands["failed"]),
+        interrupted_commands=tuple(
+            InterruptedCommand(**entry) for entry in commands["interrupted"]
+        ),
     )
 
 

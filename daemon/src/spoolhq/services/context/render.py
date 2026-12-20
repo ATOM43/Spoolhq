@@ -259,6 +259,14 @@ def _previous_vars(previous: PreviousAttempt | None) -> dict[str, Any] | None:
             }
             for failed in previous.failed_commands
         ],
+        "interrupted_commands": [
+            {
+                "command": _clean(stopped.command, tag),
+                "exit_code": stopped.exit_code,
+                "seconds": None if stopped.duration_s is None else f"{stopped.duration_s:.0f}",
+            }
+            for stopped in previous.interrupted_commands
+        ],
         "excerpt_max": f"{GATE_EXCERPT_MAX:,}",
         "command_output_max": f"{COMMAND_OUTPUT_MAX:,}",
     }
