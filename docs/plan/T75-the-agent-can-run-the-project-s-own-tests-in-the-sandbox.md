@@ -22,7 +22,7 @@ Done when:
 - [x] Interrupted commands appear separately in the attempt summary and `spool runs show` (697)
 - [x] The five tickets are re-scored for wasted attempts, time and tokens
 - [x] Plan.md, this file and the totals are updated
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+- [x] Lint and tests pass, and CI is green on Linux, macOS and Windows
 
 ## Progress
 
