@@ -411,7 +411,8 @@ def implement_step(ctx: RunContext, attempt: Attempt, label: str) -> Step | None
         return send_back(ctx, attempt, note, Failure(FailureClass.AGENT_ERROR, ("run_note",)))
     decisions = [dataclasses.asdict(decision) for decision in note.decisions]
     ctx.run = record_run_note(ctx.run_log, ctx.run.id, note.progress, note.summary, decisions)
-    return lock_dependencies(ctx, attempt, start)
+    # Against main, not this attempt's start: a dependency an earlier attempt added unlocked.
+    return lock_dependencies(ctx, attempt, merge_base(ctx))
 
 
 def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:

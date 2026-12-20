@@ -153,3 +153,16 @@ def test_the_stamp_is_the_bare_command_without_a_lockfile(repo: Path) -> None:
     (repo / "yarn.lock").write_text("untracked\n", encoding="utf-8")
     commit_file(repo, "uv.lock.txt", "nope\n", "not a lockfile")
     assert stamp_text(repo, "just install") == changed
+
+
+def test_a_manifest_change_alone_changes_the_stamp_so_install_is_not_skipped(
+    repo: Path,
+) -> None:
+    """T12: package.json gained dependencies its unchanged lockfile lacked, and install
+    was skipped on every attempt because the stamp hashed lockfiles only."""
+    (repo / "frontend").mkdir()
+    commit_file(repo, "frontend/pnpm-lock.yaml", "lockfileVersion: 9\n", "lock")
+    commit_file(repo, "frontend/package.json", '{"dependencies": {}}\n', "manifest")
+    first = stamp_text(repo, "just install")
+    commit_file(repo, "frontend/package.json", '{"dependencies": {"a": "1.0.0"}}\n', "dep")
+    assert stamp_text(repo, "just install") != first

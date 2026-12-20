@@ -685,3 +685,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 679 · The retry prompt lists the commands that failed with their exit code and output; only a structured denial is said to stay denied · docs/decisions/runloop.md
 680 · With no network in the agent's sandbox, the implementer isn't offered `smoke` and is told SpoolHQ runs the smoke check · docs/decisions/runloop.md
 681 · An attempt shows its failed commands and its genuinely denied ones apart, each as icon and label with the command names · docs/decisions/desktop.md
+682 · The lock check compares the branch with the merge base, not the attempt with its own start · docs/decisions/runloop.md
+683 · The install stamp hashes the manifests as well as the lockfiles · docs/decisions/runloop.md
+684 · A `just` lock command whose recipe is missing blocks the ticket, decided by `just --show`'s exit status · docs/decisions/runloop.md
+685 · Rejecting held dependencies puts back only the declined ones; the hold names only those not yet approved · docs/decisions/runloop.md

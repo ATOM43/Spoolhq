@@ -21,9 +21,11 @@ The record of each step is the attempt's ``lock`` (``status``: ``lockfile_edited
 ``lock_failed``, ``locked``, ``restored``). See ``docs/run-loop.md#dependencies``.
 """
 
+import shlex
+from pathlib import PurePath
 from typing import Any
 
-from spoolhq.services.gates import GateStatus, exact_command, try_command
+from spoolhq.services.gates import GateResult, GateStatus, exact_command, try_command
 from spoolhq.services.git import run_git
 from spoolhq.services.projects import LOCKFILES, MANIFESTS
 from spoolhq.services.runloop.dependencies import dependency_changes, is_pinned
@@ -36,6 +38,7 @@ from spoolhq.services.runs import Attempt, AttemptKind, AttemptStatus, record_lo
 SPOOLHQ_AUTHOR = "SpoolHQ <spoolhq@localhost>"
 """The author of SpoolHQ's own commits on a ticket's branch; the committer stays the user."""
 DEFAULT_TIMEOUT_S = 600.0
+PROBE_TIMEOUT_S = 30.0
 LOCK_EXAMPLE = "`just lock`, a recipe running e.g. `uv lock` and `pnpm install --lockfile-only`"
 PIN_EXAMPLE = "package.json `1.2.3`, pyproject.toml `name==1.2.3`, Cargo.toml `=1.2.3`"
 
@@ -181,17 +184,23 @@ def _granted(ctx: RunContext) -> str | None:
     return None
 
 
-def _hold(ctx: RunContext, attempt: Attempt, base: str, changes: list[dict[str, Any]]) -> Ending:
+def _hold(
+    ctx: RunContext,
+    attempt: Attempt,
+    base: str,
+    changes: list[dict[str, Any]],
+    pending: list[dict[str, Any]],
+) -> Ending:
     """Wait for a person before anything is resolved: the attempt is ``interrupted`` (it
     never counts) and its record ``awaiting_approval``; ``spool run approve`` starts a
-    ``lock`` attempt, ``spool run reject`` a ``pr_changes`` one."""
+    ``lock`` attempt, ``spool run reject`` a ``pr_changes`` one. Only ``pending`` is asked."""
     record_lock(
         ctx.run_log,
         attempt,
         {"status": "awaiting_approval", "base": base, "dependencies": changes},
     )
     ctx.run_log.finish_attempt(attempt.id, AttemptStatus.INTERRUPTED)
-    listed = _listed(changes)
+    listed = _listed(pending)
     label = f"{ctx.ticket_id} attempt {attempt.number}"
     ctx.phase("dependencies", f"{label} · dependencies · awaiting approval: {listed}", attempt)
     project, tid = ctx.project.name, ctx.ticket_id
@@ -238,7 +247,7 @@ def lock_dependencies(ctx: RunContext, attempt: Attempt, base: str) -> Step | No
     if pending:
         by = _granted(ctx)
         if by is None:
-            return _hold(ctx, attempt, base, changes)
+            return _hold(ctx, attempt, base, changes, pending)
         how = "merge_policy.new_dependencies: allow" if by == "merge_policy" else ""
         how = how or "run.unattended_allow, without a person"
         text = f"{label} · dependencies · {_listed(pending)} approved by {how}"
@@ -268,6 +277,16 @@ def _run_lock(
     record |= {"command": command}
     if result.status is not GateStatus.PASSED:
         _restore(ctx, "HEAD", changed)
+        if recipe := missing_recipe(ctx, argv, result):
+            log.finish_attempt(attempt.id, AttemptStatus.ERROR)
+            record_lock(log, attempt, record | {"status": "lock_failed", "missing": recipe})
+            return Ending(
+                EndKind.BLOCKED,
+                f"SpoolHQ's lock command `{command}` can't run: the justfile has no recipe "
+                f"`{recipe}`; declare a `{recipe}` recipe in the justfile (e.g. one running "
+                "`uv lock` and `pnpm install --lockfile-only`), or another commands.lock in "
+                "project.yaml, then unblock the ticket",
+            )
         how = "timed out" if result.status is GateStatus.TIMED_OUT else "failed"
         record_lock(log, attempt, record | {"status": "lock_failed", "excerpt": result.excerpt})
         message = (
@@ -292,6 +311,21 @@ def _run_lock(
     return None
 
 
+def missing_recipe(ctx: RunContext, argv: list[str], result: GateResult) -> str | None:
+    """The recipe a failed ``just <recipe>`` lock command names when ``just --show <recipe>``
+    also exits non-zero: decided by exit status, never by reading just's output (627)."""
+    if result.exit_code is None or PurePath(argv[0]).stem.lower() != "just":
+        return None
+    # shortcut: the first non-flag argument is the recipe; a flag taking a value
+    # (`--justfile x`) misreads it, so upgrade if a project declares one.
+    at = next((i for i, arg in enumerate(argv[1:], 1) if not arg.startswith("-")), None)
+    if at is None:
+        return None
+    probe = shlex.join([*argv[:at], "--show", argv[at]])
+    shown = try_command("install", probe, ctx.worktree.path, PROBE_TIMEOUT_S, ctx.flags.cancel)
+    return argv[at] if shown.status is GateStatus.FAILED and shown.exit_code else None
+
+
 # --- after a person decided -----------------------------------------------------------
 
 
@@ -310,10 +344,22 @@ def lock_approved(ctx: RunContext, attempt: Attempt) -> Step | None:
     return lock_dependencies(ctx, attempt, base)
 
 
+def _kept(ctx: RunContext, base: str, manifest: str, approved: set[Any]) -> str:
+    """The newest commit on the branch (first parent, HEAD back to ``base``) where
+    ``manifest`` adds or changes only approved dependencies against ``base``; else ``base``."""
+    for sha in _git(ctx, "rev-list", "--first-parent", f"{base}..HEAD").split():
+        changes = dependency_changes(ctx.worktree.path, base, sha)
+        mine = [c for c in changes if c["manifest"] == manifest and c["after"] is not None]
+        if all(_key(change) in approved for change in mine):
+            return sha
+    return base
+
+
 def settle_declined(ctx: RunContext, attempt: Attempt) -> None:
-    """An attempt after a dependency hold that a person rejected: the manifests go back to
-    what they were before the held attempt, in a SpoolHQ commit, so no unlocked change
-    stays on the branch; the agent gets the person's note."""
+    """An attempt after a dependency hold that a person rejected: each manifest with a
+    declined dependency goes back to its newest state holding only approved ones, in a
+    SpoolHQ commit, so no unlocked change stays on the branch and nothing approved earlier
+    is lost; the agent gets the person's note."""
     held = _held(ctx)
     lock = (held.lock or {}) if held is not None else {}
     if (
@@ -322,11 +368,18 @@ def settle_declined(ctx: RunContext, attempt: Attempt) -> None:
         or lock.get("status") != "awaiting_approval"
     ):
         return
-    manifests = sorted({change["manifest"] for change in lock.get("dependencies", ())})
-    _restore(ctx, str(lock["base"]), manifests)
+    approved = set(approvals(ctx))
+    declined = [
+        change
+        for change in lock.get("dependencies", ())
+        if change["after"] is not None and _key(change) not in approved
+    ]
+    manifests = sorted({change["manifest"] for change in declined})
+    for manifest in manifests:
+        _restore(ctx, _kept(ctx, str(lock["base"]), manifest, approved), [manifest])
     sha = spoolhq_commit(ctx, attempt, manifests, "declined dependencies removed")
     record_lock(ctx.run_log, held, {**lock, "status": "declined", "commit": sha})
-    text = f"{ctx.ticket_id} · dependencies · declined; {', '.join(manifests)} put back"
+    text = f"{ctx.ticket_id} · dependencies · declined {_listed(declined)}; put back"
     ctx.phase("dependencies", text, attempt)
 
 

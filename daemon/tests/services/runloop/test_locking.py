@@ -665,3 +665,136 @@ def test_a_lock_command_that_writes_other_files_blocks_and_is_discarded(
     assert "changed files that aren't lockfiles (hello.py)" in (final.reason or "")
     assert (worktree_of(repo) / "hello.py").read_text(encoding="utf-8") == "x = 1\n"
     assert gates.calls == []
+
+
+# --- against the merge base (T97 follow-up) -------------------------------------------
+
+
+def _locks(registry: RunRegistry, run_id: int) -> list[dict[str, object]]:
+    events = log_of(registry).events_since(0, run_id=run_id, limit=10_000)
+    return [e.payload for e in events if e.kind is EventKind.ATTEMPT_LOCK]
+
+
+def test_a_dependency_an_earlier_attempt_left_unlocked_is_locked_before_the_gates(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    registry: RunRegistry,
+    projects_dir: Path,
+    repo: Path,
+) -> None:
+    """The lock check compared each attempt with its own start, so a pinned dependency
+    an earlier attempt added unlocked was never seen again (T12)."""
+    commit(repo, MANIFEST, package(), "manifest")
+    commit(repo, LOCK, "lockfileVersion: '9.0'\n", "lockfile")
+    configure(projects_dir, lock=lock_command(), merge_policy__new_dependencies="allow")
+    unlocked = {MANIFEST: package(**{"left-pad": "1.3.0"})}
+    later = [transcripts.implement({"b.py": "y = 1\n"})]  # an unrelated file only
+    block_then_break(make_loop, transcripts, projects_dir, repo, unlocked, later)
+
+    log = log_of(registry)
+    run = log.list_runs()[0]
+    assert run.status is RunStatus.DONE, run.reason
+    resumed = log.list_attempts(run.id)[-1]
+    record = resumed.lock or {}
+    assert record["status"] == "locked" and record["files"] == [LOCK]
+    assert [d["name"] for d in record["dependencies"]] == ["left-pad"]
+    seen = phases(log, run.id)
+    last_implement = len(seen) - 1 - seen[::-1].index("implement")
+    assert seen.index("lock", last_implement) < seen.index("gates", last_implement)
+
+
+def test_a_manifest_ahead_of_a_lockfile_matching_main_is_locked_not_failed_at_install(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    registry: RunRegistry,
+    projects_dir: Path,
+    repo: Path,
+) -> None:
+    """T12's branch: package.json had the new dependencies, the lockfile was main's, and
+    install failed ERR_PNPM_OUTDATED_LOCKFILE every attempt. Now install isn't skipped,
+    its recovery locks, and a later attempt with the lockfile current commits nothing."""
+    commit(repo, MANIFEST, package(), "manifest")
+    commit(repo, LOCK, "lockfileVersion: '9.0'\n", "lockfile")
+    configure(
+        projects_dir,
+        lock=lock_command(),
+        merge_policy__new_dependencies="allow",
+        commands__install=fake_tool_cmd("lockfile-current", MANIFEST, LOCK),
+    )
+    unlocked = {MANIFEST: package(**{"left-pad": "1.3.0"})}
+    later = [transcripts.implement({"b.py": "y = 1\n"})]
+    block_then_break(make_loop, transcripts, projects_dir, repo, unlocked, later)
+
+    log = log_of(registry)
+    run = log.list_runs()[0]
+    assert run.status is RunStatus.DONE, run.reason
+    commits = [lock["commit"] for lock in _locks(registry, run.id) if lock["status"] == "locked"]
+    assert len(commits) == 2 and commits[1] is None  # locked once, then already current
+    author, _, files = commit_of(repo, str(commits[0]))
+    assert author == SPOOLHQ_AUTHOR and files == [LOCK]
+
+
+def test_a_missing_lock_recipe_is_reported_as_missing_with_what_to_declare(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    registry: RunRegistry,
+    projects_dir: Path,
+    repo: Path,
+) -> None:
+    """`just lock` with no `lock` recipe: told apart by `just --show lock`'s exit status,
+    never by just's message, and never sent to the agent to check names and versions."""
+    commit(repo, "justfile", "other:\n    echo other\n", "justfile")
+    configure(projects_dir, lock="just lock", merge_policy__new_dependencies="allow")
+    added = {MANIFEST: package(**{"left-pad": "1.3.0"}), "hello.py": "x = 1\n"}
+    loop, gates = make_loop([transcripts.implement(added)])
+
+    run = run_once(loop)
+
+    log = log_of(registry)
+    final = log.get_run(run.id)
+    assert final.status is RunStatus.BLOCKED
+    reason = final.reason or ""
+    assert "the justfile has no recipe `lock`" in reason
+    assert "declare a `lock` recipe in the justfile" in reason
+    assert "check each name" not in reason
+    [attempt] = log.list_attempts(run.id)
+    assert (attempt.lock or {})["missing"] == "lock"
+    assert attempt.failure is None  # not the agent's to fix
+    assert gates.calls == []
+
+
+def test_rejecting_one_dependency_keeps_one_approved_earlier_on_the_branch(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    registry: RunRegistry,
+    projects_dir: Path,
+    repo: Path,
+) -> None:
+    commit(repo, MANIFEST, package(), "manifest")
+    commit(repo, LOCK, "lockfileVersion: '9.0'\n", "lockfile")
+    configure(projects_dir, lock=lock_command())  # new_dependencies: approve
+    both = package(**{"is-odd": "3.0.1", "left-pad": "1.3.0"})
+    loop, _ = make_loop(
+        [
+            transcripts.implement({MANIFEST: package(**{"left-pad": "1.3.0"})}),
+            transcripts.implement({MANIFEST: both}),
+            transcripts.implement({"hello.py": "x = 3\n"}),
+        ],
+        [transcripts.review("approve")],
+        gates=[failing("tests/t.py::test_a"), PASSING],
+    )
+
+    run = run_once(loop)
+    loop.approve("demo", "T01")  # left-pad: locked, then the gates fail
+    loop.wait("demo")
+    held = log_of(registry).get_run(run.id)
+    assert held.status is RunStatus.AWAITING_APPROVAL
+    assert "is-odd 3.0.1" in (held.reason or "") and "left-pad" not in (held.reason or "")
+    loop.reject("demo", "T01", "no is-odd")
+    loop.wait("demo")
+
+    log = log_of(registry)
+    assert log.get_run(run.id).status is RunStatus.DONE
+    [declined] = [lock for lock in _locks(registry, run.id) if lock["status"] == "declined"]
+    manifest = json.loads(run_git(repo, "show", f"{declined['commit']}:{MANIFEST}"))
+    assert manifest["dependencies"] == {"left-pad": "1.3.0"}

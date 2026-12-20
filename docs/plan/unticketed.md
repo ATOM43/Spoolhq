@@ -315,3 +315,13 @@ A follow-up to [T83](T83-the-planner-names-the-interface-each-ticket-creates.md)
 - **Re-score:** run 2 (sim-dashboard, 11 tickets, 33 items): 1 rejected, T11 item 2 (DECISIONS.md). sim-dashboard-detailed-local (20 tickets, 97 items): none. Only fakes were used; the real planner was not run.
 - **Left out:** tickets drafted from a request (Add ticket) don't ask for checks; their items are unmarked and reported as unvalidated.
 - [x] CI is green on Linux, macOS and Windows
+
+## Lock dependencies against the merge base (2026-12-20)
+
+A follow-up to [T97](T97-the-agent-declares-a-dependency-spoolhq-locks-it.md). T12 in sim-dashboard-detailed-local had `react-router-dom` and `@tanstack/react-query` in `package.json` but not in its lockfile, and install failed `ERR_PNPM_OUTDATED_LOCKFILE` on every attempt: the lock check compared each attempt with its own start, and the install stamp hashed lockfiles only, so recovery never ran.
+
+- **Base:** `lock_dependencies` compares the branch with the merge base; approved ones aren't asked again, and current lockfiles make no commit. Decision 682.
+- **Stamp:** manifests are hashed too, so a manifest change runs install and its recovery. Decision 683.
+- **Missing recipe:** a failing `just lock` whose `just --show lock` also fails blocks, saying the recipe is missing and what to declare; it never asks the agent to check names and versions. Decision 684.
+- **Reject:** only the declined dependencies are put back; the hold lists only those not yet approved. Decision 685.
+- Verified with fakes and real git (and real `just` for the missing recipe), not against a copy of T12's real branch.

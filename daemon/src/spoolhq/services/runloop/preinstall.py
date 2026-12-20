@@ -4,8 +4,8 @@ The implementer runs the project's lint and tests offline in its sandbox, so the
 find the packages already installed. ``commands.install`` runs here exactly as the
 install gate does: outside the sandbox, with the network, its log in the attempt folder.
 A stamp in the worktree's own git folder (removed with the worktree, never tracked)
-records that it passed, with a hash of the tracked lockfiles, so later attempts and
-resumed runs skip it until the command or a lockfile changes.
+records that it passed, with a hash of the tracked lockfiles and manifests, so later
+attempts and resumed runs skip it until the command, a lockfile or a manifest changes.
 """
 
 import hashlib
@@ -14,6 +14,7 @@ from pathlib import Path
 from spoolhq.services.gates import GateResult, GateStatus, run_gates
 from spoolhq.services.git import run_git
 from spoolhq.services.projects import LOCKFILES
+from spoolhq.services.runloop.dependencies import is_manifest
 from spoolhq.services.runloop.locking import recover_install
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.retries import Step
@@ -31,10 +32,13 @@ def stamp_path(worktree: Path) -> Path:
 
 
 def stamp_text(worktree: Path, command: str) -> str:
-    """The command, plus the SHA-256 of every tracked lockfile (``LOCKFILES``, at any
-    depth: paths and bytes as they are on disk); the bare command when there is none."""
+    """The command, plus the SHA-256 of every tracked lockfile and manifest (``LOCKFILES``,
+    ``MANIFESTS``, at any depth: paths and bytes as they are on disk); the bare command
+    when there is none. A manifest the lockfile doesn't match yet never skips install."""
     listed = run_git(["ls-files", "-z"], worktree).check().stdout.split("\0")
-    locks = sorted(path for path in listed if path.rsplit("/", 1)[-1] in LOCKFILES)
+    locks = sorted(
+        path for path in listed if path.rsplit("/", 1)[-1] in LOCKFILES or is_manifest(path)
+    )
     digest = hashlib.sha256()
     for path in locks:
         file = worktree / path

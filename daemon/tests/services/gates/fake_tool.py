@@ -8,6 +8,7 @@ lockfile-integrity <lockfile> [marker] (a stand-in pnpm install: fails like pnpm
 Standard library only.
 """
 
+import json
 import os
 import socket
 import subprocess
@@ -119,6 +120,14 @@ def main() -> int:
             print(f"ERR_PNPM_MISSING_TARBALL_INTEGRITY {len(bad)} lockfile entries failed")
             return 1
         print("Lockfile is up to date")
+        return 0
+    if mode == "lockfile-current":  # pnpm's frozen install: every dependency in the lockfile
+        manifest, lock = Path(sys.argv[2]), Path(sys.argv[3])
+        locked = lock.read_text(encoding="utf-8") if lock.is_file() else ""
+        deps = json.loads(manifest.read_text(encoding="utf-8")).get("dependencies", {})
+        if missing := [name for name in deps if name not in locked]:
+            print(f"ERR_PNPM_OUTDATED_LOCKFILE {' '.join(missing)}")
+            return 1
         return 0
     if mode == "write":
         Path(sys.argv[2]).write_text(sys.argv[3], encoding="utf-8")
