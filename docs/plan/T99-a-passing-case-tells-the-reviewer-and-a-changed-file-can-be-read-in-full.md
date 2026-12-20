@@ -18,7 +18,7 @@ Done when:
 - [x] The reviewer's context, `spool` and the Review tab name the gate and case behind each gate-checked item
 - [x] The `not_checked` block message assigns no blame and lists the ways forward
 - [x] Plan.md, the T99 file and the totals are updated, with T99 before T94
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+- [x] Lint and tests pass, and CI is green on Linux, macOS and Windows
 
 ## Progress
 
