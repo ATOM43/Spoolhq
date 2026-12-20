@@ -16,6 +16,7 @@ from spoolhq.services.runs import (
     RunLog,
     attempt_dir,
     record_failure,
+    record_lock,
     record_repair,
     write_artifact,
 )
@@ -320,6 +321,36 @@ def test_an_attempt_carries_its_failure_class_and_repair(
         "stop": "no_progress",
     }
     assert view["repair"] == {**repair, "refused": None}
+    assert view["lock"] is None
+
+
+def test_an_attempt_carries_spoolhqs_lock_commit(
+    client: TestClient, token: str, workspace: Path
+) -> None:
+    log = _log(client, workspace)
+    run = log.start_run("T01")
+    attempt = log.start_attempt(run.id, AttemptKind.INITIAL, backend="fake")
+    change = {"manifest": "package.json", "name": "left-pad", "before": None, "after": "1.3.0"}
+    record_lock(
+        log,
+        attempt,
+        {
+            "status": "locked",
+            "approved_by": "user",
+            "dependencies": [change],
+            "command": "just lock",
+            "files": ["pnpm-lock.yaml"],
+            "commit": "1a2b3c4d5e",
+        },
+    )
+    body = client.get(f"/api/projects/demo/runs/{run.id}", headers=auth(token)).json()
+    view = body["attempts"][0]["lock"]
+    assert view["status"] == "locked" and view["commit"] == "1a2b3c4d5e"
+    assert view["dependencies"] == [change]
+    assert view["summary"] == (
+        "lockfiles written and committed by SpoolHQ · left-pad 1.3.0 in package.json · "
+        "pnpm-lock.yaml · approved by user · SpoolHQ commit 1a2b3c4"
+    )
 
 
 def test_attempt_artifacts(client: TestClient, token: str, workspace: Path, tmp_path: Path) -> None:

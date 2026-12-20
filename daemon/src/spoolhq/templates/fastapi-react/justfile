@@ -17,6 +17,13 @@ install:
     pnpm --dir frontend install --frozen-lockfile
     pnpm --dir frontend exec playwright install --only-shell chromium
 
+# Resolve both manifests and rewrite both lockfiles (network). The only thing that writes
+# backend/uv.lock and frontend/pnpm-lock.yaml: SpoolHQ runs it after an agent changes a
+# dependency in pyproject.toml or package.json.
+lock:
+    uv lock --directory backend
+    pnpm --dir frontend install --lockfile-only
+
 # Lint, format-check and type-check both packages, and check file sizes.
 lint:
     uv run --directory backend ruff check

@@ -18,7 +18,7 @@ Every rule is evaluated, and every one that holds is recorded, not just the firs
 | `review_required` | the ticket has `review_required: true` (set by the planner or you) | `the ticket is marked review_required` |
 | `diff_size` | added plus removed lines exceed `merge_policy.max_diff_lines` (default 400). Lockfiles (`uv.lock`, `poetry.lock`, `pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `Cargo.lock`, in any folder) don't count; binary files count as 0 lines | `812 lines > 400` |
 | `protected_paths` | any changed, added, deleted or renamed path (the old or the new name) matches a protected pattern | the matching paths, at most 10, then `and N more` |
-| `new_dependencies` | the diff adds a dependency name to a manifest, and `merge_policy.new_dependencies` is `approve` (the default) | the names, at most 10, then `and N more`; the drawer's chip reads `Adds dependencies: httpx, left-pad` |
+| `new_dependencies` | the diff adds a dependency name to a manifest, and `merge_policy.new_dependencies` is `approve` (the default) | the names, at most 10, then `and N more`; the drawer's chip reads `Adds dependencies: httpx, left-pad`. Since T97 the same setting is applied earlier, before SpoolHQ resolves anything ([run loop](run-loop.md#dependencies)), and names approved there aren't asked about again here |
 | `unanchored_criteria` | only with `run.unattended: true`: the ticket carries the planner's `unanchored_criteria` flag | `no gate checks its criteria beyond smoke` |
 | `hold_mode` | `run.integration: hold` | `run.integration is hold` |
 

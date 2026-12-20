@@ -16,7 +16,7 @@ import typer
 
 from spoolhq.cli.common import fail, settings, table
 from spoolhq.services.projects import ProjectError, project_dir
-from spoolhq.services.runloop import describe, gates_report
+from spoolhq.services.runloop import describe, describe_lock, gates_report
 from spoolhq.services.runs import (
     ArtifactName,
     Attempt,
@@ -47,13 +47,16 @@ COVERAGE_MARKS = {"passed": "✓", "failed": "✗", "not_checked": "-"}
 
 def _failure(attempt: Attempt) -> str:
     """The failure class (T71), ``(no_progress)`` if it stopped the ticket, and
-    ``+repair`` when SpoolHQ ran the formatter on it: ``format+repair``."""
+    ``+repair`` when SpoolHQ ran the formatter on it: ``format+repair``; ``+lock`` when
+    SpoolHQ locked its dependencies (T97)."""
     failure, text = attempt.failure, ""
     if failure:
         stop = failure.get("stop")
         text = str(failure["class"]) + (f"({stop})" if stop else "")
     if attempt.repair:
         text += "+repair"
+    if (attempt.lock or {}).get("status") == "locked":
+        text += "+lock"
     return text or NONE
 
 
@@ -223,6 +226,10 @@ def show_command(
     ]
     for line in table([ATTEMPT_COLUMNS, *rows]):
         typer.echo(f"  {line}")
+    if locks := [a for a in attempts if a.lock]:
+        typer.echo("\nDependencies:")
+        for attempt in locks:
+            typer.echo(f"  {attempt.number}  {describe_lock(attempt.lock or {})}")
     if checks := [check for attempt in attempts if (check := _coverage(attempt))]:
         typer.echo("\nCoverage:")
         for check in checks:

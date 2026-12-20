@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 from spoolhq.services.git import staged_changes
 from spoolhq.services.runloop.acceptance import release_held
 from spoolhq.services.runloop.dependencies import added_dependencies
+from spoolhq.services.runloop.locking import approved_names
 from spoolhq.services.runloop.machine import RETRIES_RESET
 from spoolhq.services.runloop.model import (
     NotBlockedError,
@@ -41,6 +42,7 @@ from spoolhq.services.runs import (
     RunLog,
     RunStatus,
     attempt_files,
+    record_lock,
     record_policy,
 )
 from spoolhq.services.tickets import load_ticket
@@ -77,7 +79,9 @@ def decide(ctx: RunContext, main_sha: str) -> DeliveryMode:
     changes = staged_changes(ctx.worktree.path, main_sha)
     added = []
     if project.merge_policy.new_dependencies == "approve":
+        approved_before = approved_names(ctx)  # asked before locking (T97): not twice
         added = added_dependencies(ctx.worktree.path, main_sha, changes)
+        added = [name for name in added if name not in approved_before]
     decision = evaluate(
         review_required=ctx.ticket.meta.review_required,
         changes=changes,
@@ -129,13 +133,26 @@ def approve(loop: "RunLoop", project: str, ticket_id: str) -> Run:
     """Integrate a ticket waiting in ``awaiting_approval``: one the policy held for a
     person (that approval is recorded), or one held by a dirty main checkout or an
     interrupted integration (then the policy runs again as usual). A ticket the
-    acceptance authoring pass held never ran: it goes back to ``ready``."""
+    acceptance authoring pass held never ran: it goes back to ``ready``. One held for new
+    dependencies before locking (T97) continues with a ``lock`` attempt."""
     settings, workspace, run_log = loop._project(project)
     with loop._mutex:
         loop._check_free(project)
         latest = _waiting(loop, run_log, project, ticket_id)
-        if not run_log.list_attempts(latest.id):  # held by the acceptance authoring pass
+        attempts = run_log.list_attempts(latest.id)
+        if not attempts:  # held by the acceptance authoring pass
             return release_held(run_log, latest, settings, projects_dir=loop.projects_dir)
+        held = attempts[-1]
+        if (held.lock or {}).get("status") == "awaiting_approval":  # before locking (T97)
+            record_lock(
+                run_log, held, {**(held.lock or {}), "status": "approved", "approved_by": "user"}
+            )
+            payload = {
+                "message": "new dependencies approved by the user",
+                "approved_dependencies": held.id,
+            }
+            run_log.append_event(latest.id, EventKind.LOG, payload)
+            return loop._continue(settings, workspace, run_log, latest, None, AttemptKind.LOCK)
         if latest.policy is not None and latest.policy.get("mode") == "approval":
             attempt = run_log.list_attempts(latest.id)[-1]
             payload = {"message": "approved by the user", "approved_attempt": attempt.id}

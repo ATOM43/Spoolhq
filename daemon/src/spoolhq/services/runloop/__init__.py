@@ -35,6 +35,7 @@ from spoolhq.services.runloop.integrator import (
     Integrator,
 )
 from spoolhq.services.runloop.lock import RUN_LOCK, take_run_lock
+from spoolhq.services.runloop.locking import describe_lock
 from spoolhq.services.runloop.loop import Mode, RunLoop
 from spoolhq.services.runloop.machine import drive, next_kind
 from spoolhq.services.runloop.model import (
@@ -110,6 +111,7 @@ __all__ = [
     "cancel_all",
     "delivery_mode",
     "describe",
+    "describe_lock",
     "drive",
     "evaluate",
     "next_kind",

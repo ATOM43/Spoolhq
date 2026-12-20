@@ -41,6 +41,7 @@ commands:
   format_check: just format-check   # optional; needed with format
   smoke: just smoke # optional
   start: just start # optional
+  lock: just lock   # optional; needed for an agent to add a dependency
 coverage_report: backend/coverage.xml   # optional
 coverage_floor: 80                      # optional
 sample_data: Inputs                     # optional
@@ -54,6 +55,7 @@ acceptance_dir: tests/acceptance        # optional
 | `commands.install`, `commands.lint`, `commands.test` | yes | Copied into `project.yaml`'s `commands`. Same rule as there: no shell syntax (`&&`, pipes, redirects…), see [gates](gates.md#no-shell). |
 | `commands.dev` | no | Same rule. Documentation only: SpoolHQ never runs it and `project.yaml` doesn't store it. |
 | `commands.format`, `commands.format_check`, `commands.smoke`, `commands.start` | no | Same rule. Checked by the [contract check](#the-contract-check) when declared, and copied into a generated project's `project.yaml` when declared (only the template sets them; the New project form doesn't). `format_check` is the formatter in check mode (non-zero when files would change, alters nothing), run by the [format gate](gates.md#format); a template declaring `format` declares it too (a test over the built-in templates checks). `smoke` is the [smoke gate](gates.md#smoke)'s command; `start` starts the app in a non-reload mode on the port given as its last argument and keeps running until stopped. |
+| `commands.lock` | no | Same rule. Resolves the manifests and rewrites the lockfiles, and is the only thing allowed to write a lockfile ([run loop](run-loop.md#dependencies)). Like `install` it needs the network, so the agent never runs it: SpoolHQ runs it outside the agent's sandbox, through the same exact-match command path as the gates, after a ticket changes a dependency in a manifest and the change is approved, then commits the lockfiles as its own commit. Copied into a generated project's `project.yaml` when declared. The contract check doesn't run it (it would resolve against the network); a project without it can still change manifests, but a dependency change blocks the ticket with a message naming `commands.lock`. `fastapi-react` declares `just lock`: `uv lock --directory backend` then `pnpm --dir frontend install --lockfile-only`. |
 | `coverage_report` | no | The report the `test` command writes (Cobertura XML or a JSON summary), a repo-relative path without `..`. Copied into `project.yaml` as `gates.coverage_report`, so the [test guard](gates.md#coverage) compares totals from the first ticket. |
 | `coverage_floor` | no | Number from 0 to 100: the total no ticket may go below. Copied into `project.yaml` as `gates.coverage_floor`; without it a project has no floor. |
 | `acceptance_dir` | no | Where its projects keep the tickets' acceptance cases, a repo-relative path without `..`. Copied into `project.yaml` as `gates.acceptance_dir` ([acceptance](gates.md#acceptance)). |

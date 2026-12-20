@@ -18,6 +18,7 @@ from spoolhq.services.projects.files import (
 from spoolhq.services.projects.model import (
     DEFAULT_PROTECTED_PATHS,
     LOCKFILES,
+    MANIFESTS,
     NO_TEST_COMMAND,
     Commands,
     ContextSettings,
@@ -60,6 +61,7 @@ __all__ = [
     "Limits",
     "DEFAULT_PROTECTED_PATHS",
     "LOCKFILES",
+    "MANIFESTS",
     "MergePolicy",
     "NO_TEST_COMMAND",
     "Project",

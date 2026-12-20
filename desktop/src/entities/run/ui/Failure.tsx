@@ -3,13 +3,20 @@ import {
   CircleAlert,
   ClipboardCheck,
   FlaskConical,
+  FileLock,
   Flame,
   GitMerge,
+  History,
   Gauge,
   KeyRound,
   ListX,
+  Lock,
   ServerCrash,
   Package,
+  PackageCheck,
+  PackageMinus,
+  PackagePlus,
+  PackageX,
   MessageSquareWarning,
   Paintbrush,
   Percent,
@@ -24,6 +31,7 @@ import {
 import type { RunAttempt } from "../model/queries";
 
 type Kind = NonNullable<RunAttempt["failure"]>["kind"];
+type LockStatus = NonNullable<RunAttempt["lock"]>["status"];
 
 const KINDS: Record<Kind, { icon: LucideIcon; label: string }> = {
   install: { icon: Package, label: "Install" },
@@ -42,21 +50,37 @@ const KINDS: Record<Kind, { icon: LucideIcon; label: string }> = {
   provider_overloaded: { icon: ServerCrash, label: "Provider overloaded" },
   policy_denied: { icon: ShieldX, label: "Denied by policy" },
   merge_conflict: { icon: GitMerge, label: "Merge conflict" },
+  lockfile_edited: { icon: FileLock, label: "Lockfile edited by the agent" },
   unknown: { icon: CircleAlert, label: "Unknown failure" },
 };
 
+/** What SpoolHQ did with the attempt's dependencies (T97). */
+const LOCKS: Record<LockStatus, { icon: LucideIcon; label: string }> = {
+  lockfile_edited: { icon: FileLock, label: "Lockfile put back by SpoolHQ" },
+  unpinned: { icon: PackageX, label: "Dependency not pinned" },
+  no_lock_command: { icon: PackageX, label: "No lock command" },
+  awaiting_approval: { icon: PackagePlus, label: "Dependencies wait for you" },
+  approved: { icon: PackageCheck, label: "Dependencies approved" },
+  declined: { icon: PackageMinus, label: "Dependencies declined" },
+  lock_failed: { icon: PackageX, label: "Lock failed" },
+  locked: { icon: Lock, label: "Locked by SpoolHQ" },
+  restored: { icon: History, label: "Lockfiles restored from main" },
+};
+
 /** What a failed attempt failed on (T71), always an icon and its label; with the
- * no-progress stop and SpoolHQ's formatting repair when the attempt had them. */
+ * no-progress stop, SpoolHQ's formatting repair and its dependency step (lock commit,
+ * approval, restore: SpoolHQ's own, not the agent's) when the attempt had them. */
 export function FailureBadge({
   attempt,
 }: {
-  attempt: Pick<RunAttempt, "failure" | "repair">;
+  attempt: Pick<RunAttempt, "failure" | "repair" | "lock">;
 }) {
-  const { failure, repair } = attempt;
-  if (!failure && !repair) {
+  const { failure, repair, lock } = attempt;
+  if (!failure && !repair && !lock) {
     return null;
   }
   const kind = failure ? KINDS[failure.kind] : null;
+  const locked = lock ? LOCKS[lock.status] : null;
   return (
     <span className="flex flex-wrap items-center gap-2 text-sm">
       {kind && failure ? (
@@ -78,6 +102,13 @@ export function FailureBadge({
         <span className="flex items-center gap-1 text-ink-muted">
           <WandSparkles aria-hidden className="size-4" />
           Formatted by SpoolHQ
+        </span>
+      ) : null}
+      {locked && lock ? (
+        <span className="flex items-center gap-1 text-ink-muted">
+          <locked.icon aria-hidden className="size-4" />
+          <span className="font-medium">{locked.label}</span>
+          <span>· {lock.summary}</span>
         </span>
       ) : null}
     </span>

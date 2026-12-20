@@ -196,6 +196,7 @@ class RunLog:
             prompt_sha256=row[15],
             failure=json.loads(row[16]) if row[16] is not None else None,
             repair=json.loads(row[17]) if row[17] is not None else None,
+            lock=json.loads(row[18]) if row[18] is not None else None,
         )
 
     @staticmethod

@@ -3672,6 +3672,7 @@
               "provider_overloaded",
               "policy_denied",
               "merge_conflict",
+              "lockfile_edited",
               "unknown"
             ],
             "title": "Kind"
@@ -3708,6 +3709,95 @@
         ],
         "title": "AttemptFailure",
         "description": "What a failed attempt failed on (T71)."
+      },
+      "AttemptLock": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "lockfile_edited",
+              "unpinned",
+              "no_lock_command",
+              "awaiting_approval",
+              "approved",
+              "declined",
+              "lock_failed",
+              "locked",
+              "restored"
+            ],
+            "title": "Status"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "dependencies": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Dependencies",
+            "default": []
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files",
+            "default": []
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
+          },
+          "approved_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By"
+          },
+          "command": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "summary"
+        ],
+        "title": "AttemptLock",
+        "description": "The attempt's dependencies and what SpoolHQ did about them (T97)."
       },
       "AttemptRepair": {
         "properties": {
@@ -3836,6 +3926,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/AttemptRepair"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lock": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttemptLock"
               },
               {
                 "type": "null"
@@ -7361,6 +7461,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/AttemptRepair"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lock": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttemptLock"
               },
               {
                 "type": "null"

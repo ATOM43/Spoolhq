@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from spoolhq.services.runloop import Current, Merged, describe
+from spoolhq.services.runloop import Current, Merged, describe, describe_lock
 from spoolhq.services.runs import Attempt, Run, RunPage, RunStats
 
 NOTE_MAX = 100_000
@@ -150,6 +150,7 @@ FailureKind = Literal[
     "provider_overloaded",
     "policy_denied",
     "merge_conflict",
+    "lockfile_edited",
     "unknown",
 ]
 
@@ -182,6 +183,38 @@ class AttemptRepair(BaseModel):
     gates_passed: bool
 
 
+class AttemptLock(BaseModel):
+    """The attempt's dependencies and what SpoolHQ did about them (T97)."""
+
+    status: Literal[
+        "lockfile_edited",
+        "unpinned",
+        "no_lock_command",
+        "awaiting_approval",
+        "approved",
+        "declined",
+        "lock_failed",
+        "locked",
+        "restored",
+    ]
+    summary: str
+    """One line: what happened, the dependencies, files, approver and SpoolHQ's commit."""
+    dependencies: list[dict[str, str | None]] = []
+    """Each change: ``manifest``, ``name``, ``before`` and ``after`` (``None``: absent)."""
+    files: list[str] = []
+    commit: str | None = None
+    """SpoolHQ's own commit (author SpoolHQ), apart from the agent's attempt commits."""
+    approved_by: str | None = None
+    command: str | None = None
+
+    @classmethod
+    def of(cls, data: dict[str, Any] | None) -> "AttemptLock | None":
+        if data is None:
+            return None
+        fields = {key: data[key] for key in cls.model_fields if key in data and key != "summary"}
+        return cls(**fields, summary=describe_lock(data))
+
+
 class AttemptView(BaseModel):
     number: int
     """Counts per ticket across its runs; the artifact URL uses it."""
@@ -197,6 +230,7 @@ class AttemptView(BaseModel):
     ended_at: str | None
     failure: AttemptFailure | None = None
     repair: AttemptRepair | None = None
+    lock: AttemptLock | None = None
 
     @classmethod
     def of(cls, attempt: Attempt) -> "AttemptView":
@@ -213,6 +247,7 @@ class AttemptView(BaseModel):
             ended_at=attempt.ended_at,
             failure=AttemptFailure.of(attempt.failure),
             repair=AttemptRepair(**attempt.repair) if attempt.repair else None,
+            lock=AttemptLock.of(attempt.lock),
         )
 
 

@@ -1,10 +1,10 @@
-"""New dependencies: the names a ticket adds to its manifests, for the merge policy.
+"""Dependencies in manifests: the names a ticket adds, for the merge policy, and every
+dependency it adds, removes or changes, for locking (T97).
 
 Manifests are read with the standard library: ``pyproject.toml`` (project, optional
 and group dependencies), ``package.json`` (``dependencies``, ``devDependencies``),
 ``Cargo.toml`` (``[dependencies]``, dev, build and workspace ones) and
-``requirements*.txt``. A name in a manifest after the ticket but not before counts;
-version changes and lockfiles don't. A manifest that doesn't parse has no names.
+``requirements*.txt``. A manifest that doesn't parse has no dependencies.
 """
 
 import json
@@ -16,9 +16,21 @@ from pathlib import Path
 from typing import Any
 
 from spoolhq.services.git import ChangedFile, run_git
+from spoolhq.services.projects import MANIFESTS
 
-MANIFESTS = ("pyproject.toml", "package.json", "Cargo.toml", "requirements*.txt")
 _REQUIREMENT = re.compile(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:[\[<>=!~;@ ]|$)")
+_SEMVER = r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?"
+_PINNED_NPM = re.compile(_SEMVER)
+_PINNED_CARGO = re.compile(r"=\s*" + _SEMVER)
+# name[extras] == version [; marker]: one exact version, no wildcard, no second clause.
+_PINNED_PYTHON = re.compile(
+    r"\s*[A-Za-z0-9][A-Za-z0-9._-]*\s*(?:\[[^\]]*\])?\s*===?\s*[A-Za-z0-9][A-Za-z0-9.+!_-]*\s*(?:;.*)?"
+)
+
+
+def is_manifest(path: str) -> bool:
+    name = path.rsplit("/", 1)[-1]
+    return any(fnmatchcase(name, pattern) for pattern in MANIFESTS)
 
 
 def _python_name(requirement: Any) -> str | None:
@@ -26,30 +38,44 @@ def _python_name(requirement: Any) -> str | None:
     return re.sub(r"[-_.]+", "-", match.group(1)).lower() if match else None
 
 
-def _keys(*tables: Any) -> set[str]:
-    return {key for table in tables if isinstance(table, dict) for key in table}
+def _table(*tables: Any) -> dict[str, str]:
+    """Key to spec: a string as it is; a Cargo table as its ``version``, then the rest of
+    the table as JSON (no version: all of it as JSON)."""
+    found: dict[str, str] = {}
+    for table in tables:
+        for key, value in (table if isinstance(table, dict) else {}).items():
+            if isinstance(value, dict) and isinstance(value.get("version"), str):
+                rest = {k: v for k, v in value.items() if k != "version"}
+                value = value["version"] + (f" {json.dumps(rest, sort_keys=True)}" if rest else "")
+            found[key] = value if isinstance(value, str) else json.dumps(value, sort_keys=True)
+    return found
 
 
-def _requirements(*lists: Any) -> set[str]:
-    names = (_python_name(item) for items in lists if isinstance(items, list) for item in items)
-    return {name for name in names if name}
+def _requirements(*lists: Any) -> dict[str, str]:
+    found: dict[str, str] = {}
+    for items in lists:
+        for item in items if isinstance(items, list) else ():
+            if name := _python_name(item):
+                found[name] = item.strip()
+    return found
 
 
-def manifest_names(name: str, text: str) -> set[str]:
-    """The dependency names declared in the manifest file ``name`` (its base name)."""
+def manifest_specs(name: str, text: str) -> dict[str, str]:
+    """Each dependency declared in the manifest file ``name`` (its base name), with its
+    version spec as written (a requirement string for Python)."""
     try:
         if name == "package.json":
             data = json.loads(text)
-            return _keys(data.get("dependencies"), data.get("devDependencies"))
+            return _table(data.get("dependencies"), data.get("devDependencies"))
         if name.endswith(".txt"):
             lines = (line.split("#", 1)[0] for line in text.splitlines())
             return _requirements([line for line in lines if not line.lstrip().startswith("-")])
         data = tomllib.loads(text)
     except (ValueError, AttributeError):
-        return set()
+        return {}
     if name == "Cargo.toml":
         workspace = data.get("workspace")
-        return _keys(
+        return _table(
             data.get("dependencies"),
             data.get("dev-dependencies"),
             data.get("build-dependencies"),
@@ -66,6 +92,23 @@ def manifest_names(name: str, text: str) -> set[str]:
     )
 
 
+def manifest_names(name: str, text: str) -> set[str]:
+    """The dependency names declared in the manifest file ``name`` (its base name)."""
+    return set(manifest_specs(name, text))
+
+
+def is_pinned(manifest: str, spec: str) -> bool:
+    """Whether ``spec`` names one exact version: ``1.2.3`` in ``package.json``, ``=1.2.3``
+    in ``Cargo.toml``, ``name==1.2.3`` for Python. A range, a tag, a path or a git source
+    is not."""
+    name = manifest.rsplit("/", 1)[-1]
+    if name == "package.json":
+        return _PINNED_NPM.fullmatch(spec) is not None
+    if name == "Cargo.toml":
+        return _PINNED_CARGO.fullmatch(spec.split(" {", 1)[0]) is not None
+    return "*" not in spec and _PINNED_PYTHON.fullmatch(spec) is not None
+
+
 def _show(worktree: Path, revision: str) -> str:
     shown = run_git(("show", revision), worktree)
     return shown.stdout if shown.returncode == 0 else ""
@@ -76,8 +119,25 @@ def added_dependencies(worktree: Path, base: str, changes: Iterable[ChangedFile]
     added: set[str] = set()
     for change in changes:
         name = change.path.rsplit("/", 1)[-1]
-        if not any(fnmatchcase(name, pattern) for pattern in MANIFESTS):
+        if not is_manifest(name):
             continue
         before = manifest_names(name, _show(worktree, f"{base}:{change.old_path or change.path}"))
         added |= manifest_names(name, _show(worktree, f":{change.path}")) - before
     return sorted(added)
+
+
+def dependency_changes(worktree: Path, base: str, head: str = "HEAD") -> list[dict[str, Any]]:
+    """Every dependency the manifests change between ``base`` and ``head``: ``manifest``,
+    ``name``, ``before`` and ``after`` (a spec, ``None`` when absent), sorted. A renamed
+    manifest counts as removed and added."""
+    listed = run_git(("diff", "--name-only", "--no-renames", "-z", base, head), worktree)
+    found: list[dict[str, Any]] = []
+    for path in sorted(p for p in listed.check().stdout.split("\0") if p and is_manifest(p)):
+        name = path.rsplit("/", 1)[-1]
+        before = manifest_specs(name, _show(worktree, f"{base}:{path}"))
+        after = manifest_specs(name, _show(worktree, f"{head}:{path}"))
+        for dep in sorted(before.keys() | after.keys()):
+            if before.get(dep) != after.get(dep):
+                was, now = before.get(dep), after.get(dep)
+                found.append({"manifest": path, "name": dep, "before": was, "after": now})
+    return found

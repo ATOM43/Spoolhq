@@ -1140,13 +1140,44 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "install" | "format" | "lint" | "test" | "coverage" | "file_size" | "secret_scan" | "test_guard" | "smoke" | "acceptance" | "review" | "agent_error" | "usage_limited" | "provider_overloaded" | "policy_denied" | "merge_conflict" | "unknown";
+            kind: "install" | "format" | "lint" | "test" | "coverage" | "file_size" | "secret_scan" | "test_guard" | "smoke" | "acceptance" | "review" | "agent_error" | "usage_limited" | "provider_overloaded" | "policy_denied" | "merge_conflict" | "lockfile_edited" | "unknown";
             /** Failed */
             failed: string[];
             /** Fingerprint */
             fingerprint: string;
             /** Stop */
             stop?: "no_progress" | null;
+        };
+        /**
+         * AttemptLock
+         * @description The attempt's dependencies and what SpoolHQ did about them (T97).
+         */
+        AttemptLock: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "lockfile_edited" | "unpinned" | "no_lock_command" | "awaiting_approval" | "approved" | "declined" | "lock_failed" | "locked" | "restored";
+            /** Summary */
+            summary: string;
+            /**
+             * Dependencies
+             * @default []
+             */
+            dependencies: {
+                [key: string]: string | null;
+            }[];
+            /**
+             * Files
+             * @default []
+             */
+            files: string[];
+            /** Commit */
+            commit?: string | null;
+            /** Approved By */
+            approved_by?: string | null;
+            /** Command */
+            command?: string | null;
         };
         /**
          * AttemptRepair
@@ -1191,6 +1222,7 @@ export interface components {
             ended_at: string | null;
             failure?: components["schemas"]["AttemptFailure"] | null;
             repair?: components["schemas"]["AttemptRepair"] | null;
+            lock?: components["schemas"]["AttemptLock"] | null;
         };
         /** BackendView */
         BackendView: {
@@ -2366,6 +2398,7 @@ export interface components {
             ended_at: string | null;
             failure?: components["schemas"]["AttemptFailure"] | null;
             repair?: components["schemas"]["AttemptRepair"] | null;
+            lock?: components["schemas"]["AttemptLock"] | null;
             /** Run Id */
             run_id: number;
         };

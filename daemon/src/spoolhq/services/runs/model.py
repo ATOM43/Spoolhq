@@ -51,6 +51,8 @@ class AttemptKind(StrEnum):
     REVIEW_RETRY = "review_retry"
     CONFLICT_RETRY = "conflict_retry"
     PR_CHANGES = "pr_changes"
+    LOCK = "lock"
+    """No agent: SpoolHQ locks dependencies a person approved, then gates and review (T97)."""
     PLAN = "plan"
     DRAFT = "draft"
 
@@ -76,6 +78,8 @@ class EventKind(StrEnum):
     ATTEMPT_FINISHED = "attempt.finished"
     ATTEMPT_REPAIR = "attempt.repair"
     """SpoolHQ ran the project's formatter on the attempt (T71): ``command``, ``files``."""
+    ATTEMPT_LOCK = "attempt.lock"
+    """SpoolHQ's handling of the attempt's dependencies (T97): the ``Attempt.lock`` record."""
     AGENT_MESSAGE = "agent.message"
     AGENT_TOOL_CALL = "agent.tool_call"
     AGENT_FILE_EDIT = "agent.file_edit"
@@ -157,6 +161,9 @@ class Attempt:
     """What it failed on (T71): ``class``, ``failed``, ``fingerprint``, maybe ``stop``."""
     repair: dict[str, Any] | None = None
     """The formatter SpoolHQ ran on it (T71): ``command``, ``files``, ``gates_passed``."""
+    lock: dict[str, Any] | None = None
+    """The dependencies it changed and what SpoolHQ did about them (T97): ``status``,
+    ``dependencies``, and once locked ``command``, ``files``, ``commit``."""
 
 
 @dataclass(frozen=True)

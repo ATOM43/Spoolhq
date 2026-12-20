@@ -1,7 +1,10 @@
 """A stand-in lint/test tool for the gate tests: ``python fake_tool.py <mode> [arg]``.
 
 Modes: pass, fail-test, lint-error, sleep, sleep-with-child <pid file>, flood,
-print-env, ansi, marker <file>, append <file> (a line per run), echo-fail <text>, bind [port].
+print-env, ansi, marker <file>, append <file> (a line per run), echo-fail <text>, bind [port],
+write <path> <text> (a stand-in lock command: writes the file, relative to the folder),
+lockfile-integrity <lockfile> [marker] (a stand-in pnpm install: fails like pnpm on a
+`resolution:` line with no integrity, or whenever the marker file exists).
 Standard library only.
 """
 
@@ -107,6 +110,18 @@ def main() -> int:
     if mode == "append":
         with Path(sys.argv[2]).open("a", encoding="utf-8") as file:
             file.write("ran\n")
+        return 0
+    if mode == "lockfile-integrity":
+        lock = Path(sys.argv[2])
+        lines = lock.read_text(encoding="utf-8").splitlines() if lock.is_file() else []
+        bad = [line for line in lines if "resolution:" in line and "integrity" not in line]
+        if bad or (len(sys.argv) > 3 and Path(sys.argv[3]).exists()):
+            print(f"ERR_PNPM_MISSING_TARBALL_INTEGRITY {len(bad)} lockfile entries failed")
+            return 1
+        print("Lockfile is up to date")
+        return 0
+    if mode == "write":
+        Path(sys.argv[2]).write_text(sys.argv[3], encoding="utf-8")
         return 0
     raise SystemExit(f"unknown mode {mode!r}")
 

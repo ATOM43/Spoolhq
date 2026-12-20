@@ -1,0 +1,384 @@
+"""The agent declares a dependency, SpoolHQ locks it (T97).
+
+The implementer has no network and may not write the package store, so it can't resolve
+anything; a lockfile it writes by hand is a forgery that only an integrity check would
+catch. So the agent edits manifests only, and this module does the rest, outside its
+sandbox:
+
+- ``refuse_lockfiles``: an attempt whose own commits touch a lockfile (``LOCKFILES``) is
+  sent back as ``lockfile_edited`` before the gates, the lockfiles put back as they were.
+- ``lock_dependencies``: when an attempt changes the dependencies in a manifest, each added
+  or changed one must name an exact version; the ``new_dependencies`` policy approves the
+  list *before* anything is resolved (a person, or ``merge_policy.new_dependencies: allow``,
+  or ``run.unattended_allow`` in unattended mode); then the declared ``commands.lock`` runs
+  through the exact-match command path, like a gate, and SpoolHQ commits the lockfiles it
+  wrote as its own commit.
+- ``recover_install``: an install that fails with lockfiles differing from main gets them
+  restored from main, locked again when the manifests changed, and one more try.
+
+The record of each step is the attempt's ``lock`` (``status``: ``lockfile_edited``,
+``unpinned``, ``no_lock_command``, ``awaiting_approval``, ``approved``, ``declined``,
+``lock_failed``, ``locked``, ``restored``). See ``docs/run-loop.md#dependencies``.
+"""
+
+from typing import Any
+
+from spoolhq.services.gates import GateStatus, exact_command, try_command
+from spoolhq.services.git import run_git
+from spoolhq.services.projects import LOCKFILES, MANIFESTS
+from spoolhq.services.runloop.dependencies import dependency_changes, is_pinned
+from spoolhq.services.runloop.failures import Failure, FailureClass, send_back
+from spoolhq.services.runloop.guards import attempt_message, merge_base
+from spoolhq.services.runloop.model import Ending, EndKind, RunContext
+from spoolhq.services.runloop.retries import Step
+from spoolhq.services.runs import Attempt, AttemptKind, AttemptStatus, record_lock
+
+SPOOLHQ_AUTHOR = "SpoolHQ <spoolhq@localhost>"
+"""The author of SpoolHQ's own commits on a ticket's branch; the committer stays the user."""
+DEFAULT_TIMEOUT_S = 600.0
+LOCK_EXAMPLE = "`just lock`, a recipe running e.g. `uv lock` and `pnpm install --lockfile-only`"
+PIN_EXAMPLE = "package.json `1.2.3`, pyproject.toml `name==1.2.3`, Cargo.toml `=1.2.3`"
+
+
+def _git(ctx: RunContext, *args: str) -> str:
+    return run_git(args, ctx.worktree.path).check().stdout
+
+
+def is_lockfile(path: str) -> bool:
+    return path.rsplit("/", 1)[-1] in LOCKFILES
+
+
+def head(ctx: RunContext) -> str:
+    return _git(ctx, "rev-parse", "HEAD").strip()
+
+
+def spoolhq_commit(ctx: RunContext, attempt: Attempt, paths: list[str], what: str) -> str | None:
+    """Commit ``paths`` (only those) as SpoolHQ: author ``SPOOLHQ_AUTHOR``, subject
+    ``spool: T12 attempt 3 · <what> by SpoolHQ``. The new sha, or None when nothing changed."""
+    if not paths:
+        return None
+    indexed = set(_git(ctx, "ls-files", "-z", "--", *paths).split("\0"))
+    # A path gone from both the index and the disk is already staged as removed.
+    present = [p for p in paths if p in indexed or (ctx.worktree.path / p).exists()]
+    if present:
+        _git(ctx, "add", "-A", "--", *present)
+    if run_git(("diff", "--cached", "--quiet"), ctx.worktree.path).returncode == 0:
+        return None
+    message = f"{attempt_message(ctx.ticket_id, attempt.number)} · {what} by SpoolHQ"
+    _git(
+        ctx,
+        "-c",
+        "user.useConfigOnly=true",
+        "commit",
+        "--no-verify",
+        f"--author={SPOOLHQ_AUTHOR}",
+        "-m",
+        message,
+    )
+    return head(ctx)
+
+
+def _restore(ctx: RunContext, source: str, paths: list[str]) -> None:
+    """Make ``paths`` what they are at ``source``: tracked ones restored (removed when
+    ``source`` has none), untracked ones deleted."""
+    if not paths:
+        return
+    tracked = set(_git(ctx, "ls-files", "-z", "--", *paths).split("\0"))
+    tracked |= set(
+        _git(ctx, "ls-tree", "-r", "-z", "--name-only", source, "--", *paths).split("\0")
+    )
+    restore = [path for path in paths if path in tracked]
+    if restore:
+        _git(ctx, "restore", f"--source={source}", "--staged", "--worktree", "--", *restore)
+    for path in paths:
+        if path not in tracked:
+            (ctx.worktree.path / path).unlink(missing_ok=True)
+
+
+def _changed(ctx: RunContext) -> list[str]:
+    out = _git(ctx, "status", "--porcelain", "-z", "--untracked-files=all")
+    return sorted({entry[3:] for entry in out.split("\0") if len(entry) > 3})
+
+
+def _listed(changes: list[dict[str, Any]]) -> str:
+    def one(change: dict[str, Any]) -> str:
+        if change["after"] is None:
+            return f"{change['name']} removed from {change['manifest']}"
+        python = not change["manifest"].endswith(("package.json", "Cargo.toml"))
+        spec = change["after"] if python else f"{change['name']} {change['after']}"
+        was = f" (was {change['before']})" if change["before"] is not None else ""
+        return f"{spec}{was} in {change['manifest']}"
+
+    return ", ".join(one(change) for change in changes)
+
+
+# --- the guard ------------------------------------------------------------------------
+
+
+def edited_lockfiles(ctx: RunContext, start: str) -> list[str]:
+    """The lockfiles the commits since ``start`` (this attempt's) add, change or delete. A
+    merge commit counts only the files it changes from every parent (``-c``), so taking
+    main's lockfile in a conflict resolution is not an edit."""
+    # First parent only: main's own commits, brought in by a merge, are never the agent's.
+    since = f"{start}..HEAD"
+    out = _git(ctx, "log", "--first-parent", "-c", "--format=", "--name-only", "-z", since)
+    return sorted({path.strip("\n") for path in out.split("\0") if is_lockfile(path.strip("\n"))})
+
+
+def refuse_lockfiles(ctx: RunContext, attempt: Attempt, start: str) -> Step | None:
+    """Send the attempt back as ``lockfile_edited`` when it touched a lockfile, after
+    putting those lockfiles back as they were at ``start`` in a SpoolHQ commit, so the
+    next attempt starts from lockfiles no agent wrote."""
+    files = edited_lockfiles(ctx, start)
+    if not files:
+        return None
+    _restore(ctx, start, files)
+    sha = spoolhq_commit(ctx, attempt, files, "lockfiles restored")
+    record_lock(ctx.run_log, attempt, {"status": "lockfile_edited", "files": files, "commit": sha})
+    ctx.step("policy", "failed", attempt)
+    message = (
+        f"Lockfiles are generated by SpoolHQ, never by the agent: you changed {', '.join(files)}, "
+        "and SpoolHQ put them back. To add or change a dependency, edit only the manifest "
+        f"({', '.join(MANIFESTS)}) with an exact pinned version ({PIN_EXAMPLE}); SpoolHQ "
+        "resolves it, writes the lockfile and commits it"
+    )
+    return send_back(ctx, attempt, message, Failure(FailureClass.LOCKFILE_EDITED, tuple(files)))
+
+
+# --- approval and locking -------------------------------------------------------------
+
+
+def _key(change: dict[str, Any]) -> tuple[str, str, str | None]:
+    return change["manifest"], change["name"], change["after"]
+
+
+def approvals(ctx: RunContext) -> dict[tuple[str, str, str | None], str]:
+    """Each dependency change approved in this run (``approved`` or ``locked`` records),
+    with who approved it: ``user``, ``merge_policy`` or ``unattended_allow``."""
+    found: dict[tuple[str, str, str | None], str] = {}
+    for earlier in ctx.run_log.list_attempts(ctx.run.id):
+        lock = earlier.lock or {}
+        if lock.get("status") in ("approved", "locked") and lock.get("approved_by"):
+            for change in lock.get("dependencies", ()):
+                found[_key(change)] = lock["approved_by"]
+    return found
+
+
+def approved_names(ctx: RunContext) -> set[str]:
+    """The dependency names approved before locking in this run, which the merge policy
+    doesn't ask about a second time."""
+    return {name for _, name, after in approvals(ctx) if after is not None}
+
+
+def _granted(ctx: RunContext) -> str | None:
+    """Who approves new dependencies without asking: the merge policy's ``allow``, or
+    ``run.unattended_allow`` in unattended mode; None when a person must."""
+    project = ctx.project
+    if project.merge_policy.new_dependencies == "allow":
+        return "merge_policy"
+    if project.run.unattended and "new_dependencies" in project.run.unattended_allow:
+        return "unattended_allow"
+    return None
+
+
+def _hold(ctx: RunContext, attempt: Attempt, base: str, changes: list[dict[str, Any]]) -> Ending:
+    """Wait for a person before anything is resolved: the attempt is ``interrupted`` (it
+    never counts) and its record ``awaiting_approval``; ``spool run approve`` starts a
+    ``lock`` attempt, ``spool run reject`` a ``pr_changes`` one."""
+    record_lock(
+        ctx.run_log,
+        attempt,
+        {"status": "awaiting_approval", "base": base, "dependencies": changes},
+    )
+    ctx.run_log.finish_attempt(attempt.id, AttemptStatus.INTERRUPTED)
+    listed = _listed(changes)
+    label = f"{ctx.ticket_id} attempt {attempt.number}"
+    ctx.phase("dependencies", f"{label} · dependencies · awaiting approval: {listed}", attempt)
+    project, tid = ctx.project.name, ctx.ticket_id
+    return Ending(
+        EndKind.HELD,
+        f"new dependencies need your approval before SpoolHQ resolves them: {listed}; "
+        f"approve with `spool run approve {project} {tid}` (SpoolHQ then locks them and runs "
+        f'the gates) or reject with `spool run reject {project} {tid} --note "..."`',
+    )
+
+
+def lock_dependencies(ctx: RunContext, attempt: Attempt, base: str) -> Step | None:
+    """When the manifests' dependencies differ between ``base`` and HEAD: check each new
+    version is pinned, approve, run ``commands.lock`` outside the sandbox and commit the
+    lockfiles as SpoolHQ. None when there is nothing to lock or it was locked; otherwise
+    the run's next step (held for approval, sent back, or blocked)."""
+    changes = dependency_changes(ctx.worktree.path, base)
+    if not changes:
+        return None
+    log, label = ctx.run_log, f"{ctx.ticket_id} attempt {attempt.number}"
+    fetched = [change for change in changes if change["after"] is not None]
+    unpinned = [c for c in fetched if not is_pinned(c["manifest"], c["after"])]
+    if unpinned:
+        record_lock(log, attempt, {"status": "unpinned", "dependencies": unpinned})
+        message = (
+            f"Each dependency must name one exact version, not a range: {_listed(unpinned)}. "
+            f"Pin it ({PIN_EXAMPLE}); SpoolHQ resolves and locks it"
+        )
+        failed = tuple(f"unpinned {change['name']}" for change in unpinned)
+        return send_back(ctx, attempt, message, Failure(FailureClass.POLICY_DENIED, failed))
+    command = ctx.project.commands.lock
+    if not command:
+        record_lock(log, attempt, {"status": "no_lock_command", "dependencies": changes})
+        log.finish_attempt(attempt.id, AttemptStatus.ERROR)
+        return Ending(
+            EndKind.BLOCKED,
+            f"the agent changed dependencies ({_listed(changes)}) and project.yaml declares no "
+            f"commands.lock, so nothing may write the lockfiles; declare commands.lock (e.g. "
+            f"{LOCK_EXAMPLE}), then unblock the ticket",
+        )
+    approved = approvals(ctx)
+    pending = [change for change in fetched if _key(change) not in approved]
+    by: str | None = approved.get(_key(fetched[0]), "") if fetched else ""  # removals fetch nothing
+    if pending:
+        by = _granted(ctx)
+        if by is None:
+            return _hold(ctx, attempt, base, changes)
+        how = "merge_policy.new_dependencies: allow" if by == "merge_policy" else ""
+        how = how or "run.unattended_allow, without a person"
+        text = f"{label} · dependencies · {_listed(pending)} approved by {how}"
+        ctx.phase("dependencies", text, attempt)
+    return _run_lock(ctx, attempt, command, {"approved_by": by, "dependencies": changes})
+
+
+def _run_lock(
+    ctx: RunContext, attempt: Attempt, command: str, record: dict[str, Any]
+) -> Step | None:
+    """Run the declared lock command like a gate (argument list, no shell, the gates'
+    scrubbed environment, the install gate's timeout, outside the sandbox) and commit the
+    lockfiles it rewrote. It may write nothing but lockfiles."""
+    log, label = ctx.run_log, f"{ctx.ticket_id} attempt {attempt.number}"
+    argv = exact_command(command, {"lock": ctx.project.commands.lock})
+    if isinstance(argv, str):  # project.yaml validates it, so only a changed setting
+        log.finish_attempt(attempt.id, AttemptStatus.ERROR)
+        return Ending(EndKind.BLOCKED, f"commands.lock can't run: {argv}")
+    ctx.phase("lock", f"{label} · lock · {command}", attempt)
+    timeout = ctx.project.gates.command_timeouts().get("install", DEFAULT_TIMEOUT_S)
+    result = try_command("install", command, ctx.worktree.path, timeout, ctx.flags.cancel)
+    changed = _changed(ctx)
+    others = [path for path in changed if not is_lockfile(path)]
+    if ctx.flags.cancel.is_set():
+        _restore(ctx, "HEAD", changed)
+        return None  # the caller's next check stops the run
+    record |= {"command": command}
+    if result.status is not GateStatus.PASSED:
+        _restore(ctx, "HEAD", changed)
+        how = "timed out" if result.status is GateStatus.TIMED_OUT else "failed"
+        record_lock(log, attempt, record | {"status": "lock_failed", "excerpt": result.excerpt})
+        message = (
+            f"SpoolHQ's lock command `{command}` {how} resolving the dependencies "
+            f"({_listed(record['dependencies'])}); check each name and exact version exists:\n"
+            f"{result.excerpt}"
+        )
+        return send_back(ctx, attempt, message, Failure(FailureClass.INSTALL, ("lock",)))
+    if others:
+        _restore(ctx, "HEAD", changed)
+        log.finish_attempt(attempt.id, AttemptStatus.ERROR)
+        record_lock(log, attempt, record | {"status": "lock_failed", "files": others})
+        return Ending(
+            EndKind.BLOCKED,
+            f"the lock command `{command}` changed files that aren't lockfiles "
+            f"({', '.join(others)}); it may only rewrite lockfiles",
+        )
+    sha = spoolhq_commit(ctx, attempt, changed, "lockfiles")
+    record_lock(log, attempt, record | {"status": "locked", "files": changed, "commit": sha})
+    done = f"{sha[:7]} ({', '.join(changed)})" if sha else "lockfiles already current"
+    ctx.phase("lock", f"{label} · lock · committed by SpoolHQ {done}", attempt)
+    return None
+
+
+# --- after a person decided -----------------------------------------------------------
+
+
+def _held(ctx: RunContext) -> Attempt | None:
+    """The run's latest attempt waiting for dependency approval, if the last one is."""
+    attempts = [a for a in ctx.run_log.list_attempts(ctx.run.id) if a.lock is not None]
+    latest = attempts[-1] if attempts else None
+    status = (latest.lock or {}).get("status") if latest is not None else None
+    return latest if status in ("awaiting_approval", "approved") else None
+
+
+def lock_approved(ctx: RunContext, attempt: Attempt) -> Step | None:
+    """A ``lock`` attempt: lock what the held attempt changed, now approved."""
+    held = _held(ctx)
+    base = str((held.lock or {}).get("base")) if held is not None else merge_base(ctx)
+    return lock_dependencies(ctx, attempt, base)
+
+
+def settle_declined(ctx: RunContext, attempt: Attempt) -> None:
+    """An attempt after a dependency hold that a person rejected: the manifests go back to
+    what they were before the held attempt, in a SpoolHQ commit, so no unlocked change
+    stays on the branch; the agent gets the person's note."""
+    held = _held(ctx)
+    lock = (held.lock or {}) if held is not None else {}
+    if (
+        held is None
+        or attempt.kind is AttemptKind.LOCK
+        or lock.get("status") != "awaiting_approval"
+    ):
+        return
+    manifests = sorted({change["manifest"] for change in lock.get("dependencies", ())})
+    _restore(ctx, str(lock["base"]), manifests)
+    sha = spoolhq_commit(ctx, attempt, manifests, "declined dependencies removed")
+    record_lock(ctx.run_log, held, {**lock, "status": "declined", "commit": sha})
+    text = f"{ctx.ticket_id} · dependencies · declined; {', '.join(manifests)} put back"
+    ctx.phase("dependencies", text, attempt)
+
+
+# --- recovering a broken lockfile -----------------------------------------------------
+
+
+def recover_install(ctx: RunContext, attempt: Attempt) -> tuple[list[str], Step | None]:
+    """Install failed: restore every lockfile that differs from main (the merge base)
+    from main, in a SpoolHQ commit, and lock again when the manifests' dependencies
+    differ from main's. The lockfiles restored, and the run's next step when locking
+    can't go on (approval, a send-back, a block). Nothing restored and nothing to lock
+    means install fails for another reason: ``([], None)``."""
+    base = merge_base(ctx)
+    listed = _git(ctx, "diff", "--name-only", "--no-renames", "-z", base, "HEAD")
+    restored = sorted(path for path in listed.split("\0") if is_lockfile(path))
+    if restored:
+        _restore(ctx, base, restored)
+        sha = spoolhq_commit(ctx, attempt, restored, "lockfiles restored from main")
+        record_lock(ctx.run_log, attempt, {"status": "restored", "files": restored, "commit": sha})
+        text = f"{ctx.ticket_id} attempt {attempt.number} · install · restored from main: "
+        ctx.phase("install", text + ", ".join(restored), attempt)
+    if not restored and not dependency_changes(ctx.worktree.path, base):
+        return [], None
+    return restored, lock_dependencies(ctx, attempt, base)
+
+
+# --- for people -----------------------------------------------------------------------
+
+_SAID = {
+    "lockfile_edited": "the agent edited lockfiles, refused",
+    "unpinned": "a dependency without an exact version, sent back",
+    "no_lock_command": "dependencies changed but no commands.lock is declared",
+    "awaiting_approval": "new dependencies wait for your approval before locking",
+    "approved": "new dependencies approved",
+    "declined": "new dependencies declined",
+    "lock_failed": "the lock command failed",
+    "locked": "lockfiles written and committed by SpoolHQ",
+    "restored": "lockfiles restored from main by SpoolHQ",
+}
+
+
+def describe_lock(lock: dict[str, Any]) -> str:
+    """One line for the CLI and the Run tab: what happened, then the dependencies, files,
+    approver and SpoolHQ's commit."""
+    status = str(lock.get("status", ""))
+    parts = [_SAID.get(status, status)]
+    if changes := lock.get("dependencies"):
+        parts.append(_listed(list(changes)))
+    if files := lock.get("files"):
+        parts.append(", ".join(files))
+    if by := lock.get("approved_by"):
+        parts.append(f"approved by {by}")
+    if commit := lock.get("commit"):
+        parts.append(f"SpoolHQ commit {str(commit)[:7]}")
+    return " · ".join(parts)

@@ -92,6 +92,7 @@ def test_init_generates_one_commit_and_fills_the_commands(
         "format_check": "just format-check",
         "smoke": "just smoke",
         "start": "just start",
+        "lock": "just lock",
     }
     assert project.template is not None
     assert project.template.name == "fastapi-react"

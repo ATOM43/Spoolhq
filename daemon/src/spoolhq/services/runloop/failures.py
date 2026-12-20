@@ -16,13 +16,16 @@ from spoolhq.services.agents import Outcome
 from spoolhq.services.gates import GATE_OK, GateResult, GateRun
 from spoolhq.services.review import ReviewResult
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
-from spoolhq.services.runloop.retries import ROUND_STARTS
+from spoolhq.services.runloop.retries import ROUND_STARTS, Step, retry_or_block
 from spoolhq.services.runs import (
+    ArtifactName,
     Attempt,
+    AttemptKind,
     AttemptStatus,
     EventKind,
     RunLog,
     record_failure,
+    write_artifact,
 )
 
 
@@ -43,6 +46,8 @@ class FailureClass(StrEnum):
     PROVIDER_OVERLOADED = "provider_overloaded"
     POLICY_DENIED = "policy_denied"
     MERGE_CONFLICT = "merge_conflict"
+    LOCKFILE_EDITED = "lockfile_edited"
+    """The agent edited a lockfile, which only the ``lock`` command writes (T97)."""
     UNKNOWN = "unknown"
 
 
@@ -61,6 +66,7 @@ _GATE_CLASSES = {
         FailureClass.PROVIDER_OVERLOADED,
         FailureClass.POLICY_DENIED,
         FailureClass.MERGE_CONFLICT,
+        FailureClass.LOCKFILE_EDITED,
     )
 }
 """The classes a failing gate's name can be."""
@@ -215,3 +221,11 @@ def reject(
             "to lower the mark (it doesn't change the floor), then unblock the ticket."
         )
     return Ending(EndKind.BLOCKED, reason)
+
+
+def send_back(ctx: RunContext, attempt: Attempt, message: str, failure: Failure) -> Step:
+    """Fail the attempt with ``message`` and hand it back to the agent as a gate retry."""
+    ctx.phase("implement", f"{ctx.ticket_id} attempt {attempt.number} · {message}", attempt)
+    write_artifact(attempt, ArtifactName.GATES, json.dumps({"stopped": message, "refused": True}))
+    ending = reject(ctx, attempt, AttemptStatus.ERROR, failure)
+    return ending or retry_or_block(ctx, AttemptKind.GATE_RETRY, message)

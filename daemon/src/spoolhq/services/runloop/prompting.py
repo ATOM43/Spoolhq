@@ -98,6 +98,7 @@ def previous_attempt(
         attempt
         for attempt in ctx.run_log.list_attempts(ctx.run.id)
         if attempt.status not in (AttemptStatus.RUNNING, AttemptStatus.INTERRUPTED)
+        or (attempt.lock or {}).get("status") == "declined"  # held for a person (T97)
     ]
     if not finished:
         return None
@@ -117,6 +118,11 @@ def previous_attempt(
             f"SpoolHQ merged the latest {ctx.project.default_branch} into your branch and these "
             "files conflict. Resolve every conflict marker in them and keep the intent of both "
             "sides; don't run git commands that change anything."
+        )
+    elif (last.lock or {}).get("status") == "declined":
+        note = (
+            "A person declined the dependencies your last attempt added, so SpoolHQ put the "
+            "manifests back as they were; do the work without them, as their note says."
         )
     elif gates.get("refused"):
         note = (

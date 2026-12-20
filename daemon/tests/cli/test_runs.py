@@ -15,6 +15,7 @@ from spoolhq.services.runs import (
     RunLog,
     RunStatus,
     record_failure,
+    record_lock,
     record_repair,
     state_db_path,
     write_artifact,
@@ -116,6 +117,31 @@ def test_runs_show_lists_attempts_with_folders(workspace: Path, clock: FixedCloc
         ],
         ["2", "gate_retry", "approved", "-", "10", "5", "-", "runs/T04/002"],
     ]
+    assert "Dependencies:" not in out
+
+
+def test_runs_show_marks_spoolhqs_lock_and_lists_dependencies(
+    workspace: Path, clock: FixedClock
+) -> None:
+    first, _ = seed(workspace, clock)
+    with RunLog(workspace, clock=clock, daemon_instance="x") as log:
+        held, locked = log.list_attempts(first)
+        change = {"manifest": "package.json", "name": "left-pad", "before": None, "after": "1.3.0"}
+        record_failure(log, held, {"class": "lockfile_edited", "failed": ["pnpm-lock.yaml"]})
+        record_lock(log, held, {"status": "lockfile_edited", "files": ["pnpm-lock.yaml"]})
+        record = {"status": "locked", "dependencies": [change], "commit": "1a2b3c4d5e"}
+        record_lock(log, locked, record)
+
+    out = runner.invoke(app, ["runs", "show", "demo", str(first)]).output
+
+    rows = [line.split() for line in out.splitlines() if "runs/T04/" in line]
+    assert [row[3] for row in rows] == ["lockfile_edited", "+lock"]
+    assert "Dependencies:" in out
+    assert "  1  the agent edited lockfiles, refused · pnpm-lock.yaml" in out
+    assert (
+        "  2  lockfiles written and committed by SpoolHQ · left-pad 1.3.0 in package.json · "
+        "SpoolHQ commit 1a2b3c4"
+    ) in out
 
 
 def test_runs_show_prints_each_coverage_check_and_the_marks_rise(

@@ -4,7 +4,7 @@ It sits at the template root (and is never copied into the generated project): t
 template's name, a description for the planner and the ``install``, ``lint`` and
 ``test`` commands the gates run, with the same no-shell rule as ``project.yaml``, and
 optionally the coverage report its test command writes, its coverage floor and its ``format``,
-``format_check``, ``smoke`` and ``start`` commands.
+``format_check``, ``smoke``, ``start`` and ``lock`` commands.
 """
 
 from collections.abc import Mapping
@@ -71,6 +71,9 @@ class TemplateCommands(_Strict):
     start: Command | None = None
     """Starts the app without reload on the port given as its last argument and keeps
     running until stopped."""
+    lock: Command | None = None
+    """Resolves the manifests and rewrites the lockfiles (T97); SpoolHQ runs it outside the
+    agent's sandbox after a manifest change, never the agent."""
 
     def gates(self) -> dict[str, str]:
         """The commands the gates run, as ``project.yaml``'s ``commands``."""

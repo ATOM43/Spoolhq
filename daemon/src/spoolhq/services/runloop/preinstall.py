@@ -11,10 +11,12 @@ resumed runs skip it until the command or a lockfile changes.
 import hashlib
 from pathlib import Path
 
-from spoolhq.services.gates import GateStatus, run_gates
+from spoolhq.services.gates import GateResult, GateStatus, run_gates
 from spoolhq.services.git import run_git
 from spoolhq.services.projects import LOCKFILES
+from spoolhq.services.runloop.locking import recover_install
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
+from spoolhq.services.runloop.retries import Step
 from spoolhq.services.runs import Attempt, AttemptStatus, attempt_dir
 
 STAMP = "spoolhq-installed"
@@ -41,11 +43,24 @@ def stamp_text(worktree: Path, command: str) -> str:
     return f"{command}\n{digest.hexdigest()}" if locks else command
 
 
-def install_worktree(ctx: RunContext, attempt: Attempt, label: str) -> Ending | None:
+def _install(ctx: RunContext, attempt: Attempt, command: str) -> GateResult:
+    return run_gates(
+        ctx.worktree.path,
+        {"install": command},
+        ctx.project.gates.timeouts.model_dump(),
+        attempt_dir(ctx.workspace, attempt) / LOG_DIR,
+        log_root=ctx.workspace.resolve(),
+    ).results[0]
+
+
+def install_worktree(ctx: RunContext, attempt: Attempt, label: str) -> Step | None:
     """Run ``commands.install`` unless the stamp says this command already passed here
     with the same lockfiles.
 
-    A failure finishes the attempt and blocks the ticket: no agent edit can fix it.
+    On a failure, lockfiles that differ from main are restored from main and locked again
+    (``locking.recover_install``), and install runs once more. If it still fails, or
+    nothing could be restored, the attempt finishes and the ticket blocks: no agent edit
+    can fix it, since the agent may not touch a lockfile.
     """
     command = ctx.project.commands.install
     if not command:
@@ -55,13 +70,14 @@ def install_worktree(ctx: RunContext, attempt: Attempt, label: str) -> Ending | 
     if stamp.is_file() and stamp.read_text(encoding="utf-8") == expected:
         return None
     ctx.phase("install", f"{label} · install · {command}", attempt)
-    result = run_gates(
-        ctx.worktree.path,
-        {"install": command},
-        ctx.project.gates.timeouts.model_dump(),
-        attempt_dir(ctx.workspace, attempt) / LOG_DIR,
-        log_root=ctx.workspace.resolve(),
-    ).results[0]
+    result, restored = _install(ctx, attempt, command), list[str]()
+    if result.status is not GateStatus.PASSED:
+        restored, step = recover_install(ctx, attempt)
+        if step is not None:
+            return step
+        if restored or stamp_text(ctx.worktree.path, command) != expected:
+            ctx.phase("install", f"{label} · install · retry · {command}", attempt)
+            result = _install(ctx, attempt, command)
     if result.status is GateStatus.PASSED:
         # After install: one that rewrites its lockfile mustn't run again next attempt.
         stamp.write_text(stamp_text(ctx.worktree.path, command), encoding="utf-8")
@@ -74,4 +90,6 @@ def install_worktree(ctx: RunContext, attempt: Attempt, label: str) -> Ending | 
     else:  # it couldn't start: the excerpt says why
         how = f"didn't run ({result.excerpt})"
     reason = f"the install command `{command}` {how} before the first implement"
+    if restored:
+        reason += f"; SpoolHQ restored {', '.join(restored)} from main and retried once"
     return Ending(EndKind.BLOCKED, f"{reason}; fix it in project.yaml or the repository")

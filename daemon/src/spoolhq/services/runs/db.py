@@ -181,8 +181,13 @@ ALTER TABLE attempts ADD COLUMN failure TEXT;
 ALTER TABLE attempts ADD COLUMN repair TEXT;
 """
 
+# Locking (T97): the dependencies an attempt changed and the lock SpoolHQ ran, as JSON.
+_V15 = """
+ALTER TABLE attempts ADD COLUMN lock TEXT;
+"""
+
 MIGRATIONS: tuple[str, ...] = (
-    _V1, _V2, _V3, _V4, _V5, _V6, _V7, _V8, _V9, _V10, _V11, _V12, _V13, _V14,
+    _V1, _V2, _V3, _V4, _V5, _V6, _V7, _V8, _V9, _V10, _V11, _V12, _V13, _V14, _V15,
 )  # fmt: skip
 """Migration ``n`` (1-based) takes the database from version ``n - 1`` to ``n``."""
 

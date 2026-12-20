@@ -40,6 +40,7 @@ from spoolhq.services.runloop.failures import (
     classify_review,
     overloaded,
     reject,
+    send_back,
 )
 from spoolhq.services.runloop.guards import (
     attempt_message,
@@ -49,6 +50,13 @@ from spoolhq.services.runloop.guards import (
     refused_settings,
 )
 from spoolhq.services.runloop.integrator import IntegrationStatus
+from spoolhq.services.runloop.locking import (
+    head,
+    lock_approved,
+    lock_dependencies,
+    refuse_lockfiles,
+    settle_declined,
+)
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.preinstall import install_worktree
 from spoolhq.services.runloop.prompting import implementer_prompt
@@ -187,14 +195,6 @@ def agent_stopped(
     return reject(ctx, attempt, AttemptStatus.CHANGES_REQUESTED, failure) or retry_or_block(
         ctx, AttemptKind.REVIEW_RETRY, f"reviewer stopped ({outcome})"
     )
-
-
-def send_back(ctx: RunContext, attempt: Attempt, message: str, failure: Failure) -> Step:
-    """Fail the attempt with ``message`` and hand it back to the agent as a gate retry."""
-    ctx.phase("implement", f"{ctx.ticket_id} attempt {attempt.number} · {message}", attempt)
-    write_artifact(attempt, ArtifactName.GATES, json.dumps({"stopped": message, "refused": True}))
-    ending = reject(ctx, attempt, AttemptStatus.ERROR, failure)
-    return ending or retry_or_block(ctx, AttemptKind.GATE_RETRY, message)
 
 
 # --- the steps ------------------------------------------------------------------------
@@ -365,11 +365,10 @@ def check_resolved(ctx: RunContext, attempt: Attempt, conflicted: tuple[str, ...
     return stopped or Ending(EndKind.BLOCKED, f"merge conflict with main in: {', '.join(left)}")
 
 
-def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:
-    """One attempt: implement, commit, gates, review. The next step of the run."""
-    label = f"{ctx.ticket_id} attempt {attempt.number}"
-    if ending := install_worktree(ctx, attempt, label):
-        return ending
+def implement_step(ctx: RunContext, attempt: Attempt, label: str) -> Step | None:
+    """Implement and commit, then the checks on what the agent wrote: settings, protected
+    files, lockfiles, its run note, and its dependencies locked (T97). None to go on."""
+    start = head(ctx)
     ctx.phase("implement", f"{label} · implement ({attempt.kind})", attempt)
     ctx.step("implement", "running", attempt)
     resolving = attempt.kind is AttemptKind.CONFLICT_RETRY
@@ -384,8 +383,8 @@ def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:
             return ending
     if result.outcome in EARLY_STOPS:
         commit(ctx, attempt, label)  # keep what it did; the retry continues from it
-        if ending := planted_settings(ctx, attempt):
-            return ending
+        if stopped := planted_settings(ctx, attempt) or refuse_lockfiles(ctx, attempt, start):
+            return stopped
     if result.outcome is not Outcome.COMPLETED:
         if result.outcome not in (Outcome.CANCELLED, Outcome.USAGE_LIMITED, Outcome.OVERLOADED):
             ctx.step("implement", "failed", attempt)
@@ -403,10 +402,26 @@ def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:
     if problem := protected_edit(ctx):
         ctx.step("policy", "failed", attempt)
         return send_back(ctx, attempt, problem, Failure(FailureClass.POLICY_DENIED, ("edit",)))
+    if step := refuse_lockfiles(ctx, attempt, start):
+        return step
     if isinstance(note, str):
         return send_back(ctx, attempt, note, Failure(FailureClass.AGENT_ERROR, ("run_note",)))
     decisions = [dataclasses.asdict(decision) for decision in note.decisions]
     ctx.run = record_run_note(ctx.run_log, ctx.run.id, note.progress, note.summary, decisions)
+    return lock_dependencies(ctx, attempt, start)
+
+
+def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:
+    """One attempt: implement, commit, lock, gates, review. The next step of the run. A
+    ``lock`` attempt (approved dependencies) locks instead of implementing."""
+    label, locking = f"{ctx.ticket_id} attempt {attempt.number}", attempt.kind is AttemptKind.LOCK
+    settle_declined(ctx, attempt)
+    if locking and (step := lock_approved(ctx, attempt)):
+        return step
+    if step := install_worktree(ctx, attempt, label):
+        return step
+    if not locking and (step := implement_step(ctx, attempt, label)):
+        return step
     if ending := interrupted(ctx, attempt):
         return ending
 

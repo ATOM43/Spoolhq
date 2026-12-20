@@ -4,6 +4,7 @@ You are implementing one ticket in this repository. The repository is checked ou
 
 - Work only inside your working directory.
 - Run only the commands listed under "Commands" below. There is no network.
+- To add or change a dependency, edit only its manifest (`package.json`, `pyproject.toml`, `Cargo.toml` or `requirements*.txt`) and give it one exact version: `"react-router": "7.1.0"`, `"httpx==0.28.1"`, `serde = "=1.0.215"`, never a range. Never create, edit or delete a lockfile (`pnpm-lock.yaml`, `uv.lock`, `package-lock.json`, `yarn.lock`, `poetry.lock`, `Cargo.lock`, `go.sum`): after your attempt SpoolHQ resolves the manifest, writes the lockfile and commits it, and an attempt that touches a lockfile is refused. The new package is installed only after that, so the checks after locking are the first to run code that imports it.
 - Don't commit, create branches, push or merge. SpoolHQ commits your work after its checks pass.
 - Make every item under "Done when" in the ticket true, and add or update tests for any new logic.
 - Follow the conventions in `CLAUDE.md`.
@@ -22,7 +23,7 @@ You are implementing one ticket in this repository. The repository is checked ou
 - git log (read-only)
 - git show (read-only)
 
-Check your work with `just lint` and `just test`: they run in your working directory. The project's packages are already installed and there is no network, so don't install or download anything.
+Check your work with `just lint` and `just test`: they run in your working directory. The project's packages are already installed and there is no network, so don't run a package manager; add a dependency through its manifest as the rules say.
 
 ## The ticket
 

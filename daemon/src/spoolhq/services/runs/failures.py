@@ -1,4 +1,5 @@
-"""What an attempt failed on and the repair SpoolHQ made to it (T71), kept on its row."""
+"""What an attempt failed on, the repair SpoolHQ made to it (T71) and its dependency record
+(T97), kept on its row."""
 
 import json
 from collections.abc import Mapping
@@ -24,3 +25,11 @@ def record_repair(run_log: RunLog, attempt: Attempt, repair: Mapping[str, Any]) 
             "UPDATE attempts SET repair = ? WHERE id = ?", (json.dumps(repair), attempt.id)
         )
         tx.append_event(attempt.run_id, EventKind.ATTEMPT_REPAIR, dict(repair), attempt.id)
+
+
+def record_lock(run_log: RunLog, attempt: Attempt, lock: Mapping[str, Any]) -> None:
+    """Store the attempt's dependency record (``services/runloop/locking.py``) and append it
+    as ``attempt.lock``, so the transcript shows every approval and lock."""
+    with run_log.transaction() as tx:
+        tx.conn.execute("UPDATE attempts SET lock = ? WHERE id = ?", (json.dumps(lock), attempt.id))
+        tx.append_event(attempt.run_id, EventKind.ATTEMPT_LOCK, dict(lock), attempt.id)

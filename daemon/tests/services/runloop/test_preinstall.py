@@ -107,7 +107,14 @@ def test_a_changed_lockfile_runs_install_again_on_the_next_attempt(
     commit_file(repo, "backend/uv.lock", "version = 1\n", "add lockfile")
     ran = tmp_path / "installs.txt"
     set_install(projects_dir, fake_tool_cmd("append", ran.as_posix()))
-    loop = _two_attempts(make_loop, transcripts, {"backend/uv.lock": "version = 1\n# +httpx\n"})
+    # The lockfile changes the only way it may (T97): the agent adds a dependency to the
+    # manifest and SpoolHQ's lock command rewrites the lockfile.
+    settings = load_project("demo", projects_dir=projects_dir)
+    settings.commands.lock = fake_tool_cmd("write", "backend/uv.lock", "version = 1\n# +httpx\n")
+    settings.merge_policy.new_dependencies = "allow"
+    save_project(settings, projects_dir=projects_dir)
+    manifest = '[project]\nname = "app"\ndependencies = ["httpx==0.28.1"]\n'
+    loop = _two_attempts(make_loop, transcripts, {"backend/pyproject.toml": manifest})
 
     run_once(loop)
 

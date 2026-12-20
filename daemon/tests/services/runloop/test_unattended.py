@@ -14,6 +14,7 @@ from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runloop import Delivery, RunLoop, unattended
 from spoolhq.services.runs import EventKind, RunLog, RunRegistry, RunStatus, recover_interrupted
 from spoolhq.services.tickets import load_ticket, save_ticket
+from tests.conftest import fake_tool_cmd
 from tests.services.runloop.conftest import (
     Hooked,
     LoopFactory,
@@ -152,8 +153,11 @@ def block_t02(rule: str, projects_dir: Path) -> tuple[dict[str, str], list[str],
     elif rule == "new_dependencies":
         settings = load_project("demo", projects_dir=projects_dir)
         settings.merge_policy.protected_paths = []  # manifests are protected by default
+        settings.commands.lock = fake_tool_cmd("pass")
         save_project(settings, projects_dir=projects_dir)
-        files, reason = {"requirements.txt": "requests==2.32.0\n"}, held + "new_dependencies"
+        # Asked before locking (T97), so it waits before anything is resolved.
+        files, verdicts[1] = {"requirements.txt": "requests==2.32.0\n"}, "none"
+        reason = "new dependencies need your approval before SpoolHQ resolves them"
     elif rule == "needs_human":
         verdicts[1], reason = "unreadable", held + "needs_human"
     elif rule == "unanchored_criteria":

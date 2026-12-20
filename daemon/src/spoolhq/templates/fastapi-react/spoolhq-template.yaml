@@ -12,7 +12,7 @@ description: >
   downward, sibling slices never import each other), enforced by
   eslint-plugin-boundaries. An example "items" domain runs through every layer:
   model, migration, service, router, entity, feature, widget, page and tests; GET
-  /api/health exists. The justfile has install, dev, start, lint (including a 500-line
+  /api/health exists. The justfile has install, lock, dev, start, lint (including a 500-line
   limit on source files), format, format-check, test and smoke (starts the app and checks a seeded item renders); CI runs them on GitHub Actions. CLAUDE.md holds the rules;
   PROGRESS.md (a summary plus the five newest 80-word entries), docs/progress/ (one
   full note per ticket), the DECISIONS.md index and
@@ -27,5 +27,6 @@ commands:
   format_check: just format-check
   smoke: just smoke
   start: just start
+  lock: just lock
 coverage_report: backend/coverage.xml
 coverage_floor: 80

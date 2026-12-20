@@ -46,7 +46,7 @@ STEPS = (
     ("commands", "Check commands"),
     ("commit", "Initial commit"),
 )
-OPTIONAL_COMMANDS = ("format", "format_check", "smoke", "start")
+OPTIONAL_COMMANDS = ("format", "format_check", "smoke", "start", "lock")
 """Copied from the template's contract into ``project.yaml``; never checked here."""
 TIMEOUTS_S: dict[GateName, float] = {"install": 600.0, "lint": 300.0, "test": 300.0}
 EMPTY_COMMIT_MESSAGE = "Initial commit (SpoolHQ)"

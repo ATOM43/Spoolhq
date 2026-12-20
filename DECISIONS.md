@@ -674,3 +674,10 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 668 · The Gates panel shows `not_checked` as its own row state, opened to show its reason · docs/decisions/desktop.md
 669 · A `before` step may `select` one element of a list response and bind one field as `{{name}}`; nothing more · docs/decisions/runloop.md
 670 · A bare `{{stepN.id}}` on a declared list route is now an invalid answer pointing at `select`, not a decline · docs/decisions/runloop.md
+671 · The agent edits manifests only; a lockfile in its attempt's own commits is refused as `lockfile_edited` and put back by SpoolHQ · docs/decisions/runloop.md
+672 · `commands.lock` is an optional contract command, run only by SpoolHQ outside the sandbox through the exact-match path; `fastapi-react` declares `just lock` · docs/decisions/runloop.md
+673 · New dependencies are approved before the lock command runs: the attempt waits `interrupted`, `approve` starts a `lock` attempt, `reject` puts the manifests back · docs/decisions/runloop.md
+674 · SpoolHQ's own commits on a ticket's branch are authored `SpoolHQ <spoolhq@localhost>` · docs/decisions/runloop.md
+675 · A dependency added or changed in a manifest must name one exact version · docs/decisions/runloop.md
+676 · A failing install with a lockfile that differs from main restores it from main, locks again if needed, and retries once, in the install step before any agent · docs/decisions/runloop.md
+677 · A failing lock command goes back to the agent as `install` (identifier `lock`), whatever made it fail · docs/decisions/runloop.md

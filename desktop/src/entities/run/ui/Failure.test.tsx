@@ -38,6 +38,7 @@ describe("FailureBadge", () => {
     ["smoke", "Failed: Smoke test"],
     ["merge_conflict", "Failed: Merge conflict"],
     ["provider_overloaded", "Failed: Provider overloaded"],
+    ["lockfile_edited", "Failed: Lockfile edited by the agent"],
   ] as const)("labels the %s class", (kind, label) => {
     render(
       <FailureBadge
@@ -48,6 +49,52 @@ describe("FailureBadge", () => {
       />,
     );
     expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  it("shows SpoolHQ's lock commit apart from the agent's work", () => {
+    render(
+      <FailureBadge
+        attempt={{
+          failure: null,
+          repair: null,
+          lock: {
+            status: "locked",
+            summary:
+              "lockfiles written and committed by SpoolHQ · left-pad 1.3.0 in package.json · SpoolHQ commit 1a2b3c4",
+            dependencies: [],
+            files: ["pnpm-lock.yaml"],
+            commit: "1a2b3c4d",
+            approved_by: "user",
+            command: "just lock",
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText("Locked by SpoolHQ")).toBeInTheDocument();
+    expect(screen.getByText(/SpoolHQ commit 1a2b3c4/)).toBeInTheDocument();
+  });
+
+  it("lists the dependencies waiting for approval", () => {
+    render(
+      <FailureBadge
+        attempt={{
+          failure: null,
+          repair: null,
+          lock: {
+            status: "awaiting_approval",
+            summary:
+              "new dependencies wait for your approval before locking · react-router 7.1.0 in package.json",
+            dependencies: [],
+            files: [],
+            commit: null,
+            approved_by: null,
+            command: null,
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText("Dependencies wait for you")).toBeInTheDocument();
+    expect(screen.getByText(/react-router 7.1.0/)).toBeInTheDocument();
   });
 
   it("shows nothing for an attempt that didn't fail", () => {

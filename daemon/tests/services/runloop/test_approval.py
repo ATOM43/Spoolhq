@@ -30,12 +30,12 @@ UNREADABLE = (
     "no <review> block in the final message"
 )
 """The reviewer's answer had no review block, twice."""
-CASES = ["review_required", "diff_size", "protected_paths", "new_dependencies", "needs_human"]
+# new_dependencies is asked before locking now (T97): test_locking.py.
+CASES = ["review_required", "diff_size", "protected_paths", "needs_human"]
 DETAILS = {
     "review_required": "the ticket is marked review_required",
     "diff_size": "401 lines > 400",
     "protected_paths": ".github/workflows/ci.yml",
-    "new_dependencies": "requests",
     "needs_human": UNREADABLE,
 }
 cli = CliRunner()
@@ -97,11 +97,6 @@ def run_case(
         files = {"hello.py": "x = 1\n" * 400}
     elif case == "protected_paths":
         files = {".github/workflows/ci.yml": "on: push\n"}
-    elif case == "new_dependencies":
-        settings = load_project("demo", projects_dir=projects_dir)
-        settings.merge_policy.protected_paths = []  # manifests are protected by default
-        save_project(settings, projects_dir=projects_dir)
-        files = {"requirements.txt": "requests==2.32.0\n"}
     file = next(iter(files or {"hello.py": ""}))
     kind = "unreadable" if case == "needs_human" else "approve"
     github = remote.client if remote is not None else None
