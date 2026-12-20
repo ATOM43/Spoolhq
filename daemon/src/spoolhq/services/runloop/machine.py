@@ -32,6 +32,7 @@ from spoolhq.services.git import (
 from spoolhq.services.notes import RunNote, RunNoteError, parse_run_note
 from spoolhq.services.review import GateLine, ReviewInputs, ReviewResult, plan_problem, review
 from spoolhq.services.runloop.acceptance import declined_items
+from spoolhq.services.runloop.commands import agent_commands
 from spoolhq.services.runloop.failures import (
     Failure,
     FailureClass,
@@ -76,6 +77,7 @@ from spoolhq.services.runs import (
     AttemptKind,
     AttemptStatus,
     append_transcript,
+    record_commands,
     record_failure,
     record_prompt,
     record_repair,
@@ -202,11 +204,11 @@ def agent_stopped(
 
 def implement(ctx: RunContext, attempt: Attempt) -> tuple[RunResult, str]:
     """Run the implementer with the writing policy; its result and full final text."""
-    prompt = implementer_prompt(ctx, attempt)
-    record_prompt(ctx.run_log, attempt, prompt)
     policy = AgentPolicy.for_worktree(
         ctx.worktree.path, ctx.project.commands.for_implementer(), ctx.home
     )
+    prompt = implementer_prompt(ctx, attempt, network=policy.has_network)
+    record_prompt(ctx.run_log, attempt, prompt)
     budget = ctx.project.agents.budget_per_ticket
     usage = ctx.run_log.run_usage(ctx.run.id)
     left = usd_left = None
@@ -243,6 +245,7 @@ def implement(ctx: RunContext, attempt: Attempt) -> tuple[RunResult, str]:
         result.cost_micro_usd,
         result.cache_read_tokens,
     )
+    record_commands(ctx.run_log, attempt, agent_commands(ctx.run_log, attempt))
     return result, final[-1] if final else result.summary
 
 

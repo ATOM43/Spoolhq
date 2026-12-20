@@ -1,6 +1,7 @@
 import {
   Bug,
   CircleAlert,
+  CircleX,
   ClipboardCheck,
   FlaskConical,
   FileLock,
@@ -67,16 +68,22 @@ const LOCKS: Record<LockStatus, { icon: LucideIcon; label: string }> = {
   restored: { icon: History, label: "Lockfiles restored from main" },
 };
 
+const count = (n: number, what: string) =>
+  `${String(n)} ${n === 1 ? "command" : "commands"} ${what}`;
+
 /** What a failed attempt failed on (T71), always an icon and its label; with the
  * no-progress stop, SpoolHQ's formatting repair and its dependency step (lock commit,
- * approval, restore: SpoolHQ's own, not the agent's) when the attempt had them. */
+ * approval, restore: SpoolHQ's own, not the agent's) when the attempt had them; and the
+ * agent's commands that failed apart from those genuinely denied (T98). */
 export function FailureBadge({
   attempt,
 }: {
-  attempt: Pick<RunAttempt, "failure" | "repair" | "lock">;
+  attempt: Pick<RunAttempt, "failure" | "repair" | "lock" | "commands">;
 }) {
   const { failure, repair, lock } = attempt;
-  if (!failure && !repair && !lock) {
+  const failed = attempt.commands?.failed ?? [];
+  const denied = attempt.commands?.denied ?? [];
+  if (!failure && !repair && !lock && !failed.length && !denied.length) {
     return null;
   }
   const kind = failure ? KINDS[failure.kind] : null;
@@ -96,6 +103,31 @@ export function FailureBadge({
         <span className="flex items-center gap-1 font-medium text-warning">
           <Repeat aria-hidden className="size-4" />
           No progress
+        </span>
+      ) : null}
+      {failed.length ? (
+        <span className="flex min-w-0 items-center gap-1 text-ink-muted">
+          <CircleX aria-hidden className="size-4 shrink-0" />
+          <span className="font-medium">{count(failed.length, "failed")}</span>
+          <code className="truncate font-mono text-xs">
+            ·{" "}
+            {failed
+              .map(({ command, exit_code }) =>
+                exit_code === null
+                  ? command
+                  : `${command} (exit ${String(exit_code)})`,
+              )
+              .join(", ")}
+          </code>
+        </span>
+      ) : null}
+      {denied.length ? (
+        <span className="flex min-w-0 items-center gap-1 text-danger">
+          <ShieldX aria-hidden className="size-4 shrink-0" />
+          <span className="font-medium">{count(denied.length, "denied")}</span>
+          <code className="truncate font-mono text-xs">
+            · {denied.join(", ")}
+          </code>
         </span>
       ) : null}
       {repair ? (

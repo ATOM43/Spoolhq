@@ -15,6 +15,7 @@ from spoolhq.services.runs import (
     AttemptStatus,
     RunLog,
     attempt_dir,
+    record_commands,
     record_failure,
     record_lock,
     record_repair,
@@ -351,6 +352,32 @@ def test_an_attempt_carries_spoolhqs_lock_commit(
         "lockfiles written and committed by SpoolHQ · left-pad 1.3.0 in package.json · "
         "pnpm-lock.yaml · approved by user · SpoolHQ commit 1a2b3c4"
     )
+
+
+def test_an_attempt_counts_failed_commands_apart_from_denials(
+    client: TestClient, token: str, workspace: Path
+) -> None:
+    log = _log(client, workspace)
+    run = log.start_run("T01")
+    codex = log.start_attempt(run.id, AttemptKind.INITIAL, backend="codex-cli")
+    failed = [
+        {"command": "just lint", "exit_code": 1, "output": "secret"},
+        {"command": "just test", "exit_code": 130, "output": "killed"},
+    ]
+    record_commands(log, codex, {"failed": failed, "denied": []})
+    claude = log.start_attempt(run.id, AttemptKind.GATE_RETRY, backend="claude-code-cli")
+    record_commands(log, claude, {"failed": [], "denied": ["curl x"]})
+    body = client.get(f"/api/projects/demo/runs/{run.id}", headers=auth(token)).json()
+    first, second = (view["commands"] for view in body["attempts"])
+    # The output stays out of the view: the transcript has it.
+    assert first == {
+        "failed": [
+            {"command": "just lint", "exit_code": 1},
+            {"command": "just test", "exit_code": 130},
+        ],
+        "denied": [],
+    }
+    assert second == {"failed": [], "denied": ["curl x"]}
 
 
 def test_attempt_artifacts(client: TestClient, token: str, workspace: Path, tmp_path: Path) -> None:

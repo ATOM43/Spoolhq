@@ -59,6 +59,17 @@ class GateFailure:
 
 
 @dataclass(frozen=True)
+class FailedCommand:
+    """A command the agent ran that failed (T98); never called a denial."""
+
+    command: str
+    exit_code: int | None
+    """None when the backend reports no exit code in a field (Claude Code)."""
+    output: str
+    """The end of its output, cut to ``runloop.commands.OUTPUT_MAX``, the cut marked."""
+
+
+@dataclass(frozen=True)
 class ReviewNote:
     item: str
     """The "Done when" line."""
@@ -95,7 +106,10 @@ class PreviousAttempt:
     lint_command: str | None = None
     """``commands.lint``, named for a ``format`` failure when no format command is set."""
     denied: tuple[str, ...] = ()
-    """Commands the last attempt's agent was denied by policy: untrusted agent text."""
+    """Commands a backend reported refusing in a structured field (T98): untrusted agent
+    text. Only a backend with a per-command allowlist (Claude Code, the Agent SDK) has any."""
+    failed_commands: tuple[FailedCommand, ...] = ()
+    """Commands the last attempt's agent ran that failed (T98): untrusted output."""
 
     def __post_init__(self) -> None:
         if self.kind not in ATTEMPT_KINDS:
@@ -128,6 +142,9 @@ class ContextInputs:
     acceptance: tuple[str, str] | None = None
     """The ticket's acceptance case file and the folder the implementer may not change,
     repo-relative; ``None`` when it has no cases."""
+    smoke_by_spoolhq: bool = False
+    """The sandbox has no network, so the smoke command is left out of ``commands`` and
+    the prompt says SpoolHQ runs it after the attempt (T98)."""
 
     def __post_init__(self) -> None:
         if self.max_chars < 1:

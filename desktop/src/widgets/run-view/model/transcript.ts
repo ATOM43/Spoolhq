@@ -10,7 +10,13 @@ export type Row =
       target: string;
       /** Seconds from the call to its result; null while it runs. */
       seconds: number | null;
-      result: { text: string; lines: number; isError: boolean } | null;
+      result: {
+        text: string;
+        lines: number;
+        isError: boolean;
+        /** A command's exit code, when the backend reports it (Codex, T98). */
+        exitCode: number | null;
+      } | null;
     }
   | { kind: "denied"; seq: number; tool: string; command: string }
   | {
@@ -49,6 +55,9 @@ const TARGET_KEYS = [
 export function toolTarget(inputSummary: string): string {
   try {
     const input: unknown = JSON.parse(inputSummary);
+    if (typeof input === "string") {
+      return input; // Codex's command is a plain string
+    }
     if (input !== null && typeof input === "object") {
       const fields = input as Record<string, unknown>;
       const key = TARGET_KEYS.find((name) => typeof fields[name] === "string");
@@ -98,6 +107,7 @@ export function toRows(events: readonly RunEvent[]): Row[] {
               text: str(data.text),
               lines: num(data.lines) ?? 0,
               isError: data.is_error === true,
+              exitCode: num(data.exit_code),
             },
           };
         }

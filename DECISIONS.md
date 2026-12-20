@@ -681,3 +681,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 675 · A dependency added or changed in a manifest must name one exact version · docs/decisions/runloop.md
 676 · A failing install with a lockfile that differs from main restores it from main, locks again if needed, and retries once, in the install step before any agent · docs/decisions/runloop.md
 677 · A failing lock command goes back to the agent as `install` (identifier `lock`), whatever made it fail · docs/decisions/runloop.md
+678 · A denial is only what a backend reports in a structured field; Codex reports none, so it produces no denials · docs/decisions/agents.md
+679 · The retry prompt lists the commands that failed with their exit code and output; only a structured denial is said to stay denied · docs/decisions/runloop.md
+680 · With no network in the agent's sandbox, the implementer isn't offered `smoke` and is told SpoolHQ runs the smoke check · docs/decisions/runloop.md
+681 · An attempt shows its failed commands and its genuinely denied ones apart, each as icon and label with the command names · docs/decisions/desktop.md

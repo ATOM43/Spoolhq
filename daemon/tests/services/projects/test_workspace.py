@@ -167,6 +167,11 @@ def test_new_commands_and_smoke_settings(projects_dir: Path, git_repo: Path) -> 
         "format": "just fmt",
         "smoke": "just smoke",
     }
+    # No network in the sandbox: the app can't listen there, so smoke is left out (T98).
+    assert project.commands.for_implementer(network=False) == {
+        "test": "just test",
+        "format": "just fmt",
+    }
     assert project.gates.smoke.enabled is False
     assert project.gates.command_timeouts()["smoke"] == 60
 

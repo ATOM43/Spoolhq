@@ -8,7 +8,12 @@ callers pass plain values in. See ``docs/context.md``.
 """
 
 from spoolhq.core.agent_policy import READ_ONLY_GIT
-from spoolhq.services.context.budget import Trimmed, keep_connected, keep_head
+from spoolhq.services.context.budget import (
+    Trimmed,
+    cap_command_output,
+    keep_connected,
+    keep_head,
+)
 from spoolhq.services.context.decisions import read_repo_docs
 from spoolhq.services.context.errors import (
     ContextBudgetError,
@@ -21,6 +26,7 @@ from spoolhq.services.context.model import (
     DEFAULT_MAX_CHARS,
     ContextInputs,
     DependencyView,
+    FailedCommand,
     GateFailure,
     PreviousAttempt,
     RenderedPrompt,
@@ -36,6 +42,7 @@ from spoolhq.services.context.render import (
 )
 
 __all__ = [
+    "cap_command_output",
     "ATTEMPT_KINDS",
     "DEFAULT_CODE_MAP_CHARS",
     "DEFAULT_MAX_CHARS",
@@ -45,6 +52,7 @@ __all__ = [
     "ContextError",
     "ContextInputs",
     "DependencyView",
+    "FailedCommand",
     "GateFailure",
     "PreviousAttempt",
     "PromptTemplateError",

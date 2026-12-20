@@ -186,8 +186,13 @@ _V15 = """
 ALTER TABLE attempts ADD COLUMN lock TEXT;
 """
 
+# Commands (T98): the agent's failed and genuinely denied commands, as JSON.
+_V16 = """
+ALTER TABLE attempts ADD COLUMN commands TEXT;
+"""
+
 MIGRATIONS: tuple[str, ...] = (
-    _V1, _V2, _V3, _V4, _V5, _V6, _V7, _V8, _V9, _V10, _V11, _V12, _V13, _V14, _V15,
+    _V1, _V2, _V3, _V4, _V5, _V6, _V7, _V8, _V9, _V10, _V11, _V12, _V13, _V14, _V15, _V16,
 )  # fmt: skip
 """Migration ``n`` (1-based) takes the database from version ``n - 1`` to ``n``."""
 

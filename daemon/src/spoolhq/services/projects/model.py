@@ -137,15 +137,14 @@ class Commands(_Strict):
     lock: GateCommand | None = None
     """Resolves the manifests and rewrites the lockfiles; the only thing that may (T97)."""
 
-    def for_implementer(self) -> dict[str, str]:
+    def for_implementer(self, *, network: bool = True) -> dict[str, str]:
         """The commands the implementer may run: the set ones but ``install`` and ``lock``,
         which only SpoolHQ runs, outside the sandbox (DECISIONS 91), and ``start``, which
-        never exits."""
-        return {
-            name: cmd
-            for name, cmd in self.model_dump().items()
-            if name not in ("install", "lock", "start") and cmd
-        }
+        never exits. Without ``network`` (the sandbox's setting), ``smoke`` too: the app
+        it starts can't listen in a sandbox with no network, and the smoke gate runs it
+        outside the sandbox anyway (T98)."""
+        skipped = ("install", "lock", "start") if network else ("install", "lock", "start", "smoke")
+        return {name: cmd for name, cmd in self.model_dump().items() if name not in skipped and cmd}
 
 
 class Limits(_Strict):

@@ -105,6 +105,7 @@ def test_the_implementer_transcript_is_recorded_on_its_attempt(
         "text": "File created",
         "lines": 1,
         "is_error": False,
+        "exit_code": None,
     }
     assert by_kind[EventKind.AGENT_USAGE]["input_tokens"] == 1000
 

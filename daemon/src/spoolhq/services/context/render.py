@@ -30,6 +30,7 @@ from jinja2.sandbox import SandboxedEnvironment
 from spoolhq.core.agent_policy import READ_ONLY_GIT
 from spoolhq.services.context.budget import (
     CLAUDE_MD_CAP,
+    COMMAND_OUTPUT_MAX,
     DECISIONS_CAP,
     GATE_EXCERPT_MAX,
     MIN_CONTEXT_ROOM,
@@ -250,7 +251,16 @@ def _previous_vars(previous: PreviousAttempt | None) -> dict[str, Any] | None:
         "format_command": _clean(previous.format_command or "", tag) or None,
         "lint_command": _clean(previous.lint_command or "", tag) or None,
         "denied": [_clean(command, tag) for command in previous.denied],
+        "failed_commands": [
+            {
+                "command": _clean(failed.command, tag),
+                "exit_code": failed.exit_code,
+                "output": _clean(failed.output, tag),
+            }
+            for failed in previous.failed_commands
+        ],
         "excerpt_max": f"{GATE_EXCERPT_MAX:,}",
+        "command_output_max": f"{COMMAND_OUTPUT_MAX:,}",
     }
 
 
@@ -315,6 +325,7 @@ def build_implementer_prompt(
             for name, command in inputs.commands.items()
         ],
         "read_only_git": list(READ_ONLY_GIT),
+        "smoke_by_spoolhq": inputs.smoke_by_spoolhq,
         "decision_areas": list(inputs.decision_areas),
         "acceptance": (
             {"file": inputs.acceptance[0], "folder": inputs.acceptance[1]}

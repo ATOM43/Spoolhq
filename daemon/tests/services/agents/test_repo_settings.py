@@ -10,6 +10,7 @@ from spoolhq.services.agents import (
     AgentPolicy,
     FakeRunner,
     PermissionDenied,
+    ToolResult,
     changed_settings,
     repo_settings_refusal,
 )
@@ -187,5 +188,6 @@ def test_codex_cli_ignores_the_repos_settings(
     argv = codex_tests.read_record(tmp_path)["argv"]
     trust = f'projects={{{json.dumps(str(policy.worktree))}={{trust_level="untrusted"}}}}'
     assert trust in argv and "--ignore-user-config" in argv
-    denied_and_logged(list(events), caplog)
+    # The OS refused the write; Codex reports that only as a failed command (T98).
+    assert any(isinstance(event, ToolResult) and event.is_error for event in events)
     assert not marker.exists()

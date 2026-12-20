@@ -60,6 +60,20 @@ def _failure(attempt: Attempt) -> str:
     return text or NONE
 
 
+def _commands(attempt: Attempt) -> list[str]:
+    """The agent's failed and genuinely denied commands (T98): a count line, then one line
+    per command; nothing for an attempt from before T98."""
+    if attempt.commands is None:
+        return []
+    failed, denied = attempt.commands.get("failed", []), attempt.commands.get("denied", [])
+    lines = [f"{attempt.number}  {len(failed)} failed · {len(denied)} denied"]
+    for entry in failed:
+        code = entry.get("exit_code")
+        lines.append(f"   failed{'' if code is None else f' (exit {code})'}: {entry['command']}")
+    lines += [f"   denied: {command}" for command in denied]
+    return lines
+
+
 def _coverage(attempt: Attempt) -> str | None:
     """The attempt's coverage check (T73): ``1  ✓ Coverage passed, 0.4 points to spare: …``;
     None when its gates didn't run or are from before T73."""
@@ -230,6 +244,10 @@ def show_command(
         typer.echo("\nDependencies:")
         for attempt in locks:
             typer.echo(f"  {attempt.number}  {describe_lock(attempt.lock or {})}")
+    if commands := [line for attempt in attempts for line in _commands(attempt)]:
+        typer.echo("\nAgent commands:")
+        for line in commands:
+            typer.echo(f"  {line}")
     if checks := [check for attempt in attempts if (check := _coverage(attempt))]:
         typer.echo("\nCoverage:")
         for check in checks:

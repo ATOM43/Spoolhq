@@ -1132,6 +1132,17 @@ export interface components {
             fake_runner?: string | null;
         };
         /**
+         * AttemptCommands
+         * @description The agent's commands that failed, and those a backend reported refusing in a
+         *     structured field (T98). A failure is never shown as a denial.
+         */
+        AttemptCommands: {
+            /** Failed */
+            failed: components["schemas"]["FailedCommandView"][];
+            /** Denied */
+            denied: string[];
+        };
+        /**
          * AttemptFailure
          * @description What a failed attempt failed on (T71).
          */
@@ -1223,6 +1234,7 @@ export interface components {
             failure?: components["schemas"]["AttemptFailure"] | null;
             repair?: components["schemas"]["AttemptRepair"] | null;
             lock?: components["schemas"]["AttemptLock"] | null;
+            commands?: components["schemas"]["AttemptCommands"] | null;
         };
         /** BackendView */
         BackendView: {
@@ -1683,6 +1695,13 @@ export interface components {
             file: string;
             /** Location */
             location: string;
+        };
+        /** FailedCommandView */
+        FailedCommandView: {
+            /** Command */
+            command: string;
+            /** Exit Code */
+            exit_code: number | null;
         };
         /** GateReport */
         GateReport: {
@@ -2399,6 +2418,7 @@ export interface components {
             failure?: components["schemas"]["AttemptFailure"] | null;
             repair?: components["schemas"]["AttemptRepair"] | null;
             lock?: components["schemas"]["AttemptLock"] | null;
+            commands?: components["schemas"]["AttemptCommands"] | null;
             /** Run Id */
             run_id: number;
         };
@@ -2770,6 +2790,11 @@ export interface components {
             lines: number;
             /** Is Error */
             is_error: boolean;
+            /**
+             * Exit Code
+             * @default null
+             */
+            exit_code: number | null;
         } & {
             [key: string]: unknown;
         };

@@ -428,7 +428,7 @@ backend 'codex-cli' can't enforce denied reads; choose another backend for the i
 | --- | --- |
 | `thread.started` | `Started` (the configured model or `""`; Codex reports neither model nor tools) |
 | `command_execution` item | `ToolCall` named `command_execution`, input the command |
-| a failed command whose output says `Operation not permitted`, `Permission denied`, `Read-only file system`, `sandbox`, `Could not resolve host`, `Temporary failure in name resolution` or `Network is unreachable` | `PermissionDenied` (best effort: Codex reports no denial as such), also logged |
+| completed `command_execution` item | `ToolResult` with the output, `exit_code`, and `is_error` when the status isn't `completed` or the exit code isn't 0. Never a `PermissionDenied`: Codex reports no refusal in a field, and its output is not read to classify (decision 678) |
 | completed `file_change` item | `ToolCall` named `file_change`, then a `FileEdit` per path inside the worktree |
 | `agent_message` item | `Message`; the last one is the summary |
 | `turn.completed` | `Usage` from `usage`: `input_tokens` (which includes the cached part), `output_tokens`, `cached_input_tokens`, `cache_write_input_tokens` |
@@ -436,7 +436,7 @@ backend 'codex-cli' can't enforce denied reads; choose another backend for the i
 | `reasoning`, `todo_list`, `error` items, `item.updated` | ignored (0.166.0 sends `error` items for config warnings) |
 | anything else | counted in `debug.unknown_events` |
 
-**What real Codex 0.166.0 leaves out of `--json`** (checked 2026-10-31): a command the sandbox stops from reading or writing files (`cat ~/.ssh/known_hosts`: `Permission denied`; a write to the home folder: `Read-only file system`) is not reported as an item at all, so SpoolHQ can't log those denials; the sandbox still blocks them. A blocked network call is reported (`curl: (6) Could not resolve host`) and logged. Calls the model makes through code mode can be missing too, so `files_changed` and `FileEdit` are best effort for Codex; the run loop takes the changed files from git, not from them. `file_change` paths are absolute and the model is never named. `daemon/tests/fixtures/agents/codex/recorded/real_sandbox_probe.jsonl` is a redacted real stream.
+**What real Codex 0.166.0 leaves out of `--json`** (checked 2026-10-31): a command the sandbox stops from reading or writing files (`cat ~/.ssh/known_hosts`: `Permission denied`; a write to the home folder: `Read-only file system`) is not reported as an item at all, so SpoolHQ can't log those denials; the sandbox still blocks them. A blocked network call is reported as a failed command (`curl: (6) Could not resolve host`), not as a denial. Calls the model makes through code mode can be missing too, so `files_changed` and `FileEdit` are best effort for Codex; the run loop takes the changed files from git, not from them. `file_change` paths are absolute and the model is never named. `daemon/tests/fixtures/agents/codex/recorded/real_sandbox_probe.jsonl` is a redacted real stream.
 
 ### Usage, limits and cost
 
@@ -454,7 +454,7 @@ backend 'codex-cli' can't enforce denied reads; choose another backend for the i
 
 ### Codex: known limits
 
-- **Not every sandbox denial is reported.** Codex 0.166.0 leaves commands the sandbox stopped on the file system (a write outside the worktree, a `~/.ssh` read) out of `--json` entirely, so SpoolHQ can only log the denials that show up in the output, such as a blocked network call. The sandbox still blocks the rest; they just aren't in the run log.
+- **Codex reports no denials.** It has no per-command allowlist and no structured refusal: what its sandbox stops shows up, if at all, as a failed command with an exit code, and Codex 0.166.0 leaves commands stopped on the file system (a write outside the worktree, a `~/.ssh` read) out of `--json` entirely. Codex 0.179.0 also replaces some commands' output with `Command denied by sandbox` by its own keyword heuristic, which hides a real failure's output. SpoolHQ records every one as a failure (decision 678); the sandbox still blocks what it blocks.
 - **The token budget can't stop a turn.** Codex reports usage only when its turn ends, and `codex exec` runs one turn, so `budget_per_ticket.tokens` stops further attempts (the ticket is blocked) but not the current one. The timeout (`timeout_s`) and cancel are what stop a run mid-way.
 - **Only the standalone install was checked.** The real check used Codex from the standalone installer (`~/.codex/packages/…`). A Codex installed with npm runs a native binary from another package folder; whether a read-only profile can start it is unchecked.
 

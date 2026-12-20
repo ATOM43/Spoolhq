@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 # A backstop above the gates' excerpt: 8,000 plus its 25% slack plus the log-path footer.
 GATE_EXCERPT_MAX = 10_500
+COMMAND_OUTPUT_MAX = 1_500
 GATE_EXCERPT_HEAD = 6_000
 GATE_EXCERPT_TAIL = 2_000
 CLAUDE_MD_CAP = 16_000
@@ -34,6 +35,16 @@ class Trimmed:
     """What to keep; empty means nothing fits and the block is left out."""
     note: str | None = None
     """``[trimmed: …]`` when something was cut, else ``None``."""
+
+
+def cap_command_output(text: str) -> str:
+    """A failed command's output for the retry prompt (T98): its last 1,500 characters,
+    where the error is, the cut marked."""
+    text = text.strip("\n")
+    if len(text) <= COMMAND_OUTPUT_MAX:
+        return text
+    cut = len(text) - COMMAND_OUTPUT_MAX
+    return f"[… {cut:,} characters cut …]\n{text[-COMMAND_OUTPUT_MAX:]}"
 
 
 def cap_excerpt(text: str) -> str:

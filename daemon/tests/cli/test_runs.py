@@ -14,6 +14,7 @@ from spoolhq.services.runs import (
     EventKind,
     RunLog,
     RunStatus,
+    record_commands,
     record_failure,
     record_lock,
     record_repair,
@@ -142,6 +143,30 @@ def test_runs_show_marks_spoolhqs_lock_and_lists_dependencies(
         "  2  lockfiles written and committed by SpoolHQ · left-pad 1.3.0 in package.json · "
         "SpoolHQ commit 1a2b3c4"
     ) in out
+
+
+def test_runs_show_counts_failed_commands_apart_from_denials(
+    workspace: Path, clock: FixedClock
+) -> None:
+    first, _ = seed(workspace, clock)
+    with RunLog(workspace, clock=clock, daemon_instance="x") as log:
+        codex, claude = log.list_attempts(first)
+        failed = [
+            {"command": "just lint", "exit_code": 1, "output": "x"},
+            {"command": "just test", "exit_code": 130, "output": "y"},
+        ]
+        record_commands(log, codex, {"failed": failed, "denied": []})
+        record_commands(log, claude, {"failed": [], "denied": ["curl x"]})
+
+    out = runner.invoke(app, ["runs", "show", "demo", str(first)]).output
+
+    assert "Agent commands:" in out
+    assert "  1  2 failed · 0 denied" in out
+    assert "     failed (exit 1): just lint" in out
+    assert "     failed (exit 130): just test" in out
+    assert "  2  0 failed · 1 denied" in out
+    assert "     denied: curl x" in out
+    assert "denied: just" not in out
 
 
 def test_runs_show_prints_each_coverage_check_and_the_marks_rise(

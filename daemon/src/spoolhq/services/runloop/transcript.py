@@ -33,7 +33,13 @@ RESULT_LINES = 200
 def _result(event: ToolResult) -> dict[str, Any]:
     lines = event.text.splitlines()
     kept = "\n".join(lines[:RESULT_LINES])[:TEXT_LIMIT]
-    return {"id": event.id, "text": kept, "lines": len(lines), "is_error": event.is_error}
+    return {
+        "id": event.id,
+        "text": kept,
+        "lines": len(lines),
+        "is_error": event.is_error,
+        "exit_code": event.exit_code,
+    }
 
 
 def event_payload(event: AgentEvent) -> tuple[EventKind, dict[str, Any]] | None:

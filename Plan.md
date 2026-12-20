@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **92 tickets in 6 phases, about 225.5 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **93 tickets in 6 phases, about 228 hours** for one developer.
 
 **What v1 includes**
 
@@ -156,7 +156,8 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T94](docs/plan/T94-cases-the-authoring-rules-refuse-are-withdrawn-and-shown.md) | Cases the authoring rules refuse are withdrawn and shown | 5 Release | T90 | 3.5 |
 | [T95](docs/plan/T95-the-automatic-block-resolver.md) | The automatic block resolver | 5 Release | T92, T90, T93 | 4 |
 | [T97](docs/plan/T97-the-agent-declares-a-dependency-spoolhq-locks-it.md) | The agent declares a dependency, SpoolHQ locks it | 5 Release | T71 | 4 |
-|  | **Total** |  |  | **225.5** |
+| [T98](docs/plan/T98-a-failed-command-is-not-a-denial.md) | A failed command is not a denial | 5 Release | T71 | 2.5 |
+|  | **Total** |  |  | **228** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T33 → T34 → T35 → T36 → T21 → T37 → T22 → T39 → T40 → T23 → T49 → T50 → T52 → T26 (48.5 h).
 

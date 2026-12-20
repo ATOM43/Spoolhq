@@ -3651,6 +3651,31 @@
         ],
         "title": "AgentsView"
       },
+      "AttemptCommands": {
+        "properties": {
+          "failed": {
+            "items": {
+              "$ref": "#/components/schemas/FailedCommandView"
+            },
+            "type": "array",
+            "title": "Failed"
+          },
+          "denied": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Denied"
+          }
+        },
+        "type": "object",
+        "required": [
+          "failed",
+          "denied"
+        ],
+        "title": "AttemptCommands",
+        "description": "The agent's commands that failed, and those a backend reported refusing in a\nstructured field (T98). A failure is never shown as a denial."
+      },
       "AttemptFailure": {
         "properties": {
           "kind": {
@@ -3936,6 +3961,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/AttemptLock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "commands": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttemptCommands"
               },
               {
                 "type": "null"
@@ -5232,6 +5267,31 @@
           "location"
         ],
         "title": "Evidence"
+      },
+      "FailedCommandView": {
+        "properties": {
+          "command": {
+            "type": "string",
+            "title": "Command"
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "command",
+          "exit_code"
+        ],
+        "title": "FailedCommandView"
       },
       "GateReport": {
         "properties": {
@@ -7477,6 +7537,16 @@
               }
             ]
           },
+          "commands": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttemptCommands"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "run_id": {
             "type": "integer",
             "title": "Run Id"
@@ -8547,6 +8617,18 @@
           "is_error": {
             "title": "Is Error",
             "type": "boolean"
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Exit Code"
           }
         },
         "required": [

@@ -27,6 +27,14 @@ def record_repair(run_log: RunLog, attempt: Attempt, repair: Mapping[str, Any]) 
         tx.append_event(attempt.run_id, EventKind.ATTEMPT_REPAIR, dict(repair), attempt.id)
 
 
+def record_commands(run_log: RunLog, attempt: Attempt, commands: Mapping[str, Any]) -> None:
+    """Store the agent's failed and genuinely denied commands (T98) on the attempt."""
+    with run_log.transaction() as tx:
+        tx.conn.execute(
+            "UPDATE attempts SET commands = ? WHERE id = ?", (json.dumps(commands), attempt.id)
+        )
+
+
 def record_lock(run_log: RunLog, attempt: Attempt, lock: Mapping[str, Any]) -> None:
     """Store the attempt's dependency record (``services/runloop/locking.py``) and append it
     as ``attempt.lock``, so the transcript shows every approval and lock."""

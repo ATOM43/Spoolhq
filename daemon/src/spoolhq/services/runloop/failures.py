@@ -128,17 +128,19 @@ def denied_commands(run_log: RunLog, attempt: Attempt) -> tuple[str, ...]:
     found: dict[str, None] = {}
     for event in run_log.events_since(0, run_id=attempt.run_id, limit=100_000):
         if event.attempt_id == attempt.id and event.kind is EventKind.AGENT_DENIED:
-            found[_target(str(event.payload.get("input_summary", "")))] = None
+            found[target(str(event.payload.get("input_summary", "")))] = None
     return tuple(found)
 
 
-def _target(summary: str) -> str:
+def target(summary: str) -> str:
     """A tool call's command or path from its input JSON, else the raw text (as the Run
     tab's transcript shows it)."""
     try:
         data = json.loads(summary)
     except ValueError:
         data = None
+    if isinstance(data, str):  # Codex's command is a plain string
+        return data[:200]
     if isinstance(data, dict):
         for key in ("command", "file_path", "path", "pattern"):
             if isinstance(data.get(key), str):

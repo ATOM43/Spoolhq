@@ -446,6 +446,29 @@ describe("Run tab, live", () => {
     expect(screen.getByText(/line 199/)).toBeInTheDocument();
   });
 
+  it("shows a failed Codex command as a failure with its exit code, not a denial", async () => {
+    stored = [ev("attempt.started", { number: 1, kind: "initial" })];
+    show();
+    await screen.findByRole("log", { name: "Transcript" });
+    await emit(
+      ev("agent.tool_call", {
+        id: "c1",
+        name: "command_execution",
+        input_summary: '"just lint"',
+      }),
+      ev("agent.tool_result", {
+        id: "c1",
+        text: "secret-tool: Could not connect: Operation not permitted",
+        lines: 1,
+        is_error: true,
+        exit_code: 1,
+      }),
+    );
+    expect(await screen.findByText(/Failed \(exit 1\)/)).toBeInTheDocument();
+    expect(screen.getByText("just lint")).toBeInTheDocument();
+    expect(screen.queryByText("Denied by policy")).toBeNull();
+  });
+
   it("renders <script>, an image and a javascript: link in an agent message inert", async () => {
     stored = [
       ev("attempt.started", { number: 1, kind: "initial" }),

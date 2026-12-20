@@ -17,6 +17,7 @@ from spoolhq.services.agents import (
     RunResult,
     Started,
     ToolCall,
+    ToolResult,
     Usage,
 )
 from tests.conftest import CODEX_FIXTURES
@@ -55,6 +56,7 @@ def test_a_run_that_writes_a_file(worktree: Path) -> None:
     assert events == [
         Started(model="m", tools=(), backend_version="0.166.0"),
         ToolCall(id="item_1", name="command_execution", input_summary='"bash -lc ls"'),
+        ToolResult(id="item_1", text="README.md\n", is_error=False, exit_code=0),
         ToolCall(
             id="item_2",
             name="file_change",
@@ -110,47 +112,91 @@ def test_a_failed_patch_changes_nothing(worktree: Path) -> None:
     assert result.files_changed == ()
 
 
-def test_a_sandbox_denial_is_reported_and_logged(
-    worktree: Path, caplog: pytest.LogCaptureFixture
+def failed_command(
+    output: str, exit_code: int | None = 1, command: str = "just test"
+) -> dict[str, Any]:
+    return item(
+        type="command_execution",
+        command=command,
+        aggregated_output=output,
+        exit_code=exit_code,
+        status="failed",
+    )
+
+
+def results(events: list[AgentEvent]) -> list[ToolResult]:
+    return [event for event in events if isinstance(event, ToolResult)]
+
+
+def test_the_secret_tool_line_from_the_dogfood_runs_is_a_failure_not_a_denial(
+    worktree: Path,
 ) -> None:
-    events, result = feed(worktree, fixture("permission_denied"))
-    [denied] = [event for event in events if isinstance(event, PermissionDenied)]
-    assert denied.tool == "command_execution"
-    assert "python3" in denied.input_summary
-    assert denied.reason == "sandbox: OSError: [Errno 30] Read-only file system: '../outside.txt'"
-    assert result.denials == (denied,)
-    assert result.outcome is Outcome.COMPLETED
-    assert any("python3" in record.getMessage() for record in caplog.records)
-
-
-def test_a_blocked_network_call_is_a_denial(worktree: Path) -> None:
-    # Real Codex 0.166.0 output for curl with the profile's network off.
-    curl = item(
-        type="command_execution",
-        command="/bin/bash -c 'curl -sS --max-time 10 https://example.com'",
-        aggregated_output="curl: (6) Could not resolve host: example.com\n",
-        exit_code=6,
-        status="failed",
+    # The real incident (T98): the user's shell profile printed this line before every
+    # command, so every failing `just lint` and `just test` was recorded as a denial.
+    output = (
+        "secret-tool: Could not connect: Operation not permitted\n"
+        "error: Recipe `lint` failed on line 12 with exit code 1\n"
     )
-    _, result = feed(worktree, [START, curl, done()])
-    [denied] = result.denials
-    assert denied.reason == "sandbox: curl: (6) Could not resolve host: example.com"
-
-
-def test_a_failing_command_is_not_a_denial(worktree: Path) -> None:
-    started = item(
-        "item.started", type="command_execution", command="just test", status="in_progress"
-    )
-    failed = item(
-        type="command_execution",
-        command="just test",
-        aggregated_output="1 failed\n",
-        exit_code=1,
-        status="failed",
-    )
-    events, result = feed(worktree, [START, started, failed, done()])
-    assert [e.kind for e in events] == ["started", "tool_call"]  # one tool call, no denial
+    events, result = feed(worktree, [START, failed_command(output, command="just lint"), done()])
     assert result.denials == ()
+    assert not [e for e in events if isinstance(e, PermissionDenied)]
+    assert results(events) == [ToolResult("i1", output, is_error=True, exit_code=1)]
+
+
+@pytest.mark.parametrize(
+    "output",
+    [
+        "OSError: [Errno 30] Read-only file system: '../outside.txt'\n",
+        "curl: (6) Could not resolve host: example.com\n",
+        "listen tcp 127.0.0.1:8000: bind: operation not permitted\n",
+        "Command denied by sandbox\n",
+        "Permission denied\n",
+    ],
+)
+def test_no_output_makes_a_failed_command_a_denial(worktree: Path, output: str) -> None:
+    events, result = feed(worktree, [START, failed_command(output), done()])
+    assert result.denials == ()
+    [failed] = results(events)
+    assert (failed.is_error, failed.exit_code) == (True, 1)
+
+
+def test_a_command_killed_with_exit_130_is_a_failure(worktree: Path) -> None:
+    events, result = feed(
+        worktree, [START, failed_command("tests/test_comparison_api.py .", exit_code=130), done()]
+    )
+    assert result.denials == ()
+    assert results(events)[0].exit_code == 130
+
+
+def test_the_sandbox_probe_fixture_is_a_failure(worktree: Path) -> None:
+    events, result = feed(worktree, fixture("permission_denied"))
+    assert result.denials == ()
+    [failed] = results(events)
+    assert failed.is_error
+    assert failed.exit_code == 1
+    assert result.outcome is Outcome.COMPLETED
+
+
+def test_a_passing_command_is_not_an_error(worktree: Path) -> None:
+    ok = item(
+        type="command_execution",
+        command="ls",
+        aggregated_output="a\n",
+        exit_code=0,
+        status="completed",
+    )
+    events, _ = feed(worktree, [START, ok, done()])
+    assert results(events) == [ToolResult("i1", "a\n", is_error=False, exit_code=0)]
+
+
+def test_no_output_matcher_classifies_denials_in_the_codex_parser() -> None:
+    # A denial may come only from a structured field (T98); Codex has none.
+    from spoolhq.services.agents import codex_stream
+
+    source = Path(codex_stream.__file__).read_text(encoding="utf-8")
+    assert "SANDBOX_DENIAL_RE" not in source
+    assert "PermissionDenied" not in source
+    assert "operation not permitted" not in source.lower()
 
 
 def test_a_usage_limit_pauses_without_a_reset_time(worktree: Path) -> None:
@@ -248,9 +294,8 @@ def test_a_real_codex_stream(worktree: Path) -> None:
     events, result = feed(worktree, [json.loads(line) for line in text.splitlines()])
     assert result.outcome is Outcome.COMPLETED
     assert result.files_changed == ("probe.md",)
-    assert [d.reason for d in result.denials] == [
-        "sandbox: curl: (6) Could not resolve host: example.com"
-    ]
+    assert result.denials == ()  # the blocked curl is a failed command (T98)
+    assert any(e.is_error for e in results(events))
     assert result.debug == {"unknown_events": 0}
     assert (result.input_tokens, result.output_tokens) > (0, 0)
     assert "<progress>" in result.summary  # recorded before T45

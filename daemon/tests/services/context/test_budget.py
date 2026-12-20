@@ -5,6 +5,7 @@ import re
 from spoolhq.services.context import RepoDocs, build_implementer_prompt
 from spoolhq.services.context.budget import (
     Trimmed,
+    cap_command_output,
     cap_excerpt,
     keep_head,
     keep_newest_entries,
@@ -221,3 +222,9 @@ def test_the_prompt_takes_only_the_newest_history() -> None:
     )
     without = build_implementer_prompt(fixture_inputs(spec=None, repo_docs=NONE))
     assert "Older entries" not in without.text
+
+
+def test_cap_command_output_keeps_the_end_and_marks_the_cut() -> None:
+    assert cap_command_output("\nshort\n") == "short"
+    capped = cap_command_output("a" * 1_000 + "b" * 1_500)
+    assert capped == "[… 1,000 characters cut …]\n" + "b" * 1_500

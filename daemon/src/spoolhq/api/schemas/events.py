@@ -147,6 +147,8 @@ class AgentToolResultData(_Data):
     lines: int
     """How many lines the result had."""
     is_error: bool
+    exit_code: int | None = None
+    """A command's exit code when the backend reports it in a field (Codex, T98)."""
 
 
 class AgentFileEditData(_Data):

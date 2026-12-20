@@ -23,10 +23,10 @@ from spoolhq.services.agents.model import (
     FileEdit,
     Message,
     Outcome,
-    PermissionDenied,
     RunResult,
     Started,
     ToolCall,
+    ToolResult,
     Usage,
 )
 
@@ -49,13 +49,6 @@ KNOWN_TYPES = frozenset(
 QUIET_ITEMS = frozenset({"reasoning", "todo_list", "error"})
 # Turned off on the command line; one showing up means the configuration didn't hold.
 FORBIDDEN_ITEMS = frozenset({"mcp_tool_call", "web_search"})
-# Codex reports no denial as such: a failed command whose output says the OS refused it,
-# or (network off, as real Codex 0.166.0 shows it) that no host could be reached.
-SANDBOX_DENIAL_RE = re.compile(
-    r"operation not permitted|permission denied|read-only file system|sandbox"
-    r"|could not resolve host|temporary failure in name resolution|network is unreachable",
-    re.IGNORECASE,
-)
 USAGE_LIMIT_RE = re.compile(r"usage limit", re.IGNORECASE)
 MODEL_REFUSED_RE = re.compile(r"model is not supported when using Codex with", re.IGNORECASE)
 """Codex 0.166.0 on a ChatGPT login, given a model that account can't use."""
@@ -90,7 +83,6 @@ class CodexStreamParser:
         self._tool_ids: set[str] = set()
         self._usage: list[tuple[int, int, int, int]] = []
         self._files: set[str] = set()
-        self._denials: list[PermissionDenied] = []
         self._last_message = ""
         self._items = 0
         self._completed = False
@@ -200,10 +192,13 @@ class CodexStreamParser:
             return events
         self._items += 1
         output = item.get("aggregated_output")
-        output = output if isinstance(output, str) else ""
-        if item.get("status") == "failed" and SANDBOX_DENIAL_RE.search(output):
-            reason = output.strip().splitlines()[-1][:500] if output.strip() else "denied"
-            events.append(self._deny(COMMAND, summarize(command), f"sandbox: {reason}"))
+        code = item.get("exit_code")
+        exit_code = code if isinstance(code, int) and not isinstance(code, bool) else None
+        failed = item.get("status") != "completed" or bool(exit_code)
+        # Codex reports no refusal in any field, so a failed command is a failure, never a
+        # denial: its output is another tool's prose and is not read to classify (T98).
+        text = output if isinstance(output, str) else ""
+        events.append(ToolResult(item_id, text, failed, exit_code))
         return events
 
     def _file_change(self, item_id: str, item: Mapping[str, Any]) -> list[AgentEvent]:
@@ -235,17 +230,6 @@ class CodexStreamParser:
         if resolved == self._root or not resolved.is_relative_to(self._root):
             return None
         return resolved.relative_to(self._root).as_posix()
-
-    def _deny(self, tool: str, input_summary: str, reason: str) -> PermissionDenied:
-        denial = PermissionDenied(tool=tool, input_summary=input_summary, reason=reason)
-        self._denials.append(denial)
-        logger.warning(
-            "agent permission denied: %s %s",
-            tool,
-            input_summary,
-            extra={"tool": tool, "input_summary": input_summary, "reason": reason},
-        )
-        return denial
 
     # --- the result -----------------------------------------------------------------
 
@@ -279,7 +263,7 @@ class CodexStreamParser:
             output_tokens=self.output_tokens,
             cost_micro_usd=None,  # Codex reports no cost
             reset_at=None,
-            denials=tuple(self._denials),
+            denials=(),  # Codex reports no refusal in a field (T98)
             num_turns=self._items,
             backend=BACKEND_NAME,
             backend_version=self.backend_version,

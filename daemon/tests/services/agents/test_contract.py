@@ -89,6 +89,8 @@ class AdapterCase:
     fixtures: Path = AGENT_FIXTURES
     shell_tool: str = "Bash"
     """The tool name a denied command is reported under."""
+    structured_denials: bool = True
+    """Whether the backend reports a refusal in a structured field (T98); Codex doesn't."""
     reports_reset: bool = True
     """Whether the backend reports when a usage limit resets."""
     cached: Callable[[Path, Path], Path] = with_cache_reads
@@ -144,6 +146,7 @@ CODEX = AdapterCase(
     codex_cli,
     fixtures=CODEX_FIXTURES,
     shell_tool="command_execution",
+    structured_denials=False,
     reports_reset=False,
     cached=with_codex_cache_reads,
 )
@@ -198,6 +201,10 @@ def test_a_denied_command_is_reported_and_logged(
     scenario = adapter.scenario("permission_denied")
     result, events = run(adapter.make(tmp_path, scenario, False), policy)
     denied = [event for event in events if isinstance(event, PermissionDenied)]
+    if not adapter.structured_denials:  # a failed command, never a denial (T98)
+        assert denied == []
+        assert result.denials == ()
+        return
     assert [event.tool for event in denied] == [adapter.shell_tool]
     assert result.denials == tuple(denied)
     assert any("python3" in record.getMessage() for record in caplog.records)

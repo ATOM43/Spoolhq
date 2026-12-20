@@ -163,6 +163,11 @@ class AgentPolicy:
         """Every command the agent may run: stack commands, then read-only git."""
         return (*self.allowed_commands, *self.read_only_git)
 
+    @property
+    def has_network(self) -> bool:
+        """Whether the sandbox lets the agent's commands reach any network."""
+        return bool(self.network_domains)
+
     def tool_env(self) -> dict[str, str]:
         """Variables for the agent's commands: uv uses the installed ``.venv`` offline and
         fails at once, not on a DNS timeout, when it can't; its cache is ``scratch_dir``."""
@@ -229,6 +234,8 @@ class ToolResult:
     """The ``ToolCall.id`` it answers."""
     text: str
     is_error: bool
+    exit_code: int | None = None
+    """A command's exit code, when the backend reports it in a field (Codex does)."""
     kind: str = field(default="tool_result", init=False)
 
 

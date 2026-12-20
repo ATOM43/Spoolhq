@@ -164,6 +164,8 @@ class Attempt:
     lock: dict[str, Any] | None = None
     """The dependencies it changed and what SpoolHQ did about them (T97): ``status``,
     ``dependencies``, and once locked ``command``, ``files``, ``commit``."""
+    commands: dict[str, Any] | None = None
+    """The agent's ``failed`` and genuinely ``denied`` commands (T98), ``runloop/commands.py``."""
 
 
 @dataclass(frozen=True)

@@ -215,6 +215,30 @@ class AttemptLock(BaseModel):
         return cls(**fields, summary=describe_lock(data))
 
 
+class FailedCommandView(BaseModel):
+    command: str
+    exit_code: int | None
+    """None when the backend reports no exit code in a field."""
+
+
+class AttemptCommands(BaseModel):
+    """The agent's commands that failed, and those a backend reported refusing in a
+    structured field (T98). A failure is never shown as a denial."""
+
+    failed: list[FailedCommandView]
+    denied: list[str]
+
+    @classmethod
+    def of(cls, data: dict[str, Any] | None) -> "AttemptCommands | None":
+        if data is None:
+            return None
+        failed = [
+            FailedCommandView(**{k: e.get(k) for k in ("command", "exit_code")})
+            for e in data["failed"]
+        ]
+        return cls(failed=failed, denied=list(data["denied"]))
+
+
 class AttemptView(BaseModel):
     number: int
     """Counts per ticket across its runs; the artifact URL uses it."""
@@ -231,6 +255,7 @@ class AttemptView(BaseModel):
     failure: AttemptFailure | None = None
     repair: AttemptRepair | None = None
     lock: AttemptLock | None = None
+    commands: AttemptCommands | None = None
 
     @classmethod
     def of(cls, attempt: Attempt) -> "AttemptView":
@@ -248,6 +273,7 @@ class AttemptView(BaseModel):
             failure=AttemptFailure.of(attempt.failure),
             repair=AttemptRepair(**attempt.repair) if attempt.repair else None,
             lock=AttemptLock.of(attempt.lock),
+            commands=AttemptCommands.of(attempt.commands),
         )
 
 

@@ -197,6 +197,7 @@ class RunLog:
             failure=json.loads(row[16]) if row[16] is not None else None,
             repair=json.loads(row[17]) if row[17] is not None else None,
             lock=json.loads(row[18]) if row[18] is not None else None,
+            commands=json.loads(row[19]) if row[19] is not None else None,
         )
 
     @staticmethod

@@ -4,6 +4,39 @@ import { describe, expect, it } from "vitest";
 import { FailureBadge } from "./Failure";
 
 describe("FailureBadge", () => {
+  it("counts failed commands apart from denials, with their names (T98)", () => {
+    render(
+      <FailureBadge
+        attempt={{
+          commands: {
+            failed: [
+              { command: "just lint", exit_code: 1 },
+              { command: "just test", exit_code: 130 },
+            ],
+            denied: [],
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText("2 commands failed")).toBeInTheDocument();
+    expect(
+      screen.getByText(/just lint \(exit 1\), just test \(exit 130\)/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/denied/)).toBeNull();
+  });
+
+  it("shows a genuine denial in red, apart from failures", () => {
+    render(
+      <FailureBadge
+        attempt={{ commands: { failed: [], denied: ["curl x"] } }}
+      />,
+    );
+    const denied = screen.getByText("1 command denied").parentElement;
+    expect(denied).toHaveClass("text-danger");
+    expect(denied).toHaveTextContent("curl x");
+    expect(screen.queryByText(/failed/)).toBeNull();
+  });
+
   it("shows the class as icon and label, the stop and the repair", () => {
     const { container } = render(
       <FailureBadge

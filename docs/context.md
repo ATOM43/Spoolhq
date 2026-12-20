@@ -38,9 +38,10 @@ A project can replace the template with `<workspace>/prompts/implementer.md.j2` 
 | Variable | Contents |
 | --- | --- |
 | `ticket` | `id`, `title`, `body`, `review_required`, `depends_on` (each with `id`, `title`, `status`) |
-| `previous` | `None`, or `kind`, `number`, `failing_tests`, `gate_failures` (`command`, `exit_code`, `timed_out`, `output`), `review_notes` (`item`, `met`, `reason`, `label`: `not met`, `not checked`, `out of scope, undo it`), `conflict_files`, `system_note`, `user_note`, `pr_review`; and (T71) `attempt` (this attempt's number), `budget` (the round's most attempts), `failure_class`, `format_command`, `lint_command`, `denied` (commands denied by policy), `excerpt_max` (the gate-output cap, formatted) |
+| `previous` | `None`, or `kind`, `number`, `failing_tests`, `gate_failures` (`command`, `exit_code`, `timed_out`, `output`), `review_notes` (`item`, `met`, `reason`, `label`: `not met`, `not checked`, `out of scope, undo it`), `conflict_files`, `system_note`, `user_note`, `pr_review`; and (T71) `attempt` (this attempt's number), `budget` (the round's most attempts), `failure_class`, `format_command`, `lint_command`, `denied` (commands a backend reported refusing in a structured field), and (T98) `failed_commands` (`command`, `exit_code`, `output`: the last 1,500 characters), `command_output_max`; `excerpt_max` (the gate-output cap, formatted) |
 | `commands` | A list of `(name, command)` pairs |
 | `read_only_git` | The read-only git commands |
+| `smoke_by_spoolhq` | True when the sandbox has no network: `smoke` is left out of `commands` and SpoolHQ runs it after the attempt (T98) |
 | `acceptance` | `None`, or `file` and `folder`: the ticket's case file and `gates.acceptance_dir`, repo-relative |
 | `claude_md`, `spec`, `progress_log`, `decisions`, `code_map` | `None`, or `text` and `note` (the cut note, or `None`) |
 

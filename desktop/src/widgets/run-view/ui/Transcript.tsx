@@ -2,6 +2,7 @@ import {
   ArrowDown,
   ChevronDown,
   ChevronRight,
+  CircleX,
   FileText,
   Info,
   LoaderCircle,
@@ -185,6 +186,9 @@ function RowView({
   }
 }
 
+/** Claude Code's and the Agent SDK's shell tool, and Codex's command item. */
+const SHELL_TOOLS = new Set(["Bash", "command_execution"]);
+
 function ToolRow({
   row,
   open,
@@ -194,7 +198,8 @@ function ToolRow({
   open: boolean;
   onToggle: () => void;
 }) {
-  const Icon = row.name === "Bash" ? SquareTerminal : FileText;
+  const Icon = SHELL_TOOLS.has(row.name) ? SquareTerminal : FileText;
+  const exitCode = row.result?.exitCode ?? null;
   const lines = row.result?.text.split("\n").slice(0, RESULT_LINES) ?? [];
   return (
     <div
@@ -228,8 +233,16 @@ function ToolRow({
             Running
           </span>
         ) : (
-          <span className="font-mono text-xs text-ink-muted">
-            {row.result?.isError ? "Failed · " : ""}
+          <span className="flex items-center gap-1 font-mono text-xs text-ink-muted">
+            {row.result?.isError ? (
+              <span className="flex items-center gap-1 text-danger">
+                <CircleX aria-hidden className="size-3.5" />
+                {exitCode === null
+                  ? "Failed"
+                  : `Failed (exit ${String(exitCode)})`}{" "}
+                ·
+              </span>
+            ) : null}
             {row.seconds.toFixed(1)}s
           </span>
         )}
