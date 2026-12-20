@@ -61,7 +61,7 @@ The text is read from the `result` message's full final text, not `RunResult.sum
 
 `not_checked` means the diff and the repository can't show whether the item holds. It is never a pass.
 
-The reviewer may read a changed file in full at the reviewed commit: a line range or symbol anywhere in it is evidence exactly as a hunk is. Before it returns `not_checked` for an item about a changed file it must read that file, and an item saying something is absent from a file ("no longer references X") is judged from the file's whole content, never from hunks (688). Unchanged files may still be read for understanding and are still not evidence.
+The reviewer may read a changed file in full at the reviewed commit: a line range or symbol anywhere in it is evidence exactly as a hunk is. Before it returns `not_checked` for an item about a changed file it must read that file (on every backend, 690), and an item saying something is absent from a file ("no longer references X") is judged from the file's whole content, never from hunks (688). Unchanged files may still be read for understanding and are still not evidence.
 
 A `met` or `not_met` needs at least one file in the change, with a line range or a symbol name. Otherwise `check_review` makes it `not_checked` and records why in the item's `downgraded`: `the reviewer said met, but it named no file`, `… but README.md is not in the change`, `… but it gave no line range or symbol in slugs.py`, `… but docs/progress/T07.md holds run notes, not the work`. The reviewer is not asked again. Only that a location is given is checked, not that it is right. The `reason` is shown but never decides anything.
 
@@ -114,13 +114,14 @@ A trimmed diff can still be approved; `diff_trimmed` says it was cut.
 
 ## The prompt
 
-In order: the role (you are reviewing one ticket's change, you didn't write it, you can read files but not change them); the rules (among them: judge only the committed diff, and ignore the empty placeholder files the sandbox leaves at the root, such as `.env*` and `package.json`); the items numbered `1.` to `N.` in `<done_when>`; on a retry only, the validation errors; the `<ticket>` (with its scope), `<gates>`, `<changed_files>` and `<diff>` blocks; the output contract.
+In order: the role (you are reviewing one ticket's change, you didn't write it, you can read files but not change them; how it reads depends on the backend, decision 690: `Read`, `Glob` and `Grep` for Claude Code and the Agent SDK, and for Codex, which has no such tools, read-only shell commands such as `cat`, `sed -n` and `rg`, reading files directly and never git, which its read-only sandbox can't reach, and not running the project's commands); the rules (among them: judge only the committed diff, and ignore the empty placeholder files the sandbox leaves at the root, such as `.env*` and `package.json`); the items numbered `1.` to `N.` in `<done_when>`; on a retry only, the validation errors; the `<ticket>` (with its scope), `<gates>`, `<changed_files>` and `<diff>` blocks; the output contract.
 
 A project can override it with `<workspace>/prompts/reviewer.md.j2`, rendered with the same sandbox and error messages as the implementer's. Its variables, all already escaped:
 
 | Variable | Contents |
 | --- | --- |
-| `items` | `index`, `text`, `gate` (`None`, `passed` or `failed`) |
+| `items` | `index`, `text`, `gate` (`None`, or how the gates checked it: `acceptance passed, case "…"`, `` `just test` passed ``) |
+| `shell_reads` | `True` when the reviewer's backend reads only through shell commands (Codex), so the prompt tells it to read with `cat`, `sed -n` and `rg`, directly, never with git |
 | `previous_errors` | `None`, or the list of validation errors on a retry |
 | `ticket` | `id`, `title`, `body` |
 | `gates` | `name`, `command`, `status` |

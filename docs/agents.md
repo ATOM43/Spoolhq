@@ -429,6 +429,7 @@ backend 'codex-cli' can't enforce denied reads; choose another backend for the i
 | `thread.started` | `Started` (the configured model or `""`; Codex reports neither model nor tools) |
 | `command_execution` item | `ToolCall` named `command_execution`, input the command |
 | completed `command_execution` item | `ToolResult` with the output, `exit_code`, and `is_error` when the status isn't `completed` or the exit code isn't 0. Never a `PermissionDenied`: Codex reports no refusal in a field, and its output is not read to classify (decision 678) |
+| `tool_call` item with `tool: "exec"` (Codex 0.179) | nothing when commands ran inside it (they are their own `command_execution` items); when none ran, a `ToolCall` named `exec` with `(no command)` and a `ToolResult` "Codex's exec call ended without running any command", and the runner adds a `{"type": "spoolhq.note", "item_id", "text"}` line to `transcript.jsonl` right after it, since that file is a reviewer's only record (decision 691) |
 | completed `file_change` item | `ToolCall` named `file_change`, then a `FileEdit` per path inside the worktree |
 | `agent_message` item | `Message`; the last one is the summary |
 | `turn.completed` | `Usage` from `usage`: `input_tokens` (which includes the cached part), `output_tokens`, `cached_input_tokens`, `cache_write_input_tokens` |

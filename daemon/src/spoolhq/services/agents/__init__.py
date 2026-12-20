@@ -22,7 +22,7 @@ from spoolhq.services.agents.backends import (
 from spoolhq.services.agents.claude_cli import MIN_VERSION, ClaudeCliRunner
 from spoolhq.services.agents.claude_stream import ClaudeStreamParser, PolicyViolation
 from spoolhq.services.agents.codex_cli import CodexCliRunner
-from spoolhq.services.agents.codex_config import temp_worktree_refusal
+from spoolhq.services.agents.codex_config import reads_with_shell, temp_worktree_refusal
 from spoolhq.services.agents.codex_stream import CodexStreamParser
 from spoolhq.services.agents.endpoint import ENDPOINT_NAME
 from spoolhq.services.agents.fake import FakeRunner
@@ -49,6 +49,7 @@ from spoolhq.services.agents.repo_settings import refusal as repo_settings_refus
 from spoolhq.services.agents.runner import AgentRunner, BackendUnavailableError
 
 __all__ = [
+    "reads_with_shell",
     "ENDPOINT_NAME",
     "MIN_VERSION",
     "READ_ONLY_GIT",

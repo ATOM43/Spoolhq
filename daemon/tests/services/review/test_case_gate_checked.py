@@ -247,3 +247,37 @@ def test_t15_is_not_blocked_on_item_3(inputs: ReviewInputs, home: Path, tmp_path
     assert result.verdict == "approved"
     assert compute_verdict(result.items, ())[0] == "approved"
     assert plan_problem(result.items) is None
+
+
+# --- how the reviewer reads, per backend (T99 follow-up) -------------------------------
+
+CODEX_READS = "You read files by running read-only shell commands such as `cat`, `sed -n`, `rg`"
+NO_GIT = "Read files directly, do not use git"
+CLAUDE_READS = "You can read files (Read, Glob, Grep) but you cannot change them or run commands"
+
+
+def _prompt_for(backend: str, inputs: ReviewInputs, home: Path, tmp_path: Path) -> str:
+    fake = FakeRunner(_transcript(tmp_path, _t15_said("met")), name=backend)
+    review(_t15(inputs, NO_MARKERS), fake, home=home, cancel=threading.Event())
+    [(prompt, _)] = fake.calls
+    return " ".join(prompt.split())
+
+
+def test_a_codex_reviewer_is_told_to_read_with_shell_commands_and_not_git(
+    inputs: ReviewInputs, home: Path, tmp_path: Path
+) -> None:
+    prompt = _prompt_for("codex-cli", inputs, home, tmp_path)
+
+    assert CODEX_READS in prompt and NO_GIT in prompt
+    assert "Read, Glob, Grep" not in prompt and "cannot change them or run commands" not in prompt
+    assert "read that whole file" in prompt  # 688's rule, now readable on this backend
+
+
+@pytest.mark.parametrize("backend", ["claude-code-cli", "claude-agent-sdk"])
+def test_a_claude_reviewer_keeps_its_read_tools(
+    inputs: ReviewInputs, home: Path, tmp_path: Path, backend: str
+) -> None:
+    prompt = _prompt_for(backend, inputs, home, tmp_path)
+
+    assert CLAUDE_READS in prompt
+    assert CODEX_READS not in prompt and NO_GIT not in prompt

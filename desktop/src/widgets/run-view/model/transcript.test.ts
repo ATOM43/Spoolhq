@@ -73,6 +73,29 @@ describe("toRows", () => {
     expect(tool?.kind === "tool" && tool.result?.isError).toBe(true);
   });
 
+  it("shows a Codex exec that ran no command as its own tool row", () => {
+    const text = "Codex's exec call ended without running any command";
+    const [row] = toRows([
+      ev("agent.tool_call", {
+        id: "item_1",
+        name: "exec",
+        input_summary: '"(no command)"',
+      }),
+      ev("agent.tool_result", {
+        id: "item_1",
+        text,
+        lines: 1,
+        is_error: false,
+      }),
+    ]);
+    expect(row).toMatchObject({
+      kind: "tool",
+      name: "exec",
+      target: "(no command)",
+      result: { text, isError: false },
+    });
+  });
+
   it("notes each move of the coverage high-water mark, and only that", () => {
     const rows = toRows([
       ev("integrate", { commit: "a", coverage_mark: 99.4 }),

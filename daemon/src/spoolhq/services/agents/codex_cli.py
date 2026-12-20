@@ -30,15 +30,17 @@ from spoolhq.services.agents.codex_config import (
     temp_worktree_refusal,
     with_codex_home,
 )
-from spoolhq.services.agents.codex_stream import CodexStreamParser
+from spoolhq.services.agents.codex_stream import NO_COMMAND, SPOOLHQ_NOTE, CodexStreamParser
 from spoolhq.services.agents.endpoint import CustomEndpoint, endpoint_token, missing_token
 from spoolhq.services.agents.model import (
+    AgentEvent,
     AgentPolicy,
     BackendInfo,
     Billing,
     Budget,
     Outcome,
     RunResult,
+    ToolResult,
     no_model,
 )
 from spoolhq.services.agents.process import Session
@@ -301,8 +303,15 @@ class CodexCliRunner:
             return parser.finish(Outcome.ERROR, no_model(BACKEND_NAME))
         argv = build_argv(cmd, policy, model=model, base_url=self.base_url, endpoint=self.endpoint)
         session = Session(argv, policy.worktree, env, prompt, label="Codex CLI")
+
+        def noted(event: AgentEvent) -> None:
+            on_event(event)
+            # The raw stream is a reviewer's only record: say there what Codex didn't.
+            if on_raw is not None and isinstance(event, ToolResult) and event.text == NO_COMMAND:
+                on_raw({"type": SPOOLHQ_NOTE, "item_id": event.id, "text": NO_COMMAND})
+
         try:
-            result = session.drive(parser, budget, on_event, on_raw, cancel)
+            result = session.drive(parser, budget, noted, on_raw, cancel)
         finally:
             session.close()
         if self.endpoint is None:

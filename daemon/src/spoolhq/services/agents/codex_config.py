@@ -17,6 +17,14 @@ from spoolhq.services.agents.endpoint import CustomEndpoint, token_var
 from spoolhq.services.agents.model import AgentPolicy, denials_except
 
 BACKEND_NAME = "codex-cli"
+
+
+def reads_with_shell(backend: str) -> bool:
+    """Whether ``backend``'s agent reads files only by running shell commands: Codex has no
+    Read, Glob or Grep tools, so a read-only Codex agent reads with ``cat`` and ``rg``."""
+    return backend == BACKEND_NAME
+
+
 PROFILE = "spoolhq"
 """The permission profile SpoolHQ defines for each run (``-c permissions.spoolhq=…``)."""
 PROVIDER = "spoolhq"

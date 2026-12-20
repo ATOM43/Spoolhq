@@ -34,6 +34,15 @@ logger = logging.getLogger(__name__)
 
 COMMAND = "command_execution"
 FILE_CHANGE = "file_change"
+TOOL_CALL = "tool_call"
+"""Codex 0.179's wrapper item: an ``exec`` call whose commands arrive as their own
+``command_execution`` items between its ``item.started`` and ``item.completed``."""
+EXEC = "exec"
+NO_COMMAND = "Codex's exec call ended without running any command"
+"""The result shown for an ``exec`` that ran nothing: the reviewer's T15 run did that,
+and the transcript held two bare lines, so what it attempted couldn't be seen."""
+SPOOLHQ_NOTE = "spoolhq.note"
+"""The type of a line SpoolHQ adds to ``transcript.jsonl`` itself, never Codex's own."""
 KNOWN_TYPES = frozenset(
     {
         "thread.started",
@@ -88,6 +97,8 @@ class CodexStreamParser:
         self._completed = False
         self._failure: str | None = None
         self._errors: list[str] = []
+        self._open_execs: dict[str, int] = {}
+        """Open ``exec`` calls → how many commands started while each was open."""
         self.unknown_events = 0
 
     # --- totals ---------------------------------------------------------------------
@@ -162,7 +173,13 @@ class CodexStreamParser:
         if kind == "item.updated" or item_type in QUIET_ITEMS:
             return []
         item_id = str(item.get("id", ""))
+        if item_type == TOOL_CALL and item.get("tool") == EXEC:
+            return self._exec(kind, item_id)
         if item_type == COMMAND:
+            if kind == "item.started":
+                # shortcut: a command counts for every open exec; two concurrent execs, one
+                # empty, would hide the empty one. Codex has shown only one at a time.
+                self._open_execs = {key: n + 1 for key, n in self._open_execs.items()}
             return self._command(kind, item_id, item)
         if kind == "item.started":
             return []
@@ -178,6 +195,17 @@ class CodexStreamParser:
             return self._file_change(item_id, item)
         self.unknown_events += 1
         return []
+
+    def _exec(self, kind: str, item_id: str) -> list[AgentEvent]:
+        """Nothing for an ``exec`` that ran commands (they are their own events); a call
+        and its result for one that ran none, so the transcript shows it was attempted."""
+        if kind == "item.started":
+            self._open_execs.setdefault(item_id, 0)
+            return []
+        if self._open_execs.pop(item_id, 0):
+            return []
+        events = self._tool_call(item_id, EXEC, "(no command)")
+        return [*events, ToolResult(item_id, NO_COMMAND, is_error=False)] if events else []
 
     def _tool_call(self, item_id: str, name: str, value: Any) -> list[AgentEvent]:
         if item_id in self._tool_ids:

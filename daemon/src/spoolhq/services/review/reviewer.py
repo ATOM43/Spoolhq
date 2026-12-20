@@ -18,6 +18,7 @@ from spoolhq.services.agents import (
     Budget,
     Outcome,
     RunResult,
+    reads_with_shell,
 )
 from spoolhq.services.agents.runner import EventCallback, RawCallback
 from spoolhq.services.context import escape_closing_tag, render_template
@@ -44,9 +45,12 @@ def render_review_prompt(
     *,
     previous_errors: list[str] | None = None,
     override_dir: Path | None = None,
+    shell_reads: bool = False,
 ) -> str:
-    """The reviewer's prompt; every untrusted value is escaped for its own block."""
+    """The reviewer's prompt; every untrusted value is escaped for its own block.
+    ``shell_reads``: the backend reads files only through shell commands (Codex)."""
     variables: dict[str, Any] = {
+        "shell_reads": shell_reads,
         "items": [
             {
                 "index": index,
@@ -141,6 +145,7 @@ def review(
             diff,
             previous_errors=errors[-1] if errors else None,
             override_dir=override_dir,
+            shell_reads=reads_with_shell(runner.name),
         )
         result = runner.run(
             prompt,

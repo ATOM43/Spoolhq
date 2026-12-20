@@ -20,6 +20,7 @@ from spoolhq.services.agents import (
     ToolResult,
     Usage,
 )
+from spoolhq.services.agents.codex_stream import NO_COMMAND
 from tests.conftest import CODEX_FIXTURES
 
 
@@ -299,3 +300,41 @@ def test_a_real_codex_stream(worktree: Path) -> None:
     assert result.debug == {"unknown_events": 0}
     assert (result.input_tokens, result.output_tokens) > (0, 0)
     assert "<progress>" in result.summary  # recorded before T45
+
+
+# --- exec calls that run nothing (T99 follow-up) ---------------------------------------
+
+# The reviewer's two lines from the dogfood T15 run (attempt 2): an exec, and nothing in it.
+T15_EMPTY_EXEC = [
+    {"type": "item.started", "item": {"id": "item_1", "type": "tool_call", "tool": "exec"}},
+    {"type": "item.completed", "item": {"id": "item_1", "type": "tool_call", "tool": "exec"}},
+]
+
+
+def test_an_exec_that_ran_no_command_shows_as_a_call_and_its_result(worktree: Path) -> None:
+    events, result = feed(worktree, [START, *T15_EMPTY_EXEC, done()], read_only=True)
+
+    assert events[1:] == [
+        ToolCall(id="item_1", name="exec", input_summary='"(no command)"'),
+        ToolResult(id="item_1", text=NO_COMMAND, is_error=False),
+    ]
+    assert result.outcome is Outcome.COMPLETED
+
+
+def test_an_exec_that_ran_commands_adds_nothing_of_its_own(worktree: Path) -> None:
+    head = {"id": "item_2", "type": "command_execution", "command": "/bin/bash -c 'head x'"}
+    lines = [
+        START,
+        T15_EMPTY_EXEC[0],
+        {"type": "item.started", "item": {**head, "status": "in_progress"}},
+        {
+            "type": "item.completed",
+            "item": {**head, "aggregated_output": "1\n", "exit_code": 0, "status": "completed"},
+        },
+        T15_EMPTY_EXEC[1],
+        done(),
+    ]
+    events, _ = feed(worktree, lines, read_only=True)
+
+    assert [e.name for e in events if isinstance(e, ToolCall)] == ["command_execution"]
+    assert NO_COMMAND not in [e.text for e in events if isinstance(e, ToolResult)]

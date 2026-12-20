@@ -693,3 +693,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 687 · A gate-checked item is a `GateCheck` naming its gate and cases; the review side reads it through a `Protocol` · docs/decisions/runloop.md
 688 · The reviewer may read a changed file in full as evidence, must do so before a `not_checked` about it, and judges an absence item from the file · docs/decisions/runloop.md
 689 · The `not_checked` block message says what could not be verified and lists the ways forward, without blame · docs/decisions/runloop.md
+690 · The reviewer prompt says how to read for its backend: Claude's `Read`, `Glob` and `Grep`, or for Codex read-only shell commands, files read directly and never git · docs/decisions/runloop.md
+691 · A Codex `exec` that ran no command shows in the Run tab transcript and in `transcript.jsonl` · docs/decisions/runloop.md
+692 · The implementer prompt needs no reading change: its git works, and the T15 run's one failing `git show` named a deleted file · docs/decisions/runloop.md

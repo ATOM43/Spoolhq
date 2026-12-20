@@ -22,10 +22,12 @@ from spoolhq.services.agents import (
     Outcome,
     RunResult,
     Started,
+    ToolResult,
     codex_config,
 )
 from spoolhq.services.agents.codex_cli import INSTALL_HINT, LINUX_PACKAGES_REASON, LOGIN_HINT
 from spoolhq.services.agents.codex_config import build_argv, child_env, with_codex_home
+from spoolhq.services.agents.codex_stream import NO_COMMAND, SPOOLHQ_NOTE
 from spoolhq.services.agents.endpoint import LOCAL_TOKEN, CustomEndpoint, RefusedRunner
 from tests.conftest import (
     AGENT_PROMPT,
@@ -512,3 +514,36 @@ def test_a_refused_runner_never_starts_an_agent(policy: AgentPolicy) -> None:
     assert not refused.detect().usable
     with pytest.raises(BackendUnavailableError, match="'gone' is not defined"):
         run(refused, policy)  # type: ignore[arg-type]
+
+
+@pytest.mark.integration
+def test_an_exec_that_ran_no_command_is_noted_in_the_raw_transcript(
+    tmp_path: Path, worktree: Path, home: Path
+) -> None:
+    # The reviewer's T15 stream: one exec with no command in it, then its answer.
+    exec_item = {"id": "item_1", "type": "tool_call", "tool": "exec"}
+    lines = [
+        {"type": "thread.started", "thread_id": "t"},
+        {"type": "item.started", "item": exec_item},
+        {"type": "item.completed", "item": exec_item},
+        {"type": "item.completed", "item": {"id": "item_2", "type": "agent_message", "text": "x"}},
+        {"type": "turn.completed", "usage": {"input_tokens": 1, "output_tokens": 1}},
+    ]
+    scenario = tmp_path / "empty_exec.jsonl"
+    scenario.write_text("\n".join(json.dumps(line) for line in lines), encoding="utf-8")
+    raw: list[dict[str, Any]] = []
+    events: list[AgentEvent] = []
+
+    result = runner(tmp_path, scenario=scenario).run(
+        AGENT_PROMPT,
+        read_only(worktree, home),
+        BUDGET,
+        on_event=events.append,
+        on_raw=raw.append,
+        cancel=threading.Event(),
+    )
+
+    assert result.outcome is Outcome.COMPLETED
+    note = {"type": SPOOLHQ_NOTE, "item_id": "item_1", "text": NO_COMMAND}
+    assert raw[2:4] == [lines[2], note]  # right after the exec's own line
+    assert ToolResult("item_1", NO_COMMAND, is_error=False) in events

@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T73, T76, T78, T81–T85, T87, T88, T91, T92,
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
 
-## T93 · A case step reads an id from a list by a named field
-
-A `before` step may `select` the one element of a list response whose flat `where` matches by T92's rule, and bind one scalar field `as` a name for later paths (percent-encoded) and whole body values (JSON type kept); zero or several matches fail. A bare `{{stepN.id}}` on a list route now gets a retry pointing at `select`. Dogfood re-score: 6 of 19 format-limited declines get cases (estimate 13). Decisions 669–670; see [T93](docs/plan/T93-a-case-step-reads-an-id-from-a-list-by-a-named-field.md).
-
 ## T97 · The agent declares a dependency, SpoolHQ locks it
 
 The agent edits manifests only. An attempt touching a lockfile is refused as `lockfile_edited` before the gates, the lockfile put back. A manifest change needs exact versions, then `new_dependencies` approval before anything resolves, then SpoolHQ runs the declared `commands.lock` outside the sandbox and commits the lockfiles as `SpoolHQ`. A failing install restores lockfiles from main and retries once; T12's real branch now recovers. `fastapi-react` declares `just lock`. Decisions 671–677; see [T97](docs/plan/T97-the-agent-declares-a-dependency-spoolhq-locks-it.md).
@@ -31,3 +27,7 @@ The lock check now compares the branch with main, so a dependency an earlier att
 ## T99 · A passing case tells the reviewer, and a changed file can be read in full
 
 An item with a case is checked by the gates when acceptance passed, `check:` marker or not, through the one `gate_checked`, naming gate and case in the prompt, `spool review` and the Review tab. The reviewer may read a changed file in full as evidence, must before a `not_checked` on it, and judges absence items from the file. The block message lists ways forward, no blame. Dogfood: 8 items newly gate-checked. Decisions 686–689; see [T99](docs/plan/T99-a-passing-case-tells-the-reviewer-and-a-changed-file-can-be-read-in-full.md).
+
+## T99 follow-up · The reviewer reads on Codex
+
+Codex has no `Read`, `Glob` or `Grep`, and the reviewer prompt named them and forbade commands, so a live T15 review read nothing. The prompt's reading instruction now depends on the backend: Codex reads with read-only shell commands, directly, never git. An `exec` that ran no command shows in the Run tab and `transcript.jsonl`. Live: item 3 `met` on `smoke.js:1-320`. Planner and drafting prompts share the mismatch. Decisions 690–692; see [T99](docs/plan/T99-a-passing-case-tells-the-reviewer-and-a-changed-file-can-be-read-in-full.md).
