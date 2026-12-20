@@ -11,7 +11,7 @@ import pytest
 
 from spoolhq.services.gates import GateRun, GateStatus
 from spoolhq.services.git import GitError, WorktreeManager
-from spoolhq.services.projects import load_project, save_project
+from spoolhq.services.projects import Project, load_project, save_project
 from spoolhq.services.runloop import LocalIntegrator, RunLoopError, acceptance
 from spoolhq.services.runs import RunRegistry, RunStatus
 from spoolhq.services.tickets import load_ticket
@@ -397,14 +397,16 @@ def test_a_command_the_tickets_interface_declares_runs_as_a_case(
     assert acceptance_row(registry)["status"] == "passed"
 
 
-def test_declined_items_numbers_come_from_the_worktree_case_file(tmp_path: Path) -> None:
-    from spoolhq.services.runloop.acceptance import declined_items
+def test_review_cases_come_from_the_worktree_case_file(tmp_path: Path) -> None:
+    from spoolhq.services.gates import case_path
+    from spoolhq.services.runloop.acceptance import review_cases
 
-    folder = tmp_path / "acceptance"
-    folder.mkdir()
-    (folder / "T11.yaml").write_text(
+    project = Project.model_construct(name="p", repo=str(tmp_path))  # no git needed
+    file = tmp_path / case_path(project.gates.acceptance_dir, "T11")
+    file.parent.mkdir(parents=True)
+    file.write_text(
         "ticket: T11\ncases: []\ndeclined:\n- {item: 2, reason: a}\n- {item: 4, reason: b}\n",
         encoding="utf-8",
     )
-    assert declined_items(tmp_path, "acceptance", "T11") == {2, 4}
-    assert declined_items(tmp_path, "acceptance", "T99") == frozenset()
+    assert review_cases(tmp_path, project, "T11") == ({2, 4}, ())
+    assert review_cases(tmp_path, project, "T99") == (frozenset(), ())

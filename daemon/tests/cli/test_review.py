@@ -150,5 +150,5 @@ def test_not_checked_findings_and_ignored_parts_are_printed(
         'ignored: the reviewer stated a verdict ("approve"); code computes it',
         "ignored: scope finding dropped: gone.py is not in the change",
     ]
-    assert 'cannot be verified from a diff: "Done when" item 2 "A test covers' in result.stderr
+    assert 'could not verify "Done when" item 2 "A test covers' in result.stderr
     assert "item 3 " not in result.stderr

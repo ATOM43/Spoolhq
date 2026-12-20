@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Protocol
 
 from spoolhq.services.agents import Outcome
 
@@ -17,6 +17,17 @@ Verdict = Literal["approved", "changes_requested", "needs_human"]
 answer could not be read twice. Never taken from the reviewer's answer."""
 ItemResult = Literal["met", "not_met", "not_checked"]
 """``not_checked``: the diff and the repository can't show it. Never a pass."""
+
+
+class GateCheck(Protocol):
+    """How the gates checked an item; ``services.gates.GateCheck`` is the one in use."""
+
+    @property
+    def passed(self) -> bool: ...
+
+    def describe(self) -> str:
+        """The gate, its result and the cases that proved it, for the prompt and the item."""
+        ...
 
 
 @dataclass(frozen=True)
@@ -34,8 +45,8 @@ class ReviewInputs:
     body: str
     done_when: tuple[str, ...]
     """The ``## Done when`` items, as written; item ``1`` is ``done_when[0]``."""
-    gate_checked: Mapping[int, bool]
-    """Item index → the gates' result, only for items the gates checked."""
+    gate_checked: Mapping[int, GateCheck]
+    """Item index → how the gates checked it, only for items the gates checked."""
     diff: str
     """``git diff <base>...HEAD`` of the committed work."""
     changed_files: tuple[str, ...]

@@ -60,9 +60,9 @@ def test_an_item_no_diff_can_show_blocks_on_the_plan_and_unblocking_clears_it(
     blocked = log.get_run(1)
     assert blocked.status is RunStatus.BLOCKED
     assert blocked.reason is not None
-    assert blocked.reason.startswith("the plan cannot be verified from a diff: ")
+    assert blocked.reason.startswith("the review could not verify ")
     assert 'item 2 "A test covers hello" (only the run note says so)' in blocked.reason
-    assert "not the implementation" in blocked.reason
+    assert "fault" not in blocked.reason and "add an acceptance case" in blocked.reason
     # No retry was spent on it: another attempt can't fix the plan.
     [attempt] = log.list_attempts(1)
     assert attempt.status is AttemptStatus.CHANGES_REQUESTED
@@ -90,7 +90,7 @@ def test_a_failed_item_is_retried_first_and_the_block_still_names_the_plan(
     reason = log.get_run(1).reason
     assert reason is not None
     assert reason.startswith("no progress: attempts 1 and 2 failed the same way, review (item 1")
-    assert '; the plan cannot be verified from a diff: "Done when" item 2' in reason
+    assert '; the review could not verify "Done when" item 2' in reason
 
 
 def test_an_out_of_scope_file_goes_back_with_every_item_met(

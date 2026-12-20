@@ -109,7 +109,8 @@ const REVIEW = (
     {
       text: "Migrations run",
       result: "met",
-      reason: "`just test` passed",
+      reason:
+        'checked by the gates: acceptance passed, case "Migrations apply cleanly"',
       evidence: [{ file: "db/migrate.py", location: "12-40" }],
       downgraded: null,
     },
@@ -503,6 +504,10 @@ describe("Review panel", () => {
     ];
     expect(items[0]).toHaveTextContent("Met: Migrations run");
     expect(items[0]).toHaveTextContent("db/migrate.py · 12-40");
+    // A gate-checked item names the gate and the case that proved it (T99).
+    expect(items[0]).toHaveTextContent(
+      'checked by the gates: acceptance passed, case "Migrations apply cleanly"',
+    );
     expect(items[1]).toHaveTextContent("Not met: Rollback works");
     expect(details().querySelector("script")).toBeNull();
     expect(details().querySelector('a[href^="javascript"]')).toBeNull();

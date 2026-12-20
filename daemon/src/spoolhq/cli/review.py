@@ -44,7 +44,7 @@ def make_runner(project: Project) -> AgentRunner:
 
 def _item(item: ItemVerdict) -> str:
     line = f"{MARKS[item.result]} {item.index}. {item.item}"
-    if item.result != "met":
+    if item.result != "met" or item.source == "gates":  # say which gate stands
         line += f" — {item.downgraded or item.reason}"
     where = ", ".join(f"{e.file}:{e.location}" for e in item.evidence)
     return f"{line} [{where}]" if where else line

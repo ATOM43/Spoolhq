@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from spoolhq.services.gates import GateCheck
 from spoolhq.services.notes import ARCHIVE, DECISIONS, DECISIONS_DIR, PROGRESS, PROGRESS_DIR
 from spoolhq.services.review import (
     CheckedReview,
@@ -226,7 +227,9 @@ def test_other_spellings_of_a_changed_path(inputs: ReviewInputs, spelling: str) 
 
 
 def test_gate_checked_items_take_the_gates_answer(inputs: ReviewInputs) -> None:
-    inputs = dataclasses.replace(inputs, gate_checked={2: False, 3: True})
+    inputs = dataclasses.replace(
+        inputs, gate_checked={2: GateCheck(False, "acceptance"), 3: GateCheck(True, "lint")}
+    )
     items = checked(inputs, said(1), said(2), said(3, "not_met", evidence=[])).items
     assert [(i.result, i.source) for i in items] == [
         ("met", "reviewer"),
@@ -322,6 +325,6 @@ def test_plan_problem_names_the_item_and_the_way_out() -> None:
     )
     message = plan_problem([item(1, "met"), bad])
     assert message is not None
-    assert message.startswith('the plan cannot be verified from a diff: "Done when" item 2 "Feels')
+    assert message.startswith('the review could not verify "Done when" item 2 "Feels')
     assert "it named no file" in message and "\n" not in message and "x" * 200 not in message
-    assert message.endswith("then unblock the ticket with a note")
+    assert message.endswith("or unblock the ticket with a note")

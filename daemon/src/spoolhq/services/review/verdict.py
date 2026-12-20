@@ -189,10 +189,10 @@ def check_review(inputs: ReviewInputs, parsed: ParsedReview) -> CheckedReview:
     by_index = {item.index: item for item in parsed.items}
     items: list[ItemVerdict] = []
     for index, text in enumerate(inputs.done_when, start=1):
-        if index in inputs.gate_checked:
-            passed = inputs.gate_checked[index]
-            reason = f"checked by the gates: {'passed' if passed else 'failed'}"
-            items.append(ItemVerdict(index, text, "met" if passed else "not_met", reason, "gates"))
+        if check := inputs.gate_checked.get(index):
+            result: ItemResult = "met" if check.passed else "not_met"
+            reason = f"checked by the gates: {one_line(check.describe())}"
+            items.append(ItemVerdict(index, text, result, reason, "gates"))
         else:
             items.append(_checked_item(by_index[index], text, inputs))
 
@@ -238,8 +238,9 @@ def compute_verdict(
 
 
 def plan_problem(items: Sequence[ItemVerdict]) -> str | None:
-    """What to tell a person about ``not_checked`` items: the plan is at fault, since no
-    diff can show them. None when every item was checked."""
+    """What to tell a person about ``not_checked`` items: what could not be verified and
+    the ways forward, with no claim about whose fault it is. None when every item was
+    checked."""
     unchecked = [item for item in items if item.result == "not_checked"]
     if not unchecked:
         return None
@@ -248,7 +249,7 @@ def plan_problem(items: Sequence[ItemVerdict]) -> str | None:
         for item in unchecked
     )
     return (
-        f'the plan cannot be verified from a diff: "Done when" {named}. The plan is at fault, '
-        "not the implementation: reword the item in the ticket so the change can show it, "
-        "then unblock the ticket with a note"
+        f'the review could not verify "Done when" {named}. Ways forward: reword the item so '
+        "the change can show it, add an acceptance case that checks it, or unblock the "
+        "ticket with a note"
     )

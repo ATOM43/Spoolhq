@@ -61,6 +61,8 @@ The text is read from the `result` message's full final text, not `RunResult.sum
 
 `not_checked` means the diff and the repository can't show whether the item holds. It is never a pass.
 
+The reviewer may read a changed file in full at the reviewed commit: a line range or symbol anywhere in it is evidence exactly as a hunk is. Before it returns `not_checked` for an item about a changed file it must read that file, and an item saying something is absent from a file ("no longer references X") is judged from the file's whole content, never from hunks (688). Unchanged files may still be read for understanding and are still not evidence.
+
 A `met` or `not_met` needs at least one file in the change, with a line range or a symbol name. Otherwise `check_review` makes it `not_checked` and records why in the item's `downgraded`: `the reviewer said met, but it named no file`, `… but README.md is not in the change`, `… but it gave no line range or symbol in slugs.py`, `… but docs/progress/T07.md holds run notes, not the work`. The reviewer is not asked again. Only that a location is given is checked, not that it is right. The `reason` is shown but never decides anything.
 
 ## Scope findings
@@ -80,11 +82,11 @@ The reviewer compares the changed files with what the ticket says should be done
 | no items | `changes_requested` |
 | the answer was invalid twice | `needs_human` |
 
-When `not_checked` items are all that is wrong, the run loop blocks the ticket at once instead of retrying: the plan is at fault, not the implementation. `plan_problem` writes the message, which names the item and asks to reword it and [unblock](run-loop.md) the ticket with a note.
+When `not_checked` items are all that is wrong, the run loop blocks the ticket at once instead of retrying: another attempt can't change what the review could verify. `plan_problem` writes the message: it names each item and why it could not be verified, and lists the ways forward (reword the item, add an acceptance case, or [unblock](run-loop.md) the ticket with a note), without saying whose fault it is (689).
 
 ## Items the gates checked
 
-Items that T11's `check_done_when` mapped to a gate (`` `just test` passes ``), and items whose check is `gate:<name>` ([planner](planner.md#each-item-says-how-it-is-checked)), are listed in the prompt as "checked by the gates: passed". Both come from `gate_checked` in `services/gates/runner.py`: a named command wins, then the declared gate, whose result is `passed` only if that gate ran and passed. They are not the reviewer's call: whatever it says about them, the result uses the gate's answer, with `source="gates"` and the reason `checked by the gates: passed`. The reviewer still returns an entry for each, so indices stay simple.
+Three kinds of item are the gates', all from `gate_checked` in `services/gates/runner.py`, in this order: an item T11's `check_done_when` maps to a configured command (`` `just test` passes ``); an item with at least one [acceptance case](gates.md#acceptance) when the acceptance gate passed, whether or not the plan marks it (686); an item whose check is `gate:<name>` ([planner](planner.md#each-item-says-how-it-is-checked)), `passed` only if that gate ran and passed. An item the authoring pass declined is never the gates' (660). Each is a `GateCheck`: whether it passed, the gate (or the command), and the names of the cases that proved it. The prompt lists it as `checked by the gates: acceptance passed, case "Smoke check confirms imported Bracket renders"` (687). They are not the reviewer's call: whatever it says about them, the result uses the gate's answer, with `source="gates"` and that text as the reason, which `spool review` and the Review tab show. The reviewer still returns an entry for each, so indices stay simple.
 
 ## Invalid output is retried once
 

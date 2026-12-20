@@ -13,6 +13,7 @@ from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
+from spoolhq.services.gates.cases import Case
 from spoolhq.services.gates.command import (
     exact_command,
     gate_env,
@@ -21,10 +22,12 @@ from spoolhq.services.gates.command import (
 )
 from spoolhq.services.gates.datadir import data_dir_line, fresh_data_dir
 from spoolhq.services.gates.model import (
+    ACCEPTANCE,
     FORMAT,
     GATE_OK,
     SMOKE,
     DoneWhenCheck,
+    GateCheck,
     GateName,
     GateResult,
     GateRun,
@@ -369,18 +372,29 @@ def gate_checked(
     commands: Mapping[str, str | None],
     run: GateRun,
     declined: Collection[int] = (),
-) -> dict[int, bool]:
-    """Item number (from 1) → whether its gate passed, for each ``(text, check)`` item the
-    gates check: one naming a configured command (``check_done_when``), else one whose
-    check is ``gate:<name>``. The name is only looked up among ``run``'s results; nothing
-    in an item is ever run. A ``declined`` item (no acceptance case could check it) is
-    not the gates' business and is left to the reviewer, never counted as a pass."""
+    cases: Sequence[Case] = (),
+) -> dict[int, GateCheck]:
+    """Item number (from 1) → how the gates checked it, for each ``(text, check)`` item the
+    gates check: one naming a configured command (``check_done_when``), else one with an
+    acceptance ``case`` when that gate passed, whether or not the plan marks it, else one
+    whose check is ``gate:<name>``. The name is only looked up among ``run``'s results;
+    nothing in an item is ever run. A ``declined`` item (no acceptance case could check
+    it) is not the gates' business and is left to the reviewer, never counted as a pass."""
     passed = {result.name for result in run.results if result.status is GateStatus.PASSED}
-    checked: dict[int, bool] = {}
+    proved: dict[int, tuple[str, ...]] = {}
+    for case in cases:
+        proved[case.item] = (*proved.get(case.item, ()), case.name)
+    checked: dict[int, GateCheck] = {}
     for number, (text, check) in enumerate(items, start=1):
         named = check_done_when([text], commands, run)
         if named and named[0].status != "not_a_gate":
-            checked[number] = named[0].status == "passed"
-        elif number not in declined and check and check.startswith(GATE_CHECK):
-            checked[number] = check.removeprefix(GATE_CHECK) in passed
+            checked[number] = GateCheck(named[0].status == "passed", f"`{named[0].command}`")
+        elif number in declined:
+            continue
+        elif number in proved and ACCEPTANCE in passed:
+            checked[number] = GateCheck(True, ACCEPTANCE, proved[number])
+        elif check and check.startswith(GATE_CHECK):
+            gate = check.removeprefix(GATE_CHECK)
+            shown = proved.get(number, ()) if gate == ACCEPTANCE else ()
+            checked[number] = GateCheck(gate in passed, gate, shown)
     return checked

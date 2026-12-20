@@ -31,7 +31,7 @@ from spoolhq.services.git import (
 )
 from spoolhq.services.notes import RunNote, RunNoteError, parse_run_note
 from spoolhq.services.review import GateLine, ReviewInputs, ReviewResult, plan_problem, review
-from spoolhq.services.runloop.acceptance import declined_items
+from spoolhq.services.runloop.acceptance import review_cases
 from spoolhq.services.runloop.commands import agent_commands
 from spoolhq.services.runloop.failures import (
     Failure,
@@ -274,8 +274,8 @@ def run_review(ctx: RunContext, attempt: Attempt, gate_run: GateRun) -> ReviewRe
     """Review the committed diff; None if the reviewer changed the worktree."""
     done_when = tuple(item.text for item in ctx.ticket.done_when)
     items = [(item.text, item.check) for item in ctx.ticket.done_when]
-    declined = declined_items(ctx.worktree.path, ctx.project.gates.acceptance_dir, ctx.ticket_id)
-    checked = gate_checked(items, ctx.project.commands.model_dump(), gate_run, declined)
+    declined, cases = review_cases(ctx.worktree.path, ctx.project, ctx.ticket_id)
+    checked = gate_checked(items, ctx.project.commands.model_dump(), gate_run, declined, cases)
     # Not the worktree's base: after a merge of main, main's changes aren't the ticket's.
     change = f"{merge_base(ctx)}...HEAD"
     inputs = ReviewInputs(
@@ -466,7 +466,7 @@ def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:
 
 def after_rejection(ctx: RunContext, reviewed: ReviewResult, stopped: Ending | None) -> Step:
     """The step after ``changes_requested``. When items that could not be checked are all
-    that is wrong, the plan is at fault and another attempt can't fix it: blocked at once.
+    that is wrong, another attempt can't fix them and a person decides: blocked at once.
     Otherwise retry as usual, and a block also names those items."""
     problem = plan_problem(reviewed.items)
     fixable = reviewed.scope_findings or any(i.result == "not_met" for i in reviewed.items)

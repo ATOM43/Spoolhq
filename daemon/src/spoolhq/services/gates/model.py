@@ -130,3 +130,21 @@ class DoneWhenCheck:
     command: str
     """The backticked command in it."""
     status: Literal["passed", "failed", "not_a_gate"]
+
+
+@dataclass(frozen=True)
+class GateCheck:
+    """How the gates checked one "Done when" item: whether it passed, which gate (or the
+    command a command item names), and the acceptance cases that proved it."""
+
+    passed: bool
+    gate: str
+    cases: tuple[str, ...] = ()
+
+    def describe(self) -> str:
+        """``acceptance passed, case "Smoke check…"``: why the item stands without review."""
+        said = f"{self.gate} {'passed' if self.passed else 'failed'}"
+        if not self.cases:
+            return said
+        names = ", ".join(f'"{" ".join(name.split())}"' for name in self.cases)
+        return f"{said}, case{'s' if len(self.cases) > 1 else ''} {names}"

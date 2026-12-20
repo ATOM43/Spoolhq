@@ -689,3 +689,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 683 · The install stamp hashes the manifests as well as the lockfiles · docs/decisions/runloop.md
 684 · A `just` lock command whose recipe is missing blocks the ticket, decided by `just --show`'s exit status · docs/decisions/runloop.md
 685 · Rejecting held dependencies puts back only the declined ones; the hold names only those not yet approved · docs/decisions/runloop.md
+686 · An item with an acceptance case is gate-checked when the acceptance gate passed, `check:` marker or not, through the one `gate_checked` · docs/decisions/runloop.md
+687 · A gate-checked item is a `GateCheck` naming its gate and cases; the review side reads it through a `Protocol` · docs/decisions/runloop.md
+688 · The reviewer may read a changed file in full as evidence, must do so before a `not_checked` about it, and judges an absence item from the file · docs/decisions/runloop.md
+689 · The `not_checked` block message says what could not be verified and lists the ways forward, without blame · docs/decisions/runloop.md

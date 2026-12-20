@@ -7,7 +7,14 @@ from pathlib import Path
 import pytest
 
 from spoolhq.services.agents import FakeRunner
-from spoolhq.services.gates import GateName, GateResult, GateRun, GateStatus, gate_checked
+from spoolhq.services.gates import (
+    GateCheck,
+    GateName,
+    GateResult,
+    GateRun,
+    GateStatus,
+    gate_checked,
+)
 from spoolhq.services.review import ReviewInputs, review
 from spoolhq.services.review.reviewer import render_review_prompt
 from tests.conftest import REVIEW_FIXTURES
@@ -35,11 +42,11 @@ def _run(acceptance: GateStatus, test: GateStatus = GateStatus.PASSED) -> GateRu
     return GateRun((_result("acceptance", acceptance), _result("test", test)))
 
 
-def _by_name(checked: dict[int, bool]) -> dict[str, str]:
+def _by_name(checked: dict[int, GateCheck]) -> dict[str, str]:
     """Item text → what the gates say, or ``reviewer`` for an item they leave alone."""
     words = {True: "passed", False: "failed"}
     return {
-        text: words[checked[n]] if n in checked else "reviewer"
+        text: words[checked[n].passed] if n in checked else "reviewer"
         for n, (text, _) in enumerate(T11, 1)
     }
 
@@ -57,7 +64,7 @@ def test_t11_per_item_outcomes_by_name(acceptance: GateStatus, cased: str) -> No
         STILL_OPEN: "reviewer",
         TEST: "passed",  # a named command still wins
     }
-    assert sum(checked[n] for n in (1, 2, 3, 4) if n in checked) == (cased == "passed")
+    assert sum(checked[n].passed for n in (1, 2, 3, 4) if n in checked) == (cased == "passed")
 
 
 def test_every_item_declined_leaves_the_gate_with_nothing() -> None:
@@ -74,7 +81,7 @@ def test_declined_items_reach_the_prompt_without_a_gate_marking(inputs: ReviewIn
 
     for n, text in ((1, SEED), (3, REV4), (4, STILL_OPEN)):
         assert f"{n}. {text}\n" in prompt
-    assert f"2. {OPEN} (checked by the gates: passed)\n" in prompt
+    assert f"2. {OPEN} (checked by the gates: acceptance passed)\n" in prompt
     assert prompt.count("(checked by the gates:") == 2  # items 2 and 5, nothing else
 
 
@@ -84,7 +91,7 @@ def test_a_declined_item_is_judged_by_the_reviewer_and_does_not_block(
     # T07's items: 1 declined under gate:acceptance, 2 cased, 3 names `just test`.
     items = [(text, ACC) for text in inputs.done_when]
     checked = gate_checked(items, COMMANDS, _run(GateStatus.PASSED), {1})
-    assert checked == {2: True, 3: True}
+    assert {n: c.passed for n, c in checked.items()} == {2: True, 3: True}
 
     result = review(
         dataclasses.replace(inputs, gate_checked=checked),

@@ -11,6 +11,7 @@ import pytest
 from spoolhq.services.gates import (
     DEFAULT_TIMEOUTS,
     GATE_ORDER,
+    GateCheck,
     GateResult,
     GateRun,
     GateStatus,
@@ -437,4 +438,9 @@ def test_gate_checked_maps_commands_then_declared_gates() -> None:
         ("Never run", "gate:$(touch pwned)"),  # only looked up, never run
     ]
 
-    assert gate_checked(items, commands, run) == {1: True, 2: True, 3: False, 6: False}
+    assert gate_checked(items, commands, run) == {
+        1: GateCheck(True, "`just test`"),
+        2: GateCheck(True, "secret_scan"),
+        3: GateCheck(False, "smoke"),
+        6: GateCheck(False, "$(touch pwned)"),
+    }

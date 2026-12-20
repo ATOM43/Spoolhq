@@ -38,10 +38,6 @@ def _ignore(_event: AgentEvent) -> None:
     pass
 
 
-def _gate_word(checked: bool | None) -> str | None:
-    return None if checked is None else ("passed" if checked else "failed")
-
-
 def render_review_prompt(
     inputs: ReviewInputs,
     diff: str,
@@ -55,7 +51,9 @@ def render_review_prompt(
             {
                 "index": index,
                 "text": escape_closing_tag(text, "done_when"),
-                "gate": _gate_word(inputs.gate_checked.get(index)),
+                "gate": escape_closing_tag(check.describe(), "done_when")
+                if (check := inputs.gate_checked.get(index))
+                else None,
             }
             for index, text in enumerate(inputs.done_when, start=1)
         ],

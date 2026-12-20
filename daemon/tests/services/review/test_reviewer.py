@@ -15,6 +15,7 @@ from spoolhq.services.agents import (
     Outcome,
     RunResult,
 )
+from spoolhq.services.gates import GateCheck
 from spoolhq.services.review import ReviewInputs, review
 from tests.conftest import REVIEW_FIXTURES
 
@@ -22,6 +23,7 @@ APPROVE = REVIEW_FIXTURES / "approve.jsonl"
 CHANGES = REVIEW_FIXTURES / "changes_requested.jsonl"
 NO_VERDICT = REVIEW_FIXTURES / "no_verdict.jsonl"
 ITEM3_UNMET = REVIEW_FIXTURES / "item3_unmet.jsonl"
+TEST_GATE = GateCheck(True, "`just test`")
 # Read at import: the autouse ``home`` fixture clears SPOOLHQ_* before each test.
 UPDATE_SNAPSHOTS = os.environ.get("SPOOLHQ_UPDATE_SNAPSHOTS") == "1"
 
@@ -31,14 +33,14 @@ def run(inputs: ReviewInputs, runner: Any, home: Path, **kwargs: Any) -> Any:
 
 
 def test_approve(inputs: ReviewInputs, home: Path) -> None:
-    inputs = dataclasses.replace(inputs, gate_checked={3: True})
+    inputs = dataclasses.replace(inputs, gate_checked={3: TEST_GATE})
     result = run(inputs, FakeRunner([APPROVE]), home)
 
     assert result.run_outcome is Outcome.COMPLETED
     assert result.verdict == "approved"
     assert [item.index for item in result.items] == [1, 2, 3]
     assert [item.source for item in result.items] == ["reviewer", "reviewer", "gates"]
-    assert result.items[2].reason == "checked by the gates: passed"
+    assert result.items[2].reason == "checked by the gates: `just test` passed"
     assert result.unmet() == ()
     assert result.attempts == 1
     assert result.invalid_errors == ()
@@ -89,7 +91,7 @@ def test_invalid_twice_needs_human(inputs: ReviewInputs, home: Path) -> None:
 
 def test_a_gates_answer_replaces_not_met_without_a_retry(inputs: ReviewInputs, home: Path) -> None:
     # Only item 3 is not met, and the gates passed it.
-    inputs = dataclasses.replace(inputs, gate_checked={3: True})
+    inputs = dataclasses.replace(inputs, gate_checked={3: TEST_GATE})
     result = run(inputs, FakeRunner([ITEM3_UNMET]), home)
 
     assert (result.attempts, result.verdict) == (1, "approved")
@@ -106,7 +108,7 @@ def test_unusable_evidence_never_asks_the_model_again(inputs: ReviewInputs, home
 
 def test_gate_result_wins_over_the_reviewer(inputs: ReviewInputs, home: Path) -> None:
     # The reviewer says item 2 is unmet; the gate's answer for 3 doesn't change that.
-    inputs = dataclasses.replace(inputs, gate_checked={3: True})
+    inputs = dataclasses.replace(inputs, gate_checked={3: TEST_GATE})
     result = run(inputs, FakeRunner([CHANGES]), home)
     assert result.verdict == "changes_requested"
     assert result.items[2].source == "gates"
@@ -114,13 +116,13 @@ def test_gate_result_wins_over_the_reviewer(inputs: ReviewInputs, home: Path) ->
 
 def test_prompt_numbers_items_and_contains_the_diff(inputs: ReviewInputs, home: Path) -> None:
     fake = FakeRunner([CHANGES])
-    inputs = dataclasses.replace(inputs, gate_checked={3: True})
+    inputs = dataclasses.replace(inputs, gate_checked={3: TEST_GATE})
     run(inputs, fake, home)
     [(prompt, policy)] = fake.calls
 
     assert "1. `parse_slug` exists in `slugs.py`\n" in prompt
     assert "2. A test covers parse_slug\n" in prompt
-    assert "3. `just test` passes (checked by the gates: passed)\n" in prompt
+    assert "3. `just test` passes (checked by the gates: `just test` passed)\n" in prompt
     assert inputs.diff.strip() in prompt
     assert "- test: `just test` passed" in prompt
     assert "<changed_files>\n- `slugs.py`\n</changed_files>" in prompt
@@ -289,7 +291,7 @@ def test_replay_of_the_real_review(inputs: ReviewInputs, home: Path) -> None:
 def test_prompt_snapshot(inputs: ReviewInputs, home: Path) -> None:
     """The whole prompt, byte for byte; rewrite with SPOOLHQ_UPDATE_SNAPSHOTS=1."""
     fake = FakeRunner([CHANGES])
-    run(dataclasses.replace(inputs, gate_checked={3: True}), fake, home)
+    run(dataclasses.replace(inputs, gate_checked={3: TEST_GATE}), fake, home)
     [(prompt, _)] = fake.calls
 
     assert "Empty untracked placeholder files that the sandbox creates" in prompt
