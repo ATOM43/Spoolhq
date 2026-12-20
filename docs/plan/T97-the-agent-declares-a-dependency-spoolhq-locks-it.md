@@ -21,7 +21,7 @@ Done when:
 - [x] A broken lockfile is restored from main and retried once instead of blocking, with T12's integrity case asserted by name
 - [x] The implementer prompt tells the agent how to add a dependency and never to touch a lockfile
 - [x] Plan.md, the T97 file and the totals are updated
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+- [x] Lint and tests pass, and CI is green on Linux, macOS and Windows
 
 ## Progress
 
