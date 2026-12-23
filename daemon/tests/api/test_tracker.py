@@ -1,7 +1,6 @@
 """The tracker endpoints, and a run that merges while ClickUp hangs."""
 
 import threading
-import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -137,10 +136,12 @@ def test_a_run_merges_while_clickup_hangs(
 ) -> None:
     release = threading.Event()
     hanging = threading.Event()
+    waited_out = threading.Event()
 
     def hang(request: httpx.Request) -> None:
         hanging.set()
-        release.wait(30)
+        if not release.wait(60):
+            waited_out.set()
 
     server.on_request = hang
     server.fail = 500
@@ -149,16 +150,14 @@ def test_a_run_merges_while_clickup_hangs(
     worker.start()
     assert hanging.wait(5)
 
-    started = time.monotonic()
     assert (
         tracker_client.post("/api/projects/demo/run/next", headers=auth(token)).status_code == 201
     )
     current = follow(tracker_client, token)
-    took = time.monotonic() - started
 
     assert current["run"]["status"] == "done"
     assert run_git(git_repo, "log", "-1", "--format=%s", "main").strip() == "T07: Parse slugs"
-    assert took < 15  # never waited on the hung tracker call
+    assert not waited_out.is_set()  # the call still hangs: the run never waited on it
     view = tracker_client.get("/api/projects/demo/tracker", headers=auth(token)).json()
     assert view["state"] == "syncing"
 
