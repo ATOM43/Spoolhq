@@ -341,7 +341,14 @@ def build_implementer_prompt(
         "smoke_by_spoolhq": inputs.smoke_by_spoolhq,
         "decision_areas": list(inputs.decision_areas),
         "acceptance": (
-            {"file": inputs.acceptance[0], "folder": inputs.acceptance[1]}
+            {
+                "file": inputs.acceptance[0],
+                "folder": inputs.acceptance[1],
+                "withdrawn": _clean(
+                    "\n".join(f"- {name}: {why}" for name, why in inputs.withdrawn_cases),
+                    "withdrawn_cases",
+                ),
+            }
             if inputs.acceptance
             else None
         ),

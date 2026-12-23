@@ -1,12 +1,13 @@
 """Request and response models of the ticket endpoints."""
 
+from collections.abc import Sequence
 from dataclasses import asdict
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from spoolhq.api.schemas.runs import AttemptView, Reject, ResolutionView, RunView
-from spoolhq.services.runloop import MainCases, TicketRuns
+from spoolhq.services.runloop import MainCases, TicketRuns, Withdrawn
 from spoolhq.services.runs import TicketActivity
 from spoolhq.services.tickets import DoneItem, InvalidTicket, Ticket, TicketMeta
 
@@ -92,6 +93,14 @@ class DeclinedView(BaseModel):
     """Why no case can check it; the acceptance gate reports it ``not_checked``."""
 
 
+class WithdrawnView(BaseModel):
+    case: str
+    item: int
+    """The "Done when" item it checks, numbered from 1."""
+    reason: str
+    """The case rule it breaks."""
+
+
 class AcceptanceView(BaseModel):
     """The ticket's acceptance case file on the default branch."""
 
@@ -103,6 +112,8 @@ class AcceptanceView(BaseModel):
     """Why the file doesn't parse; the ticket can't run until it is fixed."""
     declined: list[DeclinedView] = []
     """The items the authoring pass found no case could check, and why."""
+    withdrawn: list[WithdrawnView] = []
+    """The cases SpoolHQ won't run, as the file and the ticket are now (T94)."""
 
 
 class TicketDetail(TicketView):
@@ -122,7 +133,11 @@ class TicketDetail(TicketView):
 
     @classmethod
     def of_runs(
-        cls, view: TicketView, runs: TicketRuns, cases: MainCases | None = None
+        cls,
+        view: TicketView,
+        runs: TicketRuns,
+        cases: MainCases | None = None,
+        withdrawn: Sequence[Withdrawn] = (),
     ) -> "TicketDetail":
         return cls(
             **view.model_dump(),
@@ -140,6 +155,9 @@ class TicketDetail(TicketView):
                 cases=len(cases.cases),
                 error=cases.error,
                 declined=[DeclinedView(item=d.item, reason=d.reason) for d in cases.declined],
+                withdrawn=[
+                    WithdrawnView(case=w.case, item=w.item, reason=w.reason) for w in withdrawn
+                ],
             )
             if cases
             else None,

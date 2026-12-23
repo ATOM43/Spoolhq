@@ -1092,6 +1092,11 @@ export interface components {
              * @default []
              */
             declined: components["schemas"]["DeclinedView"][];
+            /**
+             * Withdrawn
+             * @default []
+             */
+            withdrawn: components["schemas"]["WithdrawnView"][];
         };
         /**
          * AgentTest
@@ -2667,6 +2672,15 @@ export interface components {
         Version: {
             /** Version */
             version: string;
+        };
+        /** WithdrawnView */
+        WithdrawnView: {
+            /** Case */
+            case: string;
+            /** Item */
+            item: number;
+            /** Reason */
+            reason: string;
         };
         /**
          * AuthMessage

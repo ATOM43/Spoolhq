@@ -97,6 +97,9 @@ class EventKind(StrEnum):
     COVERAGE_RESET = "coverage.reset"
     """A person lowered the coverage mark (``spool coverage reset``), never a run."""
     POLICY_DECISION = "policy.decision"
+    ACCEPTANCE_WITHDRAWN = "acceptance.withdrawn"
+    """A case a case rule refuses doesn't run (T94): ``ticket``, ``case``, ``item``,
+    ``reason``, ``user_edited``."""
     RESOLUTION = "resolution"
     """The block resolver acted on a blocked ticket (T95): what it changed, before and
     after, or why nothing changed (``runloop/resolutions.py``)."""

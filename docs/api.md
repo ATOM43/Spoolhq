@@ -274,6 +274,7 @@ Problem codes: `schema` (a field missing or of the wrong type, or an unknown key
 | `git.commit`, `git.commit_url`, `git.tag` | the squash commit on the default branch once merged, that commit on GitHub (with a GitHub remote) and the `ticket/<id>` tag |
 | `git.pr_number`, `git.pr_url`, `git.pr_state` | the latest run's pull request; `pr_state` is `open` (waiting), `merged` or `closed` |
 | `git.pr_checked_at` | when this daemon last checked the project's open pull requests (null before the first check since it started) |
+| `acceptance` | the case file on the default branch: `path`, `text`, `cases` (how many), `error`, `declined` (`item`, `reason`) and `withdrawn` (`case`, `item`, `reason`): the cases that [won't run](gates.md#acceptance), as the file and the ticket are now; null without a file |
 | `review_retries_left` | the latest run's review retries left: `limits.review_retries` minus those used since its last reset (null without a run) |
 
 ## Attempt reports
@@ -320,7 +321,7 @@ What a run records, by `type` (the `data` models are in the OpenAPI components):
 | `agent.usage` | `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_creation_tokens` | per model message |
 | `agent.denied` | `tool`, `input_summary`, `reason` | a tool call the policy refused |
 | `agent.rate_limit`, `agent.warning` | `status`, `reset_at`; `text`, `line` | usage-limit notices; a line of output the parser skipped |
-| `log`, `integrate`, `policy.decision` | `LogData`, `IntegrateData` (`commit`, `tag`, `pr`; `coverage`, `coverage_mark`, `coverage_mark_before` when measured), `PolicyDecisionData` | |
+| `log`, `integrate`, `policy.decision` | `LogData`, `IntegrateData` (`commit`, `tag`, `pr`; `coverage`, `coverage_mark`, `coverage_mark_before` when measured; `withdrawn` when acceptance cases were), `PolicyDecisionData` | |
 | `coverage.reset` | `coverage_mark` (null when cleared), `coverage_mark_before`, `reason` | a person ran `spool coverage reset` ([coverage](gates.md#coverage)) |
 
 The `agent.*` events are the implementer's, recorded on its attempt; the reviewer's stream stays in the attempt's `transcript.jsonl` only. Agent and tool text is untrusted. Codex reports no tool results (its calls have no `agent.tool_result`).

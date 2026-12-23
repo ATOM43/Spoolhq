@@ -22,6 +22,7 @@ from spoolhq.services.git import status_entries
 from spoolhq.services.runloop.acceptance import acceptance_gate
 from spoolhq.services.runloop.guards import ticket_changes
 from spoolhq.services.runloop.model import RunContext, record_phase, record_step
+from spoolhq.services.runloop.withdrawals import LISTED, run_withdrawn
 from spoolhq.services.runs import (
     COVERAGE,
     MARK,
@@ -115,11 +116,16 @@ def _landed_coverage(run_log: RunLog, run_id: int) -> float | None:
 def record_merge(
     run_log: RunLog, run_id: int, ticket_id: str, payload: dict[str, Any], window: int
 ) -> None:
-    """Append the merge's ``integrate`` event with the coverage that landed and, when that
-    moves the high-water mark (a new best, or an old one leaving the window), the new mark
-    and the one before. Safe to repeat: a merge counts once in the window."""
+    """Append the merge's ``integrate`` event with the run's withdrawn acceptance cases, if
+    any, the coverage that landed and, when that moves the high-water mark (a new best, or
+    an old one leaving the window), the new mark and the one before. Safe to repeat: a
+    merge counts once in the window."""
     if has_merged(run_log, run_id):
         return
+    if withdrawn := run_withdrawn(run_log, run_id):
+        payload = {**payload, "withdrawn": [w.brief() for w in withdrawn[:LISTED]]}
+        if len(withdrawn) > LISTED:
+            payload["withdrawn_more"] = len(withdrawn) - LISTED
     if (total := _landed_coverage(run_log, run_id)) is not None:
         recent = merged_totals(run_log, window)
         before, after = max(recent, default=None), max([total, *recent][:window])

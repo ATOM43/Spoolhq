@@ -32,11 +32,13 @@ from spoolhq.services.runloop import (
     RunLoop,
     case_counts,
     main_cases,
+    main_withdrawn,
     ticket_runs,
 )
 from spoolhq.services.runs import ticket_activity
 from spoolhq.services.scheduler import NewTicket, create_ticket, deletion_warnings, edit_ticket
 from spoolhq.services.tickets import (
+    Ticket,
     TicketStatus,
     find_ticket_file,
     list_tickets,
@@ -76,8 +78,8 @@ def post_ticket(
     workspace(request, name)
     with service_errors():
         ticket = create_ticket(name, body, projects_dir=settings(request).projects_dir)
-    view, response.headers["ETag"] = _read(name, ticket.id, request)
-    return _warned(name, view, request)
+    ticket, response.headers["ETag"] = _read(name, ticket.id, request)
+    return _warned(name, TicketView.of(ticket), request)
 
 
 def _warned(name: str, view: TicketView, request: Request) -> TicketView:
@@ -87,12 +89,12 @@ def _warned(name: str, view: TicketView, request: Request) -> TicketView:
     return view
 
 
-def _read(name: str, ticket_id: str, request: Request) -> tuple[TicketView, str]:
+def _read(name: str, ticket_id: str, request: Request) -> tuple[Ticket, str]:
     """The ticket and the ETag of the very bytes it was parsed from."""
     with service_errors():
         path = find_ticket_file(name, ticket_id, projects_dir=settings(request).projects_dir)
         data, etag = read_with_etag(path)
-        return TicketView.of(parse_ticket(data.decode("utf-8"), path.name)), etag
+        return parse_ticket(data.decode("utf-8"), path.name), etag
 
 
 @router.get("/{ticket_id}")
@@ -101,12 +103,14 @@ def get_ticket(
 ) -> TicketDetail:
     """The ticket (its ETag in the header) with its latest run, attempts and git state."""
     workspace(request, name)
-    view, response.headers["ETag"] = _read(name, ticket_id, request)
+    ticket, response.headers["ETag"] = _read(name, ticket_id, request)
     poller: GitHubPoller = request.app.state.github
     with service_errors():
         project = load_project(name, projects_dir=settings(request).projects_dir)
     runs = ticket_runs(project, run_log(request, name), ticket_id, poller.checked_at.get(name))
-    return TicketDetail.of_runs(view, runs, main_cases(project, ticket_id))
+    cases = main_cases(project, ticket_id)
+    withdrawn = main_withdrawn(project, ticket, cases) if cases else ()
+    return TicketDetail.of_runs(TicketView.of(ticket), runs, cases, withdrawn)
 
 
 @router.put("/{ticket_id}")
@@ -137,7 +141,7 @@ def put_ticket(
             raise ApiError(
                 412, "edit_conflict", str(exc), etag=exc.etag, current=current.model_dump()
             ) from exc
-    return _warned(name, _read(name, ticket_id, request)[0], request)
+    return _warned(name, TicketView.of(_read(name, ticket_id, request)[0]), request)
 
 
 @router.post("/{ticket_id}/unblock")

@@ -57,6 +57,15 @@ def test_the_detail_shows_the_file_on_main_or_why_it_is_invalid(
         "cases": 2,
         "error": None,
         "declined": [],
+        "withdrawn": [  # hand-written: only what can never pass here
+            {"case": "items", "item": 1, "reason": "no start command, so no http case can run"},
+            {
+                "case": "cli",
+                "item": 1,
+                "reason": "`just cli` is not one of the project's commands"
+                " (`just lint`, `just test`)",
+            },
+        ],
     }
     broken = client.get("/api/projects/demo/tickets/T02", headers=auth(token)).json()
     assert broken["acceptance"]["error"] == "the file is for T09, not T02"

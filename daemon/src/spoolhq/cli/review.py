@@ -34,7 +34,7 @@ from spoolhq.services.review import (
     plan_problem,
     review,
 )
-from spoolhq.services.runloop import as_judged
+from spoolhq.services.runloop import as_judged, review_cases
 from spoolhq.services.tickets import Ticket, TicketError, TicketValidationError, load_ticket
 
 PROMPTS_DIR = "prompts"
@@ -111,9 +111,11 @@ def review_command(
     ticket = _judged(ticket, project_settings, project_dir(project, projects_dir), folder)
     done_when = tuple(item.text for item in ticket.done_when)
     commands = project_settings.commands.model_dump()
-    # Without a gate run, every item a gate checks is unchecked.
+    # Without a gate run, every item a gate checks is unchecked; which items are the
+    # reviewer's anyway (declined, or their cases withdrawn) is decided as in a run.
     items = [(item.text, item.check) for item in ticket.done_when]
-    gated = gate_checked(items, commands, GateRun(()))
+    found = review_cases(folder, project_settings, ticket)
+    gated = gate_checked(items, commands, GateRun(()), *found)
     for index in gated:
         typer.echo(f"not yet checked by the gates: {index}. {done_when[index - 1]}", err=True)
     inputs = ReviewInputs(

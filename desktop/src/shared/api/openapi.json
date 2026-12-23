@@ -3519,6 +3519,14 @@
             "type": "array",
             "title": "Declined",
             "default": []
+          },
+          "withdrawn": {
+            "items": {
+              "$ref": "#/components/schemas/WithdrawnView"
+            },
+            "type": "array",
+            "title": "Withdrawn",
+            "default": []
           }
         },
         "type": "object",
@@ -8377,6 +8385,29 @@
           "version"
         ],
         "title": "Version"
+      },
+      "WithdrawnView": {
+        "properties": {
+          "case": {
+            "type": "string",
+            "title": "Case"
+          },
+          "item": {
+            "type": "integer",
+            "title": "Item"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "case",
+          "item",
+          "reason"
+        ],
+        "title": "WithdrawnView"
       },
       "AuthMessage": {
         "description": "The client's first message, within 5 s.",

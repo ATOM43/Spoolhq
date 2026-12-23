@@ -5,16 +5,12 @@ The agent reads the repository and answers with one ``<cases>`` block of YAML: e
 assertions, the cases with the assertions each proves (T100), the assertions another
 gate's passing proves (``gate_asserts``, only for gates the project declares), and under
 ``declined`` each item the two case kinds can't check, with why. Code checks
-the answer: valid cases, ``http`` cases only when there is a ``start`` command, and
-command cases only from the implementer's own commands or exactly as the ticket's
-``## Interface`` declares one, no literal integer id the ticket doesn't fix, and no
-``json`` list longer than three items the ticket doesn't give the length of. A case that
-reads ``{{stepN.id}}`` from a declared list route is refused too, pointing at ``select``
-(decision 669). A case that runs a command the interface declares only with a
-placeholder declines its item with why. An item
+the answer: valid cases that no rule in ``case_rules`` refuses. A case that runs a command
+the interface declares only with a placeholder declines its item with why. An item
 neither covered nor declined is declined for it. Declining is a valid answer, not a
 failure: the ticket runs, and its acceptance gate reports those items ``not_checked``.
-An invalid answer is retried once with the errors. Everything the agent wrote is
+An invalid answer is retried once with the errors; in the second, a case the rules refuse
+is left out instead of failing the answer. Everything the agent wrote is
 untrusted and parsed with the safe loader.
 """
 
@@ -22,11 +18,10 @@ import json
 import re
 import shlex
 import threading
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qsl, urlsplit
 
 from ruamel.yaml.error import YAMLError
 
@@ -34,25 +29,16 @@ from spoolhq.services.agents import AgentEvent, AgentPolicy, AgentRunner, Budget
 from spoolhq.services.context import escape_closing_tag, keep_head, render_template
 from spoolhq.services.gates import (
     ACCEPTANCE,
-    STEP_REF,
     Case,
     CaseError,
     Declined,
-    HttpCase,
     ItemAssertions,
-    command_refusal,
     load_yaml,
     parse_case_file,
 )
+from spoolhq.services.planner.case_rules import case_refusal, case_refusals
 from spoolhq.services.planner.checks import GATE, declared_gates
-from spoolhq.services.planner.criteria import (
-    fixed_ids,
-    interface_commands,
-    is_test_item,
-    list_routes,
-    literal_numbers,
-    returns_list,
-)
+from spoolhq.services.planner.criteria import interface_commands, is_test_item
 from spoolhq.services.planner.evidence import (
     Source,
     collect_evidence,
@@ -69,8 +55,8 @@ _BLOCK_RE = re.compile(r"<cases>(.*?)</cases>", re.DOTALL)
 _FENCE_RE = re.compile(r"^```[a-zA-Z]*\n(.*)\n```$", re.DOTALL)
 UNCOVERED = "the authoring pass wrote no case for it"
 MARKED = "{text} (marked as checked by the `{gate}` gate)"
-MAX_LIST = 3
-"""The longest expected ``json`` list a case may hold unless the ticket states its length."""
+MAX_REASON = 2_000
+"""``Declined.reason``'s limit; a refused command's text can be longer."""
 
 
 @dataclass(frozen=True)
@@ -159,10 +145,13 @@ def check_answer(
     commands: Sequence[str],
     has_start: bool,
     gates: Collection[str] = (),
+    drop_refused: bool = False,
 ) -> tuple[tuple[Case, ...], tuple[Declined, ...], tuple[ItemAssertions, ...]]:
     """The answer's cases and declined items, every item but the test one in either, and
     the items' assertions, which every item with a case must have. ``gates`` are the
-    ones ``gate_asserts`` may name.
+    ones ``gate_asserts`` may name. With ``drop_refused`` a case the rules refuse
+    (``case_rules``) is left out, and its item declined with why unless another case or a
+    ``gate_asserts`` is left for it.
     Raises CaseError, naming every problem, when the answer itself is invalid."""
     blocks = _BLOCK_RE.findall(final_text)
     if not blocks:
@@ -190,12 +179,10 @@ def check_answer(
     def not_an_item(number: int) -> bool:
         return number > len(items) or is_test_item(items[number - 1])
 
-    declared = interface_commands(ticket)
-    routes = list_routes(ticket)
-    ticket_text = f"{ticket.meta.title}\n{ticket.text}"
-    fixed, stated = fixed_ids(ticket_text), literal_numbers(ticket_text)
+    placeholders = {why for _command, why in interface_commands(ticket).unusable}
     # A case refused for what the interface leaves open declines its item, with why.
     dropped: dict[int, str] = {}
+    refused: dict[int, str] = {}
     problems += [
         f"items: item {entry.item} is not an item to cover"
         for entry in parsed.items
@@ -215,21 +202,17 @@ def check_answer(
             problems.append(f"{case.name}: item {case.item} is not an item to cover")
         elif case.item not in decomposed:
             problems.append(f"{case.name}: item {case.item} has no assertions under 'items'")
-        if case.http is not None and not has_start:
-            problems.append(f"{case.name}: no start command, so no http case can run")
-        if case.command is not None and (
-            refused := command_refusal(case.command.argv, commands, declared.exact)
-        ):
-            argv0 = case.command.argv[0]
-            why = next((w for c, w in declared.unusable if c.split()[0] == argv0), None)
-            if why is None:
-                problems.append(f"{case.name}: {refused}")
-            dropped.setdefault(case.item, why or refused)
+        first = case_refusal(case, ticket, commands=commands, has_start=has_start)
+        if first is not None and first.reason in placeholders:
+            dropped.setdefault(case.item, first.reason)
             continue
-        if case.http is not None:
-            if why := _id_from_list(case.http, routes):
-                problems.append(f"{case.name}: {why}")
-            problems += _unfixed(case, fixed, stated)
+        if first is not None and drop_refused:
+            refused.setdefault(case.item, first.reason)
+            continue
+        problems += [
+            f"{case.name}: {refusal.reason}"
+            for refusal in case_refusals(case, ticket, commands=commands, has_start=has_start)
+        ]
         kept.append(case)
     covered = {case.item for case in parsed.cases}
     for item in parsed.declined:
@@ -239,13 +222,14 @@ def check_answer(
         raise CaseError("; ".join(problems))
     declined = list(parsed.declined)
     covered = {case.item for case in kept}
-    declined += [
-        Declined(item=number, reason=why)
-        for number, why in dropped.items()
-        if number not in covered
-    ]
     # An item in both `gate_asserts` and `declined` is kept as written: declined wins.
     by_gate = {entry.item for entry in parsed.items if entry.gate_asserts}
+    unproved = {number: why for number, why in refused.items() if number not in by_gate}
+    declined += [
+        Declined(item=number, reason=why[:MAX_REASON])
+        for number, why in {**unproved, **dropped}.items()
+        if number not in covered
+    ]
     said = covered | by_gate | {item.item for item in declined}
     declined += [
         Declined(item=number, reason=UNCOVERED)
@@ -254,83 +238,6 @@ def check_answer(
     ]
     declined.sort(key=lambda item: item.item)
     return tuple(kept), tuple(declined), tuple(parsed.items)
-
-
-def _id_from_list(http: HttpCase, routes: Sequence[tuple[str, str]]) -> str | None:
-    """Why the case reads ``{{stepN.id}}`` from a step whose declared route returns a
-    list, which has no ``id`` field, or ``None``: ``select`` is the way to read one."""
-    steps = [*http.before, http]
-    used = " ".join(json.dumps([step.path, step.body]) for step in steps)
-    for ref in STEP_REF.finditer(used + json.dumps(http.json_subset)):
-        step = steps[int(ref[1]) - 1]
-        if returns_list(routes, step.method, step.path):
-            return (
-                f"{ref[0]} reads the id of {step.method} {step.path}, which the interface"
-                " declares returns a list; give that step a `select` block that picks the"
-                " one element by a field the fixture data makes unique, and use"
-                " {{<as>}}, or decline the item"
-            )
-    return None
-
-
-def _unfixed(case: Case, fixed: set[str], stated: set[str]) -> list[str]:
-    """A literal id the ticket doesn't fix (in a path or after ``id``), and an expected
-    ``json`` list longer than three items whose length the ticket doesn't state: the
-    evidence shows only an excerpt of a list, so a whole one can't come from it."""
-    problems = [
-        f"{case.name}: the id {value} in its {where} is not fixed by the ticket;"
-        " take it from an earlier step with {{stepN.id}} or a `select`, or decline the item"
-        for where, value in _literal_ids(case)
-        if value not in fixed
-    ]
-    problems += [
-        f"{case.name}: its json expects a list of {size} items and the ticket doesn't"
-        f" state {size}; evidence lists are excerpts, so expect at most {MAX_LIST} items"
-        for size in _list_sizes(case.http.json_subset if case.http else None)
-        if size > MAX_LIST and str(size) not in stated
-    ]
-    return problems
-
-
-def _list_sizes(value: Any) -> Iterator[int]:
-    if isinstance(value, dict):
-        value = list(value.values())
-    elif isinstance(value, list):
-        yield len(value)
-    else:
-        return
-    for item in value:
-        yield from _list_sizes(item)
-
-
-def _literal_ids(case: Case) -> Iterator[tuple[str, str]]:
-    """Each integer id the case writes literally: a number-only path segment or query
-    value, or an ``id``/``*_id`` field of a body or expected ``json``."""
-    if case.http is None:
-        return
-    steps = [*case.http.before, case.http]
-    for step in steps:
-        url = urlsplit(step.path)
-        values = [*url.path.split("/"), *(v for _k, v in parse_qsl(url.query))]
-        yield from (("path", v) for v in values if v.isdigit())
-        yield from (("body", v) for v in _id_fields(step.body))
-        select = getattr(step, "select", None)
-        yield from (("select", v) for v in _id_fields(select.where if select else None))
-    yield from (("json", v) for v in _id_fields(case.http.json_subset))
-
-
-def _id_fields(value: Any, key: str = "") -> Iterator[str]:
-    if isinstance(value, dict):
-        for name, item in value.items():
-            yield from _id_fields(item, str(name))
-    elif isinstance(value, list):
-        for item in value:
-            yield from _id_fields(item, key)
-    elif key == "id" or key.endswith("_id"):
-        if isinstance(value, int) and not isinstance(value, bool):
-            yield str(value)
-        elif isinstance(value, str) and value.isdigit():
-            yield value
 
 
 def author_cases(
@@ -403,6 +310,7 @@ def author_cases(
                 commands=commands,
                 has_start=has_start,
                 gates=gates,
+                drop_refused=bool(errors),  # no try is left: one bad case can't hold the ticket
             )
         except CaseError as exc:
             errors = [str(exc)]

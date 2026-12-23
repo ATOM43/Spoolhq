@@ -14,6 +14,8 @@ from spoolhq.services.runloop.acceptance import (
     case_counts,
     cases_to_write,
     main_cases,
+    main_withdrawn,
+    review_cases,
 )
 from spoolhq.services.runloop.approval import approve, reject, unblock
 from spoolhq.services.runloop.artifacts import (
@@ -70,6 +72,7 @@ from spoolhq.services.runloop.resolutions import (
 from spoolhq.services.runloop.resolver import as_judged
 from spoolhq.services.runloop.resume import RESUME_DELAY, ResumeTimer
 from spoolhq.services.runloop.shutdown import cancel_all
+from spoolhq.services.runloop.withdrawals import Withdrawn, describe_withdrawn, run_withdrawn
 
 __all__ = [
     "MainCases",
@@ -77,6 +80,11 @@ __all__ = [
     "case_counts",
     "cases_to_write",
     "main_cases",
+    "main_withdrawn",
+    "review_cases",
+    "Withdrawn",
+    "describe_withdrawn",
+    "run_withdrawn",
     "AgentNotReadyError",
     "DraftJob",
     "DraftJobs",

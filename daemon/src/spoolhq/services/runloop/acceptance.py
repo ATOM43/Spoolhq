@@ -10,7 +10,9 @@ there, writing it then if approval didn't. Items the pass declines are recorded 
 file and reported ``not_checked``; the ticket runs. Only a failed pass (the backend, or
 an answer that never parsed) or an invalid file on main holds the ticket in
 ``awaiting_approval``; approving it (``release_held``) puts it back to ``ready``.
-``acceptance_gate`` runs the cases after ``smoke``.
+``acceptance_gate`` runs the cases after ``smoke``. A case the rules in
+``planner/case_rules.py`` refuse is withdrawn for the run (``withdraw``, T94): it doesn't
+run, its item goes to the reviewer, and the file stays as it is.
 The implementer's diff may not touch anything under ``gates.acceptance_dir``
 (``guards.edited_cases``). See ``docs/gates.md#acceptance``.
 """
@@ -29,11 +31,13 @@ from spoolhq.services.gates import (
     SMOKE,
     Case,
     CaseError,
+    CaseFile,
     Declined,
     GateResult,
     GateRun,
     GateStatus,
     ItemAssertions,
+    Resolved,
     acceptance_summary,
     case_path,
     dump_cases,
@@ -44,10 +48,12 @@ from spoolhq.services.gates import (
     written_by_spoolhq,
 )
 from spoolhq.services.git import GitError, commit_file, run_git
-from spoolhq.services.planner import Authored, author_cases
+from spoolhq.services.planner import Authored, author_cases, case_refusal
 from spoolhq.services.planner.criteria import interface_commands, is_test_item
 from spoolhq.services.projects import CONTEXT_FILE, Project
 from spoolhq.services.runloop.model import Agents, RunContext, record_phase
+from spoolhq.services.runloop.resolver_answer import apply_resolved
+from spoolhq.services.runloop.withdrawals import Withdrawn, record_withdrawn
 from spoolhq.services.runs import EventKind, Run, RunLog, RunStatus, attempt_dir
 from spoolhq.services.scheduler import apply_transition
 from spoolhq.services.tickets import Ticket, TicketError, list_tickets
@@ -61,6 +67,7 @@ HELD = (
 )
 NOT_CHECKED = "not checked: {ticket} has no acceptance cases"
 DECLINED = "left to the reviewer: Done when item {item}: {reason}"
+WITHDRAWN = "withdrawn: {case}: {reason}"
 UNANCHORED = "not checked: {ticket} carries unanchored_criteria, so no acceptance cases exist"
 
 
@@ -76,6 +83,7 @@ class MainCases:
     error: str | None
     declined: tuple[Declined, ...] = ()
     written: bool = False
+    resolved: tuple[Resolved, ...] = ()
 
 
 def main_cases(settings: Project, ticket_id: str) -> MainCases | None:
@@ -90,26 +98,73 @@ def main_cases(settings: Project, ticket_id: str) -> MainCases | None:
     except CaseError as exc:
         return MainCases(path, shown.stdout, (), str(exc), written=written)
     cases, declined = tuple(found.cases), tuple(found.declined)
-    return MainCases(path, shown.stdout, cases, None, declined, written)
+    return MainCases(path, shown.stdout, cases, None, declined, written, tuple(found.resolved))
+
+
+def _start(settings: Project) -> str | None:
+    return settings.gates.acceptance.start or settings.commands.start
+
+
+def withdraw(
+    settings: Project, ticket: Ticket, cases: Iterable[Case], *, written: bool
+) -> tuple[tuple[Case, ...], tuple[Withdrawn, ...]]:
+    """``cases`` split into those that may run and those a case rule refuses. In a file a
+    person edited (not ``written``) only a case no correct work can pass is withdrawn: they
+    may have had a reason for the rest."""
+    commands = list(settings.commands.for_implementer().values())
+    has_start = bool(_start(settings))
+    kept: list[Case] = []
+    withdrawn: list[Withdrawn] = []
+    for case in cases:
+        refusal = case_refusal(case, ticket, commands=commands, has_start=has_start)
+        if refusal is None or not (written or refusal.impossible):
+            kept.append(case)
+        else:
+            withdrawn.append(
+                Withdrawn.of(case.name, case.item, refusal.reason, user_edited=not written)
+            )
+    return tuple(kept), tuple(withdrawn)
+
+
+def main_withdrawn(settings: Project, ticket: Ticket, found: MainCases) -> tuple[Withdrawn, ...]:
+    """The cases of the file on the default branch that won't run."""
+    judged = replace(ticket, body=apply_resolved(ticket.text, found.resolved))
+    return withdraw(settings, judged, found.cases, written=found.written)[1]
+
+
+def worktree_cases(
+    worktree: Path, settings: Project, ticket: Ticket
+) -> tuple[CaseFile, tuple[Case, ...], tuple[Withdrawn, ...]] | None:
+    """The worktree's case file, its cases that may run and the withdrawn ones; ``None``
+    without a file, CaseError for an invalid one. ``ticket`` is the one as judged."""
+    folder = settings.gates.acceptance_dir
+    found = load_cases(worktree, folder, ticket.id)
+    if found is None:
+        return None
+    text = (worktree / case_path(folder, ticket.id)).read_text(encoding="utf-8", errors="replace")
+    return found, *withdraw(settings, ticket, found.cases, written=written_by_spoolhq(text))
 
 
 def review_cases(
-    worktree: Path, settings: Project, ticket_id: str
+    worktree: Path, settings: Project, ticket: Ticket
 ) -> tuple[frozenset[int], tuple[Case, ...], tuple[ItemAssertions, ...], frozenset[int]]:
-    """The numbers of the "Done when" items the authoring pass declined, the cases, the
-    items' assertions and the numbers of the items the block resolver changed
+    """The numbers of the "Done when" items the authoring pass declined or a withdrawal left
+    with neither a case nor ``gate_asserts``, the cases that ran, the items' assertions and
+    the numbers of the items the block resolver changed
     (``gate_checked``'s last arguments, in its order), from the worktree's case file the
     acceptance gate ran; none without a readable file (the gate then reports not_checked
     itself)."""
     try:
-        found = load_cases(worktree, settings.gates.acceptance_dir, ticket_id)
+        loaded = worktree_cases(worktree, settings, ticket)
     except CaseError:
-        found = None
-    if found is None:
+        loaded = None
+    if loaded is None:
         return frozenset(), (), (), frozenset()
-    declined = frozenset(d.item for d in found.declined)
+    found, kept, withdrawn = loaded
+    proved = {case.item for case in kept} | {e.item for e in found.items if e.gate_asserts}
+    declined = {d.item for d in found.declined} | ({w.item for w in withdrawn} - proved)
     resolved = frozenset(entry.item for entry in found.resolved)
-    return declined, tuple(found.cases), tuple(found.items), resolved
+    return frozenset(declined), kept, tuple(found.items), resolved
 
 
 def case_counts(settings: Project, ticket_ids: Iterable[str]) -> dict[str, int]:
@@ -234,7 +289,8 @@ def prepare_cases(
     projects_dir: Path,
 ) -> str | None:
     """Make sure ``ticket``'s cases are on the default branch before its worktree exists,
-    written by the planner's runner (``agents``' when given, built only if needed).
+    written by the planner's runner (``agents``' when given, built only if needed), and
+    record the cases there that are withdrawn (a file just written holds none).
     Returns why the ticket can't run (it is then ``awaiting_approval`` or ``blocked``),
     else ``None``."""
     tid = ticket.id
@@ -244,7 +300,10 @@ def prepare_cases(
         reason = _hold(settings, run_log, run, ticket, why)
         apply_transition(settings.name, tid, "awaiting_approval", projects_dir=projects_dir)
         return reason
-    if found is not None or not wants_cases(ticket):
+    if found is not None:
+        record_withdrawn(run_log, run.id, tid, main_withdrawn(settings, ticket, found))
+        return None
+    if not wants_cases(ticket):
         return None
     record_phase(run_log, run.id, "acceptance", f"{tid} · acceptance · writing cases")
     runner = (agents.planner or agents.implementer) if agents else None
@@ -348,23 +407,25 @@ def release_held(run_log: RunLog, run: Run, settings: Project, *, projects_dir: 
 
 
 def acceptance_gate(ctx: RunContext, commands: GateRun) -> GateResult:
-    """Run the ticket's cases in its worktree, after the command gates. Skipped when
+    """Run the ticket's cases in its worktree, after the command gates, and record the
+    withdrawn ones the run hasn't yet (the file changed on main since). Skipped when
     install or smoke failed: the app can't be judged by its own criteria then."""
     settings, tid = ctx.project.gates, ctx.ticket_id
     statuses = {result.name: result.status for result in commands.results}
     log = attempt_dir(ctx.workspace, ctx.run_log.list_attempts(ctx.run.id)[-1]) / "acceptance.log"
 
-    def run(cases: tuple[Case, ...], note: str) -> GateResult:
+    def run(cases: tuple[Case, ...], note: str, withdrawn: Sequence[str] = ()) -> GateResult:
         return run_acceptance(
             ctx.worktree.path,
             cases,
-            start=settings.acceptance.start or ctx.project.commands.start,
+            start=_start(ctx.project),
             allowed=list(ctx.project.commands.for_implementer().values()),
             exact=interface_commands(ctx.ticket).exact,
             env=gate_env(os.environ, platform=sys.platform),
             timeout_s=settings.acceptance.timeout_s,
             log_path=log,
             not_checked=note,
+            withdrawn=withdrawn,
         )
 
     failed = [name for name in ("install", SMOKE) if statuses.get(name) not in (None, *GATE_OK)]
@@ -373,15 +434,19 @@ def acceptance_gate(ctx: RunContext, commands: GateRun) -> GateResult:
     if ctx.ticket.meta.unanchored_criteria:
         return run((), UNANCHORED.format(ticket=tid))
     try:
-        found = load_cases(ctx.worktree.path, settings.acceptance_dir, tid)
+        loaded = worktree_cases(ctx.worktree.path, ctx.project, ctx.ticket)
     except CaseError as exc:
         broken = f"{case_path(settings.acceptance_dir, tid)} is invalid: {exc}"
         return replace(run((), broken), status=GateStatus.ERROR)
-    if found is None:
+    if loaded is None:
         return run((), NOT_CHECKED.format(ticket=tid))
+    found, kept, withdrawn = loaded
+    record_withdrawn(ctx.run_log, ctx.run.id, tid, withdrawn)
+    left_out = [WITHDRAWN.format(case=w.case, reason=w.reason) for w in withdrawn]
     declined = "\n".join(DECLINED.format(item=d.item, reason=d.reason) for d in found.declined)
-    if found.cases:  # the declined items still show in the gate's own output
-        return run(tuple(found.cases), declined)
-    if not declined:
+    if kept:  # the declined items and withdrawn cases still show in the gate's own output
+        return run(kept, declined, left_out)
+    if not declined and not left_out:
         return run((), NOT_CHECKED.format(ticket=tid))
-    return replace(run((), declined), command=acceptance_summary(0, len(found.declined)))
+    command = acceptance_summary(0, len(found.declined), len(left_out))
+    return replace(run((), declined, left_out), command=command)

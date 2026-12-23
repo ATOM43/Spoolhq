@@ -20,7 +20,9 @@ from spoolhq.services.runloop import (
     describe,
     describe_lock,
     describe_resolutions,
+    describe_withdrawn,
     gates_report,
+    run_withdrawn,
     ticket_resolutions,
 )
 from spoolhq.services.runs import (
@@ -218,6 +220,7 @@ def show_command(
         resets = [reset_text(event) for event in mark_resets(run_log) if event.run_id == run_id]
         is_ticket = run.kind is RunKind.TICKET
         resolved = ticket_resolutions(run_log, run.ticket_id) if is_ticket else []
+        withdrawn = run_withdrawn(run_log, run_id)
 
     fields = {
         "id": str(run.id),
@@ -239,9 +242,10 @@ def show_command(
     for key, value in fields.items():
         typer.echo(f"{key + ':':<{width}} {value}")
 
-    if resolved:
-        typer.echo("")
-        for line in describe_resolutions(resolved):
+    for section in (describe_resolutions(resolved), describe_withdrawn(withdrawn)):
+        if section:
+            typer.echo("")
+        for line in section:
             typer.echo(line)
 
     typer.echo("")

@@ -88,10 +88,12 @@ def _brief(value: Any) -> str:
     return f"{text[:OUTPUT_CHARS]}… (truncated, {len(text):,} characters)"
 
 
-def acceptance_summary(cased: int, declined: int) -> str:
-    """The gate's command when items were declined: they are the reviewer's, never a pass."""
+def acceptance_summary(cased: int, declined: int, withdrawn: int = 0) -> str:
+    """The gate's command when items were declined or cases withdrawn: never a pass."""
     items = f"{cased} item{'' if cased == 1 else 's'}"
-    return f"acceptance cases: {items} with cases, {declined} declined and left to the reviewer"
+    line = f"acceptance cases: {items} with cases, {declined} declined and left to the reviewer"
+    cases = f"{withdrawn} case{'' if withdrawn == 1 else 's'}"
+    return f"{line}, {cases} withdrawn" if withdrawn else line
 
 
 def run_acceptance(
@@ -105,11 +107,13 @@ def run_acceptance(
     timeout_s: float,
     log_path: Path,
     not_checked: str,
+    withdrawn: Sequence[str] = (),
 ) -> GateResult:
     """Run ``cases``; with none, ``not_checked`` (the reason) and never a pass. Each case
     gets one line in ``log_path``; the excerpt lists the failing ones, then
-    ``not_checked``, the items no case covers, whatever the outcome: a partly checked
-    ticket says so in the gate's command and excerpt.
+    ``not_checked``, the items no case covers, and ``withdrawn``, one line per case that was
+    left out, whatever the outcome: a partly checked ticket says so in the gate's command
+    and excerpt.
 
     The cases run against a new, empty ``SPOOLHQ_DATA_DIR``, removed afterwards however the
     gate ends. If a ``before`` step's non-GET request succeeded and that directory is still
@@ -117,7 +121,8 @@ def run_acceptance(
     repeatable: the gate is ``not_checked``, never passed, whatever the cases said."""
     began = time.monotonic()
     if not cases:
-        return _result(GateStatus.NOT_CHECKED, not_checked, began, None, 0)
+        note = "\n".join([*not_checked.splitlines(), *withdrawn])
+        return _result(GateStatus.NOT_CHECKED, note, began, None, 0)
     deadline = began + timeout_s
     log_path.parent.mkdir(parents=True, exist_ok=True)
     lines: list[str] = []
@@ -149,11 +154,11 @@ def run_acceptance(
     shown = [line for line in lines if not line.startswith("✓")] + [where] if failed else []
     if ignored is not None:
         status, shown = GateStatus.NOT_CHECKED, [ignored, where]
-    shown += not_checked.splitlines()
+    shown += [*not_checked.splitlines(), *withdrawn]
     left = len(not_checked.splitlines())
-    command = acceptance_summary(len({case.item for case in cases}), left)
+    command = acceptance_summary(len({case.item for case in cases}), left, len(withdrawn))
     result = _result(status, "\n".join(shown), began, log_path, len(lines))
-    return replace(result, command=command) if left else result
+    return replace(result, command=command) if left or withdrawn else result
 
 
 def _result(

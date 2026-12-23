@@ -20,6 +20,7 @@ describe("AcceptanceSection", () => {
           cases: 2,
           error: null,
           declined: [],
+          withdrawn: [],
         }}
         branch="main"
       />,
@@ -31,6 +32,36 @@ describe("AcceptanceSection", () => {
     expect(document.querySelector("pre")?.textContent).toBe(TEXT);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByText(/No case checks/)).toBeNull();
+    expect(screen.queryByText(/won't run these cases/)).toBeNull();
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it.each([
+    [2, "2 cases, 1 withdrawn, in"],
+    [1, "1 case, all withdrawn, in"],
+  ])("lists the withdrawn cases, of %i", (cases, line) => {
+    render(
+      <AcceptanceSection
+        acceptance={{
+          path: "tests/acceptance/T01.yaml",
+          text: TEXT,
+          cases,
+          error: null,
+          declined: [],
+          withdrawn: [
+            { case: "rows link", item: 2, reason: "no start command" },
+          ],
+        }}
+        branch="main"
+      />,
+    );
+    expect(screen.getByText(/ withdrawn, in/).textContent).toContain(line);
+    expect(
+      screen.getByText(/won't run these cases, so the reviewer judges/),
+    ).toBeTruthy();
+    expect(screen.getByRole("listitem").textContent).toBe(
+      "Withdrawn · rows link (item 2): no start command",
+    );
   });
 
   it("lists the items no case checks, and why", () => {
@@ -42,6 +73,7 @@ describe("AcceptanceSection", () => {
           cases: 0,
           error: null,
           declined: [{ item: 2, reason: "it names no interface" }],
+          withdrawn: [],
         }}
         branch="main"
       />,
@@ -62,6 +94,7 @@ describe("AcceptanceSection", () => {
           cases: 0,
           error: "the file is for T09, not T01",
           declined: [],
+          withdrawn: [],
         }}
         branch="main"
       />,

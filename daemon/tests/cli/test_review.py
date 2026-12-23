@@ -213,3 +213,20 @@ def test_a_thrown_away_runs_resolution_does_not_count(
     fake(monkeypatch, "approve")
     result = runner.invoke(app, ["review", "demo", "T07"])
     assert "2. A test covers parse_slug" in result.stdout, result.stderr
+
+
+def test_an_item_whose_cases_are_withdrawn_is_the_reviewers_as_in_a_run(
+    repo: Path, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ticket = workspace / "tickets" / "T07-parse-slug.md"
+    text = ticket.read_text(encoding="utf-8")
+    marked = "covers parse_slug <!-- check: gate:acceptance -->\n"
+    ticket.write_text(text.replace("covers parse_slug\n", marked), encoding="utf-8")
+    (repo / CASES).parent.mkdir(parents=True)
+    case = "{name: c, item: 2, command: {argv: [%s], stdout: x}}"
+    commit_file(repo, CASES, f"ticket: T07\ncases: [{case % 'python, -c, x'}]\n", "cases")
+
+    fake(monkeypatch, "approve")
+    result = runner.invoke(app, ["review", "demo", "T07"])
+    assert "not yet checked by the gates: 3." in result.stderr
+    assert "not yet checked by the gates: 2." not in result.stderr

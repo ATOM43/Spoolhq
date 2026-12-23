@@ -14,11 +14,12 @@ from spoolhq.services.git import GitError, WorktreeManager
 from spoolhq.services.projects import Project, load_project, save_project
 from spoolhq.services.runloop import LocalIntegrator, RunLoopError, acceptance
 from spoolhq.services.runs import RunRegistry, RunStatus
-from spoolhq.services.tickets import load_ticket
+from spoolhq.services.tickets import load_ticket, parse_ticket
 from tests.conftest import fake_tool_cmd, run_git
 from tests.services.runloop.conftest import (
     PASSING,
     REVIEW_TOOLS,
+    TICKET,
     LoopFactory,
     ManualClock,
     Transcripts,
@@ -442,5 +443,9 @@ def test_review_cases_come_from_the_worktree_case_file(tmp_path: Path) -> None:
         "ticket: T11\ncases: []\ndeclined:\n- {item: 2, reason: a}\n- {item: 4, reason: b}\n",
         encoding="utf-8",
     )
-    assert review_cases(tmp_path, project, "T11") == ({2, 4}, (), (), frozenset())
-    assert review_cases(tmp_path, project, "T99") == (frozenset(), (), (), frozenset())
+    ticket, other = (
+        parse_ticket(TICKET.format(id=i, title="t", deps="", status="ready"), f"{i}-t.md")
+        for i in ("T11", "T99")
+    )
+    assert review_cases(tmp_path, project, ticket) == ({2, 4}, (), (), frozenset())
+    assert review_cases(tmp_path, project, other) == (frozenset(), (), (), frozenset())

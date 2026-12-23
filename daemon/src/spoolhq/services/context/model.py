@@ -162,6 +162,8 @@ class ContextInputs:
     acceptance: tuple[str, str] | None = None
     """The ticket's acceptance case file and the folder the implementer may not change,
     repo-relative; ``None`` when it has no cases."""
+    withdrawn_cases: tuple[tuple[str, str], ...] = ()
+    """The name and reason of each of its cases SpoolHQ won't run; untrusted."""
     smoke_by_spoolhq: bool = False
     """The sandbox has no network, so the smoke command is left out of ``commands`` and
     the prompt says SpoolHQ runs it after the attempt (T98)."""

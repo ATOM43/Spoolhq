@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **97 tickets in 6 phases, about 242.5 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **97 tickets in 6 phases, about 243 hours** for one developer.
 
 **What v1 includes**
 
@@ -155,13 +155,13 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T93](docs/plan/T93-a-case-step-reads-an-id-from-a-list-by-a-named-field.md) | A case step reads an id from a list by a named field | 5 Release | T92 | 4 |
 | [T99](docs/plan/T99-a-passing-case-tells-the-reviewer-and-a-changed-file-can-be-read-in-full.md) | A passing case tells the reviewer, and a changed file can be read in full | 5 Release | T72, T90 | 2 |
 | [T100](docs/plan/T100-a-case-proves-the-whole-item-or-the-item-goes-to-the-reviewer.md) | A case proves the whole item, or the item goes to the reviewer | 5 Release | T99 | 3 |
-| [T94](docs/plan/T94-cases-the-authoring-rules-refuse-are-withdrawn-and-shown.md) | Cases the authoring rules refuse are withdrawn and shown | 5 Release | T90 | 3.5 |
+| [T94](docs/plan/T94-cases-the-authoring-rules-refuse-are-withdrawn-and-shown.md) | Cases the authoring rules refuse are withdrawn and shown | 5 Release | T90, T92, T93, T100 | 4 |
 | [T95](docs/plan/T95-the-automatic-block-resolver.md) | The automatic block resolver | 5 Release | T92, T90, T93 | 5 |
 | [T97](docs/plan/T97-the-agent-declares-a-dependency-spoolhq-locks-it.md) | The agent declares a dependency, SpoolHQ locks it | 5 Release | T71 | 4 |
 | [T98](docs/plan/T98-a-failed-command-is-not-a-denial.md) | A failed command is not a denial | 5 Release | T71 | 2.5 |
 | [T110](docs/plan/T110-a-repo-s-origin-is-never-a-push-target-by-default.md) | A repo's origin is never a push target by default | 5 Release | T17, T43 | 3 |
 | [T112](docs/plan/T112-a-repo-s-own-notes-files-are-never-rewritten.md) | A repo's own notes files are never rewritten | 5 Release | T64, T88 | 3.5 |
-|  | **Total** |  |  | **242.5** |
+|  | **Total** |  |  | **243** |
 
 T101–T109 and T111 are reserved for the UI spec work and aren't filed yet; don't reuse them.
 

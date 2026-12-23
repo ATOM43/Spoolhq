@@ -19,7 +19,7 @@ Done when:
 - [x] The conversion code is gone
 - [x] Agents can't edit SpoolHQ's notes, and can edit the repo's own
 - [x] A copy of sim-results-dashboard merges a ticket
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+- [x] Lint and tests pass, and CI is green on Linux, macOS and Windows
 
 ## Progress
 

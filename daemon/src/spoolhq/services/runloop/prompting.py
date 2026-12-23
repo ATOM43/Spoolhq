@@ -21,9 +21,10 @@ from spoolhq.services.context import (
     build_implementer_prompt,
     read_repo_docs,
 )
-from spoolhq.services.gates import case_path, excerpt_summary, fit_excerpts
+from spoolhq.services.gates import CaseError, case_path, excerpt_summary, fit_excerpts
 from spoolhq.services.git import conflict_files, run_git
 from spoolhq.services.projects import Project, has_spec
+from spoolhq.services.runloop.acceptance import worktree_cases
 from spoolhq.services.runloop.artifacts import item_result
 from spoolhq.services.runloop.commands import agent_commands
 from spoolhq.services.runloop.model import RunContext
@@ -190,6 +191,17 @@ def _acceptance(ctx: RunContext) -> tuple[str, str] | None:
     return (path, folder) if (ctx.worktree.path / path).is_file() else None
 
 
+def _withdrawn(ctx: RunContext) -> tuple[tuple[str, str], ...]:
+    """The name and reason of each case that won't run; none when the file is invalid, which
+    the gate reports."""
+    try:
+        found = worktree_cases(ctx.worktree.path, ctx.project, ctx.ticket)
+    except CaseError:
+        return ()
+    briefs = [w.brief() for w in found[2]] if found else []
+    return tuple((w["case"], w["reason"]) for w in briefs)
+
+
 def implementer_prompt(ctx: RunContext, attempt: Attempt, *, network: bool) -> str:
     """``network``: the agent's sandbox setting (``AgentPolicy.has_network``). Without it
     the commands that start the app can't run there, so the prompt leaves them out and
@@ -228,5 +240,6 @@ def implementer_prompt(ctx: RunContext, attempt: Attempt, *, network: bool) -> s
         code_map_chars=ctx.project.context.code_map_chars,
         decision_areas=tuple(ctx.project.notes.decision_areas),
         acceptance=_acceptance(ctx),
+        withdrawn_cases=_withdrawn(ctx),
     )
     return build_implementer_prompt(inputs, override_dir=ctx.workspace / PROMPTS_DIR).text

@@ -732,3 +732,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 726 · SpoolHQ's notes live at the root, or together in `docs/spoolhq` when the repo has its own · docs/decisions/projects-tickets.md
 727 · The conversion of flat notes is removed · docs/decisions/projects-tickets.md
 728 · The notes check never judges files SpoolHQ didn't write · docs/decisions/projects-tickets.md
+729 · A refused acceptance case is withdrawn for the run, never edited · docs/decisions/runloop.md
+730 · In a file a person edited, only cases no correct work can pass are withdrawn · docs/decisions/runloop.md
+731 · An expected response may not hold an empty object `{}` · docs/decisions/runloop.md
+732 · The second authoring answer drops refused cases instead of holding the ticket · docs/decisions/runloop.md

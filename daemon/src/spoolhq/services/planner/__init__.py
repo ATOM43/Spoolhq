@@ -15,6 +15,7 @@ This package may import ``services.agents``, ``services.context``, ``services.ga
 """
 
 from spoolhq.services.planner.acceptance import Authored, author_cases, check_answer
+from spoolhq.services.planner.case_rules import Refusal, case_refusal
 from spoolhq.services.planner.checks import check_problems, declared_gates, unvalidated_warning
 from spoolhq.services.planner.draft import (
     REQUEST_MAX,
@@ -62,6 +63,8 @@ __all__ = [
     "Authored",
     "author_cases",
     "check_answer",
+    "Refusal",
+    "case_refusal",
     "DRAFT_TEMPLATE",
     "REQUEST_MAX",
     "UNREADABLE",

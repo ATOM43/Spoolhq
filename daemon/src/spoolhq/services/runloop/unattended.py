@@ -3,6 +3,7 @@ end-of-run summary. The waived merge-policy rules are ``policy.waive``. See
 ``docs/run-loop.md#unattended-mode``.
 """
 
+import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -11,7 +12,16 @@ from typing import Any
 from spoolhq.services.projects import Project
 from spoolhq.services.runloop.failures import overload_paused
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
-from spoolhq.services.runs import EventKind, Run, RunLog, RunStatus, load_session, save_session
+from spoolhq.services.runloop.withdrawals import LISTED, run_withdrawn
+from spoolhq.services.runs import (
+    MAX_PAYLOAD_BYTES,
+    EventKind,
+    Run,
+    RunLog,
+    RunStatus,
+    load_session,
+    save_session,
+)
 from spoolhq.services.scheduler.graph import sort_tickets
 from spoolhq.services.tickets import list_tickets
 
@@ -140,11 +150,12 @@ def summary(ctx: RunContext, session: Session) -> dict[str, Any]:
     """Every ticket in the plan once with the status it is in, never translated, the
     reason (for a merged one, what the block resolver changed on it if nobody was asked),
     and the attempts and weighted tokens of its latest run; then the ceilings,
-    and whether ``run.integration: hold`` kept every ticket for a person."""
+    and whether ``run.integration: hold`` kept every ticket for a person. ``withdrawn``, only
+    when there are any, lists the acceptance cases withdrawn in those latest runs (T94)."""
     log = ctx.run_log
     tickets = sort_tickets(list_tickets(ctx.project.name, projects_dir=ctx.projects_dir).tickets)
     statuses = {ticket.id: ticket.meta.status for ticket in tickets}
-    rows = []
+    rows, withdrawn = [], []
     for ticket in tickets:
         runs = log.list_runs(ticket_id=ticket.id, limit=1)
         latest, status = (runs[0] if runs else None), ticket.meta.status
@@ -176,6 +187,9 @@ def summary(ctx: RunContext, session: Session) -> dict[str, Any]:
                 "tokens": log.run_usage(latest.id).weighted_tokens if latest is not None else 0,
             }
         )
+        if latest is not None:
+            found = run_withdrawn(log, latest.id)
+            withdrawn += [{"ticket_id": ticket.id, **w.brief()} for w in found]
     ceilings = {
         "budget_tokens": session.budget_tokens,
         "budget_minutes": session.budget_minutes,
@@ -183,11 +197,29 @@ def summary(ctx: RunContext, session: Session) -> dict[str, Any]:
         "worked_minutes": round(session.minutes(), 1),
         "hit": session.hit,
     }
-    return {"tickets": rows, "ceilings": ceilings, "hold": ctx.project.run.integration == "hold"}
+    data = {"tickets": rows, "ceilings": ceilings, "hold": ctx.project.run.integration == "hold"}
+    return {**data, "withdrawn": withdrawn} if withdrawn else data
+
+
+def _summary_payload(data: dict[str, Any], lines: list[str], listed: int) -> dict[str, Any]:
+    """The summary's event with at most ``listed`` of its withdrawn cases."""
+    if withdrawn := data.get("withdrawn"):
+        shown, more = withdrawn[:listed], len(withdrawn) - listed
+        lines = [*lines, "Decided while you were away:"]
+        lines += [
+            f'  {w["ticket_id"]} · withdrew case "{w["case"]}" (item {w["item"]}): {w["reason"]}'
+            for w in shown
+        ]
+        data = {**data, "withdrawn": shown}
+        if more > 0:
+            lines.append(f"  and {more} more; see spool runs show")
+            data["withdrawn_more"] = more
+    return {"phase": "summary", "text": "\n".join(lines), "summary": data}
 
 
 def record_summary(ctx: RunContext, session: Session) -> None:
-    """The summary as the run's last phase event, which ``spool run all`` prints."""
+    """The summary as the run's last phase event, which ``spool run all`` prints. It lists
+    fewer withdrawn cases than ``LISTED`` when the event would be too large."""
     data = summary(ctx, session)
     lines = ["unattended run summary:"]
     for row in data["tickets"]:
@@ -204,5 +236,8 @@ def record_summary(ctx: RunContext, session: Session) -> None:
     )
     if data["hold"]:
         lines.append(f"  {HOLD_WARNING}")
-    payload = {"phase": "summary", "text": "\n".join(lines), "summary": data}
+    for listed in range(LISTED, -1, -1):
+        payload = _summary_payload(data, lines, listed)
+        if len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) <= MAX_PAYLOAD_BYTES:
+            break
     ctx.run_log.append_event(ctx.run.id, EventKind.RUN_PHASE, payload)

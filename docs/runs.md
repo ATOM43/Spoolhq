@@ -136,8 +136,9 @@ Every lifecycle change appends its event in the same transaction:
 | `run.status` | `set_run_status`, `reopen_run` | `{"from", "to", "reason"}`, plus `"reset_at"` when set |
 | `run.interrupted` | `recover_interrupted` | `{"from", "reason", "attempt_ids"}` |
 | `run.phase` | the run loop | `{"phase", "text"}`: one per phase change; `text` is the line `spool run` prints |
+| `acceptance.withdrawn` | the run loop, before the worktree or at the acceptance gate | `{"ticket", "case", "item", "reason", "user_edited"}`: an [acceptance case](gates.md#acceptance) that won't run (T94), once per case and reason in a run; the name is cut to 200 characters and the reason to 500 |
 | `resolution` | the [block resolver](run-loop.md#the-block-resolver) acted (T95) | `{"attempt", "fingerprint", "block", "status", "reason", "changes": [{"what", "before", "after"}], "commit", "ignored"}`; `status` is `applied`, `declined`, `refused` or `failed` |
-| `integrate` | integration | `{"commit", "tag"}`: the ticket's squash commit landed on the default branch; plus `"coverage"`, the total that landed, and `"coverage_mark"` and `"coverage_mark_before"` when the merge moved the [high-water mark](gates.md#coverage), which is read back from these totals |
+| `integrate` | integration | `{"commit", "tag"}`: the ticket's squash commit landed on the default branch; plus `"coverage"`, the total that landed, and `"coverage_mark"` and `"coverage_mark_before"` when the merge moved the [high-water mark](gates.md#coverage), which is read back from these totals; plus `"withdrawn"`, the run's withdrawn acceptance cases (`case`, `item`, `reason`, cut to 80 and 200 characters, at most 50, then `"withdrawn_more"`) |
 | `coverage.reset` | `spool coverage reset`, never a run | `{"coverage_mark", "coverage_mark_before", "reason"}`: a person lowered the mark (null: cleared); on the latest ticket run. The daemon isn't told, so an open app shows it on its next load |
 | `policy.decision` | `record_policy` (integration) | `{"mode", "rules"}`, plus `"approved_by_user": true` after `spool run approve`: the [merge policy](merge-policy.md)'s decision |
 | `tracker.failed` | the tracker sync | `{"action", "ticket_id", "error"}`: a [tracker action](tracker.md#the-outbox-and-failures) failed for the 5th time; recorded on the ticket's latest run (the run itself for a run comment) |
@@ -209,7 +210,7 @@ error: another SpoolHQ daemon is already running (pid 4242)
 
 ```sh
 spool runs list <project> [--ticket T04] [--limit 50]   # id, ticket, status, started, attempts, tokens; newest first; then any coverage mark resets
-spool runs show <project> <run_id>                      # the run, its attempts with usage and folder, their coverage checks and how the mark moved
+spool runs show <project> <run_id>                      # the run, its withdrawn acceptance cases, its attempts with usage and folder, their coverage checks and how the mark moved
 ```
 
 Like `spool tickets` and `spool plan`, these call the service directly, so the daemon need not be running. They open `state.db` read-only (`file:…?mode=ro`, `query_only`), so they never migrate, never run recovery and never change anything; a project with no `state.db` yet has no runs. An unknown project or run exits 1 with a one-line message (`error: run 99 not found`).

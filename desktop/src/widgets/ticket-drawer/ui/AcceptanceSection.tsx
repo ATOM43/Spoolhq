@@ -1,3 +1,5 @@
+import { CircleSlash } from "lucide-react";
+
 import type { TicketDetail } from "@/entities/ticket";
 
 /** The ticket's acceptance cases on the default branch: the tests it is judged by,
@@ -17,17 +19,48 @@ export function AcceptanceSection({
     );
   }
   const count = `${String(acceptance.cases)} ${acceptance.cases === 1 ? "case" : "cases"}`;
+  const left = acceptance.withdrawn.length;
+  const withdrawn =
+    left === 0
+      ? ""
+      : left === acceptance.cases
+        ? ", all withdrawn,"
+        : `, ${String(left)} withdrawn,`;
   return (
     <div className="flex flex-col gap-2">
       <p className="text-sm">
-        {count} in <code className="font-mono text-xs">{acceptance.path}</code>{" "}
-        on {branch}. Edit that file before the ticket runs; the implementer
-        can't change it.
+        {count}
+        {withdrawn} in{" "}
+        <code className="font-mono text-xs">{acceptance.path}</code> on {branch}
+        . Edit that file before the ticket runs; the implementer can't change
+        it.
       </p>
       {acceptance.error ? (
         <p role="alert" className="text-sm text-danger">
           The file is invalid, so the ticket can't run: {acceptance.error}
         </p>
+      ) : null}
+      {left > 0 ? (
+        <div className="text-sm">
+          <p>
+            SpoolHQ won't run these cases, so the reviewer judges their items.
+            Fix a case in the file to bring it back.
+          </p>
+          <ul aria-label="Withdrawn cases" className="flex flex-col gap-1">
+            {acceptance.withdrawn.map((found, index) => (
+              <li key={index} className="flex items-start gap-1.5">
+                <CircleSlash
+                  aria-hidden
+                  className="mt-0.5 size-4 shrink-0 text-warning"
+                />
+                <span className="min-w-0 break-words">
+                  <span className="font-medium">Withdrawn</span> · {found.case}{" "}
+                  (item {found.item}): {found.reason}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
       {acceptance.declined.length > 0 ? (
         <div className="text-sm">
