@@ -20,6 +20,7 @@ function run(extra: Partial<RunDetail>): RunDetail {
     progress_note: null,
     attempts: [],
     resolutions: [],
+    unverified: [],
     ...extra,
   };
 }

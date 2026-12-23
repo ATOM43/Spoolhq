@@ -72,6 +72,11 @@ from spoolhq.services.runloop.resolutions import (
 from spoolhq.services.runloop.resolver import as_judged
 from spoolhq.services.runloop.resume import RESUME_DELAY, ResumeTimer
 from spoolhq.services.runloop.shutdown import cancel_all
+from spoolhq.services.runloop.unverified import (
+    Unverified,
+    describe_unverified,
+    unverified_items,
+)
 from spoolhq.services.runloop.withdrawals import Withdrawn, describe_withdrawn, run_withdrawn
 
 __all__ = [
@@ -82,6 +87,9 @@ __all__ = [
     "main_cases",
     "main_withdrawn",
     "review_cases",
+    "Unverified",
+    "describe_unverified",
+    "unverified_items",
     "Withdrawn",
     "describe_withdrawn",
     "run_withdrawn",

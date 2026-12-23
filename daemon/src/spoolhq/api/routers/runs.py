@@ -6,6 +6,7 @@ attempts, its stored events and an attempt's files (token required). Thin: the w
 """
 
 import json
+from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -24,6 +25,7 @@ from spoolhq.api.schemas.runs import (
     RunDetail,
     RunList,
     RunView,
+    UnverifiedView,
 )
 from spoolhq.api.security import bearer_scheme
 from spoolhq.services.runloop import (
@@ -35,6 +37,7 @@ from spoolhq.services.runloop import (
     gates_report,
     review_report,
     ticket_resolutions,
+    unverified_items,
 )
 from spoolhq.services.runs import ArtifactName, RunKind, attempt_dir, page_events, page_runs
 
@@ -147,6 +150,7 @@ def get_run(name: ProjectName, run_id: int, request: Request) -> RunDetail:
         **RunView.of(run).model_dump(),
         attempts=[AttemptView.of(a) for a in attempts],
         resolutions=[ResolutionView.of(r) for r in found],
+        unverified=[UnverifiedView(**asdict(u)) for u in unverified_items(attempts)],
     )
 
 

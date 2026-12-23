@@ -230,6 +230,7 @@ def test_it_sees_the_block_and_the_change_but_never_the_implementers_reasoning(
         assert shown in prompt
     assert "SECRET REASONING" not in prompt
     assert "Hello added." not in prompt  # the run note's summary
+    assert "spec" not in prompt  # the project has only the starter
 
 
 def test_it_sees_the_failing_gates_output_and_runs_in_an_empty_folder(

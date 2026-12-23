@@ -7,14 +7,14 @@ read to decide a class. See ``docs/run-loop.md#failure-classes``.
 """
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from enum import StrEnum
 from typing import Any
 
 from spoolhq.services.agents import Outcome
 from spoolhq.services.gates import GATE_OK, GateResult, GateRun
-from spoolhq.services.review import ReviewResult
+from spoolhq.services.review import ReviewResult, plan_problem
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.retries import ROUND_STARTS, Step, retry_or_block
 from spoolhq.services.runs import (
@@ -223,6 +223,20 @@ def reject(
             "to lower the mark (it doesn't change the floor), then unblock the ticket."
         )
     return Ending(EndKind.BLOCKED, reason)
+
+
+def after_rejection(ctx: RunContext, reviewed: ReviewResult, stopped: Ending | None) -> Step:
+    """The step after ``changes_requested``. When items that could not be checked are all
+    that is wrong, another attempt can't fix them and a person decides: blocked at once.
+    Otherwise retry as usual, and a block also names those items."""
+    problem = plan_problem(reviewed.items)
+    fixable = reviewed.scope_findings or any(i.result == "not_met" for i in reviewed.items)
+    if problem and not fixable:
+        return Ending(EndKind.BLOCKED, problem)
+    step = stopped or retry_or_block(ctx, AttemptKind.REVIEW_RETRY, "changes requested")
+    if problem and isinstance(step, Ending):
+        return replace(step, reason=f"{step.reason}; {problem}")
+    return step
 
 
 def send_back(ctx: RunContext, attempt: Attempt, message: str, failure: Failure) -> Step:

@@ -23,6 +23,7 @@ import {
   NeedsYouSection,
 } from "./RunSections";
 import { Section } from "./Section";
+import { UnverifiedItems } from "./UnverifiedItems";
 
 const LOCKED: Partial<Record<TicketStatus, string>> = {
   running: "Locked while the ticket is running",
@@ -256,6 +257,7 @@ function Columns({
         </DetailState>
       ) : null}
       <Resolutions resolutions={data?.resolutions} />
+      <UnverifiedItems items={data?.unverified} merged={status === "done"} />
       <ReadSections
         project={project}
         ticket={ticket}

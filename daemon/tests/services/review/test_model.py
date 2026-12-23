@@ -21,6 +21,7 @@ def test_inputs_have_no_field_for_the_implementers_own_account() -> None:
         "worktree",
         "notes_home",
         "coverage_report",
+        "spec",
     }
     assert not names & {"transcript", "summary", "progress_note", "implementer_summary"}
 

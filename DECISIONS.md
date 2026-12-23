@@ -741,3 +741,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 735 · Claude Code, Codex and the Claude Agent SDK all stay supported · docs/decisions/agents.md
 736 · Every role is checked before a run starts, resumes or is unblocked · docs/decisions/runloop.md
 737 · An unavailable backend pauses the run instead of blocking the ticket · docs/decisions/runloop.md
+738 · The reviewer and the resolver get the spec, as meaning and not as evidence · docs/decisions/runloop.md
+739 · `unverified_items` can be allowed in `run.unattended_allow`, off by default · docs/decisions/runloop.md
+740 · Agents never run in a system temp folder · docs/decisions/agents.md

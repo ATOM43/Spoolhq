@@ -30,12 +30,14 @@ from spoolhq.services.git import (
     unresolved_files,
 )
 from spoolhq.services.notes import RunNote, RunNoteError, parse_run_note
-from spoolhq.services.review import GateLine, ReviewInputs, ReviewResult, plan_problem, review
+from spoolhq.services.projects import spec_text
+from spoolhq.services.review import GateLine, ReviewInputs, ReviewResult, review
 from spoolhq.services.runloop.acceptance import review_cases
 from spoolhq.services.runloop.commands import agent_commands
 from spoolhq.services.runloop.failures import (
     Failure,
     FailureClass,
+    after_rejection,
     classify_agent,
     classify_gates,
     classify_review,
@@ -72,6 +74,7 @@ from spoolhq.services.runloop.retries import (
     retry_or_block,
 )
 from spoolhq.services.runloop.transcript import Recorder
+from spoolhq.services.runloop.unverified import waived
 from spoolhq.services.runs import (
     ArtifactName,
     Attempt,
@@ -286,6 +289,7 @@ def run_review(ctx: RunContext, attempt: Attempt, gate_run: GateRun) -> ReviewRe
         worktree=ctx.worktree.path,
         notes_home=ctx.notes_home,
         coverage_report=offered_report(ctx, files),
+        spec=spec_text(ctx.project.name, projects_dir=ctx.projects_dir),
     )
     before = _worktree_state(ctx)
     result = review(
@@ -448,7 +452,8 @@ def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:
     except BackendUnavailableError as exc:
         ctx.step("review", "failed", attempt)
         return agent_lost(ctx, attempt, "reviewer", exc)
-    passed = reviewed is not None and reviewed.verdict in ("approved", "needs_human")
+    waive = reviewed is not None and waived(ctx.project, reviewed, gates_passed=gate_run.passed)
+    passed = waive or (reviewed is not None and reviewed.verdict in ("approved", "needs_human"))
     ctx.step("review", "passed" if passed else "failed", attempt)
     if reviewed is None:
         ctx.run_log.finish_attempt(attempt.id, AttemptStatus.ERROR)
@@ -459,28 +464,14 @@ def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:
         )
     detail = f" ({reviewed.rule})" if reviewed.verdict == "changes_requested" else ""
     ctx.phase("review", f"{label} · review · {reviewed.verdict}{detail}", attempt)
-    if reviewed.verdict in ("approved", "needs_human"):
+    if passed:
         # needs_human: no readable review. The merge policy sends it to a person.
-        approved = reviewed.verdict == "approved"
+        approved = reviewed.verdict != "needs_human"
         status = AttemptStatus.APPROVED if approved else AttemptStatus.NEEDS_HUMAN
         ctx.run_log.finish_attempt(attempt.id, status)
         return integrate(ctx)
     failed = reject(ctx, attempt, AttemptStatus.CHANGES_REQUESTED, classify_review(reviewed))
     return after_rejection(ctx, reviewed, failed)
-
-
-def after_rejection(ctx: RunContext, reviewed: ReviewResult, stopped: Ending | None) -> Step:
-    """The step after ``changes_requested``. When items that could not be checked are all
-    that is wrong, another attempt can't fix them and a person decides: blocked at once.
-    Otherwise retry as usual, and a block also names those items."""
-    problem = plan_problem(reviewed.items)
-    fixable = reviewed.scope_findings or any(i.result == "not_met" for i in reviewed.items)
-    if problem and not fixable:
-        return Ending(EndKind.BLOCKED, problem)
-    step = stopped or retry_or_block(ctx, AttemptKind.REVIEW_RETRY, "changes requested")
-    if problem and isinstance(step, Ending):
-        return dataclasses.replace(step, reason=f"{step.reason}; {problem}")
-    return step
 
 
 def drive(ctx: RunContext, kind: AttemptKind | None) -> Ending:

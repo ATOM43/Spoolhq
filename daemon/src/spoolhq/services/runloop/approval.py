@@ -34,6 +34,7 @@ from spoolhq.services.runloop.policy import (
 )
 from spoolhq.services.runloop.resolutions import resolver_changes
 from spoolhq.services.runloop.retries import record_unblock
+from spoolhq.services.runloop.unverified import unverified_items
 from spoolhq.services.runs import (
     ArtifactName,
     Attempt,
@@ -94,6 +95,7 @@ def decide(ctx: RunContext, main_sha: str) -> DeliveryMode:
         new_dependencies=added,
         unanchored=project.run.unattended and ctx.ticket.meta.unanchored_criteria,
         resolver=resolver_changes(ctx.run_log, ctx.ticket_id),
+        unverified=[item.index for item in unverified_items([attempt])],
     )
     extra: dict[str, Any] = {}
     if project.run.unattended:

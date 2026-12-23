@@ -309,8 +309,8 @@ def test_an_unknown_unattended_allow_rule_names_the_field_and_the_valid_set(
     data = valid_data(git_repo)
     set_path(data, "run.unattended_allow", ["needs_human", "everything"])
     rules = (
-        "'protected_paths', 'new_dependencies', 'needs_human', 'unanchored_criteria' "
-        "or 'resolver_touched'"
+        "'protected_paths', 'new_dependencies', 'needs_human', 'unanchored_criteria', "
+        "'resolver_touched' or 'unverified_items'"
     )
     assert errors_for(projects_dir, data) == [
         f"project.yaml: run.unattended_allow[1]: must be one of {rules}"

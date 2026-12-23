@@ -86,6 +86,8 @@ class ReviewInputs:
     coverage_report: str | None = None
     """The report this commit's test gate wrote, not in the change: evidence for an item
     that states a coverage figure, and for nothing else."""
+    spec: str | None = None
+    """The project's spec, whole: what an item that refers to it means, never evidence."""
 
 
 @dataclass(frozen=True)
@@ -107,6 +109,8 @@ class ItemVerdict:
     evidence: tuple[Evidence, ...] = ()
     downgraded: str | None = None
     """Why code made the reviewer's ``met`` or ``not_met`` a ``not_checked``."""
+    said: ItemResult | None = None
+    """What the reviewer said before that; None when its result stands."""
 
 
 @dataclass(frozen=True)

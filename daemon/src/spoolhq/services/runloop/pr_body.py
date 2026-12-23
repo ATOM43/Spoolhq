@@ -21,6 +21,7 @@ NO_SQUASH = (
 )
 CUT_NOTE = "\n\n*(cut at 60,000 characters)*"
 MARKS = {"met": "✅ met", "not_met": "❌ not met", "not_checked": "❔ not checked"}
+GATE_MARKS = {"passed": "✅ pass", "skipped": "➖ skipped", "not_checked": "❔ not checked"}
 _SPECIAL_RE = re.compile(r"([\\`*_{}\[\]()#+\-.!|~=])")
 _SECTION_RE = re.compile(r"^##[ \t]+(.+?)[ \t]*$", re.MULTILINE)
 
@@ -68,7 +69,8 @@ def _done_when(ticket: Ticket, review: dict[str, Any]) -> list[str]:
 def _gates(gates: dict[str, Any]) -> list[str]:
     rows = ["| Command | Result | Time |", "| --- | --- | --- |"]
     for result in gates.get("results", []):
-        status = "✅ pass" if result.get("status") == "passed" else f"❌ {result.get('status')}"
+        status = str(result.get("status"))
+        status = GATE_MARKS.get(status, f"❌ {status}")
         seconds = float(result.get("duration_s") or 0)
         rows.append(f"| {md_escape(str(result.get('command', '')))} | {status} | {seconds:.1f} s |")
     return rows if len(rows) > 2 else ["*(no gate results)*"]

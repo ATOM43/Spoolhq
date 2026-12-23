@@ -317,10 +317,20 @@ class ResolutionView(BaseModel):
         return cls(**{name: data[name] for name in cls.model_fields})
 
 
+class UnverifiedView(BaseModel):
+    """A "Done when" item the review could not verify, in a run that went on without it."""
+
+    index: int
+    item: str
+    reason: str
+
+
 class RunDetail(RunView):
     attempts: list[AttemptView]
     resolutions: list[ResolutionView] = []
     """What the block resolver did to the run's ticket, in this run or an earlier one."""
+    unverified: list[UnverifiedView] = []
+    """The items ``unverified_items`` in ``run.unattended_allow`` let it merge with (T114)."""
 
 
 class RunRow(RunView):

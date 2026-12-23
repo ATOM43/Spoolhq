@@ -2266,6 +2266,11 @@ export interface components {
              * @default []
              */
             resolutions: components["schemas"]["ResolutionView"][];
+            /**
+             * Unverified
+             * @default []
+             */
+            unverified: components["schemas"]["UnverifiedView"][];
         };
         /**
          * RunKind
@@ -2536,6 +2541,11 @@ export interface components {
              * @default []
              */
             resolutions: components["schemas"]["ResolutionView"][];
+            /**
+             * Unverified
+             * @default []
+             */
+            unverified: components["schemas"]["UnverifiedView"][];
         };
         /** TicketGitView */
         TicketGitView: {
@@ -2654,6 +2664,18 @@ export interface components {
             last_synced_at: string | null;
             /** Failed At */
             failed_at: string | null;
+        };
+        /**
+         * UnverifiedView
+         * @description A "Done when" item the review could not verify, in a run that went on without it.
+         */
+        UnverifiedView: {
+            /** Index */
+            index: number;
+            /** Item */
+            item: string;
+            /** Reason */
+            reason: string;
         };
         /**
          * UsageTotal

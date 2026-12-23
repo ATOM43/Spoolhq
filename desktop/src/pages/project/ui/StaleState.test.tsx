@@ -105,6 +105,7 @@ function runOf(extra: Partial<Run> = {}): Run {
     progress_note: null,
     attempts: [],
     resolutions: [],
+    unverified: [],
     ...extra,
   };
 }

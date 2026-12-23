@@ -172,12 +172,15 @@ def _checked_item(said: ParsedItem, text: str, inputs: ReviewInputs) -> ItemVerd
             problems.append(problem)
         else:
             kept.append(Evidence(file, location))
-    result, downgraded = said.result, None
+    result, downgraded, before = said.result, None, None
     if result != "not_checked" and not kept:
         why = "; ".join(dict.fromkeys(problems)) or "it named no file"
         label = "met" if result == "met" else "not met"
-        result, downgraded = "not_checked", f"the reviewer said {label}, but {why}"
-    return ItemVerdict(said.index, text, result, said.reason, "reviewer", tuple(kept), downgraded)
+        result, before = "not_checked", said.result
+        downgraded = f"the reviewer said {label}, but {why}"
+    return ItemVerdict(
+        said.index, text, result, said.reason, "reviewer", tuple(kept), downgraded, before
+    )
 
 
 @dataclass(frozen=True)

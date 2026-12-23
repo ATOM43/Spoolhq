@@ -20,10 +20,12 @@ from spoolhq.services.runloop import (
     describe,
     describe_lock,
     describe_resolutions,
+    describe_unverified,
     describe_withdrawn,
     gates_report,
     run_withdrawn,
     ticket_resolutions,
+    unverified_items,
 )
 from spoolhq.services.runs import (
     ArtifactName,
@@ -242,7 +244,8 @@ def show_command(
     for key, value in fields.items():
         typer.echo(f"{key + ':':<{width}} {value}")
 
-    for section in (describe_resolutions(resolved), describe_withdrawn(withdrawn)):
+    unverified = describe_unverified(unverified_items(attempts))
+    for section in (describe_resolutions(resolved), unverified, describe_withdrawn(withdrawn)):
         if section:
             typer.echo("")
         for line in section:

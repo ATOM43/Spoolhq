@@ -118,13 +118,18 @@ def _validate(
 
 def has_spec(name: str, *, projects_dir: Path) -> bool:
     """``CONTEXT.md`` holds a spec: it isn't blank, and isn't the starter ``init`` wrote."""
+    return spec_text(name, projects_dir=projects_dir) is not None
+
+
+def spec_text(name: str, *, projects_dir: Path) -> str | None:
+    """The project's spec, whole; None when ``has_spec`` is false."""
     try:
         text = (project_dir(name, projects_dir) / CONTEXT_FILE).read_text(
             encoding="utf-8", errors="replace"
         )
     except OSError:
-        return False
-    return text.strip() not in ("", CONTEXT_TEMPLATE.format(name=name).strip())
+        return None
+    return None if text.strip() in ("", CONTEXT_TEMPLATE.format(name=name).strip()) else text
 
 
 def parse_project(name: str, data: Any) -> Project:

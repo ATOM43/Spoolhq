@@ -40,6 +40,7 @@ from spoolhq.services.projects.workspace import (
     parse_project,
     project_dir,
     save_project,
+    spec_text,
     template_description,
 )
 
@@ -78,6 +79,7 @@ __all__ = [
     "parse_project",
     "project_dir",
     "save_project",
+    "spec_text",
     "split_error",
     "template_description",
 ]

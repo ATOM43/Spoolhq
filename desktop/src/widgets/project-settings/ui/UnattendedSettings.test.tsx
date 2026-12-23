@@ -25,11 +25,13 @@ const echo = (_path: string, init?: unknown) =>
   withEtag((init as { body: unknown }).body, '"e2"');
 
 const TOGGLE = "Merge without asking me, and keep going past blocked tickets";
+const UNVERIFIED = "Merge when some items couldn't be verified";
 const WAIVERS = [
   "Merge changes to protected paths",
   "Merge changes that add dependencies",
   "Merge when the review can't be read",
   "Merge tickets whose criteria no gate checks",
+  UNVERIFIED,
 ];
 const OFF =
   "Turn on unattended mode first: these only apply to unattended runs";
@@ -246,6 +248,34 @@ describe("Settings tab · Unattended mode", () => {
       }),
     );
     expect(box).toBeChecked();
+  });
+
+  it("unverified items: off, explained, and waived only once confirmed", async () => {
+    settings = { name: "demo", run: { unattended: true } };
+    PUT.mockImplementation(echo);
+    show();
+    const box = await screen.findByLabelText(UNVERIFIED);
+    expect(box).not.toBeChecked();
+    expect(box).toHaveAccessibleDescription(
+      'If every gate passes and nothing is marked "not met", the ticket merges and is marked as having unverified items. A real gap in those items can slip through.',
+    );
+    await userEvent.click(box);
+    expect(box).not.toBeChecked();
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("A real gap in those items can slip");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Waive this check" }),
+    );
+    expect(box).toBeChecked();
+    await save();
+    await waitFor(() => {
+      expect(PUT).toHaveBeenCalledTimes(1);
+    });
+    expect(sentBody()).toMatchObject({
+      run: { unattended_allow: ["unverified_items"] },
+    });
+    await userEvent.click(box);
+    expect(box).not.toBeChecked();
   });
 
   it("the header names the waivers set", async () => {

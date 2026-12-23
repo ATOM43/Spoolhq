@@ -21,7 +21,7 @@ from spoolhq.services.agents import (
     reads_with_shell,
 )
 from spoolhq.services.agents.runner import EventCallback, RawCallback
-from spoolhq.services.context import escape_closing_tag, render_template
+from spoolhq.services.context import escape_closing_tag, render_template, spec_block
 from spoolhq.services.review.diff import trim_diff
 from spoolhq.services.review.model import GateCheck, ReviewInputs, ReviewResult
 from spoolhq.services.review.verdict import (
@@ -86,6 +86,7 @@ def render_review_prompt(
         ],
         "previous_errors": previous_errors or None,
         "coverage_report": inputs.coverage_report,
+        "spec": spec_block(inputs.spec, f"{inputs.title}\n{inputs.body}"),
         "ticket": {
             name: escape_closing_tag(value, "ticket")
             for name, value in (

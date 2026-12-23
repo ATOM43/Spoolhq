@@ -571,6 +571,21 @@ describe("sections", () => {
     expect(drawer.getByText("Each full row links")).toBeVisible();
   });
 
+  it("marks a ticket merged with unverified items, with each reason", async () => {
+    state.runs.T01 = {
+      ...state.runs.T01,
+      unverified: [
+        { index: 2, item: "Lists the questions", reason: "the spec was cut" },
+      ],
+    };
+    const { drawer } = show("T01");
+    await userEvent.click(
+      await drawer.findByText("Merged with unverified items: 2"),
+    );
+    expect(drawer.getByText("2. Lists the questions")).toBeVisible();
+    expect(drawer.getByText("the spec was cut")).toBeVisible();
+  });
+
   it("shows why it needs you, attempts and git", async () => {
     const onShowRun = vi.fn();
     const { drawer } = show("T06", onShowRun);

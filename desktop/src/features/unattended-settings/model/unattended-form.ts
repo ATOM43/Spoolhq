@@ -37,10 +37,18 @@ export const RULES = [
     consequence:
       "The gates and the reviewer still have to pass. You can see every change afterwards.",
   },
+  {
+    name: "unverified_items",
+    label: "Merge when some items couldn't be verified",
+    consequence:
+      'If every gate passes and nothing is marked "not met", the ticket merges and is marked as having unverified items. A real gap in those items can slip through.',
+  },
 ] as const;
 export type Rule = (typeof RULES)[number]["name"];
 /** Shown beside the resolver's own setting, not among the other waivers. */
 export const RESOLVER_RULE = RULES[4];
+/** Its consequence is also shown as help text, not only when confirming. */
+export const UNVERIFIED_RULE = RULES[5];
 export const BUDGETS = ["budget_tokens", "budget_minutes"] as const;
 export type Budget = (typeof BUDGETS)[number];
 

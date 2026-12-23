@@ -40,6 +40,7 @@ from spoolhq.services.context.render import (
     build_implementer_prompt,
     escape_closing_tag,
     render_template,
+    spec_block,
 )
 
 __all__ = [
@@ -69,4 +70,5 @@ __all__ = [
     "keep_head",
     "read_repo_docs",
     "render_template",
+    "spec_block",
 ]

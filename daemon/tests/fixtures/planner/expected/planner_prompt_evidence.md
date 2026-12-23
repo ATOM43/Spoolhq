@@ -38,6 +38,14 @@ Counter-examples (do not write these):
 - "Handle incompatible revision pairs with a clear client error" (no status, no message, no pair)
 - "The comparison view shows the correct deltas" (which deltas, for which input?)
 
+## Items that stand on their own
+
+An item states what it expects in its own words and values. It never points elsewhere for them, as in "from the spec" or "as described": whoever checks the item may not have that text in front of them.
+
+- Write a list of up to ten entries out in the ticket's `scope`, and let the item refer to that list.
+- Not this: `"docs/assumptions.md lists the 5 open domain-expert questions from the spec"`
+- But this: a `scope` bullet for each of the 5 questions, in full, and the item `"docs/assumptions.md lists the 5 questions written out in this ticket's Scope"`
+
 ## The interface each ticket creates
 
 A criterion about behaviour can only be checked, and built the same way by whoever implements it, if the ticket names the interface it creates or changes. Deciding that interface is your job, not the implementer's.

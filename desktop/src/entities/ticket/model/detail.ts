@@ -72,6 +72,8 @@ export function ruleLabel({ rule, detail }: RuleHit): string {
       return "Reviewer: needs human";
     case "resolver_touched":
       return detail;
+    case "unverified_items":
+      return `Has ${detail}`;
     case "hold_mode":
       return "Hold mode: every ticket waits";
     default:

@@ -6,6 +6,7 @@ import { ConfirmDialog, describedBy, Field, Input } from "@/shared/ui";
 import {
   RESOLVER_RULE,
   RULES,
+  UNVERIFIED_RULE,
   waiverSummary,
   type Budget,
   type Rule,
@@ -139,6 +140,13 @@ export function UnattendedSection({
   const setAllow = (allow: Rule[]) => {
     onChange({ ...form, allow });
   };
+  const waive = (name: Rule, on: boolean) => {
+    if (on) {
+      setAsking(name); // waived only once confirmed
+    } else {
+      setAllow(form.allow.filter((other) => other !== name));
+    }
+  };
 
   return (
     <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-5">
@@ -213,6 +221,21 @@ export function UnattendedSection({
         </p>
         {RULES.filter((rule) => rule !== RESOLVER_RULE).map((rule) => {
           const checked = form.allow.includes(rule.name);
+          if (rule === UNVERIFIED_RULE) {
+            return (
+              <Setting
+                key={rule.name}
+                id={`${id}-${rule.name}`}
+                label={rule.label}
+                help={rule.consequence}
+                checked={checked}
+                reason={reason}
+                onChange={(on) => {
+                  waive(rule.name, on);
+                }}
+              />
+            );
+          }
           return (
             <WithReason
               key={rule.name}
@@ -234,11 +257,7 @@ export function UnattendedSection({
                     reason ? `${id}-${rule.name}-reason` : undefined
                   }
                   onChange={(event) => {
-                    if (event.target.checked) {
-                      setAsking(rule.name); // waived only once confirmed
-                    } else {
-                      setAllow(form.allow.filter((name) => name !== rule.name));
-                    }
+                    waive(rule.name, event.target.checked);
                   }}
                 />
                 {rule.label}

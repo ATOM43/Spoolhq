@@ -6906,6 +6906,14 @@
             "type": "array",
             "title": "Resolutions",
             "default": []
+          },
+          "unverified": {
+            "items": {
+              "$ref": "#/components/schemas/UnverifiedView"
+            },
+            "type": "array",
+            "title": "Unverified",
+            "default": []
           }
         },
         "type": "object",
@@ -7896,6 +7904,14 @@
             "type": "array",
             "title": "Resolutions",
             "default": []
+          },
+          "unverified": {
+            "items": {
+              "$ref": "#/components/schemas/UnverifiedView"
+            },
+            "type": "array",
+            "title": "Unverified",
+            "default": []
           }
         },
         "type": "object",
@@ -8349,6 +8365,30 @@
           "failed_at"
         ],
         "title": "TrackerView"
+      },
+      "UnverifiedView": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "item": {
+            "type": "string",
+            "title": "Item"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "item",
+          "reason"
+        ],
+        "title": "UnverifiedView",
+        "description": "A \"Done when\" item the review could not verify, in a run that went on without it."
       },
       "UsageTotal": {
         "properties": {

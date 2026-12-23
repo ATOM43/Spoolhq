@@ -15,15 +15,17 @@ import dataclasses
 import json
 import logging
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 from spoolhq.services.agents import AgentEvent, AgentPolicy, Budget, Outcome
-from spoolhq.services.context import escape_closing_tag, render_template
+from spoolhq.services.context import escape_closing_tag, render_template, spec_block
 from spoolhq.services.gates import CaseError, CaseFile, case_path, parse_case_file
 from spoolhq.services.git import merge_head, run_git
 from spoolhq.services.planner.criteria import interface_commands
-from spoolhq.services.projects import Project, ProjectError, load_project
+from spoolhq.services.projects import Project, ProjectError, load_project, spec_text
 from spoolhq.services.review import trim_diff
 from spoolhq.services.runloop.artifacts import item_result
 from spoolhq.services.runloop.guards import edited_cases, reviewed_change
@@ -197,6 +199,10 @@ def resolver_prompt(
             }
             for index, item in enumerate(ctx.ticket.done_when, start=1)
         ],
+        "spec": spec_block(
+            spec_text(ctx.project.name, projects_dir=ctx.projects_dir),
+            f"{ctx.ticket.meta.title}\n{ctx.ticket.text}",
+        ),
         "cases": esc(file, "cases") if file else None,
         "block": esc(block, "block"),
         "gates": [
@@ -228,6 +234,18 @@ class _NoAnswer(Exception):
     """The agent's run didn't complete."""
 
 
+@contextmanager
+def empty_repository(home: Path) -> Iterator[Path]:
+    """A new, empty repository for the agent, removed after. Under the SpoolHQ home, never the
+    system temp folder: Codex refuses one there, since its sandbox can write all of it."""
+    scratch = home / "resolver"
+    scratch.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=scratch, ignore_cleanup_errors=True) as tmp:
+        folder = Path(tmp).resolve()
+        run_git(["init", "--quiet"], folder).check()  # Codex runs only in a repository
+        yield folder
+
+
 def _ask(ctx: RunContext, attempt: Attempt, prompt: str) -> Answer:
     """One fresh, read-only run on the planner's backend, in an empty repository."""
     runner = ctx.agents.planner or ctx.agents.implementer
@@ -241,9 +259,7 @@ def _ask(ctx: RunContext, attempt: Attempt, prompt: str) -> Answer:
     def ignore(_event: AgentEvent) -> None:
         pass
 
-    with tempfile.TemporaryDirectory(prefix="spoolhq-resolver-", ignore_cleanup_errors=True) as tmp:
-        folder = Path(tmp).resolve()
-        run_git(["init", "--quiet"], folder).check()  # Codex runs only in a repository
+    with empty_repository(ctx.home) as folder:
         result = runner.run(
             prompt,
             AgentPolicy.read_only_for(folder, ctx.home, role="planner"),

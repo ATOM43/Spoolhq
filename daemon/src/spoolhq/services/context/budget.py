@@ -17,6 +17,8 @@ GATE_EXCERPT_TAIL = 2_000
 CLAUDE_MD_CAP = 16_000
 PROGRESS_CAP = 24_000
 DECISIONS_CAP = 24_000
+SPEC_CAP = 30_000
+"""The spec in the reviewer's and the resolver's prompts, which have no budget to fit."""
 MIN_CONTEXT_ROOM = 2_000
 # Room kept free for a note line ("[trimmed: …]\n"); the longest note is under 70.
 NOTE_RESERVE = 100
@@ -192,6 +194,11 @@ def select_spec(text: str, room: int, *, ticket_words: set[str]) -> Trimmed:
         kept.extend(section if index in selected else outline(section))
     note = f"[trimmed: kept the outline and {len(selected):,} of {len(sections):,} sections]"
     return Trimmed("".join(kept), note)
+
+
+def cap_spec(text: str, ticket: str) -> Trimmed:
+    """The spec cut to ``SPEC_CAP``, keeping what ``ticket``'s words point at."""
+    return select_spec(text, SPEC_CAP, ticket_words=words(ticket))
 
 
 def keep_connected(text: str, room: int, *, cap: int) -> Trimmed:

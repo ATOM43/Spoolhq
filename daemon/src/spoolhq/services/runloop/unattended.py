@@ -5,16 +5,18 @@ end-of-run summary. The waived merge-policy rules are ``policy.waive``. See
 
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 from spoolhq.services.projects import Project
 from spoolhq.services.runloop.failures import overload_paused
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
+from spoolhq.services.runloop.unverified import unverified_items
 from spoolhq.services.runloop.withdrawals import LISTED, run_withdrawn
 from spoolhq.services.runs import (
     MAX_PAYLOAD_BYTES,
+    Attempt,
     EventKind,
     Run,
     RunLog,
@@ -139,14 +141,20 @@ def carries_on(ending: Ending, session: Session | None) -> bool:
     return ending.kind is EndKind.DONE or (session is not None and ending.kind in CARRIES_ON)
 
 
-def _merged_unasked(project: str, run: Run | None) -> str:
+def _merged_unasked(project: str, run: Run | None, attempts: Sequence[Attempt]) -> str:
     """What the resolver changed on a ticket ``run.unattended_allow`` let merge anyway, and
-    where both texts are; empty for any other. Named, not quoted: an event holds 64 KiB."""
-    for hit in (run.policy or {}).get("waived", []) if run is not None else []:
-        if run is not None and hit["rule"] == "resolver_touched":
-            texts = f"both texts: `spool runs show {project} {run.id}`"
-            return f"merged without asking: {hit['detail']} ({texts})"
-    return ""
+    which items nobody verified, with where to read more; empty for any other. Named, not
+    quoted: an event holds 64 KiB."""
+    if run is None:
+        return ""
+    show, said = f"spool runs show {project} {run.id}", []
+    for hit in (run.policy or {}).get("waived", []):
+        if hit["rule"] == "resolver_touched":
+            said.append(f"merged without asking: {hit['detail']} (both texts: `{show}`)")
+    if found := unverified_items(attempts):
+        numbers = ", ".join(str(u.index) for u in found)
+        said.append(f"merged with unverified items: {numbers} (see {show})")
+    return "; ".join(said)
 
 
 def summary(ctx: RunContext, session: Session) -> dict[str, Any]:
@@ -162,10 +170,11 @@ def summary(ctx: RunContext, session: Session) -> dict[str, Any]:
     for ticket in tickets:
         runs = log.list_runs(ticket_id=ticket.id, limit=1)
         latest, status = (runs[0] if runs else None), ticket.meta.status
+        attempts = log.list_attempts(latest.id) if latest is not None else []
         reason = (latest.reason if latest is not None else None) or ""
         unmet = [d for d in ticket.meta.depends_on if statuses.get(d) != "done"]
         if status == "done":
-            reason = _merged_unasked(ctx.project.name, latest)
+            reason = _merged_unasked(ctx.project.name, latest, attempts)
         elif status == "awaiting_approval":
             reason = f"waits for a person: {reason}" if reason else "waits for a person"
         elif status == "blocked":
@@ -180,7 +189,6 @@ def summary(ctx: RunContext, session: Session) -> dict[str, Any]:
             reason = f"not reached: {session.not_started[1]}"
         else:
             reason = "not reached"
-        attempts = log.list_attempts(latest.id) if latest is not None else []
         overloads = sum(overload_paused(a) for a in attempts)
         rows.append(
             {

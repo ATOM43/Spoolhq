@@ -24,7 +24,8 @@ export function attemptSummary(
 
 export type CheckTone = "passed" | "failed" | "waiting" | "pending" | "none";
 
-/** "Gates: 2 of 3 passed · test failed"; skipped gates (not set) don't count. No
+/** "Gates: 2 of 3 passed · test failed"; skipped gates (not set) don't count, and one that
+ * wasn't checked is named apart: it neither passed nor failed. No
  * report yet means pending while the attempt runs, and not run once it has ended. */
 export function gatesLine(
   report: GatesReport | null,
@@ -41,7 +42,12 @@ export function gatesLine(
   if (report.stopped) {
     return { tone: "none", text: "Gates: not run (the agent stopped early)" };
   }
-  const ran = report.results.filter((r) => r.state !== "skipped");
+  const unchecked = report.results
+    .filter((r) => r.state === "not_checked")
+    .map((r) => `${gateLabel(r.name)} not checked`);
+  const ran = report.results.filter(
+    (r) => r.state !== "skipped" && r.state !== "not_checked",
+  );
   const passed = ran.filter((r) => r.state === "passed").length;
   const failed = ran
     .filter((r) => r.state !== "passed")
@@ -50,10 +56,16 @@ export function gatesLine(
         `${gateLabel(r.name)} ${r.state === "timed_out" ? "timed out" : "failed"}`,
     );
   return {
-    tone: failed.length > 0 ? "failed" : "passed",
+    tone:
+      failed.length > 0
+        ? "failed"
+        : passed === 0 && unchecked.length > 0
+          ? "none"
+          : "passed",
     text: [
       `Gates: ${String(passed)} of ${String(ran.length)} passed`,
       ...failed,
+      ...unchecked,
     ].join(" · "),
   };
 }
@@ -80,7 +92,15 @@ export function reviewLine(
   if (report.verdict == null) {
     return { tone: "none", text: "Review: stopped early" };
   }
-  const { tone, label } = VERDICT[report.verdict];
+  // Items nobody could verify are all that is wrong: that is no failure.
+  const unverified =
+    report.verdict === "changes_requested" &&
+    report.scope_findings.length === 0 &&
+    report.items.some((item) => item.result === "not_checked") &&
+    report.items.every((item) => item.result !== "not_met");
+  const { tone, label } = unverified
+    ? ({ tone: "waiting", label: "some items not verified" } as const)
+    : VERDICT[report.verdict];
   const met = report.items.filter((item) => item.result === "met").length;
   return {
     tone,

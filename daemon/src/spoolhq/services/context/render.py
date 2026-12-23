@@ -37,6 +37,7 @@ from spoolhq.services.context.budget import (
     PROGRESS_CAP,
     Trimmed,
     cap_excerpt,
+    cap_spec,
     keep_connected,
     keep_head,
     keep_newest_entries,
@@ -177,6 +178,15 @@ def _template_line(exc: BaseException, filename: str) -> int | None:
             line = tb.tb_lineno
         tb = tb.tb_next
     return line
+
+
+def spec_block(spec: str | None, ticket: str) -> dict[str, str | None] | None:
+    """The ``spec`` variable of the reviewer's and the resolver's prompts: its text for
+    ``ticket``, capped and escaped, and a note when it was cut. None without a spec."""
+    if spec is None:
+        return None
+    kept = cap_spec(spec, ticket)
+    return {"text": escape_closing_tag(kept.text, "spec"), "note": kept.note}
 
 
 def render_template(

@@ -80,6 +80,8 @@ def test_the_body_renders_untrusted_text_as_text() -> None:
     assert "- ❔ not checked: \\`just test\\` passes" in body
     assert "- ➖ no verdict: \\`just test\\` passes" in pull_request_body(ticket(), 1, {}, {})
     assert "| just lint | ✅ pass | 1.2 s |" in body
+    unchecked = {"results": [{"name": "smoke", "command": "", "status": "not_checked"}]}
+    assert "|  | ❔ not checked | 0.0 s |" in pull_request_body(ticket(), 1, {}, unchecked)
     assert "| pytest \\| tee x | ❌ failed | 12.0 s |" in body
     assert body.endswith("SpoolHQ run 12 · ticket T04")
 

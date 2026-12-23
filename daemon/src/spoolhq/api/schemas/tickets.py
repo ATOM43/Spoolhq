@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from spoolhq.api.schemas.runs import AttemptView, Reject, ResolutionView, RunView
+from spoolhq.api.schemas.runs import AttemptView, Reject, ResolutionView, RunView, UnverifiedView
 from spoolhq.services.runloop import MainCases, TicketRuns, Withdrawn
 from spoolhq.services.runs import TicketActivity
 from spoolhq.services.tickets import DoneItem, InvalidTicket, Ticket, TicketMeta
@@ -130,6 +130,8 @@ class TicketDetail(TicketView):
     """Its acceptance cases; null before they are written."""
     resolutions: list[ResolutionView] = []
     """What the block resolver did to the ticket, over every run (T95)."""
+    unverified: list[UnverifiedView] = []
+    """The items the latest run went on to the merge with, unverified (T114)."""
 
     @classmethod
     def of_runs(
@@ -149,6 +151,7 @@ class TicketDetail(TicketView):
             git=TicketGitView(**asdict(runs.git)),
             review_retries_left=runs.review_retries_left,
             resolutions=[ResolutionView.of(r) for r in runs.resolutions],
+            unverified=[UnverifiedView(**asdict(u)) for u in runs.unverified],
             acceptance=AcceptanceView(
                 path=cases.path,
                 text=cases.text,

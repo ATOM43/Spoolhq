@@ -54,6 +54,18 @@ def test_changes_requested_exits_1(repo: Path, monkeypatch: pytest.MonkeyPatch) 
     assert policy.worktree == repo.resolve()
 
 
+def test_the_reviewer_gets_the_spec(
+    repo: Path, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent = fake(monkeypatch, "approve", "approve")
+    runner.invoke(app, ["review", "demo", "T07"])
+    (workspace / "CONTEXT.md").write_text("Slugs are lower case.\n", encoding="utf-8")
+    runner.invoke(app, ["review", "demo", "T07"])
+    starter, written = (prompt for prompt, _ in agent.calls)
+    assert "spec>" not in starter
+    assert "<spec>" in written and "Slugs are lower case." in written
+
+
 def test_approve_exits_0_and_defaults_to_the_repo(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

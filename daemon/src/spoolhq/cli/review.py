@@ -26,7 +26,7 @@ from spoolhq.services.git import (
     run_git,
 )
 from spoolhq.services.notes import notes_home
-from spoolhq.services.projects import Project, ProjectError, load_project, project_dir
+from spoolhq.services.projects import Project, ProjectError, load_project, project_dir, spec_text
 from spoolhq.services.review import (
     ItemVerdict,
     ReviewInputs,
@@ -129,6 +129,7 @@ def review_command(
         gate_summary=(),
         worktree=folder,
         notes_home=home,
+        spec=spec_text(project, projects_dir=projects_dir),
     )
     try:
         result = review(

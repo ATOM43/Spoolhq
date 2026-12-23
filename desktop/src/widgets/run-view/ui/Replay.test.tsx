@@ -51,6 +51,7 @@ const RUN: Schemas["RunDetail"] = {
     attempt(2, "gates_failed"),
     attempt(3, "gates_failed"),
   ],
+  unverified: [],
   resolutions: [
     {
       run_id: 7,

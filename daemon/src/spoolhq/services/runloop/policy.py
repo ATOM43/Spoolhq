@@ -24,7 +24,8 @@ SUMMARY_CHARS = 200
 class RuleHit:
     rule: str
     """``review_required``, ``diff_size``, ``protected_paths``, ``new_dependencies``,
-    ``needs_human``, ``unanchored_criteria``, ``resolver_touched`` or ``hold_mode``."""
+    ``needs_human``, ``unanchored_criteria``, ``resolver_touched``,
+    ``unverified_items`` or ``hold_mode``."""
     detail: str
 
 
@@ -73,13 +74,15 @@ def evaluate(
     new_dependencies: Sequence[str] = (),
     unanchored: bool = False,
     resolver: str | None = None,
+    unverified: Sequence[int] = (),
 ) -> PolicyDecision:
     """Apply every rule. ``reviewer_summary`` is set when the reviewer said
     ``needs_human`` (listed first, so a person reads it first); ``hold`` is
     ``run.integration: hold``; ``new_dependencies`` the names the diff adds to its
     manifests (empty when ``merge_policy.new_dependencies`` is ``allow``); ``unanchored``
     a ticket with ``unanchored_criteria`` in unattended mode; ``resolver`` what the block
-    resolver changed on the ticket (T95)."""
+    resolver changed on the ticket (T95); ``unverified`` the "Done when" items its review
+    could not verify, passed on by ``unverified.waivable`` (T114)."""
     hits: list[RuleHit] = []
     if reviewer_summary is not None:
         summary = " ".join(reviewer_summary.split())[:SUMMARY_CHARS]
@@ -107,6 +110,9 @@ def evaluate(
         hits.append(RuleHit("unanchored_criteria", "no gate checks its criteria beyond smoke"))
     if resolver is not None:
         hits.append(RuleHit("resolver_touched", resolver))
+    if unverified:
+        numbers = ", ".join(str(index) for index in unverified)
+        hits.append(RuleHit("unverified_items", f"unverified items: {numbers}"))
     if hold:
         hits.append(RuleHit("hold_mode", "run.integration is hold"))
     return PolicyDecision(needs_human=bool(hits), rules=tuple(hits))

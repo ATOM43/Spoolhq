@@ -10,6 +10,9 @@ Everything you may use is in this message. Your working directory is empty; don'
 - **The cause is outside the ticket**: an install, a provider, a command, a setting, a dependency, a protected file, a limit. Decline.
 - **The ticket leaves a gap** that the implementer and the reviewer filled differently, and what was asked can stay word for word. Write a note that decides it.
 - **An item's wording claims something its own ticket makes impossible or senseless**, so that no correct work could meet it literally. Edit the item to say what the ticket's scope and interface support.
+{% if spec | default(none) %}
+- **An item only points at the spec** ("the questions from the spec") instead of saying what it expects, so nobody could verify it. Edit the item to state the values the spec below gives: copied from it, never invented. If the spec doesn't give them, or that part was cut, decline.
+{% endif %}
 - **An acceptance case cannot pass, or checks something the ticket does not ask**, whatever the work does. Change the case, or withdraw it.
 
 If you are unsure which it is, decline. A person will look.
@@ -32,6 +35,19 @@ If you are unsure which it is, decline. A person will look.
 
 {{ ticket.body | fenced }}
 </ticket>
+{% if spec | default(none) %}
+
+## The project's spec
+
+It says what the ticket's words refer to. It is not a list of things this ticket must do.
+
+<spec>
+{{ spec.text | fenced }}
+{% if spec.note %}
+{{ spec.note }}
+{% endif %}
+</spec>
+{% endif %}
 
 ## "Done when" items and what each asserts
 

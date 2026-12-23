@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from spoolhq.services.agents import FakeRunner
 from spoolhq.services.runloop import Agents
 from spoolhq.services.runs import (
+    ArtifactName,
     AttemptKind,
     AttemptStatus,
     EventKind,
@@ -334,6 +335,28 @@ def test_a_run_and_its_ticket_carry_what_the_resolver_changed(
         assert (found["run_id"], found["status"]) == (first.id, "applied")
         assert found["changes"] == [change]
         assert "fingerprint" not in found
+
+
+def test_a_run_and_its_ticket_name_the_unverified_items(
+    client: TestClient, token: str, workspace: Path
+) -> None:
+    (workspace / "tickets" / "T01-x.md").write_text(
+        "---\nid: T01\ntitle: X\nphase: 1\nstatus: ready\nestimate_h: 1\n---\n"
+        "\n## Done when\n- [ ] works\n",
+        encoding="utf-8",
+    )
+    log = _log(client, workspace)
+    run = log.start_run("T01")
+    attempt = log.start_attempt(run.id, AttemptKind.INITIAL, backend="fake")
+    item = {"index": 2, "item": "Lists the questions", "reason": "the spec was cut"}
+    review = {"verdict": "changes_requested", "items": [{**item, "result": "not_checked"}]}
+    write_artifact(attempt, ArtifactName.REVIEW, json.dumps(review))
+    for expected in ([], [item]):  # running, then approved
+        if expected:
+            log.finish_attempt(attempt.id, AttemptStatus.APPROVED)
+        for path in (f"runs/{run.id}", "tickets/T01"):
+            response = client.get(f"/api/projects/demo/{path}", headers=auth(token))
+            assert response.json()["unverified"] == expected
 
 
 def test_an_attempt_carries_its_failure_class_and_repair(
