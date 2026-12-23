@@ -10,7 +10,7 @@ import {
 import type { ReactNode } from "react";
 
 import {
-  splitDoneWhen,
+  splitBody,
   TicketChip,
   TicketStatusBadge,
   useLatestReview,
@@ -45,9 +45,9 @@ const VERDICT: Record<
 
 /** How an item is proved, as icon and label; the plan banner gives the reason a check
  * is wrong. */
-function CheckLabel({ check }: { check: string | undefined }) {
+function CheckLabel({ check }: { check: string | null | undefined }) {
   const [icon, label, tone] =
-    check === undefined
+    check == null
       ? [<FileDiff key="i" />, "Diff · not validated", "text-ink-muted"]
       : check === "diff"
         ? [<FileDiff key="i" />, "Diff", "text-ink-muted"]
@@ -85,7 +85,9 @@ export function ReadSections({
   all: readonly Ticket[];
   onOpen: (id: string) => void;
 }) {
-  const { scope, doneWhen } = splitDoneWhen(ticket.body);
+  const parts = splitBody(ticket.body);
+  const scope = (parts.scope + parts.rest).trim();
+  const doneWhen = ticket.done_when; // read by the daemon, as the reviewer gets them
   const review = useLatestReview(project, ticket.activity?.run_id ?? null);
   // Matched by text, so an item edited after the review shows as not reviewed yet.
   const verdicts = new Map<string, ItemVerdict>(

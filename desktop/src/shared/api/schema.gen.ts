@@ -1492,6 +1492,18 @@ export interface components {
              */
             status: "ready";
         };
+        /**
+         * DoneItem
+         * @description One checklist item under a ticket's ``## Done when`` heading.
+         */
+        DoneItem: {
+            /** Text */
+            text: string;
+            /** Checked */
+            checked: boolean;
+            /** Check */
+            check?: string | null;
+        };
         /** DraftJobView */
         DraftJobView: {
             /** Id */
@@ -2493,6 +2505,8 @@ export interface components {
             meta: components["schemas"]["TicketMeta"];
             /** Body */
             body: string;
+            /** Done When */
+            done_when: components["schemas"]["DoneItem"][];
             activity?: components["schemas"]["TicketActivityView"] | null;
             /** Warnings */
             warnings?: string[] | null;
@@ -2593,6 +2607,8 @@ export interface components {
             meta: components["schemas"]["TicketMeta"];
             /** Body */
             body: string;
+            /** Done When */
+            done_when: components["schemas"]["DoneItem"][];
             activity?: components["schemas"]["TicketActivityView"] | null;
             /** Warnings */
             warnings?: string[] | null;

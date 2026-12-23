@@ -9,6 +9,7 @@ from typer.testing import CliRunner
 
 from spoolhq.cli import app, review
 from spoolhq.services.agents import FakeRunner
+from spoolhq.services.runs import EventKind, RunLog
 from tests.conftest import REVIEW_FIXTURES, commit_file, run_git, set_identity
 
 runner = CliRunner()
@@ -152,3 +153,63 @@ def test_not_checked_findings_and_ignored_parts_are_printed(
     ]
     assert 'could not verify "Done when" item 2 "A test covers' in result.stderr
     assert "item 3 " not in result.stderr
+
+
+CASES = "tests/acceptance/T07.yaml"
+RESOLVED = """\
+ticket: T07
+cases: []
+resolved: [{item: 2, was: A test covers parse_slug, text: A test covers one slug}]
+"""
+
+
+def resolved_in_a_run(workspace: Path, sha: str) -> None:
+    """A run of T07 whose resolver commit is ``sha``."""
+    record = {"attempt": 1, "status": "applied", "fingerprint": "f", "block": "b"}
+    record |= {"reason": "r", "changes": [], "commit": sha, "ignored": []}
+    with RunLog(workspace, daemon_instance="test") as run_log:
+        run_log.append_event(run_log.start_run("T07").id, EventKind.RESOLUTION, record)
+
+
+@pytest.mark.parametrize("where", ["the run's commit", "main", "main, the commit gone"])
+def test_the_resolved_wording_is_reviewed_until_the_user_edits_the_item(
+    repo: Path, workspace: Path, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    ticket = workspace / "tickets" / "T07-parse-slug.md"
+    text = ticket.read_text(encoding="utf-8").replace("status: ready", "status: blocked")
+    ticket.write_text(text, encoding="utf-8")
+    if where != "the run's commit":
+        run_git(repo, "checkout", "--quiet", "main")
+    (repo / CASES).parent.mkdir(parents=True)
+    commit_file(repo, CASES, RESOLVED, "resolver")
+    if where != "main":
+        gone = where.endswith("gone")
+        sha = "0" * 39 + "1" if gone else run_git(repo, "rev-parse", "HEAD").strip()
+        resolved_in_a_run(workspace, sha)
+    if where != "the run's commit":
+        run_git(repo, "checkout", "--quiet", "feat/T07-parse-slug")
+
+    agent = fake(monkeypatch, "approve")
+    result = runner.invoke(app, ["review", "demo", "T07"])
+    assert "2. A test covers one slug" in result.stdout, result.stderr
+    assert "\n2. A test covers one slug\n" in agent.calls[0][0]
+    assert "- [ ] A test covers one slug\n" in agent.calls[0][0]  # and the ticket's own text
+    assert "] A test covers parse_slug" not in agent.calls[0][0]
+
+    ticket.write_text(text.replace("covers parse_slug", "covers two slugs"), encoding="utf-8")
+    agent = fake(monkeypatch, "approve")
+    result = runner.invoke(app, ["review", "demo", "T07"])
+    assert "2. A test covers two slugs" in result.stdout, result.stderr
+    assert "] A test covers one slug" not in agent.calls[0][0]
+
+
+def test_a_thrown_away_runs_resolution_does_not_count(
+    repo: Path, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The ticket is ``ready`` again, so the run loop would judge its own words too."""
+    (repo / CASES).parent.mkdir(parents=True)
+    commit_file(repo, CASES, RESOLVED, "resolver")
+    resolved_in_a_run(workspace, run_git(repo, "rev-parse", "HEAD").strip())
+    fake(monkeypatch, "approve")
+    result = runner.invoke(app, ["review", "demo", "T07"])
+    assert "2. A test covers parse_slug" in result.stdout, result.stderr

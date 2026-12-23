@@ -226,6 +226,9 @@ def test_fill_review_fits_the_prompts_items() -> None:
     # Item 1 is checked by the gates, so item 2 is the unmet one.
     assert '{\\"index\\": 2, \\"result\\": \\"not_met\\"' in changes
     assert fill_review("no list", "@@ITEMS@@") == "[]"
+    # The gate's mark ends an item that wraps, so it is on the item's last line.
+    wrapped = fill_review(PROMPT.replace("passes (", "passes\nhere ("), "@@ITEMS_ONE_NOT_MET@@")
+    assert wrapped == changes
 
 
 @pytest.mark.integration

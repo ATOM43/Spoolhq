@@ -12,6 +12,7 @@ from typing import Annotated
 import typer
 
 from spoolhq.cli.common import fail, settings
+from spoolhq.cli.runs import _run_log
 from spoolhq.core.config import home_dir
 from spoolhq.services.agents import AgentRunner, BackendUnavailableError
 from spoolhq.services.gates import GateRun, gate_checked
@@ -31,7 +32,8 @@ from spoolhq.services.review import (
     plan_problem,
     review,
 )
-from spoolhq.services.tickets import TicketError, TicketValidationError, load_ticket
+from spoolhq.services.runloop import as_judged
+from spoolhq.services.tickets import Ticket, TicketError, TicketValidationError, load_ticket
 
 PROMPTS_DIR = "prompts"
 MARKS = {"met": "✓", "not_met": "✗", "not_checked": "? not checked"}
@@ -60,6 +62,15 @@ def describe(result: ReviewResult) -> list[str]:
     if result.summary:
         lines.append(result.summary)
     return lines
+
+
+def _judged(ticket: Ticket, project: Project, workspace: Path, folder: Path) -> Ticket:
+    """``ticket`` in the words the run loop judges it by, its latest run's resolutions
+    included. A ticket back at ``ready`` has none: its last run was thrown away."""
+    with _run_log(workspace) as run_log:
+        runs = run_log.list_runs(ticket_id=ticket.id, limit=1) if run_log else []
+        live = runs and ticket.meta.status not in ("draft", "ready")
+        return as_judged(ticket, project, folder, run_log, runs[0].id if live else None)
 
 
 def review_command(
@@ -94,6 +105,7 @@ def review_command(
     except (DirtyRepoError, GitError) as exc:
         fail(f"error: {exc}")
 
+    ticket = _judged(ticket, project_settings, project_dir(project, projects_dir), folder)
     done_when = tuple(item.text for item in ticket.done_when)
     commands = project_settings.commands.model_dump()
     # Without a gate run, every item a gate checks is unchecked.

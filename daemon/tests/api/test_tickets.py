@@ -349,6 +349,7 @@ def test_a_new_ticket_gets_the_next_number_and_its_file(
     assert (meta["title"], meta["status"]) == ('Fix "quotes"; rm -rf /', "ready")
     assert (meta["phase"], meta["depends_on"]) == (0, ["T42"])
     assert ticket["body"] == "\n- Do it.\n\n## Done when\n- [ ] It works\n"
+    assert ticket["done_when"] == [{"text": "It works", "checked": False, "check": None}]
     # The written file round-trips byte for byte.
     loaded = load_ticket("demo", "T43", projects_dir=workspace.parent)
     assert render_ticket(loaded).encode() == file.read_bytes()

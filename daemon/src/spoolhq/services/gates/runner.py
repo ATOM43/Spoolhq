@@ -358,7 +358,7 @@ def check_done_when(
         match = _DONE_WHEN_RE.search(item)
         if match is None:
             continue
-        command = match[1]
+        command = re.sub(r"\s*\n\s*", " ", match[1])  # Markdown reads a wrapped span as one line
         name = _gate_of(command, commands)
         if name is None:
             checks.append(DoneWhenCheck(item, command, "not_a_gate"))

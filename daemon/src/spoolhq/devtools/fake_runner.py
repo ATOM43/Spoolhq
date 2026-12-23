@@ -33,7 +33,7 @@ SCENARIOS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 }
 
 _DONE_WHEN = re.compile(r"<done_when>(.*?)</done_when>", re.DOTALL)
-_ITEM = re.compile(r"^(\d+)\. .*$", re.MULTILINE)
+_ITEM = re.compile(r"^(\d+)\. .*(?:\n(?!\d+\. ).*)*", re.MULTILINE)
 _ONE_NOT_MET = "@@ITEMS_ONE_NOT_MET@@"
 _FAKE_TEST = "backend/tests/test_spoolhq_fake.py"
 """The one file the implementer transcripts change."""

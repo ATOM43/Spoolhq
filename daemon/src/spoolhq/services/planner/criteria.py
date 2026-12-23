@@ -42,7 +42,7 @@ _LIST_RE = re.compile(r"\s*(?:\d{3}\s*)?\[")
 # A number the ticket fixes as an id: in a path (``/api/x/15``) or after ``id`` (``id 15``).
 _FIXED_ID_RE = re.compile(r"(?:/|\bid\s+)(\d+)(?![\w.])", re.IGNORECASE)
 # The test-command item every ticket ends with: "`<command>` passes".
-_TEST_ITEM_RE = re.compile(r"^`[^`]+` passes$")
+_TEST_ITEM_RE = re.compile(r"^`[^`]+`(?: |\s*\n\s*)passes$")
 
 
 def literal_numbers(text: str) -> set[str]:

@@ -27,7 +27,7 @@ from spoolhq.services.gates import (
     written_by_spoolhq,
 )
 from spoolhq.services.runloop.resolutions import Change
-from spoolhq.services.tickets import DoneItem, replace_item, whole_items
+from spoolhq.services.tickets import DoneItem, parse_done_when, replace_item
 
 _BLOCK_RE = re.compile(r"<resolution>(.*?)</resolution>", re.DOTALL | re.IGNORECASE)
 _FENCE_RE = re.compile(r"\A```[A-Za-z]*\n(.*)\n```\Z", re.DOTALL)
@@ -167,7 +167,7 @@ def propose(
     """The case file ``answer``'s item or case edit leads to. ``ticket_text`` is the ticket
     as judged so far, ``file`` the case file's text, ``commands`` and ``exact`` what a
     command case may run (``command_refusal``). RefusedResolution past any limit."""
-    done_when = whole_items(ticket_text)
+    done_when = parse_done_when(ticket_text)[0]
     try:
         before = parse_case_file(file, ticket_id) if file else CaseFile(ticket=ticket_id, cases=[])
     except CaseError as exc:
@@ -233,7 +233,7 @@ def apply_resolved(ticket_text: str, resolved: Sequence[Resolved]) -> str:
     """The ticket as it is judged: each resolved item's text in place of the ticket file's,
     unless that was edited since."""
     for entry in resolved:
-        items = whole_items(ticket_text)
+        items = parse_done_when(ticket_text)[0]
         if entry.text and entry.item <= len(items) and items[entry.item - 1].text == entry.was:
             ticket_text = replace_item(ticket_text, entry.item, entry.text)
     return ticket_text
@@ -255,7 +255,7 @@ def _sections(text: str) -> dict[str, list[str]]:
 
 def _ticket_sections(before: str, after: str, touched: Collection[int]) -> list[str]:
     """What differs between two texts of a ticket besides the words of ``touched`` items."""
-    old, new = whole_items(before), whole_items(after)
+    old, new = parse_done_when(before)[0], parse_done_when(after)[0]
     if len(old) != len(new):
         return ['the number of "Done when" items']
     bad = [

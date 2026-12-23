@@ -4714,6 +4714,36 @@
         ],
         "title": "Discarded"
       },
+      "DoneItem": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "checked": {
+            "type": "boolean",
+            "title": "Checked"
+          },
+          "check": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "checked"
+        ],
+        "title": "DoneItem",
+        "description": "One checklist item under a ticket's ``## Done when`` heading."
+      },
       "DraftJobView": {
         "properties": {
           "id": {
@@ -7754,6 +7784,13 @@
             "type": "string",
             "title": "Body"
           },
+          "done_when": {
+            "items": {
+              "$ref": "#/components/schemas/DoneItem"
+            },
+            "type": "array",
+            "title": "Done When"
+          },
           "activity": {
             "anyOf": [
               {
@@ -7845,6 +7882,7 @@
           "file_name",
           "meta",
           "body",
+          "done_when",
           "run",
           "attempts",
           "git"
@@ -8136,6 +8174,13 @@
             "type": "string",
             "title": "Body"
           },
+          "done_when": {
+            "items": {
+              "$ref": "#/components/schemas/DoneItem"
+            },
+            "type": "array",
+            "title": "Done When"
+          },
           "activity": {
             "anyOf": [
               {
@@ -8177,7 +8222,8 @@
           "id",
           "file_name",
           "meta",
-          "body"
+          "body",
+          "done_when"
         ],
         "title": "TicketView"
       },

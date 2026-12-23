@@ -60,6 +60,7 @@ const ticket = (
     unanchored_criteria: false,
   },
   body: "## Scope\n\n- do it\n\n## Done when\n\n- [ ] works\n",
+  done_when: [{ text: "works", checked: false, check: null }],
   activity: null,
 });
 

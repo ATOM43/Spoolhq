@@ -57,7 +57,7 @@ from spoolhq.services.runs import (
     append_transcript,
     attempt_files,
 )
-from spoolhq.services.tickets import Ticket, load_ticket, whole_items
+from spoolhq.services.tickets import Ticket, load_ticket
 
 logger = logging.getLogger(__name__)
 
@@ -79,15 +79,21 @@ def _cases_at(path: Path, ref: str, file: str, ticket_id: str) -> tuple[str | No
 
 
 def as_judged(
-    ticket: Ticket, settings: Project, worktree: Path, run_log: RunLog, run_id: int
+    ticket: Ticket,
+    settings: Project,
+    worktree: Path,
+    run_log: RunLog | None = None,
+    run_id: int | None = None,
 ) -> Ticket:
-    """``ticket`` with the text the resolver gave its items. Read from the resolver's own
-    commit, or the default branch: never from the worktree, which the agent can write."""
-    commits = resolver_commits(run_log, run_id)
-    ref = commits[-1] if commits else settings.default_branch
+    """``ticket`` with the text the resolver gave its items, for the run loop and for
+    ``spool review``. Read from the run's last resolver commit, or the default branch when it
+    has none or git no longer holds it: never from the worktree, which the agent can write."""
+    commits = resolver_commits(run_log, run_id) if run_log and run_id is not None else []
     file = case_path(settings.gates.acceptance_dir, ticket.id)
+    refs = (*commits[-1:], settings.default_branch)
     try:
-        resolved = _cases_at(worktree, ref, file, ticket.id)[1].resolved
+        shown = (_cases_at(worktree, ref, file, ticket.id) for ref in refs)
+        resolved = next((cases.resolved for text, cases in shown if text is not None), [])
     except CaseError:
         return ticket
     if not resolved:
@@ -189,7 +195,7 @@ def resolver_prompt(
                 "text": esc(item.text, "done_when"),
                 "assertions": [esc(one, "done_when") for one in asserted.get(index, [])],
             }
-            for index, item in enumerate(whole_items(ctx.ticket.text), start=1)
+            for index, item in enumerate(ctx.ticket.done_when, start=1)
         ],
         "cases": esc(file, "cases") if file else None,
         "block": esc(block, "block"),

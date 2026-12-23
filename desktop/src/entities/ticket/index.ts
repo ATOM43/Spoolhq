@@ -5,14 +5,7 @@ export {
   type Ticket,
   type TicketStatus,
 } from "./model/queries";
-export {
-  asTyped,
-  joinBody,
-  splitBody,
-  splitDoneWhen,
-  type BodyParts,
-  type DoneItem,
-} from "./model/body";
+export { asTyped, joinBody, splitBody, type BodyParts } from "./model/body";
 export {
   createTicket,
   ruleLabel,

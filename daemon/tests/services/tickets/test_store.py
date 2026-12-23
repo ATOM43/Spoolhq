@@ -652,7 +652,7 @@ def test_done_when_items() -> None:
         DoneItem(text="Done", checked=True),
         DoneItem(text="Star and capital X", checked=True),
         DoneItem(text="", checked=False),
-        DoneItem(text="Nested", checked=False),
+        DoneItem(text="Nested\nNot an item", checked=False),
         DoneItem(text="Still in the section", checked=False),
     ]
     assert warnings == []
@@ -693,7 +693,7 @@ def test_empty_done_when_is_a_warning() -> None:
 def test_round_trip_fixture_checklists(projects_dir: Path, round_trip_tickets: Path) -> None:
     ticket = load_ticket("rt", "T05", projects_dir=projects_dir)
     assert ticket.done_when == [
-        DoneItem(text="First criterion", checked=False),
+        DoneItem(text="First criterion\n  with a continuation line", checked=False),
         DoneItem(text="Second criterion", checked=True),
         DoneItem(text="A nested criterion", checked=False),
         DoneItem(text="A star bullet", checked=False),

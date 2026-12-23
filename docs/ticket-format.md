@@ -92,13 +92,14 @@ The `## Interface` section names what the ticket adds or changes that can be obs
 
 ### Done when
 
-The checklist under the `## Done when` heading is read for later steps (the reviewer, the UI) as a list of items with their text and whether they are checked. It never exempts anything from the test guard: declare deletions in [`allow_deletions`](#allow_deletions).
+The checklist under the `## Done when` heading is read for later steps (the reviewer, the UI) as a list of items with their text and whether they are checked. One function reads it, `parse_done_when`, for the gates, the case-writing step, the reviewer, the resolver, `spool` and the drawer (which gets the items as the API's `done_when`). It never exempts anything from the test guard: declare deletions in [`allow_deletions`](#allow_deletions).
 
-- Items are `- [ ] text` or `- [x] text` (`*` and `+` bullets and a capital `X` work too); nested items count.
+- Items are `- [ ] text` or `- [x] text` (`*` and `+` bullets and a capital `X` work too); nested items count, each as an item of its own.
+- An item is every line it spans, as Markdown reads it: the lines indented under it, and unindented ones that carry its paragraph on. It ends at the next item or heading, or at an unindented line after a blank one or one that starts a block (a list, a quote, a rule).
 - The heading may be any level and any case (`### Done When`); the section ends at the next heading of the same or a higher level, so sub-headings stay inside it.
 - Headings and items inside fenced code blocks are ignored.
 - A missing section, or one with no checklist items, is a warning, not an error.
-- An item may end with `<!-- check: diff -->` or `<!-- check: gate:<name> -->`, saying how it is proved ([planner](planner.md#each-item-says-how-it-is-checked)). The marker is read as the item's `check` and is not part of its text. An item without one is read as `diff` and reported as unvalidated; a marker with any other value, or naming a gate the project doesn't declare, blocks approval.
+- An item may end, on its first or its last line, with `<!-- check: diff -->` or `<!-- check: gate:<name> -->`, saying how it is proved ([planner](planner.md#each-item-says-how-it-is-checked)). The marker is read as the item's `check` and is not part of its text. An item without one is read as `diff` and reported as unvalidated; a marker with any other value, or naming a gate the project doesn't declare, blocks approval.
 
 ## Errors
 

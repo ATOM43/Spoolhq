@@ -2,7 +2,7 @@
 
 import pytest
 
-from spoolhq.services.tickets import parse_done_when, replace_item, whole_items
+from spoolhq.services.tickets import parse_done_when, replace_item
 
 
 def texts(body: str) -> tuple[str, ...]:
@@ -57,7 +57,7 @@ def test_an_item_is_replaced_whole_and_nothing_after_it_is(
     item: str, text: str, after: str
 ) -> None:
     body = f"## Done when\n{item}\n{after}\n"
-    assert whole_items(body)[0].text == text
+    assert parse_done_when(body)[0][0].text == text
     assert replace_item(body, 1, "new") == f"## Done when\n- [ ] new\n{after}\n"
 
 
@@ -67,6 +67,11 @@ def test_an_item_is_replaced_whole_and_nothing_after_it_is(
 )
 def test_a_wrapped_items_marker_is_kept_whichever_line_it_is_on(item: str) -> None:
     body = f"## Done when\r\n{item}\n".replace("\n", "\r\n").replace("\r\r", "\r")
-    [found] = whole_items(body)
+    [found] = parse_done_when(body)[0]
     assert (found.text, found.check) == ("one\ntwo", "diff")
     assert replace_item(body, 1, "new") == ("## Done when\r\n- [x] new <!-- check: diff -->\r\n")
+
+
+def test_a_nested_checkbox_is_an_item_of_its_own() -> None:
+    body = "## Done when\n- [ ] one\n  goes on\n  - [x] nested\n    too\n- [ ] last\n"
+    assert texts(body) == ("one\n  goes on", "nested\n    too", "last")

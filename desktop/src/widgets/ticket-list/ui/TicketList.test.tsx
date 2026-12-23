@@ -44,6 +44,7 @@ function ticket(
       ...extra,
     },
     body: "## Done when\n\n- [ ] works\n",
+    done_when: [{ text: "works", checked: false, check: null }],
     activity,
   };
 }

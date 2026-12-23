@@ -67,6 +67,7 @@ from spoolhq.services.runloop.resolutions import (
     describe_resolutions,
     ticket_resolutions,
 )
+from spoolhq.services.runloop.resolver import as_judged
 from spoolhq.services.runloop.resume import RESUME_DELAY, ResumeTimer
 from spoolhq.services.runloop.shutdown import cancel_all
 
@@ -114,6 +115,7 @@ __all__ = [
     "RunLoopError",
     "RuleHit",
     "approve",
+    "as_judged",
     "cancel_all",
     "delivery_mode",
     "describe",

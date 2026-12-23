@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from spoolhq.api.schemas.runs import AttemptView, Reject, ResolutionView, RunView
 from spoolhq.services.runloop import MainCases, TicketRuns
 from spoolhq.services.runs import TicketActivity
-from spoolhq.services.tickets import InvalidTicket, Ticket, TicketMeta
+from spoolhq.services.tickets import DoneItem, InvalidTicket, Ticket, TicketMeta
 
 
 class TicketActivityView(BaseModel):
@@ -34,6 +34,8 @@ class TicketView(BaseModel):
     """The frontmatter."""
     body: str
     """Everything after the frontmatter, exactly as stored."""
+    done_when: list[DoneItem]
+    """The body's "Done when" items, as the gates and the reviewer read them."""
     activity: TicketActivityView | None = None
     """In the list only: the ticket's runs so far; null before its first run."""
     warnings: list[str] | None = None
@@ -54,6 +56,7 @@ class TicketView(BaseModel):
             file_name=ticket.file_name,
             meta=ticket.meta,
             body=ticket.body,
+            done_when=ticket.done_when,
             activity=TicketActivityView.of(activity) if activity else None,
             warnings=warnings,
         )

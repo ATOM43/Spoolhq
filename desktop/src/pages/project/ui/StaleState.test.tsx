@@ -87,6 +87,7 @@ function ticket(id: string, status: string): Ticket {
       unanchored_criteria: false,
     },
     body: "## Done when\n\n- [ ] works\n",
+    done_when: [{ text: "works", checked: false, check: null }],
     activity: null,
   } as Ticket;
 }

@@ -148,7 +148,7 @@ An override from before T72 asks for the old `<verdict>` block, which is now inv
 uv run --directory daemon spool review my-app T07 [--path <worktree>] [--base <ref>]
 ```
 
-Reviews the committed work in `--path` (default: the project's repository) against `--base` (default: the project's default branch), with the diff from `git diff <base>...HEAD`. A folder with uncommitted changes is refused with the dirty-repo message, since only committed work is reviewed. No gates run: items naming a configured command or declaring `gate:<name>` are listed on stderr as `not yet checked by the gates: 3. `just test` passes`, and the reviewer judges them from the code. It prints:
+Reviews the committed work in `--path` (default: the project's repository) against `--base` (default: the project's default branch), with the diff from `git diff <base>...HEAD`. A folder with uncommitted changes is refused with the dirty-repo message, since only committed work is reviewed. The items are judged in the words the run loop uses: what the [block resolver](run-loop.md#the-block-resolver) changed in the ticket's latest run, or in its case file on the default branch, and your own later edit of an item wins. No gates run: items naming a configured command or declaring `gate:<name>` are listed on stderr as `not yet checked by the gates: 3. `just test` passes`, and the reviewer judges them from the code. It prints:
 
 ```text
 ✓ 1. `parse_slug` exists in `slugs.py` [slugs.py:4-5]

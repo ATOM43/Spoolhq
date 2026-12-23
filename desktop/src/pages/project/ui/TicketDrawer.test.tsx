@@ -49,6 +49,7 @@ const T01: Ticket = {
     unanchored_criteria: false,
   },
   body: "## Scope\n\n- CI on three systems\n\n## Done when\n\n- [ ] CI is green\n",
+  done_when: [{ text: "CI is green", checked: false, check: null }],
   activity: null,
 };
 
@@ -75,10 +76,20 @@ const T04: Ticket = {
     "",
     "## Done when",
     "- [ ] Migrations run",
+    "  on a fresh database",
     "- [ ] Rollback works <!-- check: diff -->",
     "- [ ] `just test` passes <!-- check: gate:test -->",
     "",
   ].join("\n"),
+  done_when: [
+    {
+      text: "Migrations run\n  on a fresh database",
+      checked: false,
+      check: null,
+    },
+    { text: "Rollback works", checked: false, check: "diff" },
+    { text: "`just test` passes", checked: false, check: "gate:test" },
+  ],
   activity: {
     attempts: 2,
     tokens: 10,
@@ -270,7 +281,7 @@ describe("ticket drawer", () => {
                 stopped: null,
                 items: [
                   {
-                    text: "Migrations run",
+                    text: "Migrations run\n  on a fresh database",
                     result: "met",
                     reason: "ok",
                     evidence: [],
@@ -385,6 +396,10 @@ describe("ticket drawer", () => {
       return found;
     });
     expect(items).toHaveLength(3);
+    // An item that wraps shows whole, and its verdict is still found.
+    expect(
+      within(done).getByText("Migrations run on a fresh database"),
+    ).toBeInTheDocument();
     expect(within(done).getByText("Not reviewed yet")).toBeInTheDocument();
     expect(within(done).getByText("no down step")).toBeInTheDocument();
     // Each item's check: the verdicts still match items with a marker.

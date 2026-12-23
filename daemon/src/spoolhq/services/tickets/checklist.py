@@ -29,25 +29,17 @@ NO_ITEMS = "the '## Done when' section has no checklist items"
 
 
 def parse_done_when(body: str) -> tuple[list[DoneItem], list[str]]:
-    """The ``- [ ]`` / ``- [x]`` items under the ``## Done when`` heading, and warnings."""
-    found, lines = _item_lines(body)
+    """The ``- [ ]`` / ``- [x]`` items under the ``## Done when`` heading, each with every
+    line it spans, and warnings. Everything that reads an item reads it here."""
+    found, starts = _item_lines(body)
     if not found:
         return [], [NO_SECTION]
-    items = []
-    for _number, item in lines:
-        text, check = split_check(item[2] or "")
-        items.append(DoneItem(text=text, checked=item[1] != " ", check=check))
-    return items, ([] if items else [NO_ITEMS])
-
-
-def whole_items(body: str) -> list[DoneItem]:
-    """``parse_done_when``'s items with every line each one spans, not only its first."""
-    items = []
-    for number, item in _item_lines(body)[1]:
-        text, marker, _tail = _whole(body.split("\n"), number, item)
+    lines, items = body.split("\n"), []
+    for number, item in starts:
+        text, marker, _tail = _whole(lines, number, item)
         check = split_check(marker)[1]
         items.append(DoneItem(text=text, checked=item[1] != " ", check=check))
-    return items
+    return items, ([] if items else [NO_ITEMS])
 
 
 def replace_item(body: str, number: int, text: str) -> str:
