@@ -2,6 +2,8 @@
 on attempts per round (T71). Retry counters come from the run's attempt rows, so a
 resumed run counts the same way; an ``interrupted`` attempt never counts."""
 
+from typing import Any
+
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runs import Attempt, AttemptKind, AttemptStatus, EventKind, RunLog
 
@@ -25,6 +27,18 @@ def retry_or_block(ctx: RunContext, kind: AttemptKind, what: str, detail: str = 
         return kind
     suffix = f": {detail}" if detail else ""
     return Ending(EndKind.BLOCKED, f"{what} after {_retries(limit)}{suffix}")
+
+
+def record_unblock(
+    run_log: RunLog, run_id: int, message: str, note: dict[str, str], *, reset: bool
+) -> None:
+    """The event an unblock leaves for the next ``pr_changes`` attempt: its ``note``, and
+    with ``reset`` the run's full gate and review retries again."""
+    attempts = run_log.list_attempts(run_id)
+    payload: dict[str, Any] = {"message": message, **note}
+    if reset and attempts:
+        payload[RETRIES_RESET] = attempts[-1].id
+    run_log.append_event(run_id, EventKind.LOG, payload)
 
 
 def retries_used(run_log: RunLog, run_id: int, kind: AttemptKind) -> int:

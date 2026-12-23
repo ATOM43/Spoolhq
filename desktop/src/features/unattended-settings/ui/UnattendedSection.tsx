@@ -129,6 +129,36 @@ export function UnattendedSection({
         <ErrorLine text={errorFor("run.unattended")} />
       </div>
 
+      <div className="flex flex-col gap-1">
+        <WithReason id={`${id}-resolve-reason`} reason={reason}>
+          <label
+            className={
+              reason
+                ? "flex items-center gap-2 text-sm text-ink-muted"
+                : "flex items-center gap-2 text-sm font-medium"
+            }
+          >
+            <input
+              type="checkbox"
+              checked={form.resolve_blocks}
+              disabled={!!reason}
+              aria-describedby={
+                reason ? `${id}-resolve-reason` : `${id}-resolve`
+              }
+              onChange={(event) => {
+                onChange({ ...form, resolve_blocks: event.target.checked });
+              }}
+            />
+            Let an agent resolve blocked tickets
+          </label>
+        </WithReason>
+        <p id={`${id}-resolve`} className="text-sm text-ink-muted">
+          Allows an agent to edit this project&apos;s acceptance criteria while
+          you are away.
+        </p>
+        <ErrorLine text={errorFor("run.resolve_blocks")} />
+      </div>
+
       <fieldset className="flex flex-col gap-3 rounded-md border p-4">
         <legend className="px-1 text-sm font-semibold">
           Also waive these checks

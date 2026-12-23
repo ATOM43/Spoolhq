@@ -541,6 +541,35 @@ describe("approve and merge", () => {
 });
 
 describe("sections", () => {
+  it("marks a ticket the block resolver touched, whatever its status", async () => {
+    state.runs.T01 = {
+      ...state.runs.T01,
+      resolutions: [
+        {
+          run_id: 7,
+          attempt: 2,
+          status: "applied",
+          block: "no progress",
+          reason: "No row without a value can link.",
+          changes: [
+            {
+              what: "item 3",
+              before: "Each row links",
+              after: "Each full row links",
+            },
+          ],
+          commit: "1a2b3c4d5e6f",
+          ignored: [],
+        },
+      ],
+    };
+    const { drawer } = show("T01");
+    await userEvent.click(
+      await drawer.findByText("Changed by SpoolHQ's resolver"),
+    );
+    expect(drawer.getByText("Each full row links")).toBeVisible();
+  });
+
   it("shows why it needs you, attempts and git", async () => {
     const onShowRun = vi.fn();
     const { drawer } = show("T06", onShowRun);

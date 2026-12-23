@@ -379,6 +379,7 @@ def gate_checked(
     declined: Collection[int] = (),
     cases: Sequence[Case] = (),
     assertions: Sequence[ItemAssertions] = (),
+    resolved: Collection[int] = (),
 ) -> dict[int, GateCheck]:
     """Item number (from 1) → how the gates checked it, for each ``(text, check)`` item the
     gates have a say in. An item that only says a configured command passes takes that
@@ -391,7 +392,9 @@ def gate_checked(
 
     Gate names are only looked up among ``run``'s results; nothing in an item is ever run.
     A ``declined`` item (no acceptance case could check it) that names no command is left
-    to the reviewer, and so is one marked ``gate:acceptance`` that no case checks."""
+    to the reviewer, and so is one marked ``gate:acceptance`` that no case checks. A
+    ``resolved`` item (the block resolver changed it or its cases, T95) is always the
+    reviewer's, whatever any gate proves."""
     passed: set[str] = {r.name for r in run.results if r.status is GateStatus.PASSED}
     proving: dict[int, list[Case]] = {}
     for case in cases:
@@ -399,6 +402,8 @@ def gate_checked(
     claims = {entry.item: entry for entry in assertions}
     checked: dict[int, GateCheck] = {}
     for number, (text, check) in enumerate(items, start=1):
+        if number in resolved:
+            continue
         gates: dict[str, str] = {}  # each other gate that passed → how to name it
         named = next(iter(check_done_when([text], commands, run)), None)
         if named and (gate := _gate_of(named.command, commands)):

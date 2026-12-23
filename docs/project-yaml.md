@@ -34,6 +34,7 @@ limits:
   review_retries: 2
   max_usage_pause_h: 24          # optional: a later reset blocks instead of pausing
   max_overload_resumes: 3        # optional: automatic resumes after a provider overload
+  max_resolutions: 2             # optional: times the block resolver may act on one ticket
 merge_policy:
   max_diff_lines: 400                         # optional
   protected_paths_extra: ["infra/**"]         # optional: added to the default list
@@ -75,6 +76,7 @@ gates:
 run:
   integration: local                          # local | hold
   unattended: false                           # optional: grant person-only pauses, run all carries on
+  resolve_blocks: false                       # optional: an agent may edit acceptance criteria while you are away
   unattended_allow: []                        # optional: never-granted rules to grant anyway
   budget_tokens: 2000000                      # optional: weighted tokens per unattended run all
   budget_minutes: 240                         # optional: working minutes per unattended run all
@@ -105,6 +107,7 @@ run:
 | `limits.review_retries` | no | `2` | Whole number from 0 to 10. |
 | `limits.max_usage_pause_h` | no | `24` | Whole number from 1 to 720. A usage limit resetting further out blocks the ticket, naming the reset time, instead of pausing ([run loop](run-loop.md)). |
 | `limits.max_overload_resumes` | no | `3` | Whole number from 0 to 10. Provider overloads in a row the run resumes from by itself before it waits for a person ([run loop](run-loop.md#provider-overload)). |
+| `limits.max_resolutions` | no | `2` | Whole number from 0 to 10. How many times the [block resolver](run-loop.md#the-block-resolver) may act on one ticket, over all its runs. |
 | `merge_policy.max_diff_lines` | no | `400` | Whole number from 10 to 100,000. A squash diff with more added plus removed lines (lockfiles not counted) needs a person ([merge policy](merge-policy.md)). |
 | `merge_policy.protected_paths` | no | the [default list](merge-policy.md#protected-paths) | List of repo-relative patterns (`**` spans folders); replaces the default. A ticket touching a match needs a person. Absolute patterns, `..` folders and empty ones are refused. |
 | `merge_policy.protected_paths_extra` | no | `[]` | Patterns added to `protected_paths`; same rules. |
@@ -133,6 +136,7 @@ run:
 | `gates.secret_scan_allow` | no | `[]` | Repo-relative globs the [secret scan](gates.md#secret-scan) skips, such as test fixtures with fake keys. |
 | `run.integration` | no | `local` | `local` merges each approved ticket into the default branch as one commit ([integration](integration.md)); `hold` keeps every ticket in `awaiting_approval` until `spool run approve` (the merge policy's `hold_mode` rule). |
 | `run.unattended` | no | `false` | `true` grants the pauses that only ask a person (`review_required`, `diff_size`) and makes `run all` carry on past a blocked ticket, ending with a summary ([unattended mode](run-loop.md#unattended-mode)). |
+| `run.resolve_blocks` | no | `false` | Allows an agent to edit this project's acceptance criteria while you are away: with `run.unattended`, a blocked ticket goes to the [block resolver](run-loop.md#the-block-resolver) first. No effect without `run.unattended`. |
 | `run.unattended_allow` | no | `[]` | Never-granted rules unattended mode may grant anyway, each named: `protected_paths`, `new_dependencies`, `needs_human`, `unanchored_criteria`. Any other name fails validation; `secret_scan`, `test_guard` and `repo_safety` fail with `run.unattended_allow: … block in every mode and cannot be listed here; waiving a gate is a change to the gate, not a run setting`. |
 | `run.budget_tokens` | no | none | Weighted tokens one unattended `run all` may spend; counted across every resume; reaching it pauses the run, and raising it lets a resume continue. At least 1. |
 | `run.budget_minutes` | no | none | Minutes one unattended `run all` may work (paused time not counted); reaching it pauses the run like `budget_tokens`. At least 1. |

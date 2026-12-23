@@ -1269,6 +1269,15 @@ export interface components {
             /** Usable */
             usable: boolean;
         };
+        /** ChangeView */
+        ChangeView: {
+            /** What */
+            what: string;
+            /** Before */
+            before: string | null;
+            /** After */
+            after: string | null;
+        };
         /**
          * CommandTest
          * @description A stack command to try in the project's repository, as its gate would run it.
@@ -2129,6 +2138,31 @@ export interface components {
             /** Branch Notice */
             branch_notice: string | null;
         };
+        /**
+         * ResolutionView
+         * @description One time the block resolver acted on the ticket (T95).
+         */
+        ResolutionView: {
+            /** Run Id */
+            run_id: number;
+            /** Attempt */
+            attempt: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "applied" | "declined" | "refused" | "failed";
+            /** Block */
+            block: string;
+            /** Reason */
+            reason: string;
+            /** Changes */
+            changes: components["schemas"]["ChangeView"][];
+            /** Commit */
+            commit: string | null;
+            /** Ignored */
+            ignored: string[];
+        };
         /** ReviewItem */
         ReviewItem: {
             /** Text */
@@ -2203,6 +2237,11 @@ export interface components {
             policy?: components["schemas"]["PolicyView"] | null;
             /** Attempts */
             attempts: components["schemas"]["AttemptView"][];
+            /**
+             * Resolutions
+             * @default []
+             */
+            resolutions: components["schemas"]["ResolutionView"][];
         };
         /**
          * RunKind
@@ -2466,6 +2505,11 @@ export interface components {
             /** Review Retries Left */
             review_retries_left?: number | null;
             acceptance?: components["schemas"]["AcceptanceView"] | null;
+            /**
+             * Resolutions
+             * @default []
+             */
+            resolutions: components["schemas"]["ResolutionView"][];
         };
         /** TicketGitView */
         TicketGitView: {

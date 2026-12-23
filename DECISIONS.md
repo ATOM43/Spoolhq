@@ -711,3 +711,12 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 705 · An item that says only that a configured command passes keeps taking that command's result, with no entry in the case file · docs/decisions/runloop.md
 706 · An item in both `gate_asserts` and `declined` is accepted, and declined wins · docs/decisions/runloop.md
 707 · The authoring prompt says a passing command proves only that it passed, and a marker is not proof · docs/decisions/runloop.md
+708 · The resolver edits the ticket's case file on its branch; the ticket file is never written · docs/decisions/runloop.md
+709 · The allowlist checks the change produced, by path and by section · docs/decisions/runloop.md
+710 · An item may not lose assertions, and repeating one doesn't count · docs/decisions/runloop.md
+711 · An item whose case the resolver edited goes to the reviewer for good, like an item it edited · docs/decisions/runloop.md
+712 · The resolver runs in an empty repository, on the planner's backend · docs/decisions/runloop.md
+713 · Every answer counts towards `limits.max_resolutions`, over all the ticket's runs; a run without an answer doesn't · docs/decisions/runloop.md
+714 · Resolutions are events, with no schema version · docs/decisions/runloop.md
+715 · Each resolution is replayed as its own commit under the squash · docs/decisions/runloop.md
+716 · `resolver_touched` is a merge-policy rule nothing waives; without a remote it waits for approval · docs/decisions/runloop.md

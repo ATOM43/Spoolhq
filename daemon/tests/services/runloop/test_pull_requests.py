@@ -20,6 +20,8 @@ from spoolhq.services.tickets import load_ticket, save_ticket
 from tests.conftest import GITHUB_URL, commit_file, make_github_remote, run_git
 from tests.services.runloop.conftest import LoopFactory, ManualClock, Transcripts
 from tests.services.runloop.test_integration import hooked
+from tests.services.runloop.test_resolver import ITEM_EDIT, REASONS, REJECT, answer
+from tests.services.runloop.test_unattended import configure
 
 TOKEN = "ghp_fake0123456789abcdefTOKEN"  # noqa: S105 - a fake token
 BRANCH = "spoolhq/T01-say-hello-t01"
@@ -481,3 +483,34 @@ def test_a_pr_branch_that_moved_on_github_blocks_instead_of_forcing(
         "SpoolHQ never force-pushes, so update the pull request by hand"
     )
     assert git(bare, "log", "-1", "--format=%s", BRANCH) == "their fix"
+
+
+@pytest.mark.integration
+def test_a_resolver_touched_ticket_opens_a_pull_request_with_its_own_commit(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    fake: FakeGitHub,
+    token: str,
+    clock: ManualClock,
+    registry: RunRegistry,
+    repo: Path,
+    bare: Path,
+    projects_dir: Path,
+) -> None:
+    """Unattended would have pushed this ticket to main: nothing else holds it (T95)."""
+    ticket = load_ticket("demo", "T01", projects_dir=projects_dir)
+    ticket.meta.review_required = False
+    save_ticket("demo", ticket, projects_dir=projects_dir)
+    configure(projects_dir, resolve_blocks=True)
+    work = [transcripts.implement(), transcripts.implement(), answer(transcripts, ITEM_EDIT)]
+    reviews = [transcripts.review("x", REJECT, REASONS)] * 2 + [transcripts.review("x")]
+    initial = git(bare, "rev-parse", "main")
+    start(make_loop, FakeRunner([*work, transcripts.implement()]), reviews, fake, clock)
+
+    run = log_of(registry).list_runs()[0]
+    assert (run.status, run.pr_number) == (RunStatus.AWAITING_APPROVAL, 1)
+    assert git(bare, "rev-parse", "main") == initial
+    assert git(bare, "log", "--format=%an", f"{initial}..{BRANCH}").splitlines()[1:] == [
+        "SpoolHQ resolver"
+    ]
+    assert "SpoolHQ's resolver changed item 1" in fake.pulls[1]["data"]["body"]

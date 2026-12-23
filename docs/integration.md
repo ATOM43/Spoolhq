@@ -48,6 +48,8 @@ SpoolHQ-Run: 12
 - **Trailers:** `SpoolHQ-Ticket` and `SpoolHQ-Run`.
 - The message is passed as one argument. Author and committer come from the user's git config, with `user.useConfigOnly=true`; hooks and signing are disabled as for every SpoolHQ git call ([git](git.md#hooks-and-signing)).
 
+A ticket the [block resolver](run-loop.md#the-block-resolver) edited lands as more than one commit: each resolution again by itself (`land_resolutions`), then the squash of the agent's work on top.
+
 ## Notes files
 
 SpoolHQ is the only writer of a project's notes files: `PROGRESS.md`, `docs/progress/T<NN>.md`, `DECISIONS.md` and `docs/decisions/*.md` (and agents may not touch an old `docs/progress-archive.md` either). The implementer hands its full note, summary and decisions back in its [run note](context.md#the-run-note); the squash commit writes them, under the project's run lock, after the merge policy decided (so they don't count toward the diff size). Everything outside what SpoolHQ adds keeps its bytes, and files are read and written as bytes, so line endings and undecodable bytes survive. `CLAUDE.md` is never written. The code is `services/notes/` (`write_notes`, `notes_problems`), which imports no other service.

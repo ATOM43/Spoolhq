@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from spoolhq.api.schemas.runs import AttemptView, Reject, RunView
+from spoolhq.api.schemas.runs import AttemptView, Reject, ResolutionView, RunView
 from spoolhq.services.runloop import MainCases, TicketRuns
 from spoolhq.services.runs import TicketActivity
 from spoolhq.services.tickets import InvalidTicket, Ticket, TicketMeta
@@ -114,6 +114,8 @@ class TicketDetail(TicketView):
     """The latest run's review retries left, for "1 review retry left"."""
     acceptance: AcceptanceView | None = None
     """Its acceptance cases; null before they are written."""
+    resolutions: list[ResolutionView] = []
+    """What the block resolver did to the ticket, over every run (T95)."""
 
     @classmethod
     def of_runs(
@@ -128,6 +130,7 @@ class TicketDetail(TicketView):
             ],
             git=TicketGitView(**asdict(runs.git)),
             review_retries_left=runs.review_retries_left,
+            resolutions=[ResolutionView.of(r) for r in runs.resolutions],
             acceptance=AcceptanceView(
                 path=cases.path,
                 text=cases.text,

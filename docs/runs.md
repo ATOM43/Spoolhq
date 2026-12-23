@@ -136,6 +136,7 @@ Every lifecycle change appends its event in the same transaction:
 | `run.status` | `set_run_status`, `reopen_run` | `{"from", "to", "reason"}`, plus `"reset_at"` when set |
 | `run.interrupted` | `recover_interrupted` | `{"from", "reason", "attempt_ids"}` |
 | `run.phase` | the run loop | `{"phase", "text"}`: one per phase change; `text` is the line `spool run` prints |
+| `resolution` | the [block resolver](run-loop.md#the-block-resolver) acted (T95) | `{"attempt", "fingerprint", "block", "status", "reason", "changes": [{"what", "before", "after"}], "commit", "ignored"}`; `status` is `applied`, `declined`, `refused` or `failed` |
 | `integrate` | integration | `{"commit", "tag"}`: the ticket's squash commit landed on the default branch; plus `"coverage"`, the total that landed, and `"coverage_mark"` and `"coverage_mark_before"` when the merge moved the [high-water mark](gates.md#coverage), which is read back from these totals |
 | `coverage.reset` | `spool coverage reset`, never a run | `{"coverage_mark", "coverage_mark_before", "reason"}`: a person lowered the mark (null: cleared); on the latest ticket run. The daemon isn't told, so an open app shows it on its next load |
 | `policy.decision` | `record_policy` (integration) | `{"mode", "rules"}`, plus `"approved_by_user": true` after `spool run approve`: the [merge policy](merge-policy.md)'s decision |

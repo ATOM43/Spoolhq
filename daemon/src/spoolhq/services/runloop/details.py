@@ -10,6 +10,7 @@ from spoolhq.services.runloop.failures import overload_paused
 from spoolhq.services.runloop.integration import last_merged, tag_name
 from spoolhq.services.runloop.machine import retries_used
 from spoolhq.services.runloop.model import Current
+from spoolhq.services.runloop.resolutions import Resolution, ticket_resolutions
 from spoolhq.services.runs import (
     Attempt,
     AttemptKind,
@@ -53,6 +54,8 @@ class TicketRuns:
     review_retries_left: int | None = None
     """The latest run's review retries left (``limits.review_retries`` minus those used
     since its last reset); None without a run."""
+    resolutions: tuple[Resolution, ...] = ()
+    """What the block resolver did to the ticket, over every run (T95)."""
 
 
 def _pr_state(run: Run | None) -> PrState | None:
@@ -85,6 +88,7 @@ def ticket_runs(
         run=latest,
         review_retries_left=left,
         attempts=attempts,
+        resolutions=tuple(ticket_resolutions(run_log, ticket_id)),
         git=TicketGit(
             branch=branch[0] if branch else None,
             commits=branch[1] if branch else None,

@@ -1,6 +1,6 @@
 /**
  * The Unattended section's form and how it maps to `project.yaml`'s `run`: the
- * `unattended` switch, the rules `unattended_allow` waives and the two budgets.
+ * `unattended` switch, `resolve_blocks` (T95), the rules `unattended_allow` waives and the two budgets.
  * Only what the user changed is touched; an empty budget is no key (no ceiling).
  */
 
@@ -39,6 +39,7 @@ export type Budget = (typeof BUDGETS)[number];
 /** The 422 fields the section shows next to its controls. */
 export const UNATTENDED_FIELDS = [
   "run.unattended",
+  "run.resolve_blocks",
   "run.unattended_allow",
   "run.budget_tokens",
   "run.budget_minutes",
@@ -46,6 +47,7 @@ export const UNATTENDED_FIELDS = [
 
 export interface UnattendedForm {
   unattended: boolean;
+  resolve_blocks: boolean;
   allow: Rule[];
   budget_tokens: string; // "" = no ceiling
   budget_minutes: string;
@@ -73,6 +75,7 @@ export function unattendedFrom(settings: Data): UnattendedForm {
     typeof value === "number" ? String(value) : "";
   return {
     unattended: run.unattended === true,
+    resolve_blocks: run.resolve_blocks === true,
     allow: allow.filter(isRule),
     budget_tokens: budget(run.budget_tokens),
     budget_minutes: budget(run.budget_minutes),
@@ -95,6 +98,9 @@ export function withUnattended(base: Data, form: UnattendedForm): Data {
   const run: Data = { ...before };
   if (form.unattended !== same.unattended) {
     run.unattended = form.unattended;
+  }
+  if (form.resolve_blocks !== same.resolve_blocks) {
+    run.resolve_blocks = form.resolve_blocks;
   }
   if (ordered(form.allow).join() !== ordered(same.allow).join()) {
     run.unattended_allow = ordered(form.allow);

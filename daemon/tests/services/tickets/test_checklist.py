@@ -1,6 +1,6 @@
 """The "Done when" items the reviewer gets, from `parse_done_when`."""
 
-from spoolhq.services.tickets import parse_done_when
+from spoolhq.services.tickets import parse_done_when, replace_item
 
 
 def texts(body: str) -> tuple[str, ...]:
@@ -20,3 +20,10 @@ def test_no_heading_gives_no_items() -> None:
 def test_the_section_ends_at_the_next_heading() -> None:
     body = "## Done when\n- [ ] one\n\n## Notes\n- [ ] not an item\n"
     assert texts(body) == ("one",)
+
+
+def test_replacing_an_items_text_keeps_every_other_byte() -> None:
+    body = "# T\n\n## Done when\n- [ ] one\n* [x] two <!-- check: test -->\n\n## Notes\nx\n"
+    changed = replace_item(body, 2, "2")
+    assert changed == body.replace("] two ", "] 2 ")
+    assert replace_item(changed, 2, "two") == body

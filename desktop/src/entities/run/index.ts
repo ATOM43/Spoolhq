@@ -21,6 +21,7 @@ export { useRunHistory, type RunRow } from "./model/history";
 export { runOutcome } from "./model/outcome";
 export { Outcome } from "./ui/Outcome";
 export { FailureBadge } from "./ui/Failure";
+export { Resolutions } from "./ui/Resolutions";
 export {
   artifactStamps,
   gateLabel,

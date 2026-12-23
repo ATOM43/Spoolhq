@@ -22,7 +22,6 @@ from spoolhq.services.agents import (
 )
 from spoolhq.services.gates import GateRun, gate_checked
 from spoolhq.services.git import (
-    changed_paths,
     conclude_merge,
     conflict_files,
     merge_head,
@@ -49,6 +48,7 @@ from spoolhq.services.runloop.guards import (
     planted_settings,
     protected_edit,
     refused_settings,
+    reviewed_change,
 )
 from spoolhq.services.runloop.integrator import IntegrationStatus
 from spoolhq.services.runloop.locking import (
@@ -64,7 +64,6 @@ from spoolhq.services.runloop.prompting import implementer_prompt
 from spoolhq.services.runloop.quality import run_gates
 from spoolhq.services.runloop.repair import run_format
 from spoolhq.services.runloop.retries import (
-    RETRIES_RESET,
     Step,
     attempts_used_up,
     retries_used,
@@ -86,7 +85,7 @@ from spoolhq.services.runs import (
 )
 
 IMPLEMENTER_MAX_TURNS = 100
-__all__ = ["RETRIES_RESET", "drive", "next_kind", "retries_used"]
+__all__ = ["drive", "next_kind", "retries_used"]
 PROMPTS_DIR = "prompts"
 EARLY_STOPS = (Outcome.TIMED_OUT, Outcome.MAX_TURNS, Outcome.BUDGET_EXHAUSTED)
 # Where the next attempt continues after the last finished one (see next_kind).
@@ -276,16 +275,15 @@ def run_review(ctx: RunContext, attempt: Attempt, gate_run: GateRun) -> ReviewRe
     items = [(item.text, item.check) for item in ctx.ticket.done_when]
     found = review_cases(ctx.worktree.path, ctx.project, ctx.ticket_id)
     checked = gate_checked(items, ctx.project.commands.model_dump(), gate_run, *found)
-    # Not the worktree's base: after a merge of main, main's changes aren't the ticket's.
-    change = f"{merge_base(ctx)}...HEAD"
+    diff, files = reviewed_change(ctx)
     inputs = ReviewInputs(
         ticket_id=ctx.ticket_id,
         title=ctx.ticket.meta.title,
         body=ctx.ticket.body,
         done_when=done_when,
         gate_checked=checked,
-        diff=_git(ctx, "diff", change),
-        changed_files=changed_paths(ctx.worktree.path, change),
+        diff=diff,
+        changed_files=files,
         gate_summary=tuple(GateLine(r.name, r.command, r.status.value) for r in gate_run.results),
         worktree=ctx.worktree.path,
     )

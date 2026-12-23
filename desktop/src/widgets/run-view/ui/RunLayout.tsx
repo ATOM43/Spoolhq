@@ -3,6 +3,7 @@ import { useMemo, useState, type ReactNode } from "react";
 
 import {
   FailureBadge,
+  Resolutions,
   useArtifact,
   type LoadProgress,
   type RunDetail,
@@ -126,6 +127,9 @@ export function RunLayout({
         {usage ? (
           <span className="font-mono text-sm text-ink-muted">{usage}</span>
         ) : null}
+        <div className="basis-full empty:hidden">
+          <Resolutions resolutions={run.resolutions} />
+        </div>
       </div>
       <div className="flex min-h-0 flex-1">
         <section

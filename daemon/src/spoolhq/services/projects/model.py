@@ -155,6 +155,8 @@ class Limits(_Strict):
     max_overload_resumes: int = Field(default=3, ge=0, le=10)
     """Automatic resumes after a provider overload, in a row, before the run waits for a
     person (T91)."""
+    max_resolutions: int = Field(default=2, ge=0, le=10)
+    """How many times the block resolver may act on one ticket, ever (T95)."""
 
 
 def _check_path_pattern(value: str) -> str:

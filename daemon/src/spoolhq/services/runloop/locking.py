@@ -55,9 +55,17 @@ def head(ctx: RunContext) -> str:
     return _git(ctx, "rev-parse", "HEAD").strip()
 
 
-def spoolhq_commit(ctx: RunContext, attempt: Attempt, paths: list[str], what: str) -> str | None:
-    """Commit ``paths`` (only those) as SpoolHQ: author ``SPOOLHQ_AUTHOR``, subject
-    ``spool: T12 attempt 3 · <what> by SpoolHQ``. The new sha, or None when nothing changed."""
+def spoolhq_commit(
+    ctx: RunContext,
+    attempt: Attempt,
+    paths: list[str],
+    what: str,
+    *,
+    author: str = SPOOLHQ_AUTHOR,
+    body: str = "",
+) -> str | None:
+    """Commit ``paths`` (only those) as SpoolHQ: ``author``, subject ``spool: T12 attempt 3 ·
+    <what> by SpoolHQ``, then ``body``. The new sha, or None when nothing changed."""
     if not paths:
         return None
     indexed = set(_git(ctx, "ls-files", "-z", "--", *paths).split("\0"))
@@ -74,14 +82,15 @@ def spoolhq_commit(ctx: RunContext, attempt: Attempt, paths: list[str], what: st
         "user.useConfigOnly=true",
         "commit",
         "--no-verify",
-        f"--author={SPOOLHQ_AUTHOR}",
+        f"--author={author}",
         "-m",
         message,
+        *(("-m", body) if body else ()),
     )
     return head(ctx)
 
 
-def _restore(ctx: RunContext, source: str, paths: list[str]) -> None:
+def restore(ctx: RunContext, source: str, paths: list[str]) -> None:
     """Make ``paths`` what they are at ``source``: tracked ones restored (removed when
     ``source`` has none), untracked ones deleted."""
     if not paths:
@@ -98,7 +107,7 @@ def _restore(ctx: RunContext, source: str, paths: list[str]) -> None:
             (ctx.worktree.path / path).unlink(missing_ok=True)
 
 
-def _changed(ctx: RunContext) -> list[str]:
+def uncommitted(ctx: RunContext) -> list[str]:
     out = _git(ctx, "status", "--porcelain", "-z", "--untracked-files=all")
     return sorted({entry[3:] for entry in out.split("\0") if len(entry) > 3})
 
@@ -135,7 +144,7 @@ def refuse_lockfiles(ctx: RunContext, attempt: Attempt, start: str) -> Step | No
     files = edited_lockfiles(ctx, start)
     if not files:
         return None
-    _restore(ctx, start, files)
+    restore(ctx, start, files)
     sha = spoolhq_commit(ctx, attempt, files, "lockfiles restored")
     record_lock(ctx.run_log, attempt, {"status": "lockfile_edited", "files": files, "commit": sha})
     ctx.step("policy", "failed", attempt)
@@ -269,14 +278,14 @@ def _run_lock(
     ctx.phase("lock", f"{label} · lock · {command}", attempt)
     timeout = ctx.project.gates.command_timeouts().get("install", DEFAULT_TIMEOUT_S)
     result = try_command("install", command, ctx.worktree.path, timeout, ctx.flags.cancel)
-    changed = _changed(ctx)
+    changed = uncommitted(ctx)
     others = [path for path in changed if not is_lockfile(path)]
     if ctx.flags.cancel.is_set():
-        _restore(ctx, "HEAD", changed)
+        restore(ctx, "HEAD", changed)
         return None  # the caller's next check stops the run
     record |= {"command": command}
     if result.status is not GateStatus.PASSED:
-        _restore(ctx, "HEAD", changed)
+        restore(ctx, "HEAD", changed)
         if recipe := missing_recipe(ctx, argv, result):
             log.finish_attempt(attempt.id, AttemptStatus.ERROR)
             record_lock(log, attempt, record | {"status": "lock_failed", "missing": recipe})
@@ -296,7 +305,7 @@ def _run_lock(
         )
         return send_back(ctx, attempt, message, Failure(FailureClass.INSTALL, ("lock",)))
     if others:
-        _restore(ctx, "HEAD", changed)
+        restore(ctx, "HEAD", changed)
         log.finish_attempt(attempt.id, AttemptStatus.ERROR)
         record_lock(log, attempt, record | {"status": "lock_failed", "files": others})
         return Ending(
@@ -376,7 +385,7 @@ def settle_declined(ctx: RunContext, attempt: Attempt) -> None:
     ]
     manifests = sorted({change["manifest"] for change in declined})
     for manifest in manifests:
-        _restore(ctx, _kept(ctx, str(lock["base"]), manifest, approved), [manifest])
+        restore(ctx, _kept(ctx, str(lock["base"]), manifest, approved), [manifest])
     sha = spoolhq_commit(ctx, attempt, manifests, "declined dependencies removed")
     record_lock(ctx.run_log, held, {**lock, "status": "declined", "commit": sha})
     text = f"{ctx.ticket_id} · dependencies · declined {_listed(declined)}; put back"
@@ -396,7 +405,7 @@ def recover_install(ctx: RunContext, attempt: Attempt) -> tuple[list[str], Step 
     listed = _git(ctx, "diff", "--name-only", "--no-renames", "-z", base, "HEAD")
     restored = sorted(path for path in listed.split("\0") if is_lockfile(path))
     if restored:
-        _restore(ctx, base, restored)
+        restore(ctx, base, restored)
         sha = spoolhq_commit(ctx, attempt, restored, "lockfiles restored from main")
         record_lock(ctx.run_log, attempt, {"status": "restored", "files": restored, "commit": sha})
         text = f"{ctx.ticket_id} attempt {attempt.number} · install · restored from main: "

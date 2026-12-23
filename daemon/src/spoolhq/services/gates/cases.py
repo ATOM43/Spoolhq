@@ -22,6 +22,9 @@ says the same for the other gates: gate name to the assertions its passing prove
 ``declined`` lists the "Done when" items the authoring pass found no case could check,
 with why; the gate reports ``not_checked`` for them.
 
+``resolved`` lists the items SpoolHQ's block resolver changed on this branch (T95), with
+the ticket's text and the text judged instead; no gate decides those again.
+
 The file is untrusted (written by an agent, editable by anyone): it is parsed with
 ruamel's safe loader and validated here; nothing in it is ever run through a shell.
 See ``docs/gates.md#acceptance``.
@@ -203,11 +206,23 @@ class ItemAssertions(_Strict):
     ``CaseFile``; a gate not listed proves none of them."""
 
 
+class Resolved(_Strict):
+    """A "Done when" item the block resolver changed, or whose cases it changed (T95)."""
+
+    item: int = Field(ge=1)
+    was: Text | None = None
+    """The ticket file's own text, which stays as written there; an item that no longer
+    reads like this was edited since, and ``text`` doesn't apply."""
+    text: Text | None = None
+    """The text judged instead; ``None`` when only its cases changed."""
+
+
 class CaseFile(_Strict):
     ticket: Text
     items: list[ItemAssertions] = Field(default=[], max_length=MAX_CASES)
     cases: list[Case] = Field(max_length=MAX_CASES)
     declined: list[Declined] = Field(default=[], max_length=MAX_CASES)
+    resolved: list[Resolved] = Field(default=[], max_length=MAX_CASES)
 
     @model_validator(mode="after")
     def _asserts(self) -> "CaseFile":
@@ -322,9 +337,10 @@ def dump_cases(
     cases: tuple[Case, ...],
     declined: tuple[Declined, ...] = (),
     items: tuple[ItemAssertions, ...] = (),
+    resolved: tuple[Resolved, ...] = (),
 ) -> str:
     """The file SpoolHQ commits: a header ending in the hash of the rest, then the items'
-    assertions, the cases and the declined items, in a stable form."""
+    assertions, the cases, the declined and the resolved items, in a stable form."""
     data: dict[str, Any] = {"ticket": ticket_id}
     if items:
         data["items"] = [entry.model_dump(exclude_defaults=True) for entry in items]
@@ -333,6 +349,8 @@ def dump_cases(
     ]
     if declined:
         data["declined"] = [item.model_dump() for item in declined]
+    if resolved:
+        data["resolved"] = [entry.model_dump(exclude_none=True) for entry in resolved]
     yaml = YAML(typ="safe", pure=True)
     yaml.default_flow_style = False
     yaml.representer.sort_base_mapping_type_on_output = False

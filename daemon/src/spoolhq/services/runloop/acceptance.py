@@ -95,19 +95,21 @@ def main_cases(settings: Project, ticket_id: str) -> MainCases | None:
 
 def review_cases(
     worktree: Path, settings: Project, ticket_id: str
-) -> tuple[frozenset[int], tuple[Case, ...], tuple[ItemAssertions, ...]]:
-    """The numbers of the "Done when" items the authoring pass declined, the cases, and the
-    items' assertions (``gate_checked``'s last arguments, in its order), from the
-    worktree's case file the acceptance gate ran; none without a readable file (the gate
-    then reports not_checked itself)."""
+) -> tuple[frozenset[int], tuple[Case, ...], tuple[ItemAssertions, ...], frozenset[int]]:
+    """The numbers of the "Done when" items the authoring pass declined, the cases, the
+    items' assertions and the numbers of the items the block resolver changed
+    (``gate_checked``'s last arguments, in its order), from the worktree's case file the
+    acceptance gate ran; none without a readable file (the gate then reports not_checked
+    itself)."""
     try:
         found = load_cases(worktree, settings.gates.acceptance_dir, ticket_id)
     except CaseError:
         found = None
     if found is None:
-        return frozenset(), (), ()
+        return frozenset(), (), (), frozenset()
     declined = frozenset(d.item for d in found.declined)
-    return declined, tuple(found.cases), tuple(found.items)
+    resolved = frozenset(entry.item for entry in found.resolved)
+    return declined, tuple(found.cases), tuple(found.items), resolved
 
 
 def case_counts(settings: Project, ticket_ids: Iterable[str]) -> dict[str, int]:

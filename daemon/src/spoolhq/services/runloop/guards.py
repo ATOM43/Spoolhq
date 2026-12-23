@@ -5,10 +5,11 @@ moving meanwhile never counts.
 """
 
 from spoolhq.services.agents import changed_settings, repo_settings_refusal
-from spoolhq.services.gates import FileChange
-from spoolhq.services.git import run_git
+from spoolhq.services.gates import FileChange, case_path
+from spoolhq.services.git import changed_paths, run_git
 from spoolhq.services.notes import is_notes_path
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
+from spoolhq.services.runloop.resolutions import resolver_commits
 from spoolhq.services.runs import Attempt, AttemptStatus
 
 # Agent settings at any depth (repo_settings.is_settings_path), so git never lists
@@ -78,14 +79,40 @@ def edited_notes(ctx: RunContext) -> list[str]:
     return sorted(path for path in changed if is_notes_path(path))
 
 
+def resolved_case_file(ctx: RunContext) -> str | None:
+    """The ticket's case file, while it is exactly what the block resolver last committed on
+    this branch (T95): SpoolHQ's change, neither the agent's edit nor work to review."""
+    commits = resolver_commits(ctx.run_log, ctx.run.id)
+    if not commits:
+        return None
+    path = case_path(ctx.project.gates.acceptance_dir, ctx.ticket_id)
+    refs = [f"{commit}:{path}" for commit in (commits[-1], "HEAD")]
+    blobs = [run_git(("rev-parse", "--verify", "-q", ref), ctx.worktree.path) for ref in refs]
+    same = all(b.returncode == 0 for b in blobs) and blobs[0].stdout == blobs[1].stdout
+    return path if same else None
+
+
+def reviewed_change(ctx: RunContext, *, notes: bool = True) -> tuple[str, tuple[str, ...]]:
+    """The ticket's diff and the files in it, less the block resolver's own change; without
+    ``notes``, less the notes files too, which hold the agent's run note once written."""
+    # Not the worktree's base: after a merge of main, main's changes aren't the ticket's.
+    change, own = f"{merge_base(ctx)}...HEAD", resolved_case_file(ctx)
+    files = changed_paths(ctx.worktree.path, change)
+    out = [path for path in files if path == own or (not notes and is_notes_path(path))]
+    diff = _git(ctx, "diff", change, "--", ".", *(f":(exclude,literal){path}" for path in out))
+    return diff, tuple(path for path in files if path not in out)
+
+
 def edited_cases(ctx: RunContext) -> list[str]:
     """Every file under ``gates.acceptance_dir`` the branch adds, changes or deletes since
     the merge base with the default branch. Any change counts: loosening a case is the
-    YAML form of a skip marker. SpoolHQ commits the cases to main before the branch."""
+    YAML form of a skip marker. SpoolHQ commits the cases to main before the branch; what
+    its block resolver committed on the branch isn't the agent's."""
     folder = ctx.project.gates.acceptance_dir.strip("/")
     since = f"{merge_base(ctx)}...HEAD"
     changed = _git(ctx, "diff", "--name-only", "--no-renames", "-z", since, "--", folder)
-    return sorted(path for path in changed.split("\0") if path)
+    own = resolved_case_file(ctx)
+    return sorted(path for path in changed.split("\0") if path and path != own)
 
 
 def protected_edit(ctx: RunContext) -> str | None:

@@ -19,6 +19,7 @@ function run(extra: Partial<RunDetail>): RunDetail {
     reset_at: null,
     progress_note: null,
     attempts: [],
+    resolutions: [],
     ...extra,
   };
 }

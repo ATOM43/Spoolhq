@@ -275,3 +275,37 @@ def test_reading_never_recovers_a_stale_run(workspace: Path, clock: FixedClock) 
         assert run.ended_at is None
         assert len(reader.events_since(0)) == 8
     assert state_db_path(workspace).read_bytes() == before
+
+
+RESOLUTION = {
+    "attempt": 2,
+    "fingerprint": "review:item 3",
+    "block": "no progress: attempts 1 and 2 failed the same way, review (item 3)",
+    "status": "applied",
+    "reason": "A row without an origin revision has nothing to link to.",
+    "changes": [{"what": "item 3", "before": "Each row links", "after": "Each full row links"}],
+    "commit": "1a2b3c4d5e6f",
+    "ignored": [],
+}
+
+
+def test_runs_show_lists_what_the_resolver_changed_on_the_ticket(
+    workspace: Path, clock: FixedClock
+) -> None:
+    first, second = seed(workspace, clock)
+    with RunLog(workspace, clock=clock, daemon_instance="x") as log:
+        log.append_event(first, EventKind.RESOLUTION, RESOLUTION)
+
+    out = runner.invoke(app, ["runs", "show", "demo", str(first)]).output
+
+    assert (
+        "⚠ Changed by SpoolHQ's resolver\n"
+        f"  run {first}, after attempt 2: changed item 3 · commit 1a2b3c4\n"
+        "    blocked on: no progress: attempts 1 and 2 failed the same way, review (item 3)\n"
+        "    why: A row without an origin revision has nothing to link to.\n"
+        "    item 3\n"
+        "      before: Each row links\n"
+        "      after:  Each full row links\n"
+    ) in out
+    other = runner.invoke(app, ["runs", "show", "demo", str(second)]).output
+    assert "resolver" not in other

@@ -51,6 +51,24 @@ const RUN: Schemas["RunDetail"] = {
     attempt(2, "gates_failed"),
     attempt(3, "gates_failed"),
   ],
+  resolutions: [
+    {
+      run_id: 7,
+      attempt: 2,
+      status: "applied",
+      block: "no progress",
+      reason: "No row without a value can link.",
+      changes: [
+        {
+          what: "item 3",
+          before: "Each row links",
+          after: "Each full row links",
+        },
+      ],
+      commit: "1a2b3c4d5e6f",
+      ignored: [],
+    },
+  ],
 };
 
 const event = (seq: number, number: number): EventEnvelope => ({
@@ -222,6 +240,15 @@ describe("Replay", () => {
     expect(
       region.queryByRole("button", { name: "Show current run" }),
     ).toBeNull();
+  });
+
+  it("lists what the block resolver changed on the ticket", async () => {
+    show(2);
+    await userEvent.click(
+      await screen.findByText("Changed by SpoolHQ's resolver"),
+    );
+    expect(screen.getByText("Each row links")).toBeVisible();
+    expect(screen.getByText("Each full row links")).toBeVisible();
   });
 
   it("opens the last attempt with the run's outcome and no Next", async () => {

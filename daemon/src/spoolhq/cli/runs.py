@@ -16,12 +16,19 @@ import typer
 
 from spoolhq.cli.common import fail, settings, table
 from spoolhq.services.projects import ProjectError, project_dir
-from spoolhq.services.runloop import describe, describe_lock, gates_report
+from spoolhq.services.runloop import (
+    describe,
+    describe_lock,
+    describe_resolutions,
+    gates_report,
+    ticket_resolutions,
+)
 from spoolhq.services.runs import (
     ArtifactName,
     Attempt,
     EventKind,
     Run,
+    RunKind,
     RunLog,
     RunLogError,
     Usage,
@@ -209,6 +216,8 @@ def show_command(
             if event.kind is EventKind.INTEGRATE
         ]
         resets = [reset_text(event) for event in mark_resets(run_log) if event.run_id == run_id]
+        is_ticket = run.kind is RunKind.TICKET
+        resolved = ticket_resolutions(run_log, run.ticket_id) if is_ticket else []
 
     fields = {
         "id": str(run.id),
@@ -229,6 +238,11 @@ def show_command(
     width = max(len(key) for key in fields) + 1
     for key, value in fields.items():
         typer.echo(f"{key + ':':<{width}} {value}")
+
+    if resolved:
+        typer.echo("")
+        for line in describe_resolutions(resolved):
+            typer.echo(line)
 
     typer.echo("")
     if not attempts:

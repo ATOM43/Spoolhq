@@ -61,6 +61,7 @@ from spoolhq.services.runloop.integrator import IntegrationResult, IntegrationSt
 from spoolhq.services.runloop.model import Merged, RunContext
 from spoolhq.services.runloop.policy import DeliveryMode, describe
 from spoolhq.services.runloop.quality import record_merge, run_gates
+from spoolhq.services.runloop.resolver import land_resolutions
 from spoolhq.services.runs import (
     EventKind,
     Integration,
@@ -313,6 +314,7 @@ class LocalIntegrator:
         if problem:
             self._abandon(ctx, journal, restore=True)
             return _result(IntegrationStatus.FAILED, problem)
+        land_resolutions(ctx)  # each its own commit, under the squash of the agent's work
         note, title = ctx.run.progress_note, ctx.ticket.meta.title
         sha = commit_staged(path, commit_message(tid, title, note, ctx.run.id, converted))
         journal = self._state(ctx, journal, IntegrationState.COMMITTED, sha)

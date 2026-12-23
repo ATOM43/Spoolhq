@@ -62,6 +62,11 @@ from spoolhq.services.runloop.policy import (
     path_matches,
 )
 from spoolhq.services.runloop.polling import GitHubPoller
+from spoolhq.services.runloop.resolutions import (
+    Resolution,
+    describe_resolutions,
+    ticket_resolutions,
+)
 from spoolhq.services.runloop.resume import RESUME_DELAY, ResumeTimer
 from spoolhq.services.runloop.shutdown import cancel_all
 
@@ -101,6 +106,7 @@ __all__ = [
     "NotFoundError",
     "PlanJobs",
     "PolicyDecision",
+    "Resolution",
     "ResumeTimer",
     "RunActiveError",
     "RunContext",
@@ -112,6 +118,7 @@ __all__ = [
     "delivery_mode",
     "describe",
     "describe_lock",
+    "describe_resolutions",
     "drive",
     "evaluate",
     "next_kind",
@@ -122,5 +129,6 @@ __all__ = [
     "take_run_lock",
     "TicketGit",
     "TicketRuns",
+    "ticket_resolutions",
     "ticket_runs",
 ]

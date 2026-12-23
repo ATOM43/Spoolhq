@@ -97,6 +97,9 @@ class EventKind(StrEnum):
     COVERAGE_RESET = "coverage.reset"
     """A person lowered the coverage mark (``spool coverage reset``), never a run."""
     POLICY_DECISION = "policy.decision"
+    RESOLUTION = "resolution"
+    """The block resolver acted on a blocked ticket (T95): what it changed, before and
+    after, or why nothing changed (``runloop/resolutions.py``)."""
     TRACKER_FAILED = "tracker.failed"
     """A tracker action failed for good: ``{"action", "ticket_id", "error"}`` (T24)."""
 

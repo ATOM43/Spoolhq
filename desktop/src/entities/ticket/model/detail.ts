@@ -70,6 +70,8 @@ export function ruleLabel({ rule, detail }: RuleHit): string {
       return "Marked review-required";
     case "needs_human":
       return "Reviewer: needs human";
+    case "resolver_touched":
+      return detail;
     case "hold_mode":
       return "Hold mode: every ticket waits";
     default:

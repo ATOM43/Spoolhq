@@ -442,5 +442,5 @@ def test_review_cases_come_from_the_worktree_case_file(tmp_path: Path) -> None:
         "ticket: T11\ncases: []\ndeclined:\n- {item: 2, reason: a}\n- {item: 4, reason: b}\n",
         encoding="utf-8",
     )
-    assert review_cases(tmp_path, project, "T11") == ({2, 4}, (), ())
-    assert review_cases(tmp_path, project, "T99") == (frozenset(), (), ())
+    assert review_cases(tmp_path, project, "T11") == ({2, 4}, (), (), frozenset())
+    assert review_cases(tmp_path, project, "T99") == (frozenset(), (), (), frozenset())

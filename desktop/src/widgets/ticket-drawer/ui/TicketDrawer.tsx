@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { TicketEditForm } from "@/features/ticket-edit";
 import { useProject } from "@/entities/project";
+import { Resolutions } from "@/entities/run";
 import {
   TicketStatusBadge,
   useTicketDetail,
@@ -254,6 +255,7 @@ function Columns({
           ) : null}
         </DetailState>
       ) : null}
+      <Resolutions resolutions={data?.resolutions} />
       <ReadSections
         project={project}
         ticket={ticket}

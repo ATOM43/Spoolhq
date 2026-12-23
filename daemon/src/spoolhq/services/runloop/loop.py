@@ -25,7 +25,6 @@ from spoolhq.services.runloop.acceptance import needs_authoring, prepare_cases
 from spoolhq.services.runloop.delivery import Delivery
 from spoolhq.services.runloop.integrator import Integrator
 from spoolhq.services.runloop.lock import active_message, take_run_lock
-from spoolhq.services.runloop.machine import drive, next_kind
 from spoolhq.services.runloop.model import (
     Active,
     Agents,
@@ -42,6 +41,7 @@ from spoolhq.services.runloop.model import (
     record_step,
     user_errors,
 )
+from spoolhq.services.runloop.resolver import as_judged, drive_ticket, resume_kind
 from spoolhq.services.runloop.resume import ResumeTimer
 from spoolhq.services.runloop.unattended import Session, carries_on
 from spoolhq.services.runs import (
@@ -133,7 +133,7 @@ class RunLoop:
             workspace=workspace,
             projects_dir=self.projects_dir,
             home=self.home,
-            ticket=ticket,
+            ticket=as_judged(ticket, settings, worktree.path, run_log, run.id),
             run=run,
             run_log=run_log,
             worktrees=manager,
@@ -219,7 +219,7 @@ class RunLoop:
             while True:
                 ctx.ceiling = session.watch(ctx) if session is not None else None
                 try:
-                    ending = drive(ctx, kind)
+                    ending = drive_ticket(ctx, kind)
                 except Exception as exc:
                     logger.exception("the run failed", extra={"run_id": ctx.run.id})
                     ending = Ending(EndKind.BLOCKED, f"internal error: {exc}")
@@ -450,7 +450,7 @@ class RunLoop:
             active = Active(ticket.id, found.id, Flags(), lock=lock, session=session)
             self._active[project] = active
             ctx.phase("resumed", f"{ticket.id} · resumed (run {found.id})")
-            kind = kind or next_kind(run_log.list_attempts(found.id))
+            kind = kind or resume_kind(run_log, found.id)
             self._spawn(active, ctx, kind, session is not None)  # an unattended run all goes on
             return ctx.run
 

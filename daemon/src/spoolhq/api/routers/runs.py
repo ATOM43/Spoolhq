@@ -20,6 +20,7 @@ from spoolhq.api.schemas.runs import (
     CurrentRun,
     Discarded,
     Reject,
+    ResolutionView,
     RunDetail,
     RunList,
     RunView,
@@ -33,6 +34,7 @@ from spoolhq.services.runloop import (
     diff_report,
     gates_report,
     review_report,
+    ticket_resolutions,
 )
 from spoolhq.services.runs import ArtifactName, RunKind, attempt_dir, page_events, page_runs
 
@@ -139,7 +141,13 @@ def get_run(name: ProjectName, run_id: int, request: Request) -> RunDetail:
         run, attempts = log.get_run(run_id), log.list_attempts(run_id)
     except KeyError as exc:
         raise ApiError(404, "not_found", f"no run {run_id} in {name!r}") from exc
-    return RunDetail(**RunView.of(run).model_dump(), attempts=[AttemptView.of(a) for a in attempts])
+    # A planner run has no ticket id a ticket could have.
+    found = ticket_resolutions(log, run.ticket_id) if run.kind is RunKind.TICKET else []
+    return RunDetail(
+        **RunView.of(run).model_dump(),
+        attempts=[AttemptView.of(a) for a in attempts],
+        resolutions=[ResolutionView.of(r) for r in found],
+    )
 
 
 EVENTS_LIMIT = 2000

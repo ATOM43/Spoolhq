@@ -4086,6 +4086,43 @@
         ],
         "title": "BackendView"
       },
+      "ChangeView": {
+        "properties": {
+          "what": {
+            "type": "string",
+            "title": "What"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "what",
+          "before",
+          "after"
+        ],
+        "title": "ChangeView"
+      },
       "CommandTest": {
         "properties": {
           "gate": {
@@ -6476,6 +6513,74 @@
         ],
         "title": "RepoInspectionView"
       },
+      "ResolutionView": {
+        "properties": {
+          "run_id": {
+            "type": "integer",
+            "title": "Run Id"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "applied",
+              "declined",
+              "refused",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "block": {
+            "type": "string",
+            "title": "Block"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeView"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
+          },
+          "ignored": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ignored"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "attempt",
+          "status",
+          "block",
+          "reason",
+          "changes",
+          "commit",
+          "ignored"
+        ],
+        "title": "ResolutionView",
+        "description": "One time the block resolver acted on the ticket (T95)."
+      },
       "ReviewItem": {
         "properties": {
           "text": {
@@ -6741,6 +6846,14 @@
             },
             "type": "array",
             "title": "Attempts"
+          },
+          "resolutions": {
+            "items": {
+              "$ref": "#/components/schemas/ResolutionView"
+            },
+            "type": "array",
+            "title": "Resolutions",
+            "default": []
           }
         },
         "type": "object",
@@ -7716,6 +7829,14 @@
                 "type": "null"
               }
             ]
+          },
+          "resolutions": {
+            "items": {
+              "$ref": "#/components/schemas/ResolutionView"
+            },
+            "type": "array",
+            "title": "Resolutions",
+            "default": []
           }
         },
         "type": "object",

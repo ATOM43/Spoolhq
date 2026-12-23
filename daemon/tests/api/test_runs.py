@@ -13,7 +13,9 @@ from spoolhq.services.runloop import Agents
 from spoolhq.services.runs import (
     AttemptKind,
     AttemptStatus,
+    EventKind,
     RunLog,
+    RunStatus,
     attempt_dir,
     record_commands,
     record_failure,
@@ -300,6 +302,38 @@ def test_one_run_with_its_attempts(client: TestClient, token: str, workspace: Pa
     assert [(a["number"], a["status"]) for a in body["attempts"]] == [(1, "changes_requested")]
     missing = client.get("/api/projects/demo/runs/999", headers=auth(token))
     assert (missing.status_code, missing.json()["error"]["code"]) == (404, "not_found")
+
+
+def test_a_run_and_its_ticket_carry_what_the_resolver_changed(
+    client: TestClient, token: str, workspace: Path
+) -> None:
+    (workspace / "tickets" / "T01-x.md").write_text(
+        "---\nid: T01\ntitle: X\nphase: 1\nstatus: ready\nestimate_h: 1\n---\n"
+        "\n## Done when\n- [ ] works\n",
+        encoding="utf-8",
+    )
+    log = _log(client, workspace)
+    first = log.start_run("T01")
+    change = {"what": "item 1", "before": "works", "after": "works when asked"}
+    record = {
+        "attempt": 2,
+        "fingerprint": "review:item 1",
+        "block": "no progress",
+        "status": "applied",
+        "reason": "why",
+        "changes": [change],
+        "commit": "1a2b3c4",
+        "ignored": [],
+    }
+    log.append_event(first.id, EventKind.RESOLUTION, record)
+    log.set_run_status(first.id, RunStatus.CANCELLED)
+    later = log.start_run("T01")
+    for path in (f"runs/{first.id}", f"runs/{later.id}", "tickets/T01"):
+        response = client.get(f"/api/projects/demo/{path}", headers=auth(token))
+        [found] = response.json()["resolutions"]
+        assert (found["run_id"], found["status"]) == (first.id, "applied")
+        assert found["changes"] == [change]
+        assert "fingerprint" not in found
 
 
 def test_an_attempt_carries_its_failure_class_and_repair(

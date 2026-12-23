@@ -16,7 +16,6 @@ from spoolhq.services.git import staged_changes
 from spoolhq.services.runloop.acceptance import release_held
 from spoolhq.services.runloop.dependencies import added_dependencies
 from spoolhq.services.runloop.locking import approved_names
-from spoolhq.services.runloop.machine import RETRIES_RESET
 from spoolhq.services.runloop.model import (
     NotBlockedError,
     RunActiveError,
@@ -32,6 +31,8 @@ from spoolhq.services.runloop.policy import (
     evaluate,
     waive,
 )
+from spoolhq.services.runloop.resolutions import resolver_changes
+from spoolhq.services.runloop.retries import record_unblock
 from spoolhq.services.runs import (
     ArtifactName,
     Attempt,
@@ -91,6 +92,7 @@ def decide(ctx: RunContext, main_sha: str) -> DeliveryMode:
         hold=project.run.integration == "hold" and not approved,
         new_dependencies=added,
         unanchored=project.run.unattended and ctx.ticket.meta.unanchored_criteria,
+        resolver=resolver_changes(ctx.run_log, ctx.ticket_id),
     )
     extra: dict[str, Any] = {}
     if project.run.unattended:
@@ -190,11 +192,8 @@ def unblock(
             runs = run_log.list_runs(ticket_id=ticket_id, limit=1)
         if status != "blocked" or not runs or runs[0].status is not RunStatus.BLOCKED:
             raise NotBlockedError(f"{ticket_id} is {status}, not blocked")
-        payload: dict[str, Any] = {"message": "unblocked by the user", "user_note": note.strip()}
-        attempts = run_log.list_attempts(runs[0].id)
-        if reset_retries and attempts:
-            payload[RETRIES_RESET] = attempts[-1].id
-        run_log.append_event(runs[0].id, EventKind.LOG, payload)
+        said = {"user_note": note.strip()}
+        record_unblock(run_log, runs[0].id, "unblocked by the user", said, reset=reset_retries)
         return loop._continue(settings, workspace, run_log, runs[0], None, AttemptKind.PR_CHANGES)
 
 

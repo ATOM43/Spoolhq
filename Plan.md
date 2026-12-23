@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **95 tickets in 6 phases, about 235 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **95 tickets in 6 phases, about 236 hours** for one developer.
 
 **What v1 includes**
 
@@ -156,10 +156,10 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T99](docs/plan/T99-a-passing-case-tells-the-reviewer-and-a-changed-file-can-be-read-in-full.md) | A passing case tells the reviewer, and a changed file can be read in full | 5 Release | T72, T90 | 2 |
 | [T100](docs/plan/T100-a-case-proves-the-whole-item-or-the-item-goes-to-the-reviewer.md) | A case proves the whole item, or the item goes to the reviewer | 5 Release | T99 | 3 |
 | [T94](docs/plan/T94-cases-the-authoring-rules-refuse-are-withdrawn-and-shown.md) | Cases the authoring rules refuse are withdrawn and shown | 5 Release | T90 | 3.5 |
-| [T95](docs/plan/T95-the-automatic-block-resolver.md) | The automatic block resolver | 5 Release | T92, T90, T93 | 4 |
+| [T95](docs/plan/T95-the-automatic-block-resolver.md) | The automatic block resolver | 5 Release | T92, T90, T93 | 5 |
 | [T97](docs/plan/T97-the-agent-declares-a-dependency-spoolhq-locks-it.md) | The agent declares a dependency, SpoolHQ locks it | 5 Release | T71 | 4 |
 | [T98](docs/plan/T98-a-failed-command-is-not-a-denial.md) | A failed command is not a denial | 5 Release | T71 | 2.5 |
-|  | **Total** |  |  | **235** |
+|  | **Total** |  |  | **236** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T33 → T34 → T35 → T36 → T21 → T37 → T22 → T39 → T40 → T23 → T49 → T50 → T52 → T26 (48.5 h).
 
@@ -189,7 +189,7 @@ Twenty-six tickets put a minimal face on the daemon, package it and keep it up t
 
 ## Phase 5 — Tracker, dogfood and release
 
-Thirty-six tickets connect ClickUp, build a benchmark from the hand-built dashboard, prove the tool on it, fix what the dogfood run found (T54–T60; T54, T55 and T56 land before it resumes), split this plan into one file per ticket (T61), move progress notes into those files (T63), give managed projects the same notes layout (T64), keep a vanished event-stream client out of the error log (T65), and publish v0.1.0 (milestone M2). Dogfood run 2 then produced a second fix wave (T67–T75): a stack-neutral smoke gate and the first template recipe that fills it (T67, T68), acceptance tests written from the project's own data before the implementer starts (T69, T70), failure classification and a no-progress stop in the run loop (T71), a reviewer that checks scope with the verdict computed by code (T72), and four smaller corrections (T73–T75). The existing-repo onboarding audit added two more: the origin is never a push target unless chosen (T87), and the repository's notes reach a prompt only from the worktree, with no symlink followed (T88). The block-resolution analysis added seven: an unchecked acceptance item is never a pass (T90), a provider overload pauses instead of blocking (T91), expected lists match item by item, each acceptance run starts from an empty database, and a step can read an id from a list by a field (T92, T96, T93), cases the authoring rules refuse are withdrawn and shown (T94), and an automatic resolver, for unattended runs, that edits only acceptance cases and "Done when" items, recorded and reversible (T95). The dependency investigation added one: the agent declares a dependency in its manifest and SpoolHQ approves, locks and commits it, refusing a hand-edited lockfile (T97). These land before M2.
+Thirty-six tickets connect ClickUp, build a benchmark from the hand-built dashboard, prove the tool on it, fix what the dogfood run found (T54–T60; T54, T55 and T56 land before it resumes), split this plan into one file per ticket (T61), move progress notes into those files (T63), give managed projects the same notes layout (T64), keep a vanished event-stream client out of the error log (T65), and publish v0.1.0 (milestone M2). Dogfood run 2 then produced a second fix wave (T67–T75): a stack-neutral smoke gate and the first template recipe that fills it (T67, T68), acceptance tests written from the project's own data before the implementer starts (T69, T70), failure classification and a no-progress stop in the run loop (T71), a reviewer that checks scope with the verdict computed by code (T72), and four smaller corrections (T73–T75). The existing-repo onboarding audit added two more: the origin is never a push target unless chosen (T87), and the repository's notes reach a prompt only from the worktree, with no symlink followed (T88). The block-resolution analysis added seven: an unchecked acceptance item is never a pass (T90), a provider overload pauses instead of blocking (T91), expected lists match item by item, each acceptance run starts from an empty database, and a step can read an id from a list by a field (T92, T96, T93), cases the authoring rules refuse are withdrawn and shown (T94), and an automatic resolver, off by default and for unattended runs only, that edits only acceptance cases, "Done when" items and the note to the implementer, recorded and reversible (T95). The dependency investigation added one: the agent declares a dependency in its manifest and SpoolHQ approves, locks and commits it, refusing a hand-edited lockfile (T97). These land before M2.
 
 ## Later phases
 

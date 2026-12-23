@@ -113,7 +113,12 @@ describe("Settings tab · Unattended mode", () => {
   it("with the toggle off, every dependent control is disabled and says why", async () => {
     show();
     await screen.findByLabelText(TOGGLE);
-    for (const name of [...WAIVERS, "Token ceiling", "Minute ceiling"]) {
+    for (const name of [
+      "Let an agent resolve blocked tickets",
+      ...WAIVERS,
+      "Token ceiling",
+      "Minute ceiling",
+    ]) {
       const control = screen.getByLabelText(name);
       expect(control).toBeDisabled();
       expect(control).toHaveAccessibleDescription(expect.stringContaining(OFF));
@@ -138,6 +143,28 @@ describe("Settings tab · Unattended mode", () => {
     expect(sentBody()).toEqual({
       name: "demo",
       run: { unattended: true, budget_tokens: 200000 },
+    });
+  });
+
+  it("the resolver is its own setting, off, and says what it allows", async () => {
+    settings = { name: "demo", run: { unattended: true } };
+    PUT.mockImplementation(echo);
+    show();
+    const box = await screen.findByLabelText(
+      "Let an agent resolve blocked tickets",
+    );
+    expect(box).not.toBeChecked();
+    expect(box).toHaveAccessibleDescription(
+      "Allows an agent to edit this project's acceptance criteria while you are away.",
+    );
+    await userEvent.click(box);
+    await save();
+    await waitFor(() => {
+      expect(PUT).toHaveBeenCalledTimes(1);
+    });
+    expect(sentBody()).toEqual({
+      name: "demo",
+      run: { unattended: true, resolve_blocks: true },
     });
   });
 

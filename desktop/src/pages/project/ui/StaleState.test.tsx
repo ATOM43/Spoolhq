@@ -103,6 +103,7 @@ function runOf(extra: Partial<Run> = {}): Run {
     reset_at: null,
     progress_note: null,
     attempts: [],
+    resolutions: [],
     ...extra,
   };
 }

@@ -98,6 +98,8 @@ Two kinds of item are the gates', both from `gate_checked` in `services/gates/ru
 
 The reviewer judges only what is left; its result for the item needs evidence from a changed file like any other (635), and has `source="reviewer"`. SpoolHQ adds the "partly checked by the gates" text to the item's reason, so `review.json`, the retry prompt and the Review tab show it. A case file from before T100 has cases but no assertions, so nothing says how much they prove: the item is partly covered too, the prompt says so, and the reviewer judges the whole of it (700). The same goes for a command or marked gate the file gives no assertions for (704).
 
+An item the [block resolver](run-loop.md#the-block-resolver) changed, or whose case it changed, is always the reviewer's, whatever its cases or `gate_asserts` prove (T95).
+
 ## Invalid output is retried once
 
 Invalid means no block, unparseable JSON, a schema error or a wrong set of indices. The retry is a fresh run with the same prompt plus a "Your previous answer was invalid:" section listing the errors; the previous output itself is never included. A second invalid answer gives verdict `needs_human` with summary `reviewer returned invalid output twice: <errors>` and no items. `invalid_errors` keeps every error, prefixed `attempt 1: ` or `attempt 2: `. Tokens and cost are summed over both attempts.

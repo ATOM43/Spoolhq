@@ -34,7 +34,17 @@ def ctx(repo: Path, base: str) -> RunContext:
     worktree = SimpleNamespace(path=repo, base_sha=base)
     gates = SimpleNamespace(acceptance_dir="tests/acceptance")
     project = SimpleNamespace(default_branch="main", gates=gates)
-    return cast(RunContext, SimpleNamespace(worktree=worktree, ticket_id="T01", project=project))
+    run_log = SimpleNamespace(events_since=lambda *_a, **_k: [])  # the resolver never acted
+    return cast(
+        RunContext,
+        SimpleNamespace(
+            worktree=worktree,
+            ticket_id="T01",
+            project=project,
+            run_log=run_log,
+            run=SimpleNamespace(id=1),
+        ),
+    )
 
 
 def branch(repo: Path) -> str:

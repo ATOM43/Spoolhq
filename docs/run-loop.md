@@ -168,6 +168,40 @@ With `run.unattended: true` ([project.yaml](project-yaml.md)) nobody needs to be
 
 The session (ceilings, runs counted with their starting tokens, working time) is stored as JSON on the run it is working on (`runs.unattended`, schema 13), updated before every attempt and when the worker stops. `resume` of a paused or interrupted run that carries one continues it as an unattended `run all` with the same totals, so a daemon restart loses at most one step's working time.
 
+## The block resolver
+
+With `run.unattended` **and** `run.resolve_blocks` on, a ticket that blocks is first looked at by one more agent, which decides whether the ticket itself is what is wrong (T95, decisions 708–716). It is off by default: it allows an agent to edit this project's acceptance criteria while you are away. The code is `services/runloop/resolver.py` (when, what it sees, the commit), `resolver_answer.py` (its answer, the limits, the allowlist; pure) and `resolutions.py` (the record).
+
+**When.** `drive_ticket` wraps the state machine, so it sees every block. The resolver acts only if both settings are on (read again at that moment), the last attempt has a [failure](#failure-classes), that failure's fingerprint was never resolved on this ticket, it acted fewer than `limits.max_resolutions` times on the ticket over all its runs (a run of it that ended without an answer doesn't count), no budget or ceiling is reached, and the worktree is clean with no edit of the cases by the agent. Otherwise the block waits for you as always.
+
+**What it sees.** A fresh, read-only run on the planner's backend, in an empty temporary repository, with the prompt `resolver.md.j2` (overridable in `<workspace>/prompts/`): the ticket, its items and their assertions, the case file, the block reason, the failing gates' output, the reviewer's result per item, and the diff without notes files. Never the implementer's run note or reasoning. Its messages are in the attempt's `transcript.jsonl`, and its tokens count on that attempt.
+
+**What it may answer.** One JSON object in a `<resolution>` block: a `note` for the implementer, an `item_edit`, a `case_edit`, or `decline`. Prose is never interpreted. An unknown field is refused by name, and a `verdict` is ignored and recorded as ignored.
+
+**What it can't do**, checked in code after it answers:
+
+- An item edit may not have fewer assertions than before, nor repeat one.
+- A changed case keeps its name and item, and may run only what [any case may](gates.md#acceptance).
+- **By path:** the files git says changed must be exactly the ticket's case file. Its path comes from the settings, never from the answer.
+- **By section:** the ticket as judged before and after may differ only in the words of the edited items (no other section, box or check marker), and the case file only in those items' entries.
+
+Anything else is refused, the worktree is put back, and the ticket stays blocked.
+
+**Where an edit lives.** Ticket files are outside git, so the resolver never writes them. An edited item's new text goes into the ticket's case file under `resolved`, next to its assertions, on the ticket's branch:
+
+```yaml
+resolved:
+- item: 3
+  was: Each row links to …          # the ticket file's text; edit it there and yours wins
+  text: Each row with both values links to …
+```
+
+It is laid over the ticket wherever it is judged (`as_judged`), read from the resolver's own commit and not from the worktree. Each resolution is one commit by `SpoolHQ resolver <spoolhq@localhost>`, kept apart from the agent's squash when the ticket lands, so `git revert` of it undoes all of it and none of the agent's work. A GitHub "squash and merge" of the pull request would fold them together. A note changes no file, so it has no commit.
+
+**After it.** The implementer gets a fresh round, told what changed and that an agent, not you, did it. A `resolved` item is never gate-checked again: [the reviewer judges it](review.md#items-the-gates-checked). If the work is still rejected, the ticket blocks with the new block and what the resolver tried. The ticket stays marked for good: "Changed by SpoolHQ's resolver", with each text before and after, in the Run tab, the ticket drawer and `spool runs show`; and the [merge policy](merge-policy.md#the-rules) opens a pull request for it, or waits for your approval without a remote.
+
+Every time it acts, one `resolution` event holds the block, the fingerprint, the status (`applied`, `declined`, `refused`, `failed`), the reason, and each change before and after.
+
 ## The integration seam
 
 ```python

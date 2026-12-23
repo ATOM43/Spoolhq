@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from spoolhq.services.runloop import Current, Merged, describe, describe_lock
+from spoolhq.services.runloop import Current, Merged, Resolution, describe, describe_lock
 from spoolhq.services.runs import Attempt, Run, RunPage, RunStats
 
 NOTE_MAX = 100_000
@@ -288,8 +288,39 @@ class AttemptView(BaseModel):
         )
 
 
+class ChangeView(BaseModel):
+    what: str
+    """``item 3``, ``case "rows link"`` or ``unblock note``."""
+    before: str | None
+    after: str | None
+    """Null: withdrawn."""
+
+
+class ResolutionView(BaseModel):
+    """One time the block resolver acted on the ticket (T95)."""
+
+    run_id: int
+    attempt: int
+    """The attempt whose failure blocked the ticket."""
+    status: Literal["applied", "declined", "refused", "failed"]
+    """Only ``applied`` changed anything."""
+    block: str
+    reason: str
+    changes: list[ChangeView]
+    commit: str | None
+    """Its own commit on the ticket's branch; null for a note, which changes no file."""
+    ignored: list[str]
+
+    @classmethod
+    def of(cls, found: Resolution) -> "ResolutionView":
+        data = asdict(found)
+        return cls(**{name: data[name] for name in cls.model_fields})
+
+
 class RunDetail(RunView):
     attempts: list[AttemptView]
+    resolutions: list[ResolutionView] = []
+    """What the block resolver did to the run's ticket, in this run or an earlier one."""
 
 
 class RunRow(RunView):

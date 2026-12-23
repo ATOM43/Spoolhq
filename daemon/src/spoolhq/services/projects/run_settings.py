@@ -23,6 +23,9 @@ class RunSettings(BaseModel):
 
     integration: Literal["local", "hold"] = "local"
     unattended: bool = False
+    resolve_blocks: bool = False
+    """Unattended only: an agent may edit a blocked ticket's acceptance criteria (T95,
+    docs/run-loop.md#the-block-resolver)."""
     unattended_allow: list[UnattendedRule] = Field(default_factory=list)
     """Rules unattended mode may grant anyway, one by one. ``ALWAYS_BLOCK`` is refused."""
     budget_tokens: int | None = Field(default=None, ge=1)

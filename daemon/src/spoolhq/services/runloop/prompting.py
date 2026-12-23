@@ -149,9 +149,11 @@ def previous_attempt(
     feedback: dict[str, Any] = {}
     if kind is AttemptKind.PR_CHANGES:  # stored by polling.py or approval.reject
         events = ctx.run_log.events_since(0, run_id=ctx.run.id, limit=100_000)
-        keys = ("pr_review", "user_note")
+        keys = ("pr_review", "user_note", "resolver_note")
         logged = [e.payload for e in events if e.kind is EventKind.LOG and e.payload.keys() & keys]
         feedback = logged[-1] if logged else {}
+        if "resolver_note" in feedback:  # an agent's (T95), so never shown as the user's
+            note = "\n\n".join(filter(None, [note, str(feedback["resolver_note"])]))
     return PreviousAttempt(
         kind=kind.value,
         number=last.number,
