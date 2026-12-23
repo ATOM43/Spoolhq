@@ -5,7 +5,6 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -51,16 +50,20 @@ def just(repo: Path, recipe: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-@pytest.fixture(scope="module")
-def generated(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
-    """A generated copy, installed once for the lint tests."""
-    repo = tmp_path_factory.mktemp("fastapi-react") / "demo"
+def generate(repo: Path) -> Path:
+    """A generated copy at ``repo``, installed."""
     with open_template("fastapi-react") as template:
         render(template, repo, "demo")
     init_repo(repo, "main", None)
     installed = just(repo, "install")
     assert installed.returncode == 0, installed.stdout + installed.stderr
-    yield repo
+    return repo
+
+
+@pytest.fixture(scope="module")
+def generated(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """One copy, shared by the lint tests."""
+    return generate(tmp_path_factory.mktemp("fastapi-react") / "demo")
 
 
 @pytest.mark.usefixtures("git_identity")
@@ -207,19 +210,22 @@ cases:
 
 
 def test_a_fresh_project_keeps_its_state_in_spoolhq_data_dir_and_repeats(
-    generated: Path, tmp_path: Path
+    tmp_path: Path,
 ) -> None:
     """T96: started with SPOOLHQ_DATA_DIR on a new, empty folder, its database goes there,
-    so a counting case passes on every run and nothing lands in the repository."""
+    so a counting case passes on every run and nothing lands in the repository. Python's
+    bytecode isn't the app's state, so none is written."""
+    repo = generate(tmp_path / "demo")
+    env = {**gate_env(os.environ, platform=sys.platform), "PYTHONDONTWRITEBYTECODE": "1"}
     found = parse_cases(ITEM_CASES, "T01")
-    before = run_git(generated, "status", "--porcelain", "--ignored")
+    before = run_git(repo, "status", "--porcelain", "--ignored")
     results = [
         run_acceptance(
-            generated,
+            repo,
             found,
             start="just start",
             allowed=(),
-            env=gate_env(os.environ, platform=sys.platform),
+            env=env,
             timeout_s=180,
             log_path=tmp_path / f"run-{number}" / "acceptance.log",
             not_checked="",
@@ -227,5 +233,5 @@ def test_a_fresh_project_keeps_its_state_in_spoolhq_data_dir_and_repeats(
         for number in (1, 2)
     ]
     assert [r.status for r in results] == [GateStatus.PASSED] * 2, results[-1].excerpt
-    assert not (generated / "backend" / "app.db").exists()
-    assert run_git(generated, "status", "--porcelain", "--ignored") == before
+    assert not (repo / "backend" / "app.db").exists()
+    assert run_git(repo, "status", "--porcelain", "--ignored") == before
