@@ -61,7 +61,7 @@ from spoolhq.services.runloop.locking import (
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.preinstall import install_worktree
 from spoolhq.services.runloop.prompting import implementer_prompt
-from spoolhq.services.runloop.quality import run_gates
+from spoolhq.services.runloop.quality import offered_report, run_gates
 from spoolhq.services.runloop.repair import run_format
 from spoolhq.services.runloop.retries import (
     Step,
@@ -286,6 +286,7 @@ def run_review(ctx: RunContext, attempt: Attempt, gate_run: GateRun) -> ReviewRe
         gate_summary=tuple(GateLine(r.name, r.command, r.status.value) for r in gate_run.results),
         worktree=ctx.worktree.path,
         notes_home=ctx.notes_home,
+        coverage_report=offered_report(ctx, files),
     )
     before = _worktree_state(ctx)
     result = review(

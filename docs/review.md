@@ -6,7 +6,7 @@ The code is `services/review/`: the inputs and result in `model.py`, the `<revie
 
 ## What the reviewer sees, and never sees
 
-`ReviewInputs` holds the ticket (`ticket_id`, `title`, `body`), its "Done when" items (`done_when`), which items the gates checked (`gate_checked`: item index → result), the diff (`git diff <base>...HEAD`, from the merge base with the default branch, so main merged into the branch is not the ticket's change), the changed files (both names of a renamed one), one line per gate (`gate_summary`: name, command, status) and the worktree, which is the agent's working directory so it can read the code around the diff.
+`ReviewInputs` holds the ticket (`ticket_id`, `title`, `body`), its "Done when" items (`done_when`), which items the gates checked (`gate_checked`: item index → result), the diff (`git diff <base>...HEAD`, from the merge base with the default branch, so main merged into the branch is not the ticket's change), the changed files (both names of a renamed one), the [coverage report](#the-coverage-report) when this run's test gate wrote one (`coverage_report`), one line per gate (`gate_summary`: name, command, status) and the worktree, which is the agent's working directory so it can read the code around the diff.
 
 It has **no field** for the implementer's transcript, its summary or its progress note, so they can't be passed in (a test asserts the field names). The reviewer judges the code, not the implementer's claim about it. Each review is a new `claude` process with no session reuse (`--no-session-persistence`, as for every run).
 
@@ -64,6 +64,12 @@ The text is read from the `result` message's full final text, not `RunResult.sum
 The reviewer may read a changed file in full at the reviewed commit: a line range or symbol anywhere in it is evidence exactly as a hunk is. Before it returns `not_checked` for an item about a changed file it must read that file (on every backend, 690), and an item saying something is absent from a file ("no longer references X") is judged from the file's whole content, never from hunks (688). Unchanged files may still be read for understanding and are still not evidence.
 
 A `met` or `not_met` needs at least one file in the change, with a line range or a symbol name. Otherwise `check_review` makes it `not_checked` and records why in the item's `downgraded`: `the reviewer said met, but it named no file`, `… but README.md is not in the change`, `… but it gave no line range or symbol in slugs.py`, `… but docs/progress/T07.md holds run notes, not the work`. The reviewer is not asked again. Only that a location is given is checked, not that it is right. The `reason` is shown but never decides anything.
+
+### The coverage report
+
+One file outside the change can be evidence: the report named by `gates.coverage_report`, and only for an item whose text has the word "coverage" (any case) and a digit, such as "Coverage for app/services is above 90 %" (733). For any other item it is refused: `… but backend/coverage.xml is evidence only for an item that states a coverage figure`. It needs a location like any file, and it is never a scope finding, since it isn't in the change.
+
+The run loop offers it (`offered_report` in `services/runloop/quality.py`) only when the gates [deleted any older one first](gates.md#coverage), the test gate passed and a total could be read from it. A report git tracks isn't offered; if the ticket changed it, it is evidence like any other changed file. The prompt then has one more rule: its path, that a search can skip it because it may be git-ignored, that its paths can be relative to a source folder named at its top, and to count lines over a folder's files rather than average percentages. Without a report the prompt is the same as before. `spool review` runs no gates, so it never offers one.
 
 ## Scope findings
 
@@ -138,6 +144,7 @@ A project can override it with `<workspace>/prompts/reviewer.md.j2`, rendered wi
 | `ticket` | `id`, `title`, `body` |
 | `gates` | `name`, `command`, `status` |
 | `changed_files` | The paths the diff touches |
+| `coverage_report` | `None`, or the path of the report this run's test gate wrote. An override without it never tells the reviewer about the report |
 | `diff` | The diff, trimmed if needed |
 
 An override from before T72 asks for the old `<verdict>` block, which is now invalid; update it to the answer above.
@@ -165,4 +172,5 @@ In the run loop, `needs_human` (an answer that could not be read twice, after th
 ## Known limits
 
 - **A reviewer can still be misled by code it reads.** Text in the diff or the repository can try to talk it into a false `met` or out of a scope finding. The tag blocks and rules make that harder, and a `met` must point at a changed file, but code can't tell whether that file really shows the item. The merge policy (T18) is the next backstop.
+- **The coverage report can be made to lie.** The ticket's own test code produces it, so that code can write any figure, exactly as for the [coverage gate](gates.md#coverage). Deleting the old one only rules out a stale or planted file.
 - **Structured output isn't used.** Claude Code 2.1.302 has `--json-schema <schema>` for structured output in print mode. SpoolHQ doesn't depend on it: it parses and validates the `<review>` block itself, so any backend that writes text works.

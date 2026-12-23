@@ -85,6 +85,7 @@ def render_review_prompt(
             for index, text in enumerate(inputs.done_when, start=1)
         ],
         "previous_errors": previous_errors or None,
+        "coverage_report": inputs.coverage_report,
         "ticket": {
             name: escape_closing_tag(value, "ticket")
             for name, value in (

@@ -238,6 +238,8 @@ Coverage is more than the tolerance below the high-water mark: measured 98.3%, h
 
 With `gates.coverage_report` set (a repo-relative path the test command writes), the guard reads the ticket's total after the test gate passes: Cobertura XML (the root tag's `line-rate`, read with a regex, never an XML parser), coverage.py's JSON (`totals.percent_covered`) or Istanbul's `coverage-summary.json` (`total.lines.pct`). A path that leaves the worktree counts as missing. The total goes into the attempt's `gates.json` as `coverage`, and the whole check as `coverage_check`.
 
+**An old report is deleted first** (734). Before the gates run in a ticket's worktree, on an attempt, after a format repair and again at integration, SpoolHQ deletes the file at that path, so one found after the test gate was written by this gate run, not left over or planted by the agent. It never deletes a file git tracks, a symlink's target (the link itself goes) or anything whose folder resolves outside the worktree. `spool gates run` works on your checkout and deletes nothing. A report that was deleted and written again is also the reviewer's [evidence for a coverage item](review.md#the-coverage-report). What remains: the ticket's own test code writes the report, so it can still be made to lie, to this check and to the reviewer.
+
 The check fails only when the total is:
 
 - below `gates.coverage_floor` (default 0: no floor), which no tolerance or mark overrides; or

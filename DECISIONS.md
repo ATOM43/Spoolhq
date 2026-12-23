@@ -736,3 +736,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 730 · In a file a person edited, only cases no correct work can pass are withdrawn · docs/decisions/runloop.md
 731 · An expected response may not hold an empty object `{}` · docs/decisions/runloop.md
 732 · The second authoring answer drops refused cases instead of holding the ticket · docs/decisions/runloop.md
+733 · The coverage report is evidence for a coverage item, and only for that · docs/decisions/runloop.md
+734 · The coverage report is deleted before the gates, so it can't be stale · docs/decisions/runloop.md

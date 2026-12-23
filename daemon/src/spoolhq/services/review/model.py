@@ -83,12 +83,15 @@ class ReviewInputs:
     """Absolute; the reviewer's working directory, which it can read but not change."""
     notes_home: NotesHome = ROOT
     """Where SpoolHQ's notes are; the repo's own notes files are reviewed like any other."""
+    coverage_report: str | None = None
+    """The report this commit's test gate wrote, not in the change: evidence for an item
+    that states a coverage figure, and for nothing else."""
 
 
 @dataclass(frozen=True)
 class Evidence:
     file: str
-    """A path in the change."""
+    """A path in the change, or the coverage report."""
     location: str
     """A line range or a symbol name, as the reviewer wrote it."""
 

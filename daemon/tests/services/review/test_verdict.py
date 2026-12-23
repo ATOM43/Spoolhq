@@ -336,3 +336,55 @@ def test_plan_problem_names_the_item_and_the_way_out() -> None:
     assert message.startswith('the review could not verify "Done when" item 2 "Feels')
     assert "it named no file" in message and "\n" not in message and "x" * 200 not in message
     assert message.endswith("or unblock the ticket with a note")
+
+
+# --- the coverage report -------------------------------------------------------------
+
+REPORT = "backend/coverage.xml"
+FIGURE = "Coverage for app/services is above 90 %"
+PLAIN = "The service handles an empty list"
+ONLY_FIGURES = f"{REPORT} is evidence only for an item that states a coverage figure"
+
+
+@pytest.mark.parametrize(
+    ("text", "report", "file", "location", "result", "expected", "why"),
+    [
+        (FIGURE, REPORT, REPORT, "12-40", "met", "met", None),
+        (FIGURE, REPORT, f"./{REPORT}", "12-40", "met", "met", None),
+        (FIGURE, REPORT, REPORT, "12-40", "not_met", "not_met", None),
+        (FIGURE, REPORT, REPORT, "", "met", "not_checked", "gave no line range"),
+        (FIGURE, None, REPORT, "12-40", "met", "not_checked", f"{REPORT} is not in the change"),
+        ("COVERAGE is at least 80%", REPORT, REPORT, "3", "met", "met", None),
+        (PLAIN, REPORT, REPORT, "12-40", "met", "not_checked", ONLY_FIGURES),
+        ("Coverage is good", REPORT, REPORT, "12-40", "met", "not_checked", ONLY_FIGURES),
+        ("Discoverage of 3 parts", REPORT, REPORT, "1", "met", "not_checked", ONLY_FIGURES),
+        (PLAIN, REPORT, "slugs.py", "1-9", "met", "met", None),
+        (FIGURE, REPORT, "other.xml", "1-9", "met", "not_checked", "other.xml is not in the"),
+    ],
+)
+def test_the_coverage_report_is_evidence_only_for_a_coverage_figure(
+    inputs: ReviewInputs,
+    text: str,
+    report: str | None,
+    file: str,
+    location: str,
+    result: str,
+    expected: str,
+    why: str | None,
+) -> None:
+    inputs = dataclasses.replace(inputs, done_when=(text,), coverage_report=report)
+    evidence = [{"file": file, "location": location}]
+    [found] = checked(inputs, said(1, result, evidence=evidence)).items
+    assert found.result == expected
+    if why is None:
+        assert found.downgraded is None
+        assert found.evidence == (Evidence(file.removeprefix("./"), location),)
+    else:
+        assert why in (found.downgraded or "")
+
+
+def test_the_coverage_report_is_never_a_scope_finding(inputs: ReviewInputs) -> None:
+    inputs = dataclasses.replace(inputs, coverage_report=REPORT)
+    found = checked(inputs, *ALL_MET, scope=[{"file": REPORT, "reason": "not asked for"}])
+    assert found.scope_findings == ()
+    assert found.ignored == (f"scope finding dropped: {REPORT} is not in the change",)

@@ -173,7 +173,12 @@ def check_answer(
         "cases": data.get("cases") or [],
         "declined": data.get("declined") or [],
     }
-    parsed = parse_case_file(json.dumps(body) + "\n", ticket.id)
+    try:
+        # Unescaped: YAML reads JSON's surrogate pair for an emoji as two broken characters.
+        parsed = parse_case_file(json.dumps(body, ensure_ascii=False) + "\n", ticket.id)
+    except UnicodeEncodeError:
+        why = "the <cases> block holds half a surrogate pair; write the character itself"
+        raise CaseError(why) from None
     problems: list[str] = []
 
     def not_an_item(number: int) -> bool:

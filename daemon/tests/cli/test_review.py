@@ -9,6 +9,7 @@ from typer.testing import CliRunner
 
 from spoolhq.cli import app, review
 from spoolhq.services.agents import FakeRunner
+from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runs import EventKind, RunLog
 from tests.conftest import REVIEW_FIXTURES, commit_file, run_git, set_identity
 
@@ -230,3 +231,17 @@ def test_an_item_whose_cases_are_withdrawn_is_the_reviewers_as_in_a_run(
     result = runner.invoke(app, ["review", "demo", "T07"])
     assert "not yet checked by the gates: 3." in result.stderr
     assert "not yet checked by the gates: 2." not in result.stderr
+
+
+def test_a_coverage_report_in_the_checkout_is_left_alone_and_not_offered(
+    repo: Path, projects_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = load_project("demo", projects_dir=projects_dir)
+    settings.gates.coverage_report = "coverage.xml"
+    save_project(settings, projects_dir=projects_dir)
+    commit_file(repo, ".gitignore", "coverage.xml\n", "ignore")
+    (repo / "coverage.xml").write_text('<coverage line-rate="0.99">', encoding="utf-8")
+    agent = fake(monkeypatch, "approve")
+    runner.invoke(app, ["review", "demo", "T07"])
+    assert (repo / "coverage.xml").is_file()
+    assert "written by the test gate" not in agent.calls[0][0]

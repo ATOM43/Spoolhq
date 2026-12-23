@@ -4,6 +4,8 @@ coverage that landed. See ``docs/gates.md``."""
 
 import dataclasses
 import json
+from collections.abc import Collection
+from pathlib import Path
 from typing import Any
 
 from spoolhq.services.gates import (
@@ -18,7 +20,7 @@ from spoolhq.services.gates import (
     read_total,
     scan_secrets,
 )
-from spoolhq.services.git import status_entries
+from spoolhq.services.git import run_git, status_entries
 from spoolhq.services.runloop.acceptance import acceptance_gate
 from spoolhq.services.runloop.guards import ticket_changes
 from spoolhq.services.runloop.model import RunContext, record_phase, record_step
@@ -40,6 +42,37 @@ from spoolhq.services.runs import (
     redact_attempt,
     write_artifact,
 )
+
+
+def clear_report(ctx: RunContext) -> bool:
+    """Delete the configured coverage report in the run's worktree, so one that is there
+    after the gates was written by them, not left over or planted. False when that can't be
+    said: none is configured, git tracks it, its folder is outside the worktree, or it can't
+    be deleted. A symlink is removed, never its target."""
+    report = ctx.project.gates.coverage_report
+    if report is None:
+        return False
+    try:
+        root = ctx.worktree.path.resolve()
+        path = root / report
+        folder = path.parent.resolve()  # git doesn't look through a symlinked folder
+        if not folder.is_relative_to(root):
+            return False
+        target = folder / path.name
+        # icase: on macOS and Windows another spelling is the same file.
+        spec = f":(icase,literal){target.relative_to(root).as_posix()}"
+        if run_git(("ls-files", "-z", "--", spec), root).check().stdout:
+            return False
+        target.unlink(missing_ok=True)
+    except (OSError, RuntimeError):  # RuntimeError: a symlink loop, before Python 3.13
+        return False
+    return True
+
+
+def offered_report(ctx: RunContext, changed: Collection[str]) -> str | None:
+    """The coverage report the reviewer may cite, or None. One in the change (a ticket that
+    stops tracking it) is evidence like any other changed file, so it isn't offered."""
+    return None if ctx.coverage_report in changed else ctx.coverage_report
 
 
 def _coverage(ctx: RunContext, commands: GateRun) -> Coverage:
@@ -150,6 +183,7 @@ def _unchecked_cases(gate_run: GateRun) -> str | None:
 
 def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
     commands = ctx.project.commands.model_dump()
+    fresh = clear_report(ctx)
 
     def started(name: str, done: tuple[GateResult, ...]) -> None:
         # The Run tab's rows so far; output waits for gates.json.
@@ -177,6 +211,10 @@ def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
         status=status_entries,
     )
     built_in, coverage, found = builtin_gates(ctx, gate_run)
+    report = ctx.project.gates.coverage_report
+    # A total means the test gate passed and the report could be read.
+    written = fresh and coverage.total is not None
+    ctx.coverage_report = Path(report).as_posix() if report and written else None
     gate_run = GateRun((*gate_run.results, *built_in))
     tests = [name for result in gate_run.results for name in result.failing_tests]
     data = {

@@ -248,3 +248,13 @@ def test_author_cases_retries_an_invalid_answer_once_then_gives_up(
     )
     assert failed.cases == ()
     assert (failed.error or "").startswith("the authoring pass's answer was invalid: ")
+
+
+def test_an_answer_keeps_its_emoji_and_accents() -> None:
+    cases, _ = check(f"cases:\n{COMMAND.replace('2.5 kg', 'café 🎉')}")
+    assert [case.command.stdout for case in cases if case.command] == ["café 🎉"]
+
+
+def test_a_broken_character_is_an_invalid_answer_not_a_crash() -> None:
+    with pytest.raises(CaseError, match="half a surrogate pair"):
+        check("cases:\n" + COMMAND.replace("2.5 kg", r'"\ud83c"'))

@@ -9,7 +9,7 @@ then ``compute_verdict`` applies the one rule.
 
 import json
 import re
-from collections.abc import Collection, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
 from typing import Any
@@ -33,6 +33,7 @@ PLAN_FILE = "Plan.md"
 TICKET_DIRS = ("docs/plan", "tickets")
 
 _BLOCK_RE = re.compile(r"<review>(.*?)</review>", re.DOTALL | re.IGNORECASE)
+_COVERAGE_RE = re.compile(r"\bcoverage\b", re.IGNORECASE)
 _FENCE_RE = re.compile(r"\A```[A-Za-z]*\n(.*)\n```\Z", re.DOTALL)
 
 
@@ -144,15 +145,16 @@ def _repo_path(file: str, inputs: ReviewInputs) -> str:
     return file.removeprefix("./")
 
 
-def _evidence_problem(
-    file: str, location: str, changed: Collection[str], home: NotesHome
-) -> str | None:
+def _evidence_problem(file: str, location: str, item: str, inputs: ReviewInputs) -> str | None:
     shown = one_line(file)
     if not shown:
         return "it named no file"
-    if file not in changed:
+    if file == inputs.coverage_report:
+        if not (_COVERAGE_RE.search(item) and re.search(r"\d", item)):
+            return f"{shown} is evidence only for an item that states a coverage figure"
+    elif file not in inputs.changed_files:
         return f"{shown} is not in the change"
-    if is_notes_path(file, home):
+    elif is_notes_path(file, inputs.notes_home):
         return f"{shown} holds run notes, not the work"
     if not location:
         return f"it gave no line range or symbol in {shown}"
@@ -160,12 +162,13 @@ def _evidence_problem(
 
 
 def _checked_item(said: ParsedItem, text: str, inputs: ReviewInputs) -> ItemVerdict:
-    """The item with the evidence the change supports; ``not_checked`` without any."""
+    """The item with the evidence the change, or for a coverage figure the coverage report,
+    supports; ``not_checked`` without any."""
     kept: list[Evidence] = []
     problems: list[str] = []
     for entry in said.evidence:
         file, location = _repo_path(entry.file, inputs), one_line(entry.location)
-        if problem := _evidence_problem(file, location, inputs.changed_files, inputs.notes_home):
+        if problem := _evidence_problem(file, location, text, inputs):
             problems.append(problem)
         else:
             kept.append(Evidence(file, location))

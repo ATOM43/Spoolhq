@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from spoolhq.services.gates import GateRun, GateStatus
+from spoolhq.services.gates import GateRun, GateStatus, parse_case_file
 from spoolhq.services.git import GitError, WorktreeManager
 from spoolhq.services.projects import Project, load_project, save_project
 from spoolhq.services.runloop import LocalIntegrator, RunLoopError, acceptance
@@ -449,3 +449,34 @@ def test_review_cases_come_from_the_worktree_case_file(tmp_path: Path) -> None:
     )
     assert review_cases(tmp_path, project, ticket) == ({2, 4}, (), (), frozenset())
     assert review_cases(tmp_path, project, other) == (frozenset(), (), (), frozenset())
+
+
+@pytest.mark.parametrize("failed_first", [False, True])
+def test_an_emoji_in_an_answer_is_committed_and_read_back(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    clock: ManualClock,
+    registry: RunRegistry,
+    repo: Path,
+    project: Path,
+    failed_first: bool,
+) -> None:
+    generated(project)
+    found = case("a café says 🎉", 1)
+    items = [{"item": 1, "assertions": ["prints 🎉 and é"]}]
+    # Written raw, as a model writes it: json.dumps would escape it here already.
+    body = (
+        f"items: {json.dumps(items, ensure_ascii=False)}\n"
+        f"cases: {json.dumps([found], ensure_ascii=False)}\n"
+    )
+    first = [author(transcripts, "cases: [")] if failed_first else []
+    loop, _ = make_loop(
+        [*first, author(transcripts, body), transcripts.implement()],
+        [transcripts.review("approve")],
+        integrator=LocalIntegrator(clock=clock),
+    )
+    run(loop)
+    assert outcome(registry)[0] is RunStatus.DONE
+    parsed = parse_case_file(run_git(repo, "show", f"main:{CASES}"), "T01")
+    assert [c.name for c in parsed.cases] == ["a café says 🎉"]
+    assert parsed.items[0].assertions == ["prints 🎉 and é"]

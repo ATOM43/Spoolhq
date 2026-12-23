@@ -100,3 +100,16 @@ def test_unknown_project_and_missing_folder(workspace: Path, tmp_path: Path) -> 
     result = runner.invoke(app, ["gates", "run", "demo", "--path", str(tmp_path / "gone")])
     assert result.exit_code == 1
     assert result.stderr == f"error: not a folder: {tmp_path / 'gone'}\n"
+
+
+def test_a_coverage_report_in_the_checkout_is_left_alone(
+    workspace: Path, git_repo: Path, projects_dir: Path
+) -> None:
+    set_commands(workspace, "pass")
+    settings = load_project("demo", projects_dir=projects_dir)
+    settings.gates.coverage_report = "coverage.xml"
+    save_project(settings, projects_dir=projects_dir)
+    (git_repo / "coverage.xml").write_text("mine", encoding="utf-8")
+    result = runner.invoke(app, ["gates", "run", "demo"])
+    assert result.exit_code == 0, result.output
+    assert (git_repo / "coverage.xml").read_text(encoding="utf-8") == "mine"

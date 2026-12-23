@@ -3,6 +3,7 @@
 Modes: pass, fail-test, lint-error, sleep, sleep-with-child <pid file>, flood,
 print-env, ansi, marker <file>, append <file> (a line per run), echo-fail <text>, bind [port],
 write <path> <text> (a stand-in lock command: writes the file, relative to the folder),
+report <from> <to> [exit code] (a stand-in test run writing its coverage report: a copy),
 lockfile-integrity <lockfile> [marker] (a stand-in pnpm install: fails like pnpm on a
 `resolution:` line with no integrity, or whenever the marker file exists).
 Standard library only.
@@ -132,6 +133,9 @@ def main() -> int:
     if mode == "write":
         Path(sys.argv[2]).write_text(sys.argv[3], encoding="utf-8")
         return 0
+    if mode == "report":
+        Path(sys.argv[3]).write_bytes(Path(sys.argv[2]).read_bytes())
+        return int(sys.argv[4]) if len(sys.argv) > 4 else 0
     raise SystemExit(f"unknown mode {mode!r}")
 
 

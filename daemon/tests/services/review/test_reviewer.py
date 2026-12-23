@@ -17,6 +17,7 @@ from spoolhq.services.agents import (
 )
 from spoolhq.services.gates import GateCheck
 from spoolhq.services.review import ReviewInputs, review
+from spoolhq.services.review.reviewer import render_review_prompt
 from tests.conftest import REVIEW_FIXTURES
 
 APPROVE = REVIEW_FIXTURES / "approve.jsonl"
@@ -300,3 +301,14 @@ def test_prompt_snapshot(inputs: ReviewInputs, home: Path) -> None:
         expected.parent.mkdir(exist_ok=True)
         expected.write_text(prompt, encoding="utf-8", newline="\n")
     assert prompt == expected.read_text(encoding="utf-8")
+
+
+def test_a_coverage_report_adds_one_rule_and_changes_nothing_else(inputs: ReviewInputs) -> None:
+    without = render_review_prompt(inputs, inputs.diff)
+    offered = dataclasses.replace(inputs, coverage_report="backend/coverage.xml")
+    lines = render_review_prompt(offered, inputs.diff).splitlines()
+    [rule] = [line for line in lines if "coverage.xml" in line]
+    assert [line for line in lines if line != rule] == without.splitlines()
+    assert rule.startswith("- `backend/coverage.xml` was written by the test gate for this commit.")
+    for part in ("and for nothing else", "git-ignored", "file names", "don't average percentages"):
+        assert part in rule

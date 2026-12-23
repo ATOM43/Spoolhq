@@ -150,6 +150,9 @@ class RunContext:
     code_map: tuple[str | None, str | None] | None = None
     """``(HEAD it was built at or None if the worktree was dirty, the map or None)``,
     set by ``prompting.code_map``; None until the first attempt."""
+    coverage_report: str | None = None
+    """The coverage report the last gate run wrote and read a total from, set by
+    ``quality.run_gates``; None when it can't be shown to be that run's."""
     ceiling: Callable[[], str | None] | None = None
     """An unattended run's spend check (``Session.watch``): why to pause now, or None."""
     clock: Callable[[], datetime] = utc_now
