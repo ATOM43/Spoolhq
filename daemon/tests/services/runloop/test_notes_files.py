@@ -61,16 +61,17 @@ def test_missing_notes_files_are_created_at_the_first_merge(
 def test_existing_notes_files_keep_their_bytes(
     make_loop: LoopFactory, transcripts: Transcripts, clock: ManualClock, repo: Path
 ) -> None:
-    progress = "# Our log\n\nKept *exactly*  as is.\n"
-    decisions = "# Why\n\nNone yet.\n"  # no entries, so nothing to convert
+    before, after = f"# Our log\n\nKept *exactly*  as is.\n\n{START}\n", f"{END}\nAnd below.\n"
+    progress = before + after
+    decisions = "# Why\n\nNone yet.\n"
     claude = "# Rules\n"
     commit_file(repo, "PROGRESS.md", progress, "progress")
     commit_file(repo, "DECISIONS.md", decisions, "decisions")
     commit_file(repo, "CLAUDE.md", claude, "claude")
     merge_one(make_loop, transcripts, clock)
     merged = show(repo, "PROGRESS.md")
-    assert merged.startswith(progress.encode("utf-8"))
-    assert merged[len(progress) :].startswith(f"\n{START}\n\n### T01 ".encode())
+    assert merged.startswith(f"{before}\n### T01 ".encode())
+    assert merged.endswith(after.encode("utf-8"))
     assert show(repo, "DECISIONS.md") == decisions.encode("utf-8")
     assert show(repo, "CLAUDE.md") == claude.encode("utf-8")
     changed = run_git(repo, "show", "--name-only", "--format=", "main").split()
@@ -226,6 +227,7 @@ def test_a_broken_index_blocks_the_ticket(
     registry: RunRegistry,
     repo: Path,
 ) -> None:
+    commit_file(repo, "PROGRESS.md", f"{START}\n{END}\n", "markers")
     commit_file(repo, "DECISIONS.md", "001 · Gone · docs/decisions/general.md\n", "index")
     main = run_git(repo, "rev-parse", "main")
     decision = [{"area": "general", "title": "New", "text": "Why."}]
@@ -269,46 +271,18 @@ def test_a_file_over_the_line_limit_fails_the_gates_and_goes_back(
 
 
 @pytest.mark.integration
-def test_a_flat_project_is_converted_on_its_first_merge(
-    make_loop: LoopFactory, transcripts: Transcripts, clock: ManualClock, repo: Path
-) -> None:
-    flat = "# Why\n\n1. **Plain SQL**: no ORM.\n2. **UTC**\n   Always.\n- **Tabs**: never.\n"
-    commit_file(repo, "DECISIONS.md", flat, "flat decisions")
-    commit_file(repo, "PROGRESS.md", "# Log\n\n## T00\n\nOld.\n", "flat progress")
-    decision = [{"area": "api", "title": "Plural routes", "text": "Why."}]
-    merge_one(make_loop, transcripts, clock, transcripts.implement(decisions=decision))
-    assert show(repo, "DECISIONS.md").decode("utf-8") == (
-        "# Why\n\n"
-        "001 · Plain SQL · docs/decisions/general.md\n"
-        "002 · UTC · docs/decisions/general.md\n"
-        "003 · Tabs · docs/decisions/general.md\n"
-        "004 · Plural routes · docs/decisions/api.md\n"
-    )
-    assert show(repo, "docs/decisions/general.md").decode("utf-8") == (
-        "# Decisions · general\n\n001. **Plain SQL**: no ORM.\n\n002. **UTC**\n   Always.\n\n"
-        "003. **Tabs**: never.\n"
-    )
-    progress = show(repo, "PROGRESS.md").decode("utf-8")
-    assert progress.startswith(f"# Log\n\n## T00\n\nOld.\n\n{START}\n\n### T01 ")
-    body = run_git(repo, "log", "-1", "--format=%B", "main")
-    assert "- PROGRESS.md: added the spoolhq:recent markers at the end\n" in body
-    assert "- DECISIONS.md: moved 3 entries word for word to docs/decisions/general.md" in body
-
-
-@pytest.mark.integration
-def test_an_unparseable_flat_file_blocks_and_changes_nothing(
+def test_one_marker_blocks_the_ticket(
     make_loop: LoopFactory,
     transcripts: Transcripts,
     clock: ManualClock,
     registry: RunRegistry,
     repo: Path,
 ) -> None:
-    commit_file(repo, "DECISIONS.md", "# Why\n\n1. **A** x\nStray text.\n", "flat")
-    main = run_git(repo, "rev-parse", "main")
+    commit_file(repo, "PROGRESS.md", f"{START}\n", "half")
     merge_one(make_loop, transcripts, clock)
     status, reason, _ = outcome(registry)
     assert status is RunStatus.BLOCKED
-    assert (
-        reason == "DECISIONS.md couldn't be converted: line 4 isn't part of an entry: Stray text."
+    assert reason == (
+        "The notes files don't match: "
+        "PROGRESS.md needs exactly one spoolhq:recent start and end marker"
     )
-    assert run_git(repo, "rev-parse", "main") == main

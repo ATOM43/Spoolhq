@@ -729,3 +729,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 723 · The origin is offered with Push to origin, never filled in, and one line by Create says what is pushed where · docs/decisions/desktop.md
 724 · A `pushurl` guard applies to pushes by URL, checked in the one function that pushes · docs/decisions/git-github.md
 725 · A saved `git.remote` is shown in Settings, never changed · docs/decisions/desktop.md
+726 · SpoolHQ's notes live at the root, or together in `docs/spoolhq` when the repo has its own · docs/decisions/projects-tickets.md
+727 · The conversion of flat notes is removed · docs/decisions/projects-tickets.md
+728 · The notes check never judges files SpoolHQ didn't write · docs/decisions/projects-tickets.md

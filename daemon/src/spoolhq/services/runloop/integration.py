@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from spoolhq.services.git import (
+    CommitFiles,
     DirtyRepoError,
     GitError,
     RepoNotReadyError,
@@ -47,11 +48,10 @@ from spoolhq.services.git import (
     unstage,
 )
 from spoolhq.services.notes import (
-    ConversionError,
     Decision,
     NotesError,
     RunNote,
-    convert_notes,
+    notes_home,
     notes_problems,
     write_notes,
 )
@@ -310,13 +310,12 @@ class LocalIntegrator:
             reason = approval_message(ctx, describe(policy.get("rules", [])))
             return _result(IntegrationStatus.HELD, f"{tid} {reason}")
         ctx.step("integrate", "running")
-        problem, converted = self._write_notes(ctx)
-        if problem:
+        if problem := self._write_notes(ctx, main_sha):
             self._abandon(ctx, journal, restore=True)
             return _result(IntegrationStatus.FAILED, problem)
         land_resolutions(ctx)  # each its own commit, under the squash of the agent's work
         note, title = ctx.run.progress_note, ctx.ticket.meta.title
-        sha = commit_staged(path, commit_message(tid, title, note, ctx.run.id, converted))
+        sha = commit_staged(path, commit_message(tid, title, note, ctx.run.id))
         journal = self._state(ctx, journal, IntegrationState.COMMITTED, sha)
         return self._deliver(ctx, journal, sha, main_sha, mode)
 
@@ -361,27 +360,25 @@ class LocalIntegrator:
         ctx.run = ctx.run_log.get_run(ctx.run.id)
         return _result(IntegrationStatus.MERGED, f"{sha[:7]} · {tag_name(tid)}")
 
-    def _write_notes(self, ctx: RunContext) -> tuple[str | None, list[str]]:
-        """Convert old flat notes, write the run note into the notes files in the
-        worktree, stage them and check them (``services/notes``): why the ticket is
-        blocked (or None) and what the conversion changed, for the commit body."""
+    def _write_notes(self, ctx: RunContext, main_sha: str) -> str | None:
+        """Write the run note into the notes files in the worktree, where main's commit says
+        they live, stage them and check them (``services/notes``): why the ticket is
+        blocked, or None."""
         path, run = ctx.worktree.path, ctx.run
         decisions = tuple(Decision(**item) for item in run.decisions or [])
         note = RunNote(
             run.progress_note or NO_PROGRESS, run.progress_summary or NO_PROGRESS, decisions
         )
         merged_on = self.clock().astimezone(UTC).date()
+        home = notes_home(CommitFiles(path, main_sha))
         try:
-            converted, changes = convert_notes(path)
-            files = write_notes(path, ctx.ticket_id, ctx.ticket.meta.title, note, merged_on)
-        except ConversionError as exc:
-            return str(exc), []
+            files = write_notes(path, ctx.ticket_id, ctx.ticket.meta.title, note, merged_on, home)
         except NotesError as exc:
-            return f"The notes files don't match: {exc}", []
-        for file in dict.fromkeys([*converted, *files]):
+            return f"The notes files don't match: {exc}"
+        for file in files:
             stage(path, file)
-        problems = notes_problems(path)
-        return (f"The notes files don't match: {problems[0]}" if problems else None), changes
+        problems = notes_problems(path, home)
+        return f"The notes files don't match: {problems[0]}" if problems else None
 
 
 # --- recovery -------------------------------------------------------------------------

@@ -7,6 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
+from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.planner.checks import declared_gates, unvalidated_warning
 from spoolhq.services.planner.criteria import criteria_warnings, interface_warnings
 from spoolhq.services.planner.store import PLAN_FILE, plan_problems
@@ -44,7 +45,8 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
     """The project's plan; raises TicketError for an unknown project, ProjectError for an
     invalid ``project.yaml``."""
     listing = list_tickets(project, projects_dir=projects_dir)
-    gates = declared_gates(load_project(project, projects_dir=projects_dir))
+    settings = load_project(project, projects_dir=projects_dir)
+    gates, home = declared_gates(settings), notes_home(FolderFiles(settings.repo_path))
     drafts = [ticket for ticket in listing.tickets if ticket.meta.status == "draft"]
     state: PlanState = (
         "planning" if planning else "draft" if drafts else "approved" if listing.tickets else "none"
@@ -56,7 +58,7 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
         generated_at=_generated_at(project_dir(project, projects_dir)),
         ticket_count=len(counted),
         total_h=float(hours),
-        problems=tuple(plan_problems(listing.tickets, listing.invalid, gates=gates)),
+        problems=tuple(plan_problems(listing.tickets, listing.invalid, gates=gates, home=home)),
         warnings=(
             *criteria_warnings(listing.tickets),
             *interface_warnings(listing.tickets),

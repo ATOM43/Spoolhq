@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from spoolhq.core.ids import TICKET_ID_RE, id_key, slugify
+from spoolhq.services.notes import ROOT, FolderFiles, NotesHome, notes_home
 from spoolhq.services.planner.checks import GATE, check_problems, declared_gates, marker
 from spoolhq.services.planner.criteria import NO_INTERFACE, ticket_unanchored, unanchored
 from spoolhq.services.planner.model import PlanInvalid, PlannedTicket, PlannerError
@@ -221,7 +222,11 @@ def _invalid_problem(invalid: InvalidTicket) -> PlanProblem:
 
 
 def plan_problems(
-    tickets: Sequence[Ticket], invalid: Sequence[InvalidTicket] = (), *, gates: Collection[str]
+    tickets: Sequence[Ticket],
+    invalid: Sequence[InvalidTicket] = (),
+    *,
+    gates: Collection[str],
+    home: NotesHome = ROOT,
 ) -> list[PlanProblem]:
     """Invalid files, the scheduler's graph problems, open tickets with no "Done when"
     items (the reviewer has nothing to check them against), then items whose check is
@@ -234,7 +239,7 @@ def plan_problems(
         for ticket in tickets
         if ticket.meta.status != "done" and not ticket.done_when
     ]
-    return problems + check_problems(tickets, gates)
+    return problems + check_problems(tickets, gates, home)
 
 
 def approve_plan(project: str, *, projects_dir: Path) -> tuple[str, ...]:
@@ -247,10 +252,11 @@ def approve_plan(project: str, *, projects_dir: Path) -> tuple[str, ...]:
     """
     try:
         listing = list_tickets(project, projects_dir=projects_dir)
-        gates = declared_gates(load_project(project, projects_dir=projects_dir))
+        settings = load_project(project, projects_dir=projects_dir)
     except (TicketError, ProjectError) as exc:
         raise PlannerError(str(exc)) from exc
-    problems = plan_problems(listing.tickets, listing.invalid, gates=gates)
+    gates, home = declared_gates(settings), notes_home(FolderFiles(settings.repo_path))
+    problems = plan_problems(listing.tickets, listing.invalid, gates=gates, home=home)
     if problems:
         raise PlanInvalid(problems)
     drafts = [ticket for ticket in listing.tickets if ticket.meta.status == "draft"]

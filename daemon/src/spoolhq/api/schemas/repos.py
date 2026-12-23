@@ -1,5 +1,7 @@
 """Request and response models of ``POST /api/repos/inspect``."""
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -32,7 +34,10 @@ class RepoInspectionView(BaseModel):
     agent_settings: list[str]
     """The repo's own agent settings files, which runs ignore."""
     notes_missing: list[str]
-    """Which of ``PROGRESS.md`` and ``DECISIONS.md`` don't exist."""
+    """Which of ``PROGRESS.md`` and ``DECISIONS.md`` the first merge will create; empty
+    when ``notes_dir`` is ``docs/spoolhq``."""
+    notes_dir: Literal[".", "docs/spoolhq"]
+    """Where SpoolHQ keeps its notes: ``docs/spoolhq`` when the repo has its own."""
     branch_notice: str | None
     """``SpoolHQ will merge tickets into <branch>`` when ``branch`` isn't the default
     (``origin/HEAD``'s branch, else ``main`` or ``master``); null otherwise."""

@@ -7,7 +7,8 @@ Two small defects that each cost the run a deliverable or a ticket. *Depends on:
   `docs/progress-archive.md`, `docs/decisions/`). When the spec names one as a
   deliverable, SpoolHQ's own file moves aside — `docs/decisions/INDEX.md` — and
   the collision is recorded in the project's decisions. The spec's deliverable
-  is never silently redefined.
+  is never silently redefined. (Since T112 the collision can use SpoolHQ's own
+  folder, `docs/spoolhq/`, instead of `docs/decisions/INDEX.md`.)
 - **The permission line goes in the context pack.** The implementer treats the
   ticket prompt as the permission boundary and the repo's `CLAUDE.md` as
   advice: it read the grant in `CLAUDE.md` and declined to use it three

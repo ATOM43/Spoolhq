@@ -23,6 +23,7 @@ from spoolhq.services.agents import (
     repo_settings_refusal,
 )
 from spoolhq.services.agents.runner import RawCallback
+from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.planner.checks import declared_gates
 from spoolhq.services.planner.evidence import collect_evidence
 from spoolhq.services.planner.model import InvalidPlan, PlannerError, PlanResult
@@ -131,7 +132,7 @@ def generate_plan(
         if on_raw is not None:
             on_raw(message)
 
-    gates = declared_gates(settings)
+    gates, notes = declared_gates(settings), notes_home(FolderFiles(settings.repo_path))
     for attempt in range(2):
         left = None
         if limit is not None and limit.tokens is not None:
@@ -156,6 +157,7 @@ def generate_plan(
             evidence_chars=evidence_chars,
             gates=gates,
             shell_reads=reads_with_shell(runner.name),
+            home=notes,
         )
         result = runner.run(
             prompt,
@@ -176,6 +178,7 @@ def generate_plan(
                 existing,
                 test_command,
                 gates=gates,
+                home=notes,
             )
         except InvalidPlan as exc:
             errors = exc.errors

@@ -1,7 +1,7 @@
 """`spool prompt show`: print the prompt the implementer agent would start with.
 
 Read-only. It builds the inputs from the ticket store and the project settings, reads
-`CLAUDE.md`, `PROGRESS.md` and `DECISIONS.md` from the project's repository at its
+`CLAUDE.md` and the notes files from the project's repository at its
 current checkout, and renders the initial (non-retry) prompt.
 """
 
@@ -19,6 +19,7 @@ from spoolhq.services.context import (
     build_implementer_prompt,
     read_repo_docs,
 )
+from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.projects import ProjectError, has_spec, load_project, project_dir
 from spoolhq.services.tickets import TicketError, list_tickets
 
@@ -81,7 +82,9 @@ def show_command(
         spec=_read(workspace / CONTEXT_FILE)
         if has_spec(project, projects_dir=projects_dir)
         else None,
-        repo_docs=read_repo_docs(repo, project_settings.context.decisions_lines),
+        repo_docs=read_repo_docs(
+            repo, project_settings.context.decisions_lines, notes_home(FolderFiles(repo))
+        ),
         commands=project_settings.commands.for_implementer(),
         max_chars=project_settings.context.max_chars,
         progress_entries=project_settings.context.progress_entries,

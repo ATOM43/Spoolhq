@@ -21,7 +21,7 @@ from spoolhq.services.gates import (
     try_command,
 )
 from spoolhq.services.git import GitError, remove_path
-from spoolhq.services.notes import notes_problems
+from spoolhq.services.notes import FolderFiles, notes_home, notes_problems
 from spoolhq.services.templates.contract import TemplateContract, TemplateError, load_contract
 from spoolhq.services.templates.generate import check_safe, init_repo, render
 from spoolhq.services.templates.sources import ResolvedTemplate, open_template
@@ -70,7 +70,7 @@ def check_template(
                 name: float(seconds) for name, seconds in DEFAULT_TIMEOUTS.items()
             }
             run = run_gates(project, contract.commands.gates(), timeouts, log_dir)
-            notes = tuple(notes_problems(project))
+            notes = tuple(notes_problems(project, notes_home(FolderFiles(project))))
             problems = _optional_problems(contract, project) if run.passed else ()
         finally:
             remove_path(work)

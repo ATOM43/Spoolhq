@@ -119,7 +119,7 @@ run:
 | `context.code_map_chars` | no | `8000` | Whole number from 0 to 100,000: the cap on the Graphify code map in the implementer's and planner's prompts; `0` leaves it out and never runs Graphify ([code graph](codegraph.md)). |
 | `context.evidence_chars` | no | `8000` | Whole number from 0 to 100,000: the cap on the planner's evidence block ([planner](planner.md#inputs)); `0` leaves it out. |
 | `context.sample_data_dir` | no | none | A repo-relative folder without `..`: the project's sample data, which the planner inventories. Set from a template's `sample_data`; never guessed. |
-| `notes.decision_areas` | no | `[general, api, data, ui, infra, testing]` | 1 to 30 unique names, each 1–40 lowercase letters, digits or hyphens, starting with a letter or digit. The implementer picks one per decision; each area is a file `docs/decisions/<area>.md` ([notes files](integration.md#notes-files)). |
+| `notes.decision_areas` | no | `[general, api, data, ui, infra, testing]` | 1 to 30 unique names, each 1–40 lowercase letters, digits or hyphens, starting with a letter or digit. The implementer picks one per decision; each area is a file `docs/decisions/<area>.md`, or `docs/spoolhq/decisions/<area>.md` in a repo with its own notes ([notes files](integration.md#notes-files)). |
 | `gates.smoke.enabled` | no | `true` | `false` records the smoke gate as `skipped` without running it. |
 | `gates.smoke.timeout_s` | no | `300` | Whole number of seconds from 1 to 7,200; past it the smoke gate fails. |
 | `gates.timeouts.install`, `gates.timeouts.lint`, `gates.timeouts.test` | no | `600`, `300`, `900` | Whole number of seconds from 10 to 7,200. When it passes, the gate's whole process tree is stopped ([gates](gates.md#timeouts)). |

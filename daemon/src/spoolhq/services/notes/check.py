@@ -1,6 +1,7 @@
 """Checking the notes files: ``PROGRESS.md``'s entries and ``DECISIONS.md``'s index.
 
-``PROGRESS.md``: between the ``spoolhq:recent`` markers at most five entries, each at
+Only the files of the repository's ``NotesHome`` are read; the names below are its root
+ones. ``PROGRESS.md``: between the ``spoolhq:recent`` markers at most five entries, each at
 most 80 words below its ``### T<NN> · …`` heading and each with its full note in
 ``docs/progress/T<NN>.md`` (what makes deleting the oldest safe). A file without markers
 has no entries; ``docs/progress-archive.md`` is ignored.
@@ -16,17 +17,11 @@ import re
 from collections import Counter
 from pathlib import Path
 
+from spoolhq.services.notes.home import INDEX_LINE, NotesHome, has_marker
 from spoolhq.services.notes.note import MAX_SUMMARY_WORDS
 from spoolhq.services.notes.write import (
-    DECISIONS,
-    DECISIONS_DIR,
-    END,
     ENTRY_LINE,
-    INDEX_LINE,
-    PROGRESS,
-    PROGRESS_DIR,
     RECENT,
-    START,
     NotesError,
     managed_span,
     read_note_file,
@@ -42,14 +37,14 @@ def _heading(rest: str) -> str:
     return bold[1] if bold else rest.strip()
 
 
-def progress_problems(repo: Path) -> list[str]:
+def progress_problems(repo: Path, home: NotesHome) -> list[str]:
     """Each way ``PROGRESS.md``'s entries break the layout, naming the entry."""
-    text = read_note_file(repo, PROGRESS)
-    if text is None or not any(line.strip() in (START, END) for line in text.splitlines()):
+    text = read_note_file(repo, home.progress)
+    if text is None or not has_marker(text):
         return []
     lines = text.splitlines(keepends=True)
     try:
-        first, last = managed_span(lines)
+        first, last = managed_span(lines, home.progress)
     except NotesError as exc:
         return [str(exc)]
     _, entries = split_entries(lines[first + 1 : last])
@@ -57,28 +52,31 @@ def progress_problems(repo: Path) -> list[str]:
     if len(entries) > RECENT:
         oldest = entries[-1].splitlines()[0]
         found.append(
-            f"PROGRESS.md has {len(entries)} entries, at most {RECENT}; the oldest is {oldest!r}"
+            f"{home.progress} has {len(entries)} entries, at most {RECENT}; "
+            f"the oldest is {oldest!r}"
         )
     for entry in entries:
         heading, _, body = entry.partition("\n")
         heading = heading.rstrip("\r")
         if (words := len(body.split())) > MAX_SUMMARY_WORDS:
-            found.append(f"PROGRESS.md: {heading!r} has {words} words, at most {MAX_SUMMARY_WORDS}")
+            found.append(
+                f"{home.progress}: {heading!r} has {words} words, at most {MAX_SUMMARY_WORDS}"
+            )
         if not (match := _ENTRY_TICKET.match(heading)):
-            found.append(f"PROGRESS.md: {heading!r} names no ticket")
-        elif not (repo / PROGRESS_DIR / f"{match[1]}.md").is_file():
-            found.append(f"PROGRESS.md: {heading!r} has no {PROGRESS_DIR}/{match[1]}.md")
+            found.append(f"{home.progress}: {heading!r} names no ticket")
+        elif not (repo / home.progress_dir / f"{match[1]}.md").is_file():
+            found.append(f"{home.progress}: {heading!r} has no {home.progress_dir}/{match[1]}.md")
     return found
 
 
-def notes_problems(repo: Path) -> list[str]:
+def notes_problems(repo: Path, home: NotesHome) -> list[str]:
     """Each problem in the notes files, ``PROGRESS.md``'s first."""
-    return progress_problems(repo) + _decision_problems(repo)
+    return progress_problems(repo, home) + _decision_problems(repo, home)
 
 
-def _decision_problems(repo: Path) -> list[str]:
+def _decision_problems(repo: Path, home: NotesHome) -> list[str]:
     """Each way the index and the area files disagree, first problem first."""
-    index_file = repo / DECISIONS
+    index_file = repo / home.decisions
     if not index_file.is_file():
         return []
     index: list[tuple[int, str, str]] = []
@@ -89,8 +87,8 @@ def _decision_problems(repo: Path) -> list[str]:
         return []
     entries: dict[int, tuple[str, str]] = {}
     entry_counts: Counter[int] = Counter()
-    for path in sorted((repo / DECISIONS_DIR).glob("*.md")):
-        name = f"{DECISIONS_DIR}/{path.name}"
+    for path in sorted((repo / home.decisions_dir).glob("*.md")):
+        name = f"{home.decisions_dir}/{path.name}"
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             if match := ENTRY_LINE.match(line):
                 number = int(match[1])
@@ -99,21 +97,25 @@ def _decision_problems(repo: Path) -> list[str]:
 
     found: list[str] = []
     index_counts = Counter(number for number, _, _ in index)
-    found += [f"DECISIONS.md: {n} is listed {c} times" for n, c in index_counts.items() if c > 1]
-    found += [f"{DECISIONS_DIR}: {n} has {c} entries" for n, c in entry_counts.items() if c > 1]
-    expected = set(range(1, max(index_counts) + 1))
-    found += [f"DECISIONS.md: {n} is missing" for n in sorted(expected - set(index_counts))]
     found += [
-        f"{entries[n][1]}: {n} is not in DECISIONS.md"
+        f"{home.decisions}: {n} is listed {c} times" for n, c in index_counts.items() if c > 1
+    ]
+    found += [
+        f"{home.decisions_dir}: {n} has {c} entries" for n, c in entry_counts.items() if c > 1
+    ]
+    expected = set(range(1, max(index_counts) + 1))
+    found += [f"{home.decisions}: {n} is missing" for n in sorted(expected - set(index_counts))]
+    found += [
+        f"{entries[n][1]}: {n} is not in {home.decisions}"
         for n in sorted(set(entries) - set(index_counts))
     ]
     for number, title, name in index:
         if number not in entries:
-            found.append(f"DECISIONS.md: {number} has no entry in {DECISIONS_DIR}/")
+            found.append(f"{home.decisions}: {number} has no entry in {home.decisions_dir}/")
             continue
         heading, actual = entries[number]
         if name != actual:
-            found.append(f"DECISIONS.md: {number} points to {name}, but it is in {actual}")
+            found.append(f"{home.decisions}: {number} points to {name}, but it is in {actual}")
         if title != heading:
-            found.append(f"DECISIONS.md: {number} title {title!r} != heading {heading!r}")
+            found.append(f"{home.decisions}: {number} title {title!r} != heading {heading!r}")
     return found

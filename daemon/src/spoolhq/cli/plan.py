@@ -15,6 +15,7 @@ import typer
 from spoolhq.cli.common import fail, hours, settings, table
 from spoolhq.core.config import home_dir
 from spoolhq.services.agents import AgentRunner, BackendUnavailableError
+from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.planner import (
     PlannerError,
     PlanResult,
@@ -144,12 +145,13 @@ def make_runner(project: str) -> AgentRunner:
 def _problem_lines(project: str, listing: TicketListing) -> list[str]:
     """The plan's problems, then once, unindented, the note on items with no check."""
     try:
-        gates = declared_gates(load_project(project, projects_dir=settings().projects_dir))
+        loaded = load_project(project, projects_dir=settings().projects_dir)
     except ProjectError as exc:
         fail(f"error: {exc}")
+    gates, home = declared_gates(loaded), notes_home(FolderFiles(loaded.repo_path))
     problems = [problem.message for problem in validate_plan(listing.tickets)]
     problems += [error for ticket in listing.invalid for error in ticket.errors]
-    problems += [problem.message for problem in check_problems(listing.tickets, gates)]
+    problems += [problem.message for problem in check_problems(listing.tickets, gates, home)]
     notes = [f"note: {w.message}" for w in unvalidated_warning(listing.tickets)]
     return ([f"  {problem}" for problem in problems] or ["  none"]) + notes
 

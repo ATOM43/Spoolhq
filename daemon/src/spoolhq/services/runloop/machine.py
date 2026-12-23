@@ -271,7 +271,6 @@ def _worktree_state(ctx: RunContext) -> tuple[str, str]:
 
 def run_review(ctx: RunContext, attempt: Attempt, gate_run: GateRun) -> ReviewResult | None:
     """Review the committed diff; None if the reviewer changed the worktree."""
-    done_when = tuple(item.text for item in ctx.ticket.done_when)
     items = [(item.text, item.check) for item in ctx.ticket.done_when]
     found = review_cases(ctx.worktree.path, ctx.project, ctx.ticket_id)
     checked = gate_checked(items, ctx.project.commands.model_dump(), gate_run, *found)
@@ -280,12 +279,13 @@ def run_review(ctx: RunContext, attempt: Attempt, gate_run: GateRun) -> ReviewRe
         ticket_id=ctx.ticket_id,
         title=ctx.ticket.meta.title,
         body=ctx.ticket.body,
-        done_when=done_when,
+        done_when=tuple(text for text, _ in items),
         gate_checked=checked,
         diff=diff,
         changed_files=files,
         gate_summary=tuple(GateLine(r.name, r.command, r.status.value) for r in gate_run.results),
         worktree=ctx.worktree.path,
+        notes_home=ctx.notes_home,
     )
     before = _worktree_state(ctx)
     result = review(

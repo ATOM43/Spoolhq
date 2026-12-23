@@ -76,7 +76,8 @@ def edited_notes(ctx: RunContext) -> list[str]:
     the merge base with the reference, so main or SpoolHQ changing them never counts."""
     since = f"{_notes_reference(ctx)}...HEAD"
     changed = _git(ctx, "diff", "--name-only", "--no-renames", "-z", since).split("\0")
-    return sorted(path for path in changed if is_notes_path(path))
+    home = ctx.notes_home
+    return sorted(path for path in changed if is_notes_path(path, home))
 
 
 def resolved_case_file(ctx: RunContext) -> str | None:
@@ -97,8 +98,8 @@ def reviewed_change(ctx: RunContext, *, notes: bool = True) -> tuple[str, tuple[
     ``notes``, less the notes files too, which hold the agent's run note once written."""
     # Not the worktree's base: after a merge of main, main's changes aren't the ticket's.
     change, own = f"{merge_base(ctx)}...HEAD", resolved_case_file(ctx)
-    files = changed_paths(ctx.worktree.path, change)
-    out = [path for path in files if path == own or (not notes and is_notes_path(path))]
+    files, home = changed_paths(ctx.worktree.path, change), ctx.notes_home
+    out = [path for path in files if path == own or (not notes and is_notes_path(path, home))]
     diff = _git(ctx, "diff", change, "--", ".", *(f":(exclude,literal){path}" for path in out))
     return diff, tuple(path for path in files if path not in out)
 

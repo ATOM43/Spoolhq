@@ -16,6 +16,7 @@ from spoolhq.services.context import (
     keep_head,
     render_template,
 )
+from spoolhq.services.notes import ROOT, NotesHome
 from spoolhq.services.planner.evidence import Source, trim_evidence
 from spoolhq.services.planner.store import Existing
 from spoolhq.services.planner.validate import next_id
@@ -75,12 +76,14 @@ def render_planner_prompt(
     evidence_chars: int = 0,
     gates: Sequence[str] = (),
     shell_reads: bool = False,
+    home: NotesHome = ROOT,
 ) -> str:
     """The planner's prompt; ``override_dir`` is the workspace's ``prompts/`` folder.
     ``gates`` are the project's declared gates (``checks.declared_gates``).
     ``code_map`` (untrusted) is cut to ``code_map_chars``, least connected parts first;
     ``evidence`` (``collect_evidence``'s parts) to ``evidence_chars``, last parts first.
-    ``shell_reads``: the backend reads only through shell commands (Codex)."""
+    ``shell_reads``: the backend reads only through shell commands (Codex).
+    ``home``: where SpoolHQ writes its notes, which no item may rest on."""
     variables: dict[str, Any] = {
         "spec": escape_closing_tag(spec, "spec"),
         "template": (
@@ -94,6 +97,7 @@ def render_planner_prompt(
         "code_map": _code_map(code_map, code_map_chars),
         "evidence": _evidence(evidence, evidence_chars),
         "gates": list(gates),
+        "notes": home,
         "shell_reads": shell_reads,
     }
     text, _ = render_template(PLANNER_TEMPLATE, variables, override_dir=override_dir)

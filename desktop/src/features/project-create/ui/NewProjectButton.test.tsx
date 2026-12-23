@@ -457,6 +457,7 @@ const INSPECTION: Inspection = {
   },
   agent_settings: [],
   notes_missing: [],
+  notes_dir: ".",
   branch_notice: null,
   origin_push_blocked: false,
 };
@@ -693,6 +694,19 @@ describe("New project from an existing repo", () => {
     expect(screen.queryByText(message)).toBeNull();
     expect(screen.getByText(NOTHING)).toBeVisible();
   });
+
+  it.each([".", "docs/spoolhq"] as const)(
+    "says where SpoolHQ keeps its notes only when the repo has its own (%s)",
+    async (notes_dir) => {
+      inspection = { ...INSPECTION, notes_dir };
+      await pick();
+      expect(await screen.findByText(/Clean · on main/)).toBeVisible();
+      const line = screen.queryByText(
+        "SpoolHQ keeps its notes in docs/spoolhq. Your own notes files aren't changed.",
+      );
+      expect(line !== null).toBe(notes_dir === "docs/spoolhq");
+    },
+  );
 
   it.each([false, true])(
     "warns about a non-default branch (remote set: %s)",

@@ -7,6 +7,7 @@ from typing import cast
 
 import pytest
 
+from spoolhq.services.notes import ROOT
 from spoolhq.services.runloop.guards import attempt_message, edited_cases, protected_edit
 from spoolhq.services.runloop.model import RunContext
 from tests.conftest import commit_file, run_git
@@ -43,6 +44,7 @@ def ctx(repo: Path, base: str) -> RunContext:
             project=project,
             run_log=run_log,
             run=SimpleNamespace(id=1),
+            notes_home=ROOT,
         ),
     )
 

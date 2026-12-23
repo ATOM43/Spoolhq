@@ -8,6 +8,7 @@ import pytest
 from spoolhq.services.context import read_repo_docs
 from spoolhq.services.notes import (
     END,
+    ROOT,
     START,
     Decision,
     NotesError,
@@ -21,7 +22,7 @@ DAY = date(2026, 11, 20)
 
 def merge(repo: Path, n: int, *decisions: Decision) -> list[str]:
     note = RunNote(f"Added part {n}.\nIt has a second line.", f"Part {n} added.", decisions)
-    return write_notes(repo, f"T{n:02d}", f"Part {n}", note, DAY)
+    return write_notes(repo, f"T{n:02d}", f"Part {n}", note, DAY, ROOT)
 
 
 def entry(n: int) -> str:
@@ -60,7 +61,7 @@ def test_a_fresh_repo_gets_progress_markers_and_a_split_index(tmp_path: Path) ->
     assert (tmp_path / "docs/decisions/data.md").read_text(encoding="utf-8") == (
         "# Decisions · data\n\n002. SQLite\n"
     )
-    assert notes_problems(tmp_path) == []
+    assert notes_problems(tmp_path, ROOT) == []
 
 
 def test_numbers_continue_after_the_highest_index_line(tmp_path: Path) -> None:
@@ -112,7 +113,7 @@ def test_a_sixth_entry_deletes_the_oldest_and_leaves_an_old_archive_alone(
     managed = (tmp_path / "PROGRESS.md").read_text(encoding="utf-8").split(START)[1]
     assert managed == "\n\n" + "\n".join(entry(n) for n in (6, 5, 4, 3, 2)) + "\n" + END + "\n"
     assert archive.read_bytes() == b"# Progress archive\r\n\n### T00 \xff old\n"
-    assert notes_problems(tmp_path) == []
+    assert notes_problems(tmp_path, ROOT) == []
 
 
 @pytest.mark.parametrize("ticket_id", ["../T01", "T1", "T01/../../x", "t01"])
@@ -120,7 +121,7 @@ def test_a_ticket_id_that_is_not_one_is_refused_before_writing(
     tmp_path: Path, ticket_id: str
 ) -> None:
     with pytest.raises(NotesError, match="invalid ticket id"):
-        write_notes(tmp_path, ticket_id, "Bad", RunNote("Full.", "Short."), DAY)
+        write_notes(tmp_path, ticket_id, "Bad", RunNote("Full.", "Short."), DAY, ROOT)
     assert list(tmp_path.iterdir()) == []
 
 

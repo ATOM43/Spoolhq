@@ -12,7 +12,8 @@ from typing import TYPE_CHECKING, Any, Protocol
 from spoolhq.core.daemon_lock import DaemonLock
 from spoolhq.services.agents import AgentRunner
 from spoolhq.services.gates import GateResult, GateRun
-from spoolhq.services.git import GitError, Worktree, WorktreeManager
+from spoolhq.services.git import CommitFiles, GitError, Worktree, WorktreeManager
+from spoolhq.services.notes import NotesHome, notes_home
 from spoolhq.services.projects import Agents as AgentSettings
 from spoolhq.services.projects import Project, ProjectError
 from spoolhq.services.runs import Attempt, EventKind, Run, RunLog, Usage, utc_now
@@ -156,6 +157,12 @@ class RunContext:
     @property
     def ticket_id(self) -> str:
         return self.ticket.id
+
+    @property
+    def notes_home(self) -> NotesHome:
+        """Where SpoolHQ's notes are, from the worktree's base commit: main's, never what
+        the ticket's branch says."""
+        return notes_home(CommitFiles(self.worktree.path, self.worktree.base_sha))
 
     def phase(self, name: str, text: str, attempt: Attempt | None = None) -> None:
         """Record a phase change (``run.phase``); ``text`` is the line the CLI prints."""

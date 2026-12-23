@@ -1,12 +1,12 @@
 """Writing a merged ticket's notes into the repository, byte-exact outside what is added.
 
-``PROGRESS.md``: the newest entries, each a heading and the run note's short summary,
+The paths come from the repository's ``NotesHome`` (``home.py``); the names below are its
+root ones. ``PROGRESS.md``: the newest entries, each a heading and the run note's short summary,
 sit between the ``spoolhq:recent`` markers, newest first; a sixth deletes the oldest, whose
 full note is already in ``docs/progress/T<NN>.md``. Nothing outside the markers is
 rewritten, and ``docs/progress-archive.md`` (the old layout) is never read or written.
 Decisions: each goes to ``docs/decisions/<area>.md`` as ``NNN. title`` with its text
-indented, plus an index line in ``DECISIONS.md`` (a flat one is converted first,
-``convert.py``).
+indented, plus an index line in ``DECISIONS.md``.
 Files are read and written as bytes (``surrogateescape``), so undecodable bytes and line
 endings survive. See ``docs/integration.md``.
 """
@@ -14,20 +14,13 @@ endings survive. See ``docs/integration.md``.
 import re
 from collections.abc import Sequence
 from datetime import date
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from spoolhq.core.ids import check_ticket_id
+from spoolhq.services.notes.home import END, INDEX_LINE, OWN_DIR, START, NotesHome, has_marker
 from spoolhq.services.notes.note import Decision, RunNote, clean_title
 
-PROGRESS = "PROGRESS.md"
-DECISIONS = "DECISIONS.md"
-ARCHIVE = "docs/progress-archive.md"
-PROGRESS_DIR = "docs/progress"
-DECISIONS_DIR = "docs/decisions"
-START = "<!-- spoolhq:recent:start -->"
-END = "<!-- spoolhq:recent:end -->"
 RECENT = 5
-INDEX_LINE = re.compile(r"(\d+) · (.*) · ([^·]+\.md)")
 ENTRY_LINE = re.compile(r"(\d+)\. (.*)")
 
 _PROGRESS_HEADING = "# Progress\n"
@@ -41,7 +34,14 @@ class NotesError(Exception):
 def _target(repo: Path, rel: str) -> Path:
     root = repo.resolve()
     path = (root / rel).resolve()
-    if not path.is_relative_to(root):
+    # In SpoolHQ's own folder no link is followed at all, not even one inside the repo; git
+    # checks a link out as a plain file where it can't make links (Windows).
+    folders = [root / part for part in PurePosixPath(rel).parents]
+    linked = rel.startswith(f"{OWN_DIR}/") and (
+        (root / rel).is_symlink()
+        or any(f.is_symlink() or (f.exists() and not f.is_dir()) for f in folders)
+    )
+    if linked or not path.is_relative_to(root):
         raise NotesError(f"{rel} points outside the repository")
     return path
 
@@ -62,7 +62,7 @@ def _append(text: str, added: str) -> str:
 
 
 def write_notes(
-    repo: Path, ticket_id: str, title: str, note: RunNote, merged_on: date
+    repo: Path, ticket_id: str, title: str, note: RunNote, merged_on: date, home: NotesHome
 ) -> list[str]:
     """Write the ticket's full note, its progress entry and its decisions; the
     repo-relative paths changed. ``ticket_id`` becomes a path, so it is checked first."""
@@ -71,34 +71,34 @@ def write_notes(
     except ValueError as exc:
         raise NotesError(str(exc)) from None
     heading = f"{ticket_id} · {clean_title(title)} ({merged_on.isoformat()})"
-    full = f"{PROGRESS_DIR}/{ticket_id}.md"
+    full = f"{home.progress_dir}/{ticket_id}.md"
     write_note_file(repo, full, f"# {heading}\n\n{note.progress}\n")
-    written = [full, *_progress(repo, f"### {heading}\n\n{note.summary}\n")]
-    return written + _decisions(repo, note.decisions)
+    written = [full, *_progress(repo, home.progress, f"### {heading}\n\n{note.summary}\n")]
+    return written + _decisions(repo, home, note.decisions)
 
 
-def managed_span(lines: Sequence[str]) -> tuple[int, int]:
-    """The indexes of ``PROGRESS.md``'s start and end marker lines; NotesError unless there
-    is exactly one of each, in order."""
+def managed_span(lines: Sequence[str], name: str) -> tuple[int, int]:
+    """The indexes of the start and end marker lines of ``name`` (``PROGRESS.md``);
+    NotesError unless there is exactly one of each, in order."""
     starts = [i for i, line in enumerate(lines) if line.strip() == START]
     ends = [i for i, line in enumerate(lines) if line.strip() == END]
     if len(starts) != 1 or len(ends) != 1 or starts[0] > ends[0]:
-        raise NotesError("PROGRESS.md needs exactly one spoolhq:recent start and end marker")
+        raise NotesError(f"{name} needs exactly one spoolhq:recent start and end marker")
     return starts[0], ends[0]
 
 
-def _progress(repo: Path, entry: str) -> list[str]:
-    text = read_note_file(repo, PROGRESS) or _PROGRESS_HEADING
-    if not any(line.strip() in (START, END) for line in text.splitlines()):
+def _progress(repo: Path, name: str, entry: str) -> list[str]:
+    text = read_note_file(repo, name) or _PROGRESS_HEADING
+    if not has_marker(text):
         text = _append(text, f"\n{START}\n{END}\n")
     lines = text.splitlines(keepends=True)
-    first, last = managed_span(lines)
+    first, last = managed_span(lines, name)
     head, entries = split_entries(lines[first + 1 : last])
     managed = "\n".join([*head, entry, *entries[: RECENT - 1]])  # the oldest past five goes
     write_note_file(
-        repo, PROGRESS, "".join(lines[: first + 1]) + "\n" + managed + "\n" + "".join(lines[last:])
+        repo, name, "".join(lines[: first + 1]) + "\n" + managed + "\n" + "".join(lines[last:])
     )
-    return [PROGRESS]
+    return [name]
 
 
 def split_entries(lines: Sequence[str]) -> tuple[list[str], list[str]]:
@@ -118,15 +118,15 @@ def _entry(number: int, decision: Decision) -> str:
     return f"{number:03d}. {decision.title}\n{body}"
 
 
-def _decisions(repo: Path, decisions: tuple[Decision, ...]) -> list[str]:
-    text = read_note_file(repo, DECISIONS)
-    written = [DECISIONS] if text is None else []
+def _decisions(repo: Path, home: NotesHome, decisions: tuple[Decision, ...]) -> list[str]:
+    text = read_note_file(repo, home.decisions)
+    written = [home.decisions] if text is None else []
     text = _DECISIONS_HEADING if text is None else text
     index = [int(m[1]) for line in text.splitlines() if (m := INDEX_LINE.fullmatch(line.strip()))]
     number = max(index, default=0)
     for decision in decisions:
         number += 1
-        rel = f"{DECISIONS_DIR}/{decision.area}.md"
+        rel = f"{home.decisions_dir}/{decision.area}.md"
         area = read_note_file(repo, rel) or f"# Decisions · {decision.area}\n"
         write_note_file(repo, rel, _append(area, "\n" + _entry(number, decision)))
         last = next((line for line in reversed(text.splitlines()) if line.strip()), "")
@@ -134,5 +134,5 @@ def _decisions(repo: Path, decisions: tuple[Decision, ...]) -> list[str]:
         text = _append(text, f"{gap}{number:03d} · {decision.title} · {rel}\n")
         written.append(rel)
     if decisions or written:
-        write_note_file(repo, DECISIONS, text)
-    return list(dict.fromkeys([*written, DECISIONS] if decisions else written))
+        write_note_file(repo, home.decisions, text)
+    return list(dict.fromkeys([*written, home.decisions] if decisions else written))

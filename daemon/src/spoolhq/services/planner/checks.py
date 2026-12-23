@@ -13,6 +13,7 @@ never blocked.
 
 from collections.abc import Collection, Iterator, Sequence
 
+from spoolhq.services.notes import ROOT, NotesHome
 from spoolhq.services.projects import Project
 from spoolhq.services.scheduler import PlanProblem
 from spoolhq.services.tickets import Ticket
@@ -22,8 +23,7 @@ GATE = "gate:"
 CHECK_VALUES = "`diff` or `gate:<name>`"
 
 # What an item may never rest on, whatever its check, compared case-insensitively.
-# SpoolHQ writes the first three at merge, so the implementer never produces them.
-_MERGE_FILES = ("PROGRESS.md", "DECISIONS.md", "docs/decisions/")
+# SpoolHQ writes the files of its ``NotesHome`` at merge, so the implementer never does.
 # The agent's own word about its work, not the code.
 _AGENT_WORDS = ("run note", "agent's report", "agent’s report")
 
@@ -63,11 +63,11 @@ def check_problem(check: str | None, gates: Collection[str]) -> str | None:
     return f"`{check}` is not {CHECK_VALUES}"
 
 
-def unreviewable(text: str) -> str | None:
+def unreviewable(text: str, home: NotesHome = ROOT) -> str | None:
     """Why no change can show ``text`` holds, when it names one of a short list of files
     and words; None otherwise. A backstop for one measured failure, not a prose matcher."""
     folded = text.casefold()
-    for name in _MERGE_FILES:
+    for name in (home.progress, home.decisions, f"{home.decisions_dir}/"):
         if name.casefold() in folded:
             return (
                 f"names {name}, which SpoolHQ writes at merge, so the change can't show it;"
@@ -80,21 +80,25 @@ def unreviewable(text: str) -> str | None:
 
 
 def _failures(
-    items: Sequence[tuple[str, str | None]], gates: Collection[str]
+    items: Sequence[tuple[str, str | None]], gates: Collection[str], home: NotesHome
 ) -> Iterator[tuple[int, str]]:
     """``(index, 'item N "text": why')`` for each ``(text, check)`` that fails a rule."""
     for index, (text, check) in enumerate(items):
-        why = [w for w in (check_problem(check, gates), unreviewable(text)) if w]
+        why = [w for w in (check_problem(check, gates), unreviewable(text, home)) if w]
         if why:
             yield index, f'item {index + 1} "{text}": {"; ".join(why)}'
 
 
-def item_problems(items: Sequence[tuple[str, str | None]], gates: Collection[str]) -> list[str]:
+def item_problems(
+    items: Sequence[tuple[str, str | None]], gates: Collection[str], home: NotesHome = ROOT
+) -> list[str]:
     """``item N "text": why`` for each ``(text, check)`` that fails either rule."""
-    return [problem for _, problem in _failures(items, gates)]
+    return [problem for _, problem in _failures(items, gates, home)]
 
 
-def check_problems(tickets: Sequence[Ticket], gates: Collection[str]) -> list[PlanProblem]:
+def check_problems(
+    tickets: Sequence[Ticket], gates: Collection[str], home: NotesHome = ROOT
+) -> list[PlanProblem]:
     """An ``invalid_check`` problem for each open ticket item that carries a check marker
     and fails a rule. These block approval; unmarked items are ``unvalidated_checks``."""
     return [
@@ -102,7 +106,7 @@ def check_problems(tickets: Sequence[Ticket], gates: Collection[str]) -> list[Pl
         for ticket in tickets
         if ticket.meta.status != "done"
         for items in [[(item.text, item.check) for item in ticket.done_when]]
-        for index, problem in _failures(items, gates)
+        for index, problem in _failures(items, gates, home)
         if items[index][1] is not None
     ]
 

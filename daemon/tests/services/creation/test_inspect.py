@@ -142,7 +142,8 @@ def test_a_clean_repo(git_repo: Path) -> None:
     found = inspect_repo(str(git_repo), own_folders=[])
     assert (found.branch, found.clean, found.dirty) == ("main", True, [])
     assert found.commands.source == "justfile"
-    assert found.notes_missing == ["DECISIONS.md"]
+    # A PROGRESS.md of the repo's own: nothing will be created at the root.
+    assert (found.notes_missing, found.notes_dir) == ([], "docs/spoolhq")
     assert (found.origin, found.agent_settings) == (None, [])
 
 
@@ -150,7 +151,14 @@ def test_a_dirty_repo_lists_its_files(git_repo: Path) -> None:
     write(git_repo, {"notes.txt": "x"})
     found = inspect_repo(str(git_repo), own_folders=[])
     assert (found.clean, found.dirty) == (False, ["?? notes.txt"])
-    assert found.notes_missing == ["PROGRESS.md", "DECISIONS.md"]
+    assert (found.notes_missing, found.notes_dir) == (["PROGRESS.md", "DECISIONS.md"], ".")
+
+
+def test_an_ignored_notes_file_doesnt_move_spoolhqs(git_repo: Path) -> None:
+    write(git_repo, {".gitignore": "DECISIONS.md\n", "DECISIONS.md": "# Mine\n"})
+    run_git(git_repo, "add", ".")
+    run_git(git_repo, "commit", "--quiet", "-m", "x")
+    assert inspect_repo(str(git_repo), own_folders=[]).notes_dir == "."
 
 
 @pytest.mark.parametrize(

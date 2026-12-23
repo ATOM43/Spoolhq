@@ -6522,6 +6522,14 @@
             "type": "array",
             "title": "Notes Missing"
           },
+          "notes_dir": {
+            "type": "string",
+            "enum": [
+              ".",
+              "docs/spoolhq"
+            ],
+            "title": "Notes Dir"
+          },
           "branch_notice": {
             "anyOf": [
               {
@@ -6544,6 +6552,7 @@
           "commands",
           "agent_settings",
           "notes_missing",
+          "notes_dir",
           "branch_notice"
         ],
         "title": "RepoInspectionView"

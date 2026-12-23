@@ -217,7 +217,7 @@ def implementer_prompt(ctx: RunContext, attempt: Attempt, *, network: bool) -> s
         spec=_read(ctx.workspace / CONTEXT_FILE)
         if has_spec(ctx.project.name, projects_dir=ctx.projects_dir)
         else None,
-        repo_docs=read_repo_docs(repo, ctx.project.context.decisions_lines),
+        repo_docs=read_repo_docs(repo, ctx.project.context.decisions_lines, ctx.notes_home),
         commands=ctx.project.commands.for_implementer(network=network),
         smoke_by_spoolhq=not network and bool(ctx.project.commands.smoke),
         previous=previous_attempt(ctx, kind, attempt.number),

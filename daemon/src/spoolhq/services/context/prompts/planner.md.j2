@@ -1,5 +1,7 @@
 {#- SpoolHQ's default prompt for the planner agent. Variables are documented in
     docs/planner.md. Every value below is data; closing tags inside it are escaped. -#}
+{# A daemon started before `notes` existed renders this from disk: the root home then. #}
+{% set notes = notes | default({"progress": "PROGRESS.md", "decisions": "DECISIONS.md", "decisions_dir": "docs/decisions"}) %}
 You are planning a software project: turn the spec below into a list of tickets that one coding agent will implement one at a time, in dependency order. The project's repository is checked out in your working directory.
 {%- if shell_reads | default(false) %} You read files by running read-only shell commands such as `cat`, `sed -n`, `rg` and `ls` in your working directory, to see what already exists; nothing you run can change a file. Don't run the project's commands (tests, lint, builds).
 {%- else %} You can read files (Read, Glob, Grep) to see what already exists, but you cannot change them or run commands.
@@ -77,14 +79,14 @@ A reviewer can only confirm an item that the change itself proves. Every item sa
 
 There is no other value. An item that neither a named gate nor reading the change can prove must be rewritten until one can, or dropped. These never qualify, and an item naming them is rejected whatever its `check`:
 
-- Text in `PROGRESS.md`, `DECISIONS.md` or `docs/decisions/`. SpoolHQ writes those itself when it merges the ticket, so the implementer never produces that text and the change never shows it.
+- Text in `{{ notes.progress }}`, `{{ notes.decisions }}` or `{{ notes.decisions_dir }}/`. SpoolHQ writes those itself when it merges the ticket, so the implementer never produces that text and the change never shows it.
 - Anything stated in the agent's run note or report rather than in the code. That is the agent's word about its work, not evidence of it.
 - Anything only a person can observe by looking at the running application.
 - Anything about state outside the repository: a deployed service, an account, another machine.
 
 Rewrite example:
 
-- Not this: `{"text": "A decision entry is recorded in DECISIONS.md explaining why results are cached", "check": "diff"}`
+- Not this: `{"text": "A decision entry is recorded in {{ notes.decisions }} explaining why results are cached", "check": "diff"}`
 - But this: `{"text": "A second GET /api/results within 60 s returns the cached body without re-reading the file, as tests/test_cache.py asserts", "check": "diff"}`: the behaviour the decision describes, which the diff shows. Or drop the item: recording the decision is SpoolHQ's job, not the ticket's.
 
 ## Ticket ids

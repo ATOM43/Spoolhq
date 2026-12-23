@@ -2149,6 +2149,11 @@ export interface components {
             agent_settings: string[];
             /** Notes Missing */
             notes_missing: string[];
+            /**
+             * Notes Dir
+             * @enum {string}
+             */
+            notes_dir: "." | "docs/spoolhq";
             /** Branch Notice */
             branch_notice: string | null;
         };

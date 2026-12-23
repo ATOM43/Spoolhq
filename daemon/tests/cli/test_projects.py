@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 import spoolhq
 from spoolhq.cli import app
 from spoolhq.services.projects import load_project
-from tests.conftest import fake_tool_cmd, make_git_template, make_template, run_git
+from tests.conftest import commit_file, fake_tool_cmd, make_git_template, make_template, run_git
 
 runner = CliRunner()
 PASS = fake_tool_cmd("pass")
@@ -36,12 +36,23 @@ def test_init_an_existing_repo_then_validate(projects_dir: Path, git_repo: Path)
     pushed = "Tickets are pushed to main on ATOM43/spoolhq. Risky ones open a pull request."
     assert pushed in result.output.splitlines()
     assert "has no PROGRESS.md, DECISIONS.md, CLAUDE.md" in result.output
+    assert "docs/spoolhq" not in result.output
     assert f"Next: write your spec in {folder / 'CONTEXT.md'}" in result.output
     assert load_project("demo", projects_dir=projects_dir).git.remote == remote
 
     validate = runner.invoke(app, ["project", "validate", "demo"])
     assert validate.exit_code == 0, validate.output
     assert validate.output == "valid\n"
+
+
+@pytest.mark.integration
+def test_init_says_where_its_notes_go_in_a_repo_with_its_own(git_repo: Path) -> None:
+    commit_file(git_repo, "DECISIONS.md", "# Why\n\nProse.\n", "own")
+    result = runner.invoke(app, ["init", "demo", "--repo", str(git_repo), *COMMANDS])
+    assert result.exit_code == 0, result.output
+    line = "SpoolHQ keeps its notes in docs/spoolhq. Your own notes files aren't changed."
+    assert line in result.output.splitlines()
+    assert "has no CLAUDE.md (" in result.output
 
 
 @pytest.mark.parametrize("remote", [True, False])

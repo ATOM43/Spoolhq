@@ -9,14 +9,23 @@ import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
 from spoolhq.core.repo_files import read_repo_text
 from spoolhq.services.agents.repo_settings import settings_files
 from spoolhq.services.creation.request import CreationError, current_branch, safe_path
-from spoolhq.services.git import GitError, github_repo, is_work_tree, push_guard, run_git
+from spoolhq.services.git import (
+    CommitFiles,
+    GitError,
+    github_repo,
+    is_work_tree,
+    push_guard,
+    run_git,
+)
 from spoolhq.services.git.repo import status_entries
+from spoolhq.services.notes import ROOT, NotesHome, notes_home
 
-NOTES = ("PROGRESS.md", "DECISIONS.md")
+NOTES = (ROOT.progress, ROOT.decisions)
 GATES = ("install", "lint", "test")
 JUSTFILES = ("justfile", "Justfile", ".justfile")
 MAKEFILES = ("GNUmakefile", "makefile", "Makefile")
@@ -45,6 +54,8 @@ class RepoInspection:
     commands: DetectedCommands
     agent_settings: list[str] = field(default_factory=list)
     notes_missing: list[str] = field(default_factory=list)
+    """The root notes files the first merge creates: none with ``notes_dir`` elsewhere."""
+    notes_dir: Literal[".", "docs/spoolhq"] = "."
     branch_notice: str | None = None
     """Set when ``branch`` isn't the repo's default branch, which tickets merge into."""
     origin_push_blocked: bool = False
@@ -171,6 +182,12 @@ def branch_notice(repo: Path, branch: str) -> str | None:
     return None if usual else f"SpoolHQ will merge tickets into {branch}"
 
 
+def committed_notes_home(repo: Path) -> NotesHome:
+    """Where SpoolHQ will keep its notes, from the commit checked out in ``repo``: what the
+    first merge decides from, so an ignored or uncommitted file doesn't count."""
+    return notes_home(CommitFiles(repo, "HEAD"))
+
+
 def inspect_repo(raw_path: str, *, own_folders: list[Path]) -> RepoInspection:
     """Inspect the repo at ``raw_path``; CreationError (field ``repo_path``) for a path
     ``check_request`` would refuse, except a dirty repo, which is reported."""
@@ -185,6 +202,7 @@ def inspect_repo(raw_path: str, *, own_folders: list[Path]) -> RepoInspection:
         origin = _origin(repo)
         blocked = origin is not None and push_guard(repo, origin) is not None
         notice = branch_notice(repo, branch)
+        home = committed_notes_home(repo)
     except GitError as exc:
         raise CreationError("repo_path", "git couldn't read the repository") from exc
     return RepoInspection(
@@ -194,7 +212,8 @@ def inspect_repo(raw_path: str, *, own_folders: list[Path]) -> RepoInspection:
         origin=origin,
         commands=detect_commands(repo),
         agent_settings=settings_files(repo),
-        notes_missing=[name for name in NOTES if not (repo / name).is_file()],
+        notes_missing=[n for n in NOTES if not (home.own or (repo / n).is_file())],
+        notes_dir=home.folder,
         branch_notice=notice,
         origin_push_blocked=blocked,
     )

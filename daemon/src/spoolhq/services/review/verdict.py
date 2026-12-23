@@ -16,7 +16,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from spoolhq.services.notes import is_notes_path
+from spoolhq.services.notes import ROOT, NotesHome, is_notes_path
 from spoolhq.services.review.model import (
     Evidence,
     ItemResult,
@@ -122,7 +122,7 @@ def parse_review(final_text: str, n_items: int) -> ParsedReview:
     return parsed
 
 
-def always_in_scope(path: str, ticket_id: str) -> bool:
+def always_in_scope(path: str, ticket_id: str, home: NotesHome = ROOT) -> bool:
     """Files any ticket may change, so never a scope finding: the plan file, the progress
     and decision notes, and the ticket's own file. The one place this is decided."""
     file = PurePosixPath(path)
@@ -131,7 +131,7 @@ def always_in_scope(path: str, ticket_id: str) -> bool:
         and file.suffix == ".md"
         and (file.stem == ticket_id or file.stem.startswith(f"{ticket_id}-"))
     )
-    return path == PLAN_FILE or is_notes_path(path) or own_file
+    return path == PLAN_FILE or is_notes_path(path, home) or own_file
 
 
 def _repo_path(file: str, inputs: ReviewInputs) -> str:
@@ -144,13 +144,15 @@ def _repo_path(file: str, inputs: ReviewInputs) -> str:
     return file.removeprefix("./")
 
 
-def _evidence_problem(file: str, location: str, changed: Collection[str]) -> str | None:
+def _evidence_problem(
+    file: str, location: str, changed: Collection[str], home: NotesHome
+) -> str | None:
     shown = one_line(file)
     if not shown:
         return "it named no file"
     if file not in changed:
         return f"{shown} is not in the change"
-    if is_notes_path(file):
+    if is_notes_path(file, home):
         return f"{shown} holds run notes, not the work"
     if not location:
         return f"it gave no line range or symbol in {shown}"
@@ -163,7 +165,7 @@ def _checked_item(said: ParsedItem, text: str, inputs: ReviewInputs) -> ItemVerd
     problems: list[str] = []
     for entry in said.evidence:
         file, location = _repo_path(entry.file, inputs), one_line(entry.location)
-        if problem := _evidence_problem(file, location, inputs.changed_files):
+        if problem := _evidence_problem(file, location, inputs.changed_files, inputs.notes_home):
             problems.append(problem)
         else:
             kept.append(Evidence(file, location))
@@ -211,7 +213,7 @@ def check_review(inputs: ReviewInputs, parsed: ParsedReview) -> CheckedReview:
         file = _repo_path(said.file, inputs)
         if file not in inputs.changed_files:
             ignored.append(f"scope finding dropped: {one_line(file)} is not in the change")
-        elif always_in_scope(file, inputs.ticket_id):
+        elif always_in_scope(file, inputs.ticket_id, inputs.notes_home):
             ignored.append(f"scope finding dropped: {one_line(file)} is always in scope")
         else:
             findings.append(ScopeFinding(file, " ".join(said.reason.split())))

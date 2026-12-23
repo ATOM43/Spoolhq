@@ -132,7 +132,7 @@ A generated project starts in the split layout SpoolHQ writes at each merge ([no
 
 - `PROGRESS.md`: a `# Progress` title, a short `## What exists` summary for people to keep up to date, then the empty `<!-- spoolhq:recent:start -->` and `<!-- spoolhq:recent:end -->` markers SpoolHQ puts each ticket's summary of at most 80 words between (the five newest; the oldest is deleted, never archived).
 - `docs/progress/.gitkeep`, so the folder for each ticket's full note (`docs/progress/T<NN>.md`) exists before the first merge. There is no `docs/progress-archive.md`.
-- `DECISIONS.md`: the index header (what the index is and that SpoolHQ adds the lines), no entries. Keep lines in it from starting with `N. `, `- ` or `* `, or the first merge would read them as old flat entries.
+- `DECISIONS.md`: the index header (what the index is and that SpoolHQ adds the lines), no entries. Keep lines in it from starting with `N. `, `- ` or `* `, or SpoolHQ takes the file for the repo's own and keeps its notes in `docs/spoolhq/`.
 - `docs/decisions/.gitkeep`, so the folder exists before the first decision.
 - `CLAUDE.md`: rules only. It says progress and decisions go in the run note, never into the notes files, that a ticket's full note ends up in `docs/progress/T<NN>.md` and its 80-word summary in `PROGRESS.md`, and that nothing is archived.
 - `project.yaml` (written by SpoolHQ, not the template) lists every setting with its default, including `notes.decision_areas`, `gates.max_file_lines` and, from the contract, `gates.coverage_report` and `gates.coverage_floor`.

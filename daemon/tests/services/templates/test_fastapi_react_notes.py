@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from spoolhq.services.notes import END, START, convert_notes, notes_problems
+from spoolhq.services.notes import END, ROOT, START, FolderFiles, notes_home, notes_problems
 from spoolhq.services.templates import open_template, render
 
 
@@ -19,9 +19,9 @@ def test_a_generated_project_starts_in_the_split_layout(tmp_path: Path) -> None:
     assert (repo / "docs" / "progress" / ".gitkeep").is_file()
     assert not (repo / "docs" / "progress-archive.md").exists()
     assert "progress-archive" not in progress
-    # Nothing to convert and nothing to fix before the first ticket.
-    assert notes_problems(repo) == []
-    assert convert_notes(repo) == ([], [])
+    # Nothing to fix before the first ticket.
+    assert notes_home(FolderFiles(repo)) == ROOT
+    assert notes_problems(repo, ROOT) == []
     claude = (repo / "CLAUDE.md").read_text(encoding="utf-8")
     assert "go in your run note, never into the notes files" in claude
     assert "full progress note goes in `docs/progress/T<NN>.md`" in claude

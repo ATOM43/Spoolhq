@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from spoolhq.services.agents import FakeRunner
+from spoolhq.services.notes import OWN
 from spoolhq.services.planner import (
     PlanInvalid,
     approve_plan,
@@ -111,6 +112,11 @@ def test_run2_t11_decisions_item_is_rejected_whatever_its_check() -> None:
 def test_items_naming_merge_files_or_the_agents_word_are_rejected(text: str) -> None:
     assert unreviewable(text) is not None
     assert item_problems([(text, "diff")], GATES)
+
+
+def test_an_item_may_rest_on_the_repos_own_notes_but_not_on_spoolhqs() -> None:
+    assert unreviewable("DECISIONS.md lists the importer", OWN) is None
+    assert unreviewable("docs/spoolhq/DECISIONS.md lists the importer", OWN) is not None
 
 
 def test_the_word_decision_about_product_behaviour_is_not_rejected() -> None:

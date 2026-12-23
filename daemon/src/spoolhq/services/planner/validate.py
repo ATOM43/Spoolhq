@@ -15,6 +15,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from spoolhq.core.ids import TICKET_ID_RE, id_key
+from spoolhq.services.notes import ROOT, NotesHome
 from spoolhq.services.planner.checks import item_problems
 from spoolhq.services.planner.model import InvalidPlan, PlanOutput
 from spoolhq.services.planner.store import (
@@ -102,7 +103,12 @@ def _id_errors(output: PlanOutput, existing: Existing) -> list[str]:
 
 
 def check_plan(
-    output: PlanOutput, existing: Existing, test_command: str, *, gates: Collection[str]
+    output: PlanOutput,
+    existing: Existing,
+    test_command: str,
+    *,
+    gates: Collection[str],
+    home: NotesHome = ROOT,
 ) -> CheckedPlan:
     """Check ``output`` against the tickets that exist; raises InvalidPlan listing every
     problem but the items' checks, which ``rejected`` lists for a project with ``gates``.
@@ -138,6 +144,6 @@ def check_plan(
     rejected = [
         f"{planned.id}: {problem}"
         for planned in sorted(output.tickets, key=lambda planned: id_key(planned.id))
-        for problem in item_problems(done_when_items(planned, test_command), gates)
+        for problem in item_problems(done_when_items(planned, test_command), gates, home)
     ]
     return CheckedPlan(drafts, tuple(tickets), tuple(rejected))

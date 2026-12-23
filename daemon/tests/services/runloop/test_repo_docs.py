@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from spoolhq.services.agents import AgentPolicy, FakeRunner
+from spoolhq.services.notes import END, START
 from spoolhq.services.runs import RunRegistry, RunStatus
 from tests.conftest import commit_file
 from tests.services.runloop.conftest import (
@@ -43,7 +44,8 @@ def test_the_committed_notes_win_over_the_checkout(
     make_loop: LoopFactory, transcripts: Transcripts, registry: RunRegistry, repo: Path
 ) -> None:
     commit_file(repo, "CLAUDE.md", "COMMITTED-CLAUDE-4a1b\n", "claude")
-    commit_file(repo, "PROGRESS.md", "# Progress\n\n## P1\n\nCOMMITTED-PROGRESS-4a1b\n", "progress")
+    committed = f"# Progress\n\n{START}\n{END}\n\nCOMMITTED-PROGRESS-4a1b\n"
+    commit_file(repo, "PROGRESS.md", committed, "progress")
 
     def edit_checkout(_: AgentPolicy) -> None:
         # The user edits the checkout while attempt 1 runs; attempt 2's prompt is built after.

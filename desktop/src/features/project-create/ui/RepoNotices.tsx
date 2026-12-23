@@ -3,8 +3,8 @@ import { CircleCheck, Info, TriangleAlert } from "lucide-react";
 import type { Inspection } from "../model/api";
 import { DIRTY_REASON } from "../model/form";
 
-/** Under the repo folder, for an existing repo: its state, its own agent settings, and
- * Graphify when it isn't installed. */
+/** Under the repo folder, for an existing repo: its state, its own agent settings,
+ * where SpoolHQ keeps its notes when the repo has its own, and Graphify when it isn't installed. */
 export function RepoNotices({
   found,
   graphify,
@@ -50,6 +50,15 @@ export function RepoNotices({
             This repo has its own agent settings (
             {found.agent_settings.join(", ")}). SpoolHQ ignores them during
             runs.
+          </span>
+        </p>
+      ) : null}
+      {found.notes_dir === "docs/spoolhq" ? (
+        <p className="flex items-start gap-2">
+          <Info aria-hidden className="mt-0.5 text-accent" />
+          <span>
+            SpoolHQ keeps its notes in docs/spoolhq. Your own notes files
+            aren&apos;t changed.
           </span>
         </p>
       ) : null}

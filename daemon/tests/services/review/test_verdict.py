@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from spoolhq.services.gates import GateCheck
-from spoolhq.services.notes import ARCHIVE, DECISIONS, DECISIONS_DIR, PROGRESS, PROGRESS_DIR
+from spoolhq.services.notes import ARCHIVE, OWN
 from spoolhq.services.review import (
     CheckedReview,
     Evidence,
@@ -274,8 +274,16 @@ def test_files_any_ticket_may_change_are_never_findings(inputs: ReviewInputs, pa
 
 
 def test_the_allowance_covers_the_notes_files_and_nothing_near_them() -> None:
-    notes = (PROGRESS, DECISIONS, ARCHIVE, f"{DECISIONS_DIR}/api.md", f"{PROGRESS_DIR}/T07.md")
+    notes = (
+        "PROGRESS.md",
+        "DECISIONS.md",
+        ARCHIVE,
+        "docs/decisions/api.md",
+        "docs/progress/T07.md",
+    )
     assert all(always_in_scope(path, "T07") for path in notes)
+    own = [p for p in (*notes, "docs/spoolhq/PROGRESS.md") if always_in_scope(p, "T07", OWN)]
+    assert own == ["docs/spoolhq/PROGRESS.md"]
     for path in ("docs/plan/T08-other.md", "docs/plan/T070-x.md", "src/T07-x.md", "docs/Plan.md"):
         assert not always_in_scope(path, "T07"), path
 

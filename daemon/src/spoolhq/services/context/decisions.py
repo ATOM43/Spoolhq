@@ -8,6 +8,9 @@ up to ``MAX_READ_BYTES``, and an area path is read only when it is relative, has
 ``..`` or drive, and neither it nor any folder on the way to it is a symlink. A skipped
 or capped note file adds a line to ``RepoDocs.notes``. A decision that can't be loaded
 keeps its index line, and one warning is logged.
+
+``PROGRESS.md`` and ``DECISIONS.md`` are SpoolHQ's, from its ``NotesHome``. When that is
+its own folder, the repo's own ``DECISIONS.md`` is read too, always as a full log.
 """
 
 import logging
@@ -16,6 +19,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from spoolhq.core.repo_files import MAX_READ_BYTES, read_repo_text
 from spoolhq.services.context.model import RepoDocs
+from spoolhq.services.notes import ROOT, NotesHome
 
 logger = logging.getLogger(__name__)
 
@@ -23,12 +27,11 @@ _INDEX_LINE = re.compile(r"(\d+) · (.*) · ([^·]+\.md)")
 _ENTRY_START = re.compile(r"(\d+)\. ")
 
 
-def read_repo_docs(repo: Path, decisions_count: int) -> RepoDocs:
-    """``CLAUDE.md``, ``PROGRESS.md`` and ``DECISIONS.md`` from ``repo`` (``None`` if
-    missing or a symlink)."""
+def read_repo_docs(repo: Path, decisions_count: int, home: NotesHome = ROOT) -> RepoDocs:
+    """``CLAUDE.md`` and the notes from ``repo`` (``None`` if missing or a symlink)."""
     notes: list[str] = []
     claude_md, progress_md, decisions = (
-        _read(repo, name, notes) for name in ("CLAUDE.md", "PROGRESS.md", "DECISIONS.md")
+        _read(repo, name, notes) for name in ("CLAUDE.md", home.progress, home.decisions)
     )
     expanded = expand_index(repo, decisions, decisions_count) if decisions else None
     return RepoDocs(
@@ -36,14 +39,17 @@ def read_repo_docs(repo: Path, decisions_count: int) -> RepoDocs:
         progress_md=progress_md,
         decisions_md=expanded if expanded is not None else decisions,
         decisions_selected=expanded is not None,
+        repo_decisions_md=_read(repo, ROOT.decisions, notes) if home.own else None,
+        repo_progress=home.own and _inside(repo, ROOT.progress) is not None,
         notes=tuple(notes),
+        home=home,
     )
 
 
 def _read(repo: Path, name: str, notes: list[str]) -> str | None:
     """``repo / name`` through ``read_repo_text``; a skip or a cut appends ``name: [note]``."""
     path = repo / name
-    if path.is_symlink():
+    if path.is_symlink() or any((repo / p).is_symlink() for p in PurePosixPath(name).parents):
         notes.append(f"{name}: [skipped: {name} is a symlink in the repository]")
         return None
     text = read_repo_text(path)

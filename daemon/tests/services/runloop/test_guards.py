@@ -8,6 +8,7 @@ from typing import cast
 import pytest
 
 from spoolhq.services.gates import FileChange
+from spoolhq.services.notes import ROOT
 from spoolhq.services.runloop.guards import (
     attempt_message,
     changed_files,
@@ -24,7 +25,10 @@ pytestmark = pytest.mark.usefixtures("git_identity")
 def ctx(repo: Path, base: str) -> RunContext:
     worktree = SimpleNamespace(path=repo, base_sha=base)
     project = SimpleNamespace(default_branch="main")
-    return cast(RunContext, SimpleNamespace(worktree=worktree, ticket_id="T01", project=project))
+    return cast(
+        RunContext,
+        SimpleNamespace(worktree=worktree, ticket_id="T01", project=project, notes_home=ROOT),
+    )
 
 
 def branch(repo: Path) -> str:

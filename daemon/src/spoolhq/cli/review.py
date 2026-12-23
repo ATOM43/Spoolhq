@@ -17,6 +17,7 @@ from spoolhq.core.config import home_dir
 from spoolhq.services.agents import AgentRunner, BackendUnavailableError
 from spoolhq.services.gates import GateRun, gate_checked
 from spoolhq.services.git import (
+    CommitFiles,
     DirtyRepoError,
     GitError,
     changed_paths,
@@ -24,6 +25,7 @@ from spoolhq.services.git import (
     is_work_tree,
     run_git,
 )
+from spoolhq.services.notes import notes_home
 from spoolhq.services.projects import Project, ProjectError, load_project, project_dir
 from spoolhq.services.review import (
     ItemVerdict,
@@ -102,6 +104,7 @@ def review_command(
         change = f"{base or project_settings.default_branch}...HEAD"
         diff_text = run_git(["diff", change], folder).check().stdout
         changed_files = changed_paths(folder, change)
+        home = notes_home(CommitFiles(folder, base or project_settings.default_branch))
     except (DirtyRepoError, GitError) as exc:
         fail(f"error: {exc}")
 
@@ -123,6 +126,7 @@ def review_command(
         changed_files=changed_files,
         gate_summary=(),
         worktree=folder,
+        notes_home=home,
     )
     try:
         result = review(

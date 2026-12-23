@@ -47,9 +47,10 @@ from spoolhq.services.creation import (
     StackCommands,
     check_request,
 )
-from spoolhq.services.creation.inspect import branch_notice
+from spoolhq.services.creation.inspect import branch_notice, committed_notes_home
 from spoolhq.services.creation.request import MergePreset, Source
 from spoolhq.services.github import github_token
+from spoolhq.services.notes import KEPT_IN_OWN_DIR, ROOT
 from spoolhq.services.projects import ProjectError, load_project
 from spoolhq.services.projects.workspace import REPO_NOTES
 from spoolhq.services.runloop import Agents
@@ -304,7 +305,11 @@ def init(
     workspace = settings.projects_dir / name
     typer.echo(f"Created project '{name}' at {workspace}")
     typer.echo(checked.delivery())
-    missing = [note for note in REPO_NOTES if not (checked.repo / note).exists()]
+    expected: tuple[str, ...] = REPO_NOTES
+    if request.source == "existing" and committed_notes_home(checked.repo).own:
+        typer.echo(KEPT_IN_OWN_DIR)
+        expected = tuple(n for n in REPO_NOTES if n not in (ROOT.progress, ROOT.decisions))
+    missing = [note for note in expected if not (checked.repo / note).exists()]
     if missing:
         typer.echo(f"note: {checked.repo} has no {', '.join(missing)} (agents read them there)")
     typer.echo(f"Next: write your spec in {workspace / 'CONTEXT.md'}.")

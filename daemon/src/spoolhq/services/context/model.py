@@ -1,11 +1,13 @@
 """The inputs of a prompt, as plain frozen values.
 
 Callers build these from the ticket store and the project settings; this package
-imports no other service package.
+imports no other service package but ``services.notes``.
 """
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+
+from spoolhq.services.notes import ROOT, NotesHome
 
 DEFAULT_MAX_CHARS = 120_000
 DEFAULT_PROGRESS_ENTRIES = 3
@@ -44,6 +46,12 @@ class RepoDocs:
     notes: tuple[str, ...] = ()
     """``<file>: [skipped: …]`` or ``<file>: [trimmed: …]`` for a note file left out
     because it is a symlink, or cut at ``MAX_READ_BYTES``; shown at the end of its block."""
+    home: NotesHome = ROOT
+    """Where ``progress_md`` and ``decisions_md`` come from."""
+    repo_decisions_md: str | None = None
+    """With SpoolHQ's notes in their own folder: the repo's own ``DECISIONS.md``."""
+    repo_progress: bool = False
+    """The same for the repo's own ``PROGRESS.md``, which the prompt only names."""
 
 
 @dataclass(frozen=True)

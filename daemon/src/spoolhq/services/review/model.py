@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Literal, Protocol
 
 from spoolhq.services.agents import Outcome
+from spoolhq.services.notes import ROOT, NotesHome
 
 Verdict = Literal["approved", "changes_requested", "needs_human"]
 """Computed by ``verdict.compute_verdict``; ``needs_human`` only when the reviewer's
@@ -80,6 +81,8 @@ class ReviewInputs:
     gate_summary: tuple[GateLine, ...]
     worktree: Path
     """Absolute; the reviewer's working directory, which it can read but not change."""
+    notes_home: NotesHome = ROOT
+    """Where SpoolHQ's notes are; the repo's own notes files are reviewed like any other."""
 
 
 @dataclass(frozen=True)

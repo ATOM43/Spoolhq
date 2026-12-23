@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from spoolhq.services.gates import GateStatus
+from spoolhq.services.notes import END, START
 from spoolhq.services.templates import TemplateError, check_template
 from spoolhq.services.templates import check as check_module
 from tests.conftest import fake_tool_cmd, fixture_contract, make_template, patch_module
@@ -52,7 +53,10 @@ def test_an_invalid_contract_runs_nothing(tmp_path: Path) -> None:
 
 
 def test_notes_files_that_dont_match_fail_the_check(tmp_path: Path) -> None:
-    files = {"DECISIONS.md": "# Decisions\n\n001 · Gone · docs/decisions/general.md\n"}
+    files = {
+        "PROGRESS.md": f"# Progress\n\n{START}\n{END}\n",
+        "DECISIONS.md": "# Decisions\n\n001 · Gone · docs/decisions/general.md\n",
+    }
     template = make_template(tmp_path / "tpl", files=files)
     result = check_template(str(template), log_dir=tmp_path / "logs")
     assert result.run.passed
