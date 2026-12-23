@@ -17,7 +17,7 @@ Done when:
 - [x] Nothing is deleted in the user's checkout, outside the worktree, or in files git tracks
 - [x] Without a coverage report, the reviewer's prompt is unchanged
 - [x] An authoring answer with an emoji is accepted and kept intact
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+- [x] Lint and tests pass, and CI is green on Linux, macOS and Windows
 
 ## Progress
 
