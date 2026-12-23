@@ -33,6 +33,7 @@ from spoolhq.services.gates import (
     GateResult,
     GateRun,
     GateStatus,
+    ItemAssertions,
     acceptance_summary,
     case_path,
     dump_cases,
@@ -94,17 +95,19 @@ def main_cases(settings: Project, ticket_id: str) -> MainCases | None:
 
 def review_cases(
     worktree: Path, settings: Project, ticket_id: str
-) -> tuple[frozenset[int], tuple[Case, ...]]:
-    """The numbers of the "Done when" items the authoring pass declined, and the cases, from
-    the worktree's case file the acceptance gate ran; none without a readable file (the
-    gate then reports not_checked itself)."""
+) -> tuple[frozenset[int], tuple[Case, ...], tuple[ItemAssertions, ...]]:
+    """The numbers of the "Done when" items the authoring pass declined, the cases, and the
+    items' assertions (``gate_checked``'s last arguments, in its order), from the
+    worktree's case file the acceptance gate ran; none without a readable file (the gate
+    then reports not_checked itself)."""
     try:
         found = load_cases(worktree, settings.gates.acceptance_dir, ticket_id)
     except CaseError:
-        return frozenset(), ()
+        found = None
     if found is None:
-        return frozenset(), ()
-    return frozenset(d.item for d in found.declined), tuple(found.cases)
+        return frozenset(), (), ()
+    declined = frozenset(d.item for d in found.declined)
+    return declined, tuple(found.cases), tuple(found.items)
 
 
 def case_counts(settings: Project, ticket_ids: Iterable[str]) -> dict[str, int]:
@@ -205,7 +208,8 @@ def ensure_cases(
         if authored.error is not None:
             return Ensured(authored, error=authored.error)
         path = case_path(settings.gates.acceptance_dir, ticket.id)
-        data = dump_cases(ticket.id, authored.cases, authored.declined).encode("utf-8")
+        text = dump_cases(ticket.id, authored.cases, authored.declined, authored.items)
+        data = text.encode("utf-8")
         message = COMMIT_MESSAGE.format(ticket=ticket.id)
         try:
             sha = commit_file(settings.repo_path, settings.default_branch, path, data, message)

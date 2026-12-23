@@ -274,8 +274,8 @@ def run_review(ctx: RunContext, attempt: Attempt, gate_run: GateRun) -> ReviewRe
     """Review the committed diff; None if the reviewer changed the worktree."""
     done_when = tuple(item.text for item in ctx.ticket.done_when)
     items = [(item.text, item.check) for item in ctx.ticket.done_when]
-    declined, cases = review_cases(ctx.worktree.path, ctx.project, ctx.ticket_id)
-    checked = gate_checked(items, ctx.project.commands.model_dump(), gate_run, declined, cases)
+    found = review_cases(ctx.worktree.path, ctx.project, ctx.ticket_id)
+    checked = gate_checked(items, ctx.project.commands.model_dump(), gate_run, *found)
     # Not the worktree's base: after a merge of main, main's changes aren't the ticket's.
     change = f"{merge_base(ctx)}...HEAD"
     inputs = ReviewInputs(

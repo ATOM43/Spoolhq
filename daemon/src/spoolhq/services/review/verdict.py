@@ -10,7 +10,7 @@ then ``compute_verdict`` applies the one rule.
 import json
 import re
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -184,17 +184,23 @@ class CheckedReview:
 
 def check_review(inputs: ReviewInputs, parsed: ParsedReview) -> CheckedReview:
     """What ``parsed`` says that the change supports. Gate-checked items take the gates'
-    answer, a result without usable file evidence becomes ``not_checked``, a finding must
-    name a changed file that isn't always in scope; whatever is dropped is recorded."""
+    answer; a partly covered one is the reviewer's, its reason naming what the gate said. A
+    result without usable file evidence becomes ``not_checked``, a finding must name a
+    changed file that isn't always in scope; whatever is dropped is recorded."""
     by_index = {item.index: item for item in parsed.items}
     items: list[ItemVerdict] = []
     for index, text in enumerate(inputs.done_when, start=1):
-        if check := inputs.gate_checked.get(index):
+        check = inputs.gate_checked.get(index)
+        if check and not check.partial:
             result: ItemResult = "met" if check.passed else "not_met"
             reason = f"checked by the gates: {one_line(check.describe())}"
             items.append(ItemVerdict(index, text, result, reason, "gates"))
         else:
-            items.append(_checked_item(by_index[index], text, inputs))
+            item = _checked_item(by_index[index], text, inputs)
+            if check:
+                gate = f"partly checked by the gates: {one_line(check.describe())}"
+                item = replace(item, reason=f"{item.reason}\n\n({gate})")
+            items.append(item)
 
     ignored: list[str] = []
     if "verdict" in parsed.model_fields_set:

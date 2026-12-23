@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from spoolhq.services.agents import FakeRunner
-from spoolhq.services.gates import Case, CaseError, Declined
+from spoolhq.services.gates import Case, CaseError, Declined, parse_case_file
 from spoolhq.services.planner import author_cases, check_answer
 from spoolhq.services.planner.acceptance import render_acceptance_prompt
 from spoolhq.services.planner.evidence import Source
@@ -33,11 +33,16 @@ GET /api/compare returns both revisions of a part.
 - [ ] `uv run sim list` prints rev1's mass, 2.5 kg
 - [ ] `just test` passes
 """
+ITEMS = "items:\n  - {item: 1, assertions: [both]}\n  - {item: 2, assertions: [mass]}\n"
 HTTP = (
-    "  - name: compare\n    item: 1\n    http: {method: GET, path: /api/compare?a=rev1&b=rev2,"
+    "  - name: compare\n    item: 1\n    asserts: [1]\n"
+    "    http: {method: GET, path: /api/compare?a=rev1&b=rev2,"
     " status: 200, json: {a: {revision: rev1}}}\n"
 )
-COMMAND = "  - name: list\n    item: 2\n    command: {argv: [uv, run, sim, list], stdout: 2.5 kg}\n"
+COMMAND = (
+    "  - name: list\n    item: 2\n    asserts: [1]\n"
+    "    command: {argv: [uv, run, sim, list], stdout: 2.5 kg}\n"
+)
 COMMANDS = ["uv run sim", "just test"]
 
 
@@ -46,11 +51,13 @@ def ticket() -> Ticket:
 
 
 def answer(body: str) -> str:
+    """``body`` in its block, with the items' assertions unless it brings its own."""
+    body = body if "items:" in body else ITEMS + body
     return f"Here they are.\n<cases>\n{body}</cases>"
 
 
 def check(body: str, *, has_start: bool = True) -> tuple[tuple[Case, ...], tuple[Declined, ...]]:
-    return check_answer(answer(body), ticket(), commands=COMMANDS, has_start=has_start)
+    return check_answer(answer(body), ticket(), commands=COMMANDS, has_start=has_start)[:2]
 
 
 def test_an_answer_covering_every_item_but_the_test_one_is_accepted() -> None:
@@ -60,7 +67,7 @@ def test_an_answer_covering_every_item_but_the_test_one_is_accepted() -> None:
 
 
 def test_a_fenced_block_is_read_too() -> None:
-    cases, _ = check(f"```yaml\ncases:\n{HTTP}{COMMAND}```\n")
+    cases, _ = check(f"```yaml\n{ITEMS}cases:\n{HTTP}{COMMAND}```\n")
     assert len(cases) == 2
 
 
@@ -86,12 +93,13 @@ def test_an_item_neither_covered_nor_declined_is_declined_for_it() -> None:
     ("body", "has_start", "message"),
     [
         ("cases: [", True, "not valid YAML"),
-        ("cases: []\nextra: 1\n", True, "'cases', 'declined' or both"),
+        ("cases: []\nextra: 1\n", True, "only 'items', 'cases' and 'declined'"),
         ("declined: [{item: 9, reason: x}]\n", True, "declined item 9 is not an uncovered"),
         (f"cases:\n{HTTP}declined: [{{item: 1, reason: x}}]\n", True, "declined item 1"),
         (f"cases:\n{HTTP}{COMMAND}", False, "compare: no start command"),
         (
-            "cases:\n  - name: rm\n    item: 2\n    command: {argv: [rm, -rf, x], stdout: a}\n",
+            "cases:\n  - name: rm\n    item: 2\n    asserts: [1]\n"
+            "    command: {argv: [rm, -rf, x], stdout: a}\n",
             True,
             "rm: `rm -rf x` is not one of the project's commands",
         ),
@@ -115,6 +123,35 @@ def test_an_item_neither_covered_nor_declined_is_declined_for_it() -> None:
 def test_an_invalid_answer_is_refused_with_why(body: str, has_start: bool, message: str) -> None:
     with pytest.raises(CaseError, match=message):
         check_answer(answer(body), ticket(), commands=COMMANDS, has_start=has_start)
+
+
+def test_every_item_with_a_case_needs_its_assertions_and_only_those_items() -> None:
+    case = HTTP.replace("    asserts: [1]\n", "")
+    with pytest.raises(CaseError, match="compare: item 1 has no assertions under 'items'"):
+        check(f"items: []\ncases:\n{case}")
+    with pytest.raises(CaseError, match="items: item 3 is not an item to cover"):
+        check(f"{ITEMS}  - {{item: 3, assertions: [x]}}\ncases:\n{HTTP}")
+
+
+def test_the_prompt_explains_assertions_and_names_the_worst_outcome() -> None:
+    prompt = render_acceptance_prompt(
+        ticket(), None, (), commands=COMMANDS, has_start=True, max_chars=10_000, evidence_chars=0
+    )
+    assert prompt.index("## First: what each item claims") < prompt.index("## Rules")
+    assert "together the assertions say what the item says and nothing more" in prompt
+    assert "Partial cover is useful and is not a failure" in prompt
+    assert "Don't also list such an item under `declined`" in prompt
+    assert "a case claims it without checking it. The last is by far the worst" in prompt
+    assert "a test run printing `passed`, proves only that the command succeeded" in prompt
+
+
+def test_the_prompts_own_example_answer_is_valid() -> None:
+    prompt = render_acceptance_prompt(
+        ticket(), None, (), commands=COMMANDS, has_start=True, max_chars=10_000, evidence_chars=0
+    )
+    body = prompt.split("<cases>\n")[-1].split("</cases>")[0]
+    found = parse_case_file(f"ticket: T03\n{body}", "T03")
+    assert [(case.item, case.asserts) for case in found.cases] == [(1, [1, 2]), (3, [1]), (2, [1])]
 
 
 def test_an_answer_without_a_block_is_refused() -> None:
@@ -152,7 +189,7 @@ def test_author_cases_retries_an_invalid_answer_once_then_gives_up(
     good = plan_transcript(
         tmp_path / "b.jsonl",
         answer(
-            f"cases:\n{HTTP}  - name: l\n    item: 2\n"
+            f"cases:\n{HTTP}  - name: l\n    item: 2\n    asserts: [1]\n"
             "    command: {argv: [just, test], stdout: ok}\n"
         ),
     )
@@ -161,6 +198,7 @@ def test_author_cases_retries_an_invalid_answer_once_then_gives_up(
     assert found.error is None and found.declined == ()
     assert len(found.cases) == 2
     assert found.input_tokens == 2000
+    assert [entry.item for entry in found.items] == [1, 2]
     assert "Your previous answer was invalid" in runner.calls[1][0]
 
     runner = FakeRunner([bad, bad])

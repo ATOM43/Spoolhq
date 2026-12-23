@@ -1,8 +1,9 @@
 """The authoring pass: the planner's backend turns one ticket's "Done when" items into
 acceptance cases (``services/gates/cases.py``) before the ticket first runs.
 
-The agent reads the repository and answers with one ``<cases>`` block of YAML: the cases,
-and under ``declined`` each item the two case kinds can't check, with why. Code checks
+The agent reads the repository and answers with one ``<cases>`` block of YAML: each item's
+assertions, the cases with the assertions each proves (T100), and under
+``declined`` each item the two case kinds can't check, with why. Code checks
 the answer: valid cases, ``http`` cases only when there is a ``start`` command, and
 command cases only from the implementer's own commands or exactly as the ticket's
 ``## Interface`` declares one, no literal integer id the ticket doesn't fix, and no
@@ -36,6 +37,7 @@ from spoolhq.services.gates import (
     CaseError,
     Declined,
     HttpCase,
+    ItemAssertions,
     command_refusal,
     load_yaml,
     parse_case_file,
@@ -69,11 +71,12 @@ MAX_LIST = 3
 
 @dataclass(frozen=True)
 class Authored:
-    """What the pass produced: cases and the items it declined, or ``error`` (an agent or
-    answer failure, so nothing to commit), and the tokens it used."""
+    """What the pass produced: cases, the items it declined and the items' assertions,
+    or ``error`` (an agent or answer failure, so nothing to commit), and the tokens it used."""
 
     cases: tuple[Case, ...] = ()
     declined: tuple[Declined, ...] = ()
+    items: tuple[ItemAssertions, ...] = ()
     error: str | None = None
     input_tokens: int = 0
     output_tokens: int = 0
@@ -134,8 +137,9 @@ def check_answer(
     *,
     commands: Sequence[str],
     has_start: bool,
-) -> tuple[tuple[Case, ...], tuple[Declined, ...]]:
-    """The answer's cases and declined items, every item but the test one in either.
+) -> tuple[tuple[Case, ...], tuple[Declined, ...], tuple[ItemAssertions, ...]]:
+    """The answer's cases and declined items, every item but the test one in either, and
+    the items' assertions, which every item with a case must have.
     Raises CaseError, naming every problem, when the answer itself is invalid."""
     blocks = _BLOCK_RE.findall(final_text)
     if not blocks:
@@ -148,11 +152,12 @@ def check_answer(
         data = load_yaml(text)
     except YAMLError as exc:
         raise CaseError(f"the <cases> block is not valid YAML: {exc}") from None
-    if not isinstance(data, dict) or not data or not set(data) <= {"cases", "declined"}:
-        raise CaseError("the <cases> block must hold 'cases', 'declined' or both")
+    if not isinstance(data, dict) or not data or not set(data) <= {"items", "cases", "declined"}:
+        raise CaseError("the <cases> block may hold only 'items', 'cases' and 'declined'")
     # Back through parse_case_file as one line of JSON (which is YAML) to validate it.
     body = {
         "ticket": ticket.id,
+        "items": data.get("items") or [],
         "cases": data.get("cases") or [],
         "declined": data.get("declined") or [],
     }
@@ -168,10 +173,18 @@ def check_answer(
     fixed, stated = fixed_ids(ticket_text), literal_numbers(ticket_text)
     # A case refused for what the interface leaves open declines its item, with why.
     dropped: dict[int, str] = {}
+    problems += [
+        f"items: item {entry.item} is not an item to cover"
+        for entry in parsed.items
+        if not_an_item(entry.item)
+    ]
+    decomposed = {entry.item for entry in parsed.items}
     kept: list[Case] = []
     for case in parsed.cases:
         if not_an_item(case.item):
             problems.append(f"{case.name}: item {case.item} is not an item to cover")
+        elif case.item not in decomposed:
+            problems.append(f"{case.name}: item {case.item} has no assertions under 'items'")
         if case.http is not None and not has_start:
             problems.append(f"{case.name}: no start command, so no http case can run")
         if case.command is not None and (
@@ -207,7 +220,8 @@ def check_answer(
         for number, item in enumerate(items, 1)
         if number not in said and not is_test_item(item)
     ]
-    return tuple(kept), tuple(sorted(declined, key=lambda item: item.item))
+    declined.sort(key=lambda item: item.item)
+    return tuple(kept), tuple(declined), tuple(parsed.items)
 
 
 def _id_from_list(http: HttpCase, routes: Sequence[tuple[str, str]]) -> str | None:
@@ -349,7 +363,7 @@ def author_cases(
             detail = f": {result.error}" if result.error else ""
             return done(error=f"the authoring pass ended: {result.outcome.value}{detail}")
         try:
-            cases, declined = check_answer(
+            cases, declined, items = check_answer(
                 final[-1] if final else result.summary,
                 ticket,
                 commands=commands,
@@ -358,5 +372,5 @@ def author_cases(
         except CaseError as exc:
             errors = [str(exc)]
             continue
-        return done(cases=cases, declined=declined)
+        return done(cases=cases, declined=declined, items=items)
     return done(error="the authoring pass's answer was invalid: " + "; ".join(errors))

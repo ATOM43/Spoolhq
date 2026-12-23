@@ -124,7 +124,8 @@ const REVIEW = (
     {
       text: "It is fast",
       result: "not_checked",
-      reason: "the run note says so",
+      reason:
+        'the run note says so\n\n(partly checked by the gates: acceptance passed, case "Timing", proving 1 of 2 assertions)',
       evidence: [],
       downgraded: "the reviewer said met, but it named no file",
     },
@@ -509,6 +510,11 @@ describe("Review panel", () => {
       'checked by the gates: acceptance passed, case "Migrations apply cleanly"',
     );
     expect(items[1]).toHaveTextContent("Not met: Rollback works");
+    // A partly covered item says what the gate proved and is still not a pass (T100).
+    expect(items[2]).toHaveTextContent("Not checked: It is fast");
+    expect(items[2]).toHaveTextContent(
+      'partly checked by the gates: acceptance passed, case "Timing", proving 1 of 2 assertions',
+    );
     expect(details().querySelector("script")).toBeNull();
     expect(details().querySelector('a[href^="javascript"]')).toBeNull();
   });

@@ -23,7 +23,7 @@ from spoolhq.services.agents import (
 from spoolhq.services.agents.runner import EventCallback, RawCallback
 from spoolhq.services.context import escape_closing_tag, render_template
 from spoolhq.services.review.diff import trim_diff
-from spoolhq.services.review.model import ReviewInputs, ReviewResult
+from spoolhq.services.review.model import GateCheck, ReviewInputs, ReviewResult
 from spoolhq.services.review.verdict import (
     InvalidReview,
     check_review,
@@ -37,6 +37,27 @@ DEFAULT_BUDGET = Budget(max_turns=20, max_usd=None, max_tokens=None, timeout_s=6
 
 def _ignore(_event: AgentEvent) -> None:
     pass
+
+
+def _gate_marks(check: GateCheck | None) -> dict[str, Any]:
+    """The prompt's ``gate`` for an item the gates checked, or its ``partial`` for one they
+    checked in part: which assertions they proved, by which case, and which are left."""
+
+    def esc(value: str) -> str:
+        return escape_closing_tag(" ".join(value.split()), "done_when")
+
+    if check is None:
+        return {"gate": None, "partial": None}
+    said = esc(check.describe())
+    if not check.partial:
+        return {"gate": said, "partial": None}
+    proved = [
+        {"text": esc(a.text), "cases": ", ".join(f'"{esc(name)}"' for name in a.cases)}
+        for a in check.assertions
+        if a.cases
+    ]
+    left = [esc(a.text) for a in check.assertions if not a.cases]
+    return {"gate": None, "partial": {"gate": said, "proved": proved, "left": left}}
 
 
 def render_review_prompt(
@@ -55,9 +76,7 @@ def render_review_prompt(
             {
                 "index": index,
                 "text": escape_closing_tag(text, "done_when"),
-                "gate": escape_closing_tag(check.describe(), "done_when")
-                if (check := inputs.gate_checked.get(index))
-                else None,
+                **_gate_marks(inputs.gate_checked.get(index)),
             }
             for index, text in enumerate(inputs.done_when, start=1)
         ],

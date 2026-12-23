@@ -701,3 +701,8 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 695 · Every Codex implementer session starts with an egress check in the sandbox it will get; anything that gets out, or a check that can't run, fails the run · docs/decisions/agents.md
 696 · A command that exits above 128 was interrupted by a signal, not failed; its duration is SpoolHQ's own clock, and SpoolHQ runs no command timer · docs/decisions/runloop.md
 697 · The retry prompt says an interrupted command did not finish and shows no output; the Run tab and `spool runs show` list it apart · docs/decisions/runloop.md
+698 · An item's assertions live in the case file's `items`, and each case's `asserts` counts them from 1 · docs/decisions/runloop.md
+699 · An item is gate-checked only when its cases' `asserts` cover every assertion; otherwise it is a reviewer item told what the gate proved · docs/decisions/runloop.md
+700 · A case file from before assertions counts as partly covered, and is not rewritten · docs/decisions/runloop.md
+701 · An item marked `gate:acceptance` that no case checks goes to the reviewer when the gate passed · docs/decisions/runloop.md
+702 · The authoring prompt calls a false claim the worst outcome, and rules out a command's own success message as proof · docs/decisions/runloop.md

@@ -45,6 +45,8 @@ needs_examples: ''
 - [ ] Importing `Inputs/` reports 9 imported files
 - [ ] `just test` passes
 """
+ITEMS = "items: [{item: 1, assertions: [a]}, {item: 2, assertions: [b]}]\n"
+ITEM_1 = "items: [{item: 1, assertions: [a]}]\n"
 IMPORT = "uv run --directory backend python -m app.cli import-inputs"
 
 
@@ -59,7 +61,7 @@ def check(body: str, commands: list[str] | None = None) -> None:
 
 
 def http(spec: str) -> str:
-    return f"cases:\n  - name: c\n    item: 1\n    http: {spec}\n"
+    return f"{ITEM_1}cases:\n  - name: c\n    item: 1\n    asserts: [1]\n    http: {spec}\n"
 
 
 @pytest.mark.parametrize(
@@ -118,8 +120,13 @@ def test_a_declared_command_may_be_a_case_and_the_sample_ids_reach_the_prompt(
     settings.context.sample_data_dir = "Inputs"
     save_project(settings, projects_dir=projects_dir)
     settings = load_project("demo", projects_dir=projects_dir)
-    case = f"  - name: import\n    item: 2\n    command: {{argv: {IMPORT.split()}, stdout: '9'}}\n"
-    runner = FakeRunner(plan_transcript(tmp_path / "a.jsonl", f"<cases>\ncases:\n{case}</cases>"))
+    case = (
+        "  - name: import\n    item: 2\n    asserts: [1]\n"
+        f"    command: {{argv: {IMPORT.split()}, stdout: '9'}}\n"
+    )
+    runner = FakeRunner(
+        plan_transcript(tmp_path / "a.jsonl", f"<cases>\n{ITEMS}cases:\n{case}</cases>")
+    )
     found = author_cases(settings, ticket(), runner, spec=None, home=home, cancel=threading.Event())
     assert found.error is None
     assert [c.command.argv[-1] for c in found.cases if c.command] == ["import-inputs"]
@@ -128,8 +135,11 @@ def test_a_declared_command_may_be_a_case_and_the_sample_ids_reach_the_prompt(
     assert f"`{IMPORT}`" in prompt  # offered as a command
 
     longer = case.replace("import-inputs']", "import-inputs', extra]")
-    cases, declined = check_answer(  # nothing appended to a declaration: declined, not run
-        f"<cases>\ncases:\n{longer}</cases>", ticket(), commands=["just test"], has_start=True
+    cases, declined, _ = check_answer(  # nothing appended to a declaration: declined, not run
+        f"<cases>\n{ITEMS}cases:\n{longer}</cases>",
+        ticket(),
+        commands=["just test"],
+        has_start=True,
     )
     assert cases == () and EXACT_NEEDED in declined[1].reason
 
@@ -142,8 +152,11 @@ def declaring(*lines: str, done_when: str = "Importing reports 9 imported files"
 
 
 def run_case(declared: Ticket, argv: list[str]) -> tuple[tuple[Case, ...], tuple[Declined, ...]]:
-    case = f"cases:\n  - name: c\n    item: 1\n    command: {{argv: {argv}, stdout: x}}\n"
-    return check_answer(f"<cases>\n{case}</cases>", declared, commands=[], has_start=True)
+    case = (
+        f"{ITEM_1}cases:\n  - name: c\n    item: 1\n    asserts: [1]\n"
+        f"    command: {{argv: {argv}, stdout: x}}\n"
+    )
+    return check_answer(f"<cases>\n{case}</cases>", declared, commands=[], has_start=True)[:2]
 
 
 EXACT = "uv run app import-inputs --dry-run"
@@ -240,9 +253,12 @@ def test_a_select_on_a_list_route_gets_a_case_and_other_declines_are_unchanged()
         "uv run app seed <file> → seeds",
         done_when="Project rev1 is served by name\n- [ ] Seeds",
     )
-    seed = "  - name: s\n    item: 2\n    command: {argv: [uv, run, app, seed, x], stdout: x}\n"
-    answer = f"<cases>\n{http(SELECTS)}{seed}</cases>"
-    cases, declined = check_answer(answer, declared, commands=[], has_start=True)
+    seed = (
+        "  - name: s\n    item: 2\n    asserts: [1]\n"
+        "    command: {argv: [uv, run, app, seed, x], stdout: x}\n"
+    )
+    answer = f"<cases>\n{http(SELECTS).replace(ITEM_1, ITEMS)}{seed}</cases>"
+    cases, declined, _ = check_answer(answer, declared, commands=[], has_start=True)
     assert [case.item for case in cases] == [1]
     assert [(d.item, d.reason) for d in declined] == [
         (2, f"`uv run app seed <file>` has a placeholder; {EXACT_NEEDED}")
@@ -259,7 +275,7 @@ def test_a_select_where_with_an_unfixed_literal_id_is_refused() -> None:
 def test_an_id_read_from_an_object_route_is_accepted() -> None:
     declared = declaring(*LISTS, done_when="Project rev1 is served by name")
     answer = f"<cases>\n{step_case('/api/projects/rev1')}</cases>"
-    cases, declined = check_answer(answer, declared, commands=[], has_start=True)
+    cases, declined, _ = check_answer(answer, declared, commands=[], has_start=True)
     assert len(cases) == 1 and declined == ()
 
 

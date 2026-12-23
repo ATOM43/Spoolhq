@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **94 tickets in 6 phases, about 232 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **95 tickets in 6 phases, about 235 hours** for one developer.
 
 **What v1 includes**
 
@@ -154,11 +154,12 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T96](docs/plan/T96-each-acceptance-run-starts-from-an-empty-database.md) | Each acceptance run starts from an empty database | 5 Release | T92 | 3 |
 | [T93](docs/plan/T93-a-case-step-reads-an-id-from-a-list-by-a-named-field.md) | A case step reads an id from a list by a named field | 5 Release | T92 | 4 |
 | [T99](docs/plan/T99-a-passing-case-tells-the-reviewer-and-a-changed-file-can-be-read-in-full.md) | A passing case tells the reviewer, and a changed file can be read in full | 5 Release | T72, T90 | 2 |
+| [T100](docs/plan/T100-a-case-proves-the-whole-item-or-the-item-goes-to-the-reviewer.md) | A case proves the whole item, or the item goes to the reviewer | 5 Release | T99 | 3 |
 | [T94](docs/plan/T94-cases-the-authoring-rules-refuse-are-withdrawn-and-shown.md) | Cases the authoring rules refuse are withdrawn and shown | 5 Release | T90 | 3.5 |
 | [T95](docs/plan/T95-the-automatic-block-resolver.md) | The automatic block resolver | 5 Release | T92, T90, T93 | 4 |
 | [T97](docs/plan/T97-the-agent-declares-a-dependency-spoolhq-locks-it.md) | The agent declares a dependency, SpoolHQ locks it | 5 Release | T71 | 4 |
 | [T98](docs/plan/T98-a-failed-command-is-not-a-denial.md) | A failed command is not a denial | 5 Release | T71 | 2.5 |
-|  | **Total** |  |  | **232** |
+|  | **Total** |  |  | **235** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T33 → T34 → T35 → T36 → T21 → T37 → T22 → T39 → T40 → T23 → T49 → T50 → T52 → T26 (48.5 h).
 

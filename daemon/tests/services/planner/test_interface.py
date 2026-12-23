@@ -156,7 +156,8 @@ def test_the_authoring_pass_is_given_the_declared_route_and_keeps_its_case(
     assert "assert the routes and commands it declares" in prompt
 
     case = (
-        "cases:\n  - name: rev1 threshold\n    item: 1\n    http: {method: GET,"
+        "items: [{item: 1, assertions: [a]}]\n"
+        "cases:\n  - name: rev1 threshold\n    item: 1\n    asserts: [1]\n    http: {method: GET,"
         " path: /api/revisions/rev1, status: 200, json: {threshold_mm: 15}}\n"
     )
     runner = FakeRunner(plan_transcript(tmp_path / "a.jsonl", f"<cases>\n{case}</cases>"))

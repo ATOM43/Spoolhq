@@ -4,7 +4,7 @@
 note on purpose: the reviewer judges the code, not the implementer's claims about it.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -19,11 +19,32 @@ ItemResult = Literal["met", "not_met", "not_checked"]
 """``not_checked``: the diff and the repository can't show it. Never a pass."""
 
 
+class AssertionCheck(Protocol):
+    """One thing a partly covered item claims, and the cases that proved it, if any."""
+
+    @property
+    def text(self) -> str: ...
+
+    @property
+    def cases(self) -> Sequence[str]: ...
+
+
 class GateCheck(Protocol):
     """How the gates checked an item; ``services.gates.GateCheck`` is the one in use."""
 
     @property
     def passed(self) -> bool: ...
+
+    @property
+    def partial(self) -> bool:
+        """The gate proved only part of the item, or nothing says how much: the reviewer
+        judges it."""
+        ...
+
+    @property
+    def assertions(self) -> Sequence[AssertionCheck]:
+        """A partly covered item's assertions, when its case file gives them."""
+        ...
 
     def describe(self) -> str:
         """The gate, its result and the cases that proved it, for the prompt and the item."""
@@ -46,7 +67,8 @@ class ReviewInputs:
     done_when: tuple[str, ...]
     """The ``## Done when`` items, as written; item ``1`` is ``done_when[0]``."""
     gate_checked: Mapping[int, GateCheck]
-    """Item index → how the gates checked it, only for items the gates checked."""
+    """Item index → how the gates checked it, only for items the gates checked; a
+    ``partial`` one is still the reviewer's."""
     diff: str
     """``git diff <base>...HEAD`` of the committed work."""
     changed_files: tuple[str, ...]

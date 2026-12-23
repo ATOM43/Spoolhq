@@ -14,6 +14,10 @@ A case is exactly one of two kinds, declarative and with nothing evaluated:
 - ``command``: an argument list, the expected exit code and a substring that stdout
   must contain.
 
+``items`` breaks a "Done when" item into its assertions, and each of the item's cases names
+the ones it proves in ``asserts``, counted from 1. Code only counts them
+(``runner.gate_checked``); a file from before T100 has neither.
+
 ``declined`` lists the "Done when" items the authoring pass found no case could check,
 with why; the gate reports ``not_checked`` for them.
 
@@ -167,6 +171,9 @@ class Case(_Strict):
     name: Text
     item: int = Field(ge=1)
     """The "Done when" item it checks, numbered from 1."""
+    asserts: list[int] | None = None
+    """The item's assertions it proves, counted from 1; ``None`` only where the item has no
+    ``items`` entry. Checked by ``CaseFile``, which knows how many there are."""
     http: HttpCase | None = None
     command: CommandCase | None = None
 
@@ -182,10 +189,46 @@ class Declined(_Strict):
     reason: Text
 
 
+class ItemAssertions(_Strict):
+    item: int = Field(ge=1)
+    assertions: list[Annotated[str, StringConstraints(min_length=1, max_length=500)]] = Field(
+        min_length=1, max_length=20
+    )
+    """Each one thing the item claims; together, what the item says and nothing more."""
+
+
 class CaseFile(_Strict):
     ticket: Text
+    items: list[ItemAssertions] = Field(default=[], max_length=MAX_CASES)
     cases: list[Case] = Field(max_length=MAX_CASES)
     declined: list[Declined] = Field(default=[], max_length=MAX_CASES)
+
+    @model_validator(mode="after")
+    def _asserts(self) -> "CaseFile":
+        counts = {entry.item: len(entry.assertions) for entry in self.items}
+        problems = [] if len(counts) == len(self.items) else ["items lists an item twice"]
+        for case in self.cases:
+            if why := _asserts_problem(case, counts.get(case.item)):
+                problems.append(f"case {case.name!r}: {why}")
+        if problems:
+            raise ValueError("; ".join(problems))
+        return self
+
+
+def _asserts_problem(case: Case, count: int | None) -> str | None:
+    """Why ``case.asserts`` doesn't fit an item with ``count`` assertions (``None``: the
+    file gives none), or ``None``."""
+    if case.asserts is None:
+        if count is None:
+            return None
+        return f"item {case.item} has assertions, so 'asserts' must name the ones it proves"
+    if not case.asserts:
+        return "'asserts' is empty; name at least one assertion"
+    if len(set(case.asserts)) != len(case.asserts):
+        return "'asserts' names an assertion twice"
+    if wrong := [index for index in case.asserts if not 1 <= index <= (count or 0)]:
+        return f"'asserts' {wrong[0]} is out of range: item {case.item} has {count or 0} assertions"
+    return None
 
 
 def case_path(acceptance_dir: str, ticket_id: str) -> str:
@@ -254,16 +297,20 @@ def _digest(body: str) -> str:
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
-def dump_cases(ticket_id: str, cases: tuple[Case, ...], declined: tuple[Declined, ...] = ()) -> str:
-    """The file SpoolHQ commits: a header ending in the hash of the rest, then the cases
-    and declined items, in a stable form."""
-    data: dict[str, Any] = {
-        "ticket": ticket_id,
-        "cases": [
-            case.model_dump(by_alias=True, exclude_none=True, exclude_defaults=True)
-            for case in cases
-        ],
-    }
+def dump_cases(
+    ticket_id: str,
+    cases: tuple[Case, ...],
+    declined: tuple[Declined, ...] = (),
+    items: tuple[ItemAssertions, ...] = (),
+) -> str:
+    """The file SpoolHQ commits: a header ending in the hash of the rest, then the items'
+    assertions, the cases and the declined items, in a stable form."""
+    data: dict[str, Any] = {"ticket": ticket_id}
+    if items:
+        data["items"] = [entry.model_dump() for entry in items]
+    data["cases"] = [
+        case.model_dump(by_alias=True, exclude_none=True, exclude_defaults=True) for case in cases
+    ]
     if declined:
         data["declined"] = [item.model_dump() for item in declined]
     yaml = YAML(typ="safe", pure=True)

@@ -37,11 +37,14 @@ PASS = fake_tool_cmd("pass")
 
 
 def case(name: str, item: int, stdout: str = "3 passed") -> dict[str, Any]:
-    return {"name": name, "item": item, "command": {"argv": shlex.split(PASS), "stdout": stdout}}
+    command = {"argv": shlex.split(PASS), "stdout": stdout}
+    return {"name": name, "item": item, "asserts": [1], "command": command}
 
 
 def cases_yaml(*found: dict[str, Any]) -> str:
-    return f"cases: {json.dumps(list(found))}\n"
+    """A file body whose cases each prove their item's one assertion."""
+    items = [{"item": n, "assertions": ["holds"]} for n in sorted({c["item"] for c in found})]
+    return f"items: {json.dumps(items)}\ncases: {json.dumps(list(found))}\n"
 
 
 GOOD = cases_yaml(case("hello exists", 1), case("a test covers hello", 2))
@@ -255,6 +258,7 @@ def test_failing_cases_are_their_own_gate_row_and_go_back_as_a_gate_retry(
     status, _, attempts = outcome(registry)
     assert status is RunStatus.BLOCKED
     assert attempts[0] == ("initial", "gates_failed")
+    assert loop.agents.reviewer.calls == []  # type: ignore[attr-defined]  # before any review
     results: list[dict[str, Any]] = gates_json(registry)["results"]  # type: ignore[assignment]
     by_name = {r["name"]: r for r in results}
     assert by_name["test"]["status"] == "passed"
@@ -264,6 +268,31 @@ def test_failing_cases_are_their_own_gate_row_and_go_back_as_a_gate_retry(
         in (by_name["acceptance"]["excerpt"])
     )
     assert "stdout doesn't contain 'hello'" in loop_prompts(loop)[1]
+
+
+def test_a_partly_covered_item_reaches_the_reviewer_with_what_the_gate_proved(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    clock: ManualClock,
+    registry: RunRegistry,
+    repo: Path,
+) -> None:
+    items = [{"item": 1, "assertions": ["hello exists", "it is documented"]}]
+    body = f"items: {json.dumps(items)}\ncases: {json.dumps([case('hello runs', 1)])}\n"
+    committed_cases(repo, body)
+    loop, _ = make_loop(
+        [transcripts.implement()],
+        [transcripts.review("approve")],
+        integrator=LocalIntegrator(clock=clock),
+    )
+    run(loop)
+
+    assert acceptance_row(registry)["status"] == "passed"
+    [(prompt, _policy)] = loop.agents.reviewer.calls  # type: ignore[attr-defined]
+    assert '(partly checked by the gates: acceptance passed, case "hello runs", proving 1' in prompt
+    assert '   - proved by the gate, case "hello runs": hello exists\n' in prompt
+    assert "   - left for you to judge: it is documented\n" in prompt
+    assert run_git(repo, "show", f"main:{CASES}") == f"ticket: T01\n{body}"  # never rewritten
 
 
 def test_an_agent_changing_its_cases_goes_back_as_a_retry(
@@ -386,7 +415,12 @@ def test_a_command_the_tickets_interface_declares_runs_as_a_case(
         text.replace("## Done when", f"## Interface\n- `{declared}` → prints it\n\n## Done when"),
         encoding="utf-8",
     )
-    found = {"name": "env", "item": 1, "command": {"argv": shlex.split(declared), "stdout": "="}}
+    found = {
+        "name": "env",
+        "item": 1,
+        "asserts": [1],
+        "command": {"argv": shlex.split(declared), "stdout": "="},
+    }
     loop, _ = make_loop(
         [author(transcripts, cases_yaml(found)), transcripts.implement()],
         [transcripts.review("approve")],
@@ -408,5 +442,5 @@ def test_review_cases_come_from_the_worktree_case_file(tmp_path: Path) -> None:
         "ticket: T11\ncases: []\ndeclined:\n- {item: 2, reason: a}\n- {item: 4, reason: b}\n",
         encoding="utf-8",
     )
-    assert review_cases(tmp_path, project, "T11") == ({2, 4}, ())
-    assert review_cases(tmp_path, project, "T99") == (frozenset(), ())
+    assert review_cases(tmp_path, project, "T11") == ({2, 4}, (), ())
+    assert review_cases(tmp_path, project, "T99") == (frozenset(), (), ())
