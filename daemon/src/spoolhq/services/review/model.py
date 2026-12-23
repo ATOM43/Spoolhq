@@ -20,13 +20,17 @@ ItemResult = Literal["met", "not_met", "not_checked"]
 
 
 class AssertionCheck(Protocol):
-    """One thing a partly covered item claims, and the cases that proved it, if any."""
+    """One thing a partly covered item claims, and the cases and other gates that proved
+    it, if any."""
 
     @property
     def text(self) -> str: ...
 
     @property
     def cases(self) -> Sequence[str]: ...
+
+    @property
+    def gates(self) -> Sequence[str]: ...
 
 
 class GateCheck(Protocol):

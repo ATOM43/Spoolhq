@@ -210,6 +210,26 @@ def test_the_prompt_names_the_gate_and_the_case(inputs: ReviewInputs) -> None:
     assert f"2. {TABLE}\n" in prompt
 
 
+def test_the_prompt_names_the_gate_that_proved_an_assertion_and_what_is_left(
+    inputs: ReviewInputs,
+) -> None:
+    text = "`just test` passes, it exports a header and it is documented"
+    claims = ["the suite passes", "it exports a header", "it is documented"]
+    entry = ItemAssertions(item=1, assertions=claims, gate_asserts={"test": [1, 2]})
+    case = T15_CASES[0].model_copy(update={"name": "c", "asserts": [2]})
+    checked = gate_checked([(text, None)], COMMANDS, _run(), (), (case,), (entry,))
+    prompt = render_review_prompt(
+        dataclasses.replace(inputs, done_when=(text,), gate_checked=checked), ""
+    )
+    assert (
+        f'1. {text} (partly checked by the gates: acceptance passed, case "c"; '
+        "`just test` passed, proving 2 of 3 assertions)\n"
+        "   - proved by the gate `just test`: the suite passes\n"
+        '   - proved by the gate, case "c" and by `just test`: it exports a header\n'
+        "   - left for you to judge: it is documented\n" in prompt
+    )
+
+
 def test_a_case_name_or_an_assertion_cannot_close_the_items_block(inputs: ReviewInputs) -> None:
     case = Case.model_validate(
         {

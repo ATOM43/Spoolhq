@@ -11,6 +11,18 @@ Before you write any case, break each numbered "Done when" item below{% if test_
 - Each case then lists, under `asserts`, the assertions of its item it proves, by their position in that list, counted from 1. A case proves an assertion only if the case would fail whenever that assertion is false. Check each one against what the case really compares: a status, the fields in `json`, an exit code, a text in stdout. A case that sees a text in the output proves nothing about what a file no longer contains. A command's own success message, such as a test run printing `passed`, proves only that the command succeeded, never what its tests are meant to check: claim no other assertion with it, and if it is all you have for an item, decline the item.
 - An item is checked by the gate alone only when its cases together prove every one of its assertions. Otherwise a reviewer judges the assertions that are left. Partial cover is useful and is not a failure: write the cases you can, and leave the remaining assertions unclaimed. Don't also list such an item under `declined`: that is only for an item with no case at all, and an answer with an item in both is refused.
 - There are three outcomes for an assertion: a case proves it, it is left to the reviewer, or a case claims it without checking it. The last is by far the worst: nobody looks at that assertion again, and broken work passes. When in doubt, don't claim it. Never claim an assertion to make an item look complete or to save work.
+{% if gates | default({}) %}
+
+## What the other gates prove
+
+SpoolHQ also runs these gates on the finished work:{% for gate, command in gates.items() %} `{{ gate }}`{% if command %} (runs {{ command | code }}){% endif %}{{ ";" if not loop.last else "." }}{% endfor %} The ones without a command are built in: `file_size` fails when a changed file is over the line limit, `test_guard` when the change deletes or skips a test, `secret_scan` when the change holds a secret. When an item names one of these commands or is marked as checked by one of these gates, say which of its assertions that gate's result proves: give the item's entry under `items` a `gate_asserts`, a map from the gate's name to the positions of those assertions, counted from 1. For "`just test` passes and the export has a header row", with the suite passing as assertion 1 and the header row as assertion 2, that is `gate_asserts: {test: [1]}`.
+
+- List only the assertions that would make the gate's result a failure if they were false. A command exiting zero proves that the command exited zero, and nothing more. For `just test` that is "the suite passes": never what its tests are meant to check, even when the item says a test covers it, and never a claim about a file's contents or a rendered page.
+- A mark says where the plan expected the proof, not that the gate gives it. "The README explains the units", marked as checked by the `test` gate, gets no `gate_asserts`: the suite can pass while the README says nothing about units. Apply the rule above to a marked item exactly as to any other.
+- The same three outcomes apply: the gate proves the assertion, it is left to the reviewer, or the gate is claimed to prove it and does not. The last is again by far the worst. When in doubt, leave it out.
+- Give no `gate_asserts` to an item that neither names one of these commands nor is marked with one of these gates, and none for a gate that proves nothing in the item. Never list `acceptance` there: its cases' `asserts` say what it proves.
+- An item with a `gate_asserts` may have cases too, for its other assertions. Don't also list it under `declined`: that is only for an item with neither a case nor a `gate_asserts`.
+{% endif %}
 
 ## Rules
 

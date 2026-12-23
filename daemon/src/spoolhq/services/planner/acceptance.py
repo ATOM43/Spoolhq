@@ -2,7 +2,8 @@
 acceptance cases (``services/gates/cases.py``) before the ticket first runs.
 
 The agent reads the repository and answers with one ``<cases>`` block of YAML: each item's
-assertions, the cases with the assertions each proves (T100), and under
+assertions, the cases with the assertions each proves (T100), the assertions another
+gate's passing proves (``gate_asserts``, only for gates the project declares), and under
 ``declined`` each item the two case kinds can't check, with why. Code checks
 the answer: valid cases, ``http`` cases only when there is a ``start`` command, and
 command cases only from the implementer's own commands or exactly as the ticket's
@@ -21,7 +22,7 @@ import json
 import re
 import shlex
 import threading
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -32,6 +33,7 @@ from ruamel.yaml.error import YAMLError
 from spoolhq.services.agents import AgentEvent, AgentPolicy, AgentRunner, Budget, Outcome, RunResult
 from spoolhq.services.context import escape_closing_tag, keep_head, render_template
 from spoolhq.services.gates import (
+    ACCEPTANCE,
     STEP_REF,
     Case,
     CaseError,
@@ -42,6 +44,7 @@ from spoolhq.services.gates import (
     load_yaml,
     parse_case_file,
 )
+from spoolhq.services.planner.checks import GATE, declared_gates
 from spoolhq.services.planner.criteria import (
     fixed_ids,
     interface_commands,
@@ -57,7 +60,7 @@ from spoolhq.services.planner.evidence import (
     trim_evidence,
 )
 from spoolhq.services.projects import Project
-from spoolhq.services.tickets import Ticket
+from spoolhq.services.tickets import DoneItem, Ticket
 
 ACCEPTANCE_TEMPLATE = "acceptance.md.j2"
 MAX_TURNS = 20
@@ -65,6 +68,7 @@ ATTEMPTS = 2
 _BLOCK_RE = re.compile(r"<cases>(.*?)</cases>", re.DOTALL)
 _FENCE_RE = re.compile(r"^```[a-zA-Z]*\n(.*)\n```$", re.DOTALL)
 UNCOVERED = "the authoring pass wrote no case for it"
+MARKED = "{text} (marked as checked by the `{gate}` gate)"
 MAX_LIST = 3
 """The longest expected ``json`` list a case may hold unless the ticket states its length."""
 
@@ -87,6 +91,21 @@ def _ignore(_event: AgentEvent) -> None:
     pass
 
 
+def other_gates(settings: Project) -> dict[str, str | None]:
+    """The project's gates besides acceptance, each with its command; None: built in."""
+    commands = settings.commands.model_dump()
+    commands["format"] = commands.get("format_check") or commands.get("format")
+    return {name: commands.get(name) for name in declared_gates(settings) if name != ACCEPTANCE}
+
+
+def _prompt_item(item: DoneItem) -> str:
+    """The item's text, and the gate its ``check`` names, which the text doesn't show."""
+    gate = (item.check or "").removeprefix(GATE)
+    if gate in ("", item.check, ACCEPTANCE) or is_test_item(item.text):
+        return item.text
+    return MARKED.format(text=item.text, gate=gate)
+
+
 def render_acceptance_prompt(
     ticket: Ticket,
     spec: str | None,
@@ -96,6 +115,7 @@ def render_acceptance_prompt(
     has_start: bool,
     max_chars: int,
     evidence_chars: int,
+    gates: Mapping[str, str | None] | None = None,
     previous_errors: Sequence[str] = (),
     override_dir: Path | None = None,
 ) -> str:
@@ -114,8 +134,9 @@ def render_acceptance_prompt(
             "id": ticket.id,
             "title": esc(ticket.meta.title),
             "body": esc(ticket.text),
-            "done_when": [esc(item) for item in items],
+            "done_when": [esc(_prompt_item(item)) for item in ticket.done_when],
         },
+        "gates": gates or {},
         "test_item": test_item,
         "spec": {"text": trimmed.text, "note": trimmed.note} if trimmed else None,
         "evidence": (
@@ -137,9 +158,11 @@ def check_answer(
     *,
     commands: Sequence[str],
     has_start: bool,
+    gates: Collection[str] = (),
 ) -> tuple[tuple[Case, ...], tuple[Declined, ...], tuple[ItemAssertions, ...]]:
     """The answer's cases and declined items, every item but the test one in either, and
-    the items' assertions, which every item with a case must have.
+    the items' assertions, which every item with a case must have. ``gates`` are the
+    ones ``gate_asserts`` may name.
     Raises CaseError, naming every problem, when the answer itself is invalid."""
     blocks = _BLOCK_RE.findall(final_text)
     if not blocks:
@@ -178,6 +201,13 @@ def check_answer(
         for entry in parsed.items
         if not_an_item(entry.item)
     ]
+    problems += [
+        f"items: item {entry.item}'s gate_asserts names {gate!r}, which is not one of"
+        f" this project's gates: {', '.join(gates) or '(none)'}"
+        for entry in parsed.items
+        for gate in entry.gate_asserts
+        if gate not in gates
+    ]
     decomposed = {entry.item for entry in parsed.items}
     kept: list[Case] = []
     for case in parsed.cases:
@@ -214,7 +244,9 @@ def check_answer(
         for number, why in dropped.items()
         if number not in covered
     ]
-    said = covered | {item.item for item in declined}
+    # An item in both `gate_asserts` and `declined` is kept as written: declined wins.
+    by_gate = {entry.item for entry in parsed.items if entry.gate_asserts}
+    said = covered | by_gate | {item.item for item in declined}
     declined += [
         Declined(item=number, reason=UNCOVERED)
         for number, item in enumerate(items, 1)
@@ -318,6 +350,7 @@ def author_cases(
     # The ticket's declared commands are allowed too, exactly (``check_answer``).
     commands = list(settings.commands.for_implementer().values())
     has_start = bool(settings.gates.acceptance.start or settings.commands.start)
+    gates = other_gates(settings)
     policy = AgentPolicy.read_only_for(settings.repo_path, home, role="planner")
     results: list[RunResult] = []
     errors: list[str] = []
@@ -347,6 +380,7 @@ def author_cases(
             has_start=has_start,
             max_chars=settings.context.max_chars,
             evidence_chars=settings.context.evidence_chars,
+            gates=gates,
             previous_errors=errors,
             override_dir=override_dir,
         )
@@ -368,6 +402,7 @@ def author_cases(
                 ticket,
                 commands=commands,
                 has_start=has_start,
+                gates=gates,
             )
         except CaseError as exc:
             errors = [str(exc)]

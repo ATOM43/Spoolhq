@@ -41,7 +41,7 @@ def _ignore(_event: AgentEvent) -> None:
 
 def _gate_marks(check: GateCheck | None) -> dict[str, Any]:
     """The prompt's ``gate`` for an item the gates checked, or its ``partial`` for one they
-    checked in part: which assertions they proved, by which case, and which are left."""
+    checked in part: which assertions they proved, by which case or gate, and which are left."""
 
     def esc(value: str) -> str:
         return escape_closing_tag(" ".join(value.split()), "done_when")
@@ -52,11 +52,15 @@ def _gate_marks(check: GateCheck | None) -> dict[str, Any]:
     if not check.partial:
         return {"gate": said, "partial": None}
     proved = [
-        {"text": esc(a.text), "cases": ", ".join(f'"{esc(name)}"' for name in a.cases)}
+        {
+            "text": esc(a.text),
+            "cases": ", ".join(f'"{esc(name)}"' for name in a.cases),
+            "gates": ", ".join(esc(gate) for gate in a.gates),
+        }
         for a in check.assertions
-        if a.cases
+        if a.cases or a.gates
     ]
-    left = [esc(a.text) for a in check.assertions if not a.cases]
+    left = [esc(a.text) for a in check.assertions if not (a.cases or a.gates)]
     return {"gate": None, "partial": {"gate": said, "proved": proved, "left": left}}
 
 

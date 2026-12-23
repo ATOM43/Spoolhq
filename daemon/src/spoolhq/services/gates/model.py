@@ -134,10 +134,12 @@ class DoneWhenCheck:
 
 @dataclass(frozen=True)
 class AssertionCheck:
-    """One thing an item claims, and the cases that proved it; none: the reviewer's."""
+    """One thing an item claims, and the cases and other gates that proved it; none: the
+    reviewer's."""
 
     text: str
     cases: tuple[str, ...] = ()
+    gates: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -149,22 +151,24 @@ class GateCheck:
     gate: str
     cases: tuple[str, ...] = ()
     partial: bool = False
-    """The cases don't cover every assertion, so the item is the reviewer's to judge and
+    """The cases and gates don't cover every assertion, so the item is the reviewer's to judge and
     ``passed`` is only what the gate said."""
     assertions: tuple[AssertionCheck, ...] = ()
     """A partly covered item's assertions; empty when its case file has none (pre-T100)."""
+    also: tuple[str, ...] = ()
+    """The other gates that passed and are the item's, named as ``gate`` is."""
 
     def describe(self) -> str:
         """``acceptance passed, case "Smoke check…"``, and how much of a partly covered item
         that proves."""
         said = f"{self.gate} {'passed' if self.passed else 'failed'}"
-        if not self.cases:
-            return said
-        names = ", ".join(f'"{" ".join(name.split())}"' for name in self.cases)
-        said = f"{said}, case{'s' if len(self.cases) > 1 else ''} {names}"
+        if self.cases:
+            names = ", ".join(f'"{" ".join(name.split())}"' for name in self.cases)
+            said = f"{said}, case{'s' if len(self.cases) > 1 else ''} {names}"
+        said += "".join(f"; {gate} passed" for gate in self.also)
         if not self.partial:
             return said
         if not self.assertions:
             return f"{said}; the case file doesn't say how much of the item that proves"
-        proved = sum(bool(a.cases) for a in self.assertions)
+        proved = sum(bool(a.cases or a.gates) for a in self.assertions)
         return f"{said}, proving {proved} of {len(self.assertions)} assertions"

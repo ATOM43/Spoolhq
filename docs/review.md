@@ -86,9 +86,9 @@ When `not_checked` items are all that is wrong, the run loop blocks the ticket a
 
 ## Items the gates checked
 
-Three kinds of item are the gates', all from `gate_checked` in `services/gates/runner.py`, in this order: an item T11's `check_done_when` maps to a configured command (`` `just test` passes ``); an item whose [acceptance cases](gates.md#acceptance) prove every one of its assertions when the acceptance gate passed, whether or not the plan marks it (686, 699); an item whose check is `gate:<name>` ([planner](planner.md#each-item-says-how-it-is-checked)), `passed` only if that gate ran and passed. An item marked `gate:acceptance` that no case checks is left to the reviewer once the gate passed: it passed on other items' cases (701). An item the authoring pass declined is never the gates' (660). Each is a `GateCheck`: whether it passed, the gate (or the command), and the names of the cases that proved it. The prompt lists it as `checked by the gates: acceptance passed, case "Smoke check confirms imported Bracket renders"` (687). They are not the reviewer's call: whatever it says about them, the result uses the gate's answer, with `source="gates"` and that text as the reason, which `spool review` and the Review tab show. The reviewer still returns an entry for each, so indices stay simple.
+Two kinds of item are the gates', both from `gate_checked` in `services/gates/runner.py`: an item that says only that a configured command passes (`` `just test` passes ``, 705), and an item whose every assertion is proved by its [acceptance cases](gates.md#acceptance), when the acceptance gate passed, or by another passed gate its `gate_asserts` lists (686, 699, 704). Naming a command beside another claim, or being marked `gate:<name>` ([planner](planner.md#each-item-says-how-it-is-checked)), proves nothing by itself; if that gate did not pass, the item is not met. An item marked `gate:acceptance` that no case checks is left to the reviewer once the gate passed: it passed on other items' cases (701). An item the authoring pass declined and that names no command is never the gates' (660, 706). Each is a `GateCheck`: whether it passed, the gate (or the command), and the names of the cases that proved it. The prompt lists it as `checked by the gates: acceptance passed, case "Smoke check confirms imported Bracket renders"` (687). They are not the reviewer's call: whatever it says about them, the result uses the gate's answer, with `source="gates"` and that text as the reason, which `spool review` and the Review tab show. The reviewer still returns an entry for each, so indices stay simple.
 
-**Partly covered items are the reviewer's** (699). When an item's cases passed but leave an assertion unproved, its `GateCheck` is `partial`: the item is an ordinary reviewer item, and the prompt lists its assertions, which the gate proved and by which case, and which are left:
+**Partly covered items are the reviewer's** (699, 704). When an item's cases and gates passed but leave an assertion unproved, its `GateCheck` is `partial`: the item is an ordinary reviewer item, and the prompt lists its assertions, which are proved, by which case or gate, and which are left:
 
 ```
 3. smoke.js no longer references items and asserts the text 'Bracket' (partly checked by the gates: acceptance passed, case "Smoke check confirms imported Bracket renders", proving 1 of 2 assertions)
@@ -96,7 +96,7 @@ Three kinds of item are the gates', all from `gate_checked` in `services/gates/r
    - left for you to judge: smoke.js no longer references items
 ```
 
-The reviewer judges only what is left; its result for the item needs evidence from a changed file like any other (635), and has `source="reviewer"`. SpoolHQ adds the "partly checked by the gates" text to the item's reason, so `review.json`, the retry prompt and the Review tab show it. A case file from before T100 has cases but no assertions, so nothing says how much they prove: the item is partly covered too, the prompt says so, and the reviewer judges the whole of it (700).
+The reviewer judges only what is left; its result for the item needs evidence from a changed file like any other (635), and has `source="reviewer"`. SpoolHQ adds the "partly checked by the gates" text to the item's reason, so `review.json`, the retry prompt and the Review tab show it. A case file from before T100 has cases but no assertions, so nothing says how much they prove: the item is partly covered too, the prompt says so, and the reviewer judges the whole of it (700). The same goes for a command or marked gate the file gives no assertions for (704).
 
 ## Invalid output is retried once
 
@@ -130,7 +130,7 @@ A project can override it with `<workspace>/prompts/reviewer.md.j2`, rendered wi
 
 | Variable | Contents |
 | --- | --- |
-| `items` | `index`, `text`, `gate` (`None`, or how the gates checked it: `acceptance passed, case "…"`, `` `just test` passed ``), `partial` (`None`, or for a partly covered item `gate`, `proved` (each `text` and `cases`) and `left`; an override without it shows the item as an ordinary one) |
+| `items` | `index`, `text`, `gate` (`None`, or how the gates checked it: `acceptance passed, case "…"`, `` `just test` passed ``), `partial` (`None`, or for a partly covered item `gate`, `proved` (each `text`, `cases` and `gates`) and `left`; an override without it shows the item as an ordinary one) |
 | `shell_reads` | `True` when the reviewer's backend reads only through shell commands (Codex), so the prompt tells it to read with `cat`, `sed -n` and `rg`, directly, never with git. Missing counts as `False` (693) |
 | `previous_errors` | `None`, or the list of validation errors on a retry |
 | `ticket` | `id`, `title`, `body` |

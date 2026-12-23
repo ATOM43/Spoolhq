@@ -28,7 +28,7 @@ You are reviewing the change made for one ticket in this repository. You did not
 {{ item.index }}. {{ item.text }}{% if item.gate %} (checked by the gates: {{ item.gate }}){% endif %}
 {%- set partial = item.partial | default(none) %}{% if partial %} (partly checked by the gates: {{ partial.gate }})
 {% for claim in partial.proved %}
-   - proved by the gate, case {{ claim.cases }}: {{ claim.text }}
+   - proved by the gate{% if claim.cases %}, case {{ claim.cases }}{% endif %}{% if claim.gates | default("") %}{{ " and by" if claim.cases }} {{ claim.gates }}{% endif %}: {{ claim.text }}
 {% endfor %}
 {% for text in partial.left %}
    - left for you to judge: {{ text }}

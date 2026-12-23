@@ -337,6 +337,12 @@ def _run_gate(
     )
 
 
+def _gate_of(command: str, commands: Mapping[str, str | None]) -> str | None:
+    """The gate that runs exactly ``command``, or ``None``."""
+    name = next((name for name, configured in commands.items() if configured == command), None)
+    return FORMAT if name == "format_check" else name
+
+
 def check_done_when(
     done_when_lines: Iterable[str], commands: Mapping[str, str | None], run: GateRun
 ) -> tuple[DoneWhenCheck, ...]:
@@ -346,7 +352,6 @@ def check_done_when(
     as ``not_a_gate`` and never run, because ticket text is untrusted. Items without a
     backticked command followed by "passes" are left out.
     """
-    by_command = {command: name for name, command in reversed(list(commands.items())) if command}
     statuses: dict[str, GateStatus] = {result.name: result.status for result in run.results}
     checks: list[DoneWhenCheck] = []
     for item in done_when_lines:
@@ -354,8 +359,7 @@ def check_done_when(
         if match is None:
             continue
         command = match[1]
-        name = by_command.get(command)
-        name = FORMAT if name == "format_check" else name
+        name = _gate_of(command, commands)
         if name is None:
             checks.append(DoneWhenCheck(item, command, "not_a_gate"))
         else:
@@ -377,45 +381,65 @@ def gate_checked(
     assertions: Sequence[ItemAssertions] = (),
 ) -> dict[int, GateCheck]:
     """Item number (from 1) → how the gates checked it, for each ``(text, check)`` item the
-    gates check: one naming a configured command (``check_done_when``), else one with an
-    acceptance ``case`` when that gate passed, whether or not the plan marks it, else one
-    whose check is ``gate:<name>``. The name is only looked up among ``run``'s results;
-    nothing in an item is ever run. A ``declined`` item (no acceptance case could check
-    it) is not the gates' business and is left to the reviewer, never counted as a pass.
-    Cases that don't cover every one of their item's ``assertions``, or whose item has
-    none, give a ``partial`` check: the reviewer judges that item. So does an item marked
-    ``gate:acceptance`` that no case checks, which is left out."""
-    passed = {result.name for result in run.results if result.status is GateStatus.PASSED}
+    gates have a say in. An item that only says a configured command passes takes that
+    command's result (``check_done_when``). For any other, what is proved is one union: the
+    ``asserts`` of its ``cases`` when acceptance passed, and the ``gate_asserts`` of every
+    other gate that passed. When that covers all its ``assertions`` the gates checked it;
+    otherwise its check is ``partial`` and the reviewer judges it. A command the item names
+    or a ``gate:<name>`` check proves nothing by itself, only gets its result named; one
+    that didn't pass is never a pass.
+
+    Gate names are only looked up among ``run``'s results; nothing in an item is ever run.
+    A ``declined`` item (no acceptance case could check it) that names no command is left
+    to the reviewer, and so is one marked ``gate:acceptance`` that no case checks."""
+    passed: set[str] = {r.name for r in run.results if r.status is GateStatus.PASSED}
     proving: dict[int, list[Case]] = {}
     for case in cases:
         proving.setdefault(case.item, []).append(case)
-    claims = {entry.item: entry.assertions for entry in assertions}
+    claims = {entry.item: entry for entry in assertions}
     checked: dict[int, GateCheck] = {}
     for number, (text, check) in enumerate(items, start=1):
-        named = check_done_when([text], commands, run)
-        if named and named[0].status != "not_a_gate":
-            checked[number] = GateCheck(named[0].status == "passed", f"`{named[0].command}`")
+        gates: dict[str, str] = {}  # each other gate that passed → how to name it
+        named = next(iter(check_done_when([text], commands, run)), None)
+        if named and (gate := _gate_of(named.command, commands)):
+            label = f"`{named.command}`"
+            if named.status != "passed" or _DONE_WHEN_RE.fullmatch(text.strip()):
+                checked[number] = GateCheck(named.status == "passed", label)
+                continue
+            gates[gate] = label
         elif number in declined:
             continue
-        elif ACCEPTANCE in passed and number in proving:
-            checked[number] = _coverage(proving[number], claims.get(number, ()))
-        elif ACCEPTANCE in passed and check == f"{GATE_CHECK}{ACCEPTANCE}":
-            continue  # the gate passed on other items' cases
-        elif check and check.startswith(GATE_CHECK):
-            gate = check.removeprefix(GATE_CHECK)
-            shown = proving.get(number, ()) if gate == ACCEPTANCE else ()
-            checked[number] = GateCheck(gate in passed, gate, tuple(c.name for c in shown))
+        entry = claims.get(number)
+        marked = check.removeprefix(GATE_CHECK) if check and check.startswith(GATE_CHECK) else None
+        for gate in (marked, *(entry.gate_asserts if entry else ())):
+            if gate in passed and gate != ACCEPTANCE:
+                gates.setdefault(gate, gate)
+        shown = proving.get(number, [])
+        if (ACCEPTANCE in passed and shown) or gates:
+            checked[number] = _coverage(shown if ACCEPTANCE in passed else [], gates, entry)
+        elif marked and marked not in passed:
+            names = tuple(case.name for case in shown) if marked == ACCEPTANCE else ()
+            checked[number] = GateCheck(False, marked, names)
     return checked
 
 
-def _coverage(cases: Sequence[Case], claims: Sequence[str]) -> GateCheck:
-    """What an item's passed ``cases`` prove of its assertions, by counting indexes: no
-    text is read. Without assertions nothing says the cases cover the item."""
+def _coverage(
+    cases: Sequence[Case], gates: Mapping[str, str], entry: ItemAssertions | None
+) -> GateCheck:
+    """What an item's passed ``cases`` and ``gates`` (name → label) prove of its assertions,
+    by counting indexes: no text is read. Without assertions nothing says they cover it."""
+    claims = entry.assertions if entry else []
+    declared = entry.gate_asserts if entry else {}
     found = tuple(
-        AssertionCheck(text, tuple(case.name for case in cases if index in (case.asserts or ())))
+        AssertionCheck(
+            text,
+            tuple(case.name for case in cases if index in (case.asserts or ())),
+            tuple(label for gate, label in gates.items() if index in declared.get(gate, ())),
+        )
         for index, text in enumerate(claims, start=1)
     )
-    names = tuple(case.name for case in cases)
-    if found and all(claim.cases for claim in found):
-        return GateCheck(True, ACCEPTANCE, names)
-    return GateCheck(True, ACCEPTANCE, names, partial=True, assertions=found)
+    said: list[str] = [*([ACCEPTANCE] if cases else []), *gates.values()]
+    check = GateCheck(True, said[0], tuple(case.name for case in cases), also=tuple(said[1:]))
+    if found and all(claim.cases or claim.gates for claim in found):
+        return check
+    return replace(check, partial=True, assertions=found)

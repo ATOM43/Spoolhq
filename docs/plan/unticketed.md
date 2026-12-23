@@ -325,3 +325,17 @@ A follow-up to [T97](T97-the-agent-declares-a-dependency-spoolhq-locks-it.md). T
 - **Missing recipe:** a failing `just lock` whose `just --show lock` also fails blocks, saying the recipe is missing and what to declare; it never asks the agent to check names and versions. Decision 684.
 - **Reject:** only the declined dependencies are put back; the hold lists only those not yet approved. Decision 685.
 - Verified with fakes and real git (and real `just` for the missing recipe), not against a copy of T12's real branch.
+
+## A named gate proves only the assertions it covers (2026-12-23)
+
+A follow-up to [T100](T100-a-case-proves-the-whole-item-or-the-item-goes-to-the-reviewer.md), which left two ways for a gate's result to stand for a whole item: a command named beside other claims, and a `gate:<name>` marker.
+
+- **`gate_asserts`:** an item's record in the case file maps a gate to the assertions its passing proves, validated like `asserts`. Decision 703.
+- **One union** of case `asserts` and `gate_asserts`, inside `gate_checked`; less than full cover is a reviewer item told what each case or gate proved. A gate with no `gate_asserts` proves nothing, so old plans' items of this kind go to the reviewer. Decision 704.
+- **"`just test` passes"** alone stays gate-checked with no entry in the file. Decision 705.
+- **Declined as well:** accepted, and declined wins. Decision 706.
+- **The authoring prompt** says what a passing command proves and that a marker is not proof. Decision 707.
+- **Re-score**, every gate taken as passed: 0 items change outcome in either direction: of 130 with the files on main, and of 127 with freshly authored ones. All 33 items that say a command passes say only that; none names one beside another claim, and neither plan has markers. One item (`sim-dashboard-detailed-local` T22 item 1) lists commands a README must name.
+- **Real authoring pass** (Codex; `gpt-6.3-astra` and `gpt-6-luna`): the first prompt answered 32 of 33 tickets with no `gate_asserts`, correctly; `sim-dashboard` T01 was refused for an item both declined and cased or gated. The final prompt reached only 6 tickets before Codex's usage limit, also with none.
+- **Probe:** since the plans hold no such item, an in-memory ticket with seven was authored too. First prompt: `gpt-6.3-astra` 0 false of 20 claims in 4 answers; `gpt-6-luna` 2 false of 3 in 2 answers (items marked `gate:test`), and 2 answers invalid. Final prompt: one `gpt-6-luna` answer, 0 false of 1; the other 7 hit the limit, so the wording's effect is barely measured.
+- [ ] CI is green on Linux, macOS and Windows

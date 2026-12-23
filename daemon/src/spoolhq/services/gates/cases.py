@@ -16,7 +16,8 @@ A case is exactly one of two kinds, declarative and with nothing evaluated:
 
 ``items`` breaks a "Done when" item into its assertions, and each of the item's cases names
 the ones it proves in ``asserts``, counted from 1. Code only counts them
-(``runner.gate_checked``); a file from before T100 has neither.
+(``runner.gate_checked``); a file from before T100 has neither. An item's ``gate_asserts``
+says the same for the other gates: gate name to the assertions its passing proves.
 
 ``declined`` lists the "Done when" items the authoring pass found no case could check,
 with why; the gate reports ``not_checked`` for them.
@@ -43,6 +44,8 @@ from pydantic import (
 )
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
+
+from spoolhq.services.gates.model import ACCEPTANCE
 
 DEFAULT_ACCEPTANCE_DIR = "tests/acceptance"
 MAX_CASES = 50
@@ -195,6 +198,9 @@ class ItemAssertions(_Strict):
         min_length=1, max_length=20
     )
     """Each one thing the item claims; together, what the item says and nothing more."""
+    gate_asserts: dict[Text, list[int]] = Field(default={}, max_length=20)
+    """Gate name to the assertions its passing result proves, counted from 1. Checked by
+    ``CaseFile``; a gate not listed proves none of them."""
 
 
 class CaseFile(_Strict):
@@ -207,6 +213,10 @@ class CaseFile(_Strict):
     def _asserts(self) -> "CaseFile":
         counts = {entry.item: len(entry.assertions) for entry in self.items}
         problems = [] if len(counts) == len(self.items) else ["items lists an item twice"]
+        for entry in self.items:
+            for gate, indexes in entry.gate_asserts.items():
+                if why := _gate_problem(gate, indexes, entry):
+                    problems.append(f"item {entry.item}, gate {gate!r}: {why}")
         for case in self.cases:
             if why := _asserts_problem(case, counts.get(case.item)):
                 problems.append(f"case {case.name!r}: {why}")
@@ -222,12 +232,22 @@ def _asserts_problem(case: Case, count: int | None) -> str | None:
         if count is None:
             return None
         return f"item {case.item} has assertions, so 'asserts' must name the ones it proves"
-    if not case.asserts:
-        return "'asserts' is empty; name at least one assertion"
-    if len(set(case.asserts)) != len(case.asserts):
-        return "'asserts' names an assertion twice"
-    if wrong := [index for index in case.asserts if not 1 <= index <= (count or 0)]:
-        return f"'asserts' {wrong[0]} is out of range: item {case.item} has {count or 0} assertions"
+    return _index_problem("asserts", case.asserts, case.item, count or 0)
+
+
+def _gate_problem(gate: str, indexes: list[int], entry: ItemAssertions) -> str | None:
+    if gate == ACCEPTANCE:
+        return "the acceptance gate proves what its cases' 'asserts' say; leave it out"
+    return _index_problem("gate_asserts", indexes, entry.item, len(entry.assertions))
+
+
+def _index_problem(field: str, indexes: list[int], item: int, count: int) -> str | None:
+    if not indexes:
+        return f"'{field}' is empty; name at least one assertion"
+    if len(set(indexes)) != len(indexes):
+        return f"'{field}' names an assertion twice"
+    if wrong := [index for index in indexes if not 1 <= index <= count]:
+        return f"'{field}' {wrong[0]} is out of range: item {item} has {count} assertions"
     return None
 
 
@@ -307,7 +327,7 @@ def dump_cases(
     assertions, the cases and the declined items, in a stable form."""
     data: dict[str, Any] = {"ticket": ticket_id}
     if items:
-        data["items"] = [entry.model_dump() for entry in items]
+        data["items"] = [entry.model_dump(exclude_defaults=True) for entry in items]
     data["cases"] = [
         case.model_dump(by_alias=True, exclude_none=True, exclude_defaults=True) for case in cases
     ]

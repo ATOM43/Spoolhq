@@ -145,6 +145,47 @@ def test_the_prompt_explains_assertions_and_names_the_worst_outcome() -> None:
     assert "a test run printing `passed`, proves only that the command succeeded" in prompt
 
 
+def test_gate_asserts_may_name_only_the_projects_gates_and_stand_for_no_case() -> None:
+    items = "items:\n  - {item: 1, assertions: [both], gate_asserts: {%s: [1]}}\n"
+
+    def found(body: str) -> tuple[Declined, ...]:
+        gates = ("lint", "test")
+        return check_answer(answer(body), ticket(), commands=COMMANDS, has_start=True, gates=gates)[
+            1
+        ]
+
+    # Item 1 is the gate's, so only item 2 is left without anything.
+    assert [d.item for d in found(items % "test" + "cases: []\n")] == [2]
+    with pytest.raises(CaseError, match="item 1's gate_asserts names 'smoke'.* lint, test"):
+        found(items % "smoke" + "cases: []\n")
+    # Declined too (no *case* can check it): kept, and never a reason to hold the ticket.
+    both = found(items % "test" + "cases: []\ndeclined: [{item: 1, reason: r}]\n")
+    assert [d.item for d in both] == [1, 2]
+
+
+def test_the_prompt_says_what_a_passing_command_proves_and_which_items_are_marked() -> None:
+    marked = TICKET.replace("both revisions\n", "both revisions <!-- check: gate:lint -->\n")
+    marked = marked.replace(
+        "`just test` passes\n", "`just test` passes <!-- check: gate:test -->\n"
+    )
+    prompt = render_acceptance_prompt(
+        parse_ticket(marked, "T03-compare.md"),
+        None,
+        (),
+        commands=COMMANDS,
+        has_start=True,
+        max_chars=10_000,
+        evidence_chars=0,
+        gates={"lint": "just lint", "test": "just test", "secret_scan": None},
+    )
+    assert "`lint` (runs `just lint`); `test` (runs `just test`); `secret_scan`." in prompt
+    assert "A command exiting zero proves that the command exited zero, and nothing more" in prompt
+    assert "never a claim about a file's contents or a rendered page" in prompt
+    assert "A mark says where the plan expected the proof, not that the gate gives it" in prompt
+    assert "both revisions (marked as checked by the `lint` gate)\n" in prompt
+    assert "3. `just test` passes\n" in prompt
+
+
 def test_the_prompts_own_example_answer_is_valid() -> None:
     prompt = render_acceptance_prompt(
         ticket(), None, (), commands=COMMANDS, has_start=True, max_chars=10_000, evidence_chars=0

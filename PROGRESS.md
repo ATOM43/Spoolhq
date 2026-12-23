@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T73, T75, T76, T78, T81–T85, T87, T88, T91,
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
 
-## Dependencies lock against the merge base (unticketed)
-
-The lock check now compares the branch with main, so a dependency an earlier attempt left unlocked is locked before the gates; current lockfiles make no commit. The install stamp hashes manifests, so a manifest ahead of its lockfile runs install and its recovery. A missing `just lock` recipe blocks naming what to declare. Rejecting a hold puts back only the declined dependencies. Decisions 682–685; see [unticketed](docs/plan/unticketed.md).
-
 ## T99 · A passing case tells the reviewer, and a changed file can be read in full
 
 An item with a case is checked by the gates when acceptance passed, `check:` marker or not, through the one `gate_checked`, naming gate and case in the prompt, `spool review` and the Review tab. The reviewer may read a changed file in full as evidence, must before a `not_checked` on it, and judges absence items from the file. The block message lists ways forward, no blame. Dogfood: 8 items newly gate-checked. Decisions 686–689; see [T99](docs/plan/T99-a-passing-case-tells-the-reviewer-and-a-changed-file-can-be-read-in-full.md).
@@ -31,3 +27,7 @@ Codex's network-off seccomp filter refused asyncio's self-pipe `sendto`, so `Tes
 ## T100 · A case proves the whole item, or the item goes to the reviewer
 
 Case files list each item's `assertions`; each case's `asserts` names those it proves. An item is gate-checked only when its cases cover all of them; otherwise the reviewer judges the rest, told what the gate proved. Files without assertions count as partly covered. Real re-score: 13 full, 1 partial, 83 declined; 8 items lose gate-checked status. A model's false claim still passes. Decisions 698–702; see [T100](docs/plan/T100-a-case-proves-the-whole-item-or-the-item-goes-to-the-reviewer.md).
+
+## A named gate proves only the assertions it covers (unticketed)
+
+An item's `gate_asserts` says which assertions a gate's passing proves; cover is one union with the cases' `asserts`. A command named beside another claim, or a `gate:<name>` marker, proves nothing by itself: the reviewer judges what is left. "`just test` passes" alone stays gate-checked. Re-score: 0 of 130 dogfood items change. The final prompt is barely measured: Codex's usage limit. Decisions 703–707; see [unticketed](docs/plan/unticketed.md).

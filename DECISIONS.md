@@ -706,3 +706,8 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 700 · A case file from before assertions counts as partly covered, and is not rewritten · docs/decisions/runloop.md
 701 · An item marked `gate:acceptance` that no case checks goes to the reviewer when the gate passed · docs/decisions/runloop.md
 702 · The authoring prompt calls a false claim the worst outcome, and rules out a command's own success message as proof · docs/decisions/runloop.md
+703 · A gate's proof lives in the item's `gate_asserts`, counted like `asserts` · docs/decisions/runloop.md
+704 · One union decides cover: cases' `asserts` and passed gates' `gate_asserts`; a named command or a `gate:<name>` marker proves nothing by itself · docs/decisions/runloop.md
+705 · An item that says only that a configured command passes keeps taking that command's result, with no entry in the case file · docs/decisions/runloop.md
+706 · An item in both `gate_asserts` and `declined` is accepted, and declined wins · docs/decisions/runloop.md
+707 · The authoring prompt says a passing command proves only that it passed, and a marker is not proof · docs/decisions/runloop.md

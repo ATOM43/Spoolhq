@@ -440,7 +440,7 @@ def test_gate_checked_maps_commands_then_declared_gates() -> None:
 
     assert gate_checked(items, commands, run) == {
         1: GateCheck(True, "`just test`"),
-        2: GateCheck(True, "secret_scan"),
+        2: GateCheck(True, "secret_scan", partial=True),  # nothing says how much it proves
         3: GateCheck(False, "smoke"),
         6: GateCheck(False, "$(touch pwned)"),
     }
