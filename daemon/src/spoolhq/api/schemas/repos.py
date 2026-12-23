@@ -25,7 +25,9 @@ class RepoInspectionView(BaseModel):
     dirty: list[str]
     """``git status`` entries when the repo isn't clean (``" M src/a.py"``)."""
     origin: str | None
-    """``origin``'s URL when it points at GitHub, else null."""
+    """``origin``'s URL when it points at GitHub, without any login in it, else null."""
+    origin_push_blocked: bool
+    """The repo's ``pushurl`` points elsewhere, so ``origin`` is refused as ``git_remote``."""
     commands: DetectedCommandsView
     agent_settings: list[str]
     """The repo's own agent settings files, which runs ignore."""

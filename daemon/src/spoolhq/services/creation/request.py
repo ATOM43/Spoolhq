@@ -18,7 +18,10 @@ from spoolhq.services.gates import GATE_NAMES, check_gate_command
 from spoolhq.services.git import (
     DirtyRepoError,
     GitError,
+    PushBlockedError,
+    check_push,
     ensure_clean,
+    github_repo,
     has_local_branch,
     is_branch_name,
     is_work_tree,
@@ -112,6 +115,20 @@ class Checked:
         if self.request.clickup_list_id:
             extra["tracker"] = {"kind": "clickup", "list_id": self.request.clickup_list_id}
         return extra
+
+    def delivery(self) -> str:
+        """Where merged tickets go, in one line: the sentence the app shows by Create."""
+        remote, branch = self.request.git_remote, self.branch
+        if remote is None:
+            return f"Nothing is pushed. Tickets merge into {branch} on this computer."
+        where = f"{branch} on {github_repo(remote)}"
+        return {
+            "direct_unless_risky": f"Tickets are pushed to {where}. "
+            "Risky ones open a pull request.",
+            "always_direct": f"Tickets are pushed to {where}, whatever their size or files. "
+            "Only ones that need your review open a pull request.",
+            "always_pr": f"Every ticket opens a pull request against {where}.",
+        }[self.request.merge_preset]
 
 
 def _commands(request: CreateProject) -> dict[str, str]:
@@ -234,6 +251,13 @@ def check_request(
             raise CreationError(
                 "git_remote", "Use a GitHub URL like https://github.com/o/r"
             ) from exc
+        if request.source == "existing":
+            try:
+                check_push(repo, request.git_remote)
+            except PushBlockedError as exc:
+                raise CreationError("git_remote", str(exc)) from exc
+            except GitError as exc:
+                raise _refuse("git couldn't read the repository") from exc
     if request.clickup_list_id is not None and not request.clickup_list_id.strip():
         raise CreationError("clickup_list_id", "Enter the ClickUp list id")
     ref = local.template_ref if local is not None else None

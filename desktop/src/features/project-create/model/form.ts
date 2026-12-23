@@ -1,8 +1,9 @@
+import { githubRepo, type MergePreset } from "@/entities/project";
+
 import type { CreateRequest, Inspection, Job, JobStep, Template } from "./api";
 
 export type Source = CreateRequest["source"];
 export type Gate = "install" | "lint" | "test";
-export type MergePreset = NonNullable<CreateRequest["merge_preset"]>;
 export const GATES: readonly Gate[] = ["install", "lint", "test"];
 
 export const NAME_RE = /^[a-z][a-z0-9-]{0,39}$/;
@@ -44,6 +45,8 @@ export interface Form {
   repo: string;
   commands: Record<Gate, string>;
   remote: string;
+  /** Push to origin filled `remote` in; false once it is typed. */
+  remoteFromOrigin: boolean;
   preset: MergePreset;
   clickup: string;
 }
@@ -62,6 +65,7 @@ export function initialForm(): Form {
     repo: "",
     commands: NO_COMMANDS,
     remote: "",
+    remoteFromOrigin: false,
     preset: "direct_unless_risky",
     clickup: "",
   };
@@ -90,13 +94,20 @@ export function withInspection(form: Form, found: Inspection): Form {
   return { ...form, commands };
 }
 
-const GITHUB_URL =
-  /^(?:https:\/\/github\.com\/|git@github\.com:)([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/;
+/** `next`, without the previous repo's origin when the repo or source changed. */
+export function withoutOldOrigin(form: Form, next: Form): Form {
+  const moved = next.source !== form.source || next.repo !== form.repo;
+  return moved && next.remoteFromOrigin
+    ? { ...next, remote: "", remoteFromOrigin: false }
+    : next;
+}
 
-/** `owner/repo` of a GitHub HTTPS or SSH URL; the URL as given when it isn't one. */
-export function ownerRepo(url: string): string {
-  const match = GITHUB_URL.exec(url.trim());
-  return match ? `${match[1] ?? ""}/${match[2] ?? ""}` : url.trim();
+/** Why the remote can't be a push target, in the daemon's words, or null. */
+export function remoteProblem(form: Form): string | null {
+  const remote = form.remote.trim();
+  return remote === "" || githubRepo(remote) !== null
+    ? null
+    : "Use a GitHub URL like https://github.com/o/r";
 }
 
 export const DIRTY_REASON = "Commit or stash the repo's changes first";

@@ -23,10 +23,12 @@ export {
   useProjectSettings,
   type SettingsFile,
 } from "./model/settings";
+export { deliveryOf, githubRepo, type MergePreset } from "./model/delivery";
 export {
   projectState,
   settingsErrorLine,
   type ProjectState,
   type ProjectStatusKind,
 } from "./model/status";
+export { DeliveryLine } from "./ui/DeliveryLine";
 export { ProjectStatus, UnattendedBadge } from "./ui/ProjectStatus";

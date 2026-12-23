@@ -12,6 +12,8 @@ import { useEffect, useState } from "react";
 
 import { useAgents, type Backend } from "@/entities/agent";
 import {
+  DeliveryLine,
+  deliveryOf,
   saveSettings,
   useProjectSettings,
   type SettingsFile,
@@ -199,6 +201,7 @@ function AgentsSection({
     }
   };
 
+  const delivery = deliveryOf(saved.settings);
   const errorFor = (field: string) =>
     problem?.field === field ? problem.message : null;
   const shownFields = [
@@ -260,6 +263,14 @@ function AgentsSection({
             </Button>
           </div>
         ) : null}
+        <div className="flex flex-col gap-1">
+          <DeliveryLine {...delivery} />
+          {delivery.remote ? (
+            <p className="ml-6 text-sm text-ink-muted">
+              To stop pushing, remove git.remote from project.yaml.
+            </p>
+          ) : null}
+        </div>
         <section
           aria-labelledby="agents-heading"
           className="flex flex-col gap-5"

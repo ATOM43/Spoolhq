@@ -21,6 +21,7 @@ from spoolhq.services.git import (
     PushResult,
     RepoNotReadyError,
     advance,
+    check_push,
     default_branch_sha,
     delete_branch,
     fetch,
@@ -102,12 +103,16 @@ class Delivery(LocalIntegrator):
         return super().integrate(ctx)
 
     def _prepare(self, ctx: RunContext) -> IntegrationResult | None:
-        """Fetch first: local main must contain nothing the remote lacks; behind, it is
-        fast-forwarded (a dirty main checkout waits)."""
+        """Refuse a remote the repo guards, then fetch: local main must contain nothing the
+        remote lacks; behind, it is fast-forwarded (a dirty main checkout waits)."""
         project, remote = ctx.project, ctx.project.git.remote
         if remote is None:
             return None
         repo, branch = project.repo_path, project.default_branch
+        try:
+            check_push(repo, remote)
+        except GitError as exc:
+            return _failed(str(exc))
         try:
             remote_sha = fetch(repo, remote, branch)
         except GitError as exc:

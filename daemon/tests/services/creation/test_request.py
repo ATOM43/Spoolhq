@@ -212,3 +212,32 @@ def test_presets_decide_as_recorded() -> None:
         reviewer_summary=None,
     )
     assert delivery_mode(decision, has_remote=True) == "pr"
+
+
+@pytest.mark.parametrize(
+    ("remote", "preset", "line"),
+    [
+        (None, "always_pr", "Nothing is pushed. Tickets merge into main on this computer."),
+        (
+            "https://github.com/acme/demo.git",
+            "direct_unless_risky",
+            "Tickets are pushed to main on acme/demo. Risky ones open a pull request.",
+        ),
+        (
+            "git@github.com:acme/demo.git",
+            "always_direct",
+            "Tickets are pushed to main on acme/demo, whatever their size or files. "
+            "Only ones that need your review open a pull request.",
+        ),
+        (
+            "https://github.com/acme/demo",
+            "always_pr",
+            "Every ticket opens a pull request against main on acme/demo.",
+        ),
+    ],
+)
+def test_the_delivery_line(
+    tmp_path: Path, projects_dir: Path, home: Path, remote: str | None, preset: str, line: str
+) -> None:
+    req = request(tmp_path, git_remote=remote, merge_preset=preset)
+    assert check(req, projects_dir, home).delivery() == line

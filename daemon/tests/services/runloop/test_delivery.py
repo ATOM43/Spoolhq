@@ -98,6 +98,72 @@ def test_a_ticket_is_pushed_to_the_remote_then_main_advances(
     assert open_integrations(log_of(registry)) == []
 
 
+BLOCKED = (
+    'This repo blocks pushing to acme/demo: remote "origin" has a different push URL. '
+    "Leave the GitHub remote empty, or change that push URL."
+)
+
+
+def guard(repo: Path) -> None:
+    git(repo, "config", "remote.origin.url", GITHUB_URL)
+    git(repo, "config", "remote.origin.pushurl", "DISABLED")
+
+
+@pytest.mark.integration
+def test_a_guarded_remote_blocks_before_anything_is_fetched(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    delivery: Delivery,
+    registry: RunRegistry,
+    repo: Path,
+    bare: Path,
+    mate: Callable[[str], str],
+    projects_dir: Path,
+) -> None:
+    mate("theirs.txt")
+    guard(repo)
+    main, refs = git(repo, "rev-parse", "main"), git(bare, "for-each-ref")
+    loop, _ = make_loop(
+        [transcripts.implement()], [transcripts.review("approve")], integrator=delivery
+    )
+    run(loop)
+
+    assert log_of(registry).list_runs()[0].reason == BLOCKED
+    assert status(projects_dir) == "blocked"
+    assert git(repo, "rev-parse", "main") == main
+    assert git(bare, "for-each-ref") == refs
+    assert git(repo, "for-each-ref", "refs/spoolhq/remote") == ""
+
+
+@pytest.mark.integration
+def test_a_guard_added_after_the_fetch_still_stops_the_push(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    clock: ManualClock,
+    registry: RunRegistry,
+    repo: Path,
+    bare: Path,
+    projects_dir: Path,
+) -> None:
+    main, refs = git(repo, "rev-parse", "main"), git(bare, "for-each-ref")
+
+    def checkpoint(state: str) -> None:
+        if state == "committed":
+            guard(repo)
+
+    loop, _ = make_loop(
+        [transcripts.implement()],
+        [transcripts.review("approve")],
+        integrator=Delivery(clock=clock, checkpoint=checkpoint),
+    )
+    run(loop)
+
+    assert log_of(registry).list_runs()[0].reason == f"cannot push to {GITHUB_URL}: {BLOCKED}"
+    assert status(projects_dir) == "blocked"
+    assert git(repo, "rev-parse", "main") == main
+    assert git(bare, "for-each-ref") == refs
+
+
 @pytest.mark.integration
 def test_a_refused_push_blocks_with_the_git_error(
     make_loop: LoopFactory,

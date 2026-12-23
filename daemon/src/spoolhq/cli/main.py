@@ -49,7 +49,6 @@ from spoolhq.services.creation import (
 )
 from spoolhq.services.creation.inspect import branch_notice
 from spoolhq.services.creation.request import MergePreset, Source
-from spoolhq.services.git import github_repo
 from spoolhq.services.github import github_token
 from spoolhq.services.projects import ProjectError, load_project
 from spoolhq.services.projects.workspace import REPO_NOTES
@@ -280,9 +279,6 @@ def init(
     except CreationError as exc:
         _fail(f"error: {exc.field}: {exc.message}")
     if request.source == "existing" and remote is not None:
-        # check_request accepted the remote only as a GitHub URL, so it parses.
-        where = github_repo(remote)
-        typer.echo(f"Each merged ticket will be pushed to {checked.branch} on {where}")
         if notice := branch_notice(checked.repo, checked.branch):
             typer.echo(notice)
     job = Job(id="cli", project=name, source=request.source)
@@ -307,6 +303,7 @@ def init(
         _fail("\n".join(lines))
     workspace = settings.projects_dir / name
     typer.echo(f"Created project '{name}' at {workspace}")
+    typer.echo(checked.delivery())
     missing = [note for note in REPO_NOTES if not (checked.repo / note).exists()]
     if missing:
         typer.echo(f"note: {checked.repo} has no {', '.join(missing)} (agents read them there)")

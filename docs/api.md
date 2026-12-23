@@ -75,7 +75,7 @@ A secret's value is write-only: it goes to the OS keychain (service `spoolhq`, t
 | `repo_path` | absolute. `existing`: a git repository with a branch checked out and no uncommitted changes (they are listed); otherwise a folder that doesn't exist yet (its parent must) or is empty |
 | `template` | `template` only: a name from `GET /api/templates`. No git URLs or local paths, since a Copier template can run code (`spool init` takes them; the request has no `template_ref` or `branch`) |
 | `commands` | `install`, `lint`, `test`; each required unless `source` is `empty`, same no-shell rule as `project.yaml` |
-| `git_remote`, `merge_preset`, `clickup_list_id` | optional; `merge_preset` is `direct_unless_risky` (default), `always_pr` or `always_direct` ([below](#merge-presets)) |
+| `git_remote`, `merge_preset`, `clickup_list_id` | optional. `git_remote` is never taken from the repo's origin; for `existing`, one the repo [blocks with a push URL](github.md#a-push-url-that-points-elsewhere-blocks-pushing) is refused. `merge_preset` is `direct_unless_risky` (default), `always_pr` or `always_direct` ([below](#merge-presets)) |
 
 The path comes from the webview, so it is untrusted: it is resolved, and refused when it is the disk root, the home folder itself, inside the projects folder, the worktrees folder or `~/.spoolhq`, or a symlink. Every check runs before the job starts; a refusal is 422 with `field` (`name`, `repo_path`, `template`, `commands.test`, …) and no job.
 
@@ -151,13 +151,14 @@ The URLs are fixed in the code (`services/secrets/check.py`); redirects are not 
 | --- | --- |
 | `branch` | the checked-out branch |
 | `clean`, `dirty` | whether there are uncommitted changes, and their `git status` entries (`" M src/a.py"`) |
-| `origin` | `origin`'s URL when it is a GitHub HTTPS or SSH URL, else null |
+| `origin` | `origin`'s URL when it is a GitHub HTTPS or SSH URL, without any login in it, else null |
+| `origin_push_blocked` | whether the repo's `pushurl` [blocks pushing to `origin`](github.md#a-push-url-that-points-elsewhere-blocks-pushing), so `git_remote` would be refused |
 | `commands` | `install`, `lint`, `test` and the `source` file, from the first of: a `justfile` with matching recipes (`just install`…), a `Makefile` with matching targets (`make install`…), `package.json` (`<pm> install`, `<pm> run lint` and `<pm> test` when those scripts exist; `pm` is pnpm with `pnpm-lock.yaml`, yarn with `yarn.lock`, else npm), `pyproject.toml` with `uv.lock` (`uv sync`, `uv run ruff check .` when ruff is configured, `uv run pytest` when pytest is a dependency). Anything not detected is null |
 | `agent_settings` | the repo's own agent settings files ([repo safety](agents.md#repo-safety)), which runs ignore |
 | `notes_missing` | which of `PROGRESS.md` and `DECISIONS.md` don't exist; the first merge creates them |
 | `branch_notice` | `SpoolHQ will merge tickets into <branch>` when the checked-out branch isn't the repo's default (the branch `origin/HEAD` names, or `main` or `master` when there is no `origin/HEAD`), else null. Tickets merge into the checked-out branch, so a feature branch would receive them; the dialog shows it as a warning |
 
-The dialog never copies `origin` into the remote field: a remote makes every ticket under the merge limits push straight to the branch, so it shows `Origin: <url>` with **Use as push target**, and, once the field is set, `Each merged ticket will be pushed to <branch> on <owner/repo>`. `spool init --source existing --remote <url>` prints the same line, and the branch notice, before it creates anything.
+The dialog never copies `origin` into the remote field; it offers it with **Push to origin**, or says that the repo blocks it. A line next to Create says [what is pushed where](github.md#choosing-a-push-target). `spool init` prints the same line after creating the project and, with `--source existing --remote <url>`, the branch notice before.
 
 ## Shutdown
 

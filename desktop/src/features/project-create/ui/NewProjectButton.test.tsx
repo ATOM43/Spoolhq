@@ -458,6 +458,7 @@ const INSPECTION: Inspection = {
   agent_settings: [],
   notes_missing: [],
   branch_notice: null,
+  origin_push_blocked: false,
 };
 
 describe("New project from an existing repo", () => {
@@ -530,48 +531,167 @@ describe("New project from an existing repo", () => {
 
   const remoteField = () => screen.getByLabelText(/GitHub remote/);
   const useOrigin = () =>
-    screen.getByRole("button", { name: "Use as push target" });
-
-  it("offers the origin as a push target but never fills it in", async () => {
-    await pick();
+    screen.getByRole("button", { name: "Push to origin" });
+  const NOTHING =
+    "Nothing is pushed. Tickets merge into main on this computer.";
+  const openMore = async () => {
     await screen.findByText(/Detected from justfile\./);
     await userEvent.click(screen.getByText("More"));
+  };
+
+  it("offers the origin but never fills it in", async () => {
+    await pick();
+    expect(await screen.findByText(NOTHING)).toBeVisible();
+    await openMore();
     expect(remoteField()).toHaveValue("");
-    expect(screen.getByText(/^Origin:/)).toHaveTextContent(
-      "Origin: https://github.com/me/demo",
-    );
+    expect(screen.getByText("This repo's origin is me/demo.")).toBeVisible();
     expect(useOrigin()).toBeVisible();
-    expect(screen.queryByText(/will be pushed/)).toBeNull();
   });
 
   it.each([
     "git@github.com:ATOM43/sim-results-dashboard.git",
     "https://github.com/ATOM43/sim-results-dashboard.git",
-  ])("names the branch and repo it pushes to for %s", async (origin) => {
+  ])("Push to origin fills %s in and says what is pushed", async (origin) => {
     inspection = { ...INSPECTION, origin };
     await pick();
-    await screen.findByText(/Detected from justfile\./);
-    await userEvent.click(screen.getByText("More"));
+    await openMore();
     await userEvent.click(useOrigin());
     expect(remoteField()).toHaveValue(origin);
+    expect(screen.queryByText(/This repo's origin is/)).toBeNull();
+    await userEvent.click(screen.getByText("More")); // collapsed again
+    expect(remoteField()).not.toBeVisible();
     expect(
       screen.getByText(
-        "Each merged ticket will be pushed to main on ATOM43/sim-results-dashboard",
+        "Tickets are pushed to main on ATOM43/sim-results-dashboard. Risky ones open a pull request.",
       ),
     ).toBeVisible();
-    expect(screen.queryByText(/^Origin:/)).toBeNull();
   });
 
-  it("names an unparseable remote as given", async () => {
+  it("offers no button for an origin the repo blocks", async () => {
+    inspection = { ...INSPECTION, origin_push_blocked: true };
     await pick();
-    await screen.findByText(/Detected from justfile\./);
-    await userEvent.click(screen.getByText("More"));
-    await userEvent.type(remoteField(), "ssh://example.com/x");
+    await openMore();
     expect(
       screen.getByText(
-        "Each merged ticket will be pushed to main on ssh://example.com/x",
+        "This repo blocks pushing to its origin (pushurl), so SpoolHQ won't push there.",
       ),
     ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Push to origin" })).toBeNull();
+  });
+
+  const MOVES: [string, () => Promise<void>][] = [
+    [
+      "picking another folder",
+      async () => {
+        vi.mocked(pickFolder).mockResolvedValue("/home/me/code/other");
+        await userEvent.click(screen.getByRole("button", { name: "Choose…" }));
+      },
+    ],
+    [
+      "typing another path",
+      () => userEvent.type(screen.getByLabelText("Repo folder"), "2"),
+    ],
+    [
+      "switching source",
+      () => userEvent.click(screen.getByRole("radio", { name: "Empty repo" })),
+    ],
+  ];
+
+  it.each(MOVES)(
+    "%s clears the origin the button filled in",
+    async (_, move) => {
+      await pick();
+      await openMore();
+      await userEvent.click(useOrigin());
+      await move();
+      await waitFor(() => {
+        expect(remoteField()).toHaveValue("");
+      });
+    },
+  );
+
+  it.each(MOVES)("%s keeps a typed remote", async (_, move) => {
+    await pick();
+    await openMore();
+    await userEvent.click(useOrigin());
+    await userEvent.type(remoteField(), "-fork");
+    await move();
+    expect(remoteField()).toHaveValue("https://github.com/me/demo-fork");
+  });
+
+  it.each([
+    [
+      /Direct unless risky/,
+      "Tickets are pushed to main on me/demo. Risky ones open a pull request.",
+    ],
+    [
+      /Always direct/,
+      "Tickets are pushed to main on me/demo, whatever their size or files. Only ones that need your review open a pull request.",
+    ],
+    [
+      /Always pull request/,
+      "Every ticket opens a pull request against main on me/demo.",
+    ],
+  ])("says what %s does with More collapsed", async (preset, line) => {
+    await pick();
+    await openMore();
+    await userEvent.click(screen.getByRole("radio", { name: preset }));
+    expect(screen.getByText(NOTHING)).toBeVisible();
+    await userEvent.click(useOrigin());
+    await userEvent.click(screen.getByText("More"));
+    expect(screen.getByText(line)).toBeVisible();
+  });
+
+  it("names the checked-out branch for a typed path", async () => {
+    await openDialog();
+    expect(screen.getByText(NOTHING)).toBeVisible(); // a template starts on main
+    await userEvent.click(screen.getByRole("radio", { name: "Existing repo" }));
+    await fill("demo");
+    expect(
+      screen.getByText(
+        "Nothing is pushed. Tickets merge into the checked-out branch on this computer.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("shows a bad remote's error instead of the line", async () => {
+    await pick();
+    await openMore();
+    await userEvent.type(remoteField(), "ssh://example.com/x");
+    await userEvent.click(screen.getByText("More"));
+    const errors = screen.getAllByText(
+      "Use a GitHub URL like https://github.com/o/r",
+    );
+    expect(errors.at(-1)).toBeVisible();
+    expect(screen.queryByText(/^Tickets are pushed|^Nothing/)).toBeNull();
+  });
+
+  it("shows the daemon's refusal with More collapsed, until the remote changes", async () => {
+    const message = "This repo blocks pushing to me/demo";
+    await pick();
+    await openMore();
+    await userEvent.click(useOrigin());
+    await userEvent.click(screen.getByText("More"));
+    await userEvent.type(screen.getByLabelText("lint"), "just lint");
+    POST.mockRejectedValueOnce(
+      new DaemonError({
+        kind: "api",
+        status: 422,
+        code: "validation_error",
+        message,
+        field: "git_remote",
+        etag: null,
+        current: null,
+      }),
+    );
+    await userEvent.click(create());
+    await waitFor(() => {
+      expect(screen.getAllByText(message).at(-1)).toBeVisible();
+    });
+    await userEvent.click(screen.getByText("More"));
+    await userEvent.clear(remoteField());
+    expect(screen.queryByText(message)).toBeNull();
+    expect(screen.getByText(NOTHING)).toBeVisible();
   });
 
   it.each([false, true])(
@@ -599,7 +719,7 @@ describe("New project from an existing repo", () => {
         ).toBeVisible();
         expect(
           screen.getByText(
-            "Each merged ticket will be pushed to active-dev/circle-vnext-qr-flow on me/demo",
+            "Tickets are pushed to active-dev/circle-vnext-qr-flow on me/demo. Risky ones open a pull request.",
           ),
         ).toBeVisible();
       }

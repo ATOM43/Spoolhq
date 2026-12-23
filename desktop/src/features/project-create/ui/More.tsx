@@ -1,8 +1,9 @@
-import { ChevronRight, Info, Upload } from "lucide-react";
+import { ChevronRight, Info } from "lucide-react";
 
+import { githubRepo } from "@/entities/project";
 import { Button, describedBy, Field, Input } from "@/shared/ui";
 
-import { ownerRepo, PRESETS, type Form } from "../model/form";
+import { PRESETS, type Form } from "../model/form";
 
 /** "More", collapsed: GitHub remote, merge preset and ClickUp list. */
 export function More({
@@ -12,7 +13,7 @@ export function More({
   setOpen,
   errorFor,
   origin,
-  branch,
+  originBlocked,
 }: {
   form: Form;
   setForm: (form: Form) => void;
@@ -21,11 +22,10 @@ export function More({
   errorFor: (field: string) => string | null;
   /** The repo's GitHub origin from inspect, offered but never filled in. */
   origin?: string | null | undefined;
-  /** The branch tickets merge into and are pushed to; unknown before inspect. */
-  branch?: string | undefined;
+  /** The repo's `pushurl` says not to push to it. */
+  originBlocked?: boolean | undefined;
 }) {
   const preset = PRESETS.find((p) => p.value === form.preset) ?? PRESETS[0];
-  const remote = form.remote.trim();
   return (
     <details
       open={open}
@@ -59,33 +59,44 @@ export function More({
             aria-describedby={describedBy("project-remote")}
             aria-invalid={errorFor("git_remote") !== null}
             onChange={(event) => {
-              setForm({ ...form, remote: event.target.value });
+              setForm({
+                ...form,
+                remote: event.target.value,
+                remoteFromOrigin: false,
+              });
             }}
           />
         </Field>
-        {origin && remote === "" ? (
+        {origin && form.remote.trim() === "" ? (
           <div className="-mt-2 flex items-center gap-2 text-sm [&_svg]:size-4 [&_svg]:shrink-0">
             <Info aria-hidden className="text-accent" />
-            <span className="min-w-0 flex-1 truncate">
-              Origin: <span className="font-mono">{origin}</span>
-            </span>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setForm({ ...form, remote: origin });
-              }}
-            >
-              Use as push target
-            </Button>
+            {originBlocked ? (
+              <span>
+                This repo blocks pushing to its origin (pushurl), so SpoolHQ
+                won't push there.
+              </span>
+            ) : (
+              <>
+                <span className="min-w-0 flex-1 wrap-anywhere">
+                  This repo's origin is {githubRepo(origin)}.
+                </span>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setForm({
+                      ...form,
+                      remote: origin,
+                      remoteFromOrigin: true,
+                    });
+                  }}
+                >
+                  Push to origin
+                </Button>
+              </>
+            )}
           </div>
-        ) : null}
-        {remote !== "" && branch ? (
-          <p className="-mt-2 flex items-center gap-2 text-sm [&_svg]:size-4 [&_svg]:shrink-0">
-            <Upload aria-hidden className="text-ink-muted" />
-            Each merged ticket will be pushed to {branch} on {ownerRepo(remote)}
-          </p>
         ) : null}
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1.5 text-sm font-medium">Merge preset</legend>

@@ -6501,6 +6501,10 @@
             ],
             "title": "Origin"
           },
+          "origin_push_blocked": {
+            "type": "boolean",
+            "title": "Origin Push Blocked"
+          },
           "commands": {
             "$ref": "#/components/schemas/DetectedCommandsView"
           },
@@ -6536,6 +6540,7 @@
           "clean",
           "dirty",
           "origin",
+          "origin_push_blocked",
           "commands",
           "agent_settings",
           "notes_missing",

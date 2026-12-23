@@ -54,9 +54,32 @@ local main has commits that are not on https://github.com/acme/demo; push or res
 
 SpoolHQ never pushes your own unpushed commits: the squash commit's parent is always a commit the remote already has, and this is checked again just before the push.
 
-### Pushes go to the literal URL
+### Choosing a push target
 
-Every fetch and push names the URL in `git.remote` on the command line, never a remote by name. So your repository's `remote.origin.pushurl` and any `url.<base>.pushInsteadOf` rule do not apply: a push goes to exactly the URL in `project.yaml`, even if your own `git push` would go elsewhere. To push somewhere else, set `git.remote` to that URL. Opening an existing repo never sets `git.remote` from `origin` on its own; the New project dialog offers the origin and you choose it.
+Nothing is pushed unless you set `git.remote`. The New project dialog leaves the GitHub remote empty for every source; for a repo with a GitHub origin it says `This repo's origin is <owner>/<repo>.` with a **Push to origin** button. `spool init` takes a remote only from `--remote`. The dialog (next to Create), `spool init` (after creating) and the project's Settings tab all say what happens to a merged ticket:
+
+| Remote and preset | Line |
+| --- | --- |
+| no remote | `Nothing is pushed. Tickets merge into main on this computer.` |
+| `direct_unless_risky` | `Tickets are pushed to main on acme/demo. Risky ones open a pull request.` |
+| `always_direct` | `Tickets are pushed to main on acme/demo, whatever their size or files. Only ones that need your review open a pull request.` |
+| `always_pr` | `Every ticket opens a pull request against main on acme/demo.` |
+
+SpoolHQ never changes a saved `git.remote`. To stop pushing, remove it from `project.yaml`.
+
+### A push URL that points elsewhere blocks pushing
+
+Every fetch and push names the URL in `git.remote` on the command line, never a remote by name, and git applies `remote.<name>.pushurl` only to a push by name. So SpoolHQ checks it itself. When your repository has a remote for the same `owner/repo` as `git.remote` (HTTPS and SSH forms match, upper and lower case too) and that remote has push URLs, none of which is that repository, SpoolHQ won't push there. That covers `git remote set-url --push origin DISABLED`, an empty value, another repository and anything that isn't a GitHub URL. One such remote is enough.
+
+```text
+This repo blocks pushing to acme/demo: remote "origin" has a different push URL. Leave the GitHub remote empty, or change that push URL.
+```
+
+Creating a project with such a remote is refused. A guard added later blocks the ticket before anything is fetched, merged or pushed, and it is checked again right before every push, tag push and branch deletion. There is no setting to override it: change the push URL or remove `git.remote`. SpoolHQ never pushes to the push URL instead. If git can't read the config, that is an error, not "no guard".
+
+`url.<base>.insteadOf` and `pushInsteadOf` are git's own rewrites and apply to a push by URL as usual; the guard compares the values as written, before any rewrite.
+
+**Limit:** an SSH host alias (`git@github-work:acme/demo.git`) isn't recognised as GitHub. As a remote's `url` it gives no guard; as its `pushurl` it counts as pointing elsewhere, so the remote is guarded.
 
 ## Direct mode: push before advancing
 
@@ -104,6 +127,7 @@ A review is answered once: the attempt records the review's id. A new attempt wa
 | Local `main` has commits the remote doesn't | Blocked, with the commits listed. |
 | The fetch fails (no network, no access) | Blocked: `cannot fetch main from <remote>: <git error>`. |
 | The push is refused because main moved, 3 times | Blocked: `main kept moving during integration`. |
+| The repo's push URL points elsewhere | Blocked, before the fetch ([the guard](#a-push-url-that-points-elsewhere-blocks-pushing)). |
 | The push fails for any other reason | Blocked, with git's error. |
 | The tag push fails | Logged; the ticket is done. |
 | PR mode without a GitHub token | Blocked, before anything is pushed. |

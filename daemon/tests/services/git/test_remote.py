@@ -8,11 +8,13 @@ import pytest
 
 from spoolhq.services.git import (
     GitError,
+    PushBlockedError,
     PushResult,
     delete_branch,
     fetch,
     github_repo,
     push,
+    push_guard,
     push_tag,
     remote_ref,
     runner,
@@ -165,3 +167,86 @@ def test_a_users_core_ssh_command_is_kept(
     seen = _ssh_commands(monkeypatch)
     fetch(git_repo, GITHUB_URL, "main")
     assert runner.SSH_BATCH_COMMAND not in seen
+
+
+SAME_SSH = "git@github.com:acme/demo.git"
+
+
+def add_remote(repo: Path, name: str, url: str, *pushurls: str) -> None:
+    git(repo, "config", "--add", f"remote.{name}.url", url)
+    for pushurl in pushurls:
+        git(repo, "config", "--add", f"remote.{name}.pushurl", pushurl)
+
+
+@pytest.mark.parametrize(
+    ("remotes", "guard"),
+    [
+        ([], None),
+        ([("origin", GITHUB_URL)], None),
+        ([("origin", SAME_SSH)], None),
+        ([("origin", GITHUB_URL, "DISABLED")], "origin"),
+        ([("origin", GITHUB_URL, "")], "origin"),
+        ([("origin", GITHUB_URL, "https://github.com/me/demo")], "origin"),
+        ([("origin", GITHUB_URL, "git@github.com:Acme/Demo.git")], None),
+        ([("origin", GITHUB_URL, "DISABLED", GITHUB_URL)], None),
+        ([("origin", "https://github.com/other/x", "DISABLED")], None),
+        ([("up.stream", GITHUB_URL, "no_push")], "up.stream"),
+        ([("origin", GITHUB_URL), ("upstream", GITHUB_URL, "DISABLED")], "upstream"),
+        # Other spellings git accepts: missing one would push past the guard.
+        ([("origin", "https://user:s3cret@github.com/acme/demo.git", "DISABLED")], "origin"),
+        ([("origin", "git@github.com:acme/demo", "DISABLED")], "origin"),
+        ([("origin", "ssh://git@github.com/acme/demo.git", "DISABLED")], "origin"),
+        ([("origin", "ssh://git@ssh.github.com:443/acme/demo.git", "DISABLED")], "origin"),
+        ([("origin", "https://GitHub.com/acme/demo/", "DISABLED")], "origin"),
+        ([("origin", GITHUB_URL, "https://user:s3cret@github.com/acme/demo.git")], None),
+        ([("origin", GITHUB_URL, "https://evil.example/github.com/acme/demo")], "origin"),
+        # The documented limit: an SSH host alias isn't known to be GitHub.
+        ([("origin", "git@github-work:acme/demo.git", "DISABLED")], None),
+        ([("origin", GITHUB_URL, "git@github-work:acme/demo.git")], "origin"),
+    ],
+)
+def test_push_guard(
+    git_repo: Path, isolated_git: None, remotes: list[tuple[str, ...]], guard: str | None
+) -> None:
+    for name, url, *pushurls in remotes:
+        add_remote(git_repo, name, url, *pushurls)
+    assert push_guard(git_repo, GITHUB_URL) == guard
+
+
+def test_push_guard_ignores_instead_of(git_repo: Path, bare: Path) -> None:
+    add_remote(git_repo, "origin", GITHUB_URL, "DISABLED")  # `bare` rewrites GITHUB_URL
+    assert push_guard(git_repo, GITHUB_URL) == "origin"
+
+
+def test_an_unreadable_config_is_an_error_not_no_guard(git_repo: Path) -> None:
+    (git_repo / ".git" / "config").write_text("[remote\n", encoding="utf-8")
+    with pytest.raises(GitError, match="git config failed"):
+        push_guard(git_repo, GITHUB_URL)
+
+
+@pytest.mark.parametrize("action", ["push", "tag", "delete"])
+def test_every_write_refuses_a_guarded_remote(git_repo: Path, bare: Path, action: str) -> None:
+    sha = commit_file(git_repo, "a.txt", "a\n", "one")
+    push(git_repo, GITHUB_URL, sha, "refs/heads/x")
+    git(git_repo, "tag", "ticket/T01", sha)
+    before = git(bare, "for-each-ref")
+    add_remote(git_repo, "origin", GITHUB_URL, "https://user:s3cret@github.com/me/demo")
+    with pytest.raises(PushBlockedError) as caught:
+        if action == "push":
+            push(git_repo, GITHUB_URL, sha, "refs/heads/main")
+        elif action == "tag":
+            push_tag(git_repo, GITHUB_URL, "ticket/T01")
+        else:
+            delete_branch(git_repo, GITHUB_URL, "x")
+    assert str(caught.value) == (
+        'This repo blocks pushing to acme/demo: remote "origin" has a different push URL. '
+        "Leave the GitHub remote empty, or change that push URL."
+    )
+    assert git(bare, "for-each-ref") == before
+
+
+def test_a_login_in_a_url_git_prints_is_left_out_of_errors() -> None:
+    result = runner.GitResult(("push",), 128, "", "fatal: no 'https://u:s3cret@github.com/a/b/'")
+    error = runner.command_error(result)
+    assert str(error) == "git push failed (exit 128): fatal: no 'https://github.com/a/b/'"
+    assert "s3cret" not in error.stderr

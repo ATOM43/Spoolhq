@@ -159,6 +159,8 @@ def test_a_dirty_repo_lists_its_files(git_repo: Path) -> None:
         ("https://github.com/o/r", "https://github.com/o/r"),
         ("git@github.com:o/r.git", "git@github.com:o/r.git"),
         ("https://gitlab.com/o/r", None),
+        ("https://user:s3cret@github.com/o/r.git", "https://github.com/o/r.git"),
+        ("https://user:s3cret@gitlab.com/o/r.git", None),
     ],
 )
 def test_a_github_origin(git_repo: Path, url: str, origin: str | None) -> None:

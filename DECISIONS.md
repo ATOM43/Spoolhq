@@ -726,3 +726,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 720 · `resolver_touched` can be allowed per project in `run.unattended_allow`, off by default · docs/decisions/runloop.md
 721 · The unattended summary names what the resolver changed and points to the texts · docs/decisions/runloop.md
 722 · A pull request with a resolver commit warns against squashing; nothing detects a squash · docs/decisions/runloop.md
+723 · The origin is offered with Push to origin, never filled in, and one line by Create says what is pushed where · docs/decisions/desktop.md
+724 · A `pushurl` guard applies to pushes by URL, checked in the one function that pushes · docs/decisions/git-github.md
+725 · A saved `git.remote` is shown in Settings, never changed · docs/decisions/desktop.md

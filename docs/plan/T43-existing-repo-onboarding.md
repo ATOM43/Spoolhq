@@ -3,7 +3,7 @@
 Make an existing repo quick to set up. *Depends on: T42 · 2.5 h*
 
 - A read-only `POST /api/repos/inspect`: branch, clean state, GitHub origin, commands detected from a justfile, Makefile, `package.json` or `pyproject.toml`, agent settings found, missing notes files.
-- The dialog pre-fills the commands and the remote, and shows notices for agent settings and Graphify.
+- The dialog pre-fills the commands, offers the GitHub origin as the remote without filling it in (since T87 and T110), and shows notices for agent settings and Graphify.
 - A failing baseline reads "Your tests fail before any change", with the output.
 - `PROGRESS.md` and `DECISIONS.md` are created on the first merge only when missing; `CLAUDE.md` is never written.
 - A push rejected by branch protection gives a fixed message.

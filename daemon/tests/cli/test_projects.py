@@ -26,14 +26,15 @@ def test_init_an_existing_repo_then_validate(projects_dir: Path, git_repo: Path)
     )
     assert result.exit_code == 0, result.output
     folder = projects_dir / "demo"
-    assert result.output.splitlines()[:5] == [
-        "Each merged ticket will be pushed to main on ATOM43/spoolhq",
+    assert result.output.splitlines()[:4] == [
         "passed   Create workspace",
         "passed   Prepare repo",
         "passed   Check commands",
         "skipped  Initial commit",
     ]
     assert f"Created project 'demo' at {folder}" in result.output
+    pushed = "Tickets are pushed to main on ATOM43/spoolhq. Risky ones open a pull request."
+    assert pushed in result.output.splitlines()
     assert "has no PROGRESS.md, DECISIONS.md, CLAUDE.md" in result.output
     assert f"Next: write your spec in {folder / 'CONTEXT.md'}" in result.output
     assert load_project("demo", projects_dir=projects_dir).git.remote == remote
@@ -51,14 +52,33 @@ def test_init_names_the_push_target_and_a_feature_branch(
     extra = ["--remote", "https://github.com/acme/demo.git"] if remote else []
     result = runner.invoke(app, ["init", "demo", "--repo", str(git_repo), *COMMANDS, *extra])
     assert result.exit_code == 0, result.output
-    lines = [
-        "Each merged ticket will be pushed to active-dev/circle-vnext-qr-flow on acme/demo",
-        "SpoolHQ will merge tickets into active-dev/circle-vnext-qr-flow",
-    ]
+    branch, lines = "active-dev/circle-vnext-qr-flow", result.output.splitlines()
     if remote:
-        assert result.output.splitlines()[:2] == lines
+        assert lines[0] == f"SpoolHQ will merge tickets into {branch}"
+        assert (
+            f"Tickets are pushed to {branch} on acme/demo. Risky ones open a pull request." in lines
+        )
     else:
-        assert "pushed" not in result.output and "will merge" not in result.output
+        assert "will merge" not in result.output
+        assert f"Nothing is pushed. Tickets merge into {branch} on this computer." in lines
+
+
+def test_init_never_takes_the_remote_from_origin(projects_dir: Path, git_repo: Path) -> None:
+    run_git(git_repo, "remote", "add", "origin", "https://github.com/acme/demo")
+    result = runner.invoke(app, ["init", "demo", "--repo", str(git_repo), *COMMANDS])
+    assert result.exit_code == 0, result.output
+    assert load_project("demo", projects_dir=projects_dir).git.remote is None
+    assert "remote" not in (projects_dir / "demo" / "project.yaml").read_text(encoding="utf-8")
+
+
+def test_init_refuses_a_guarded_remote(projects_dir: Path, git_repo: Path) -> None:
+    run_git(git_repo, "remote", "add", "origin", "https://github.com/acme/demo")
+    run_git(git_repo, "config", "remote.origin.pushurl", "DISABLED")
+    extra = ["--remote", "https://github.com/acme/demo"]
+    result = runner.invoke(app, ["init", "demo", "--repo", str(git_repo), *COMMANDS, *extra])
+    assert result.exit_code == 1
+    assert result.output.startswith("error: git_remote: This repo blocks pushing to acme/demo")
+    assert not projects_dir.exists()
 
 
 def test_init_refuses_a_bad_request_before_anything(projects_dir: Path, tmp_path: Path) -> None:

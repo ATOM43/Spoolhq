@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { LoaderCircle, Wrench, X } from "lucide-react";
+import { CircleX, LoaderCircle, Wrench, X } from "lucide-react";
 import { useEffect, useState, type SyntheticEvent } from "react";
 import { flushSync } from "react-dom";
 
 import { useAgents } from "@/entities/agent";
+import { DeliveryLine } from "@/entities/project";
 import { queryKeys } from "@/shared/api";
 import { Button, ConfirmDialog, ReasonButton, showToast } from "@/shared/ui";
 
@@ -21,8 +22,10 @@ import {
 import {
   initialForm,
   missing,
+  remoteProblem,
   toRequest,
   withInspection,
+  withoutOldOrigin,
   withTemplate,
   type Form,
 } from "../model/form";
@@ -134,20 +137,29 @@ export function NewProjectForm({
       });
   };
 
+  const apiError = start.error ? fieldError(start.error) : null;
   const changeForm = (next: Form) => {
     if (next.source !== form.source) {
       setInspected(null); // a source switch resets the commands it filled in
     }
-    setForm(next);
+    if (
+      apiError?.field === "git_remote" &&
+      (next.remote !== form.remote || next.repo !== form.repo)
+    ) {
+      start.reset(); // it was about the old remote or repo
+    }
+    setForm(withoutOldOrigin(form, next));
   };
 
-  const apiError = start.error ? fieldError(start.error) : null;
   const errorFor = (field: string) =>
     apiError?.field === field
       ? apiError.message
       : field === "repo_path"
         ? (current?.error ?? null)
-        : null;
+        : field === "git_remote"
+          ? remoteProblem(form)
+          : null;
+  const remoteError = errorFor("git_remote");
   const formError =
     start.error && (apiError === null || !(apiError.field in FIELD_IDS))
       ? (apiError?.message ?? start.error.message)
@@ -235,7 +247,7 @@ export function NewProjectForm({
         ) : null}
         <NameAndRepo
           form={form}
-          setForm={setForm}
+          setForm={changeForm}
           projectsDir={projectsDir.data}
           errorFor={errorFor}
           onPicked={inspect}
@@ -250,13 +262,12 @@ export function NewProjectForm({
         />
         <More
           form={form}
-          setForm={setForm}
+          setForm={changeForm}
           open={moreOpen}
           setOpen={setMoreOpen}
           errorFor={errorFor}
           origin={found?.origin}
-          // A template or empty repo starts on main; an existing one on its checked-out branch.
-          branch={form.source === "existing" ? found?.branch : "main"}
+          originBlocked={found?.origin_push_blocked}
         />
       </fieldset>
       {job ? <Checklist job={job} form={form} /> : null}
@@ -265,7 +276,22 @@ export function NewProjectForm({
           {formError}
         </p>
       ) : null}
-      <div className="-mx-6 -mb-6 flex justify-end gap-2 border-t px-6 py-3">
+      <div className="-mx-6 -mb-6 flex items-center gap-2 border-t px-6 py-3">
+        <div className="min-w-0 flex-1">
+          {remoteError ? (
+            <p className="flex items-start gap-2 text-sm text-danger">
+              <CircleX aria-hidden className="mt-0.5 size-4 shrink-0" />
+              <span className="min-w-0 wrap-anywhere">{remoteError}</span>
+            </p>
+          ) : (
+            <DeliveryLine
+              remote={form.remote.trim()}
+              // A template or empty repo starts on main; an existing one on its checked-out branch.
+              branch={form.source === "existing" ? found?.branch : "main"}
+              preset={form.preset}
+            />
+          )}
+        </div>
         <Button type="button" variant="outline" onClick={close}>
           Cancel
         </Button>

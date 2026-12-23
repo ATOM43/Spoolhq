@@ -2142,6 +2142,8 @@ export interface components {
             dirty: string[];
             /** Origin */
             origin: string | null;
+            /** Origin Push Blocked */
+            origin_push_blocked: boolean;
             commands: components["schemas"]["DetectedCommandsView"];
             /** Agent Settings */
             agent_settings: string[];

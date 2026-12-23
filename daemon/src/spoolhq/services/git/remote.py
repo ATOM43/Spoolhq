@@ -4,7 +4,9 @@ Every call goes through ``run_git`` with the user's own credential helper or SSH
 SpoolHQ never puts credentials into a URL, argv or git config, and hooks stay disabled.
 A fetched branch is stored as ``refs/spoolhq/remote/<branch>`` in the main repository,
 so neither the user's remotes nor their remote-tracking branches change. Pushes are
-plain pushes: never ``--force``. Plain values in and out. See ``docs/github.md``.
+plain pushes: never ``--force``. Pushing by URL would skip the user's ``pushurl``, so every
+write to a remote goes through ``_push``, which refuses a guarded one (``push_guard``).
+Plain values in and out. See ``docs/github.md``.
 """
 
 import re
@@ -12,7 +14,7 @@ from dataclasses import replace
 from enum import StrEnum
 from pathlib import Path
 
-from spoolhq.services.git.runner import command_error, run_git
+from spoolhq.services.git.runner import GitError, GitResult, command_error, run_git
 
 NETWORK_TIMEOUT_S = 300.0
 LISTED_COMMITS = 20
@@ -25,8 +27,19 @@ _GITHUB_OWNER = r"(?P<owner>[A-Za-z0-9][A-Za-z0-9-]{0,38})"
 _GITHUB_REPO = r"(?P<repo>[A-Za-z0-9_][A-Za-z0-9._-]{0,99}?)"
 GITHUB_HTTPS_RE = re.compile(rf"https://github\.com/{_GITHUB_OWNER}/{_GITHUB_REPO}(?:\.git)?")
 GITHUB_SSH_RE = re.compile(rf"git@github\.com:{_GITHUB_OWNER}/{_GITHUB_REPO}\.git")
+# The other spellings git accepts for a github.com repository, with or without a login.
+_GITHUB_PREFIX_RE = re.compile(
+    r"^(?:(?:https?|ssh|git)://(?:[^/]*@)?(?:www\.|ssh\.)?github\.com(?::\d+)?/"
+    r"|(?:[^/:]*@)?github\.com:)/*",
+    re.IGNORECASE,
+)
+_REMOTE_URL_KEYS = r"^remote\..*\.(url|pushurl)$"
 # `git push --porcelain` flags a ref git refused because the remote has moved on.
 _MOVED_RE = re.compile(r"\[rejected\] \((?:fetch first|non-fast-forward)\)")
+
+
+class PushBlockedError(GitError):
+    """The user's ``pushurl`` says not to push to this GitHub repository."""
 
 
 class PushResult(StrEnum):
@@ -43,19 +56,58 @@ def github_repo(url: str) -> str:
     raise ValueError(f"not a GitHub URL: {url}")
 
 
+def _same_repo_key(url: str) -> str | None:
+    """Lowercase ``owner/repo`` of any spelling of a GitHub URL, else None. Looser than
+    ``github_repo`` so a guard isn't missed over a login, a port or a trailing slash."""
+    try:
+        path = _GITHUB_PREFIX_RE.sub("https://github.com/", url).rstrip("/")
+        return github_repo(path).lower()
+    except ValueError:
+        return None
+
+
+def push_guard(repo: Path, remote_url: str) -> str | None:
+    """The name of a remote in ``repo`` for the same GitHub repository as ``remote_url``
+    whose ``pushurl`` values all point elsewhere (``DISABLED``, empty, another repository),
+    or None. GitError when the config can't be read: never taken for "no guard"."""
+    # The raw values: `git remote get-url` would apply `insteadOf`.
+    result = run_git(["config", "--null", "--get-regexp", _REMOTE_URL_KEYS], repo)
+    if result.returncode == 1:  # no key matches
+        return None
+    values: dict[str, dict[str, list[str]]] = {}
+    for entry in result.check().stdout.split("\0")[:-1]:
+        key, _, value = entry.partition("\n")
+        name, _, kind = key.removeprefix("remote.").rpartition(".")
+        values.setdefault(name, {"url": [], "pushurl": []})[kind].append(value)
+    target = github_repo(remote_url).lower()
+    for name, urls in values.items():
+        if target not in map(_same_repo_key, urls["url"]):
+            continue
+        if urls["pushurl"] and target not in map(_same_repo_key, urls["pushurl"]):
+            return name
+    return None
+
+
+def check_push(repo: Path, url: str) -> None:
+    """PushBlockedError when ``repo`` guards ``url``. Names no URL: one can hold a login."""
+    name = push_guard(repo, url)
+    if name is not None:
+        raise PushBlockedError(
+            f'This repo blocks pushing to {github_repo(url)}: remote "{name}" has a different '
+            "push URL. Leave the GitHub remote empty, or change that push URL."
+        )
+
+
 def remote_ref(branch: str) -> str:
     """Where ``fetch`` stores the remote's ``branch`` in the local repository."""
     return f"{REMOTE_REF_PREFIX}{branch}"
 
 
-def _network(repo: Path, *args: str) -> str:
-    return run_git(args, repo, timeout=NETWORK_TIMEOUT_S, remote=True).check().stdout
-
-
 def fetch(repo: Path, url: str, branch: str) -> str:
     """Fetch ``branch`` from ``url`` into ``remote_ref(branch)``; its commit."""
     ref = remote_ref(branch)
-    _network(repo, "fetch", "--quiet", "--no-tags", "--", url, f"+refs/heads/{branch}:{ref}")
+    args = ["fetch", "--quiet", "--no-tags", "--", url, f"+refs/heads/{branch}:{ref}"]
+    run_git(args, repo, timeout=NETWORK_TIMEOUT_S, remote=True).check()
     return run_git(["rev-parse", "--verify", f"{ref}^{{commit}}"], repo).check().stdout.strip()
 
 
@@ -74,15 +126,17 @@ def unpushed(repo: Path, branch: str) -> list[str]:
     return out.stdout.splitlines()
 
 
+def _push(repo: Path, url: str, refspec: str, option: str = "--quiet") -> GitResult:
+    """The one place SpoolHQ writes to a remote; PushBlockedError when it is guarded."""
+    check_push(repo, url)
+    args = ["push", option, "--", url, refspec]
+    return run_git(args, repo, timeout=NETWORK_TIMEOUT_S, remote=True)
+
+
 def push(repo: Path, url: str, commit: str, ref: str) -> PushResult:
     """``git push <url> <commit>:<ref>``, never forced. MOVED if the remote ref moved on;
     GitError (the trimmed git error) for any other refusal or failure."""
-    result = run_git(
-        ["push", "--porcelain", "--", url, f"{commit}:{ref}"],
-        repo,
-        timeout=NETWORK_TIMEOUT_S,
-        remote=True,
-    )
+    result = _push(repo, url, f"{commit}:{ref}", "--porcelain")
     if result.returncode == 0:
         return PushResult.PUSHED
     if _MOVED_RE.search(result.stdout):
@@ -94,9 +148,9 @@ def push(repo: Path, url: str, commit: str, ref: str) -> PushResult:
 
 def push_tag(repo: Path, url: str, tag: str) -> None:
     ref = f"refs/tags/{tag}"
-    _network(repo, "push", "--quiet", "--", url, f"{ref}:{ref}")
+    _push(repo, url, f"{ref}:{ref}").check()
 
 
 def delete_branch(repo: Path, url: str, branch: str) -> None:
     """Delete ``branch`` on the remote (a push of nothing to it)."""
-    _network(repo, "push", "--quiet", "--", url, f":refs/heads/{branch}")
+    _push(repo, url, f":refs/heads/{branch}").check()

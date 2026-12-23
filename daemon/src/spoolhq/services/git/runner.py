@@ -61,6 +61,8 @@ _TWO_WORD_SUBCOMMANDS = frozenset({"worktree", "stash", "remote", "submodule", "
 # Windows only: pauses before the 2nd and 3rd try of a call that couldn't read or lock
 # the config another process was writing. A failed lock means git changed nothing.
 CONFIG_RETRY_DELAYS_S = (0.1, 0.3)
+# A login in a URL git prints, which `insteadOf` can bring in from the user's config.
+_URL_LOGIN_RE = re.compile(r"(https?://)[^/\s]*@")
 _VERSION_RE = re.compile(r"git version (\d+)\.(\d+)(?:\.(\d+))?\S*")
 
 
@@ -113,7 +115,8 @@ def subcommand(args: Sequence[str]) -> str:
 
 
 def trim_stderr(stderr: str, lines: int = STDERR_LINES) -> str:
-    return "\n".join(stderr.strip().splitlines()[-lines:])
+    """The last ``lines`` lines, without logins in URLs."""
+    return _URL_LOGIN_RE.sub(r"\1", "\n".join(stderr.strip().splitlines()[-lines:]))
 
 
 def command_error(result: GitResult) -> GitError:

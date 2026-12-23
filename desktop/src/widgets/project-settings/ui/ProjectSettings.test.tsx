@@ -116,6 +116,51 @@ describe("Settings tab · Agents", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
+  it("says nothing is pushed without a remote", async () => {
+    show();
+    expect(
+      await screen.findByText(
+        "Nothing is pushed. Tickets merge into main on this computer.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/To stop pushing/)).toBeNull();
+  });
+
+  it.each([
+    [
+      undefined,
+      "Tickets are pushed to trunk on acme/demo. Risky ones open a pull request.",
+    ],
+    [
+      { protected_paths: ["**"] },
+      "Every ticket opens a pull request against trunk on acme/demo.",
+    ],
+    [
+      { max_diff_lines: 100_000, protected_paths: [] },
+      "Tickets are pushed to trunk on acme/demo, whatever their size or files. Only ones that need your review open a pull request.",
+    ],
+    [
+      {
+        max_diff_lines: 100_000,
+        protected_paths: [],
+        protected_paths_extra: ["infra/**"],
+      },
+      "Tickets are pushed to trunk on acme/demo. Risky ones open a pull request.",
+    ],
+  ])("says where tickets go for merge policy %j", async (policy, line) => {
+    settings = {
+      name: "demo",
+      default_branch: "trunk",
+      git: { remote: "git@github.com:acme/demo.git" },
+      ...(policy ? { merge_policy: policy } : {}),
+    };
+    show();
+    expect(await screen.findByText(line)).toBeVisible();
+    expect(
+      screen.getByText("To stop pushing, remove git.remote from project.yaml."),
+    ).toBeVisible();
+  });
+
   it("marks a backend that isn't installed, with its reason as a tooltip", async () => {
     show();
     const reviewer = await screen.findByLabelText("Reviewer backend");

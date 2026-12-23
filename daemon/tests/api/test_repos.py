@@ -1,5 +1,6 @@
 """``POST /api/repos/inspect``: an existing repo's branch, state and detected commands."""
 
+import logging
 from pathlib import Path
 
 import pytest
@@ -35,7 +36,26 @@ def test_inspect_a_repo(client: TestClient, token: str, git_repo: Path) -> None:
         "agent_settings": [".claude/settings.json"],
         "notes_missing": ["PROGRESS.md", "DECISIONS.md"],
         "branch_notice": None,
+        "origin_push_blocked": False,
     }
+
+
+@pytest.mark.parametrize("pushurl", ["DISABLED", "https://user:s3cret@github.com/me/fork.git"])
+def test_inspect_a_guarded_origin_without_its_login(
+    client: TestClient,
+    token: str,
+    git_repo: Path,
+    caplog: pytest.LogCaptureFixture,
+    pushurl: str,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    run_git(git_repo, "remote", "add", "origin", "https://user:s3cret@github.com/acme/demo.git")
+    run_git(git_repo, "config", "remote.origin.pushurl", pushurl)
+    response = client.post("/api/repos/inspect", json={"path": str(git_repo)}, headers=auth(token))
+    assert response.status_code == 200
+    assert response.json()["origin"] == "https://github.com/acme/demo.git"
+    assert response.json()["origin_push_blocked"] is True
+    assert "s3cret" not in response.text + caplog.text
 
 
 def test_a_refused_path_names_the_path_field(

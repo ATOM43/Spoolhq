@@ -515,3 +515,93 @@ def test_a_resolver_touched_ticket_opens_a_pull_request_with_its_own_commit(
     ]
     assert "SpoolHQ's resolver changed item 1" in fake.pulls[1]["data"]["body"]
     assert "Don't squash this pull request" in fake.pulls[1]["data"]["body"]
+
+
+def guard(repo: Path) -> None:
+    git(repo, "config", "remote.origin.url", GITHUB_URL)
+    git(repo, "config", "remote.origin.pushurl", "DISABLED")
+
+
+@pytest.mark.integration
+def test_a_guard_added_after_the_fetch_stops_the_pull_request_branch(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    fake: FakeGitHub,
+    token: str,
+    clock: ManualClock,
+    registry: RunRegistry,
+    repo: Path,
+    bare: Path,
+    projects_dir: Path,
+) -> None:
+    refs = git(bare, "for-each-ref")
+
+    def checkpoint(state: str) -> None:
+        if state == "committed":
+            guard(repo)
+
+    integrator = Delivery(clock=clock, checkpoint=checkpoint, github=fake.client)
+    loop, _ = make_loop(
+        FakeRunner([transcripts.implement()]),
+        [transcripts.review("approve")],
+        integrator=integrator,
+    )
+    loop.start("demo", "next")
+    loop.wait("demo")
+
+    assert "This repo blocks pushing to acme/demo" in (log_of(registry).list_runs()[0].reason or "")
+    assert status(projects_dir) == "blocked"
+    assert git(bare, "for-each-ref") == refs
+    assert fake.pulls == {}
+
+
+@pytest.mark.integration
+def test_a_guard_stops_requested_changes_from_reaching_the_branch(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    fake: FakeGitHub,
+    token: str,
+    clock: ManualClock,
+    registry: RunRegistry,
+    repo: Path,
+    bare: Path,
+    projects_dir: Path,
+) -> None:
+    implementer = FakeRunner(
+        [transcripts.implement(), transcripts.implement({"hello.py": "greeting = 1\n"})]
+    )
+    review = [transcripts.review("approve"), transcripts.review("approve")]
+    loop = start(make_loop, implementer, review, fake, clock)
+    refs = git(bare, "for-each-ref")
+    guard(repo)
+    fake.request_changes(1, "Please rename x.", [])
+    GitHubPoller(loop, registry, github=fake.client, clock=clock).sync("demo")
+    loop.wait("demo")
+
+    assert "This repo blocks pushing to acme/demo" in (log_of(registry).list_runs()[0].reason or "")
+    assert status(projects_dir) == "blocked"
+    assert git(bare, "for-each-ref") == refs
+
+
+@pytest.mark.integration
+def test_a_guard_keeps_the_tag_and_branch_of_a_merged_pull_request_local(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    fake: FakeGitHub,
+    token: str,
+    clock: ManualClock,
+    registry: RunRegistry,
+    repo: Path,
+    bare: Path,
+    projects_dir: Path,
+) -> None:
+    implementer = FakeRunner([transcripts.implement()])
+    loop = start(make_loop, implementer, [transcripts.review("approve")], fake, clock)
+    fake.merge(1)
+    refs = git(bare, "for-each-ref")
+    guard(repo)
+    GitHubPoller(loop, registry, github=fake.client, clock=clock).sync("demo")
+
+    assert status(projects_dir) == "done"
+    assert git(repo, "tag", "--list") == "ticket/T01"
+    assert git(bare, "for-each-ref") == refs

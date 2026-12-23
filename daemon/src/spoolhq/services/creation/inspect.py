@@ -13,7 +13,7 @@ from pathlib import Path
 from spoolhq.core.repo_files import read_repo_text
 from spoolhq.services.agents.repo_settings import settings_files
 from spoolhq.services.creation.request import CreationError, current_branch, safe_path
-from spoolhq.services.git import GitError, github_repo, is_work_tree, run_git
+from spoolhq.services.git import GitError, github_repo, is_work_tree, push_guard, run_git
 from spoolhq.services.git.repo import status_entries
 
 NOTES = ("PROGRESS.md", "DECISIONS.md")
@@ -41,12 +41,14 @@ class RepoInspection:
     clean: bool
     dirty: list[str]
     origin: str | None
-    """``origin``'s URL when it is a GitHub URL."""
+    """``origin``'s URL, without any login in it, when it is a GitHub URL."""
     commands: DetectedCommands
     agent_settings: list[str] = field(default_factory=list)
     notes_missing: list[str] = field(default_factory=list)
     branch_notice: str | None = None
     """Set when ``branch`` isn't the repo's default branch, which tickets merge into."""
+    origin_push_blocked: bool = False
+    """The repo's ``pushurl`` says not to push to ``origin`` (``push_guard``)."""
 
 
 def _read(path: Path) -> str | None:
@@ -145,6 +147,7 @@ def detect_commands(repo: Path) -> DetectedCommands:
 
 def _origin(repo: Path) -> str | None:
     url = run_git(["config", "--get", "remote.origin.url"], repo).stdout.strip()
+    url = re.sub(r"^https://[^/]*@", "https://", url)  # a token in it stays in the repo
     try:
         github_repo(url)
     except ValueError:
@@ -180,6 +183,7 @@ def inspect_repo(raw_path: str, *, own_folders: list[Path]) -> RepoInspection:
         branch = current_branch(repo)
         dirty = status_entries(repo)
         origin = _origin(repo)
+        blocked = origin is not None and push_guard(repo, origin) is not None
         notice = branch_notice(repo, branch)
     except GitError as exc:
         raise CreationError("repo_path", "git couldn't read the repository") from exc
@@ -192,4 +196,5 @@ def inspect_repo(raw_path: str, *, own_folders: list[Path]) -> RepoInspection:
         agent_settings=settings_files(repo),
         notes_missing=[name for name in NOTES if not (repo / name).is_file()],
         branch_notice=notice,
+        origin_push_blocked=blocked,
     )

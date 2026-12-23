@@ -1,5 +1,6 @@
 """``POST /api/projects`` starts a creation job; ``/api/jobs`` reads and cancels it."""
 
+import logging
 import os
 import shlex
 import sys
@@ -45,6 +46,36 @@ def refused(client: TestClient, token: str, **body: Any) -> str:
     assert error["code"] == "validation_error"
     assert client.app.state.creation._jobs == {}  # type: ignore[attr-defined]
     return error["field"]  # type: ignore[no-any-return]
+
+
+def test_a_guarded_remote_is_refused_before_the_job(
+    client: TestClient,
+    token: str,
+    git_repo: Path,
+    projects_dir: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    run_git(git_repo, "remote", "add", "origin", "https://user:s3cret@github.com/acme/demo.git")
+    run_git(git_repo, "config", "remote.origin.pushurl", "https://user:s3cret@github.com/me/demo")
+    response = post(
+        client,
+        token,
+        source="existing",
+        repo_path=str(git_repo),
+        commands=PASS,
+        git_remote="https://github.com/acme/demo",
+    )
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert (error["field"], error["message"]) == (
+        "git_remote",
+        'This repo blocks pushing to acme/demo: remote "origin" has a different push URL. '
+        "Leave the GitHub remote empty, or change that push URL.",
+    )
+    assert client.app.state.creation._jobs == {}  # type: ignore[attr-defined]
+    assert not (projects_dir / "demo").exists()
+    assert "s3cret" not in response.text + caplog.text
 
 
 def test_create_an_empty_project_and_poll_it(
