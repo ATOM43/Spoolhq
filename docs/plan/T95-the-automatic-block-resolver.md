@@ -41,4 +41,8 @@ Done when:
 
 No real resolver was run: every test uses a `FakeRunner` answer, so how well a real model tells a wrong ticket from wrong work is not measured.
 
-A resolution can still let failing work pass: an item reworded to claim less with as many assertions, a case withdrawn or weakened so that only the reviewer is left to object, an item with no recorded assertions (floor of one), or a note that settles a gap the wrong way. In each the reviewer still judges the item, and a person sees the ticket before main. An item wrapped over several lines in the ticket is edited in its first line only, which is all SpoolHQ reads of it.
+A resolution can still let failing work pass: an item reworded to claim less with as many assertions, a case withdrawn or weakened so that only the reviewer is left to object, an item with no recorded assertions (floor of one), or a note that settles a gap the wrong way. In each the reviewer still judges the item, and a person sees the ticket before main.
+
+**2026-12-23, follow-up.** A resolved item is replaced whole, however many lines it spans, and its recorded text before (`was`) is the whole item too, so an edit you make to any of its lines still wins (717). Tested with T18's real item 3 and its line breaks.
+
+Known gap: a "Squash and merge" on GitHub folds the resolver's commit into the agent's, and nothing in SpoolHQ prevents it.

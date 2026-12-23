@@ -5,7 +5,7 @@ YAML frontmatter (``TicketMeta``) and a free-form body kept byte for byte. The f
 is described in ``docs/ticket-format.md``.
 """
 
-from spoolhq.services.tickets.checklist import parse_done_when, replace_item
+from spoolhq.services.tickets.checklist import parse_done_when, replace_item, whole_items
 from spoolhq.services.tickets.editor import TicketEdit, editor_command, run_editor, start_edit
 from spoolhq.services.tickets.errors import TicketError, TicketValidationError
 from spoolhq.services.tickets.model import (
@@ -59,5 +59,6 @@ __all__ = [
     "save_ticket",
     "start_edit",
     "tickets_dir",
+    "whole_items",
     "unmatched_globs",
 ]

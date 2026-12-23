@@ -57,7 +57,7 @@ from spoolhq.services.runs import (
     append_transcript,
     attempt_files,
 )
-from spoolhq.services.tickets import Ticket, load_ticket
+from spoolhq.services.tickets import Ticket, load_ticket, whole_items
 
 logger = logging.getLogger(__name__)
 
@@ -189,7 +189,7 @@ def resolver_prompt(
                 "text": esc(item.text, "done_when"),
                 "assertions": [esc(one, "done_when") for one in asserted.get(index, [])],
             }
-            for index, item in enumerate(ctx.ticket.done_when, start=1)
+            for index, item in enumerate(whole_items(ctx.ticket.text), start=1)
         ],
         "cases": esc(file, "cases") if file else None,
         "block": esc(block, "block"),

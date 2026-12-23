@@ -720,3 +720,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 714 · Resolutions are events, with no schema version · docs/decisions/runloop.md
 715 · Each resolution is replayed as its own commit under the squash · docs/decisions/runloop.md
 716 · `resolver_touched` is a merge-policy rule nothing waives; without a remote it waits for approval · docs/decisions/runloop.md
+717 · A resolved item is read and replaced over all its lines; `parse_done_when` still reads the first · docs/decisions/runloop.md

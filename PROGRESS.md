@@ -30,4 +30,4 @@ An item's `gate_asserts` says which assertions a gate's passing proves; cover is
 
 ## T95 · The automatic block resolver
 
-With `run.unattended` and the new `run.resolve_blocks` (off by default), an agent may resolve a blocked ticket by editing its "Done when" items or cases, or by a note: at most twice, never the same block again. Code checks the change by path and section. Each edit is its own commit; the item goes to the reviewer, the ticket stays marked and opens a pull request. No real resolver was run. Decisions 708–716; see [T95](docs/plan/T95-the-automatic-block-resolver.md).
+With `run.unattended` and the new `run.resolve_blocks` (off by default), an agent may resolve a blocked ticket by editing its "Done when" items or cases, or by a note: at most twice, never the same block again. Code checks the change by path and section. Each edit is its own commit; the item goes to the reviewer, the ticket stays marked and opens a pull request. No real resolver was run. Decisions 708–717; see [T95](docs/plan/T95-the-automatic-block-resolver.md).

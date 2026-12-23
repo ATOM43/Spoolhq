@@ -9,6 +9,11 @@ DONE_WHEN = "done when"
 _HEADING_RE = re.compile(r" {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*")
 _ITEM_RE = re.compile(r"[ \t]*[-*+][ \t]+\[([ xX])\](?:[ \t]+(.*?))?[ \t]*")
 _FENCE_RE = re.compile(r" {0,3}(`{3,}|~{3,})")
+# What starts a block of its own, so doesn't carry an unindented paragraph on: a list item,
+# a quote, a fence or a rule.
+_BLOCK_RE = re.compile(
+    r"[ \t]*(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)|>|`{3}|~{3}|([-*_])(?:[ \t]*\1){2,}[ \t]*$)"
+)
 # The marker that says how an item is proved, at the end of its line.
 _CHECK_RE = re.compile(r"[ \t]*<!--[ \t]*check:[ \t]*(.*?)[ \t]*-->$")
 
@@ -35,17 +40,73 @@ def parse_done_when(body: str) -> tuple[list[DoneItem], list[str]]:
     return items, ([] if items else [NO_ITEMS])
 
 
+def whole_items(body: str) -> list[DoneItem]:
+    """``parse_done_when``'s items with every line each one spans, not only its first."""
+    items = []
+    for number, item in _item_lines(body)[1]:
+        text, marker, _tail = _whole(body.split("\n"), number, item)
+        check = split_check(marker)[1]
+        items.append(DoneItem(text=text, checked=item[1] != " ", check=check))
+    return items
+
+
 def replace_item(body: str, number: int, text: str) -> str:
-    """``body`` with the text of "Done when" item ``number`` (from 1) replaced; its box, its
-    check marker and every other line stay. IndexError without that item."""
+    """``body`` with the whole text of "Done when" item ``number`` (from 1) replaced,
+    however many lines it spans; its box, its check marker (now after ``text``) and every
+    other line stay. IndexError without that item."""
     line_no, item = _item_lines(body)[1][number - 1]
     lines = body.split("\n")
-    old, _check = split_check(item[2] or "")
-    start = item.start(2) if item[2] is not None else item.end()
-    gap = "" if item[2] is not None else " "
-    line = lines[line_no]
-    lines[line_no] = line[:start] + gap + text + line[start + len(old) :]
+    _old, marker, tail = _whole(lines, line_no, item)
+    start = lines[line_no][: item.start(2)] if item[2] is not None else item[0].rstrip() + " "
+    lines[line_no : _last_line(lines, line_no) + 1] = [start + text + marker + tail]
     return "\n".join(lines)
+
+
+def _whole(lines: list[str], number: int, item: re.Match[str]) -> tuple[str, str, str]:
+    """The item starting on line ``number``: its text over all its lines, its check marker
+    as written (on the first line or the last) and what ends its last line (a ``\\r``)."""
+    rest = [line.rstrip("\r") for line in lines[number + 1 : _last_line(lines, number) + 1]]
+    first = item[2] or ""
+    text, check = split_check(first)
+    marker = first[len(text) :]
+    text = "\n".join([text, *rest]).rstrip()
+    if check is None:
+        marker = text[len(split_check(text)[0]) :]
+        text = text[: len(text) - len(marker)].rstrip()
+    return text, marker, "\r" if lines[number].endswith("\r") else ""
+
+
+def _last_line(lines: list[str], first: int) -> int:
+    """The last line of the item that starts on line ``first``, as Markdown reads it: lines
+    indented under it, and unindented ones that carry its paragraph on. A nested checklist
+    item is an item of its own."""
+    indent = _indent(lines[first])
+    last, paragraph, fence = first, True, None
+    for number in range(first + 1, len(lines)):
+        line = lines[number].rstrip("\r")
+        if fence is not None:
+            last = number
+            if line.strip().startswith(fence) and not line.strip().strip(fence[0]):
+                fence = None
+            continue
+        if not line.strip():
+            paragraph = False
+            continue
+        if _ITEM_RE.fullmatch(line) or _HEADING_RE.fullmatch(line):
+            break
+        if _indent(line) > indent:
+            opened = re.match(r"\s*(`{3,}|~{3,})", line)
+            fence = opened[1] if opened else None
+            paragraph = opened is None
+        elif not paragraph or _BLOCK_RE.match(line):
+            break
+        last = number
+    return last
+
+
+def _indent(line: str) -> int:
+    expanded = line.expandtabs(4)
+    return len(expanded) - len(expanded.lstrip())
 
 
 def _item_lines(body: str) -> tuple[bool, list[tuple[int, re.Match[str]]]]:

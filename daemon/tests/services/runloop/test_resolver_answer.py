@@ -337,3 +337,44 @@ def test_text_shaped_like_an_instruction_stays_text() -> None:
 
 def test_answer_model_has_no_field_for_a_path() -> None:
     assert set(Answer.model_fields) == {"action", "reason", "note", "items", "cases", "verdict"}
+
+
+T18_REAL = """\
+## Scope
+- Links to origin result (/revisions) and comparison (/compare)
+
+## Interface
+- No external interface.
+
+## Done when
+- [ ] Text search 'Lens' shows 1 row
+- [ ] A row with a component and an origin revision links to
+/revisions?component=<id>&rev=<origin_revision> and /compare?component=<id>.
+A row missing either value shows no link in place of one with an empty value.
+- [ ] `just test` passes
+"""
+"""T18's item 3 with its actual line breaks (here item 2)."""
+
+
+def test_t18s_wrapped_item_is_replaced_whole_and_recorded_whole() -> None:
+    start = T18_REAL.index("A row with a component")
+    whole = T18_REAL[start : T18_REAL.index("\n- [ ] `just test`")]
+    assert whole.count("\n") == 2
+    new = "A row with both values links to /revisions and /compare; any other row has no link"
+    file = "ticket: T18\nitems: [{item: 2, assertions: [a, b]}]\ncases: []\n"
+    answer = parse_answer(edit(number=2, text=new))
+    found = propose(answer, "T18", T18_REAL, file, commands=[], exact=[])
+    after = parse_case_file(found.text, "T18")
+
+    judged = apply_resolved(T18_REAL, after.resolved)
+    assert judged == T18_REAL.replace(whole, new)  # no old line is left behind
+    assert after.resolved[0].was == whole
+    assert (found.changes[0].before or "").startswith(whole)
+    before = parse_case_file(file, "T18")
+    assert outside_allowlist({FILE}, FILE, (T18_REAL, judged), (before, after), {2}) == []
+    # Your own later edit wins, on whichever of its lines it is.
+    theirs = T18_REAL.replace("with an empty value.", "with a dash.")
+    assert apply_resolved(theirs, after.resolved) == theirs
+    # A changed last line of an item the answer didn't name is still caught.
+    bad = outside_allowlist({FILE}, FILE, (T18_REAL, theirs), (before, before), set())
+    assert bad == ["item 2"]

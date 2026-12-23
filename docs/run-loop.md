@@ -196,7 +196,7 @@ resolved:
   text: Each row with both values links to …
 ```
 
-It is laid over the ticket wherever it is judged (`as_judged`), read from the resolver's own commit and not from the worktree. Each resolution is one commit by `SpoolHQ resolver <spoolhq@localhost>`, kept apart from the agent's squash when the ticket lands, so `git revert` of it undoes all of it and none of the agent's work. A GitHub "squash and merge" of the pull request would fold them together. A note changes no file, so it has no commit.
+The whole item is replaced, however many lines it spans. It is laid over the ticket wherever it is judged (`as_judged`), read from the resolver's own commit and not from the worktree. Each resolution is one commit by `SpoolHQ resolver <spoolhq@localhost>`, kept apart from the agent's squash when the ticket lands, so `git revert` of it undoes all of it and none of the agent's work. A GitHub "squash and merge" of the pull request would fold them together. A note changes no file, so it has no commit.
 
 **After it.** The implementer gets a fresh round, told what changed and that an agent, not you, did it. A `resolved` item is never gate-checked again: [the reviewer judges it](review.md#items-the-gates-checked). If the work is still rejected, the ticket blocks with the new block and what the resolver tried. The ticket stays marked for good: "Changed by SpoolHQ's resolver", with each text before and after, in the Run tab, the ticket drawer and `spool runs show`; and the [merge policy](merge-policy.md#the-rules) opens a pull request for it, or waits for your approval without a remote.
 
