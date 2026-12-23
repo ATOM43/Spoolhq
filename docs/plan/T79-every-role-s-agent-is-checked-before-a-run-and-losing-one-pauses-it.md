@@ -21,7 +21,7 @@ Done when:
 - [x] An unattended run never blocks a ticket because a backend is unavailable
 - [x] `spool agents --project` shows whether each role is ready
 - [x] Claude Code, Codex and the Agent SDK all stay supported
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+- [x] Lint and tests pass, and CI is green on Linux, macOS and Windows
 
 ## Progress
 
