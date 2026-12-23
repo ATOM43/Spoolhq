@@ -77,7 +77,10 @@ def proposed(text: str, file: str | None = CASES) -> Proposal:
         ("I would change item 1 to say less.", "no <resolution> block"),
         ("<resolution>change item 1</resolution>", "not valid JSON"),
         ("<resolution>[1]</resolution>", "invalid"),
-        ("<resolution>" + "[" * 100_000 + "</resolution>", "not valid JSON"),
+        # An id of its own: pytest puts it in an environment variable, which Windows caps.
+        pytest.param(
+            "<resolution>" + "[" * 100_000 + "</resolution>", "not valid JSON", id="nested too deep"
+        ),
         (block(action="approve"), "action"),
         (block(action="note"), "must carry only its own change"),
         (block(action="decline", note="x"), "must carry only its own change"),
