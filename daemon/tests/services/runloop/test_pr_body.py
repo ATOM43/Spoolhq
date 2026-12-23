@@ -57,6 +57,12 @@ def test_md_escape() -> None:
     )
 
 
+def test_only_a_branch_with_a_resolver_commit_warns_against_squashing() -> None:
+    assert "squash" not in pull_request_body(ticket(), 1, REVIEW, GATES)
+    body = pull_request_body(ticket(), 1, REVIEW, GATES, resolver_commit=True)
+    assert body.startswith("**Don't squash this pull request.** Use a merge commit or rebase")
+
+
 def test_the_body_renders_untrusted_text_as_text() -> None:
     body = pull_request_body(ticket(), 12, REVIEW, GATES)
     title, rest = body.split("\n\n", 1)

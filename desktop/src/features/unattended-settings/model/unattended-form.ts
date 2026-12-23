@@ -31,8 +31,16 @@ export const RULES = [
     consequence:
       "A ticket whose “Done when” criteria no gate checks beyond smoke merges without anyone confirming them.",
   },
+  {
+    name: "resolver_touched",
+    label: "Merge tickets the resolver changed without asking",
+    consequence:
+      "The gates and the reviewer still have to pass. You can see every change afterwards.",
+  },
 ] as const;
 export type Rule = (typeof RULES)[number]["name"];
+/** Shown beside the resolver's own setting, not among the other waivers. */
+export const RESOLVER_RULE = RULES[4];
 export const BUDGETS = ["budget_tokens", "budget_minutes"] as const;
 export type Budget = (typeof BUDGETS)[number];
 

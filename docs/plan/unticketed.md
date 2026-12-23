@@ -340,3 +340,16 @@ A follow-up to [T100](T100-a-case-proves-the-whole-item-or-the-item-goes-to-the-
 - **Probe:** since the plans hold no such item, an in-memory ticket with seven was authored too. First prompt: `gpt-6.3-astra` 0 false of 20 claims in 4 answers; `gpt-6-luna` 2 false of 3 in 2 answers (items marked `gate:test`), and 2 answers invalid. Final prompt: one `gpt-6-luna` answer, 0 false of 1; the other 7 hit the limit, so the wording's effect is barely measured.
 - **CI:** `289a3eb` failed one unrelated Windows test, `test_a_run_merges_while_clickup_hangs`: the run took 23.9 s against a 15 s wall-clock limit. The test now asserts that the tracker call is still hanging when the run ends, instead of a time.
 - [ ] CI is green on Linux, macOS and Windows
+
+## Auto-merge after a resolver fix, and whole items everywhere (2026-12-23)
+
+A follow-up to [T95](T95-the-automatic-block-resolver.md).
+
+- **The flag.** `resolver_touched` in `run.unattended_allow` waives that one rule in unattended mode, so the ticket merges and its dependents run. Off by default, and ignored when unattended mode is off. Decision 720.
+- **What still stops such a ticket:** `protected_paths`, `new_dependencies`, `needs_human` and `unanchored_criteria` unless allowed themselves, `hold_mode` always, a failed gate or guard, and a rejected review.
+- **Settings.** A toggle beside the resolver's own, without the confirm the other waivers ask for; disabled, with the reason, while unattended mode or the resolver is off.
+- **Summary.** A ticket merged this way says what was changed and which command prints both texts. Decision 721.
+- **Whole items.** `parse_done_when` returns every line an item spans. Readers that saw only the first: the reviewer's and the case-writing step's lists, gate matching, the test guard's hint, the planner's checks (`unanchored_criteria`, item checks, the test-command item), the pull request text, `spool tickets show`, `spool review`, the drawer's own parser (removed) and the fake reviewer. Decision 718.
+- **`spool review`** uses `as_judged`, like the run loop. Decision 719. Its diff still shows the resolver's commit to the case file, which the run loop leaves out.
+- **Squash warning** at the top of a pull request that holds a resolver commit. Decision 722.
+- Everything here was tested with fakes: no real resolver, planner, reviewer or GitHub was used.

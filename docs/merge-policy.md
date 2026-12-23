@@ -23,7 +23,9 @@ Every rule is evaluated, and every one that holds is recorded, not just the firs
 | `resolver_touched` | the [block resolver](run-loop.md#the-block-resolver) ever changed the ticket's criteria or gave its implementer a note, in any of its runs | `SpoolHQ's resolver changed item 3` |
 | `hold_mode` | `run.integration: hold` | `run.integration is hold` |
 
-In [unattended mode](run-loop.md#unattended-mode) `review_required` and `diff_size` are waived, and the others unless `run.unattended_allow` names them; `hold_mode` and `resolver_touched` are never waived.
+In [unattended mode](run-loop.md#unattended-mode) `review_required` and `diff_size` are waived, and the others only when `run.unattended_allow` names them; `hold_mode` is never waived. Allowing `resolver_touched` waives that one rule: every other rule still holds the ticket, and it got here only because its gates and its review passed, with [the reviewer judging every item the resolver changed](review.md#items-the-gates-checked). With `run.unattended` off the list is ignored, so a resolver-touched ticket always waits.
+
+**Don't squash a pull request that holds a resolver commit.** Use a merge commit or rebase: "Squash and merge" folds the resolver's change into the agent's work, and it can no longer be reverted on its own. Such a pull request says so at its top; nothing detects or stops a squash.
 
 No rule holds: the ticket goes **direct** (local fast-forward, or a push to GitHub).
 

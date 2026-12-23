@@ -44,6 +44,7 @@ from spoolhq.services.runloop.integrator import IntegrationResult, IntegrationSt
 from spoolhq.services.runloop.model import RunContext
 from spoolhq.services.runloop.policy import DeliveryMode
 from spoolhq.services.runloop.pr_body import pull_request_body, pull_request_title
+from spoolhq.services.runloop.resolutions import resolver_commits
 from spoolhq.services.runs import (
     ArtifactName,
     EventKind,
@@ -199,6 +200,7 @@ class Delivery(LocalIntegrator):
             read_artifact(ctx, approved, ArtifactName.REVIEW),
             read_artifact(ctx, approved, ArtifactName.GATES),
             (ctx.run.policy or {}).get("rules", []),
+            resolver_commit=bool(resolver_commits(ctx.run_log, ctx.run.id)),
         )
         try:
             with self.github(token) as client:

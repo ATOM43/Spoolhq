@@ -79,7 +79,7 @@ def evaluate(
     ``run.integration: hold``; ``new_dependencies`` the names the diff adds to its
     manifests (empty when ``merge_policy.new_dependencies`` is ``allow``); ``unanchored``
     a ticket with ``unanchored_criteria`` in unattended mode; ``resolver`` what the block
-    resolver changed on the ticket, a rule nothing waives (T95)."""
+    resolver changed on the ticket (T95)."""
     hits: list[RuleHit] = []
     if reviewer_summary is not None:
         summary = " ".join(reviewer_summary.split())[:SUMMARY_CHARS]

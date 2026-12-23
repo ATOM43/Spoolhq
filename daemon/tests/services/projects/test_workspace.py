@@ -308,7 +308,10 @@ def test_an_unknown_unattended_allow_rule_names_the_field_and_the_valid_set(
 ) -> None:
     data = valid_data(git_repo)
     set_path(data, "run.unattended_allow", ["needs_human", "everything"])
-    rules = "'protected_paths', 'new_dependencies', 'needs_human' or 'unanchored_criteria'"
+    rules = (
+        "'protected_paths', 'new_dependencies', 'needs_human', 'unanchored_criteria' "
+        "or 'resolver_touched'"
+    )
     assert errors_for(projects_dir, data) == [
         f"project.yaml: run.unattended_allow[1]: must be one of {rules}"
     ]
@@ -574,6 +577,18 @@ def test_round_trip_keeps_file_unchanged(projects_dir: Path, git_repo: Path) -> 
     path = write_project(projects_dir, text)
     save_project(load_project("demo", projects_dir=projects_dir), projects_dir=projects_dir)
     assert path.read_text(encoding="utf-8") == text
+
+
+def test_an_allowed_resolver_rule_round_trips_byte_identically(
+    projects_dir: Path, git_repo: Path
+) -> None:
+    text = COMMENTED_YAML.format(repo=json.dumps(str(git_repo)))
+    text += "run:\n  unattended: true\n  unattended_allow: [resolver_touched]  # finish alone\n"
+    path = write_project(projects_dir, text)
+    project = load_project("demo", projects_dir=projects_dir)
+    assert project.run.unattended_allow == ["resolver_touched"]
+    save_project(project, projects_dir=projects_dir)
+    assert path.read_bytes() == text.encode()
 
 
 def test_round_trip_change_keeps_comments(projects_dir: Path, git_repo: Path) -> None:

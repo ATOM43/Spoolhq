@@ -33,6 +33,8 @@ const WAIVERS = [
 ];
 const OFF =
   "Turn on unattended mode first: these only apply to unattended runs";
+const RESOLVER = "Let an agent resolve blocked tickets";
+const RESOLVER_MERGE = "Merge tickets the resolver changed without asking";
 let settings: Record<string, unknown>;
 let failSettings: DaemonError | null;
 
@@ -114,7 +116,8 @@ describe("Settings tab · Unattended mode", () => {
     show();
     await screen.findByLabelText(TOGGLE);
     for (const name of [
-      "Let an agent resolve blocked tickets",
+      RESOLVER,
+      RESOLVER_MERGE,
       ...WAIVERS,
       "Token ceiling",
       "Minute ceiling",
@@ -166,6 +169,53 @@ describe("Settings tab · Unattended mode", () => {
       name: "demo",
       run: { unattended: true, resolve_blocks: true },
     });
+  });
+
+  it("merging what the resolver changed is a toggle beside it, saved as a rule", async () => {
+    settings = {
+      name: "demo",
+      run: { unattended: true, resolve_blocks: true },
+    };
+    PUT.mockImplementation(echo);
+    show();
+    const box = await screen.findByLabelText(RESOLVER_MERGE);
+    expect(box).toBeEnabled();
+    expect(box).not.toBeChecked();
+    expect(box).toHaveAccessibleDescription(
+      "The gates and the reviewer still have to pass. You can see every change afterwards.",
+    );
+    await userEvent.click(box);
+    expect(box).toBeChecked();
+    await save();
+    await waitFor(() => {
+      expect(PUT).toHaveBeenCalledTimes(1);
+    });
+    expect(sentBody()).toEqual({
+      name: "demo",
+      run: {
+        unattended: true,
+        resolve_blocks: true,
+        unattended_allow: ["resolver_touched"],
+      },
+    });
+    await userEvent.click(box);
+    expect(box).not.toBeChecked();
+    await save();
+    await waitFor(() => {
+      expect(PUT).toHaveBeenCalledTimes(2);
+    });
+    expect(sentBody(1)).toMatchObject({ run: { unattended_allow: [] } });
+  });
+
+  it("with the resolver off, that toggle is disabled and says why", async () => {
+    settings = { name: "demo", run: { unattended: true } };
+    show();
+    const box = await screen.findByLabelText(RESOLVER_MERGE);
+    expect(box).toBeDisabled();
+    expect(box).toHaveAccessibleDescription(/^Turn on “Let an agent resolve/);
+    expect(box.closest("label")).toHaveClass("text-ink-muted");
+    await userEvent.click(screen.getByLabelText(RESOLVER));
+    expect(screen.getByLabelText(RESOLVER_MERGE)).toBeEnabled();
   });
 
   it("a waiver takes a confirm; dismissing it leaves it off and saves nothing", async () => {

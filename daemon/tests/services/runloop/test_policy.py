@@ -178,7 +178,7 @@ def test_waive_grants_the_person_only_rules_and_the_allowed_ones() -> None:
     )
 
 
-def test_a_resolver_touched_ticket_opens_a_pull_request_and_nothing_waives_that() -> None:
+def test_a_resolver_touched_ticket_needs_a_person_unless_its_own_rule_is_allowed() -> None:
     said = "SpoolHQ's resolver changed item 3"
     decision = decide(change("a.py"), resolver=said)
     assert decision.rules == (RuleHit("resolver_touched", said),)
@@ -187,3 +187,5 @@ def test_a_resolver_touched_ticket_opens_a_pull_request_and_nothing_waives_that(
     assert (left.needs_human, waived) == (True, [])
     assert delivery_mode(left, True) == "pr"
     assert delivery_mode(left, False) == "approval"
+    left, waived = waive(decision, ["resolver_touched"])
+    assert (delivery_mode(left, True), waived[0]["by"]) == ("direct", "configuration")

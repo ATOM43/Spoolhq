@@ -14,6 +14,11 @@ from spoolhq.services.runloop.artifacts import item_result
 from spoolhq.services.tickets import Ticket
 
 BODY_MAX = 60_000
+NO_SQUASH = (
+    "**Don't squash this pull request.** Use a merge commit or rebase: it holds a commit by "
+    "SpoolHQ's resolver, and squashing folds that change into the agent's work, so it can no "
+    "longer be reverted on its own."
+)
 CUT_NOTE = "\n\n*(cut at 60,000 characters)*"
 MARKS = {"met": "✅ met", "not_met": "❌ not met", "not_checked": "❔ not checked"}
 _SPECIAL_RE = re.compile(r"([\\`*_{}\[\]()#+\-.!|~=])")
@@ -75,13 +80,17 @@ def pull_request_body(
     review: dict[str, Any],
     gates: dict[str, Any],
     rules: list[dict[str, Any]] | None = None,
+    *,
+    resolver_commit: bool = False,
 ) -> str:
     """The body from the approved attempt's ``review.json`` and ``gates.json``, starting
-    with the policy's ``rules`` (``rule``, ``detail``) that sent it to a person."""
+    with the policy's ``rules`` (``rule``, ``detail``) that sent it to a person, then a
+    warning against squashing when the branch has a ``resolver_commit``."""
     purpose = section(ticket.text, "Purpose") or section(ticket.text, "Scope")
     why = [f"- **{md_escape(r['rule'])}**: {md_escape(str(r['detail']))}" for r in rules or []]
     parts = [
         "## Why this needs you\n\n" + "\n".join(why) if why else "",
+        NO_SQUASH if resolver_commit else "",
         md_escape(pull_request_title(ticket)),
         f"## Purpose\n\n{md_escape(purpose)}" if purpose else "",
         "## Done when\n\n" + "\n".join(_done_when(ticket, review)),

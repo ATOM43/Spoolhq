@@ -723,3 +723,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 717 · A resolved item is read and replaced over all its lines; `parse_done_when` still reads the first · docs/decisions/runloop.md
 718 · Every reader gets a "Done when" item whole, from `parse_done_when` · docs/decisions/runloop.md
 719 · `spool review` judges the words the run loop judges, through `as_judged` · docs/decisions/runloop.md
+720 · `resolver_touched` can be allowed per project in `run.unattended_allow`, off by default · docs/decisions/runloop.md
+721 · The unattended summary names what the resolver changed and points to the texts · docs/decisions/runloop.md
+722 · A pull request with a resolver commit warns against squashing; nothing detects a squash · docs/decisions/runloop.md

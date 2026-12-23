@@ -126,9 +126,20 @@ def carries_on(ending: Ending, session: Session | None) -> bool:
     return ending.kind is EndKind.DONE or (session is not None and ending.kind in CARRIES_ON)
 
 
+def _merged_unasked(project: str, run: Run | None) -> str:
+    """What the resolver changed on a ticket ``run.unattended_allow`` let merge anyway, and
+    where both texts are; empty for any other. Named, not quoted: an event holds 64 KiB."""
+    for hit in (run.policy or {}).get("waived", []) if run is not None else []:
+        if run is not None and hit["rule"] == "resolver_touched":
+            texts = f"both texts: `spool runs show {project} {run.id}`"
+            return f"merged without asking: {hit['detail']} ({texts})"
+    return ""
+
+
 def summary(ctx: RunContext, session: Session) -> dict[str, Any]:
     """Every ticket in the plan once with the status it is in, never translated, the
-    reason, and the attempts and weighted tokens of its latest run; then the ceilings,
+    reason (for a merged one, what the block resolver changed on it if nobody was asked),
+    and the attempts and weighted tokens of its latest run; then the ceilings,
     and whether ``run.integration: hold`` kept every ticket for a person."""
     log = ctx.run_log
     tickets = sort_tickets(list_tickets(ctx.project.name, projects_dir=ctx.projects_dir).tickets)
@@ -140,7 +151,7 @@ def summary(ctx: RunContext, session: Session) -> dict[str, Any]:
         reason = (latest.reason if latest is not None else None) or ""
         unmet = [d for d in ticket.meta.depends_on if statuses.get(d) != "done"]
         if status == "done":
-            reason = ""
+            reason = _merged_unasked(ctx.project.name, latest)
         elif status == "awaiting_approval":
             reason = f"waits for a person: {reason}" if reason else "waits for a person"
         elif status == "blocked":

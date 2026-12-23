@@ -514,3 +514,4 @@ def test_a_resolver_touched_ticket_opens_a_pull_request_with_its_own_commit(
         "SpoolHQ resolver"
     ]
     assert "SpoolHQ's resolver changed item 1" in fake.pulls[1]["data"]["body"]
+    assert "Don't squash this pull request" in fake.pulls[1]["data"]["body"]

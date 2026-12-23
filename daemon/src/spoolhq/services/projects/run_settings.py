@@ -5,7 +5,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 UnattendedRule = Literal[
-    "protected_paths", "new_dependencies", "needs_human", "unanchored_criteria"
+    "protected_paths", "new_dependencies", "needs_human", "unanchored_criteria", "resolver_touched"
 ]
 """The checks unattended mode never grants unless ``run.unattended_allow`` names them."""
 

@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T73, T75, T76, T78, T81–T85, T87, T88, T91,
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
 
-## T99 follow-up · The reviewer, planner and drafter read on Codex
-
-Codex has no `Read`, `Glob` or `Grep`, and the reviewer, planner and drafting prompts named them and forbade commands, so on Codex none could read the repository. Each prompt now says how to read for its backend; the reviewer's Codex wording also rules out git, which its worktree can't reach. A missing `shell_reads` renders Claude's wording. An `exec` that ran no command shows in the Run tab and `transcript.jsonl`. Live: item 3 `met` on `smoke.js:1-320`. Decisions 690–693; see [T99](docs/plan/T99-a-passing-case-tells-the-reviewer-and-a-changed-file-can-be-read-in-full.md).
-
 ## T75 · Tests run in the Codex sandbox; an interrupted command is reported as interrupted
 
 Codex's network-off seccomp filter refused asyncio's self-pipe `sendto`, so `TestClient` hung (strace: `EPERM`, loop in `epoll_wait`). On Linux the implementer now gets Codex's deny-all network proxy, and each session first runs an egress check (DNS, TCP, HTTP) in that sandbox that fails the run if anything gets out. Exit above 128 is "interrupted by a signal after N s", apart from failures, in the prompt, Run tab and `spool runs show`. Re-score: 36 runs, 28 attempts. Decisions 694–697; see [T75](docs/plan/T75-the-agent-can-run-the-project-s-own-tests-in-the-sandbox.md).
@@ -31,3 +27,7 @@ An item's `gate_asserts` says which assertions a gate's passing proves; cover is
 ## T95 · The automatic block resolver
 
 With `run.unattended` and the new `run.resolve_blocks` (off by default), an agent may resolve a blocked ticket by editing its "Done when" items or cases, or by a note: at most twice, never the same block again. Code checks the change by path and section. Each edit is its own commit; the item goes to the reviewer, the ticket stays marked and opens a pull request. No real resolver was run. Decisions 708–717; see [T95](docs/plan/T95-the-automatic-block-resolver.md).
+
+## Auto-merge after a resolver fix, and whole items everywhere (unticketed)
+
+`resolver_touched` in `run.unattended_allow` (off by default, a toggle in Settings) lets a ticket the resolver changed merge unattended; every other rule, the gates and the reviewer still stop it, it stays marked, and the summary names it. The reviewer, case-writing step, gates and drawer now read a wrapped "Done when" item whole. `spool review` uses the resolved wording. Pull requests with a resolver commit warn against squashing. Decisions 718–722; see [unticketed](docs/plan/unticketed.md).

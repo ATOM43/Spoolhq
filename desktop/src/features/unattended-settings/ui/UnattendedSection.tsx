@@ -4,6 +4,7 @@ import { useId, useState, type ReactNode } from "react";
 import { ConfirmDialog, describedBy, Field, Input } from "@/shared/ui";
 
 import {
+  RESOLVER_RULE,
   RULES,
   waiverSummary,
   type Budget,
@@ -13,6 +14,9 @@ import {
 
 const OFF_REASON =
   "Turn on unattended mode first: these only apply to unattended runs";
+
+const RESOLVER_OFF_REASON =
+  "Turn on “Let an agent resolve blocked tickets” first: this only applies to tickets it changed";
 
 const STOPS_NEW_WORK =
   "Checked before each attempt, so the attempt that crosses it still finishes: it stops new work, not spend. Empty means no ceiling.";
@@ -60,6 +64,51 @@ function WithReason({
         {reason}
       </span>
     </span>
+  );
+}
+
+/** A checkbox with its help text; disabled, muted and explained while `reason` is set. */
+function Setting({
+  id,
+  label,
+  help,
+  checked,
+  reason,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  help: string;
+  checked: boolean;
+  reason: string | null;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <WithReason id={`${id}-reason`} reason={reason}>
+        <label
+          className={
+            reason
+              ? "flex items-center gap-2 text-sm text-ink-muted"
+              : "flex items-center gap-2 text-sm font-medium"
+          }
+        >
+          <input
+            type="checkbox"
+            checked={checked}
+            disabled={!!reason}
+            aria-describedby={reason ? `${id}-reason` : id}
+            onChange={(event) => {
+              onChange(event.target.checked);
+            }}
+          />
+          {label}
+        </label>
+      </WithReason>
+      <p id={id} className="text-sm text-ink-muted">
+        {help}
+      </p>
+    </div>
   );
 }
 
@@ -129,35 +178,31 @@ export function UnattendedSection({
         <ErrorLine text={errorFor("run.unattended")} />
       </div>
 
-      <div className="flex flex-col gap-1">
-        <WithReason id={`${id}-resolve-reason`} reason={reason}>
-          <label
-            className={
-              reason
-                ? "flex items-center gap-2 text-sm text-ink-muted"
-                : "flex items-center gap-2 text-sm font-medium"
-            }
-          >
-            <input
-              type="checkbox"
-              checked={form.resolve_blocks}
-              disabled={!!reason}
-              aria-describedby={
-                reason ? `${id}-resolve-reason` : `${id}-resolve`
-              }
-              onChange={(event) => {
-                onChange({ ...form, resolve_blocks: event.target.checked });
-              }}
-            />
-            Let an agent resolve blocked tickets
-          </label>
-        </WithReason>
-        <p id={`${id}-resolve`} className="text-sm text-ink-muted">
-          Allows an agent to edit this project&apos;s acceptance criteria while
-          you are away.
-        </p>
-        <ErrorLine text={errorFor("run.resolve_blocks")} />
-      </div>
+      <Setting
+        id={`${id}-resolve`}
+        label="Let an agent resolve blocked tickets"
+        help="Allows an agent to edit this project's acceptance criteria while you are away."
+        checked={form.resolve_blocks}
+        reason={reason}
+        onChange={(resolve_blocks) => {
+          onChange({ ...form, resolve_blocks });
+        }}
+      />
+      <ErrorLine text={errorFor("run.resolve_blocks")} />
+      <Setting
+        id={`${id}-resolver-merge`}
+        label={RESOLVER_RULE.label}
+        help={RESOLVER_RULE.consequence}
+        checked={form.allow.includes(RESOLVER_RULE.name)}
+        reason={reason ?? (form.resolve_blocks ? null : RESOLVER_OFF_REASON)}
+        onChange={(on) => {
+          setAllow(
+            on
+              ? [...form.allow, RESOLVER_RULE.name]
+              : form.allow.filter((name) => name !== RESOLVER_RULE.name),
+          );
+        }}
+      />
 
       <fieldset className="flex flex-col gap-3 rounded-md border p-4">
         <legend className="px-1 text-sm font-semibold">
@@ -166,7 +211,7 @@ export function UnattendedSection({
         <p className="text-sm text-ink-muted">
           Off by default: each one lets an agent widen its own limits.
         </p>
-        {RULES.map((rule) => {
+        {RULES.filter((rule) => rule !== RESOLVER_RULE).map((rule) => {
           const checked = form.allow.includes(rule.name);
           return (
             <WithReason
