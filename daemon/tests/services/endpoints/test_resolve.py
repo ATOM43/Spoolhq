@@ -1,5 +1,7 @@
 """Resolving the endpoint a project's role names, and refusing instead of falling back (T84)."""
 
+import dataclasses
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -8,8 +10,11 @@ from keyring.errors import NoKeyringError
 from pydantic import ValidationError
 
 from spoolhq.services import endpoints as endpoints_module
-from spoolhq.services.agents import CodexCliRunner
+from spoolhq.services.agents import BackendInfo, CodexCliRunner
+from spoolhq.services.agents.codex_cli import INSTALL_HINT, LOGIN_HINT
+from spoolhq.services.agents.codex_config import NETWORK, policy_parts
 from spoolhq.services.agents.endpoint import RefusedRunner
+from spoolhq.services.agents.model import no_model
 from spoolhq.services.endpoints import (
     EndpointFields,
     add_endpoint,
@@ -20,11 +25,13 @@ from spoolhq.services.endpoints import (
 from spoolhq.services.endpoints.resolve import (
     EndpointRefusal,
     endpoint_runner,
-    first_refusal,
+    first_problem,
+    missing,
     resolve,
+    role_problem,
 )
-from spoolhq.services.projects import Agents
-from tests.conftest import MemoryKeyring, patch_module
+from spoolhq.services.projects import Agents, RoleSettings
+from tests.conftest import FakeBackend, MemoryKeyring, patch_module
 
 KEY = "sk-endpoint-key-0123456789"  # noqa: S105 - a fake value the tests look for
 CODEX = "codex-cli"
@@ -135,12 +142,106 @@ def test_a_refusal_never_builds_a_runner_for_anything_else(home: Path) -> None:
     assert found.endpoint is not None and found.model == MODEL and found.base_url is None
 
 
-def test_first_refusal_names_the_role(home: Path) -> None:
-    agents = Agents.model_validate(
-        {"default": CODEX, "reviewer": {"endpoint": "gone", "model": MODEL}}
+def info(**changes: Any) -> BackendInfo:
+    ready = BackendInfo(
+        name=CODEX,
+        installed=True,
+        version="1",
+        logged_in=True,
+        auth_method="chatgpt",
+        billing="subscription",
+        policy_enforceable=True,
+        reason=None,
     )
-    assert (first_refusal(agents, home) or "").startswith("the reviewer's endpoint 'gone'")
-    assert first_refusal(Agents(), home) is None
+    return dataclasses.replace(ready, **changes)
+
+
+class Detected(CodexCliRunner):
+    """A Codex adapter whose detection is given; starting an agent fails the test."""
+
+    def __init__(self, found: BackendInfo, model: str | None = MODEL) -> None:
+        super().__init__(model=model, allow_temp_worktree=True)
+        self.found, self.asked = found, 0
+
+    def detect(self) -> BackendInfo:
+        self.asked += 1
+        return self.found
+
+    def run(self, *_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the check started an agent")
+
+
+CODEX_AGENTS = Agents.model_validate({"default": CODEX, "backends": {CODEX: {"model": MODEL}}})
+
+
+@pytest.mark.parametrize(
+    ("changes", "wanted"),
+    [
+        ({}, None),
+        ({"installed": False, "logged_in": False, "reason": INSTALL_HINT}, INSTALL_HINT),
+        ({"logged_in": False, "reason": LOGIN_HINT}, "run: codex login"),
+        (
+            {"policy_enforceable": False, "reason": "Codex CLI 0.1.0 is too old; needs 0.166.0"},
+            "0.1.0 is too old; needs 0.166.0",
+        ),
+    ],
+)
+def test_a_role_problem_names_the_role_and_the_fix(
+    home: Path, fake_backend: FakeBackend, changes: dict[str, Any], wanted: str | None
+) -> None:
+    fake_backend(CODEX, Detected(info(**changes)))
+    problem = role_problem(CODEX_AGENTS, "reviewer", home)
+    if wanted is None:
+        assert problem is None
+    else:
+        assert problem is not None and wanted in problem
+        assert problem.startswith("the reviewer can't run: ")
+
+
+@pytest.mark.parametrize("backend", ["claude-code-cli", CODEX, "claude-agent-sdk"])
+def test_each_backend_needs_a_model(home: Path, backend: str) -> None:
+    agents = Agents.model_validate({"default": backend})
+    problem = role_problem(agents, "implementer", home)
+    assert problem == f"the implementer can't run: {no_model(backend)}"
+
+
+def test_codex_is_judged_on_the_roles_own_policy_parts(
+    home: Path, fake_backend: FakeBackend
+) -> None:
+    parts = policy_parts(sandbox=True, denied_reads=True)
+    parts["implementer"][NETWORK] = False
+    found = info(policy_enforceable=False, policy_parts=parts)
+    fake_backend(CODEX, Detected(found))
+    assert role_problem(CODEX_AGENTS, "reviewer", home) is None
+    problem = role_problem(CODEX_AGENTS, "implementer", home) or ""
+    assert problem.startswith("the implementer can't run: backend 'codex-cli' can't enforce")
+
+
+def test_a_worktrees_folder_codex_refuses_is_a_problem_for_the_roles_that_work_there(
+    home: Path, fake_backend: FakeBackend
+) -> None:
+    runner = Detected(info())
+    runner._allow_temp_worktree = False
+    fake_backend(CODEX, runner)
+    folder = Path(tempfile.gettempdir()) / "worktrees"
+    problem = first_problem(CODEX_AGENTS, home, folder) or ""
+    assert problem.startswith("the implementer can't run: backend 'codex-cli' can't run in a")
+    assert "set worktrees_dir" in problem
+
+
+def test_first_problem_asks_a_shared_backend_once(home: Path, fake_backend: FakeBackend) -> None:
+    runner = Detected(info())
+    fake_backend(CODEX, runner)
+    assert first_problem(CODEX_AGENTS, home) is None
+    assert runner.asked == 1
+
+
+def test_an_endpoint_refusal_keeps_its_text(home: Path, fake_backend: FakeBackend) -> None:
+    fake_backend(CODEX, Detected(info()))
+    agents = CODEX_AGENTS.model_copy(
+        update={"reviewer": RoleSettings(endpoint="gone", model=MODEL)}
+    )
+    assert first_problem(agents, home) == f"the reviewer's {missing('gone')}"
 
 
 @pytest.mark.parametrize("name", ["ollama", "openai", "lmstudio"])

@@ -2,7 +2,8 @@
 
 Read-only and local: it asks each backend to detect itself and never starts an agent.
 Exits 0 even when nothing is installed; the output says what to do instead. With
-``--project``, it shows the backend, model and endpoint each of that project's roles uses.
+``--project``, it shows the backend, model and endpoint each of that project's roles uses
+and whether the role is ready to run.
 """
 
 import os
@@ -22,7 +23,7 @@ from spoolhq.services.agents import (
     temp_worktree_refusal,
 )
 from spoolhq.services.codegraph import TESTED_VERSION, Graphify, probe
-from spoolhq.services.endpoints.resolve import EndpointRefusal, resolve, role_endpoint
+from spoolhq.services.endpoints.resolve import role_endpoint, role_problem
 from spoolhq.services.projects import Agents, ProjectError, Role, load_project
 
 ROLES: tuple[Role, ...] = ("planner", "implementer", "reviewer")
@@ -73,24 +74,23 @@ def describe_worktrees(worktrees_dir: Path) -> str:
     return f"  worktrees  no: {refused}" if refused else f"  worktrees  ok ({worktrees_dir})"
 
 
-def describe_roles(agents: Agents, home: Path) -> list[str]:
+def describe_roles(agents: Agents, home: Path, worktrees_dir: Path | None = None) -> list[str]:
     """One line per role: its backend, the model it uses and where that comes from (the
-    role, its backend, or the backend's own default), and the endpoint. A named endpoint
-    (T84) shows whether it resolves on this machine, or the reason a run would refuse."""
+    role, its backend, or the backend's own default), the endpoint, and ``ready`` or why a
+    run would refuse it (T79)."""
     lines = []
+    detected: dict[tuple[str, str | None], BackendInfo] = {}
     for role in ROLES:
         name = agents.backend_for(role)
         backend = agents.backends.get(name)
         chosen, source = agents.model_for(role)
         model = f"{chosen} (from {source})" if chosen else "default"
         endpoint = backend.base_url if backend and backend.base_url else "default"
-        if (named := role_endpoint(agents, role)) is not None:
-            try:
-                resolve(home, named, name, chosen)
-                endpoint = f"{named} (resolved)"
-            except EndpointRefusal as exc:
-                endpoint = f"{named} (refused: {exc})"
-        lines.append(f"{role:<12} {name}  model: {model}  endpoint: {endpoint}")
+        endpoint = role_endpoint(agents, role) or endpoint
+        where = None if role == "planner" else worktrees_dir
+        problem = role_problem(agents, role, home, where, detected=detected)
+        state = "ready" if problem is None else f"not ready: {problem}"
+        lines.append(f"{role:<12} {name}  model: {model}  endpoint: {endpoint}  {state}")
     return lines
 
 
@@ -101,18 +101,18 @@ def agents_command(
 ) -> None:
     """List the agent backends (installed, version, login, whether the policy holds) and
     whether Graphify, for the code map, is found."""
+    # The folders the daemon adds at start, so this shows what it would find.
+    extend_process_path(settings().extra_path, sys.platform)
     if project is not None:
         try:
             agents = load_project(project, projects_dir=settings().projects_dir).agents
         except ProjectError as exc:
             fail(f"error: {exc}")
-        for line in describe_roles(agents, home_dir()):
+        for line in describe_roles(agents, home_dir(), settings().worktrees_dir):
             typer.echo(line)
         for line in agents.shell_warnings():
             typer.echo(line, err=True)
         return
-    # The folders the daemon adds at start, so this shows what it would find.
-    extend_process_path(settings().extra_path, sys.platform)
     for index, runner in enumerate(available_runners()):
         if index:
             typer.echo("")

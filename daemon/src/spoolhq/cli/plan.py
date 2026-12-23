@@ -15,6 +15,8 @@ import typer
 from spoolhq.cli.common import fail, hours, settings, table
 from spoolhq.core.config import home_dir
 from spoolhq.services.agents import AgentRunner, BackendUnavailableError
+from spoolhq.services.agents.endpoint import RefusedRunner
+from spoolhq.services.endpoints.resolve import role_problem
 from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.planner import (
     PlannerError,
@@ -134,12 +136,16 @@ def summary_command(project: ProjectArg) -> None:
 
 
 def make_runner(project: str) -> AgentRunner:
-    """The project's ``agents.planner`` backend; tests replace it with a fake."""
+    """The project's ``agents.planner`` backend, or one that only says why it can't run;
+    tests replace it with a fake."""
     try:
         settings_ = load_project(project, projects_dir=settings().projects_dir)
     except ProjectError as exc:
         fail(f"error: {exc}")
-    return settings_.agents.runner_for("planner")
+    agents = settings_.agents
+    if problem := role_problem(agents, "planner", home_dir()):
+        return RefusedRunner(agents.backend_for("planner"), problem)
+    return agents.runner_for("planner")
 
 
 def _problem_lines(project: str, listing: TicketListing) -> list[str]:

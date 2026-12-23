@@ -36,7 +36,7 @@ The OpenAPI schema is at `/openapi.json` and `/docs` while the daemon runs. The 
 | `POST /api/projects/{name}/tickets/{id}/approve` (`/integrate`), `/reject`, `/discard` | see [run-loop.md](run-loop.md#api-and-cli) |
 | `GET /api/projects/{name}/plan` | the [plan summary](#plan-summary): `state`, `generated_at`, `ticket_count`, `total_h`, `problems` |
 | `POST /api/projects/{name}/plan/generate`, `/plan/approve` | see [planner.md](planner.md#api); approve answers 409 `plan_invalid` with the problems while [any exist](#plan-summary) |
-| `POST /api/projects/{name}/run/next`, `/run/all`, `/run/ticket/{id}` | start a run (201) |
+| `POST /api/projects/{name}/run/next`, `/run/all`, `/run/ticket/{id}` | start a run (201); 409 `conflict` naming the role when [a role can't run](run-loop.md#every-role-is-checked), as for `run/resume`, unblock and reject |
 | `POST /api/projects/{name}/run/pause`, `/run/resume`, `/run/cancel` | the current run (or `?run_id=`) |
 | `GET /api/projects/{name}/runs/current` | the active (else latest) run with its phase lines, tokens and `cost_micro_usd` (null unless an API-key backend reported a cost), and `latest_seq` |
 | `GET /api/projects/{name}/runs?cursor=&limit=&kind=` | the run history, [paged](#paged-run-history), each run with its attempts summed up |
@@ -239,7 +239,7 @@ A project needs no spec to run such a ticket: `next_ticket` names it, and `run/n
 
 | Refused | `code` | Message |
 | --- | --- | --- |
-| the planner's backend can't run | `agent_unavailable` | `No agent is ready to draft tickets: <the backend's reason>` |
+| the planner's backend can't run | `agent_unavailable` | `No agent is ready to draft tickets: the planner can't run: <reason>` |
 | a run is going | `run_locked` | `a run is already active in 'demo' (T07, run 3)` |
 | the plan is being generated | `run_locked` | `a plan is being generated for 'demo'` |
 | no `test` command | `conflict` | `Set the stack commands in project.yaml first` |

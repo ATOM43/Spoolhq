@@ -50,6 +50,9 @@ class Session:
     hit: str | None = None
     """The ceiling that paused the run: ``budget_tokens`` or ``budget_minutes``."""
 
+    not_started: tuple[str, str] | None = None
+    """The ticket ``run all`` stopped before because a role can't run, and why (T79)."""
+
     @classmethod
     def for_run(cls, project: Project, mode: str) -> "Session | None":
         run = project.run
@@ -173,6 +176,8 @@ def summary(ctx: RunContext, session: Session) -> dict[str, Any]:
             reason = "not reached: waits on " + ", ".join(
                 f"{d} ({statuses.get(d, 'missing')})" for d in unmet
             )
+        elif session.not_started is not None and session.not_started[0] == ticket.id:
+            reason = f"not reached: {session.not_started[1]}"
         else:
             reason = "not reached"
         attempts = log.list_attempts(latest.id) if latest is not None else []

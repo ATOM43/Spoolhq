@@ -5,8 +5,15 @@ import pytest
 from typer.testing import CliRunner
 
 from spoolhq.cli import app, plan
-from spoolhq.services.agents import FakeRunner
-from tests.conftest import DASHBOARD_PLAN, FIXTURES_DIR, dashboard_plan, plan_transcript
+from spoolhq.services.agents import ClaudeCliRunner, FakeRunner
+from spoolhq.services.projects import RoleSettings, load_project, save_project
+from tests.conftest import (
+    DASHBOARD_PLAN,
+    FIXTURES_DIR,
+    FakeBackend,
+    dashboard_plan,
+    plan_transcript,
+)
 
 runner = CliRunner()
 
@@ -236,6 +243,27 @@ def test_generate_prints_the_summary(plan_project: Path, monkeypatch: pytest.Mon
     assert lines[1].startswith("critical path: T01 → T02 → T04 → T07 → T08")
     assert lines[2:4] == ["problems:", "  none"]
     assert lines[-1] == "review the drafts (spool plan show demo), then: spool plan approve demo"
+
+
+def test_generate_needs_the_planner_and_only_the_planner(
+    plan_project: Path, projects_dir: Path, fake_backend: FakeBackend
+) -> None:
+    down = ClaudeCliRunner(which=lambda name: None, model="m")
+    fake_backend("fake-down", down)
+    fake_backend("fake-up", FakeRunner([DASHBOARD_PLAN]))
+    settings = load_project("demo", projects_dir=projects_dir)
+    settings.agents.planner = RoleSettings(backend="fake-down")
+    save_project(settings, projects_dir=projects_dir)
+    result = runner.invoke(app, ["plan", "generate", "demo"])
+    assert result.exit_code == 1
+    assert "error: the planner can't run: Claude Code is not installed" in result.output
+    assert not list((plan_project / "tickets").glob("*.md"))
+
+    settings.agents.planner = RoleSettings(backend="fake-up")
+    settings.agents.reviewer = RoleSettings(backend="fake-down")
+    save_project(settings, projects_dir=projects_dir)
+    result = runner.invoke(app, ["plan", "generate", "demo"])
+    assert result.exit_code == 0, result.output
 
 
 def test_generate_passes_the_template_description(

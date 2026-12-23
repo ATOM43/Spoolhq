@@ -25,7 +25,7 @@ from spoolhq.services.runloop.lock import take_run_lock
 from spoolhq.services.runs import AttemptKind, RunLog, RunRegistry, RunStatus, recover_interrupted
 from spoolhq.services.scheduler import apply_transition
 from spoolhq.services.tickets import load_ticket
-from tests.conftest import run_git
+from tests.conftest import FakeBackend, run_git
 from tests.services.runloop.conftest import (
     PASSING,
     Hooked,
@@ -616,6 +616,7 @@ def test_no_warning_for_claude_code_roles(
     ],
 )
 def test_an_endpoint_that_cannot_resolve_refuses_the_run_before_anything_starts(
+    fake_backend: FakeBackend,
     registry: RunRegistry,
     projects_dir: Path,
     worktrees: Path,
@@ -631,6 +632,8 @@ def test_an_endpoint_that_cannot_resolve_refuses_the_run_before_anything_starts(
         add_endpoint(home, EndpointFields(name="gone", base_url=url, wire_api=wire), None)
     settings = load_project("demo", projects_dir=projects_dir)
     settings.agents.implementer = RoleSettings(backend="codex-cli", model="m", endpoint="gone")
+    fake_backend("fake-planner", FakeRunner([]))  # checked first, and fine
+    settings.agents.planner = RoleSettings(backend="fake-planner")
     save_project(settings, projects_dir=projects_dir)
     # No fixed agents: the loop builds them from project.yaml, as the daemon does.
     loop = RunLoop(registry, projects_dir=projects_dir, worktrees_dir=worktrees, home=home)

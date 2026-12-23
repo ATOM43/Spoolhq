@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from spoolhq.services.agents import AgentRunner, Outcome
+from spoolhq.services.endpoints.resolve import role_problem
 from spoolhq.services.planner import (
     PlanInvalid,
     PlannerError,
@@ -94,6 +95,8 @@ class PlanJobs:
             settings = load_project(project, projects_dir=self.projects_dir)
         if settings.commands.test is None:
             raise RunLoopError(NO_TEST_COMMAND)
+        if self.runner is None and (problem := role_problem(settings.agents, "planner", self.home)):
+            raise RunLoopError(problem)
         runner = self.runner or settings.agents.runner_for("planner")
         try:
             read_spec(workspace)

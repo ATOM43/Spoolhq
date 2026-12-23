@@ -28,7 +28,7 @@ from spoolhq.services.review import trim_diff
 from spoolhq.services.runloop.artifacts import item_result
 from spoolhq.services.runloop.guards import edited_cases, reviewed_change
 from spoolhq.services.runloop.locking import head, restore, spoolhq_commit, uncommitted
-from spoolhq.services.runloop.machine import drive, next_kind, over_budget
+from spoolhq.services.runloop.machine import drive, next_kind
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.resolutions import (
     Change,
@@ -47,7 +47,7 @@ from spoolhq.services.runloop.resolver_answer import (
     parse_answer,
     propose,
 )
-from spoolhq.services.runloop.retries import record_unblock
+from spoolhq.services.runloop.retries import over_budget, record_unblock
 from spoolhq.services.runs import (
     ArtifactName,
     Attempt,

@@ -62,7 +62,7 @@ agents:
   reviewer: codex-cli
 ```
 
-A run uses the role's `model`, else its backend's `model` (`agents.backends.<backend>.model`). There is no third fallback for any backend: each runs its CLI without the user's settings (`--setting-sources=` for `claude-code-cli` and `claude-agent-sdk`, `--ignore-user-config` for `codex-cli`), so the CLI would pick its built-in default, which can change on an upgrade (a run would not say which model produced it) and may need usage credits. With neither model set the attempt ends as `error` before the CLI starts, naming `agents.backends.<backend>.model` (T81). `base_url` stays per backend: it names the server, not the role. A model name is 1 to 100 characters from `A–Z a–z 0–9 . _ : / @ -` and can't start with `-`, so it never reads as a command-line flag; it reaches each CLI as its own argument (`--model <name>`), never through a shell. `spool agents --project <name>` prints each role's model and where it came from: `model: claude-opus-x (from role)`, `(from backend)`, or `default`.
+A run uses the role's `model`, else its backend's `model` (`agents.backends.<backend>.model`). There is no third fallback for any backend: each runs its CLI without the user's settings (`--setting-sources=` for `claude-code-cli` and `claude-agent-sdk`, `--ignore-user-config` for `codex-cli`), so the CLI would pick its built-in default, which can change on an upgrade (a run would not say which model produced it) and may need usage credits. With neither model set the run is [refused](#is-a-role-ready), and the adapter itself ends an attempt as `error` before the CLI starts, naming `agents.backends.<backend>.model` (T81). `base_url` stays per backend: it names the server, not the role. A model name is 1 to 100 characters from `A–Z a–z 0–9 . _ : / @ -` and can't start with `-`, so it never reads as a command-line flag; it reaches each CLI as its own argument (`--model <name>`), never through a shell. `spool agents --project <name>` prints each role's model and where it came from: `model: claude-opus-x (from role)`, `(from backend)`, or `default`.
 
 The daemon builds each role's runner per project for every run (`Agents.for_project`), and the planner's when a plan starts; `spool plan generate` and `spool review` use the project's `agents.planner` and `agents.reviewer`.
 
@@ -77,6 +77,18 @@ agents:
 
 - `base_url` must be http or https, plain http only for `localhost`, `127.0.0.1` and `::1`, with no username or password.
 - For Claude Code, `base_url` becomes `ANTHROPIC_BASE_URL` in the `claude` process's environment and `model` becomes `--model` ([Claude Code environment variables](https://code.claude.com/docs/en/env-vars); `--model` overrides `ANTHROPIC_MODEL`). They are set for that child only; SpoolHQ never writes `~/.claude`, `~/.claude.json` or any other config of the user's. A daemon's own `ANTHROPIC_BASE_URL` is never passed on; without `base_url` and `model`, the command line and environment are as before.
+
+### Is a role ready
+
+`role_problem` (`services/endpoints/resolve.py`) says why a role can't run on this machine, or nothing (T79). It asks what the adapter's `run` would refuse, in this order:
+
+1. its [named endpoint](#a-project-names-an-endpoint) refuses;
+2. no model is set;
+3. its backend isn't installed, isn't logged in, or can't enforce the policy for that role. A backend that reports policy parts per role is judged on that role's own. For Codex this includes a `worktrees_dir` under a temp folder.
+
+The message names the role: `the reviewer can't run: Claude Code is not logged in; run: claude auth login`. A run needs all three roles ([when it is checked](run-loop.md#every-role-is-checked)); planning, drafting and `spool plan generate` need the planner. Roles that share a backend and endpoint are asked once, and nothing falls back to another backend, endpoint or model.
+
+**What it can't tell:** whether the account may use the model, or has quota left. The check starts no agent and makes no model request, and only a real request shows that. The **Test** button in the project's Settings makes one.
 
 ### In the app: the project's Settings tab
 
@@ -95,12 +107,12 @@ Without its own credential, an agent CLI pointed at a custom `base_url` would se
 
 For Claude Code the token becomes `ANTHROPIC_AUTH_TOKEN`, which outranks the saved claude.ai login; Claude Code keeps that login on the machine but doesn't send it ([authentication precedence](https://code.claude.com/docs/en/authentication#authentication-precedence), [subscriptions and gateways](https://code.claude.com/docs/en/llm-gateway#subscriptions-and-gateways)). `ANTHROPIC_API_KEY` is never passed with a custom endpoint, and `claude auth status` isn't consulted: the login line of `detect()` reads `endpoint token` and billing is `unknown`. `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` keeps the token out of the agent's commands.
 
-`spool agents` ends with a `graphify` block: whether Graphify, which builds the code map, is installed and its version, with a warning for a version other than the tested 0.9.92 ([code graph](codegraph.md)). `spool agents --project <name>` prints the backend, model and endpoint of each role:
+`spool agents` ends with a `graphify` block: whether Graphify, which builds the code map, is installed and its version, with a warning for a version other than the tested 0.9.92 ([code graph](codegraph.md)). `spool agents --project <name>` prints the backend, model and endpoint of each role, then `ready` or `not ready:` with [the problem](#is-a-role-ready):
 
 ```text
-planner      claude-code-cli  model: qwen3-coder  endpoint: http://localhost:11434
-implementer  claude-code-cli  model: qwen3-coder  endpoint: http://localhost:11434
-reviewer     claude-code-cli  model: qwen3-coder  endpoint: http://localhost:11434
+planner      claude-code-cli  model: qwen3-coder  endpoint: http://localhost:11434  ready
+implementer  claude-code-cli  model: qwen3-coder  endpoint: http://localhost:11434  ready
+reviewer     claude-code-cli  model: qwen3-coder  endpoint: http://localhost:11434  ready
 ```
 
 ### Local models with Ollama
@@ -180,7 +192,7 @@ agents:
 - its `wire_api` is `chat`: Codex 0.166.0 stops with ``wire_api = "chat"` is no longer supported``, so SpoolHQ refuses first: `endpoint 'old' uses wire API chat, but Codex accepts responses only; change the endpoint to responses or pick another backend`;
 - no key can be found (below), the role's backend isn't Codex, or it has no model.
 
-Nothing falls back: a refusal never picks a built-in backend, another endpoint or a default model. Settings shows the same wording beside the role, and keeps a saved endpoint that is gone selected rather than clearing it. `spool agents --project <name>` shows each role's endpoint as `local-llm (resolved)` or `local-llm (refused: <reason>)`.
+Nothing falls back: a refusal never picks a built-in backend, another endpoint or a default model. Settings shows the same wording beside the role, and keeps a saved endpoint that is gone selected rather than clearing it. `spool agents --project <name>` shows the same text after the role's endpoint.
 
 **The key at run time** comes from, in order:
 

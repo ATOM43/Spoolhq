@@ -2,7 +2,7 @@
 
 The run loop takes one ready ticket through its worktree, the implementer, the gates and the reviewer, with retries, and either hands an approved attempt to integration or blocks the ticket. It lives in the daemon: a run executes in a worker thread there, so it survives the terminal that started it and can be paused, resumed or cancelled from another one.
 
-The code is `services/runloop/`: the values (`RunContext`, `Ending`, `Flags`, the errors) in `model.py`, the state machine as plain functions over a `RunContext` in `machine.py`, `RunLoop` (start, pause, resume, cancel, discard, current) in `loop.py`, the integration seam in `integrator.py`, GitHub delivery in `delivery.py`, the per-project lock in `lock.py` and the usage-limit timer in `resume.py`. It is the one service allowed to import the others (scheduler, tickets, projects, runs, git, agents, context, gates, review); no service imports it, only `api/` and `cli/` do, which an import-linter contract checks.
+The code is `services/runloop/`: the values (`RunContext`, `Ending`, `Flags`, the errors) in `model.py`, the state machine as plain functions over a `RunContext` in `machine.py`, `RunLoop` (start, pause, resume, cancel, discard, current) in `loop.py`, the integration seam in `integrator.py`, GitHub delivery in `delivery.py`, the per-project lock in `lock.py`, the check of each role in `roles.py` and the usage-limit timer in `resume.py`. It is the one service allowed to import the others (scheduler, tickets, projects, runs, git, agents, context, gates, review); no service imports it, only `api/` and `cli/` do, which an import-linter contract checks.
 
 ## The state machine
 
@@ -102,6 +102,7 @@ Each step is the attempt's `lock` record (`status`: `lockfile_edited`, `unpinned
 | `timed_out`, `max_turns`, `budget_exhausted` | the work so far is committed; attempt `error`; uses a gate retry (blocked if none left: `implementer stopped (max_turns) after 3 retries`) | attempt `changes_requested`; uses a review retry |
 | `error` (a policy violation included) | blocked at once with the error text; never retried | same |
 | `cancelled` | see [Cancel](#cancel) | same |
+| none: the adapter raised `BackendUnavailableError` | attempt `interrupted`, run `paused`; see [Every role is checked](#every-role-is-checked) | same |
 
 After an early stop the next prompt's `<previous_attempt>` says so (`Your last attempt stopped before the checks ran (max_turns)…` or `The reviewer stopped before giving a verdict…`), under the template's "Note from SpoolHQ" heading; "Note from the user" is only for what a user wrote.
 
@@ -115,11 +116,26 @@ An agent run the backend ends on a provider overload, after the backend's own re
 - In unattended mode the pauses and resumes need nobody, and the summary line of each ticket says `paused N× for a provider overload`.
 - A daemon restart turns the paused run `interrupted`, like any paused run; `spool run resume` continues it, and the streak count carries on from the attempt rows.
 
+## Every role is checked
+
+Before a run starts, resumes, or continues after an unblock, a rejection or changes requested on a pull request, the planner, the implementer and the reviewer are each checked (T79, [agents](agents.md#is-a-role-ready)). A role that can't run refuses the request with the role and the fix, `the reviewer can't run: Codex CLI is not logged in; run: codex login`, and nothing changes: no run row, no worktree, and the ticket keeps its status. Approving doesn't check, because a merge may need no agent. Planning and drafting check only the planner. Fixed agents (tests, the dev fake runner) aren't checked.
+
+A backend can still go away during a run, for example when a login expires. The adapter then raises `BackendUnavailableError`, and the run pauses instead of blocking the ticket:
+
+- The attempt is `interrupted` and uses no retry. The worktree and everything committed in it stay.
+- The run is `paused` with no resume time: `the implementer can't run: <reason>. Fix it, then resume`. Resuming checks the roles again and repeats the attempt that was cut off. After a lost reviewer that means the implementer runs again on its committed work, then the gates and the review.
+- `run all` stops there, also unattended, and the summary names the reason.
+- Any other exception blocks the ticket with `internal error: …`. The [block resolver](#the-block-resolver) keeps its own failure handling, and a planner lost while a ticket's acceptance cases are written, before its first attempt, still leaves that ticket in `awaiting_approval`.
+
+`run all` checks the roles again before each next ticket. If one can't run, it stops: the ticket stays `ready`, the last run gets a phase line (`T02 · not started · …`), and the unattended summary shows the ticket as `not reached: <reason>`.
+
+A scheduled resume (after a usage limit or an overload) that is refused leaves the run `paused`, with the refusal as its reason, no resume time, and a phase line. Resume it yourself once it is fixed.
+
 ## Paused, blocked, cancelled, interrupted
 
 | Run status | How | Ticket | Worktree | What next |
 | --- | --- | --- | --- | --- |
-| `paused` | a usage limit resetting within `limits.max_usage_pause_h` (default 24; a later reset blocks the ticket, naming the reset time), a [provider overload](#provider-overload), or `spool run pause` | `running` | kept | resumes by itself at `reset_at` + 60 s (usage limit or overload, daemon running), or `spool run resume` |
+| `paused` | a usage limit resetting within `limits.max_usage_pause_h` (default 24; a later reset blocks the ticket, naming the reset time), a [provider overload](#provider-overload), a [backend that went away](#every-role-is-checked), or `spool run pause` | `running` | kept | resumes by itself at `reset_at` + 60 s (usage limit or overload, daemon running), or `spool run resume` |
 | `blocked` | retries used up, an agent error, budget used up, the reviewer changed the worktree, an internal error | `blocked` | kept, for inspection | unblock it with a note (`POST …/tickets/{id}/unblock`: the same run continues in the kept worktree with a `pr_changes` attempt whose prompt has the note), or `spool run discard` and run again |
 | `cancelled` | `spool run cancel` | `ready` | removed, with its branch | — |
 | `interrupted` | the daemon stopped while the run was active ([runs](runs.md#recovery)) | `running` | kept | `spool run resume`, or `spool run discard` |
@@ -153,7 +169,7 @@ The loop keeps a record of active runs (which also covers a paused run with no t
 
 ## `run all`
 
-`run all` loops `next_ready()` until no ticket is ready or a ticket doesn't end `done`: blocked, paused, cancelled or held for integration. In [unattended mode](#unattended-mode) it carries on past blocked and held tickets.
+`run all` loops `next_ready()` until no ticket is ready or a ticket doesn't end `done`: blocked, paused, cancelled or held for integration. It also stops before a ticket when [a role can't run](#every-role-is-checked). In [unattended mode](#unattended-mode) it carries on past blocked and held tickets.
 
 ## Unattended mode
 

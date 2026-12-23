@@ -47,6 +47,7 @@ from spoolhq.services.github import (
     list_reviews,
 )
 from spoolhq.services.projects import Project
+from spoolhq.services.runloop import roles
 from spoolhq.services.runloop.delivery import GitHubFactory
 from spoolhq.services.runloop.integration import publish_tag, tag_name
 from spoolhq.services.runloop.loop import RunLoop
@@ -226,6 +227,7 @@ class GitHubPoller:
         """Recreate the worktree from the PR branch and start a ``pr_changes`` attempt."""
         assert settings.git.remote is not None and run.pr_branch is not None  # noqa: S101
         loop, project, tid = self.loop, settings.name, run.ticket_id
+        roles.check(loop, settings)  # refused: nothing changes, and the next poll tries again
         head = fetch(settings.repo_path, settings.git.remote, run.pr_branch)
         _, workspace, _ = loop._project(project)
         with loop._mutex:

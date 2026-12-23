@@ -179,7 +179,7 @@ Both need the token; errors use the [API's error format](api.md#errors).
 
 | Route | What it does |
 | --- | --- |
-| `POST /api/projects/{name}/plan/generate` | Body `{"template_description": null}` (optional). Checks the project, `CONTEXT.md` and the ticket files at once (404 for an unknown project, 409 for the rest), then starts the planner on the daemon's worker and returns **202** with `{"run_id", "run"}`. One plan per project at a time (409). |
+| `POST /api/projects/{name}/plan/generate` | Body `{"template_description": null}` (optional). Checks the project, [the planner's agent](agents.md#is-a-role-ready), `CONTEXT.md` and the ticket files at once (404 for an unknown project, 409 for the rest), then starts the planner on the daemon's worker and returns **202** with `{"run_id", "run"}`. One plan per project at a time (409). |
 | `POST /api/projects/{name}/plan/approve` | 200 `{"approved": ["T01", …]}`, or 409 with the same message as the CLI: `plan_invalid` with the [problems](api.md#plan-summary) when the plan has any, else `conflict`. |
 | `GET /api/projects/{name}/plan` | The [plan summary](api.md#plan-summary): state, size and problems. |
 

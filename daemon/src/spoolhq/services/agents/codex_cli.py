@@ -272,6 +272,12 @@ class CodexCliRunner:
         # The real OS, not the injected platform: the process runs here.
         return child_env(os.environ, platform=sys.platform, endpoint_token=self._token())
 
+    def worktree_refusal(self, worktree: Path) -> str | None:
+        """Why no run may work in ``worktree`` (it is under a shared temp folder), or None."""
+        if self._allow_temp_worktree:
+            return None
+        return temp_worktree_refusal(worktree, self._env())
+
     # --- running --------------------------------------------------------------------
 
     def run(
@@ -295,8 +301,8 @@ class CodexCliRunner:
         env = {**self._env(), **policy.tool_env()}
         if self.endpoint is not None:
             env[self.endpoint.key_var] = self.endpoint.key
-        in_temp = temp_worktree_refusal(policy.worktree, env)
-        if in_temp is not None and not self._allow_temp_worktree:
+        in_temp = self.worktree_refusal(policy.worktree)
+        if in_temp is not None:
             raise BackendUnavailableError(in_temp)
         policy = with_codex_home(policy, env, home=self._home, codex_exe=cmd[0])
         check_worktree(policy, self._home)

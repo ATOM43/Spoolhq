@@ -4,6 +4,7 @@
 context window come from ``endpoints.yaml`` here, and the key from
 ``SPOOLHQ_ENDPOINT_KEY_<NAME>`` or the keychain. Anything missing refuses the run with a
 reason. Nothing falls back to a built-in backend, another endpoint or a default model.
+``role_problem`` adds the rest of what a role needs before a run starts (T79).
 """
 
 import os
@@ -11,9 +12,17 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from spoolhq.services.agents import AgentRunner, make_runner
+from spoolhq.services.agents import (
+    AgentPolicy,
+    AgentRunner,
+    BackendInfo,
+    CodexCliRunner,
+    make_runner,
+)
 from spoolhq.services.agents.codex_config import BACKEND_NAME as CODEX
+from spoolhq.services.agents.codex_config import refusal as policy_refusal
 from spoolhq.services.agents.endpoint import CustomEndpoint, RefusedRunner, key_var
+from spoolhq.services.agents.model import no_model
 from spoolhq.services.endpoints import EndpointError, EndpointNotFoundError, get_endpoint
 from spoolhq.services.secrets import KeychainUnavailableError, endpoint_key
 
@@ -100,18 +109,57 @@ def role_endpoint(agents: "Agents", role: "Role") -> str | None:
     return None if settings is None else settings.endpoint
 
 
-def role_refusal(agents: "Agents", role: "Role", home: Path) -> str | None:
-    """Why ``role``'s endpoint refuses a run here, or None (also when it names none)."""
-    name = role_endpoint(agents, role)
-    if name is None:
+def role_problem(
+    agents: "Agents",
+    role: "Role",
+    home: Path,
+    worktrees_dir: Path | None = None,
+    *,
+    detected: dict[tuple[str, str | None], BackendInfo] | None = None,
+) -> str | None:
+    """Why ``role`` can't run here, naming it, or None (T79): its endpoint refuses, it has
+    no model, or its backend isn't installed, isn't logged in or can't enforce the role's
+    policy. What the adapter's ``run`` would refuse, without starting an agent; whether the
+    account may use the model or has quota left, only a real request shows. ``detected``
+    keeps each backend's answer between roles; ``worktrees_dir`` is where the role would
+    work, when that is a ticket's worktree."""
+    name, backend = role_endpoint(agents, role), agents.backend_for(role)
+    if name is not None:
+        try:
+            resolve(home, name, backend, agents.model_for(role)[0])
+        except EndpointRefusal as exc:
+            return f"the {role}'s {exc}"
+    runner = agents.runner_for(role)
+    if getattr(runner, "model", "") is None:  # each adapter that takes one refuses without it
+        return f"the {role} can't run: {no_model(backend)}"
+    detected = {} if detected is None else detected
+    # A backend has one base_url, so its name and the endpoint say what is asked.
+    info = detected.get((backend, name)) or runner.detect()
+    detected[backend, name] = info
+    reason = _unavailable(info, role)
+    if reason is None and worktrees_dir is not None and isinstance(runner, CodexCliRunner):
+        reason = runner.worktree_refusal(worktrees_dir)
+    return None if reason is None else f"the {role} can't run: {reason}"
+
+
+def _unavailable(info: BackendInfo, role: "Role") -> str | None:
+    """Why the detected backend can't run ``role``. One that reports policy parts is judged
+    on the role's own, so another role's missing part doesn't count."""
+    policy = AgentPolicy(Path(), (), (), (), read_only=role != "implementer", role=role)
+    refused = policy_refusal(policy, info.policy_parts, info.name) if info.policy_parts else None
+    enforced = refused is None if info.policy_parts else info.policy_enforceable
+    if info.installed and info.logged_in and enforced:
         return None
-    try:
-        resolve(home, name, agents.backend_for(role), agents.model_for(role)[0])
-    except EndpointRefusal as exc:
-        return f"the {role}'s {exc}"
+    return info.reason or refused or f"{info.name} is not available"
+
+
+def first_problem(agents: "Agents", home: Path, worktrees_dir: Path | None = None) -> str | None:
+    """The first role's problem, checked before a run changes anything. Roles that share a
+    backend and endpoint ask it once."""
+    detected: dict[tuple[str, str | None], BackendInfo] = {}
+    for role in ROLES:
+        # The planner reads the repository or an empty folder, never a ticket's worktree.
+        where = None if role == "planner" else worktrees_dir
+        if problem := role_problem(agents, role, home, where, detected=detected):
+            return problem
     return None
-
-
-def first_refusal(agents: "Agents", home: Path) -> str | None:
-    """The first role's refusal, checked before a run creates anything."""
-    return next(filter(None, (role_refusal(agents, role, home) for role in ROLES)), None)

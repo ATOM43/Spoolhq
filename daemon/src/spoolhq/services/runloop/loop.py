@@ -15,12 +15,11 @@ from functools import partial
 from pathlib import Path
 from typing import Literal
 
-from spoolhq.services.endpoints.resolve import first_refusal
 from spoolhq.services.gates import run_gates
 from spoolhq.services.git import GitError, Worktree, WorktreeManager, ensure_clean
 from spoolhq.services.git import ensure_no_operation_in_progress as ensure_no_operation
 from spoolhq.services.projects import NO_TEST_COMMAND, Project, load_project, project_dir
-from spoolhq.services.runloop import approval, details
+from spoolhq.services.runloop import approval, details, roles
 from spoolhq.services.runloop.acceptance import needs_authoring, prepare_cases
 from spoolhq.services.runloop.delivery import Delivery
 from spoolhq.services.runloop.integrator import Integrator
@@ -47,7 +46,6 @@ from spoolhq.services.runloop.unattended import Session, carries_on
 from spoolhq.services.runs import (
     AttemptKind,
     Run,
-    RunKind,
     RunLog,
     RunRegistry,
     RunStatus,
@@ -91,7 +89,7 @@ class RunLoop:
         self.gates = gates
         self._mutex = threading.RLock()
         self._active: dict[str, Active] = {}
-        self.timer = ResumeTimer(clock, self._auto_resume, poll_s=poll_s)
+        self.timer = ResumeTimer(clock, partial(roles.auto_resume, self), poll_s=poll_s)
 
     # --- helpers ----------------------------------------------------------------------
 
@@ -228,7 +226,7 @@ class RunLoop:
                     break
                 with user_errors():
                     ticket = self._pick(ctx.project.name, None)
-                    if ticket is None:
+                    if ticket is None or roles.stops_before(self, ctx, session, ticket.id):
                         break
                     ctx = self._begin(ctx.project, ctx.workspace, ctx.run_log, ticket, None)
                 ctx.flags = active.flags
@@ -287,12 +285,6 @@ class RunLoop:
             if not keep and self._active.get(project) is active:
                 del self._active[project]
 
-    def _auto_resume(self, project: str) -> None:
-        try:
-            self.resume(project)
-        except RunLoopError as exc:
-            logger.warning("cannot resume the run", extra={"project": project, "error": str(exc)})
-
     # --- requests ---------------------------------------------------------------------
 
     def start(self, project: str, mode: Mode = "next", ticket_id: str | None = None) -> Run:
@@ -300,8 +292,7 @@ class RunLoop:
         settings, workspace, run_log = self._project(project)
         if settings.commands.test is None:
             raise RunLoopError(NO_TEST_COMMAND)
-        if self.agents is None and (refused := first_refusal(settings.agents, self.home)):
-            raise RunLoopError(refused)  # before a run row or worktree exists (T84)
+        roles.check(self, settings)  # before a run row or worktree exists
         with self._mutex:
             self._check_free(project)
             lock = take_run_lock(workspace, project)
@@ -371,24 +362,11 @@ class RunLoop:
             record_phase(run_log, run.id, "cancelled", f"{active.ticket_id} · cancelled")
             return run
 
-    def _resumable(self, project: str, run_log: RunLog) -> Run | None:
-        """The newest paused or interrupted run whose ticket is still running."""
-        seen: set[str] = set()
-        for run in run_log.list_runs(limit=200):
-            if run.kind is not RunKind.TICKET or run.ticket_id in seen:
-                continue
-            seen.add(run.ticket_id)
-            if run.status not in (RunStatus.PAUSED, RunStatus.INTERRUPTED):
-                continue
-            ticket = load_ticket(project, run.ticket_id, projects_dir=self.projects_dir)
-            if ticket.meta.status == "running":
-                return run
-        return None
-
     def resume(self, project: str, run_id: int | None = None) -> Run:
         """Continue a paused run, or one a stopped daemon interrupted, in its worktree,
         with a new attempt of the kind that was cut off."""
         settings, workspace, run_log = self._project(project)
+        roles.check(self, settings)
         with self._mutex:
             active = self._active.get(project)
             if active is not None and active.thread is not None:
@@ -397,7 +375,7 @@ class RunLoop:
                 found = (
                     run_log.get_run(active.run_id)
                     if active is not None
-                    else self._resumable(project, run_log)
+                    else roles.resumable(self, project, run_log)
                 )
             if found is None:
                 raise RunLoopError(f"nothing to resume in '{project}'")

@@ -1,5 +1,5 @@
 """How many attempts a ticket may still take: its gate and review retries, and the cap
-on attempts per round (T71). Retry counters come from the run's attempt rows, so a
+on attempts per round (T71), and its budget. Retry counters come from the run's attempt rows, so a
 resumed run counts the same way; an ``interrupted`` attempt never counts."""
 
 from typing import Any
@@ -55,6 +55,21 @@ def retries_used(run_log: RunLog, run_id: int, kind: AttemptKind) -> int:
         and attempt.kind is kind
         and attempt.status is not AttemptStatus.INTERRUPTED
     )
+
+
+def over_budget(ctx: RunContext) -> str | None:
+    """Why the ticket's budget (``agents.budget_per_ticket``) is used up, or None."""
+    budget = ctx.project.agents.budget_per_ticket
+    if budget is None:
+        return None
+    usage = ctx.run_log.run_usage(ctx.run.id)
+    if budget.tokens is not None and usage.weighted_tokens >= budget.tokens:
+        return f"budget used up: {usage.weighted_tokens:,} of {budget.tokens:,} weighted tokens"
+    if budget.usd is not None and usage.cost_micro_usd is not None:
+        spent = usage.cost_micro_usd / 1_000_000
+        if spent >= budget.usd:
+            return f"budget used up: ${spent:,.2f} of ${budget.usd:,.2f}"
+    return None
 
 
 def max_attempts(ctx: RunContext) -> int:

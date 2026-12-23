@@ -24,7 +24,7 @@ Done when:
 - [x] An expected response holding `{}` is refused
 - [x] One bad case in the second authoring answer no longer holds the ticket
 - [x] The run log, `spool runs show`, the drawer and the unattended summary name each withdrawal with its ticket, case, item and reason
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+- [x] Lint and tests pass, and CI is green on Linux, macOS and Windows
 
 ## Progress
 

@@ -13,6 +13,7 @@ import json
 from typing import TYPE_CHECKING, Any
 
 from spoolhq.services.git import staged_changes
+from spoolhq.services.runloop import roles
 from spoolhq.services.runloop.acceptance import release_held
 from spoolhq.services.runloop.dependencies import added_dependencies
 from spoolhq.services.runloop.locking import approved_names
@@ -168,6 +169,7 @@ def reject(loop: "RunLoop", project: str, ticket_id: str, note: str) -> Run:
     if not note.strip():
         raise RunLoopError(NOTE_REQUIRED)
     settings, workspace, run_log = loop._project(project)
+    roles.check(loop, settings)
     with loop._mutex:
         loop._check_free(project)
         latest = _waiting(loop, run_log, project, ticket_id)
@@ -185,6 +187,7 @@ def unblock(
     if not note.strip():
         raise RunLoopError(NOTE_REQUIRED)
     settings, workspace, run_log = loop._project(project)
+    roles.check(loop, settings)
     with loop._mutex:
         loop._check_free(project)
         with user_errors():

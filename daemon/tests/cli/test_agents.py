@@ -15,7 +15,9 @@ from spoolhq.services.agents import (
     BackendInfo,
     ClaudeCliRunner,
     CodexCliRunner,
+    FakeRunner,
 )
+from spoolhq.services.agents.claude_cli import INSTALL_HINT
 from spoolhq.services.endpoints import EndpointFields, add_endpoint
 from spoolhq.services.projects import BackendSettings, RoleSettings, load_project, save_project
 from tests.conftest import (
@@ -198,7 +200,8 @@ def test_backends_are_separated_by_a_blank_line(monkeypatch: pytest.MonkeyPatch)
 def test_project_shows_each_roles_backend_model_its_source_and_endpoint(
     workspace: Path, projects_dir: Path, fake_backend: FakeBackend
 ) -> None:
-    fake_backend("fake-reviewer", ClaudeCliRunner())
+    fake_backend("claude-code-cli", FakeRunner([]))
+    fake_backend("fake-reviewer", ClaudeCliRunner(which=lambda name: None, model="m"))
     settings = load_project("demo", projects_dir=projects_dir)
     agents = settings.agents.model_copy(
         update={
@@ -215,9 +218,12 @@ def test_project_shows_each_roles_backend_model_its_source_and_endpoint(
     result = runner.invoke(app, ["agents", "--project", "demo"])
     assert result.exit_code == 0, result.output
     assert result.output.splitlines() == [
-        "planner      claude-code-cli  model: claude-opus-x (from role)  endpoint: http://localhost:11434",
-        "implementer  claude-code-cli  model: qwen3-coder (from backend)  endpoint: http://localhost:11434",
-        "reviewer     fake-reviewer  model: default  endpoint: default",
+        "planner      claude-code-cli  model: claude-opus-x (from role)  "
+        "endpoint: http://localhost:11434  ready",
+        "implementer  claude-code-cli  model: qwen3-coder (from backend)  "
+        "endpoint: http://localhost:11434  ready",
+        "reviewer     fake-reviewer  model: default  endpoint: default  "
+        f"not ready: the reviewer can't run: {INSTALL_HINT}",
     ]
 
 
@@ -260,9 +266,12 @@ def test_agents_finds_a_cli_in_the_added_folders(
     assert seen and seen[0].split(os.pathsep)[-1] == str(bin_dir)
 
 
-def test_project_shows_a_named_endpoint_resolved_or_refused(
-    workspace: Path, projects_dir: Path, home: Path
+def test_project_shows_a_named_endpoint_and_why_it_refuses(
+    workspace: Path, projects_dir: Path, home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    ready = FakeRunner([]).detect()
+    monkeypatch.setattr(CodexCliRunner, "detect", lambda self: ready)
+    monkeypatch.setattr(CodexCliRunner, "worktree_refusal", lambda self, worktree: None)
     home.mkdir(exist_ok=True)
     url = "http://127.0.0.1:11434/v1"
     add_endpoint(home, EndpointFields(name="local-llm", base_url=url), "placeholder")
@@ -278,8 +287,8 @@ def test_project_shows_a_named_endpoint_resolved_or_refused(
     result = runner.invoke(app, ["agents", "--project", "demo"])
     assert result.exit_code == 0, result.output
     lines = result.stdout.splitlines()
-    assert lines[1].endswith("model: qwythos-coder (from role)  endpoint: local-llm (resolved)")
+    assert lines[1].endswith("model: qwythos-coder (from role)  endpoint: local-llm  ready")
     assert lines[2].endswith(
-        "endpoint: gone (refused: endpoint 'gone' is not defined on this machine; "
-        "define it in Settings → Agents on this machine)"
+        "endpoint: gone  not ready: the reviewer's endpoint 'gone' is not defined on this "
+        "machine; define it in Settings → Agents on this machine"
     )

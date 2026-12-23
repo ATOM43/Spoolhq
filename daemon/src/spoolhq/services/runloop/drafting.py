@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from spoolhq.services.agents import AgentRunner, Outcome
+from spoolhq.services.endpoints.resolve import role_problem
 from spoolhq.services.planner import Draft, DraftResult, PlannerError, draft_tickets
 from spoolhq.services.projects import NO_TEST_COMMAND, Project, load_project, project_dir
 from spoolhq.services.runloop.loop import RunLoop
@@ -90,10 +91,13 @@ class DraftJobs:
         if settings.commands.test is None:
             raise RunLoopError(NO_TEST_COMMAND)
         runner = self.runner or settings.agents.runner_for("planner")
-        info = runner.detect()
-        if not info.usable:
-            reason = info.reason or f"{info.name} can't run"
-            raise AgentNotReadyError(f"No agent is ready to draft tickets: {reason}")
+        if self.runner is None:
+            problem = role_problem(settings.agents, "planner", self.home)
+        else:
+            info = runner.detect()
+            problem = None if info.usable else info.reason or f"{info.name} can't run"
+        if problem is not None:
+            raise AgentNotReadyError(f"No agent is ready to draft tickets: {problem}")
         with self._loop._mutex:
             self._loop._check_free(project)
         if self._plans.planning(project):

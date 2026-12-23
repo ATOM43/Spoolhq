@@ -738,3 +738,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 732 · The second authoring answer drops refused cases instead of holding the ticket · docs/decisions/runloop.md
 733 · The coverage report is evidence for a coverage item, and only for that · docs/decisions/runloop.md
 734 · The coverage report is deleted before the gates, so it can't be stale · docs/decisions/runloop.md
+735 · Claude Code, Codex and the Claude Agent SDK all stay supported · docs/decisions/agents.md
+736 · Every role is checked before a run starts, resumes or is unblocked · docs/decisions/runloop.md
+737 · An unavailable backend pauses the run instead of blocking the ticket · docs/decisions/runloop.md

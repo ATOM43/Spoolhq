@@ -16,6 +16,7 @@ from typing import Any
 
 from spoolhq.services.agents import (
     AgentPolicy,
+    BackendUnavailableError,
     Budget,
     Outcome,
     RunResult,
@@ -66,6 +67,7 @@ from spoolhq.services.runloop.repair import run_format
 from spoolhq.services.runloop.retries import (
     Step,
     attempts_used_up,
+    over_budget,
     retries_used,
     retry_or_block,
 )
@@ -114,21 +116,6 @@ def next_kind(attempts: list[Attempt]) -> AttemptKind | None:
     if last.status in (AttemptStatus.APPROVED, AttemptStatus.NEEDS_HUMAN):
         return None
     return _NEXT_KIND.get(last.status, AttemptKind.INITIAL)
-
-
-def over_budget(ctx: RunContext) -> str | None:
-    """Why the ticket's budget (``agents.budget_per_ticket``) is used up, or None."""
-    budget = ctx.project.agents.budget_per_ticket
-    if budget is None:
-        return None
-    usage = ctx.run_log.run_usage(ctx.run.id)
-    if budget.tokens is not None and usage.weighted_tokens >= budget.tokens:
-        return f"budget used up: {usage.weighted_tokens:,} of {budget.tokens:,} weighted tokens"
-    if budget.usd is not None and usage.cost_micro_usd is not None:
-        spent = usage.cost_micro_usd / 1_000_000
-        if spent >= budget.usd:
-            return f"budget used up: ${spent:,.2f} of ${budget.usd:,.2f}"
-    return None
 
 
 def interrupted(ctx: RunContext, attempt: Attempt | None) -> Ending | None:
@@ -196,6 +183,18 @@ def agent_stopped(
     return reject(ctx, attempt, AttemptStatus.CHANGES_REQUESTED, failure) or retry_or_block(
         ctx, AttemptKind.REVIEW_RETRY, f"reviewer stopped ({outcome})"
     )
+
+
+def agent_lost(
+    ctx: RunContext, attempt: Attempt, role: str, exc: BackendUnavailableError
+) -> Ending:
+    """A backend that went away since the check before the run (T79) pauses it: the
+    ``interrupted`` attempt never counts, and there is no resume time, since a person has
+    to fix it."""
+    if ending := interrupted(ctx, attempt):
+        return ending
+    ctx.run_log.finish_attempt(attempt.id, AttemptStatus.INTERRUPTED)
+    return Ending(EndKind.PAUSED, f"the {role} can't run: {exc}. Fix it, then resume")
 
 
 # --- the steps ------------------------------------------------------------------------
@@ -377,7 +376,10 @@ def implement_step(ctx: RunContext, attempt: Attempt, label: str) -> Step | None
     conflicted = conflict_files(ctx.worktree.path) if resolving else ()
     if ending := refused_settings(ctx, attempt):
         return ending
-    result, final_text = implement(ctx, attempt)
+    try:
+        result, final_text = implement(ctx, attempt)
+    except BackendUnavailableError as exc:
+        return agent_lost(ctx, attempt, "implementer", exc)
     if resolving and result.outcome in (Outcome.COMPLETED, *EARLY_STOPS):
         # Committing would conclude the merge, so the markers are checked first.
         if ending := check_resolved(ctx, attempt, conflicted):
@@ -441,7 +443,11 @@ def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:
         return ending
 
     ctx.step("review", "running", attempt)
-    reviewed = run_review(ctx, attempt, gate_run)
+    try:
+        reviewed = run_review(ctx, attempt, gate_run)
+    except BackendUnavailableError as exc:
+        ctx.step("review", "failed", attempt)
+        return agent_lost(ctx, attempt, "reviewer", exc)
     passed = reviewed is not None and reviewed.verdict in ("approved", "needs_human")
     ctx.step("review", "passed" if passed else "failed", attempt)
     if reviewed is None:

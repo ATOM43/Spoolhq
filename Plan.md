@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **98 tickets in 6 phases, about 245.5 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **98 tickets in 6 phases, about 246.5 hours** for one developer.
 
 **What v1 includes**
 
@@ -139,7 +139,7 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T75](docs/plan/T75-the-agent-can-run-the-project-s-own-tests-in-the-sandbox.md) | The agent can run the project's tests in its sandbox, and an interrupted command is reported as interrupted | 5 Release | T55 | 5 |
 | [T76](docs/plan/T76-unattended-mode.md) | Unattended mode | 5 Release | T67, T68 | 3.5 |
 | [T78](docs/plan/T78-define-openai-compatible-endpoints-in-app-settings.md) | Define OpenAI-compatible endpoints in app settings | 3 Planner and Git | T27, T30, T82 | 2.5 |
-| [T79](docs/plan/T79-codex-is-the-only-supported-backend.md) | Codex is the only supported backend | 3 Planner and Git | T27, T30 | 2 |
+| [T79](docs/plan/T79-every-role-s-agent-is-checked-before-a-run-and-losing-one-pauses-it.md) | Every role's agent is checked before a run, and losing one pauses it | 3 Planner and Git | T27, T30, T84, T91 | 3 |
 | [T80](docs/plan/T80-unattended-mode-in-project-settings.md) | Unattended mode in project settings | 4 Desktop UI | T47, T76 | 2.5 |
 | [T81](docs/plan/T81-the-claude-code-backend-sends-an-explicit-model.md) | The Claude Code backend sends an explicit model | 3 Planner and Git | T27 | 2.5 |
 | [T82](docs/plan/T82-pick-a-model-from-a-list-and-test-it.md) | Pick a model from a list, and test it | 4 Desktop UI | T47, T27, T81 | 3.5 |
@@ -162,7 +162,7 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T110](docs/plan/T110-a-repo-s-origin-is-never-a-push-target-by-default.md) | A repo's origin is never a push target by default | 5 Release | T17, T43 | 3 |
 | [T112](docs/plan/T112-a-repo-s-own-notes-files-are-never-rewritten.md) | A repo's own notes files are never rewritten | 5 Release | T64, T88 | 3.5 |
 | [T113](docs/plan/T113-the-reviewer-can-use-the-coverage-report-as-evidence.md) | The reviewer can use the coverage report as evidence | 5 Release | T72, T73 | 2.5 |
-|  | **Total** |  |  | **245.5** |
+|  | **Total** |  |  | **246.5** |
 
 T101–T109 and T111 are reserved for the UI spec work and aren't filed yet; don't reuse them.
 
@@ -186,7 +186,7 @@ Gates and review each loop back to the implementer with their findings; only a t
 
 ## Phase 3 — Planner, templates and GitHub delivery
 
-Sixteen tickets add the parts around the loop: turning a spec into tickets, starting projects from templates, delivering through GitHub, more agent backends, custom OpenAI-compatible endpoints, the code graph, agent notes written by code, that notes layout in templates and old projects with a file-size gate for every project, and quality gates that keep weakened tests, secrets and unreviewed dependencies off main. From here the orchestrator implements its own tickets while you review.
+Sixteen tickets add the parts around the loop: turning a spec into tickets, starting projects from templates, delivering through GitHub, more agent backends, custom OpenAI-compatible endpoints, a check that every role's agent can run, the code graph, agent notes written by code, that notes layout in templates and old projects with a file-size gate for every project, and quality gates that keep weakened tests, secrets and unreviewed dependencies off main. From here the orchestrator implements its own tickets while you review.
 
 ## Phase 4 — Desktop UI (v0 screens)
 
@@ -208,7 +208,6 @@ Not estimated yet; each gets its own ticket plan after v0.1.0. The v1 interfaces
 | 9 More agents | Aider and other coding agents behind the same runner interface; Antigravity CLI (replaces Gemini CLI, closed source; check its headless mode and sandbox first) | AgentRunner (T09) |
 | 10 Template registry | A shared index of community templates, versioned and contract-checked | Template library (T16) |
 | 11 Full desktop UI | The 16-screen design in screens-prompt.md: Inbox, Overview, History, plan graph, Templates and Settings screens, global run bar | v0 screens (T20–T22) |
-| 12 Claude Code backend | Repair and support, if a second harness is wanted for cross-checking whether a result comes from the model or the harness | AgentRunner (T09) |
 
 ## Definition of done, risks and open questions
 
