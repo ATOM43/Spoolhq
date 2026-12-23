@@ -28,7 +28,7 @@ Done when:
 - [x] A touched ticket takes the merge policy's stricter path, and one still failing blocks with the block and the attempt <!-- check: gate:test -->
 - [x] The setting is off by default and says what it allows <!-- check: gate:test -->
 - [x] T18's real block is resolved by narrowing item 3, asserted by name <!-- check: gate:test -->
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows <!-- check: gate:test -->
+- [x] Lint and tests pass, and CI is green on Linux, macOS and Windows <!-- check: gate:test -->
 
 ## Progress
 
