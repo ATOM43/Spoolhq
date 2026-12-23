@@ -21,7 +21,7 @@ Done when:
 - [x] The authoring prompt explains decomposition and says a false full-cover claim is the worst outcome
 - [x] Both dogfood plans are re-scored, including how many items lose gate-checked status
 - [x] Plan.md, the T100 file and the totals are updated, with T100 before T94
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+- [x] Lint and tests pass, and CI is green on Linux, macOS and Windows
 
 ## Progress
 
