@@ -2,7 +2,7 @@
 
 One Markdown file that describes the UI of a whole plan. Every ticket runs in a fresh agent session, so without it each UI ticket guesses what the app looks like. With it, a UI ticket gets the shared rules plus its own screens, and nothing else.
 
-T103's design run will write the file before the planner starts, and you can edit it by hand. Nothing uses it yet: so far there is only the format and the code that reads it, `services/uispec/`.
+The [design run](planner.md#the-design-run) writes the file before the planner starts, as `UI.md` in the project's workspace (next to `CONTEXT.md`, not in the repository). You can edit it by hand: SpoolHQ then checks and uses it, and never overwrites it. The planner gets it; the implementer and the reviewer don't yet. The code that reads the format is `services/uispec/`.
 
 ## Example
 

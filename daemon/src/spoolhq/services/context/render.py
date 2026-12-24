@@ -202,6 +202,12 @@ def render_template(
     return template.render(variables), template.label
 
 
+def template_text(name: str, *, override_dir: Path | None = None) -> str:
+    """The source of the template ``render_template`` would use."""
+    env = Environment()  # noqa: S701 - only read, never rendered
+    return _PromptLoader(override_dir).get_source(env, name)[0]
+
+
 # The implementer prompt ------------------------------------------------------------
 
 

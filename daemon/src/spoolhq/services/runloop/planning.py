@@ -1,5 +1,6 @@
 """Plan generation on the daemon: ``generate_plan`` in a worker thread, recorded in the
-run log as a run of kind ``plan`` with one attempt and its usage.
+run log as a run of kind ``plan`` with one attempt and its usage. The design run that
+writes the UI spec (``ui_spec.ensure_ui_spec``) comes first, in the same attempt.
 
 The checks that need no agent (the project, ``CONTEXT.md``, valid ticket files) run
 before the run starts, so the caller gets those errors at once; one plan per project
@@ -22,7 +23,9 @@ from spoolhq.services.planner import (
     PlannerError,
     PlanOverview,
     PlanResult,
+    UiSpecResult,
     approve_plan,
+    design_policy,
     generate_plan,
     load_existing,
     plan_overview,
@@ -38,6 +41,7 @@ from spoolhq.services.runloop.model import (
     user_errors,
 )
 from spoolhq.services.runloop.prompting import folder_code_map
+from spoolhq.services.runloop.ui_spec import UiSpecStep, ensure_ui_spec
 from spoolhq.services.runs import (
     Attempt,
     AttemptKind,
@@ -101,6 +105,8 @@ class PlanJobs:
         try:
             read_spec(workspace)
             load_existing(project, projects_dir=self.projects_dir)
+            if settings.context.ui_spec:
+                design_policy(settings, self.home)
         except PlannerError as exc:
             raise RunLoopError(str(exc)) from exc
         with self._mutex:
@@ -134,14 +140,18 @@ class PlanJobs:
         cancel: threading.Event,
     ) -> None:
         result: PlanResult | None = None
+        step = UiSpecStep()
+
+        def report(line: str) -> None:
+            record_phase(run_log, attempt.run_id, "ui_spec", line, attempt)
 
         def on_raw(message: dict[str, Any]) -> None:
             append_transcript(attempt, message)
 
         try:
             code_map = folder_code_map(settings, project_dir(project, self.projects_dir))
-            result = generate_plan(
-                project,
+            step = ensure_ui_spec(
+                settings,
                 runner,
                 projects_dir=self.projects_dir,
                 home=self.home,
@@ -149,34 +159,62 @@ class PlanJobs:
                 on_raw=on_raw,
                 cancel=cancel,
                 code_map=code_map,
+                report=report,
             )
-            error = result.error
+            if step.run is not None:
+                self._add_usage(run_log, attempt, step.run)
+            for note in step.notes:
+                report(note)
+            error = step.error
+            if error is None:
+                result = generate_plan(
+                    project,
+                    runner,
+                    projects_dir=self.projects_dir,
+                    home=self.home,
+                    template_description=template_description,
+                    on_raw=on_raw,
+                    cancel=cancel,
+                    code_map=code_map,
+                    ui_spec=step.text,
+                )
+                error = result.error
         except Exception as exc:
             logger.exception("plan generation failed", extra={"project": project})
             error = str(exc) if isinstance(exc, PlannerError) else f"internal error: {exc}"
         try:
-            self._record(run_log, attempt, result, error)
+            self._record(run_log, attempt, result, error, step)
         except Exception:
             logger.exception("cannot record the plan run", extra={"project": project})
 
     @staticmethod
+    def _add_usage(run_log: RunLog, attempt: Attempt, used: PlanResult | UiSpecResult) -> None:
+        run_log.record_usage(
+            attempt.id,
+            used.input_tokens,
+            used.output_tokens,
+            used.cost_micro_usd,
+            used.cache_read_tokens,
+        )
+
     def _record(
-        run_log: RunLog, attempt: Attempt, result: PlanResult | None, error: str | None
+        self,
+        run_log: RunLog,
+        attempt: Attempt,
+        result: PlanResult | None,
+        error: str | None,
+        step: UiSpecStep,
     ) -> None:
         if result is not None:
-            run_log.record_usage(
-                attempt.id,
-                result.input_tokens,
-                result.output_tokens,
-                result.cost_micro_usd,
-                result.cache_read_tokens,
-            )
-        cancelled = result is not None and result.outcome is Outcome.CANCELLED
+            self._add_usage(run_log, attempt, result)
+        cancelled = step.cancelled or (result is not None and result.outcome is Outcome.CANCELLED)
         reason: str | None
         if error is None and result is not None:
             reason = f"{len(result.written)} draft tickets written"
             if result.rejected:
                 reason += f"; {len(result.rejected)} items to fix before approval"
+            if step.summary:
+                reason += f"; {step.summary}"
             statuses = (AttemptStatus.APPROVED, RunStatus.DONE)
         elif cancelled:
             reason, statuses = "cancelled", (AttemptStatus.CANCELLED, RunStatus.CANCELLED)

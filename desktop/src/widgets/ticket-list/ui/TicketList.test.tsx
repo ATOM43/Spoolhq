@@ -519,6 +519,24 @@ describe("Tickets tab", () => {
     expect(onOpen).toHaveBeenLastCalledWith("T01");
   });
 
+  it("shows what to check in the UI spec without blocking Approve (T103)", async () => {
+    tickets = [ticket("T01", "draft")];
+    const message =
+      "UI spec: 5 screens, 2 without an image, 3 assumptions. Check /w/demo/UI.md";
+    plan = {
+      ...PLAN,
+      state: "draft",
+      ticket_count: 1,
+      total_h: 2,
+      warnings: [{ code: "ui_spec", message, ticket_ids: [] }],
+    };
+    show();
+
+    const banner = await screen.findByRole("region", { name: "Draft plan" });
+    expect(within(banner).getByText(message)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Approve plan" })).toBeEnabled();
+  });
+
   it("approves a clean plan through the confirm", async () => {
     tickets = [
       ticket("T01", "draft", { review_required: true }),

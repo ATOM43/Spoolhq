@@ -1,0 +1,224 @@
+"""``ensure_ui_spec()``: the plan's UI spec before the planner starts, from the draft that
+is there or from a design run (``services/planner/ui_spec.py``).
+
+The draft is ``<workspace>/UI.md``; ``.spoolhq/ui-spec.json`` records its hash and the
+hash of what it was made from. A draft that isn't as SpoolHQ wrote it is the user's: it is
+checked and used, never overwritten. The table is in ``docs/planner.md``.
+"""
+
+import dataclasses
+import hashlib
+import json
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from spoolhq.services.agents import AgentRunner, Outcome
+from spoolhq.services.agents.runner import RawCallback
+from spoolhq.services.context import ContextError, template_text
+from spoolhq.services.planner import PlannerError, load_existing, read_spec
+from spoolhq.services.planner.planner import PROMPTS_DIR
+from spoolhq.services.planner.prompt import UI_SPEC_TEMPLATE
+from spoolhq.services.planner.ui_spec import (
+    UI_SPEC_FILE,
+    References,
+    UiSpecResult,
+    author_ui_spec,
+    describe_ui_spec,
+    design_policy,
+    skipped_note,
+)
+from spoolhq.services.projects import (
+    NO_TEST_COMMAND,
+    Project,
+    ProjectError,
+    project_dir,
+)
+from spoolhq.services.projects import (
+    template_description as stored_description,
+)
+from spoolhq.services.projects.yaml_io import write_atomic
+from spoolhq.services.uispec import check_references, parse_ui_spec
+
+RECORD_FILE = ".spoolhq/ui-spec.json"
+
+
+@dataclass(frozen=True)
+class UiSpecStep:
+    """What the planner gets, and what the user is told. All empty with ``ui_spec: false``."""
+
+    text: str | None = None
+    """The spec for the planner; None without a UI or with an ``error``."""
+    error: str | None = None
+    """Why planning stops here."""
+    summary: str | None = None
+    notes: tuple[str, ...] = ()
+    path: Path | None = None
+    run: UiSpecResult | None = None
+    """The design run, when one was needed."""
+
+    @property
+    def cancelled(self) -> bool:
+        return self.run is not None and self.run.outcome is Outcome.CANCELLED
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _read(path: Path) -> bytes:
+    """The file's bytes; empty when it is missing or blank."""
+    try:
+        data = path.read_bytes()
+    except FileNotFoundError:
+        return b""
+    except OSError as exc:
+        raise PlannerError(f"cannot read {path}: {exc}") from exc
+    return data if data.strip() else b""
+
+
+def _record(workspace: Path) -> dict[str, Any]:
+    """``ui-spec.json``; a missing or unreadable one records nothing."""
+    try:
+        data = json.loads((workspace / RECORD_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _inputs(
+    settings: Project, task: str, description: str | None, prompt: str, found: References
+) -> str:
+    """The hash of what a design run is made from, without the repository's code."""
+    try:
+        images = [[f, _sha256((settings.repo_path / f).read_bytes())] for f in found.images]
+    except OSError as exc:
+        raise PlannerError(f"cannot read a reference image: {exc}") from exc
+    return _sha256(json.dumps([task, description, prompt, images]).encode("utf-8"))
+
+
+def _write(
+    workspace: Path, result: UiSpecResult, text: str, before: bytes, inputs: str, found: References
+) -> None:
+    """The record first, then the draft, each in one rename. A crash between them leaves
+    the old draft, which ``replaces`` still recognises as SpoolHQ's own."""
+    record = {
+        "draft": _sha256(text.encode("utf-8")),
+        "replaces": _sha256(before) if before else None,
+        "inputs": inputs,
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "images": [note.model_dump() for note in result.images],
+        "skipped": list(found.skipped),
+    }
+    target = workspace / RECORD_FILE
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        write_atomic(target, json.dumps(record, indent=2, ensure_ascii=False) + "\n")
+        write_atomic(workspace / UI_SPEC_FILE, text)
+    except OSError as exc:
+        raise PlannerError(f"cannot write {UI_SPEC_FILE}: {exc}") from exc
+
+
+def ensure_ui_spec(
+    settings: Project,
+    runner: AgentRunner,
+    *,
+    projects_dir: Path,
+    home: Path,
+    cancel: threading.Event,
+    report: Callable[[str], None],
+    template_description: str | None = None,
+    code_map: str | None = None,
+    on_raw: RawCallback | None = None,
+) -> UiSpecStep:
+    """The UI spec for ``settings``' plan. ``report`` gets a line when a design run starts
+    and one when it ends. Raises PlannerError for what stops planning before an agent
+    starts, the planner's own reasons included, and whatever ``runner.run`` raises."""
+    if not settings.context.ui_spec:
+        return UiSpecStep()
+    workspace = project_dir(settings.name, projects_dir)
+    path = workspace / UI_SPEC_FILE
+    prompts = workspace / PROMPTS_DIR
+    task = read_spec(workspace)
+    load_existing(settings.name, projects_dir=projects_dir)
+    if settings.commands.test is None:
+        raise PlannerError(NO_TEST_COMMAND)
+    _policy, found = design_policy(settings, home)
+    try:
+        if template_description is None:
+            template_description = stored_description(settings.name, projects_dir=projects_dir)
+        prompt = template_text(UI_SPEC_TEMPLATE, override_dir=prompts)
+    except (ProjectError, OSError, UnicodeDecodeError) as exc:
+        raise PlannerError(str(exc)) from exc
+    inputs = _inputs(settings, task, template_description, prompt, found)
+    skipped = skipped_note(settings, found.skipped)
+    notes = (skipped,) if skipped else ()
+
+    def use(data: bytes, run: UiSpecResult | None = None, *more: str) -> UiSpecStep:
+        """The draft ``data`` for the planner, or its errors."""
+        try:
+            parsed = parse_ui_spec(data.decode("utf-8"))
+        except UnicodeDecodeError as exc:
+            return UiSpecStep(error=f"cannot read {path}: {exc}", path=path, run=run)
+        problems = list(parsed.problems)
+        if parsed.spec is not None:
+            problems += check_references(parsed.spec, found.images)
+        errors = [p.message for p in problems if p.level == "error"]
+        if parsed.spec is None or errors:
+            error = f"fix {path} first: " + "; ".join(errors)
+            return UiSpecStep(error=". ".join([error, *more]), path=path, run=run)
+        return UiSpecStep(
+            text=data.decode("utf-8") if parsed.spec.no_ui is None else None,
+            summary=describe_ui_spec(parsed.spec, found),
+            notes=(*notes, *more),
+            path=path,
+            run=run,
+        )
+
+    before, record = _read(path), _record(workspace)
+    if before:
+        digest = _sha256(before)
+        changed = record.get("inputs") != inputs
+        if digest not in (record.get("draft"), record.get("replaces")):
+            why = (
+                f"the task, the images or the prompt changed since {UI_SPEC_FILE} was written; "
+                "delete it to have a new one written"
+            )
+            return use(before, None, *((why,) if record and changed else ()))
+        if digest == record.get("draft") and not changed:
+            step = use(before)
+            if step.error is None:
+                return step
+    report(f"design run started, reference images: {len(found.images)}")
+    try:
+        result = author_ui_spec(
+            settings,
+            runner,
+            task,
+            home=home,
+            cancel=cancel,
+            template_description=template_description,
+            code_map=code_map,
+            override_dir=prompts,
+            on_raw=on_raw,
+        )
+    except ContextError as exc:
+        raise PlannerError(str(exc)) from exc
+    if cancel.is_set():  # also just after the agent's last word: nothing is written
+        error = result.error or "design run ended: cancelled"
+        result = dataclasses.replace(result, outcome=Outcome.CANCELLED, text=None, error=error)
+    if result.text is None:
+        report(f"design run failed: {result.error}")
+        return UiSpecStep(error=result.error, path=path, run=result)
+    now = _read(path)
+    if now and now != before:
+        kept = f"{UI_SPEC_FILE} changed during the design run, so it was kept as it is"
+        step = use(now, result, kept)
+    else:
+        _write(workspace, result, result.text, now, inputs, found)
+        step = use(result.text.encode("utf-8"), result)
+    report(f"design run finished: {step.summary or step.error}")
+    return step

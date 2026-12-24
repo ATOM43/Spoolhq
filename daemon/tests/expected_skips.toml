@@ -221,3 +221,13 @@ reason = "Creates symlinks, which Windows allows only with a privilege; it runs 
 test = "tests/services/agents/test_images.py::test_a_file_replaced_by_a_symlink_is_refused_on_every_backend"
 platforms = ["win32"]
 reason = "Creates symlinks, which Windows allows only with a privilege; it runs where the system can."
+
+[[daemon]]
+test = "tests/services/planner/test_ui_spec.py::test_a_symlink_is_refused[a.png]"
+platforms = ["win32"]
+reason = "Creates symlinks, which Windows allows only with a privilege; it runs where the system can."
+
+[[daemon]]
+test = "tests/services/planner/test_ui_spec.py::test_a_symlink_is_refused[folder]"
+platforms = ["win32"]
+reason = "Creates symlinks, which Windows allows only with a privilege; it runs where the system can."

@@ -86,6 +86,7 @@ export function PlanBanner({
   const undeclared = plan.warnings.filter(
     (w) => w.code === "undeclared_interface",
   );
+  const uiSpec = plan.warnings.filter((w) => w.code === "ui_spec");
   const count = plural(plan.ticket_count, "ticket");
   const summary = approvalSummary(tickets);
 
@@ -162,6 +163,12 @@ export function PlanBanner({
           warnings={unvalidated}
           onOpen={onOpen}
         />
+        {/* About the whole plan, so there is no ticket to open. */}
+        {uiSpec.map((warning) => (
+          <p key={warning.message} className="mt-2 break-words">
+            {warning.message}
+          </p>
+        ))}
       </div>
       <div className="flex items-start gap-2">
         <ReasonButton

@@ -27,7 +27,7 @@ from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.planner.checks import declared_gates
 from spoolhq.services.planner.evidence import collect_evidence
 from spoolhq.services.planner.model import InvalidPlan, PlannerError, PlanResult
-from spoolhq.services.planner.prompt import render_planner_prompt
+from spoolhq.services.planner.prompt import render_planner_prompt, ui_spec_block
 from spoolhq.services.planner.store import load_existing, write_plan
 from spoolhq.services.planner.validate import check_plan, parse_plan
 from spoolhq.services.projects import (
@@ -67,13 +67,15 @@ def generate_plan(
     on_raw: RawCallback | None = None,
     cancel: threading.Event,
     code_map: str | None = None,
+    ui_spec: str | None = None,
 ) -> PlanResult:
     """Plan ``project`` from its ``CONTEXT.md`` and write the drafts.
 
     ``home`` is the SpoolHQ home (denied to the agent). Without ``template_description``
     the workspace's ``TEMPLATE.md`` is used, if there is one. ``code_map`` is the code
     graph's summary, cut to ``context.code_map_chars``; the evidence inventory
-    (``collect_evidence``) is cut to ``context.evidence_chars``. Raises PlannerError before the
+    (``collect_evidence``) is cut to ``context.evidence_chars``. ``ui_spec`` is the checked
+    UI spec the plan must follow, None without a UI. Raises PlannerError before the
     agent starts (bad project, invalid ticket files, no spec) and whatever
     ``runner.run`` raises then; everything after the agent started is in the result.
     """
@@ -95,8 +97,9 @@ def generate_plan(
         raise PlannerError(refused)
     evidence = collect_evidence(settings)
     context = settings.context
-    # Counted against the context budget: what the spec and code map leave, at most the cap.
+    # Counted against the context budget: what the specs and code map leave, at most the cap.
     used = len(spec) + (min(len(code_map), context.code_map_chars) if code_map else 0)
+    used += len(ui_spec_block(ui_spec)["text"] or "") if ui_spec else 0
     evidence_chars = max(0, min(context.evidence_chars, context.max_chars - used))
     limit = settings.agents.budget_per_ticket
     results: list[RunResult] = []
@@ -158,6 +161,7 @@ def generate_plan(
             gates=gates,
             shell_reads=reads_with_shell(runner.name),
             home=notes,
+            ui_spec=ui_spec,
         )
         result = runner.run(
             prompt,

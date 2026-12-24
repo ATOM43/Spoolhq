@@ -12,6 +12,7 @@ from tests.conftest import (
     FIXTURES_DIR,
     FakeBackend,
     dashboard_plan,
+    design_answer,
     plan_transcript,
 )
 
@@ -309,6 +310,39 @@ def test_generate_fails_on_invalid_output(
     assert result.exit_code == 1
     assert "error: planner output invalid: no <plan> block in the final message" in result.stderr
     assert list((plan_project / "tickets").iterdir()) == []
+
+
+def test_generate_runs_the_design_run_first(
+    ui_project: Path,
+    git_repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    (git_repo / "docs" / "ui" / "references").mkdir(parents=True)
+    (git_repo / "docs" / "ui" / "references" / "a.gif").write_bytes(b"GIF89a")
+    design = plan_transcript(tmp_path / "design.jsonl", design_answer())
+    planner = use_planner(monkeypatch, design, DASHBOARD_PLAN)
+
+    result = runner.invoke(app, ["plan", "generate", "demo"])
+
+    assert result.exit_code == 0, result.output
+    assert len(planner.calls) == 2 and "A table of parts." in planner.calls[1][0]
+    assert result.stdout.splitlines()[:4] == [
+        "UI spec: 1 screen, 1 without an image, 1 assumption, 1 skipped file",
+        f"  {ui_project / 'UI.md'}",
+        "note: skipped in docs/ui/references, not a PNG or JPEG: docs/ui/references/a.gif",
+        "wrote 18 draft tickets (39.5h)",
+    ]
+
+
+def test_generate_stops_when_the_design_run_fails(
+    ui_project: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    bad = plan_transcript(tmp_path / "bad.jsonl", "nothing")
+    planner = use_planner(monkeypatch, bad, bad, DASHBOARD_PLAN)
+    result = runner.invoke(app, ["plan", "generate", "demo"])
+    assert result.exit_code == 1 and len(planner.calls) == 2
+    assert "error: design run's UI spec is invalid: no <ui_spec> block" in result.stderr
 
 
 def test_generate_fails_without_a_spec(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None:

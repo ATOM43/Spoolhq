@@ -209,6 +209,11 @@ class ContextSettings(_Strict):
     sample_data_dir: PathPattern | None = None
     """The repo folder holding the project's sample data, if it declares one; the
     planner inventories it. Nothing is guessed when it is unset."""
+    ui_spec: bool = True
+    """Whether a design run writes the plan's UI spec before the planner; ``false`` for a
+    project that never has a UI (see docs/planner.md)."""
+    ui_references_dir: PathPattern = "docs/ui/references"
+    """The repo folder with the screenshots the design run sees; it may be missing."""
 
 
 DecisionArea = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")]

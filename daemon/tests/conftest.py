@@ -5,7 +5,7 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -406,9 +406,11 @@ def dashboard_plan() -> dict[str, Any]:
     raise AssertionError("no result in the dashboard transcript")
 
 
-def plan_transcript(path: Path, plan: dict[str, Any] | str, tokens: int = 1000) -> Path:
+def plan_transcript(
+    path: Path, plan: dict[str, Any] | str, tokens: int = 1000, reads: Sequence[str] = ()
+) -> Path:
     """A read-only planner run whose final message is ``plan`` (JSON in a ``<plan>`` block,
-    or the text as given)."""
+    or the text as given), after a Read of each file in ``reads``."""
     text = plan if isinstance(plan, str) else f"Planned.\n<plan>{json.dumps(plan)}</plan>"
     usage = {
         "input_tokens": tokens,
@@ -431,7 +433,18 @@ def plan_transcript(path: Path, plan: dict[str, Any] | str, tokens: int = 1000) 
             "message": {
                 "id": f"msg-{path.stem}",
                 "role": "assistant",
-                "content": [{"type": "text", "text": text}],
+                "content": [
+                    *(
+                        {
+                            "type": "tool_use",
+                            "id": f"r{n}",
+                            "name": "Read",
+                            "input": {"file_path": f},
+                        }
+                        for n, f in enumerate(reads)
+                    ),
+                    {"type": "text", "text": text},
+                ],
                 "usage": usage,
             },
         },
@@ -450,11 +463,52 @@ def plan_transcript(path: Path, plan: dict[str, Any] | str, tokens: int = 1000) 
     return path
 
 
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 24
+REFERENCES = "docs/ui/references"
+UI_SPEC = """# UI spec
+
+## Shell
+Header with the app name.
+
+## Assumptions
+- Sorting was open: newest first.
+
+## Screen: home
+route: /
+status: new
+reference: none
+
+A table of parts.
+"""
+
+
+def design_answer(spec: str = UI_SPEC, images: Sequence[dict[str, Any]] | None = None) -> str:
+    """The design run's final message."""
+    listed = "" if images is None else f"<images>\n{json.dumps(images)}\n</images>\n"
+    return f"Designed.\n{listed}<ui_spec>\n{spec}</ui_spec>"
+
+
 @pytest.fixture
 def plan_project(workspace: Path) -> Path:
-    """``demo`` with the dashboard spec as its ``CONTEXT.md`` and no tickets."""
+    """``demo`` with the dashboard spec as its ``CONTEXT.md``, no tickets and no design run."""
+    from spoolhq.services.projects import load_project, save_project
+
     shutil.copy(PLANNER_FIXTURES / "CONTEXT.md", workspace / "CONTEXT.md")
+    settings = load_project(workspace.name, projects_dir=workspace.parent)
+    settings.context.ui_spec = False
+    save_project(settings, projects_dir=workspace.parent)
     return workspace
+
+
+@pytest.fixture
+def ui_project(plan_project: Path) -> Path:
+    """``plan_project`` with the design run on, as by default."""
+    from spoolhq.services.projects import load_project, save_project
+
+    settings = load_project(plan_project.name, projects_dir=plan_project.parent)
+    settings.context.ui_spec = True
+    save_project(settings, projects_dir=plan_project.parent)
+    return plan_project
 
 
 @pytest.fixture

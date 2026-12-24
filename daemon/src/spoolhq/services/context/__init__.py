@@ -44,6 +44,7 @@ from spoolhq.services.context.render import (
     product_vars,
     render_template,
     spec_block,
+    template_text,
 )
 
 __all__ = [
@@ -79,4 +80,5 @@ __all__ = [
     "read_repo_docs",
     "render_template",
     "spec_block",
+    "template_text",
 ]

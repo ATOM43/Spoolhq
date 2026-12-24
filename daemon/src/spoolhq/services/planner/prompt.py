@@ -2,11 +2,13 @@
 
 The spec, the template description, the request and the tickets are untrusted: each is
 only ever a variable, escaped for its own tag block, never template source. A project
-can override a template with ``<workspace>/prompts/planner.md.j2`` (planning) or
-``<workspace>/prompts/ticket-draft.md.j2`` (drafting tickets from a request).
+can override a template with ``<workspace>/prompts/planner.md.j2`` (planning),
+``ui-spec.md.j2`` (the design run) or ``ticket-draft.md.j2`` (drafting tickets from a
+request) there.
 """
 
 from collections.abc import Sequence
+from itertools import takewhile
 from pathlib import Path
 from typing import Any
 
@@ -21,9 +23,17 @@ from spoolhq.services.planner.evidence import Source, trim_evidence
 from spoolhq.services.planner.store import Existing
 from spoolhq.services.planner.validate import next_id
 from spoolhq.services.tickets import Ticket
+from spoolhq.services.uispec import parse_ui_spec, shared_text
 
 PLANNER_TEMPLATE = "planner.md.j2"
 DRAFT_TEMPLATE = "ticket-draft.md.j2"
+UI_SPEC_TEMPLATE = "ui-spec.md.j2"
+MAX_UI_SPEC_CHARS = 40_000
+"""A longer UI spec reaches the planner without the text of its screens."""
+UI_SPEC_CUT = (
+    f"[trimmed: the UI spec is over {MAX_UI_SPEC_CHARS:,} characters, so each screen has only "
+    "its heading and fields here]"
+)
 
 
 def _kept(tickets: Sequence[Ticket]) -> list[dict[str, Any]]:
@@ -62,6 +72,43 @@ def _evidence(parts: Sequence[Source], chars: int) -> dict[str, Any] | None:
     return {"text": escape_closing_tag(text, "evidence"), "note": note}
 
 
+def ui_spec_block(ui_spec: str) -> dict[str, str | None]:
+    """The planner's ``ui_spec`` (untrusted, already checked). Over the limit, the shared
+    sections stay whole and each screen keeps its heading and fields, with a note."""
+    note = None
+    spec = parse_ui_spec(ui_spec).spec if len(ui_spec) > MAX_UI_SPEC_CHARS else None
+    if spec is not None:
+        screens = ["\n".join(takewhile(str.strip, s.text.split("\n"))) for s in spec.screens]
+        ui_spec, note = "\n\n".join([shared_text(spec).rstrip(), *screens]), UI_SPEC_CUT
+    return {"text": escape_closing_tag(ui_spec, "ui_spec"), "note": note}
+
+
+def render_ui_spec_prompt(
+    task: str,
+    *,
+    template_description: str | None = None,
+    code_map: str | None = None,
+    code_map_chars: int = 0,
+    has_images: bool = False,
+    previous_errors: Sequence[str] = (),
+    override_dir: Path | None = None,
+    shell_reads: bool = False,
+) -> str:
+    """The design run's prompt; the runner adds the images' names at its end."""
+    variables: dict[str, Any] = {
+        "task": escape_closing_tag(task, "task"),
+        "template": (
+            escape_closing_tag(template_description, "template") if template_description else None
+        ),
+        "code_map": _code_map(code_map, code_map_chars),
+        "has_images": has_images,
+        "previous_errors": list(previous_errors) or None,
+        "shell_reads": shell_reads,
+    }
+    text, _ = render_template(UI_SPEC_TEMPLATE, variables, override_dir=override_dir)
+    return text
+
+
 def render_planner_prompt(
     spec: str,
     existing: Existing,
@@ -77,13 +124,15 @@ def render_planner_prompt(
     gates: Sequence[str] = (),
     shell_reads: bool = False,
     home: NotesHome = ROOT,
+    ui_spec: str | None = None,
 ) -> str:
     """The planner's prompt; ``override_dir`` is the workspace's ``prompts/`` folder.
     ``gates`` are the project's declared gates (``checks.declared_gates``).
     ``code_map`` (untrusted) is cut to ``code_map_chars``, least connected parts first;
     ``evidence`` (``collect_evidence``'s parts) to ``evidence_chars``, last parts first.
     ``shell_reads``: the backend reads only through shell commands (Codex).
-    ``home``: where SpoolHQ writes its notes, which no item may rest on."""
+    ``home``: where SpoolHQ writes its notes, which no item may rest on.
+    ``ui_spec`` (untrusted): the plan's UI spec, or None without a UI."""
     variables: dict[str, Any] = {
         "spec": escape_closing_tag(spec, "spec"),
         "template": (
@@ -98,6 +147,7 @@ def render_planner_prompt(
         "evidence": _evidence(evidence, evidence_chars),
         "gates": list(gates),
         "notes": home,
+        "ui_spec": ui_spec_block(ui_spec) if ui_spec else None,
         "shell_reads": shell_reads,
     }
     text, _ = render_template(PLANNER_TEMPLATE, variables, override_dir=override_dir)

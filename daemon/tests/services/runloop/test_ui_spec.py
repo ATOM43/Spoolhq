@@ -1,0 +1,309 @@
+"""The design run before the planner, through the daemon's plan jobs (T103)."""
+
+import json
+import os
+import threading
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+import pytest
+
+from spoolhq.services.agents import FakeRunner
+from spoolhq.services.planner import render_planner_prompt
+from spoolhq.services.planner.store import Existing
+from spoolhq.services.projects import load_project
+from spoolhq.services.runloop import PlanJobs, RunLoopError
+from spoolhq.services.runloop.ui_spec import RECORD_FILE
+from spoolhq.services.runs import EventKind, Run, RunRegistry, RunStatus
+from tests.conftest import (
+    DASHBOARD_PLAN,
+    PNG,
+    REFERENCES,
+    UI_SPEC,
+    design_answer,
+    plan_transcript,
+)
+
+IMAGE = f"{REFERENCES}/a.png"
+MAPPED = UI_SPEC.replace("reference: none", f"reference: {IMAGE}")
+ANSWER = design_answer(MAPPED, [{"file": IMAGE, "shows": "A table", "unused": None}])
+NO_UI = "# UI spec\n\n## No UI\nA command-line\ntool.\n"
+SUMMARY = "UI spec: 1 screen, 1 assumption"
+
+Plan = Callable[..., tuple[FakeRunner, Run]]
+
+
+@pytest.fixture
+def registry() -> Iterator[RunRegistry]:
+    registry = RunRegistry("test-instance")
+    yield registry
+    registry.close()
+
+
+@pytest.fixture
+def image(ui_project: Path, projects_dir: Path) -> Path:
+    path = load_project("demo", projects_dir=projects_dir).repo_path / IMAGE
+    path.parent.mkdir(parents=True)
+    path.write_bytes(PNG)
+    return path
+
+
+@pytest.fixture
+def plan(registry: RunRegistry, projects_dir: Path, home: Path, tmp_path: Path) -> Plan:
+    """Plans ``demo`` with one run per design answer, then the dashboard plan."""
+    count = 0
+
+    def go(*answers: str, planner: bool = True) -> tuple[FakeRunner, Run]:
+        nonlocal count
+        paths = []
+        for answer in answers:
+            count += 1
+            paths.append(plan_transcript(tmp_path / f"d{count}.jsonl", answer, reads=[IMAGE]))
+        runner = FakeRunner([*paths, *([DASHBOARD_PLAN] if planner else [])])
+        jobs = PlanJobs(registry, projects_dir=projects_dir, home=home, runner=runner)
+        run = jobs.start("demo")
+        jobs.wait("demo", 30)
+        return runner, registry.get("demo").run_log.get_run(run.id)
+
+    return go
+
+
+def phases(registry: RunRegistry, run: Run) -> list[str]:
+    events = registry.get("demo").run_log.events_since(0, run.id)
+    return [e.payload["text"] for e in events if e.kind is EventKind.RUN_PHASE]
+
+
+def test_the_design_run_comes_first_and_the_planner_gets_its_spec(
+    plan: Plan, image: Path, ui_project: Path, registry: RunRegistry
+) -> None:
+    runner, run = plan(ANSWER)
+
+    design, planner = (prompt for prompt, _ in runner.calls)
+    assert "\n<task>\n" in design and "<plan>" not in design
+    assert [p.name for p in runner.calls[0][1].images] == ["a.png"]
+    assert MAPPED.strip() in planner and runner.calls[1][1].images == ()
+    assert (run.status, run.reason) == (RunStatus.DONE, f"18 draft tickets written; {SUMMARY}")
+    assert phases(registry, run) == [
+        "design run started, reference images: 1",
+        f"design run finished: {SUMMARY}",
+    ]
+    assert (ui_project / "UI.md").read_text("utf-8") == MAPPED
+    record = json.loads((ui_project / RECORD_FILE).read_text("utf-8"))
+    assert record["images"] == [{"file": IMAGE, "shows": "A table", "unused": None}]
+
+    # Both runs in one attempt: the design run's 1,000 + 250 and the planner's.
+    log = registry.get("demo").run_log
+    [attempt] = log.list_attempts(run.id)
+    usage = log.run_usage(run.id)
+    assert (usage.input_tokens, usage.output_tokens) == (9200 + 1000, 2500 + 250)
+    transcript = (ui_project / attempt.dir / "transcript.jsonl").read_text("utf-8")
+    assert "<ui_spec>" in transcript and "<plan>" in transcript
+
+
+def test_switched_off_there_is_one_run_with_the_old_prompt(plan: Plan, plan_project: Path) -> None:
+    runner, run = plan()
+    [(prompt, _)] = runner.calls
+    assert run.reason == "18 draft tickets written"
+    assert "ui_spec" not in prompt and "UI spec" not in prompt
+    assert not (plan_project / "UI.md").exists()
+
+
+def test_the_prompt_without_a_spec_is_the_template_without_its_ui_parts(tmp_path: Path) -> None:
+    import re
+
+    from spoolhq.services.context import template_text
+
+    source = template_text("planner.md.j2")
+    old = re.sub(
+        r"\{% if ui_spec %\}\n.*?\{% endif %\}\n(?=\{% if template|## Crit)", "", source, flags=re.S
+    )
+    old = re.sub(r"\{% if ui_spec %\}.*?\{% endif %\}", "", old).replace(
+        "{% set ui_spec = ui_spec | default(none) %}\n", ""
+    )
+    assert "ui_spec" not in old
+    (tmp_path / "planner.md.j2").write_text(old, "utf-8")
+    for template in (None, "FastAPI"):
+        new, before = (
+            render_planner_prompt(
+                "s", Existing((), ()), "t", template_description=template, override_dir=folder
+            )
+            for folder in (None, tmp_path)
+        )
+        assert new == before
+
+
+def test_no_ui_still_plans(plan: Plan, ui_project: Path) -> None:
+    runner, run = plan(design_answer(NO_UI))
+    assert run.reason == "18 draft tickets written; no UI: A command-line tool."
+    assert "<ui_spec>" not in runner.calls[1][0]
+    assert (ui_project / "UI.md").read_text("utf-8") == NO_UI
+    runner, run = plan()  # stored like any other: no second design run
+    assert len(runner.calls) == 1 and run.reason is not None and "no UI: " in run.reason
+
+
+def test_two_wrong_answers_stop_before_the_planner(
+    plan: Plan, image: Path, ui_project: Path, registry: RunRegistry
+) -> None:
+    kept = ui_project / "tickets" / "T01-x.md"
+    kept.write_text(
+        "---\nid: T01\ntitle: X\nphase: 0\nstatus: draft\nestimate_h: 2\n---\n", "utf-8"
+    )
+    before = kept.read_bytes()
+    runner, run = plan("nothing", "nothing")
+    assert len(runner.calls) == 2
+    assert run.status is RunStatus.BLOCKED and run.reason is not None
+    assert "no <ui_spec> block" in run.reason
+    assert not (ui_project / "UI.md").exists() and not (ui_project / RECORD_FILE).exists()
+    assert [p.read_bytes() for p in (ui_project / "tickets").iterdir()] == [before]
+    assert registry.get("demo").run_log.run_usage(run.id).input_tokens == 2000
+
+
+def test_unchanged_inputs_skip_the_run_and_changed_ones_replace_the_draft(
+    plan: Plan, image: Path, ui_project: Path
+) -> None:
+    plan(ANSWER)
+    draft = ui_project / "UI.md"
+    os.utime(image, (1, 1))
+    os.utime(ui_project / "CONTEXT.md", (1, 1))
+    runner, run = plan()
+    assert len(runner.calls) == 1 and run.reason is not None and SUMMARY in run.reason
+    assert "A table of parts." in runner.calls[0][0]
+
+    prompts = ui_project / "prompts"
+    prompts.mkdir(exist_ok=True)
+    changes: list[Callable[[], object]] = [
+        lambda: image.write_bytes(PNG + b"\0"),
+        lambda: (ui_project / "CONTEXT.md").write_text("Another task.", "utf-8"),
+        lambda: (prompts / "ui-spec.md.j2").write_text("Design {{ task }}", "utf-8"),
+        lambda: (ui_project / "TEMPLATE.md").write_text("FastAPI", "utf-8"),
+        lambda: draft.write_text(" \n", "utf-8"),
+        lambda: draft.unlink(),
+    ]
+    for number, change in enumerate(changes):
+        change()
+        text = MAPPED.replace("parts", f"parts, version {number}")
+        runner, _ = plan(ANSWER.replace(MAPPED, text))
+        assert len(runner.calls) == 2, number
+        assert draft.read_text("utf-8") == text
+
+
+@pytest.mark.parametrize("recorded", [True, False])
+def test_an_edited_draft_is_used_and_never_overwritten(
+    plan: Plan, image: Path, ui_project: Path, registry: RunRegistry, recorded: bool
+) -> None:
+    if recorded:
+        plan(ANSWER)
+    draft = ui_project / "UI.md"
+    draft.write_text(MAPPED + "\nMy own words.\n", "utf-8")
+    (ui_project / "CONTEXT.md").write_text("Another task.", "utf-8")
+    before = draft.read_bytes()
+    runner, run = plan()
+
+    assert len(runner.calls) == 1 and "My own words." in runner.calls[0][0]
+    assert draft.read_bytes() == before
+    notes = phases(registry, run)
+    assert any("delete it to have a new one written" in note for note in notes) is recorded
+
+    # An error in it stops planning, with the line, before any agent.
+    draft.write_text(MAPPED.replace("status: new", "status: planned"), "utf-8")
+    runner, run = plan()
+    assert runner.calls == [] and run.status is RunStatus.BLOCKED
+    assert run.reason is not None and "screen 'home', line 11: status must be" in run.reason
+    assert ("delete it to have" in run.reason) is recorded
+
+
+def test_a_crash_between_the_two_files_leaves_spoolhqs_draft_its_own(
+    plan: Plan, image: Path, ui_project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from spoolhq.services.runloop import ui_spec
+
+    plan(ANSWER)
+    image.write_bytes(PNG + b"\0")
+    real = ui_spec.write_atomic
+
+    def crash(path: Path, text: str) -> None:
+        if path.name == "UI.md":
+            raise OSError("disk full")
+        real(path, text)
+
+    monkeypatch.setattr(ui_spec, "write_atomic", crash)
+    new = ANSWER.replace("A table of parts", "A list of parts")
+    _, run = plan(new, planner=False)
+    assert run.reason == "cannot write UI.md: disk full"
+    assert (ui_project / "UI.md").read_text("utf-8") == MAPPED
+    monkeypatch.setattr(ui_spec, "write_atomic", real)
+    runner, _ = plan(new)
+    assert len(runner.calls) == 2
+    assert "A list of parts" in (ui_project / "UI.md").read_text("utf-8")
+
+
+def _started(
+    registry: RunRegistry, projects_dir: Path, home: Path, tmp_path: Path, act: Callable[[], object]
+) -> tuple[FakeRunner, Run, PlanJobs]:
+    """A plan whose design run calls ``act`` after its last message."""
+    runner = FakeRunner(
+        [plan_transcript(tmp_path / "d.jsonl", ANSWER, reads=[IMAGE]), DASHBOARD_PLAN]
+    )
+    jobs = PlanJobs(registry, projects_dir=projects_dir, home=home, runner=runner)
+    original, ready = runner.run, threading.Event()
+
+    def acting(*args: object, **kwargs: object) -> object:
+        ready.wait(10)
+        result = original(*args, **kwargs)  # type: ignore[arg-type]
+        if len(runner.calls) == 1:
+            act()
+        return result
+
+    runner.run = acting  # type: ignore[method-assign, assignment]
+    run = jobs.start("demo")
+    ready.set()
+    return runner, run, jobs
+
+
+def test_a_cancel_during_the_design_run_writes_nothing(
+    image: Path,
+    ui_project: Path,
+    registry: RunRegistry,
+    projects_dir: Path,
+    home: Path,
+    tmp_path: Path,
+) -> None:
+    runner, run, jobs = _started(
+        registry, projects_dir, home, tmp_path, lambda: jobs._jobs["demo"].cancel.set()
+    )
+    jobs.wait("demo", 30)
+    done = registry.get("demo").run_log.get_run(run.id)
+    assert (done.status, done.reason) == (RunStatus.CANCELLED, "cancelled")
+    assert len(runner.calls) == 1
+    assert not (ui_project / "UI.md").exists() and not (ui_project / RECORD_FILE).exists()
+
+
+def test_a_draft_the_user_writes_during_the_design_run_wins(
+    image: Path,
+    ui_project: Path,
+    registry: RunRegistry,
+    projects_dir: Path,
+    home: Path,
+    tmp_path: Path,
+) -> None:
+    mine = MAPPED + "\nMine.\n"
+    runner, run, jobs = _started(
+        registry,
+        projects_dir,
+        home,
+        tmp_path,
+        lambda: (ui_project / "UI.md").write_text(mine, "utf-8"),
+    )
+    jobs.wait("demo", 30)
+    assert (ui_project / "UI.md").read_text("utf-8") == mine
+    assert "Mine." in runner.calls[1][0]
+    assert any("was kept as it is" in text for text in phases(registry, run))
+
+
+def test_a_refused_image_is_an_error_when_the_button_is_pressed(
+    plan: Plan, image: Path, ui_project: Path, registry: RunRegistry
+) -> None:
+    image.write_bytes(b"GIF89a")
+    with pytest.raises(RunLoopError, match="a.png: not a PNG or JPEG"):
+        plan(ANSWER)
+    assert registry.open(ui_project).run_log.list_runs() == []

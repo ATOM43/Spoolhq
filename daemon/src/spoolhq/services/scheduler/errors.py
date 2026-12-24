@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
-# The planner adds the last six when it reviews a plan (``services.planner.overview``).
+# The planner adds the last seven when it reviews a plan (``services.planner.overview``).
 ProblemCode = Literal[
     "unknown_dependency",
     "cycle",
@@ -14,6 +14,7 @@ ProblemCode = Literal[
     "undeclared_interface",
     "invalid_check",
     "unvalidated_checks",
+    "ui_spec",
 ]
 
 

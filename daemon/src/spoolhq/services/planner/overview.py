@@ -11,6 +11,7 @@ from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.planner.checks import declared_gates, unvalidated_warning
 from spoolhq.services.planner.criteria import criteria_warnings, interface_warnings
 from spoolhq.services.planner.store import PLAN_FILE, plan_problems
+from spoolhq.services.planner.ui_spec import ui_spec_warning
 from spoolhq.services.projects import load_project, project_dir
 from spoolhq.services.scheduler import PlanProblem
 from spoolhq.services.tickets import list_tickets
@@ -28,9 +29,9 @@ class PlanOverview:
     total_h: float
     problems: tuple[PlanProblem, ...]
     warnings: tuple[PlanProblem, ...] = ()
-    """``unanchored_criteria`` and ``undeclared_interface`` per ticket, and one
-    ``unvalidated_checks`` for items with no check: shown in the banner, never blocking
-    approval."""
+    """``unanchored_criteria`` and ``undeclared_interface`` per ticket, one
+    ``unvalidated_checks`` for items with no check, and one ``ui_spec`` for what to look
+    at in a draft's UI spec: shown in the banner, never blocking approval."""
 
 
 def _generated_at(workspace: Path) -> str | None:
@@ -53,9 +54,10 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
     )
     counted = drafts or listing.tickets
     hours = sum((Decimal(str(ticket.meta.estimate_h)) for ticket in counted), Decimal(0))
+    workspace = project_dir(project, projects_dir)
     return PlanOverview(
         state=state,
-        generated_at=_generated_at(project_dir(project, projects_dir)),
+        generated_at=_generated_at(workspace),
         ticket_count=len(counted),
         total_h=float(hours),
         problems=tuple(plan_problems(listing.tickets, listing.invalid, gates=gates, home=home)),
@@ -63,5 +65,6 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
             *criteria_warnings(listing.tickets),
             *interface_warnings(listing.tickets),
             *unvalidated_warning(listing.tickets),
+            *(ui_spec_warning(settings, workspace) if drafts else ()),
         ),
     )

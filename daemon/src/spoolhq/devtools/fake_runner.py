@@ -4,7 +4,8 @@ Implementer transcripts write ``backend/tests/test_spoolhq_fake.py`` (the built-
 template's layout) through ``FakeRunner``'s worktree check, so the project's real gates
 run on a real change: the failing version fails the test gate. Reviewer transcripts get
 their review's items from the prompt's "Done when" list, so they fit any ticket. The
-planner always returns the same three-ticket plan; asked to draft tickets, it returns one
+planner always returns the same three-ticket plan, after a design run that finds no UI
+(so a dev project with reference images can't plan); asked to draft tickets, it returns one
 draft built from the request, or two linked drafts when the request says "split".
 """
 
@@ -65,10 +66,18 @@ def fill_review(prompt: str, transcript: str) -> str:
     return transcript.replace(_ONE_NOT_MET, filled).replace("@@ITEMS@@", filled)
 
 
+_NO_UI = "<ui_spec>\n# UI spec\n\n## No UI\nThe fake runner designs nothing.\n</ui_spec>"
+
+
 def fill_drafts(prompt: str, transcript: str) -> str:
-    """The plan transcript for a planning prompt; for a drafting prompt, the draft
+    """The plan transcript for a planning prompt, ending with ``No UI`` for the design
+    run's; for a drafting prompt, the draft
     transcript with one draft from the request, or two (D2 after D1) if it says "split"."""
     found = _REQUEST.search(prompt)
+    if found is None and "\n<task>\n" in prompt:
+        lines = [json.loads(line) for line in transcript.splitlines()]
+        lines[-1]["result"] = _NO_UI
+        return "\n".join(json.dumps(line) for line in lines)
     if found is None:
         return transcript
     request = " ".join(found[2].split())

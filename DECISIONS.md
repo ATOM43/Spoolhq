@@ -762,3 +762,8 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 756 · One UI spec for the whole plan, and each ticket gets a selection of it · docs/decisions/projects-tickets.md
 757 · A screen's route is a field, not part of its heading · docs/decisions/projects-tickets.md
 758 · Every status of a screen has its own required fields · docs/decisions/projects-tickets.md
+759 · A read-only run of its own writes the UI spec before the planner · docs/decisions/projects-tickets.md
+760 · An edited UI spec draft is never overwritten · docs/decisions/projects-tickets.md
+761 · Planning stops when the UI spec can't be written · docs/decisions/projects-tickets.md
+762 · A model that can't see says so in a field, and its images must have been opened · docs/decisions/projects-tickets.md
+763 · The UI spec's warning has its own line in the plan banner · docs/decisions/projects-tickets.md

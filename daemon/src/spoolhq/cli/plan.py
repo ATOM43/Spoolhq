@@ -28,7 +28,7 @@ from spoolhq.services.planner import (
     unvalidated_warning,
 )
 from spoolhq.services.projects import ProjectError, load_project, project_dir
-from spoolhq.services.runloop import author_plan, cases_to_write
+from spoolhq.services.runloop import author_plan, cases_to_write, ensure_ui_spec
 from spoolhq.services.scheduler import (
     PlanError,
     critical_path,
@@ -198,7 +198,8 @@ def generate_command(
         ),
     ] = None,
 ) -> None:
-    """Run the planner on the project's CONTEXT.md and write draft tickets."""
+    """Run the planner on the project's CONTEXT.md and write draft tickets. A design run
+    writes the UI spec (UI.md) first, unless context.ui_spec is false."""
     projects_dir = settings().projects_dir
     description = None
     if template_description is not None:
@@ -207,16 +208,34 @@ def generate_command(
         except (OSError, UnicodeDecodeError) as exc:
             fail(f"error: cannot read {template_description}: {exc}")
     typer.echo("planning… (this can take a few minutes)", err=True)
+    runner = make_runner(project)
     try:
-        result = generate_plan(
-            project,
-            make_runner(project),
+        step = ensure_ui_spec(
+            load_project(project, projects_dir=projects_dir),
+            runner,
             projects_dir=projects_dir,
             home=home_dir(),
             template_description=description,
             cancel=threading.Event(),
+            report=lambda line: typer.echo(line, err=True),
         )
-    except (PlannerError, BackendUnavailableError) as exc:
+        if step.error is not None:
+            fail(f"error: {step.error}")
+        if step.summary is not None:
+            typer.echo(step.summary)
+            typer.echo(f"  {step.path}")
+        for note in step.notes:
+            typer.echo(f"note: {note}")
+        result = generate_plan(
+            project,
+            runner,
+            projects_dir=projects_dir,
+            home=home_dir(),
+            template_description=description,
+            cancel=threading.Event(),
+            ui_spec=step.text,
+        )
+    except (PlannerError, ProjectError, BackendUnavailableError) as exc:
         fail(f"error: {exc}")
     if result.error is not None:
         fail(f"error: {result.error}")

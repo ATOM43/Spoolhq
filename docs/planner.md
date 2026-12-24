@@ -2,7 +2,7 @@
 
 The planner turns a project's spec into draft tickets. A read-only agent reads `CONTEXT.md` (and the repository, to see what already exists) and answers with a `<plan>` JSON block; SpoolHQ validates it and writes one `draft` ticket file per ticket. You review and edit the drafts, then `spool plan approve` moves them all to `ready`. **Nothing runs until approval**: the scheduler only picks `ready` tickets.
 
-The code is `services/planner/`: the plan schema in `model.py`, parsing and checking in `validate.py`, the prompt in `prompt.py`, draft files, hashes, re-plan merging and approval in `store.py`, and `generate_plan()` in `planner.py`. The default prompt is `services/context/prompts/planner.md.j2`. It may import `services.agents`, `services.context`, `services.projects`, `services.scheduler` and `services.tickets`, not `services.review`, `services.runs` or `services.tracker` (an import-linter contract checks this). `spool plan generate|show|approve` (in `cli/plan.py`) call it directly; the daemon runs it on a worker thread for the API (`services/runloop/planning.py`, `PlanJobs`).
+The code is `services/planner/`: the plan schema in `model.py`, parsing and checking in `validate.py`, the prompt in `prompt.py`, draft files, hashes, re-plan merging and approval in `store.py`, `generate_plan()` in `planner.py`, and the design run in `ui_spec.py`. The default prompt is `services/context/prompts/planner.md.j2`. It may import `services.agents`, `services.context`, `services.projects`, `services.scheduler`, `services.tickets` and `services.uispec`, not `services.review`, `services.runs` or `services.tracker` (an import-linter contract checks this). `spool plan generate|show|approve` (in `cli/plan.py`) call it directly; the daemon runs it on a worker thread for the API (`services/runloop/planning.py`, `PlanJobs`).
 
 ## Inputs
 
@@ -19,6 +19,52 @@ The code is `services/planner/`: the plan schema in `model.py`, parsing and chec
 Untrusted text is only ever a variable in the sandboxed template, never template source, and sits in its own tag block (`<spec>`, `<template>`, `<kept_tickets>`, `<code_map>`, `<evidence>`) with its closing tag escaped inside it, as for the implementer ([context](context.md#untrusted-text)). A spec containing `{{ 7*7 }}` or `</spec>` renders as plain text.
 
 Invalid ticket files stop the planner before it starts (`some ticket files are invalid; fix them first (spool plan check): …`), since it can't tell which tickets to keep.
+
+The UI spec is one more input, in `<ui_spec>`, when the project has a UI: see the next section.
+
+## The design run
+
+Every ticket runs in a fresh session, so without a shared picture each UI ticket guesses one. Before the planner, a read-only agent therefore writes one [UI spec](ui-spec.md) for the whole plan, from the app and from `spool plan generate` alike. `author_ui_spec` (`services/planner/ui_spec.py`) runs the agent and checks its answer; `ensure_ui_spec` (`services/runloop/ui_spec.py`) decides whether a run is needed and keeps the draft. `context.ui_spec: false` in [project.yaml](project-yaml.md) skips it, and planning is as if it didn't exist.
+
+It has the planner's role, model and policy, works in the project's repository, and gets 40 turns and the planner's token limit, counted separately. Its inputs are the task (`CONTEXT.md`), the template description, the code map (none from `spool plan generate`), the format, and the reference images.
+
+**Reference images** are every `.png`, `.jpg` and `.jpeg` in `context.ui_references_dir` (`docs/ui/references`) and its subfolders, sorted by path. Other files are skipped, and a note names them. An image that [may not reach an agent](agents.md#reference-images), a linked subfolder, or more than 20 images stop the plan before an agent starts; in the app, when you press the button.
+
+**The answer** ends with an `<images>` block, one entry per image (`file`, `shows`, `unused`), and a `<ui_spec>` block. Code checks that:
+
+- the spec has no error, and its reference files exist;
+- `<images>` has exactly one entry for each image that was sent;
+- every image is a screen's `reference` or has a reason in `unused`, never both and never neither;
+- `## Assumptions` is there, unless the spec is `No UI`;
+- with Claude Code and the Agent SDK, every image was opened with Read without an error. Codex gets the images with the prompt.
+
+A wrong answer is asked again once, with all errors. After a second one planning stops with them: the planner never starts without the spec. When `shows` is `null` for any image, the model can't see it, and planning stops at once: `the planner's model <model> can't read the reference images: choose another model for the planner, or remove the images from <folder>`. A run that ends as `error` with images attached says how many were sent and that the model may not support them.
+
+**The draft** is `<workspace>/UI.md`. `<workspace>/.spoolhq/ui-spec.json` records its hash, the hash of its inputs, the time, what each image shows, why an image is unused, and the skipped files. The inputs are the task's text, each image's path and content, the prompt template's text and the template description. Changes in the repository's code are not among them.
+
+| `UI.md` | Inputs | What happens |
+| --- | --- | --- |
+| missing or blank | – | a design run |
+| as SpoolHQ wrote it | unchanged | no run; it is used |
+| as SpoolHQ wrote it | changed | a design run replaces it |
+| edited by you, or without a record | – | never overwritten; it is checked and used |
+
+An edited draft with errors stops planning and lists them with their lines. When the inputs changed since, a note says so; delete `UI.md` to have a new one written. `No UI` is stored the same way, so you can read the reason and write a spec instead. A draft you write while the design run works is kept too. The record is written before the draft, each in one rename, and names the draft it replaces, so a crash in between never makes SpoolHQ's own draft look like yours. A cancelled run writes nothing.
+
+**What the planner does with it**: the spec is in the prompt whole. Over 40,000 characters it gets the shared sections in full and only the heading and fields of each screen, with a note. It counts against `context.max_chars` before the evidence. The spec decides which screens exist; every ticket that touches one names its id in the Scope and writes out what it needs, because the implementer doesn't get the spec; without a UI yet, the first UI ticket builds the shell and the other UI tickets depend on it. With `No UI` the prompt is the same as without a design run.
+
+**What you see**: a phase line when the run starts and ends, one more part in the plan run's closing reason (`UI spec: 5 screens, 2 without an image, 3 assumptions`, or `no UI: <reason>`), and one `ui_spec` warning in the draft plan's banner when there are assumptions, screens without an image, unused images or skipped files. It gives the counts and the path of `UI.md`, and never blocks approval. `spool plan generate` prints the same line, the path and each note.
+
+A project can replace the prompt with `<workspace>/prompts/ui-spec.md.j2`. Its variables, all already escaped:
+
+| Variable | Contents |
+| --- | --- |
+| `task` | `CONTEXT.md` |
+| `template` | `None`, or the template description |
+| `code_map` | `None`, or `text` and `note`, cut to `context.code_map_chars` |
+| `has_images` | Whether there are reference images; the backend adds their names at the end of the prompt |
+| `previous_errors` | `None`, or the list of errors on a retry |
+| `shell_reads` | As for the planner |
 
 ## The agent
 
@@ -50,6 +96,7 @@ A project can override the prompt with `<workspace>/prompts/planner.md.j2`, rend
 | `previous_errors` | `None`, or the list of validation errors on a retry |
 | `evidence` | `None`, or `text` (the inventory) and `note` (what was trimmed, or `None`) |
 | `shell_reads` | `True` when the planner's backend reads only through shell commands (Codex): the prompt then says to read with `cat`, `sed -n`, `rg` and `ls` and not to run the project's commands, instead of naming `Read`, `Glob` and `Grep`. Missing counts as `False` (decision 693) |
+| `ui_spec` | `None`, or `text` (the [UI spec](#the-design-run)) and `note` (why it was cut, or `None`) |
 | `gates` | The gates the project declares, in run order (`install`, `format`, `lint`, `test`, `smoke`, `acceptance`, `file_size`, `test_guard`, `secret_scan`, as configured) |
 
 ## The output
@@ -168,7 +215,7 @@ Tickets drafted from a request (Add ticket) don't ask for checks yet; their item
 
 | Command | What it does |
 | --- | --- |
-| `spool plan generate <project> [--template-description FILE]` | Runs the planner (with the stored `TEMPLATE.md` when no file is given) and prints the number of drafts written with their hours, the kept and deleted tickets, the critical path and any plan problems. Exits 1 with the error if the plan fails. |
+| `spool plan generate <project> [--template-description FILE]` | Runs the [design run](#the-design-run) when one is needed, then the planner (with the stored `TEMPLATE.md` when no file is given) and prints the number of drafts written with their hours, the kept and deleted tickets, the critical path and any plan problems. Exits 1 with the error if the plan fails. |
 | `spool plan show <project>` | The drafts with their estimates and dependencies, the total, and the plan problems (or `none`). |
 | `spool plan approve <project>` | Moves every draft to `ready` and writes the generated tickets' acceptance cases, or exits 1 naming every problem. |
 

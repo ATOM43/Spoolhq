@@ -7,10 +7,11 @@ files. ``approve_plan()`` moves every draft to ``ready``; nothing runs before th
 ``plan_overview()`` is the plan's state, size and problems for the Tickets tab.
 ``collect_evidence()`` gathers the concrete values criteria can be anchored to.
 ``draft_tickets()`` drafts 1 to 3 tickets from a short request and writes nothing.
+``author_ui_spec()`` writes the plan's UI spec before the planner runs, read-only too.
 ``author_cases()`` turns one ticket's "Done when" items into acceptance cases.
 This package may import ``services.agents``, ``services.context``, ``services.gates``,
-``services.git``, ``services.projects``, ``services.scheduler`` and
-``services.tickets``. See
+``services.git``, ``services.projects``, ``services.scheduler``, ``services.tickets``
+and ``services.uispec``. See
 ``docs/planner.md``.
 """
 
@@ -57,9 +58,19 @@ from spoolhq.services.planner.store import (
     render_draft,
     write_plan,
 )
+from spoolhq.services.planner.ui_spec import (
+    UI_SPEC_FILE,
+    UiSpecResult,
+    author_ui_spec,
+    design_policy,
+)
 from spoolhq.services.planner.validate import CheckedPlan, check_plan, next_id, parse_plan
 
 __all__ = [
+    "UI_SPEC_FILE",
+    "UiSpecResult",
+    "author_ui_spec",
+    "design_policy",
     "Authored",
     "author_cases",
     "check_answer",

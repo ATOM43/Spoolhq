@@ -75,6 +75,7 @@ from spoolhq.services.runloop.resolutions import (
 from spoolhq.services.runloop.resolver import as_judged
 from spoolhq.services.runloop.resume import RESUME_DELAY, ResumeTimer
 from spoolhq.services.runloop.shutdown import cancel_all
+from spoolhq.services.runloop.ui_spec import UiSpecStep, ensure_ui_spec
 from spoolhq.services.runloop.unverified import (
     Unverified,
     describe_unverified,
@@ -96,6 +97,8 @@ __all__ = [
     "folder_code_map",
     "left_for",
     "product_view",
+    "UiSpecStep",
+    "ensure_ui_spec",
     "Unverified",
     "describe_unverified",
     "unverified_items",
