@@ -21,7 +21,7 @@ Done when:
 - [x] macOS and `enabled: false` say why there is no sandbox
 - [x] The agent can still run lint and tests offline
 - [x] The docs describe it, and decision 130 is superseded
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+- [x] Lint and tests pass, and CI is green on Linux, macOS and Windows
 
 ## Progress
 
