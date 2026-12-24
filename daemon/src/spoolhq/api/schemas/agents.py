@@ -3,6 +3,7 @@
 from pydantic import BaseModel
 
 from spoolhq.services.agents import BackendInfo
+from spoolhq.services.agents.model import LoginSource
 from spoolhq.services.agents.suggestions import Source
 from spoolhq.services.codegraph import Graphify
 from spoolhq.services.modelcheck import CheckOutcome
@@ -21,6 +22,10 @@ class BackendView(BaseModel):
     reason: str | None
     policy_parts: dict[str, dict[str, bool]]
     usable: bool
+    login_source: LoginSource | None = None
+    """Where Claude Code's login comes from; None for the other backends."""
+    login_problem: str | None = None
+    """The login expired or couldn't be checked; None for a plain "not logged in"."""
 
     @classmethod
     def of(cls, info: BackendInfo) -> "BackendView":
@@ -35,6 +40,8 @@ class BackendView(BaseModel):
             reason=info.reason,
             policy_parts={role: dict(parts) for role, parts in info.policy_parts.items()},
             usable=info.usable,
+            login_source=info.login_source,
+            login_problem=info.login_problem,
         )
 
 

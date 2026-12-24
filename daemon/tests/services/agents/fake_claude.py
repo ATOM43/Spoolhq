@@ -5,8 +5,10 @@ adapter tests.
 
 ``--version`` prints ``--version-string``; ``auth status`` prints Claude Code's login
 JSON (exit 1 with ``--logged-out``, unless ``ANTHROPIC_API_KEY`` is set: then
-``api_key``); ``login status`` prints Codex's login line (``--auth-method api_key`` for
-an API key; exit 1 with ``--logged-out``). ``sandbox <flags> -- <command…>`` records its
+``api_key``, or ``CLAUDE_CODE_OAUTH_TOKEN`` is and ``--refuse-token`` isn't given: then
+``oauth_token``; ``--expires-at`` is its ``loginExpiresAt``);
+``login status`` prints Codex's login line (``--auth-method api_key`` for an API key;
+exit 1 with ``--logged-out``). ``sandbox <flags> -- <command…>`` records its
 argv to ``--record`` with ``.sandbox`` added, then runs the command (without a sandbox)
 and exits with its code, as Codex's ``codex sandbox`` would. Anything else is a run: it
 records its argv, cwd, environment variable names, ``ANTHROPIC_BASE_URL``, ``ANTHROPIC_AUTH_TOKEN``,
@@ -35,8 +37,16 @@ OPTIONS_WITH_VALUE = {
     "--sleep",
     "--exit-code",
     "--write",
+    "--expires-at",
 }
-FLAGS = {"--logged-out", "--spawn-child", "--stubs", "--ignore-sigint", "--ignore-sigterm"}
+FLAGS = {
+    "--logged-out",
+    "--refuse-token",
+    "--spawn-child",
+    "--stubs",
+    "--ignore-sigint",
+    "--ignore-sigterm",
+}
 # What Claude Code 2.1.302 leaves in its cwd with CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1.
 ENDPOINT_KEY = "SPOOLHQ_ENDPOINT_KEY_"
 STUB_FILES = (".env", ".env.local", ".npmrc", "package.json", "yarn.lock")
@@ -92,7 +102,14 @@ def main() -> int:
         method = "none" if logged_out else options.get("--auth-method", "claude.ai")
         if logged_out and os.environ.get("ANTHROPIC_API_KEY"):
             logged_out, method = False, "api_key"
-        print(json.dumps({"loggedIn": not logged_out, "authMethod": method}, indent=2))
+        elif os.environ.get("CLAUDE_CODE_OAUTH_TOKEN") and "--refuse-token" not in options:
+            logged_out, method = False, "oauth_token"
+        status = {
+            "loggedIn": not logged_out,
+            "authMethod": method,
+            "loginExpiresAt": options.get("--expires-at"),
+        }
+        print(json.dumps(status, indent=2))
         return 1 if logged_out else 0
 
     if "--ignore-sigint" in options:
@@ -127,6 +144,8 @@ def main() -> int:
     for name, value in os.environ.items():  # as a CLI error might quote its config (T84)
         if name.startswith(ENDPOINT_KEY):
             print(f"fake codex: key {value}", file=sys.stderr)
+    if token := os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):  # likewise (T115)
+        print(f"fake claude: token {token}", file=sys.stderr)
     print("fake claude: done", file=sys.stderr)
     time.sleep(float(options.get("--sleep", "0")))
     return int(options.get("--exit-code", "0"))

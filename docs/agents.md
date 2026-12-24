@@ -86,7 +86,7 @@ agents:
 2. no model is set;
 3. its backend isn't installed, isn't logged in, or can't enforce the policy for that role. A backend that reports policy parts per role is judged on that role's own. For Codex this includes a `worktrees_dir` under a temp folder.
 
-The message names the role: `the reviewer can't run: Claude Code is not logged in; run: claude auth login`. A run needs all three roles ([when it is checked](run-loop.md#every-role-is-checked)); planning, drafting and `spool plan generate` need the planner. Roles that share a backend and endpoint are asked once, and nothing falls back to another backend, endpoint or model.
+The message names the role: `the reviewer can't run: Claude Code's login expired; run: claude auth login`. A run needs all three roles ([when it is checked](run-loop.md#every-role-is-checked)); planning, drafting and `spool plan generate` need the planner. Roles that share a backend and endpoint are asked once, and nothing falls back to another backend, endpoint or model.
 
 **What it can't tell:** whether the account may use the model, or has quota left. The check starts no agent and makes no model request, and only a real request shows that. The **Test** button in the project's Settings makes one.
 
@@ -317,9 +317,35 @@ The contract suite checks it for every adapter (`test_the_agent_can_run_the_lint
 
 ## The environment allowlist
 
-One helper, `core.agent_policy.allowed_env`, builds the environment for every subprocess SpoolHQ scrubs: the agent CLIs (Claude Code, Codex, the Agent SDK's CLI), the gate commands and Graphify. Git inherits the daemon's environment. The `claude` process gets only these variables from the daemon's environment: `PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_*`, `TMPDIR`, `TMP`, `TEMP`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS`, `CLAUDE_CONFIG_DIR`, `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, `https_proxy`, `http_proxy`, `no_proxy`, `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, and on Windows `SYSTEMROOT`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `COMSPEC`, `PATHEXT`. It always adds `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` and `DISABLE_AUTOUPDATER=1`, and `ANTHROPIC_BASE_URL` with `ANTHROPIC_AUTH_TOKEN` when the backend has a `base_url` ([roles](#roles-and-backends)).
+One helper, `core.agent_policy.allowed_env`, builds the environment for every subprocess SpoolHQ scrubs: the agent CLIs (Claude Code, Codex, the Agent SDK's CLI), the gate commands and Graphify. Git inherits the daemon's environment, without `CLAUDE_CODE_OAUTH_TOKEN`. The `claude` process gets only these variables from the daemon's environment: `PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_*`, `TMPDIR`, `TMP`, `TEMP`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS`, `CLAUDE_CONFIG_DIR`, `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, `https_proxy`, `http_proxy`, `no_proxy`, `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, and on Windows `SYSTEMROOT`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `COMSPEC`, `PATHEXT`. It always adds `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` and `DISABLE_AUTOUPDATER=1`, and `ANTHROPIC_BASE_URL` with `ANTHROPIC_AUTH_TOKEN` when the backend has a `base_url` ([roles](#roles-and-backends)).
 
-`ANTHROPIC_API_KEY` is passed only for API billing. If it were in the environment, Claude Code would bill the API instead of the subscription, so a subscription login always wins: `detect()` checks `claude auth status` without the key first, and offers the key only when there is no subscription login. Tokens such as `GITHUB_TOKEN`, `CLICKUP_TOKEN` and `SPOOLHQ_TOKEN` never reach the agent.
+### Claude Code's login
+
+`detect()` asks `claude auth status` for a login in this order, the next one only when Claude Code said the one before is missing (T115):
+
+| Login | How to get it | Passed to `claude` as | Billing |
+| --- | --- | --- | --- |
+| Saved login | `claude auth login` | nothing; Claude Code reads its own files | subscription |
+| `CLAUDE_CODE_OAUTH_TOKEN` in the daemon's environment | `claude setup-token` | the same variable, for that process only | subscription |
+| `ANTHROPIC_API_KEY` in the daemon's environment | the Anthropic Console | the same variable, for that process only | API |
+
+- An empty variable counts as not set. Neither is passed when a login before it was found: with the key in its environment, Claude Code would bill the API instead of the subscription.
+- Neither is ever passed with a custom `base_url`, or to Codex, the gates or git. The Agent SDK gets only [its own key](#the-api-key-and-never-a-subscription-login).
+- Claude Code removes the token from the agent's commands (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`). **A command's shell still loads your shell profile.** If `~/.bashrc` contains the token itself, every command gets it back; a line that fetches it from the keyring yields an empty value, since the sandbox can't reach the keyring. `claude auth login` avoids the question.
+- SpoolHQ never reads `~/.bashrc` or Claude Code's credential files. A variable set only for interactive shells isn't in the environment of a daemon started from the desktop.
+- **Check again** in Settings → Agents asks the daemon again, so a new saved login needs no restart. A new variable does: a process's environment is fixed when it starts.
+
+When a login can't be used, the message says which of these it is:
+
+| Case | Message |
+| --- | --- |
+| Claude Code said there is no login | `Claude Code is not logged in; run: claude auth login, or start SpoolHQ with …` |
+| `loginExpiresAt` has passed | `Claude Code's login expired; run: claude auth login` |
+| No usable answer: a timeout, the bubblewrap message, unreadable output | `Could not check Claude Code's login: <reason>` |
+
+A failed check still means the backend can't run. It quotes at most 200 characters of the CLI's output, without emails or anything that looks like a token. Codex's check follows the same rule: only its own `Not logged in` counts as that.
+
+Tokens such as `GITHUB_TOKEN`, `CLICKUP_TOKEN` and `SPOOLHQ_TOKEN` never reach the agent.
 
 `detect()` runs `claude --version` and `claude auth status` as argument lists, with a 15 s timeout and the same scrubbed environment. Claude Code 2.1.259 or newer is required (`--permission-prompts` first shipped there); an older one is refused with `Claude Code 2.1.200 is too old; SpoolHQ needs 2.1.259 or newer (run: claude update)`.
 
@@ -556,7 +582,7 @@ Lists the detected backends (with `--project <name>`, the roles instead; see [ro
 ```text
 claude-code-cli
   installed  yes (2.1.302)
-  login      yes (claude.ai, subscription)
+  login      yes (claude.ai, subscription, saved login)
   policy     yes (enforceable)
 
 codex-cli
@@ -582,7 +608,7 @@ claude-agent-sdk
 
 Without a key the login line reads `no (run: spool secrets set anthropic)`.
 
-It exits 0 even when nothing is installed; the output then says how to install each CLI and log in (`claude auth login`, `codex login`).
+It exits 0 even when nothing is installed; the output then says how to install each CLI and log in ([Claude Code](#claude-codes-login), `codex login`).
 
 ## Repo safety
 

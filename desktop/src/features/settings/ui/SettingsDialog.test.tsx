@@ -187,6 +187,44 @@ describe("Settings", () => {
     expect(within(dialog).getByText(/found · 0.9.92/)).toBeInTheDocument();
   });
 
+  it("shows how Claude Code is logged in, every way to log in, and a failed check", async () => {
+    backends = [backend("claude-code-cli", { logged_in: false })];
+    renderDialog();
+    const dialog = await openSettings();
+    expect(
+      await within(dialog).findByText(/Not logged in\. Do one of/),
+    ).toBeInTheDocument();
+    for (const way of [
+      /claude auth login/,
+      /CLAUDE_CODE_OAUTH_TOKEN/,
+      /ANTHROPIC_API_KEY/,
+    ]) {
+      expect(within(dialog).getByText(way)).toBeInTheDocument();
+    }
+
+    const again = () =>
+      userEvent.click(
+        within(dialog).getByRole("button", { name: "Check again" }),
+      );
+    const problem = "Could not check Claude Code's login: no answer";
+    backends = [
+      backend("claude-code-cli", { logged_in: false, login_problem: problem }),
+    ];
+    await again();
+    expect(await within(dialog).findByText(problem)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Not logged in/)).toBeNull();
+
+    for (const [source, text] of [
+      ["oauth_token", "Logged in (OAuth token)"],
+      ["api_key", "Logged in (API key)"],
+      ["saved", "Logged in (saved login)"],
+    ] as const) {
+      backends = [backend("claude-code-cli", { login_source: source })];
+      await again();
+      expect(await within(dialog).findByText(text)).toBeInTheDocument();
+    }
+  });
+
   it("saves a secret without keeping its value in the DOM or the cache", async () => {
     secrets.github = { set: true, source: "keychain" };
     const client = renderDialog();

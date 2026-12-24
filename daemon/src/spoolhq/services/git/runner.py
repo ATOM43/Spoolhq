@@ -53,6 +53,7 @@ ENV_REMOVED = (
     "GIT_OBJECT_DIRECTORY",
     "GIT_ALTERNATE_OBJECT_DIRECTORIES",
     "GIT_PREFIX",
+    "CLAUDE_CODE_OAUTH_TOKEN",  # the user's Claude login; only `claude` gets it (T115)
 )
 # For remote calls: ssh fails at once instead of asking for a passphrase nobody sees.
 SSH_BATCH_COMMAND = "ssh -o BatchMode=yes"

@@ -57,7 +57,9 @@ def check_model(backend: str, model: str | None, base_url: str | None, home: Pat
     info = runner.detect()
     if not info.usable:
         outcome: CheckOutcome = (
-            "not_authenticated" if info.installed and not info.logged_in else "unavailable"
+            "not_authenticated"
+            if info.installed and not info.logged_in and info.login_problem is None
+            else "unavailable"
         )
         return ModelCheck(outcome, info.reason or f"{backend} is not available")
     scratch = home / "model-test"

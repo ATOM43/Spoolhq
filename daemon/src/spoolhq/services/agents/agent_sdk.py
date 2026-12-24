@@ -33,7 +33,6 @@ from spoolhq.services.agents.claude_cli import (
     format_version,
     parse_version,
     platform_reason,
-    probe,
 )
 from spoolhq.services.agents.claude_config import (
     API_KEY_VAR,
@@ -50,6 +49,7 @@ from spoolhq.services.agents.claude_config import (
 from spoolhq.services.agents.claude_stream import ClaudeStreamParser
 from spoolhq.services.agents.codex_config import ROLES, refusal, required_parts
 from spoolhq.services.agents.endpoint import KEYRING_SERVICE, endpoint_token, missing_token
+from spoolhq.services.agents.login import probe
 from spoolhq.services.agents.model import (
     FORBIDDEN_COMMAND_CHARS,
     AgentPolicy,

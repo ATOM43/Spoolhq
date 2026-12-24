@@ -67,6 +67,7 @@ def test_run_git_sets_options_and_environment(
         return subprocess.CompletedProcess(command, 0, "out", "err")
 
     monkeypatch.setenv("GIT_INDEX_FILE", "/elsewhere/index")
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "users-login")
     patch_module(monkeypatch, runner, "subprocess", run=fake_run)
     result = runner.run_git(["status", "--", "a b"], wt_repo, timeout=5)
 
@@ -104,6 +105,7 @@ def test_run_git_sets_options_and_environment(
     assert env["LC_ALL"] == "C"
     assert env["LANGUAGE"] == "C"
     assert "GIT_INDEX_FILE" not in env
+    assert "CLAUDE_CODE_OAUTH_TOKEN" not in env
 
 
 def test_hook_and_signing_overrides_come_before_the_subcommand(

@@ -43,6 +43,7 @@ CREDENTIAL_PATHS: tuple[str, ...] = (
 FORBIDDEN_COMMAND_CHARS = frozenset(";&|<>$`()*?[]{}\\\n\r")
 
 Billing = Literal["subscription", "api", "unknown"]
+LoginSource = Literal["saved", "oauth_token", "api_key"]
 
 
 class PolicyError(ValueError):
@@ -349,6 +350,12 @@ class BackendInfo:
     enforces the whole policy or nothing (Claude Code)."""
     path: str | None = None
     """The full path of the CLI that was found, when installed."""
+    login_source: LoginSource | None = None
+    """Where Claude Code's login comes from: its own saved one, ``CLAUDE_CODE_OAUTH_TOKEN``
+    or ``ANTHROPIC_API_KEY``; None for the other backends and custom endpoints."""
+    login_problem: str | None = None
+    """Why the login can't be used although the CLI didn't say "not logged in": it expired,
+    or the check failed (T115)."""
 
     @property
     def usable(self) -> bool:

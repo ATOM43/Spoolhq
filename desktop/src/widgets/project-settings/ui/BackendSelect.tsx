@@ -19,6 +19,9 @@ function markOf(name: string, backends: Backend[]) {
   if (!backend.installed) {
     return { label: "Not installed", reason };
   }
+  if (backend.login_problem) {
+    return { label: "Login problem", reason };
+  }
   if (!backend.logged_in) {
     return {
       label: name === "claude-agent-sdk" ? "Needs an API key" : "Not logged in",

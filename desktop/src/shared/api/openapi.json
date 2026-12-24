@@ -4077,6 +4077,33 @@
           "usable": {
             "type": "boolean",
             "title": "Usable"
+          },
+          "login_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "saved",
+                  "oauth_token",
+                  "api_key"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login Source"
+          },
+          "login_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login Problem"
           }
         },
         "type": "object",

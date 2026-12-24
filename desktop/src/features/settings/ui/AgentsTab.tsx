@@ -19,6 +19,12 @@ import { SET_UP_FIRST, useAgentBlocker } from "../model/queries";
 
 import { EndpointsSection } from "./EndpointsSection";
 
+const LOGIN_SOURCES = {
+  saved: "saved login",
+  oauth_token: "OAuth token",
+  api_key: "API key",
+};
+
 /** Amber only when it blocks the user (no backend ready at all); the optional SDK key
  * never does. */
 function BackendStatus({
@@ -45,19 +51,32 @@ function BackendStatus({
     );
   }
   if (!backend.logged_in) {
+    const tone = blocking ? "text-warning" : "text-ink-muted";
+    const { login, ways } = label(backend.name);
+    // An expired login or a failed check isn't "not logged in" (T115).
+    const problem = backend.login_problem;
     return (
-      <span
-        className={`flex items-center gap-1.5 ${blocking ? "text-warning" : "text-ink-muted"}`}
-      >
-        <CircleX aria-hidden className="size-4" />
-        Not logged in — {label(backend.name).login}
-      </span>
+      <>
+        <span className={`flex items-center gap-1.5 ${tone}`}>
+          <CircleX aria-hidden className="size-4 shrink-0" />
+          {problem ??
+            (ways ? "Not logged in. Do one of:" : `Not logged in — ${login}`)}
+        </span>
+        {ways && !problem ? (
+          <ul className="ml-5.5 list-disc pl-4 text-xs text-ink-muted">
+            {ways.map((way) => (
+              <li key={way}>{way}</li>
+            ))}
+          </ul>
+        ) : null}
+      </>
     );
   }
   return (
     <span className="flex items-center gap-1.5 text-success">
       <CircleCheck aria-hidden className="size-4" />
       Logged in
+      {backend.login_source ? ` (${LOGIN_SOURCES[backend.login_source]})` : ""}
     </span>
   );
 }

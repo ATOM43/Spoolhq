@@ -11,9 +11,7 @@ import dataclasses
 import json
 import os
 import shutil
-import subprocess
 import sys
-import tempfile
 import threading
 import tomllib
 from collections.abc import Callable, Sequence
@@ -36,6 +34,7 @@ from spoolhq.services.agents.codex_stream import NO_COMMAND, SPOOLHQ_NOTE, Codex
 from spoolhq.services.agents.egress import check as egress_check
 from spoolhq.services.agents.egress import sandbox_argv, self_command
 from spoolhq.services.agents.endpoint import CustomEndpoint, endpoint_token, missing_token
+from spoolhq.services.agents.login import Probed, probe, unchecked
 from spoolhq.services.agents.model import (
     AgentEvent,
     AgentPolicy,
@@ -56,13 +55,14 @@ from spoolhq.services.agents.runner import (
 
 MIN_VERSION = (0, 166, 0)
 """The version whose docs the flags and overrides were checked against."""
-DETECT_TIMEOUT_S = 15.0
 SYSTEM_CONFIG = Path("/etc/codex/config.toml")
 INSTALL_HINT = (
     "Codex CLI is not installed; install it (https://learn.chatgpt.com/docs/codex/cli), "
     "then log in with: codex login"
 )
 LOGIN_HINT = "Codex CLI is not logged in; run: codex login"
+NOT_LOGGED_IN = "not logged in"
+"""What ``codex login status`` prints, in lower case, with exit 1."""
 LINUX_PACKAGES_REASON = (
     "Codex's sandbox needs bubblewrap on PATH; install it (Fedora: sudo dnf install "
     "bubblewrap; Debian/Ubuntu: sudo apt install bubblewrap)"
@@ -157,25 +157,11 @@ class CodexCliRunner:
         found = self._which("codex")
         return (found,) if found else None
 
-    def _probe(self, argv: Sequence[str], *, stderr: bool = True) -> tuple[int, str] | None:
-        try:
-            with tempfile.TemporaryDirectory(
-                prefix="spoolhq-codex-", ignore_cleanup_errors=True
-            ) as cwd:
-                completed = subprocess.run(  # noqa: S603 - fixed argument list, no shell
-                    list(argv),
-                    cwd=cwd,
-                    env=self._env(),
-                    stdin=subprocess.DEVNULL,
-                    capture_output=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    timeout=DETECT_TIMEOUT_S,
-                    check=False,
-                )
-        except (OSError, subprocess.SubprocessError):
-            return None
-        return completed.returncode, completed.stdout + (completed.stderr if stderr else "")
+    def _probe(self, argv: Sequence[str], *, stderr: bool = True) -> Probed | None:
+        probed = probe(argv, self._env())
+        if probed is None or not stderr:
+            return probed
+        return probed._replace(stdout=probed.stdout + probed.stderr, stderr="")
 
     def _sandbox_reason(self) -> tuple[str | None, bool]:
         """(why the OS sandbox can't run Codex's profile here, whether deny rules hold)."""
@@ -207,6 +193,7 @@ class CodexCliRunner:
         version = format_version(parsed) if parsed else probed[1].strip() or None
 
         method: str | None
+        problem: str | None = None
         if self.endpoint is not None:  # resolved with its key, or it would be refused
             logged_in, method, login_hint = True, "endpoint key", LOGIN_HINT
         elif self.base_url is not None:
@@ -218,6 +205,8 @@ class CodexCliRunner:
             logged_in = status is not None and status[0] == 0
             method = login_method(status[1]) if status is not None and logged_in else None
             login_hint = LOGIN_HINT
+            if not logged_in and (status is None or NOT_LOGGED_IN not in status.stdout.lower()):
+                login_hint = problem = unchecked("Codex CLI", status)
 
         parts: dict[str, dict[str, bool]] = {}
         reason: str | None
@@ -245,6 +234,7 @@ class CodexCliRunner:
             reason=reason,
             policy_parts=parts,
             path=cmd[0],
+            login_problem=problem,
         )
 
     def list_models(self) -> tuple[str, ...] | None:
@@ -324,8 +314,8 @@ class CodexCliRunner:
             network_proxy=uses_network_proxy(policy, self._platform),
         )
         if not policy.read_only:  # the writing profile: check no network gets out (T75)
-            probe = self._egress_probe or self_command()
-            check_argv = sandbox_argv(argv, cmd, policy.worktree, probe, PROFILE)
+            egress = self._egress_probe or self_command()
+            check_argv = sandbox_argv(argv, cmd, policy.worktree, egress, PROFILE)
             leaked = egress_check(check_argv, policy.worktree, env, self._platform)
             if leaked is not None:
                 return parser.finish(Outcome.ERROR, leaked)

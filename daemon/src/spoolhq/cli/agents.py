@@ -30,6 +30,14 @@ ROLES: tuple[Role, ...] = ("planner", "implementer", "reviewer")
 
 NONE = "-"
 LOGIN_COMMANDS = {"codex-cli": "codex login", "claude-agent-sdk": "spool secrets set anthropic"}
+CLAUDE_LOGIN = (
+    "claude auth login; or start SpoolHQ with CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY set"
+)
+LOGIN_SOURCES = {
+    "saved": "saved login",
+    "oauth_token": "login from CLAUDE_CODE_OAUTH_TOKEN",
+    "api_key": "key from ANTHROPIC_API_KEY",
+}
 
 
 def describe(info: BackendInfo) -> list[str]:
@@ -43,9 +51,12 @@ def describe(info: BackendInfo) -> list[str]:
     if info.path:
         lines.append(f"  path       {info.path}")
     if info.logged_in:
-        lines.append(f"  login      yes ({info.auth_method or NONE}, {info.billing})")
+        source = f", {LOGIN_SOURCES[info.login_source]}" if info.login_source else ""
+        lines.append(f"  login      yes ({info.auth_method or NONE}, {info.billing}{source})")
+    elif info.login_problem:
+        lines.append(f"  login      {info.login_problem}")
     else:
-        lines.append(f"  login      no (run: {LOGIN_COMMANDS.get(info.name, 'claude auth login')})")
+        lines.append(f"  login      no (run: {LOGIN_COMMANDS.get(info.name, CLAUDE_LOGIN)})")
     if info.policy_enforceable:
         lines.append("  policy     yes (enforceable)")
     else:

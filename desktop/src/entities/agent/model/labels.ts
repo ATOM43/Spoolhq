@@ -2,10 +2,22 @@ import type { Agents } from "./queries";
 
 export type Backend = Agents["backends"][number];
 
-const LABELS: Record<string, { title: string; login: string }> = {
+interface Label {
+  title: string;
+  login: string;
+  /** Every way to log in, when there is more than one. */
+  ways?: string[];
+}
+
+const LABELS: Record<string, Label> = {
   "claude-code-cli": {
     title: "Claude Code",
-    login: "run `claude` in a terminal to log in",
+    login: "run `claude auth login` in a terminal",
+    ways: [
+      "Run `claude auth login` in a terminal",
+      "Start SpoolHQ with CLAUDE_CODE_OAUTH_TOKEN set (`claude setup-token` makes one)",
+      "Start SpoolHQ with ANTHROPIC_API_KEY set (billed per use)",
+    ],
   },
   "codex-cli": { title: "Codex", login: "run `codex login` in a terminal" },
   "claude-agent-sdk": {
@@ -15,6 +27,6 @@ const LABELS: Record<string, { title: string; login: string }> = {
 };
 
 /** A backend's display name and how to log in to it. */
-export function backendLabel(name: string) {
+export function backendLabel(name: string): Label {
   return LABELS[name] ?? { title: name, login: "log in to it in a terminal" };
 }

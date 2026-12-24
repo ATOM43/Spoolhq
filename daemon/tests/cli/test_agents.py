@@ -55,7 +55,7 @@ def test_lists_the_installed_backend(tmp_path: Path, monkeypatch: pytest.MonkeyP
         "claude-code-cli\n"
         "  installed  yes (2.1.302)\n"
         f"  path       {sys.executable}\n"
-        "  login      yes (claude.ai, subscription)\n"
+        "  login      yes (claude.ai, subscription, saved login)\n"
         "  policy     yes (enforceable)\n"
         "\n"
         "graphify\n"
@@ -185,9 +185,28 @@ def test_not_logged_in_and_not_enforceable() -> None:
     assert agents_cli.describe(info) == [
         "claude-code-cli",
         "  installed  yes (2.1.302)",
-        "  login      no (run: claude auth login)",
+        "  login      no (run: claude auth login; or start SpoolHQ with "
+        "CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY set)",
         "  policy     no: run SpoolHQ inside WSL2",
     ]
+
+
+def test_a_failed_check_is_not_shown_as_logged_out(
+    workspace: Path, projects_dir: Path, fake_backend: FakeBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code = "import sys; print('2.1.302' if '--version' in sys.argv else 'what?')"
+    agent = ClaudeCliRunner(
+        claude_cmd=[sys.executable, "-c", code], platform="linux", which=sandbox_which, model="m"
+    )
+    message = "Could not check Claude Code's login: unknown answer (exit 0): what?"
+    use(monkeypatch, agent)
+    output = runner.invoke(app, ["agents"]).output
+    assert f"  login      {message}\n" in output
+    assert "claude auth login" not in output
+
+    fake_backend("claude-code-cli", agent)
+    result = runner.invoke(app, ["agents", "--project", "demo"])
+    assert f"not ready: the planner can't run: {message}" in result.output
 
 
 def test_backends_are_separated_by_a_blank_line(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -29,9 +29,10 @@ from spoolhq.services.agents import (
     claude_cli,
     process,
 )
-from spoolhq.services.agents.claude_cli import INSTALL_HINT, LOGIN_HINT
+from spoolhq.services.agents.claude_cli import INSTALL_HINT, LOGIN_HINT, NO_TOKEN_NOTE
 from spoolhq.services.agents.claude_config import build_argv
 from spoolhq.services.agents.endpoint import LOCAL_TOKEN
+from spoolhq.services.agents.login import Probed
 from spoolhq.services.agents.model import CREDENTIAL_PATHS
 from tests.conftest import (
     AGENT_FIXTURES,
@@ -143,11 +144,12 @@ def test_not_logged_in_raises(
     tmp_path: Path, policy: AgentPolicy, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
     logged_out = runner(tmp_path, "--logged-out")
     info = logged_out.detect()
     assert (info.logged_in, info.auth_method, info.billing) == (False, "none", "unknown")
     assert info.policy_enforceable
-    assert info.reason == LOGIN_HINT
+    assert info.reason == LOGIN_HINT + NO_TOKEN_NOTE
     with pytest.raises(BackendUnavailableError, match="claude auth login"):
         logged_out.run(
             AGENT_PROMPT, policy, BUDGET, on_event=lambda e: None, cancel=threading.Event()
@@ -198,19 +200,19 @@ def test_macos_is_enforceable_and_others_are_not(monkeypatch: pytest.MonkeyPatch
 
 
 def test_auth_status_that_is_not_json(monkeypatch: pytest.MonkeyPatch) -> None:
-    def probe(self: ClaudeCliRunner, argv: list[str], env: dict[str, str]) -> tuple[int, str]:
-        return (0, "2.1.302 (Claude Code)") if argv[-1] == "--version" else (0, "[1]")
+    def probe(self: ClaudeCliRunner, argv: list[str], env: dict[str, str]) -> Probed:
+        return Probed(0, "2.1.302 (Claude Code)" if argv[-1] == "--version" else "[1]")
 
     monkeypatch.setattr(claude_cli.ClaudeCliRunner, "_probe", probe)
     info = ClaudeCliRunner(claude_cmd=["claude"], platform="darwin").detect()
-    assert (info.logged_in, info.auth_method) == (True, None)
-    assert info.billing == "unknown"
+    assert (info.logged_in, info.auth_method, info.billing) == (False, None, "unknown")
+    assert info.reason == "Could not check Claude Code's login: unknown answer (exit 0)"
 
 
-def fake_probe(self: ClaudeCliRunner, argv: list[str], env: dict[str, str]) -> tuple[int, str]:
+def fake_probe(self: ClaudeCliRunner, argv: list[str], env: dict[str, str]) -> Probed:
     if argv[-1] == "--version":
-        return 0, "2.1.302 (Claude Code)\n"
-    return 0, json.dumps({"loggedIn": True, "authMethod": "claude.ai"})
+        return Probed(0, "2.1.302 (Claude Code)\n")
+    return Probed(0, json.dumps({"loggedIn": True, "authMethod": "claude.ai"}))
 
 
 # --- running ------------------------------------------------------------------------
@@ -438,7 +440,9 @@ def test_api_key_billing_passes_the_key_and_the_budget(
     tmp_path: Path, policy: AgentPolicy, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "")  # empty counts as not set
     agent = runner(tmp_path, "--logged-out")
+    assert agent.detect().login_source == "api_key"
     assert (agent.detect().billing, agent.detect().auth_method) == ("api", "api_key")
     budget = Budget(max_turns=3, max_usd=Decimal("1.25"), max_tokens=None)
     result = run(agent, policy, budget)

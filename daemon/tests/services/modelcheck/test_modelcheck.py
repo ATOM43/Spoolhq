@@ -60,6 +60,19 @@ class LoggedOut(FakeRunner):
         return BackendInfo(**{**vars(info), "logged_in": False, "reason": "not logged in"})
 
 
+def test_a_failed_login_check_is_not_a_logged_out_backend(
+    fake_backend: FakeBackend, home: Path
+) -> None:
+    class Unchecked(FakeRunner):
+        def detect(self) -> BackendInfo:
+            info = {**vars(super().detect()), "logged_in": False}
+            return BackendInfo(**{**info, "reason": "could not", "login_problem": "could not"})
+
+    fake_backend("claude-code-cli", Unchecked([]))
+    result = check_model("claude-code-cli", "m", None, home)
+    assert (result.outcome, result.message) == ("unavailable", "could not")
+
+
 def test_a_logged_out_backend_is_not_authenticated(fake_backend: FakeBackend, home: Path) -> None:
     fake_backend("claude-code-cli", LoggedOut(AGENT_FIXTURES / "success_writes_file.jsonl"))
     result = check_model("claude-code-cli", "claude-opus-5-5", None, home)

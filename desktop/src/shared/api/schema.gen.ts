@@ -1273,6 +1273,10 @@ export interface components {
             };
             /** Usable */
             usable: boolean;
+            /** Login Source */
+            login_source?: ("saved" | "oauth_token" | "api_key") | null;
+            /** Login Problem */
+            login_problem?: string | null;
         };
         /** ChangeView */
         ChangeView: {
