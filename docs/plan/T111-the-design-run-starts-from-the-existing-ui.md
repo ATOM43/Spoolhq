@@ -12,7 +12,7 @@ Done when:
 - [x] A new screen names the screen that leads to it
 - [x] A UI fix gives no new screens
 - [ ] A re-plan lists where the old spec and the code differ
-- [ ] Lint and tests pass, and CI is green on Linux
+- [x] Lint and tests pass, and CI is green on Linux
 
 ## Progress
 
