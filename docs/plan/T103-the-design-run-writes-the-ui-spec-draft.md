@@ -15,7 +15,7 @@ Done when:
 - [x] Every image is mapped or flagged
 - [x] Assumptions are listed in the draft
 - [x] A model that can't read images gives a clear error
-- [ ] Lint and tests pass, and CI is green on Linux
+- [x] Lint and tests pass, and CI is green on Linux
 
 ## Progress
 
