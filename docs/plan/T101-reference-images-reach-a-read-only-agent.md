@@ -15,7 +15,7 @@ Done when:
 - [x] A writing role can't be given images
 - [x] At least one real backend named the colours in the right order; for any other, the command to check it is in the report
 - [x] T102, T103 and T111 are in the plan
-- [ ] Lint and tests pass, and CI is green on Linux
+- [x] Lint and tests pass, and CI is green on Linux
 
 ## Progress
 
