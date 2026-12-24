@@ -18,7 +18,8 @@ spoolhq/
     schemas/        # Pydantic request/response models
   services/     # domain logic, one package per domain:
                 # projects, tickets, scheduler, runs, git, github, agents, context,
-                # gates, review, planner, templates, codegraph, runloop, tracker, secrets
+                # gates, review, planner, templates, codegraph, runloop, tracker, secrets,
+                # uispec
   cli/          # Typer commands (main.py) + API client (client.py)
   templates/    # built-in project templates (package data, not Python modules)
 ```
@@ -133,6 +134,8 @@ The code is `services/review/`: `ReviewInputs`, `ItemVerdict` and `ReviewResult`
 The planner turns the workspace's `CONTEXT.md` into draft tickets. `generate_plan(project, runner, …)` runs a read-only agent (`Read`, `Glob`, `Grep`, the reviewer's policy) in the project's repository with the spec, an optional template description and the tickets that must be kept; its `<plan>` JSON block is validated in code (schema, ids, the ticket store, the scheduler's plan validation), retried once with the errors, and written as `draft` ticket files, all or nothing. `<workspace>/.spoolhq/plan.json` records each draft's SHA-256, so a re-plan keeps the drafts you edited and replaces only the unedited ones. `approve_plan` moves every draft to `ready` in one step; nothing runs before that. The rules are in [planner.md](planner.md).
 
 The code is `services/planner/`: the plan schema in `model.py`, parsing and checking in `validate.py`, the prompt in `prompt.py` (template `services/context/prompts/planner.md.j2`, overridable in `<workspace>/prompts/`), draft files, hashes and approval in `store.py`, `generate_plan` in `planner.py` and `draft_tickets` (drafting tickets from a request, no files written) in `draft.py`. It may import `services.agents`, `services.context`, `services.projects`, `services.scheduler` and `services.tickets` (an import-linter contract forbids review, runs and tracker). `spool plan generate|show|approve` (in `cli/plan.py`) call it directly; for the API, `PlanJobs` (`services/runloop/planning.py`) runs it on a daemon worker thread and records a run of kind `plan` in the run log, and `api/routers/plan.py` exposes generate (202) and approve; `DraftJobs` (`services/runloop/drafting.py`) runs `draft_tickets` as a job recorded as a `draft` run, `api/routers/drafts.py` exposes it, and the batch save is `create_tickets` in `services/scheduler/create.py`. `slugify` lives in `core/ids.py`, since both branch names and draft file names use it.
+
+The UI spec is `services/uispec/`: the parsed spec, the limits and the problem codes in `model.py`, cutting the text into sections in `scan.py`, `parse_ui_spec` in `parse.py`, and `select`, `shared_text` and `check_references` in `select.py`. It is pure text in, text out, and imports no other service package (an import-linter contract checks this). Nothing calls it before T103. The format is in [ui-spec.md](ui-spec.md).
 
 ## Templates
 

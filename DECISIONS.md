@@ -759,3 +759,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 753 · Reference images are part of the policy, for read-only roles only · docs/decisions/agents.md
 754 · Reference images are PNG or JPEG only, decided by the first bytes · docs/decisions/agents.md
 755 · Reference images are checked twice: when they go on the policy, and again before a run starts anything · docs/decisions/agents.md
+756 · One UI spec for the whole plan, and each ticket gets a selection of it · docs/decisions/projects-tickets.md
+757 · A screen's route is a field, not part of its heading · docs/decisions/projects-tickets.md
+758 · Every status of a screen has its own required fields · docs/decisions/projects-tickets.md
