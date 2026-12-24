@@ -55,7 +55,7 @@ def test_next_follows_the_run_to_its_end(daemon: TestClient, git_repo: Path) -> 
     assert lines[0] == "T07 · Parse slugs · run 1"
     assert "T07 attempt 1 · implement (initial)" in lines
     assert any(line.startswith("T07 attempt 1 · commit · ") for line in lines)
-    assert "T07 attempt 1 · gates · ✓ passed" in lines
+    assert "T07 attempt 1 · gates · ✓ passed · no sandbox: test" in lines
     assert "T07 attempt 1 · review · approved" in lines
     assert any(line.startswith("T07 · integrate · merged ") for line in lines)
     assert lines[-1] == "T07 · done"

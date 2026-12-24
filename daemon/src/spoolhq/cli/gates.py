@@ -11,8 +11,18 @@ from typing import Annotated
 import typer
 
 from spoolhq.cli.common import fail, settings
-from spoolhq.services.gates import GATE_OK, GateResult, GateRun, GateStatus, run_gates
+from spoolhq.core.config import home_dir
+from spoolhq.services.gates import (
+    GATE_OK,
+    GateResult,
+    GateRun,
+    GateStatus,
+    SandboxError,
+    Unsandboxed,
+    run_gates,
+)
 from spoolhq.services.projects import ProjectError, load_project
+from spoolhq.services.runloop import sandbox
 
 gates_app = typer.Typer(
     name="gates",
@@ -59,13 +69,22 @@ def run_command(
 
     log_dir = Path(tempfile.mkdtemp(prefix="spoolhq-gates-"))
     typer.echo(f"logs: {log_dir}")
-    run = run_gates(
-        folder,
-        project_settings.commands.model_dump(),
-        project_settings.gates.command_timeouts(),
-        log_dir,
-        smoke_enabled=project_settings.gates.smoke.enabled,
-    )
+    chosen = sandbox.gate_sandbox(project_settings, home_dir())
+    if isinstance(chosen, Unsandboxed):
+        typer.echo(f"no sandbox: {chosen.reason}")
+    else:
+        typer.echo("sandbox: bubblewrap")
+    try:
+        run = run_gates(
+            folder,
+            project_settings.commands.model_dump(),
+            project_settings.gates.command_timeouts(),
+            log_dir,
+            sandbox=chosen,
+            smoke_enabled=project_settings.gates.smoke.enabled,
+        )
+    except SandboxError as exc:
+        fail(f"error: {exc}")
     print_run(run)
     if not run.passed:
         raise typer.Exit(code=1)

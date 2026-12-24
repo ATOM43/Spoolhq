@@ -16,10 +16,18 @@ from pathlib import Path
 
 import pytest
 
-from spoolhq.services.gates import GateStatus, try_command
+from spoolhq.services.gates import (
+    DEFAULT_TIMEOUTS,
+    Bubblewrap,
+    GateStatus,
+    run_gates,
+    try_command,
+)
 from spoolhq.services.templates import check_template
+from spoolhq.services.templates.contract import load_contract
 from spoolhq.services.templates.generate import init_repo, render
 from spoolhq.services.templates.sources import open_template
+from tests.conftest import UNSANDBOXED
 
 pytestmark = [
     pytest.mark.integration,
@@ -132,6 +140,23 @@ def test_the_contract_check_runs_smoke_and_passes(tmp_path: Path) -> None:
     assert result.passed, (result.problems, result.notes)
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="bubblewrap exists only on Linux")
+def test_a_generated_project_passes_every_gate_in_the_sandbox(tmp_path: Path) -> None:
+    """Install, lint, test and smoke with real Chromium, in an empty gate cache (T118)."""
+    path = tmp_path / "demo"
+    with open_template(TEMPLATE, None) as template:
+        render(template, path, "demo")
+        commands = load_contract(template.root, template.label).commands.gates()
+    init_repo(path, "main", None)
+    cache = tmp_path / "gate-cache"
+    sandbox = Bubblewrap(tmp_path / "home", cache)
+    gates = run_gates(path, commands, DEFAULT_TIMEOUTS, tmp_path / "logs", sandbox=sandbox)
+    assert gates.passed, gates.first_failure
+    ran = {r.name for r in gates.results if r.status is GateStatus.PASSED}
+    assert ran >= {"install", "lint", "test", "smoke"}
+    assert list((cache / "cache" / "ms-playwright").glob("chromium*"))
+
+
 def test_a_fresh_project_passes(clean: Path) -> None:
     result = smoke(clean)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -199,5 +224,5 @@ def test_a_backend_that_never_answers_times_out(clean: Path) -> None:
 def test_the_gate_s_timeout_leaves_nothing_running(clean: Path) -> None:
     # The backend never answers, so the gate's limit stops the recipe mid-wait.
     edit(clean, HEALTH_ROUTER, '    return Health(status="ok")', "    raise RuntimeError")
-    result = try_command("smoke", "just smoke", clean, 20)
+    result = try_command("smoke", "just smoke", clean, 20, sandbox=UNSANDBOXED)
     assert result.status is GateStatus.TIMED_OUT

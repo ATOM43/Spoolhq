@@ -6,7 +6,7 @@ from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runloop import RunLoop
 from spoolhq.services.runloop.preinstall import LOG_DIR, stamp_text
 from spoolhq.services.runs import AttemptStatus, RunRegistry, RunStatus, attempt_dir
-from tests.conftest import commit_file, fake_tool_cmd
+from tests.conftest import UNSANDBOXED, commit_file, fake_tool_cmd
 from tests.services.runloop.conftest import PASSING, LoopFactory, Transcripts, failing
 from tests.services.runloop.test_machine import log_of, phases, run_once, ticket_status
 
@@ -140,19 +140,19 @@ def test_an_unchanged_lockfile_and_command_still_skip_install(
     assert ran.read_text(encoding="utf-8") == "ran\n"
 
 
-def test_the_stamp_is_the_bare_command_without_a_lockfile(repo: Path) -> None:
-    assert stamp_text(repo, "just install") == "just install"
+def test_the_stamp_is_the_command_and_the_sandbox_without_a_lockfile(repo: Path) -> None:
+    assert stamp_text(repo, "just install", UNSANDBOXED) == "just install\nsandbox: none"
     (repo / "frontend").mkdir()
     commit_file(repo, "frontend/pnpm-lock.yaml", "lockfileVersion: 9\n", "lock")
-    first = stamp_text(repo, "just install")
-    assert first.startswith("just install\n") and len(first.splitlines()[1]) == 64
+    first = stamp_text(repo, "just install", UNSANDBOXED)
+    assert first.startswith("just install\nsandbox: none\n") and len(first.splitlines()[2]) == 64
     (repo / "frontend" / "pnpm-lock.yaml").write_text("lockfileVersion: 10\n", encoding="utf-8")
-    changed = stamp_text(repo, "just install")
+    changed = stamp_text(repo, "just install", UNSANDBOXED)
     assert changed != first
     # Other files, untracked lockfiles and look-alike names don't count.
     (repo / "yarn.lock").write_text("untracked\n", encoding="utf-8")
     commit_file(repo, "uv.lock.txt", "nope\n", "not a lockfile")
-    assert stamp_text(repo, "just install") == changed
+    assert stamp_text(repo, "just install", UNSANDBOXED) == changed
 
 
 def test_a_manifest_change_alone_changes_the_stamp_so_install_is_not_skipped(
@@ -163,6 +163,6 @@ def test_a_manifest_change_alone_changes_the_stamp_so_install_is_not_skipped(
     (repo / "frontend").mkdir()
     commit_file(repo, "frontend/pnpm-lock.yaml", "lockfileVersion: 9\n", "lock")
     commit_file(repo, "frontend/package.json", '{"dependencies": {}}\n', "manifest")
-    first = stamp_text(repo, "just install")
+    first = stamp_text(repo, "just install", UNSANDBOXED)
     commit_file(repo, "frontend/package.json", '{"dependencies": {"a": "1.0.0"}}\n', "dep")
-    assert stamp_text(repo, "just install") != first
+    assert stamp_text(repo, "just install", UNSANDBOXED) != first

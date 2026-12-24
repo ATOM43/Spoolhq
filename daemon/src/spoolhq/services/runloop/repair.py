@@ -39,7 +39,14 @@ def run_format(ctx: RunContext, attempt: Attempt, gate_ran: bool) -> dict[str, A
         record = {"command": requested, "status": "passed", "files": _changed(ctx)}
     else:
         timeout = ctx.project.gates.command_timeouts().get("lint", DEFAULT_TIMEOUT_S)
-        result = try_command("format", requested, ctx.worktree.path, timeout, ctx.flags.cancel)
+        result = try_command(
+            "format",
+            requested,
+            ctx.worktree.path,
+            timeout,
+            ctx.flags.cancel,
+            sandbox=ctx.sandbox,
+        )
         record = {"command": requested, "status": result.status.value, "files": _changed(ctx)}
     append_transcript(attempt, {"type": "spoolhq_repair", **record})
     return record

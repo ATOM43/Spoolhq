@@ -1,5 +1,6 @@
-"""Checking that every role's agent can run (T79): before a run starts, resumes or is
-unblocked, before each next ticket of ``run all``, and when a scheduled resume comes due.
+"""Checking that every role's agent (T79) and the gate sandbox (T118) can run: before a
+run starts, resumes or is unblocked, before each next ticket of ``run all``, and when a
+scheduled resume comes due.
 
 Fixed agents (tests, the dev fake runner) aren't checked. Like ``approval.py``, the
 functions use the run loop's own helpers. See ``docs/run-loop.md#every-role-is-checked``.
@@ -10,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from spoolhq.services.endpoints.resolve import first_problem
 from spoolhq.services.projects import Project, project_dir
+from spoolhq.services.runloop import sandbox
 from spoolhq.services.runloop.model import RunContext, RunLoopError, record_phase
 from spoolhq.services.runs import Run, RunKind, RunLog, RunStatus
 from spoolhq.services.tickets import load_ticket
@@ -22,13 +24,17 @@ logger = logging.getLogger(__name__)
 
 
 def problem(loop: "RunLoop", settings: Project) -> str | None:
-    if loop.agents is not None:
-        return None
-    return first_problem(settings.agents, loop.home, loop.worktrees_dir)
+    """Why a run can't go on: a role's agent, or the sandbox its commands run in (T118)."""
+    if loop.agents is None and (
+        reason := first_problem(settings.agents, loop.home, loop.worktrees_dir)
+    ):
+        return reason
+    return sandbox.gate_sandbox(settings, loop.home).problem(settings.repo_path)
 
 
 def check(loop: "RunLoop", settings: Project) -> None:
-    """RunLoopError naming the first role that can't run; call it before changing anything
+    """RunLoopError naming the first role that can't run, or the sandbox;
+    call it before changing anything
     and outside the loop's lock, since it asks each CLI for its version and login."""
     if reason := problem(loop, settings):
         raise RunLoopError(reason)

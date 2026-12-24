@@ -22,7 +22,7 @@ from spoolhq.services.gates import (
 )
 from spoolhq.services.projects import load_project
 from spoolhq.services.templates import init_repo, load_contract, open_template, render
-from tests.conftest import run_git
+from tests.conftest import UNSANDBOXED, run_git
 
 pytestmark = [
     pytest.mark.integration,
@@ -229,6 +229,7 @@ def test_a_fresh_project_keeps_its_state_in_spoolhq_data_dir_and_repeats(
             timeout_s=180,
             log_path=tmp_path / f"run-{number}" / "acceptance.log",
             not_checked="",
+            sandbox=UNSANDBOXED,
         )
         for number in (1, 2)
     ]

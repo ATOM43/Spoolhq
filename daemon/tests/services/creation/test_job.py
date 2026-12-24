@@ -25,7 +25,7 @@ from spoolhq.services.gates import DEFAULT_TIMEOUTS, GateStatus, run_gates
 from spoolhq.services.projects import load_project
 from spoolhq.services.projects.yaml_io import parse
 from spoolhq.services.templates import sources
-from tests.conftest import fake_tool_cmd, fixture_contract, make_template, run_git
+from tests.conftest import UNSANDBOXED, fake_tool_cmd, fixture_contract, make_template, run_git
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("git_identity")]
 
@@ -139,7 +139,9 @@ def test_a_template_without_them_leaves_smoke_not_checked(
     )
     commands = load_project("demo", projects_dir=projects_dir).commands
     assert commands.model_dump(exclude_none=True) == PASS
-    run = run_gates(repo, commands.model_dump(), dict(DEFAULT_TIMEOUTS), tmp_path / "logs")
+    run = run_gates(
+        repo, commands.model_dump(), dict(DEFAULT_TIMEOUTS), tmp_path / "logs", sandbox=UNSANDBOXED
+    )
     smoke = next(result for result in run.results if result.name == "smoke")
     assert smoke.status is GateStatus.NOT_CHECKED
 

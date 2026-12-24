@@ -20,7 +20,7 @@ Done when:
 - [x] A `not_checked` block names the item, says the plan is at fault, and clears through the existing unblock-with-a-note path
 - [x] The Review tab shows results, evidence, downgrades, findings and the computed verdict with its rule
 - [x] Plan.md, the T72 file and the totals are updated
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+- [x] Lint and tests pass, and CI is green on Linux, macOS and Windows
 
 ## Progress
 

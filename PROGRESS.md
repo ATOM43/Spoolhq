@@ -4,17 +4,13 @@ The five newest entries, newest at the bottom, each at most 80 words. A ticket's
 
 ## What exists
 
-Built: T01–T25, T27–T52, T54–T73, T75, T76, T78, T79, T81–T85, T87, T88, T91, T92, T93, T94, T95, T96, T97, T98, T99, T100, T110, T112, T113, T114, T115, T116, T117 and the T43, T48 and T97 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
+Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88, T90, T91, T92, T93, T94, T95, T96, T97, T98, T99, T100, T110, T112, T113, T114, T115, T116, T117, T118 and the T43, T48 and T97 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
 
 - **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, smoke, acceptance, file size, test guard, coverage, secret scan), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, optional Graphify code map.
 - **API and CLI**: REST with one error format, ETags and WebSocket events with replay; `spool serve`, `init`, `project`, `tickets`, `plan`, `run`, `runs`, `coverage`, `review`, `gates`, `prompt`, `templates`, `agents`, `worktrees`, `github`, `secrets`, `tracker`.
 - **Desktop** (`desktop/`, Tauri 2 + React): Home with Needs you, the New project dialog, Settings, and the project panel (Spec, Tickets with plan review and the ticket drawer, Run with live run, gates, review, diff and past runs, Settings), Add ticket with planner drafts, the tracker sync line.
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
-
-## T79 · Every role's agent is checked before a run, and losing one pauses it
-
-A run starts, resumes or is unblocked only when the planner, implementer and reviewer can all run; the refusal names the role and the fix and changes nothing. Planning needs only the planner. A backend lost during a run pauses it, keeps the work and uses no retry, so an unattended run no longer blocks every ticket. `spool agents --project` shows each role as ready or not. All three backends stay supported. Decisions 735–737; see [T79](docs/plan/T79-every-role-s-agent-is-checked-before-a-run-and-losing-one-pauses-it.md).
 
 ## T114 · Items the reviewer can't verify no longer stop an unattended run
 
@@ -31,3 +27,7 @@ The ticket list marks tickets the resolver changed, that merged with unverified 
 ## T117 · The run and the CLI show who stepped in
 
 The Run tab says above the transcript when the block resolver changed the ticket before the attempt in view, or sent that attempt a note, and opens to the text. `spool tickets show` prints the ticket's history, one line per entry. The history now also has your approval of a waiting ticket, with why it waited, and your rejection with its note. See [T117](docs/plan/T117-the-run-and-the-cli-show-who-stepped-in.md).
+
+## T118 · The gates run in a sandbox (Linux)
+
+On Linux every project command of a run (gates, install, lock, format repair, acceptance) runs under bubblewrap: it writes only the worktree, a cache and a private `/tmp`, can't read credentials or change `.git`, and only install and lock have the network. `gates.sandbox` opens more. A sandbox that can't start refuses or pauses the run, never falls back; macOS, Windows and `enabled: false` say there is none. Decisions 744–747; see [T118](docs/plan/T118-the-gates-run-in-a-sandbox-linux.md).

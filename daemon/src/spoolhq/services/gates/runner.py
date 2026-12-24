@@ -36,6 +36,7 @@ from spoolhq.services.gates.model import (
 )
 from spoolhq.services.gates.output import build_excerpt, clean, failing_tests
 from spoolhq.services.gates.process import OUTPUT_CAP_BYTES, run_process, seconds_alive
+from spoolhq.services.gates.sandbox import Sandbox
 from spoolhq.services.gates.secrets import redact_file
 
 # Seconds; project.yaml's gates.timeouts defaults.
@@ -69,6 +70,7 @@ def run_gates(
     timeouts: Mapping[str, float],
     log_dir: Path,
     *,
+    sandbox: Sandbox,
     cap_bytes: int = OUTPUT_CAP_BYTES,
     on_gate: Callable[[GateName, tuple[GateResult, ...]], None] | None = None,
     log_root: Path | None = None,
@@ -88,6 +90,8 @@ def run_gates(
     caller that passes ``status`` (its ``git status`` entries), as the run loop does: it
     fails if the worktree changed, and the change is left for the caller to commit. In
     every other case it is skipped, never passed.
+
+    Each command runs in ``sandbox``; SandboxError when that can't start, never a result.
     """
     log_dir.mkdir(parents=True, exist_ok=True)
     env = gate_env(os.environ, platform=sys.platform)
@@ -121,6 +125,7 @@ def run_gates(
             command,
             worktree=worktree,
             env=env,
+            sandbox=sandbox,
             timeout_s=timeouts.get(name) or timeouts["lint"],  # format: lint's limit
             log_path=log_path,
             cap_bytes=cap_bytes,
@@ -201,6 +206,8 @@ def try_command(
     cwd: Path,
     timeout_s: float,
     cancel: threading.Event | None = None,
+    *,
+    sandbox: Sandbox,
 ) -> GateResult:
     """Run one command as its gate would, once (the app's **Test** button).
 
@@ -215,6 +222,7 @@ def try_command(
             command,
             worktree=cwd,
             env=gate_env(os.environ, platform=sys.platform),
+            sandbox=sandbox,
             timeout_s=timeout_s,
             log_path=log_path,
             cap_bytes=TRY_CAP_BYTES,
@@ -226,7 +234,9 @@ def try_command(
     return replace(result, log_path=None)
 
 
-def check_start(command: str, cwd: Path, hold_s: float = START_HOLD_S) -> str | None:
+def check_start(
+    command: str, cwd: Path, hold_s: float = START_HOLD_S, *, sandbox: Sandbox
+) -> str | None:
     """Start a long-running command (a template's ``start``) with a free port as its last
     argument and a new, empty ``SPOOLHQ_DATA_DIR``, and stop its process group after
     ``hold_s``. Returns why it fails the check, or ``None`` if it kept running."""
@@ -240,10 +250,12 @@ def check_start(command: str, cwd: Path, hold_s: float = START_HOLD_S) -> str | 
         return f"program '{argv[0]}' not found on PATH"
     try:
         port = free_port()
-        with fresh_data_dir(env) as (data_env, _):
-            exited_after = seconds_alive(
-                [program, *argv[1:], str(port)], cwd=cwd, env=data_env, hold_s=hold_s
-            )
+        started = [program, *argv[1:], str(port)]
+        with (
+            fresh_data_dir(env) as (data_env, _),
+            sandbox.wrap(started, cwd=cwd, env=data_env, network=True) as (wrapped, inside),
+        ):
+            exited_after = seconds_alive(wrapped, cwd=cwd, env=inside, hold_s=hold_s)
     except OSError as exc:
         return f"couldn't start '{argv[0]}': {exc.strerror or exc}"
     if exited_after is None:
@@ -276,6 +288,7 @@ def _run_gate(
     *,
     worktree: Path,
     env: Mapping[str, str],
+    sandbox: Sandbox,
     timeout_s: float,
     log_path: Path,
     cap_bytes: int,
@@ -292,16 +305,21 @@ def _run_gate(
         return _not_run(name, command, GateStatus.ERROR, message)
 
     start = time.monotonic()
+    network = sandbox.allows_network(name)
     try:
-        result = run_process(
-            [program, *argv[1:]],
-            cwd=worktree,
-            env=env,
-            timeout_s=timeout_s,
-            log_path=log_path,
-            cap_bytes=cap_bytes,
-            cancel=cancel,
-        )
+        with sandbox.wrap([program, *argv[1:]], cwd=worktree, env=env, network=network) as (
+            wrapped,
+            inside,
+        ):
+            result = run_process(
+                wrapped,
+                cwd=worktree,
+                env=inside,
+                timeout_s=timeout_s,
+                log_path=log_path,
+                cap_bytes=cap_bytes,
+                cancel=cancel,
+            )
     except OSError as exc:
         message = f"gate '{name}': couldn't start '{argv[0]}': {exc.strerror or exc}"
         return _not_run(name, command, GateStatus.ERROR, message)

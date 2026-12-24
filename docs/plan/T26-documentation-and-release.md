@@ -1,6 +1,6 @@
 ### T26 · Documentation and release
 
-What a stranger needs to install it and trust it. *Depends on: T50, T52, T53 · 2.5 h*
+What a stranger needs to install it and trust it. *Depends on: T50, T52, T53, T118, T119 · 2.5 h*
 
 - README: what it is, install, a first project in five minutes, screenshots.
 - `docs/`: architecture, ticket format, writing a template, writing a tracker adapter, security model.

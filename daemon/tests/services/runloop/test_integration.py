@@ -14,7 +14,7 @@ from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runloop import LocalIntegrator, RunLoop, RunLoopError, integration
 from spoolhq.services.runs import EventKind, RunLog, RunRegistry, RunStatus, open_integrations
 from spoolhq.services.tickets import load_ticket
-from tests.conftest import commit_file, run_git
+from tests.conftest import UNSANDBOXED, commit_file, run_git
 from tests.services.runloop.conftest import (
     PASSING,
     Hooked,
@@ -148,7 +148,9 @@ def test_three_tickets_give_three_squash_commits_with_green_gates(
             "test": f"{py} -m pytest -q -p no:cacheprovider",
         }
         timeouts = {"install": 60, "lint": 60, "test": 120}
-        assert run_gates(checkout, commands, timeouts, tmp_path / f"logs-{n}").passed
+        assert run_gates(
+            checkout, commands, timeouts, tmp_path / f"logs-{n}", sandbox=UNSANDBOXED
+        ).passed
         run_git(repo, "worktree", "remove", "--force", str(checkout))
 
     assert git(repo, "tag", "--list", "ticket/*").split() == [

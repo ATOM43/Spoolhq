@@ -18,7 +18,7 @@ from spoolhq.services.gates import (
     run_gates,
     runner,
 )
-from tests.conftest import fake_tool_cmd
+from tests.conftest import UNSANDBOXED, fake_tool_cmd
 from tests.services.gates.test_process import alive
 
 pytestmark = pytest.mark.integration
@@ -38,6 +38,7 @@ def smoke_run(
         {**DEFAULT_TIMEOUTS, "smoke": timeout_s},
         tmp_path / "logs",
         smoke_enabled=enabled,
+        sandbox=UNSANDBOXED,
     )
 
 
@@ -126,7 +127,12 @@ def test_no_process_of_the_smoke_group_outlives_the_gate(tmp_path: Path) -> None
 
 def test_check_start_accepts_a_command_that_keeps_running(tmp_path: Path) -> None:
     pids = tmp_path / "child.pid"
-    assert check_start(fake_tool_cmd("sleep-with-child", pids.as_posix()), tmp_path, 1.0) is None
+    assert (
+        check_start(
+            fake_tool_cmd("sleep-with-child", pids.as_posix()), tmp_path, 1.0, sandbox=UNSANDBOXED
+        )
+        is None
+    )
     child = int(pids.read_text(encoding="utf-8"))
     deadline = time.monotonic() + 5
     while alive(child) and time.monotonic() < deadline:
@@ -135,17 +141,17 @@ def test_check_start_accepts_a_command_that_keeps_running(tmp_path: Path) -> Non
 
 
 def test_check_start_rejects_a_command_that_exits(tmp_path: Path) -> None:
-    problem = check_start(fake_tool_cmd("exit-soon"), tmp_path, 3.0)
+    problem = check_start(fake_tool_cmd("exit-soon"), tmp_path, 3.0, sandbox=UNSANDBOXED)
     assert problem is not None
     assert problem.startswith("exited after ")
     assert problem.endswith("s; it must keep running")
 
 
 def test_check_start_names_a_missing_program_or_a_bad_command(tmp_path: Path) -> None:
-    assert check_start("no-such-program-xyz", tmp_path) == (
+    assert check_start("no-such-program-xyz", tmp_path, sandbox=UNSANDBOXED) == (
         "program 'no-such-program-xyz' not found on PATH"
     )
-    assert check_start('run "x', tmp_path) is not None
+    assert check_start('run "x', tmp_path, sandbox=UNSANDBOXED) is not None
 
 
 @pytest.fixture
@@ -162,7 +168,10 @@ def test_check_start_passes_a_free_port_so_a_taken_default_does_not_matter(
     tmp_path: Path, taken_port: int
 ) -> None:
     # `bind` serves on its last argument: the taken port, unless check_start appends one.
-    assert check_start(fake_tool_cmd("bind", str(taken_port)), tmp_path, 1.0) is None
+    assert (
+        check_start(fake_tool_cmd("bind", str(taken_port)), tmp_path, 1.0, sandbox=UNSANDBOXED)
+        is None
+    )
 
 
 def test_check_start_blames_a_taken_port_not_the_command(
@@ -170,7 +179,7 @@ def test_check_start_blames_a_taken_port_not_the_command(
 ) -> None:
     # The free port it picked was taken before the command bound it.
     monkeypatch.setattr(runner, "free_port", lambda port=0: taken_port if port == 0 else 0)
-    problem = check_start(fake_tool_cmd("bind"), tmp_path, 3.0)
+    problem = check_start(fake_tool_cmd("bind"), tmp_path, 3.0, sandbox=UNSANDBOXED)
     assert problem == (
         f"couldn't be checked: port {taken_port} was taken by another program; try again"
     )

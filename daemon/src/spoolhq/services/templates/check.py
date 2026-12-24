@@ -16,6 +16,7 @@ from spoolhq.services.gates import (
     DEFAULT_TIMEOUTS,
     GateRun,
     GateStatus,
+    Unsandboxed,
     check_start,
     run_gates,
     try_command,
@@ -26,6 +27,7 @@ from spoolhq.services.templates.contract import TemplateContract, TemplateError,
 from spoolhq.services.templates.generate import check_safe, init_repo, render
 from spoolhq.services.templates.sources import ResolvedTemplate, open_template
 
+UNSANDBOXED = Unsandboxed("the template contract check runs a template you chose")
 HOW = {GateStatus.FAILED: "exited {code}", GateStatus.TIMED_OUT: "timed out"}
 
 
@@ -69,7 +71,9 @@ def check_template(
             timeouts: dict[str, float] = {
                 name: float(seconds) for name, seconds in DEFAULT_TIMEOUTS.items()
             }
-            run = run_gates(project, contract.commands.gates(), timeouts, log_dir)
+            run = run_gates(
+                project, contract.commands.gates(), timeouts, log_dir, sandbox=UNSANDBOXED
+            )
             notes = tuple(notes_problems(project, notes_home(FolderFiles(project))))
             problems = _optional_problems(contract, project) if run.passed else ()
         finally:
@@ -85,10 +89,12 @@ def _optional_problems(contract: TemplateContract, project: Path) -> tuple[str, 
     for name in ("format", "format_check"):
         if not (command := getattr(commands, name)):
             continue
-        result = try_command("format", command, project, DEFAULT_TIMEOUTS["lint"])
+        result = try_command(
+            "format", command, project, DEFAULT_TIMEOUTS["lint"], sandbox=UNSANDBOXED
+        )
         if result.status is not GateStatus.PASSED:
             how = HOW.get(result.status, "couldn't run").format(code=result.exit_code)
             problems.append(f"{prefix}: commands.{name} `{command}` {how}\n{result.excerpt}")
-    if commands.start and (problem := check_start(commands.start, project)):
+    if commands.start and (problem := check_start(commands.start, project, sandbox=UNSANDBOXED)):
         problems.append(f"{prefix}: commands.start {problem}")
     return tuple(problems)

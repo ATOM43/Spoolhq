@@ -11,6 +11,7 @@ on:
       - daemon/src/spoolhq/templates/**
       - daemon/src/spoolhq/services/templates/**
       - daemon/src/spoolhq/services/gates/**
+      - daemon/src/spoolhq/core/denied_paths.py
       - daemon/tests/templates/**
       - .github/workflows/template.yml
   pull_request:
@@ -19,6 +20,7 @@ on:
       - daemon/src/spoolhq/templates/**
       - daemon/src/spoolhq/services/templates/**
       - daemon/src/spoolhq/services/gates/**
+      - daemon/src/spoolhq/core/denied_paths.py
       - daemon/tests/templates/**
       - .github/workflows/template.yml
 
@@ -70,6 +72,15 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: daemon/src/spoolhq/templates/fastapi-react/frontend/.node-version
+      # The gates' sandbox (docs/gates.md#sandbox). Ubuntu 24.04 lets only programs with an
+      # AppArmor profile create user namespaces; a kernel without that key needs no change.
+      - name: Install bubblewrap
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q bubblewrap
+          key=kernel.apparmor_restrict_unprivileged_userns
+          if [ -e "/proc/sys/${key//.//}" ]; then sudo sysctl -w "$key=0"; fi
       - run: just install-daemon
       - run: uv run --directory daemon pytest -q --expected-skips=template tests/templates
         env:

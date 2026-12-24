@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from spoolhq.core.denied_paths import CREDENTIAL_PATHS
 from spoolhq.services.agents import AgentPolicy
 from spoolhq.services.agents.codex_config import (
     ALLOWLIST,
@@ -28,7 +29,6 @@ from spoolhq.services.agents.codex_config import (
     with_codex_home,
 )
 from spoolhq.services.agents.endpoint import CustomEndpoint
-from spoolhq.services.agents.model import CREDENTIAL_PATHS
 from tests.conftest import AGENT_PROMPT, AGENT_SECRETS
 
 # Flags and modes that would weaken or skip Codex's sandbox or approvals.

@@ -251,7 +251,7 @@ Each merge's `integrate` event records the total in the `gates.json` that landed
 
 **Resetting it:** `spool coverage reset <project> [--reason "…"] [--yes]` is for a project that loses coverage on purpose, such as by deleting a well-tested module. It prints the mark now and after, and asks. A ticket [stopped for no progress](run-loop.md#failure-classes) on coverage names the command in its reason. The new mark is the last merge's total, and history starts again from there; if that already is the mark, the mark is cleared, and only the floor applies until the next merge sets it. Without `--yes` and a terminal it changes nothing. The reset is a `coverage.reset` event on the project's latest ticket run, shown by `spool runs list` and `spool runs show` and in that run's transcript.
 
-A run can't reset the mark: there is no API route, and the command refuses inside a worktree or where `SPOOLHQ_IN_RUN` is set, as it is for every agent and gate. That stops the command, not code determined to clear the variable or edit `state.db` itself: gates run as you, without a sandbox.
+A run can't reset the mark: there is no API route, and the command refuses inside a worktree or where `SPOOLHQ_IN_RUN` is set, as it is for every agent and gate. That stops the command, not code determined to clear the variable or edit `state.db` itself: gates run as you. On Linux the [sandbox](#sandbox) hides the SpoolHQ home from them; elsewhere, or with it turned off, nothing does.
 
 A configured report that is missing or unreadable **fails** the guard once there is a mark or a floor, with `Coverage report backend/coverage.xml wasn't written; the test command must write it`: a ticket can't skip the check by no longer writing the file.
 
@@ -316,7 +316,46 @@ Gates run code the agent wrote, so they get a scrubbed environment:
 - Always `CI=1` (no watch modes or prompts), `NO_COLOR=1`, `FORCE_COLOR=0`, `PY_COLORS=0` and `TZ=UTC`.
 - Stdin is closed (`/dev/null`); stdout and stderr are merged.
 
-**Known gap: no filesystem isolation yet.** Gates run with your own file access: a test the agent wrote can read and write anything you can. The agent's own commands run in the OS sandbox ([agents](agents.md#the-sandbox-is-required)); the gates don't yet. A later ticket will sandbox them.
+## Sandbox
+
+The gates run code the agent wrote. On Linux every project command the run loop starts therefore runs under [bubblewrap](https://github.com/containers/bubblewrap) (T118, `services/gates/sandbox.py`): the gates, the install before the first implement, `commands.lock` and the check of its recipe, the formatting repair, the acceptance gate, the gates after a merge with main, and `spool gates run`. **macOS and Windows have no gate sandbox yet**: gates there run with your own file access (macOS follows in T119).
+
+| | In the sandbox |
+| --- | --- |
+| **Write** | the worktree, the project's gate cache, `SPOOLHQ_DATA_DIR`, a new `/tmp` that is removed afterwards, and `gates.sandbox.write_paths`. Everything else is read-only, the worktree's `.git` included, so git hooks and refs can't be changed. |
+| **Read** | everything you can, except the paths the agent's commands are denied ([agents](agents.md#the-sandbox-is-required): `~/.ssh`, `~/.npmrc`, `~/.claude`, the SpoolHQ home, …), and `~/.codex`, browser profiles (`~/.mozilla`, `~/.thunderbird`, Chrome, Chromium, Brave), `~/.password-store`, shell history, and `/run`, so no session bus, keyring or container socket there. A denied folder looks empty; a denied file gives "Permission denied". The full lists are in `core/denied_paths.py`. |
+| **Network** | `install` (as a gate and before the first implement) and `commands.lock` only. Lint, format, test, smoke and the acceptance gate's command cases have none, but their own private loopback works, so a test can start a server and call it. The acceptance gate's `start` command shares the host's network, because SpoolHQ sends it the requests. |
+| **Processes** | its own process list, no capabilities. When the command ends, everything it started ends too. |
+
+`XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS` and `CLAUDE_CONFIG_DIR` are removed from the environment.
+
+**The gate cache** is `~/.cache/spoolhq/gates/<project>` (under `XDG_CACHE_HOME` when set). Package managers keep their downloads there instead of in your home: uv, pnpm, npm, Cargo, Go, Gradle, and Playwright's browsers. So the first install of a project downloads everything again. It is safe to delete when no ticket is running, paused or blocked; the next install fills it again. (A worktree that is kept links to it, for example its `.venv` to uv's Python, until its install gate runs again.)
+
+**When a gate needs more**, change `gates.sandbox` in [project.yaml](project-yaml.md); a run reads it when it starts or resumes:
+
+- the network for a gate: `network: [test]`;
+- another folder to write: `write_paths: [~/data/fixtures]`;
+- a denied file, such as a private registry's login: `read_paths: [~/.npmrc]`. Every gate can then read it, and so can the code the agent wrote;
+- none of it: `enabled: false`. The gates then run with your own file access.
+
+**It never falls back.** Before a run starts, resumes or continues after an unblock, SpoolHQ runs `true` in the project's real sandbox. If that fails, the request is refused with bubblewrap's own message and the fix, and nothing changes. The same check comes before every command; one that fails there pauses the run without using a retry, like a [lost agent](run-loop.md#every-role-is-checked). On Fedora: `sudo dnf install bubblewrap`; on Debian and Ubuntu: `sudo apt install bubblewrap`. Ubuntu 24.04 also blocks user namespaces for programs without an AppArmor profile (`setting up uid map: Permission denied`): give `bwrap` one that allows `userns`.
+
+**No sandbox is always said**: `gates.json` has `"sandbox": {"kind": "bubblewrap"}` or `{"kind": "none", "reason": …}`, the run's gates line ends in `no sandbox: <reason>`, and `spool gates run` prints it.
+
+**Outside it on purpose**, because you chose the command and no agent wrote the code: the **Test** button, creating a project, and the [template contract check](templates.md#the-contract-check).
+
+What stays open:
+
+- A command with the network (install, lock, `start`, and any gate in `network`) can read every file that isn't on the denied lists, send it anywhere, and reach services on your machine's localhost. An install runs the packages' own scripts.
+- A Unix socket outside `/run` that you can reach, such as Docker Desktop's in `~/.docker/desktop`, can still be connected to: a read-only file system doesn't stop that.
+- All tickets of one project share the gate cache, so one ticket's install or tests can change what a later one uses.
+- macOS has no gate sandbox until T119, and Windows has none.
+
+What can't work in it:
+
+- An install script that writes git hooks (husky, `pre-commit install`) fails or does nothing, because `.git` is read-only.
+- A `start` command must stay in the foreground: what it leaves behind ends with it.
+- A worktree whose `.git` is a symlink, or that contains a denied path, is refused.
 
 ## Timeouts
 
@@ -390,6 +429,7 @@ Runs the gates in `--path` (default: the project's repository, as checked out) a
 
 ```text
 logs: /tmp/spoolhq-gates-k2j4
+sandbox: bubblewrap
 ✓ install  just install  3.1 s
 ✓ lint  just lint  4.2 s
 ✗ test  just test  exit 1  12.8 s

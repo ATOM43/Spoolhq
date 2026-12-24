@@ -13,8 +13,9 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from spoolhq.core.agent_policy import allowed_env
+from spoolhq.core.denied_paths import denials_except
 from spoolhq.services.agents.endpoint import CustomEndpoint, token_var
-from spoolhq.services.agents.model import AgentPolicy, denials_except
+from spoolhq.services.agents.model import AgentPolicy
 
 BACKEND_NAME = "codex-cli"
 

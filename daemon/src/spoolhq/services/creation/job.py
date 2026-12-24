@@ -19,7 +19,7 @@ from typing import Literal
 
 import spoolhq
 from spoolhq.services.creation.request import Checked
-from spoolhq.services.gates import GateName, GateStatus, try_command
+from spoolhq.services.gates import GateName, GateStatus, Unsandboxed, try_command
 from spoolhq.services.git import (
     DirtyRepoError,
     GitError,
@@ -331,7 +331,14 @@ class Runner:
         step = self.job.steps[2]
         for gate, command in self.checked.commands.items():
             name: GateName = gate  # type: ignore[assignment]  # keys are gate names
-            result = try_command(name, command, cwd, TIMEOUTS_S[name], self.cancel)
+            result = try_command(
+                name,
+                command,
+                cwd,
+                TIMEOUTS_S[name],
+                self.cancel,
+                sandbox=Unsandboxed("a command you gave, run while the project is created"),
+            )
             if self.cancel.is_set():
                 raise _Cancelled
             if result.status is not GateStatus.PASSED:

@@ -125,6 +125,8 @@ def main() -> int:
         "codex_token": os.environ.get("SPOOLHQ_ENDPOINT_TOKEN_CODEX_CLI"),
         "endpoint_keys": {k: v for k, v in os.environ.items() if k.startswith(ENDPOINT_KEY)},
         "uv": {name: os.environ.get(name) for name in ("UV_OFFLINE", "UV_FROZEN", "UV_CACHE_DIR")},
+        "pnpm_home": os.environ.get("PNPM_HOME"),
+        "xdg_data_home": os.environ.get("XDG_DATA_HOME"),
         "cwd": os.getcwd(),
         "stdin": stdin,
         "pid": os.getpid(),

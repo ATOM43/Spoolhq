@@ -15,28 +15,8 @@ from pathlib import Path
 from typing import Literal
 
 from spoolhq.core.agent_policy import READ_ONLY_GIT
-from spoolhq.core.auth import token_path
+from spoolhq.core.denied_paths import CREDENTIAL_PATHS, home_denials
 from spoolhq.core.tokens import weighted_tokens
-
-CREDENTIAL_PATHS: tuple[str, ...] = (
-    "~/.ssh",
-    "~/.aws",
-    "~/.config/gh",
-    "~/.gnupg",
-    "~/.netrc",
-    "~/.docker/config.json",
-    "~/.kube",
-    "~/.git-credentials",
-    "~/.config/git/credentials",
-    "~/.npmrc",
-    "~/.pypirc",
-    "~/.local/share/keyrings",
-    # Claude Code's own login, settings and other projects' transcripts. Only the
-    # agent's commands are denied them; the claude process itself still reads them.
-    "~/.claude",
-    "~/.claude.json",
-)
-"""Files the sandbox never lets an agent's commands read; the SpoolHQ home is added."""
 
 # Characters that would let one allowlisted command become several, redirect output,
 # expand variables or match more than the command itself in a permission rule.
@@ -65,41 +45,6 @@ def check_command(field_name: str, command: str) -> str:
     return command
 
 
-def home_denials(home: Path, worktree: Path) -> tuple[str, ...]:
-    """The SpoolHQ home paths the sandbox denies reads of.
-
-    Normally the home folder itself. Worktrees live inside it by default
-    (``<home>/worktrees/<project>/<ticket>``), and denying the whole folder would deny
-    the worktree too; then it is the token file plus everything in the home except
-    the folders on the way down to the worktree.
-    """
-    home, worktree = home.resolve(), worktree.resolve()
-    if not worktree.is_relative_to(home):
-        return (str(home),)
-    return tuple(dict.fromkeys((str(token_path(home)), *denials_except(home, worktree))))
-
-
-def denials_except(folder: Path, keep: Path) -> tuple[str, ...]:
-    """Everything in ``folder`` except the folders on the way down to ``keep`` (which
-    must be inside it), so a sandbox can deny the rest while ``keep`` stays reachable.
-
-    shortcut: entries created after the run starts aren't denied; fine while the
-    folders it is used on only gain files the agent may see, revisit otherwise.
-    """
-    denied: list[str] = []
-    current = folder
-    for part in keep.relative_to(folder).parts:
-        if current.is_dir():
-            # bwrap can't mount over a symlink; its target is denied (or not) on its own.
-            denied += [
-                str(entry)
-                for entry in sorted(current.iterdir())
-                if entry.name != part and not entry.is_symlink()
-            ]
-        current = current / part
-    return tuple(denied)
-
-
 @dataclass(frozen=True)
 class AgentPolicy:
     """What an agent may do: edit files in ``worktree`` and run the listed commands.
@@ -123,6 +68,8 @@ class AgentPolicy:
     scratch_dir: Path | None = None
     """A per-run folder outside the repository that the agent's commands may write: the
     tool caches (``UV_CACHE_DIR``). The one path added to the sandbox's writable set."""
+    pnpm_home: Path | None = None
+    """Where the gates' install keeps the pnpm version the project pins, read-only here (T118)."""
 
     @classmethod
     def for_worktree(cls, worktree: Path, commands: Mapping[str, str], home: Path) -> "AgentPolicy":
@@ -171,10 +118,12 @@ class AgentPolicy:
 
     def tool_env(self) -> dict[str, str]:
         """Variables for the agent's commands: uv uses the installed ``.venv`` offline and
-        fails at once, not on a DNS timeout, when it can't; its cache is ``scratch_dir``."""
+        fails at once, not on a DNS timeout, when it can't; its cache is ``scratch_dir``.
+        pnpm finds its pinned version in ``pnpm_home``."""
+        env = {} if self.pnpm_home is None else {"PNPM_HOME": str(self.pnpm_home)}
         if self.scratch_dir is None:
-            return {}
-        return {"UV_OFFLINE": "1", "UV_FROZEN": "1", "UV_CACHE_DIR": str(self.scratch_dir)}
+            return env
+        return {**env, "UV_OFFLINE": "1", "UV_FROZEN": "1", "UV_CACHE_DIR": str(self.scratch_dir)}
 
     def bash_rules(self) -> tuple[str, ...]:
         """Two permission rules per command: exact (``Bash(just test)``) and prefix."""

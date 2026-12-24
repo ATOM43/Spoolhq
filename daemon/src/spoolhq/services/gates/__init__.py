@@ -10,6 +10,7 @@ checks a long-running command keeps running (the template contract check).
 ``check_done_when`` maps "Done when" items naming a configured command to its gate.
 ``run_acceptance`` runs a ticket's acceptance cases (``cases.py``), starting the app on a
 free port for HTTP cases and stopping everything it started (``tree.py``).
+Each of these takes the ``Sandbox`` its commands run in (``sandbox.py``).
 This package imports no other service. See ``docs/gates.md``.
 """
 
@@ -79,6 +80,13 @@ from spoolhq.services.gates.runner import (
     run_gates,
     try_command,
 )
+from spoolhq.services.gates.sandbox import (
+    Bubblewrap,
+    Sandbox,
+    SandboxError,
+    Unsandboxed,
+    gate_cache,
+)
 from spoolhq.services.gates.secrets import (
     HIGH_ENTROPY,
     SECRET_SCAN,
@@ -136,6 +144,11 @@ __all__ = [
     "check_tests",
     "read_total",
     "scan_secrets",
+    "Bubblewrap",
+    "Sandbox",
+    "SandboxError",
+    "Unsandboxed",
+    "gate_cache",
     "HIGH_ENTROPY",
     "high_entropy_values",
     "marker",

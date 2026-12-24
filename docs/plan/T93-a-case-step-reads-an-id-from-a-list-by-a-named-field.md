@@ -15,9 +15,9 @@ Interface:
 
 Done when:
 
-- [ ] A step selecting one item by a field fills that item's id <!-- check: gate:test -->
-- [ ] Zero or two matching items fail the case with the count <!-- check: gate:test -->
-- [ ] `check_answer` accepts a selector on a list route and still refuses a bare `{{stepN.id}}` there <!-- check: gate:test -->
+- [x] A step selecting one item by a field fills that item's id <!-- check: gate:test -->
+- [x] Zero or two matching items fail the case with the count <!-- check: gate:test -->
+- [x] `check_answer` accepts a selector on a list route and still refuses a bare `{{stepN.id}}` there <!-- check: gate:test -->
 - [x] Lint and tests pass, and CI is green on Linux, macOS and Windows <!-- check: gate:test -->
 
 ## Progress

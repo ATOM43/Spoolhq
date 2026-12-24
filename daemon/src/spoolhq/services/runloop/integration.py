@@ -16,6 +16,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
+from spoolhq.services.gates import SandboxError
 from spoolhq.services.git import (
     CommitFiles,
     DirtyRepoError,
@@ -45,6 +46,7 @@ from spoolhq.services.git import (
     tag_exists,
     too_large,
     tracked_in,
+    undo_merge,
     unstage,
 )
 from spoolhq.services.notes import (
@@ -251,7 +253,11 @@ class LocalIntegrator:
         if merged.changed:
             conclude_merge(path, f"spool: merge {branch} into {ctx.worktree.branch}")
             approved = ctx.run_log.list_attempts(ctx.run.id)[-1]
-            gate_run = run_gates(ctx, approved, f"{tid} · integrate")
+            try:
+                gate_run = run_gates(ctx, approved, f"{tid} · integrate")
+            except SandboxError:
+                undo_merge(path)  # else the resumed integration finds main merged: no gates
+                raise
             if not gate_run.passed:
                 self._abandon(ctx, journal, restore=False)
                 return _result(IntegrationStatus.GATES_FAILED, gate_run.failed_commands)

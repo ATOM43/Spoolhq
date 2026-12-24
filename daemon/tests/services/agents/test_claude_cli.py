@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from spoolhq.core.denied_paths import CREDENTIAL_PATHS
 from spoolhq.services.agents import (
     AgentEvent,
     AgentPolicy,
@@ -33,7 +34,6 @@ from spoolhq.services.agents.claude_cli import INSTALL_HINT, LOGIN_HINT, NO_TOKE
 from spoolhq.services.agents.claude_config import build_argv
 from spoolhq.services.agents.endpoint import LOCAL_TOKEN
 from spoolhq.services.agents.login import Probed
-from spoolhq.services.agents.model import CREDENTIAL_PATHS
 from tests.conftest import (
     AGENT_FIXTURES,
     AGENT_PROMPT,

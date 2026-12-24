@@ -24,7 +24,7 @@ from spoolhq.services.gates.model import GateName
 from spoolhq.services.gates.output import EXCERPT_CHARS
 from spoolhq.services.gates.runner import FORMAT_WRITES_NOTE, NO_FORMAT_NOTE
 from spoolhq.services.git import status_entries
-from tests.conftest import fake_tool_cmd
+from tests.conftest import UNSANDBOXED, fake_tool_cmd
 
 pytestmark = pytest.mark.integration
 
@@ -40,6 +40,7 @@ def gates(tmp_path: Path, *, install: str = PASS, lint: str = PASS, test: str = 
         DEFAULT_TIMEOUTS,
         tmp_path / "logs",
         log_root=tmp_path,
+        sandbox=UNSANDBOXED,
     )
 
 
@@ -86,6 +87,7 @@ def test_timeout(tmp_path: Path) -> None:
         {"install": PASS, "lint": PASS, "test": fake_tool_cmd("sleep")},
         {**DEFAULT_TIMEOUTS, "test": 1},
         tmp_path / "logs",
+        sandbox=UNSANDBOXED,
     )  # no log_root: the footer names the full path
     result = run.results[3]
     footer = f"[full log: {(tmp_path / 'logs' / 'test.log').as_posix()}]"
@@ -253,24 +255,30 @@ def test_done_when_with_just_test(tmp_path: Path) -> None:
 
 
 def test_try_command_keeps_the_output_of_a_pass_and_no_log(tmp_path: Path) -> None:
-    result = try_command("test", PASS, tmp_path, 30)
+    result = try_command("test", PASS, tmp_path, 30, sandbox=UNSANDBOXED)
     assert result.status is GateStatus.PASSED
     assert "3 passed" in result.excerpt
     assert result.log_path is None
 
 
 def test_try_command_reports_a_failure_and_a_timeout(tmp_path: Path) -> None:
-    failed = try_command("test", fake_tool_cmd("fail-test"), tmp_path, 30)
+    failed = try_command("test", fake_tool_cmd("fail-test"), tmp_path, 30, sandbox=UNSANDBOXED)
     assert failed.status is GateStatus.FAILED
     assert failed.failing_tests == ("tests/test_math.py::test_add", "tests/test_math.py::test_sub")
-    timed_out = try_command("lint", fake_tool_cmd("sleep"), tmp_path, 0.5)
+    timed_out = try_command("lint", fake_tool_cmd("sleep"), tmp_path, 0.5, sandbox=UNSANDBOXED)
     assert (timed_out.status, timed_out.exit_code) == (GateStatus.TIMED_OUT, None)
 
 
 def test_an_unset_command_is_skipped_and_the_run_still_passes(tmp_path: Path) -> None:
     worktree = tmp_path / "wt"
     worktree.mkdir()
-    run = run_gates(worktree, {"install": None, "test": PASS}, DEFAULT_TIMEOUTS, tmp_path / "l")
+    run = run_gates(
+        worktree,
+        {"install": None, "test": PASS},
+        DEFAULT_TIMEOUTS,
+        tmp_path / "l",
+        sandbox=UNSANDBOXED,
+    )
     assert [r.status for r in run.results] == [
         GateStatus.SKIPPED,
         GateStatus.SKIPPED,
@@ -285,7 +293,7 @@ def test_try_command_stops_when_cancelled(tmp_path: Path) -> None:
     cancel = threading.Event()
     threading.Timer(0.5, cancel.set).start()
     started = time.monotonic()
-    result = try_command("test", fake_tool_cmd("sleep"), tmp_path, 60, cancel)
+    result = try_command("test", fake_tool_cmd("sleep"), tmp_path, 60, cancel, sandbox=UNSANDBOXED)
     assert result.status is GateStatus.TIMED_OUT
     assert time.monotonic() - started < 20
 
@@ -338,6 +346,7 @@ def format_gate(worktree: Path, logs: Path, *, in_loop: bool = True, **commands:
         DEFAULT_TIMEOUTS,
         logs,
         status=status_entries if in_loop else None,
+        sandbox=UNSANDBOXED,
     )
     assert [r.name for r in run.results] == list(GATE_ORDER)
     return run.results[1]
@@ -411,7 +420,13 @@ def test_a_format_command_with_shell_syntax_never_runs(tmp_path: Path) -> None:
 
 def test_done_when_naming_format_check_reads_the_format_gate(tmp_path: Path) -> None:
     commands = {"install": PASS, "format_check": "just fmt-check", "lint": PASS, "test": PASS}
-    run = run_gates(tmp_path, {**commands, "format_check": PASS}, DEFAULT_TIMEOUTS, tmp_path / "l")
+    run = run_gates(
+        tmp_path,
+        {**commands, "format_check": PASS},
+        DEFAULT_TIMEOUTS,
+        tmp_path / "l",
+        sandbox=UNSANDBOXED,
+    )
     assert run.results[1].status is GateStatus.PASSED
     assert check_done_when(["`just fmt-check` passes"], commands, run)[0].status == "passed"
 

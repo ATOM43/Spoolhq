@@ -20,7 +20,9 @@ from spoolhq.api import create_app
 from spoolhq.core.config import load_settings
 from spoolhq.services.agents import AgentRunner, backends
 from spoolhq.services.codegraph import tool as graphify_tool
+from spoolhq.services.gates import Unsandboxed
 from spoolhq.services.projects import init_project
+from spoolhq.services.runloop import sandbox as gate_sandboxes
 
 pytest_plugins = ["pytester", "tests.skips"]
 
@@ -82,6 +84,16 @@ def projects_dir(home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
 def no_graphify(monkeypatch: pytest.MonkeyPatch) -> None:
     """Graphify is not found unless a test installs ``fake_graphify``."""
     monkeypatch.setattr(graphify_tool, "find_command", lambda which=None: None)
+
+
+UNSANDBOXED = Unsandboxed("test")
+
+
+@pytest.fixture(autouse=True)
+def no_gate_sandbox(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Projects' commands run without bubblewrap, whose cache is in the real home folder,
+    unless a test asks for the ``bubblewrap`` or ``real_gate_sandbox`` fixture."""
+    monkeypatch.setattr(gate_sandboxes, "gate_sandbox", lambda project, home: UNSANDBOXED)
 
 
 FAKE_GRAPHIFY = TESTS_DIR / "services" / "codegraph" / "fake_graphify.py"

@@ -359,12 +359,14 @@ SUBPROCESS_ADAPTERS = [param for param in ADAPTERS if param.values[0].name != "f
 
 @pytest.mark.parametrize("case", SUBPROCESS_ADAPTERS, ids=lambda case: case.name)
 def test_each_adapter_gets_the_offline_uv_settings_and_their_writable_folder(
-    case: AdapterCase, tmp_path: Path, policy: AgentPolicy
+    case: AdapterCase, tmp_path: Path, policy: AgentPolicy, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     scratch = tmp_path / "scratch"
     scratch.mkdir()
     runner = case.make(tmp_path, case.scenario("success_writes_file"), False)
-    run(runner, dataclasses.replace(policy, scratch_dir=scratch))
+    pnpm = tmp_path / "gate-cache" / "pnpm"
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    run(runner, dataclasses.replace(policy, scratch_dir=scratch, pnpm_home=pnpm))
     record = json.loads((tmp_path / "record.json").read_text(encoding="utf-8"))
     env = record["uv"] if "uv" in record else record["env"]
     assert {name: env[name] for name in ("UV_OFFLINE", "UV_FROZEN", "UV_CACHE_DIR")} == {
@@ -372,6 +374,10 @@ def test_each_adapter_gets_the_offline_uv_settings_and_their_writable_folder(
         "UV_FROZEN": "1",
         "UV_CACHE_DIR": str(scratch),
     }
+    # The gates' pnpm folder (T118), and none of the XDG_* variables they get.
+    found = record["pnpm_home"] if "uv" in record else env["PNPM_HOME"]
+    assert found == str(pnpm)
+    assert (record["xdg_data_home"] if "uv" in record else env.get("XDG_DATA_HOME")) is None
     assert not scratch.is_relative_to(policy.worktree)
     argv: list[str] = record["argv"]
     if case.name == "codex-cli":

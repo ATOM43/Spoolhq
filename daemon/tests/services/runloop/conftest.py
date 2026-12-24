@@ -19,7 +19,7 @@ from spoolhq.services.agents import (
     RunResult,
 )
 from spoolhq.services.agents.runner import EventCallback, RawCallback
-from spoolhq.services.gates import GateName, GateResult, GateRun, GateStatus
+from spoolhq.services.gates import GateName, GateResult, GateRun, GateStatus, Sandbox
 from spoolhq.services.projects import init_project, load_project, save_project
 from spoolhq.services.runloop import (
     Agents,
@@ -280,6 +280,7 @@ class FakeGates:
         log: Path,
         /,
         *,
+        sandbox: Sandbox,
         on_gate: Callable[[str, tuple[GateResult, ...]], None] | None = None,
         log_root: Path | None = None,
         smoke_enabled: bool = True,

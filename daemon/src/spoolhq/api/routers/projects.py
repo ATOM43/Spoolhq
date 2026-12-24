@@ -32,7 +32,7 @@ from spoolhq.api.schemas.projects import (
 from spoolhq.api.schemas.runs import RunView
 from spoolhq.api.security import bearer_scheme
 from spoolhq.services.creation import CreationError, CreationJobs
-from spoolhq.services.gates import try_command
+from spoolhq.services.gates import Unsandboxed, try_command
 from spoolhq.services.projects import (
     CONTEXT_FILE,
     NO_TEST_COMMAND,
@@ -285,7 +285,13 @@ def try_stack_command(name: ProjectName, body: CommandTest, request: Request) ->
     workspace(request, name)
     with service_errors():
         project = load_project(name, projects_dir=settings(request).projects_dir)
-    result = try_command(body.gate, body.command, Path(project.repo), COMMAND_TEST_TIMEOUT_S)
+    result = try_command(
+        body.gate,
+        body.command,
+        Path(project.repo),
+        COMMAND_TEST_TIMEOUT_S,
+        sandbox=Unsandboxed("the Test button runs a command you chose"),
+    )
     return CommandTestResult(
         status=result.status.value,  # type: ignore[arg-type]  # never skipped here
         exit_code=result.exit_code,

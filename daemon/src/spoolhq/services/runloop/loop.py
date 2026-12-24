@@ -19,7 +19,7 @@ from spoolhq.services.gates import run_gates
 from spoolhq.services.git import GitError, Worktree, WorktreeManager, ensure_clean
 from spoolhq.services.git import ensure_no_operation_in_progress as ensure_no_operation
 from spoolhq.services.projects import NO_TEST_COMMAND, Project, load_project, project_dir
-from spoolhq.services.runloop import approval, details, roles
+from spoolhq.services.runloop import approval, details, roles, sandbox
 from spoolhq.services.runloop.acceptance import needs_authoring, prepare_cases
 from spoolhq.services.runloop.delivery import Delivery
 from spoolhq.services.runloop.integrator import Integrator
@@ -139,6 +139,7 @@ class RunLoop:
             agents=self.agents or Agents.for_project(settings.agents),
             integrator=integrator or self.integrator,
             gates=self.gates,
+            sandbox=sandbox.gate_sandbox(settings, self.home),
             flags=Flags(),
             clock=self.clock,
         )

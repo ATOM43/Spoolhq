@@ -16,7 +16,7 @@ from spoolhq.services.runloop.failures import (
     classify_review,
 )
 from spoolhq.services.runs import AttemptStatus, EventKind, RunLog, RunRegistry, RunStatus
-from tests.conftest import fake_tool_cmd
+from tests.conftest import UNSANDBOXED, fake_tool_cmd
 from tests.services.runloop.conftest import (
     PASSING,
     LoopFactory,
@@ -34,7 +34,7 @@ def gates(tmp_path: Path, **commands: str) -> GateRun:
     """The real gate runner over ``fake_tool.py`` commands; unset gates pass."""
     passing = fake_tool_cmd("pass")
     settings = {"install": passing, "lint": passing, "test": passing, **commands}
-    return run_gates(tmp_path, settings, DEFAULT_TIMEOUTS, tmp_path / "logs")
+    return run_gates(tmp_path, settings, DEFAULT_TIMEOUTS, tmp_path / "logs", sandbox=UNSANDBOXED)
 
 
 def guard(text: str) -> GateResult:

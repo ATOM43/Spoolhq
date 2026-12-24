@@ -37,6 +37,7 @@ from spoolhq.services.git.integrate import (
     tag_exists,
     too_large,
     tracked_in,
+    undo_merge,
     unresolved_files,
     unstage,
 )
@@ -127,6 +128,7 @@ __all__ = [
     "too_large",
     "unresolved_files",
     "tracked_in",
+    "undo_merge",
     "unstage",
     "BRANCH_PREFIX",
     "PushResult",

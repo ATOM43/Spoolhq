@@ -486,7 +486,7 @@ def test_current_lists_the_phase_lines(make_loop: LoopFactory, transcripts: Tran
     assert current.attempts == 1
     lines = [line for _, line in current.phases]
     assert lines[0] == "T01 · Say hello T01 · run 1"
-    assert "T01 attempt 1 · gates · ✓ passed" in lines
+    assert "T01 attempt 1 · gates · ✓ passed · no sandbox: test" in lines
     assert "T01 attempt 1 · review · approved" in lines
     assert lines[-1] == "T01 · done"
 

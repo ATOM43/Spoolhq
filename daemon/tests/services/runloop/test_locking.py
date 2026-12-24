@@ -13,7 +13,7 @@ from spoolhq.services.runloop.failures import NO_PROGRESS
 from spoolhq.services.runloop.locking import SPOOLHQ_AUTHOR, describe_lock
 from spoolhq.services.runloop.preinstall import stamp_text
 from spoolhq.services.runs import AttemptKind, AttemptStatus, EventKind, RunRegistry, RunStatus
-from tests.conftest import commit_file, fake_tool_cmd, run_git
+from tests.conftest import UNSANDBOXED, commit_file, fake_tool_cmd, run_git
 from tests.services.runloop.conftest import (
     PASSING,
     LoopFactory,
@@ -302,7 +302,7 @@ def stamp_text_at(repo: Path, rev: str, command: str) -> str:
     folder = repo.parent / f"stamp-{rev.replace('~', '-')}"
     run_git(repo, "worktree", "add", "--detach", "--quiet", str(folder), rev)
     try:
-        return stamp_text(folder, command)
+        return stamp_text(folder, command, UNSANDBOXED)
     finally:
         run_git(repo, "worktree", "remove", "--force", str(folder))
 

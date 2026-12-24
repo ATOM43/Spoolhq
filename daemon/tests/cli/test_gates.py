@@ -10,6 +10,8 @@ from typer.testing import CliRunner
 
 from spoolhq.cli import app
 from spoolhq.cli import gates as gates_cli
+from spoolhq.services.gates import Bubblewrap
+from spoolhq.services.gates import sandbox as gate_sandbox
 from spoolhq.services.gates.runner import FORMAT_WRITES_NOTE, NO_FORMAT_NOTE
 from spoolhq.services.git import status_entries
 from spoolhq.services.projects import load_project, save_project
@@ -50,6 +52,7 @@ def test_passing_gates_exit_0(workspace: Path, tmp_path: Path) -> None:
     lines = result.stdout.splitlines()
     assert lines[0].startswith("logs: ")
     assert Path(lines[0].removeprefix("logs: "), "test.log").is_file()
+    assert lines.pop(1) == "no sandbox: test"
     assert len(lines) == 6
     assert lines[2] == f"- format  {NO_FORMAT_NOTE}"
     assert lines[5] == "- smoke  not checked (no command declared)"
@@ -69,6 +72,21 @@ def test_failing_test_exits_1_with_the_test_names(workspace: Path, tmp_path: Pat
     assert result.stdout.endswith(
         "failing tests:\n  tests/test_math.py::test_add\n  tests/test_math.py::test_sub\n"
     )
+
+
+def test_a_broken_sandbox_runs_nothing_and_gives_the_fix(
+    workspace: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    set_commands(workspace, "pass")
+    broken = Bubblewrap(tmp_path / "home", tmp_path / "cache")
+    monkeypatch.setattr(gates_cli.sandbox, "gate_sandbox", lambda project, home: broken)
+    patch_module(monkeypatch, gate_sandbox, "shutil", which=lambda name: None)
+
+    result = runner.invoke(app, ["gates", "run", "demo"])
+
+    assert result.exit_code == 1
+    assert "sandbox: bubblewrap" in result.stdout and "✓" not in result.stdout
+    assert "`bwrap` is not on PATH. Install bubblewrap: `sudo dnf install" in result.stderr
 
 
 def test_defaults_to_the_repository(workspace: Path, git_repo: Path) -> None:

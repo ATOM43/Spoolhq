@@ -37,6 +37,7 @@ from spoolhq.services.gates.datadir import data_dir_line, fresh_data_dir, ignore
 from spoolhq.services.gates.model import ACCEPTANCE, GateResult, GateStatus
 from spoolhq.services.gates.output import clean
 from spoolhq.services.gates.runner import free_port
+from spoolhq.services.gates.sandbox import Sandbox
 from spoolhq.services.gates.secrets import redact_file
 from spoolhq.services.gates.tree import ProcessTree
 
@@ -104,6 +105,7 @@ def run_acceptance(
     allowed: Sequence[str],
     exact: Sequence[Sequence[str]] = (),
     env: Mapping[str, str],
+    sandbox: Sandbox,
     timeout_s: float,
     log_path: Path,
     not_checked: str,
@@ -131,14 +133,16 @@ def run_acceptance(
     with fresh_data_dir(env) as (env, data):
         for case in (c for c in cases if c.command is not None):
             assert case.command is not None  # noqa: S101 - filtered just above
-            problem = _run_command(case.command, worktree, env, (allowed, exact), deadline)
+            problem = _run_command(case.command, worktree, env, sandbox, (allowed, exact), deadline)
             failed |= problem is not None
             timed_out |= time.monotonic() >= deadline
             lines.append(_line(case, problem))
         http = [case for case in cases if case.http is not None]
         if http:
             server_log = log_path.with_name(f"{log_path.stem}-start.log")
-            problems, server = _run_http(http, worktree, env, start, deadline, server_log, writes)
+            problems, server = _run_http(
+                http, worktree, env, sandbox, start, deadline, server_log, writes
+            )
             failed |= server is not None or any(p is not None for p in problems)
             lines += [_line(case, problem) for case, problem in zip(http, problems, strict=True)]
             lines += [f"✗ {server}"] if server else []
@@ -192,6 +196,7 @@ def _run_command(
     case: CommandCase,
     worktree: Path,
     env: Mapping[str, str],
+    sandbox: Sandbox,
     allowed: tuple[Sequence[str], Sequence[Sequence[str]]],
     deadline: float,
 ) -> str | None:
@@ -200,9 +205,19 @@ def _run_command(
     program = resolve_program(case.argv[0], env, worktree)
     if program is None:
         return f"program '{case.argv[0]}' not found on PATH"
+    with sandbox.wrap([program, *case.argv[1:]], cwd=worktree, env=env, network=False) as (
+        argv,
+        inside,
+    ):
+        return _judge_command(case, argv, worktree, inside, deadline)
+
+
+def _judge_command(
+    case: CommandCase, argv: list[str], worktree: Path, env: Mapping[str, str], deadline: float
+) -> str | None:
     try:
         tree = ProcessTree(
-            [program, *case.argv[1:]],
+            argv,
             cwd=worktree,
             env=env,
             stdout=subprocess.PIPE,
@@ -249,6 +264,7 @@ def _run_http(
     cases: Sequence[Case],
     worktree: Path,
     env: Mapping[str, str],
+    sandbox: Sandbox,
     start: str | None,
     deadline: float,
     server_log: Path,
@@ -258,7 +274,9 @@ def _run_http(
     the server never answered, every case is marked as not run. ``writes`` gets each
     ``before`` step's successful non-GET request."""
     with server_log.open("wb") as output:
-        problems, server = _serve_and_request(cases, worktree, env, start, deadline, output, writes)
+        problems, server = _serve_and_request(
+            cases, worktree, env, sandbox, start, deadline, output, writes
+        )
     redact_file(server_log)
     if server is not None and not problems:
         return [f"not run: {server}"] * len(cases), None
@@ -269,6 +287,7 @@ def _serve_and_request(
     cases: Sequence[Case],
     worktree: Path,
     env: Mapping[str, str],
+    sandbox: Sandbox,
     start: str | None,
     deadline: float,
     output: IO[bytes],
@@ -284,17 +303,29 @@ def _serve_and_request(
     if program is None:
         return [], f"start command: program '{argv[0]}' not found on PATH"
     port = free_port()
-    shown = f"`{start} {port}`"
-    try:
-        tree = ProcessTree(
-            [program, *argv[1:], str(port)],
-            cwd=worktree,
-            env=env,
-            stdout=output,
-            stderr=subprocess.STDOUT,
-        )
-    except OSError as exc:
-        return [], f"couldn't start '{argv[0]}': {exc.strerror or exc}"
+    # The host's network: the requests below come from outside the sandbox.
+    with sandbox.wrap([program, *argv[1:], str(port)], cwd=worktree, env=env, network=True) as (
+        wrapped,
+        inside,
+    ):
+        try:
+            tree = ProcessTree(
+                wrapped, cwd=worktree, env=inside, stdout=output, stderr=subprocess.STDOUT
+            )
+        except OSError as exc:
+            return [], f"couldn't start '{argv[0]}': {exc.strerror or exc}"
+        return _request_all(cases, tree, port, f"`{start} {port}`", deadline, writes)
+
+
+def _request_all(
+    cases: Sequence[Case],
+    tree: ProcessTree,
+    port: int,
+    shown: str,
+    deadline: float,
+    writes: list[str],
+) -> tuple[list[str | None], str | None]:
+    """Wait for the app, run the cases against it, and stop it however that ends."""
     problems: list[str | None] = []
     server: str | None = None
     try:

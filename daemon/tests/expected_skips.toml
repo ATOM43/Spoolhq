@@ -3,8 +3,12 @@
 # reason; a test that should run and doesn't is the bug. `platforms` are `sys.platform`
 # values: the systems it skips on.
 
-# The Template smoke workflow installs every tool its tests need, so nothing may skip.
-template = []
+# The Template smoke workflow installs every tool its tests need, so on Linux nothing may skip.
+
+[[template]]
+test = "tests/templates/test_fastapi_react_smoke.py::test_a_generated_project_passes_every_gate_in_the_sandbox"
+platforms = ["darwin", "win32"]
+reason = "The gates' sandbox is bubblewrap, which exists only on Linux; macOS follows in T119."
 
 # Opt-in: a real agent, model or GitHub repository. Never run in CI.
 
@@ -66,6 +70,11 @@ platforms = ["linux", "darwin", "win32"]
 reason = "Needs pnpm, Node and Chromium, which the daemon job doesn't install. Runs in the Template smoke workflow with SPOOLHQ_TEMPLATE_SMOKE=1."
 
 [[daemon]]
+test = "tests/templates/test_fastapi_react_smoke.py::test_a_generated_project_passes_every_gate_in_the_sandbox"
+platforms = ["linux", "darwin", "win32"]
+reason = "Needs pnpm, Node and Chromium, which the daemon job doesn't install. Runs in the Template smoke workflow with SPOOLHQ_TEMPLATE_SMOKE=1."
+
+[[daemon]]
 test = "tests/templates/test_fastapi_react_smoke.py::test_a_fresh_project_passes"
 platforms = ["linux", "darwin", "win32"]
 reason = "Needs pnpm, Node and Chromium, which the daemon job doesn't install. Runs in the Template smoke workflow with SPOOLHQ_TEMPLATE_SMOKE=1."
@@ -99,6 +108,18 @@ reason = "Needs pnpm, Node and Chromium, which the daemon job doesn't install. R
 test = "tests/templates/test_fastapi_react_smoke.py::test_the_gate_s_timeout_leaves_nothing_running"
 platforms = ["linux", "darwin", "win32"]
 reason = "Needs pnpm, Node and Chromium, which the daemon job doesn't install. Runs in the Template smoke workflow with SPOOLHQ_TEMPLATE_SMOKE=1."
+
+# The gates' sandbox (T118): bubblewrap, so Linux only. These never skip on Linux.
+
+[[daemon]]
+test = "tests/services/gates/test_sandbox_real.py"
+platforms = ["darwin", "win32"]
+reason = "Runs gates in the real sandbox, bubblewrap, which exists only on Linux; macOS follows in T119."
+
+[[daemon]]
+test = "tests/services/runloop/test_sandbox_run.py::test_a_whole_run_in_the_real_sandbox"
+platforms = ["darwin", "win32"]
+reason = "Runs a ticket in the real sandbox, bubblewrap, which exists only on Linux; macOS follows in T119."
 
 # Windows behaviour: skipped on Linux and macOS.
 
@@ -153,6 +174,11 @@ reason = "Checks SIGINT, then SIGTERM, then SIGKILL. Windows has no such signals
 test = "tests/services/gates/test_command.py::test_a_posix_backslash_is_an_escape"
 platforms = ["win32"]
 reason = "Checks that a backslash is an escape character in a declared command, which is true only on Linux and macOS (decision 630)."
+
+[[daemon]]
+test = "tests/services/gates/test_sandbox.py::test_symlinks_are_denied_at_their_target_and_a_linked_git_is_refused"
+platforms = ["win32"]
+reason = "Creates symlinks, which Windows allows only with a privilege; the sandbox it describes is Linux only."
 
 [[daemon]]
 test = "tests/services/gates/test_runner.py::test_a_relative_program_runs_from_the_worktree"

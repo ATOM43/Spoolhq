@@ -2,8 +2,8 @@
 
 The implementer has no network and may not write the package store, so it can't resolve
 anything; a lockfile it writes by hand is a forgery that only an integrity check would
-catch. So the agent edits manifests only, and this module does the rest, outside its
-sandbox:
+catch. So the agent edits manifests only, and this module does the rest, in the
+gates' sandbox, with the network:
 
 - ``refuse_lockfiles``: an attempt whose own commits touch a lockfile (``LOCKFILES``) is
   sent back as ``lockfile_edited`` before the gates, the lockfiles put back as they were.
@@ -223,7 +223,7 @@ def _hold(
 
 def lock_dependencies(ctx: RunContext, attempt: Attempt, base: str) -> Step | None:
     """When the manifests' dependencies differ between ``base`` and HEAD: check each new
-    version is pinned, approve, run ``commands.lock`` outside the sandbox and commit the
+    version is pinned, approve, run ``commands.lock`` with the network and commit the
     lockfiles as SpoolHQ. None when there is nothing to lock or it was locked; otherwise
     the run's next step (held for approval, sent back, or blocked)."""
     changes = dependency_changes(ctx.worktree.path, base)
@@ -268,7 +268,7 @@ def _run_lock(
     ctx: RunContext, attempt: Attempt, command: str, record: dict[str, Any]
 ) -> Step | None:
     """Run the declared lock command like a gate (argument list, no shell, the gates'
-    scrubbed environment, the install gate's timeout, outside the sandbox) and commit the
+    scrubbed environment and sandbox, the install gate's timeout, with the network) and commit the
     lockfiles it rewrote. It may write nothing but lockfiles."""
     log, label = ctx.run_log, f"{ctx.ticket_id} attempt {attempt.number}"
     argv = exact_command(command, {"lock": ctx.project.commands.lock})
@@ -277,7 +277,7 @@ def _run_lock(
         return Ending(EndKind.BLOCKED, f"commands.lock can't run: {argv}")
     ctx.phase("lock", f"{label} · lock · {command}", attempt)
     timeout = ctx.project.gates.command_timeouts().get("install", DEFAULT_TIMEOUT_S)
-    result = try_command("install", command, ctx.worktree.path, timeout, ctx.flags.cancel)
+    result = _run(ctx, command, timeout)
     changed = uncommitted(ctx)
     others = [path for path in changed if not is_lockfile(path)]
     if ctx.flags.cancel.is_set():
@@ -320,6 +320,13 @@ def _run_lock(
     return None
 
 
+def _run(ctx: RunContext, command: str, timeout: float) -> GateResult:
+    """``command`` as an install: in the gates' sandbox, with the network."""
+    return try_command(
+        "install", command, ctx.worktree.path, timeout, ctx.flags.cancel, sandbox=ctx.sandbox
+    )
+
+
 def missing_recipe(ctx: RunContext, argv: list[str], result: GateResult) -> str | None:
     """The recipe a failed ``just <recipe>`` lock command names when ``just --show <recipe>``
     also exits non-zero: decided by exit status, never by reading just's output (627)."""
@@ -331,7 +338,7 @@ def missing_recipe(ctx: RunContext, argv: list[str], result: GateResult) -> str 
     if at is None:
         return None
     probe = shlex.join([*argv[:at], "--show", argv[at]])
-    shown = try_command("install", probe, ctx.worktree.path, PROBE_TIMEOUT_S, ctx.flags.cancel)
+    shown = _run(ctx, probe, PROBE_TIMEOUT_S)
     return argv[at] if shown.status is GateStatus.FAILED and shown.exit_code else None
 
 

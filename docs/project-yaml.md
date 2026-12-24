@@ -57,6 +57,11 @@ context:
 notes:
   decision_areas: [general, api, data, ui, infra, testing]   # optional
 gates:
+  sandbox:                    # Linux: what the project's commands may do besides the defaults
+    enabled: true
+    network: []
+    write_paths: []
+    read_paths: []
   timeouts:                                   # optional, in seconds
     install: 600
     lint: 300
@@ -123,6 +128,10 @@ run:
 | `gates.smoke.enabled` | no | `true` | `false` records the smoke gate as `skipped` without running it. |
 | `gates.smoke.timeout_s` | no | `300` | Whole number of seconds from 1 to 7,200; past it the smoke gate fails. |
 | `gates.timeouts.install`, `gates.timeouts.lint`, `gates.timeouts.test` | no | `600`, `300`, `900` | Whole number of seconds from 10 to 7,200. When it passes, the gate's whole process tree is stopped ([gates](gates.md#timeouts)). |
+| `gates.sandbox.enabled` | no | `true` | `false` runs the project's commands without the [sandbox](gates.md#sandbox) on Linux, with your own file access; every run says so. |
+| `gates.sandbox.network` | no | `[]` | Gates that get the network besides `install`: any of `lint`, `format`, `test`, `smoke`. |
+| `gates.sandbox.write_paths` | no | `[]` | Folders the commands may also write. Absolute or starting with `~/`; not `/`, your home folder, or anything overlapping the SpoolHQ home or a denied path. |
+| `gates.sandbox.read_paths` | no | `[]` | Denied paths the commands may read after all, such as `~/.npmrc`. Absolute or starting with `~/`; nothing overlapping the SpoolHQ home. The code the agent wrote can read them too. |
 | `gates.max_file_lines` | no | `500` | Whole number from 0 to 1,000,000: no text file a ticket adds or changes may end up longer, unless it was already longer before the ticket and didn't grow ([file size](gates.md#file-size)). `0` turns the gate off. |
 | `gates.max_file_lines_exempt` | no | `["**/*.lock", "**/*-lock.*", "**/*.min.*"]` | Repo-relative globs the file-size gate skips (lockfiles and minified files by default); replaces the default list, so repeat what you want to keep. `**/` also matches at the top level. |
 | `gates.test_paths` | no | `["**/tests/**", "**/test_*.py", "**/*_test.py", "**/*.test.*", "**/*.spec.*"]` | Repo-relative globs naming test files, for the [test guard](gates.md#test-guard); replaces the default list. |
@@ -175,6 +184,7 @@ Every problem is reported at once, one line each, as `project.yaml: <dotted.path
 | Shell syntax in a command | `project.yaml: commands.test: shell syntax isn't supported; put it in a justfile recipe` |
 | Unclosed quote in a command | `project.yaml: commands.test: can't be split into arguments: No closing quotation` |
 | Unknown integration mode | `project.yaml: run.integration: must be one of 'local' or 'hold'` |
+| Sandbox path that isn't allowed | `project.yaml: gates.sandbox.write_paths: '~/.ssh' overlaps ~/.ssh, which gates may not read` (or `must be an absolute path or start with ~/, got 'data'`, `must not be the home folder, got '~/'`, `… overlaps the SpoolHQ home …, which holds its token`) |
 | Gate timeout out of range | `project.yaml: gates.timeouts.test: must be at least 10` (or `must be at most 7200`) |
 | Wrong type | `project.yaml: limits.gate_retries: input should be a valid integer, unable to parse string as an integer` |
 | YAML syntax error | `project.yaml: line 3, column 1: expected the node content, but found '<stream end>'` |

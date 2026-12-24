@@ -21,7 +21,7 @@ from spoolhq.services.gates.acceptance import (
 )
 from spoolhq.services.gates.cases import Case, parse_cases
 from spoolhq.services.gates.runner import free_port
-from tests.conftest import FIXTURES_DIR
+from tests.conftest import FIXTURES_DIR, UNSANDBOXED
 from tests.services.gates.test_process import alive
 
 pytestmark = pytest.mark.integration
@@ -83,6 +83,7 @@ def run(
         timeout_s=timeout_s,
         log_path=tmp_path / "logs" / log,
         not_checked=not_checked,
+        sandbox=UNSANDBOXED,
     )
 
 

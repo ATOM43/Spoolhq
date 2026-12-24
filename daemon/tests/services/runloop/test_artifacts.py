@@ -10,6 +10,7 @@ from spoolhq.services.gates.runner import run_gates
 from spoolhq.services.review import Evidence, ScopeFinding
 from spoolhq.services.runloop import diff_report, gates_report, review_report
 from spoolhq.services.runloop.artifacts import PATCH_LINES
+from tests.conftest import UNSANDBOXED
 
 
 def _stored(run: GateRun) -> dict[str, object]:
@@ -70,6 +71,7 @@ def test_a_real_gate_run_reports_trimmed_output_and_progress(tmp_path: Path) -> 
         {"install": 10, "lint": 10, "test": 30},
         tmp_path / "logs",
         on_gate=lambda name, done: started.append((name, len(done))),
+        sandbox=UNSANDBOXED,
     )
     assert started == [("test", 3)]  # install, format and lint skipped, before the test
     row = gates_report(_stored(run)).results[3]

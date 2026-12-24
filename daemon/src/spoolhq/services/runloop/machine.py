@@ -21,7 +21,7 @@ from spoolhq.services.agents import (
     Outcome,
     RunResult,
 )
-from spoolhq.services.gates import GateRun, gate_checked
+from spoolhq.services.gates import GateRun, SandboxError, gate_checked
 from spoolhq.services.git import (
     conclude_merge,
     conflict_files,
@@ -73,6 +73,7 @@ from spoolhq.services.runloop.retries import (
     retries_used,
     retry_or_block,
 )
+from spoolhq.services.runloop.sandbox import running_attempt, sandbox_lost
 from spoolhq.services.runloop.transcript import Recorder
 from spoolhq.services.runloop.unverified import waived
 from spoolhq.services.runs import (
@@ -233,7 +234,7 @@ def implement(ctx: RunContext, attempt: Attempt) -> tuple[RunResult, str]:
     with tempfile.TemporaryDirectory(prefix="spoolhq-cache-", ignore_cleanup_errors=True) as tmp:
         result = ctx.agents.implementer.run(
             prompt,
-            dataclasses.replace(policy, scratch_dir=Path(tmp)),
+            dataclasses.replace(policy, scratch_dir=Path(tmp), pnpm_home=ctx.sandbox.pnpm_home),
             Budget(max_turns=IMPLEMENTER_MAX_TURNS, max_usd=usd_left, max_tokens=left),
             on_event=Recorder(ctx.run_log, attempt),
             on_raw=on_raw,
@@ -476,6 +477,14 @@ def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:
 
 def drive(ctx: RunContext, kind: AttemptKind | None) -> Ending:
     """Run attempts from ``kind`` until the run ends; ``None`` starts at the integration."""
+    try:
+        return _drive(ctx, kind)
+    except SandboxError as exc:
+        attempt = running_attempt(ctx)
+        return interrupted(ctx, attempt) or sandbox_lost(ctx, attempt, exc)
+
+
+def _drive(ctx: RunContext, kind: AttemptKind | None) -> Ending:
     step: Step = integrate(ctx) if kind is None else kind
     while not isinstance(step, Ending):
         if ending := interrupted(ctx, None):

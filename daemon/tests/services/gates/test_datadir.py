@@ -18,7 +18,7 @@ from spoolhq.services.gates import (
 )
 from spoolhq.services.gates.cases import parse_cases
 from spoolhq.services.gates.datadir import DATA_DIR_VAR
-from tests.conftest import fake_tool_cmd, run_git
+from tests.conftest import UNSANDBOXED, fake_tool_cmd, run_git
 from tests.services.gates.test_acceptance import ITEMS_WRONG, T11, app, cases, run
 
 pytestmark = pytest.mark.integration
@@ -150,6 +150,7 @@ def test_the_gate_writes_nothing_into_the_worktree(tmp_path: Path) -> None:
         timeout_s=60,
         log_path=tmp_path / "logs" / "acceptance.log",
         not_checked="",
+        sandbox=UNSANDBOXED,
     )
     assert result.status is GateStatus.PASSED, result.excerpt
     assert run_git(wt, "status", "--porcelain", "--ignored") == ""
@@ -159,7 +160,7 @@ def test_smoke_and_acceptance_each_get_their_own_directory(tmp_path: Path) -> No
     wt, out, pid_file = worktree(tmp_path), tmp_path / "smoke-dir", tmp_path / "pids"
     pass_ = fake_tool_cmd("pass")
     commands = {"install": pass_, "lint": pass_, "test": pass_, "smoke": recorder(tmp_path, out)}
-    gates = run_gates(wt, commands, DEFAULT_TIMEOUTS, tmp_path / "logs")
+    gates = run_gates(wt, commands, DEFAULT_TIMEOUTS, tmp_path / "logs", sandbox=UNSANDBOXED)
     run(wt, parse_cases(T11, "T11"), start=app("serve", pid_file))
     smoke_dir, was_empty = recorded(out)
     assert gates.passed
@@ -172,7 +173,9 @@ def test_smoke_and_acceptance_each_get_their_own_directory(tmp_path: Path) -> No
 def test_a_failing_smoke_gate_names_its_directory_in_the_excerpt(tmp_path: Path) -> None:
     fail = fake_tool_cmd("fail")
     commands = {"install": fake_tool_cmd("pass"), "smoke": fail}
-    gates = run_gates(worktree(tmp_path), commands, DEFAULT_TIMEOUTS, tmp_path / "logs")
+    gates = run_gates(
+        worktree(tmp_path), commands, DEFAULT_TIMEOUTS, tmp_path / "logs", sandbox=UNSANDBOXED
+    )
     smoke = next(result for result in gates.results if result.name == "smoke")
     assert smoke.status is GateStatus.FAILED
     assert smoke.excerpt.startswith(f"data directory: {DATA_DIR_VAR}=")
@@ -180,6 +183,8 @@ def test_a_failing_smoke_gate_names_its_directory_in_the_excerpt(tmp_path: Path)
 
 def test_check_start_gives_the_app_an_empty_directory_and_removes_it(tmp_path: Path) -> None:
     out = tmp_path / "start-dir"
-    assert check_start(recorder(tmp_path, out), worktree(tmp_path), 1.0) is None
+    assert (
+        check_start(recorder(tmp_path, out), worktree(tmp_path), 1.0, sandbox=UNSANDBOXED) is None
+    )
     folder, was_empty = recorded(out)
     assert was_empty and not folder.exists()

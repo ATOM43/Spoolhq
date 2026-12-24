@@ -38,6 +38,7 @@ from spoolhq.services.projects.agent_settings import (
     Agents,
 )
 from spoolhq.services.projects.run_settings import RunSettings
+from spoolhq.services.projects.sandbox_settings import SandboxSettings
 
 SLUG_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 SLUG_RULE = "must be 1-63 lowercase letters, digits or hyphens, starting with a letter or digit"
@@ -139,10 +140,10 @@ class Commands(_Strict):
 
     def for_implementer(self, *, network: bool = True) -> dict[str, str]:
         """The commands the implementer may run: the set ones but ``install`` and ``lock``,
-        which only SpoolHQ runs, outside the sandbox (DECISIONS 91), and ``start``, which
+        which only SpoolHQ runs, with the network (DECISIONS 91), and ``start``, which
         never exits. Without ``network`` (the sandbox's setting), ``smoke`` too: the app
         it starts can't listen in a sandbox with no network, and the smoke gate runs it
-        outside the sandbox anyway (T98)."""
+        in its own sandbox anyway (T98)."""
         skipped = ("install", "lock", "start") if network else ("install", "lock", "start", "smoke")
         return {name: cmd for name, cmd in self.model_dump().items() if name not in skipped and cmd}
 
@@ -258,6 +259,7 @@ class GatesSettings(_Strict):
     timeouts: GateTimeouts = Field(default_factory=GateTimeouts)
     smoke: SmokeSettings = Field(default_factory=SmokeSettings)
     acceptance: AcceptanceSettings = Field(default_factory=AcceptanceSettings)
+    sandbox: SandboxSettings = Field(default_factory=SandboxSettings)
     acceptance_dir: PathPattern = DEFAULT_ACCEPTANCE_DIR
     """Where the acceptance cases live, one ``<ticket>.yaml`` each; the implementer may
     not change anything under it."""

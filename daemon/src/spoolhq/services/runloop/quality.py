@@ -14,6 +14,7 @@ from spoolhq.services.gates import (
     GateResult,
     GateRun,
     GateStatus,
+    Unsandboxed,
     check_file_sizes,
     check_tests,
     high_entropy_values,
@@ -205,6 +206,7 @@ def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
         commands,
         ctx.project.gates.command_timeouts(),
         attempt_dir(ctx.workspace, attempt),
+        sandbox=ctx.sandbox,
         on_gate=started,
         log_root=ctx.workspace.resolve(),  # attempt_dir is resolved too
         smoke_enabled=ctx.project.gates.smoke.enabled,
@@ -223,6 +225,7 @@ def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
         "failures": list(gate_run.to_gate_failures()),
         "coverage": coverage.total,
         "coverage_check": coverage.record(),
+        "sandbox": ctx.sandbox.record(),
     }
     write_artifact(attempt, ArtifactName.GATES, json.dumps(data, indent=2, default=str))
     redact_attempt(ctx.run_log, attempt, found)  # under the run lock this worker holds
@@ -234,5 +237,7 @@ def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
         text = "✓ passed"
     else:
         text = f"✗ {first.name}" + (f" ({len(set(tests))} failing)" if tests else "")
+    if isinstance(ctx.sandbox, Unsandboxed):
+        text += f" · no sandbox: {ctx.sandbox.reason}"
     ctx.phase("gates", f"{label} · gates · {text}", attempt)
     return gate_run

@@ -66,6 +66,15 @@ jobs:
           exit 1
       # SpoolHQ needs git 2.36 or newer (docs/git.md).
       - run: git --version
+      # The gates' sandbox (docs/gates.md#sandbox). Ubuntu 24.04 lets only programs with an
+      # AppArmor profile create user namespaces; a kernel without that key needs no change.
+      - name: Install bubblewrap
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q bubblewrap
+          key=kernel.apparmor_restrict_unprivileged_userns
+          if [ -e "/proc/sys/${key//.//}" ]; then sudo sysctl -w "$key=0"; fi
       - run: just install-daemon
       # The ignored file needs pnpm: template.yml runs it. A skip that isn't listed in
       # tests/expected_skips.toml fails the job.

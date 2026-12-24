@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from spoolhq.core.daemon_lock import DaemonLock
 from spoolhq.services.agents import AgentRunner
-from spoolhq.services.gates import GateResult, GateRun
+from spoolhq.services.gates import GateResult, GateRun, Sandbox
 from spoolhq.services.git import CommitFiles, GitError, Worktree, WorktreeManager
 from spoolhq.services.notes import NotesHome, notes_home
 from spoolhq.services.projects import Agents as AgentSettings
@@ -29,7 +29,8 @@ class GatesFn(Protocol):
     """``run_gates(worktree, commands, timeouts, log_dir)``; tests pass a fake.
     ``on_gate(name, done)`` is called as each gate starts, with the results so far;
     excerpts name their log relative to ``log_root``; ``smoke_enabled`` is
-    ``gates.smoke.enabled``; ``status`` lists a worktree's ``git status`` entries."""
+    ``gates.smoke.enabled``; the commands run in ``sandbox``;
+    ``status`` lists a worktree's ``git status`` entries."""
 
     def __call__(
         self,
@@ -39,6 +40,7 @@ class GatesFn(Protocol):
         log_dir: Path,
         /,
         *,
+        sandbox: Sandbox,
         on_gate: Callable[[str, tuple[GateResult, ...]], None] | None = None,
         log_root: Path | None = None,
         smoke_enabled: bool = True,
@@ -146,6 +148,8 @@ class RunContext:
     agents: Agents
     integrator: "Integrator"
     gates: GatesFn
+    sandbox: Sandbox
+    """What every project command of the run runs in (``runloop/sandbox.py``)."""
     flags: Flags
     code_map: tuple[str | None, str | None] | None = None
     """``(HEAD it was built at or None if the worktree was dirty, the map or None)``,

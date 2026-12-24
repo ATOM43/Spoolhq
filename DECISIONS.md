@@ -747,3 +747,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 741 · A login check that failed is never reported as "not logged in" · docs/decisions/agents.md
 742 · Claude Code's login is looked for in three places: the saved login, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` · docs/decisions/agents.md
 743 · A ticket's history is worked out from the run log, never stored separately · docs/decisions/runloop.md
+744 · On Linux every project command of a run goes through bubblewrap, and never falls back · docs/decisions/runloop.md
+745 · The sandbox is checked with `true` before every command, and its failure is not a gate failure · docs/decisions/runloop.md
+746 · Each project has one gate cache in the user's cache folder, outside the SpoolHQ home · docs/decisions/runloop.md
+747 · Credential files are masked with `/dev/null`, and the deny lists live in `core/denied_paths.py` · docs/decisions/runloop.md

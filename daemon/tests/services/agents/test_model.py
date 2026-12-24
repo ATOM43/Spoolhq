@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from spoolhq.core.denied_paths import CREDENTIAL_PATHS, home_denials
 from spoolhq.services.agents import READ_ONLY_GIT, AgentPolicy, Budget, PolicyError
-from spoolhq.services.agents.model import CREDENTIAL_PATHS, home_denials
 
 
 def test_command_becomes_exact_and_prefix_rules(worktree: Path, home: Path) -> None:
@@ -149,3 +149,6 @@ def test_the_tool_env_is_offline_uv_with_its_cache_in_the_scratch_folder(
         "UV_FROZEN": "1",
         "UV_CACHE_DIR": str(scratch),
     }
+    # The gates' pnpm folder (T118) and none of their XDG_* variables.
+    pnpm = tmp_path / "pnpm"
+    assert dataclasses.replace(policy, pnpm_home=pnpm).tool_env() == {"PNPM_HOME": str(pnpm)}

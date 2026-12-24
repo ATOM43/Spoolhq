@@ -42,6 +42,8 @@ RECORDED_VARS = (
     "UV_OFFLINE",
     "UV_FROZEN",
     "UV_CACHE_DIR",
+    "PNPM_HOME",
+    "XDG_DATA_HOME",
 )
 
 

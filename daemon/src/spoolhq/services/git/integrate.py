@@ -183,6 +183,11 @@ def conclude_merge(worktree: Path, message: str) -> str:
     return commit(worktree, message)
 
 
+def undo_merge(worktree: Path) -> None:
+    """Drop the merge commit ``conclude_merge`` just made: back to the branch's own work."""
+    _git(worktree, "reset", "--quiet", "--hard", "HEAD^1")
+
+
 def start_squash(worktree: Path, main_sha: str) -> list[str]:
     """Detach HEAD at the branch tip and soft-reset it to ``main_sha``: the index holds
     the branch's tree on top of main. The branch itself doesn't move. The changed files."""

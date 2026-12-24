@@ -21,7 +21,7 @@ from spoolhq.services.runs import (
     coverage_mark,
     mark_resets,
 )
-from tests.conftest import FixedClock, patch_module
+from tests.conftest import UNSANDBOXED, FixedClock, patch_module
 
 runner = CliRunner()
 
@@ -151,7 +151,7 @@ def test_a_gate_command_cannot_reset_it(
     command = f'"{Path(sys.executable).as_posix()}" -m spoolhq coverage reset demo --yes'
     commands = {"install": None, "lint": None, "test": command}
     timeouts = {"install": 60, "lint": 60, "test": 60}
-    result = run_gates(tmp_path / "wt", commands, timeouts, tmp_path / "logs")
+    result = run_gates(tmp_path / "wt", commands, timeouts, tmp_path / "logs", sandbox=UNSANDBOXED)
     test = next(r for r in result.results if r.name == "test")
     assert test.status is GateStatus.FAILED
     assert "a run can't reset the coverage mark" in test.excerpt
