@@ -261,7 +261,7 @@ Tests use a fake one that returns `merged` (it never asks the policy), or `HoldF
 
 ## What happened to a ticket
 
-The ticket drawer's "What happened" section and `history` in the [API](api.md#ticket-detail) list what happened to a ticket over all its runs, a discarded one included. `services/runloop/history.py` works it out from the run log's events, the attempts and their review files each time (T116, decision 743), so old tickets have it too.
+The ticket drawer's "What happened" section, `history` in the [API](api.md#ticket-detail) and `spool tickets show` (one line per entry) list what happened to a ticket over all its runs, a discarded one included. `services/runloop/history.py` works it out from the run log's events, the attempts and their review files each time (T116, decision 743), so old tickets have it too.
 
 | Kind | Shows |
 | --- | --- |
@@ -270,12 +270,14 @@ The ticket drawer's "What happened" section and `history` in the [API](api.md#ti
 | `blocked` | the reason. A block the resolver looked at and left is listed once |
 | `resolver` | what it did (applied, declined, refused, failed), why, its note to the implementer, and each change before and after |
 | `unblocked` | your note |
+| `approved` | that you let a waiting ticket go on, and why it waited. A pull request merged on GitHub is only `merged` |
+| `rejected` | your note |
 | `waived` | a merge-policy rule that was skipped, its detail and the setting that allowed it, from the run's last decision; for `unverified_items` also the items and why each couldn't be verified |
 | `case_withdrawn` | the case, its item and the reason |
 | `paused` | the reason |
 | `merged` | the commit |
 
-A missing or damaged review file leaves its entry with a short text. The list shows the same facts as [marks](api.md#ticket-marks).
+A missing or damaged review file leaves its entry with a short text. The list shows the same facts as [marks](api.md#ticket-marks), except approving and rejecting. When the resolver acted earlier in the run, the Run tab says so above the transcript, with the note or the changes; a note only on the attempt that got it.
 
 ## API and CLI
 

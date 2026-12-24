@@ -15,7 +15,7 @@ Done when:
 - [x] A rule that was skipped to merge is named, with the setting that allowed it
 - [x] Nothing is shown twice in the drawer
 - [x] Old tickets show their history too
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+- [x] Lint and tests pass, and CI is green on Linux, macOS and Windows
 
 ## Progress
 

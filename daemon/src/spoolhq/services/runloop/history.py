@@ -21,6 +21,7 @@ from spoolhq.services.runloop.unverified import RULE as UNVERIFIED
 from spoolhq.services.runloop.unverified import unverified_items
 from spoolhq.services.runloop.withdrawals import one_line
 from spoolhq.services.runs import (
+    REJECTED_BY_USER,
     UNBLOCKED_BY_USER,
     ArtifactName,
     Attempt,
@@ -39,6 +40,8 @@ HistoryKind = Literal[
     "blocked",
     "resolver",
     "unblocked",
+    "approved",
+    "rejected",
     "waived",
     "case_withdrawn",
     "paused",
@@ -50,16 +53,21 @@ LABELS: dict[HistoryKind, str] = {
     "blocked": "Blocked",
     "resolver": "Resolver",
     "unblocked": "Unblocked by you",
+    "approved": "Approved by you",
+    "rejected": "Rejected by you",
     "waived": "Rule skipped",
     "case_withdrawn": "Case withdrawn",
     "paused": "Paused",
     "merged": "Merged",
 }
+SAID = ("blocked", "resolver", "unblocked", "approved", "rejected", "paused")
+"""Whose title doesn't say enough: the line in the CLI ends with the first text."""
 MAX_ENTRIES = 100
 TEXT_CHARS = 2_000
 TITLE_CHARS = 200
 UNREADABLE = "The attempt's report is missing or damaged."
 NO_REASON = "No reason was recorded."
+WAITING = RunStatus.AWAITING_APPROVAL
 EVENTS = (
     EventKind.ATTEMPT_STARTED,
     EventKind.ATTEMPT_FINISHED,
@@ -232,6 +240,8 @@ def _found(event: Event, attempt: Attempt | None, ticket_id: str) -> list[Found]
         return [_resolver(read_resolution(event.run_id, data))]
     if kind is EventKind.LOG and data.get("message") == UNBLOCKED_BY_USER:
         return [("unblocked", "", [("Your note", data.get("user_note"))])]
+    if kind is EventKind.LOG and data.get("message") == REJECTED_BY_USER:
+        return [("rejected", "", [("Your note", data.get("user_note"))])]
     if kind is EventKind.POLICY_DECISION:
         return _waived(data, attempt)
     if kind is EventKind.ACCEPTANCE_WITHDRAWN:
@@ -242,6 +252,11 @@ def _found(event: Event, attempt: Attempt | None, ticket_id: str) -> list[Found]
     return []
 
 
+def _sent_back(log: dict[str, Any]) -> bool:
+    """You rejected the waiting ticket, or a review on GitHub requested changes."""
+    return log.get("message") == REJECTED_BY_USER or "pr_review" in log
+
+
 def ticket_history(run_log: RunLog, ticket_id: str) -> History:
     runs = run_log.list_runs(ticket_id=ticket_id, limit=ALL)
     attempts = {a.id: a for run in runs for a in run_log.list_attempts(run.id)}
@@ -249,6 +264,8 @@ def ticket_history(run_log: RunLog, ticket_id: str) -> History:
     entries: list[HistoryEntry] = []
     unresolved: str | None = None
     """The block the resolver just left as it was, which the run is about to end on."""
+    waiting: str | None = None
+    """Why the ticket waits for a person, until one approves it or sends it back."""
     for event in ticket_events(run_log, ticket_id, EVENTS):
         if event.attempt_id in attempts:
             current[event.run_id] = attempts[event.attempt_id]
@@ -261,7 +278,29 @@ def ticket_history(run_log: RunLog, ticket_id: str) -> History:
         elif event.kind is EventKind.RUN_STATUS and event.payload["to"] == RunStatus.BLOCKED:
             if unresolved is not None and str(event.payload["reason"]).startswith(unresolved):
                 continue
+        elif event.kind is EventKind.RUN_STATUS and event.payload["to"] == WAITING:
+            reason = event.payload["reason"] or NO_REASON
+            waiting = reason.split("; approve with `spool")[0]  # not how to approve it
+        elif event.kind is EventKind.RUN_STATUS and event.payload["from"] == WAITING:
+            # Not every approval leaves an event of its own; it runs on, or (held by the
+            # authoring pass) ends to start over. A merged or closed pull request does neither.
+            if waiting and event.payload["to"] in (RunStatus.RUNNING, RunStatus.CANCELLED):
+                approved: Found = ("approved", "", [("It waited because", waiting)])
+                entries.append(_entry(event, attempt, approved))
+            waiting = None
+        elif event.kind is EventKind.LOG and _sent_back(event.payload):
+            waiting = None
         elif event.kind is EventKind.POLICY_DECISION:  # asked again: only the last one counts
             entries = [e for e in entries if (e.run_id, e.kind) != (event.run_id, "waived")]
         entries += [_entry(event, attempt, found) for found in _found(event, attempt, ticket_id)]
     return History(tuple(entries[-MAX_ENTRIES:]), max(len(entries) - MAX_ENTRIES, 0))
+
+
+def describe_history(history: History) -> list[str]:
+    """The lines ``spool tickets show`` prints: one per entry, with its reason or note."""
+    lines = [f"  ({history.hidden} older entries hidden)"] if history.hidden else []
+    for e in history.entries:
+        where = f"run {e.run_id}" + (f" #{e.attempt}" if e.attempt is not None else "")
+        said = f": {one_line(e.texts[0].text, TITLE_CHARS)}" if e.kind in SAID else ""
+        lines.append(f"  {e.ts}  {where}  {e.title}{said}")
+    return ["History:", *lines] if lines else []

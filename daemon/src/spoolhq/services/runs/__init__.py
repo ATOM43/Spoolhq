@@ -70,6 +70,7 @@ from spoolhq.services.runs.log import RunLog
 from spoolhq.services.runs.model import (
     DRAFT_RUN_ID,
     PLAN_RUN_ID,
+    REJECTED_BY_USER,
     TERMINAL_RUN_STATUSES,
     UNBLOCKED_BY_USER,
     Attempt,
@@ -100,6 +101,7 @@ from spoolhq.services.runs.totals import (
 )
 
 __all__ = [
+    "REJECTED_BY_USER",
     "UNBLOCKED_BY_USER",
     "Mark",
     "ticket_events",

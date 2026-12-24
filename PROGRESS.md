@@ -4,17 +4,13 @@ The five newest entries, newest at the bottom, each at most 80 words. A ticket's
 
 ## What exists
 
-Built: T01–T25, T27–T52, T54–T73, T75, T76, T78, T79, T81–T85, T87, T88, T91, T92, T93, T94, T95, T96, T97, T98, T99, T100, T110, T112, T113, T114, T115, T116 and the T43, T48 and T97 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
+Built: T01–T25, T27–T52, T54–T73, T75, T76, T78, T79, T81–T85, T87, T88, T91, T92, T93, T94, T95, T96, T97, T98, T99, T100, T110, T112, T113, T114, T115, T116, T117 and the T43, T48 and T97 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
 
 - **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, smoke, acceptance, file size, test guard, coverage, secret scan), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, optional Graphify code map.
 - **API and CLI**: REST with one error format, ETags and WebSocket events with replay; `spool serve`, `init`, `project`, `tickets`, `plan`, `run`, `runs`, `coverage`, `review`, `gates`, `prompt`, `templates`, `agents`, `worktrees`, `github`, `secrets`, `tracker`.
 - **Desktop** (`desktop/`, Tauri 2 + React): Home with Needs you, the New project dialog, Settings, and the project panel (Spec, Tickets with plan review and the ticket drawer, Run with live run, gates, review, diff and past runs, Settings), Add ticket with planner drafts, the tracker sync line.
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
-
-## T113 · The reviewer can use the coverage report as evidence
-
-An item that states a coverage figure can now be met or not met on the coverage report alone; for any other item code refuses it. Before the gates run in a worktree the old report is deleted, never one git tracks or outside the worktree, so only a report from this gate run is offered. The ticket's test code can still make it lie. An authoring answer with an emoji is accepted. Decisions 733 and 734; see [T113](docs/plan/T113-the-reviewer-can-use-the-coverage-report-as-evidence.md).
 
 ## T79 · Every role's agent is checked before a run, and losing one pauses it
 
@@ -31,3 +27,7 @@ SpoolHQ now finds Claude Code's login in all three documented places: the saved 
 ## T116 · The ticket shows who stepped in, and what they said
 
 The ticket list marks tickets the resolver changed, that merged with unverified items, that you unblocked, or that the reviewer sent back first. The open ticket has a "What happened" section over all its runs: every rejection, block, who cleared it with the exact note, and each rule skipped to merge with its setting. It is read from the run log, so old tickets have it. Decision 743; see [T116](docs/plan/T116-the-ticket-shows-who-stepped-in-and-what-they-said.md).
+
+## T117 · The run and the CLI show who stepped in
+
+The Run tab says above the transcript when the block resolver changed the ticket before the attempt in view, or sent that attempt a note, and opens to the text. `spool tickets show` prints the ticket's history, one line per entry. The history now also has your approval of a waiting ticket, with why it waited, and your rejection with its note. See [T117](docs/plan/T117-the-run-and-the-cli-show-who-stepped-in.md).

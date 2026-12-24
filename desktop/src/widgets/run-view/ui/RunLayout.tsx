@@ -17,6 +17,7 @@ import { liveDetails, NO_EVENTS } from "../model/details";
 import { stepStates, toRows, type StepState } from "../model/transcript";
 import { Details, type DetailsTab } from "./Details";
 import { Failed } from "./Failed";
+import { ResolverLine } from "./ResolverLine";
 import { StepIndicator } from "./Steps";
 import { Transcript } from "./Transcript";
 
@@ -136,6 +137,11 @@ export function RunLayout({
           aria-label="Transcript"
           className="flex min-h-0 basis-3/5 flex-col border-r"
         >
+          <ResolverLine
+            run={run}
+            attempt={attempt}
+            resolutions={run.resolutions}
+          />
           {query.isError ? (
             <Failed
               what="the transcript"

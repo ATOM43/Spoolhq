@@ -29,7 +29,7 @@ from spoolhq.services.runloop.artifacts import (
 from spoolhq.services.runloop.delivery import Delivery
 from spoolhq.services.runloop.details import TicketGit, TicketRuns, ticket_runs
 from spoolhq.services.runloop.drafting import AgentNotReadyError, DraftJob, DraftJobs
-from spoolhq.services.runloop.history import HistoryKind, ticket_history
+from spoolhq.services.runloop.history import HistoryKind, describe_history, ticket_history
 from spoolhq.services.runloop.integration import LocalIntegrator, recover_integrations
 from spoolhq.services.runloop.integrator import (
     HoldForIntegration,
@@ -81,6 +81,7 @@ from spoolhq.services.runloop.unverified import (
 from spoolhq.services.runloop.withdrawals import Withdrawn, describe_withdrawn, run_withdrawn
 
 __all__ = [
+    "describe_history",
     "HistoryKind",
     "ticket_history",
     "MainCases",

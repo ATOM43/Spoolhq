@@ -252,6 +252,17 @@ describe("Replay", () => {
     expect(screen.getByText("Each full row links")).toBeVisible();
   });
 
+  it("says above the transcript that the resolver acted before the attempt in view", async () => {
+    const line = "SpoolHQ's resolver changed this ticket before this attempt";
+    const rerender = show(2); // the attempt it acted after
+    await banner();
+    expect(screen.queryByText(line)).toBeNull();
+    rerender(3);
+    const transcript = screen.getByRole("region", { name: "Transcript" });
+    await userEvent.click(within(transcript).getByText(line));
+    expect(within(transcript).getByText("Each full row links")).toBeVisible();
+  });
+
   it("opens the last attempt with the run's outcome and no Next", async () => {
     show(null, true);
     const region = within(await banner());

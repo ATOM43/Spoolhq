@@ -143,7 +143,7 @@ If a frontmatter cannot be updated line by line (it is written as one `{...}` fl
 | Command | What it does |
 | --- | --- |
 | `spool tickets list <project> [--status S] [--phase N]` | Table of id, status, phase, title, dependencies and estimate, sorted by id. Invalid files are listed at the end with their errors, and the command then exits 1. |
-| `spool tickets show <project> <id>` | The frontmatter fields, the Done-when checklist and the body. Warnings go to stderr. |
+| `spool tickets show <project> <id>` | The frontmatter fields, the Done-when checklist, [what happened to it](run-loop.md#what-happened-to-a-ticket) in one line per entry, and the body. Warnings go to stderr. |
 | `spool tickets new <project> --title … --done-when … [--done-when …] [--depends-on T02,T03] [--estimate 2] [--phase 4] [--review-required] [--scope-file FILE]` | Adds a ticket with the next id and prints its file (see [Ticket ids](#ticket-ids)). Each `--done-when` is one checklist item. The scope is read from `--scope-file` or, when piped, from stdin, never through a shell. `ready`, or `draft` while a draft plan waits. Same service and checks as the app's Add ticket ([API](api.md#adding-a-ticket)). |
 | `spool tickets draft <project> [REQUEST] [--save]` | Drafts one to three tickets from the request (or stdin) with the planner and prints them with their problems as markdown. `--save` saves them together with the next ids, only when no draft has a problem (else it exits 1 and says why). Needs the daemon. |
 | `spool tickets edit <project> <id>` | Opens the file in your editor, then checks it. |

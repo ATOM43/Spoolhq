@@ -36,6 +36,7 @@ from spoolhq.services.runloop.resolutions import resolver_changes
 from spoolhq.services.runloop.retries import record_unblock
 from spoolhq.services.runloop.unverified import unverified_items
 from spoolhq.services.runs import (
+    REJECTED_BY_USER,
     UNBLOCKED_BY_USER,
     ArtifactName,
     Attempt,
@@ -176,7 +177,7 @@ def reject(loop: "RunLoop", project: str, ticket_id: str, note: str) -> Run:
     with loop._mutex:
         loop._check_free(project)
         latest = _waiting(loop, run_log, project, ticket_id)
-        payload = {"message": "rejected by the user", "user_note": note.strip()}
+        payload = {"message": REJECTED_BY_USER, "user_note": note.strip()}
         run_log.append_event(latest.id, EventKind.LOG, payload)
         return loop._continue(settings, workspace, run_log, latest, None, AttemptKind.PR_CHANGES)
 

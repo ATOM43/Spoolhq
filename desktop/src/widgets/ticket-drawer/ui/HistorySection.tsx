@@ -8,6 +8,8 @@ import {
   ShieldOff,
   SquareTerminal,
   UserRound,
+  UserRoundCheck,
+  UserRoundX,
   type LucideIcon,
 } from "lucide-react";
 
@@ -21,6 +23,8 @@ const LOOK: Record<HistoryEntry["kind"], { icon: LucideIcon; tone: string }> = {
   blocked: { icon: OctagonX, tone: "text-danger" },
   resolver: { icon: Bot, tone: "text-warning" },
   unblocked: { icon: UserRound, tone: "text-ink-muted" },
+  approved: { icon: UserRoundCheck, tone: "text-ink-muted" },
+  rejected: { icon: UserRoundX, tone: "text-ink-muted" },
   waived: { icon: ShieldOff, tone: "text-warning" },
   case_withdrawn: { icon: FlaskConicalOff, tone: "text-ink-muted" },
   paused: { icon: CirclePause, tone: "text-warning" },

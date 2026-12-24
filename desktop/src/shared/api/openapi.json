@@ -5614,6 +5614,8 @@
               "blocked",
               "resolver",
               "unblocked",
+              "approved",
+              "rejected",
               "waived",
               "case_withdrawn",
               "paused",

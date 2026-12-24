@@ -1818,7 +1818,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "gates_failed" | "review_rejected" | "blocked" | "resolver" | "unblocked" | "waived" | "case_withdrawn" | "paused" | "merged";
+            kind: "gates_failed" | "review_rejected" | "blocked" | "resolver" | "unblocked" | "approved" | "rejected" | "waived" | "case_withdrawn" | "paused" | "merged";
             /** Title */
             title: string;
             /** Texts */

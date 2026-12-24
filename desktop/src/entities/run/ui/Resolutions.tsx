@@ -15,6 +15,23 @@ function Side({ label, text }: { label: string; text: string | null }) {
   );
 }
 
+/** Each item, case or note a resolution changed, before and after, as plain text. */
+export function ResolutionChanges({
+  changes,
+}: {
+  changes: Resolution["changes"];
+}) {
+  return changes.map((change) => (
+    <div key={change.what} className="flex flex-col gap-1">
+      <p className="font-medium">{change.what}</p>
+      <dl className="flex flex-col gap-1">
+        <Side label="Before" text={change.before} />
+        <Side label="After" text={change.after} />
+      </dl>
+    </div>
+  ));
+}
+
 /** What the block resolver did to a ticket (T95), as an icon and its label that open to
  * the list: each block, and every item, case or note it changed, before and after. The
  * mark stays for the ticket's life. Nothing for a ticket the resolver never acted on. */
@@ -60,15 +77,7 @@ export function Resolutions({
               Blocked on: {found.block}
             </p>
             <p className="break-words">Why: {found.reason}</p>
-            {found.changes.map((change) => (
-              <div key={change.what} className="flex flex-col gap-1">
-                <p className="font-medium">{change.what}</p>
-                <dl className="flex flex-col gap-1">
-                  <Side label="Before" text={change.before} />
-                  <Side label="After" text={change.after} />
-                </dl>
-              </div>
-            ))}
+            <ResolutionChanges changes={found.changes} />
             {found.ignored.map((line) => (
               <p key={line} className="text-ink-muted">
                 Ignored: {line}

@@ -43,6 +43,8 @@ DRAFT_RUN_ID = "draft"
 """The same for draft runs (``runs/draft/``)."""
 UNBLOCKED_BY_USER = "unblocked by the user"
 """The ``message`` of the ``log`` event a person's unblock leaves, with its ``user_note``."""
+REJECTED_BY_USER = "rejected by the user"
+"""The same for a person's rejection of a waiting ticket."""
 AGENT_RUN_IDS = frozenset({PLAN_RUN_ID, DRAFT_RUN_ID})
 """The ``ticket_id`` of the runs that aren't a ticket's."""
 

@@ -44,6 +44,8 @@ describe("HistorySection", () => {
       entry("blocked", "block"),
       entry("resolver", "resolver"),
       entry("unblocked", "unblock"),
+      entry("rejected", "rejection"),
+      entry("approved", "approval"),
       entry("case_withdrawn", "case"),
       entry("paused", "pause"),
       entry("waived", "rule"),
