@@ -29,12 +29,13 @@ from spoolhq.services.notes import notes_home
 from spoolhq.services.projects import Project, ProjectError, load_project, project_dir, spec_text
 from spoolhq.services.review import (
     ItemVerdict,
+    ProductProblem,
     ReviewInputs,
     ReviewResult,
     plan_problem,
     review,
 )
-from spoolhq.services.runloop import as_judged, review_cases
+from spoolhq.services.runloop import as_judged, folder_code_map, product_view, review_cases
 from spoolhq.services.tickets import Ticket, TicketError, TicketValidationError, load_ticket
 
 PROMPTS_DIR = "prompts"
@@ -54,11 +55,18 @@ def _item(item: ItemVerdict) -> str:
     return f"{line} [{where}]" if where else line
 
 
+def _problem(p: ProductProblem) -> str:
+    mark = f"→ left for {p.covered_by}" if p.covered_by else "✗ sent back"
+    places = f"{p.file}:{p.location} and {p.against.file}:{p.against.location}"
+    return f"{mark}: {p.kind} [{places}] — {p.problem} Fix: {p.fix}"
+
+
 def describe(result: ReviewResult) -> list[str]:
-    """Each item with its result and evidence, the scope findings, then the computed
-    verdict with its rule, and what was ignored in the reviewer's answer."""
+    """Each item with its result and evidence, the scope findings, the product
+    problems, then the computed verdict with its rule, and what was ignored in the answer."""
     lines = [_item(item) for item in result.items]
     lines += [f"✗ outside the scope: {f.file} — {f.reason}" for f in result.scope_findings]
+    lines += [_problem(p) for p in result.product_problems]
     lines.append(f"verdict: {result.verdict} ({result.rule})")
     lines += [f"ignored: {line}" for line in result.ignored]
     if result.summary:
@@ -104,6 +112,7 @@ def review_command(
         change = f"{base or project_settings.default_branch}...HEAD"
         diff_text = run_git(["diff", change], folder).check().stdout
         changed_files = changed_paths(folder, change)
+        start = run_git(["merge-base", base or project_settings.default_branch, "HEAD"], folder)
         home = notes_home(CommitFiles(folder, base or project_settings.default_branch))
     except (DirtyRepoError, GitError) as exc:
         fail(f"error: {exc}")
@@ -130,6 +139,15 @@ def review_command(
         worktree=folder,
         notes_home=home,
         spec=spec_text(project, projects_dir=projects_dir),
+        product=product_view(
+            project_settings,
+            projects_dir,
+            folder,
+            base=start.check().stdout.strip(),
+            changed=changed_files,
+            home=home,
+            code_map=folder_code_map(project_settings, project_dir(project, projects_dir), folder),
+        ),
     )
     try:
         result = review(

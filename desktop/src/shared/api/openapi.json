@@ -6247,6 +6247,60 @@
         ],
         "title": "ProblemView"
       },
+      "ProductProblem": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "breaks",
+              "duplicates",
+              "contradicts"
+            ],
+            "title": "Kind"
+          },
+          "file": {
+            "type": "string",
+            "title": "File"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "against": {
+            "$ref": "#/components/schemas/Evidence"
+          },
+          "problem": {
+            "type": "string",
+            "title": "Problem"
+          },
+          "fix": {
+            "type": "string",
+            "title": "Fix"
+          },
+          "covered_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Covered By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "file",
+          "location",
+          "against",
+          "problem",
+          "fix"
+        ],
+        "title": "ProductProblem",
+        "description": "A clash between the change and the rest of the product; code confirmed that both\nplaces are where they have to be, not that the reviewer is right about them."
+      },
       "ProjectDetail": {
         "properties": {
           "name": {
@@ -6845,6 +6899,20 @@
               }
             ],
             "title": "Stopped"
+          },
+          "product_problems": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ProductProblem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Problems"
           }
         },
         "type": "object",

@@ -101,6 +101,12 @@ It says what the ticket's words refer to. It is not a list of things this ticket
 {% for finding in scope_findings %}
 - outside the scope: {{ finding.file | code }}: {{ finding.reason }}
 {% endfor %}
+{% for p in product_problems | default([]) %}
+- problem with the rest of the product ({{ p.kind }}): {{ p.problem }}
+  - in the change: {{ p.file | code }}, {{ p.location | code }}
+  - it clashes with: {{ p.against_file | code }}, {{ p.against_location | code }}
+  - the fix it asks for: {{ p.fix }}
+{% endfor %}
 </review>
 
 ## The change under review

@@ -21,7 +21,7 @@ from spoolhq.services.agents import (
     Outcome,
     RunResult,
 )
-from spoolhq.services.gates import GateRun, SandboxError, gate_checked
+from spoolhq.services.gates import GateRun, SandboxError
 from spoolhq.services.git import (
     conclude_merge,
     conflict_files,
@@ -30,9 +30,7 @@ from spoolhq.services.git import (
     unresolved_files,
 )
 from spoolhq.services.notes import RunNote, RunNoteError, parse_run_note
-from spoolhq.services.projects import spec_text
-from spoolhq.services.review import GateLine, ReviewInputs, ReviewResult, review
-from spoolhq.services.runloop.acceptance import review_cases
+from spoolhq.services.review import ReviewResult, review
 from spoolhq.services.runloop.commands import agent_commands
 from spoolhq.services.runloop.failures import (
     Failure,
@@ -51,7 +49,6 @@ from spoolhq.services.runloop.guards import (
     planted_settings,
     protected_edit,
     refused_settings,
-    reviewed_change,
 )
 from spoolhq.services.runloop.integrator import IntegrationStatus
 from spoolhq.services.runloop.locking import (
@@ -64,7 +61,7 @@ from spoolhq.services.runloop.locking import (
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.preinstall import install_worktree
 from spoolhq.services.runloop.prompting import implementer_prompt
-from spoolhq.services.runloop.quality import offered_report, run_gates
+from spoolhq.services.runloop.quality import run_gates
 from spoolhq.services.runloop.repair import run_format
 from spoolhq.services.runloop.retries import (
     Step,
@@ -73,6 +70,7 @@ from spoolhq.services.runloop.retries import (
     retries_used,
     retry_or_block,
 )
+from spoolhq.services.runloop.reviewing import review_inputs
 from spoolhq.services.runloop.sandbox import running_attempt, sandbox_lost
 from spoolhq.services.runloop.transcript import Recorder
 from spoolhq.services.runloop.unverified import waived
@@ -274,24 +272,7 @@ def _worktree_state(ctx: RunContext) -> tuple[str, str]:
 
 def run_review(ctx: RunContext, attempt: Attempt, gate_run: GateRun) -> ReviewResult | None:
     """Review the committed diff; None if the reviewer changed the worktree."""
-    items = [(item.text, item.check) for item in ctx.ticket.done_when]
-    found = review_cases(ctx.worktree.path, ctx.project, ctx.ticket)
-    checked = gate_checked(items, ctx.project.commands.model_dump(), gate_run, *found)
-    diff, files = reviewed_change(ctx)
-    inputs = ReviewInputs(
-        ticket_id=ctx.ticket_id,
-        title=ctx.ticket.meta.title,
-        body=ctx.ticket.body,
-        done_when=tuple(text for text, _ in items),
-        gate_checked=checked,
-        diff=diff,
-        changed_files=files,
-        gate_summary=tuple(GateLine(r.name, r.command, r.status.value) for r in gate_run.results),
-        worktree=ctx.worktree.path,
-        notes_home=ctx.notes_home,
-        coverage_report=offered_report(ctx, files),
-        spec=spec_text(ctx.project.name, projects_dir=ctx.projects_dir),
-    )
+    inputs = review_inputs(ctx, gate_run)
     before = _worktree_state(ctx)
     result = review(
         inputs,

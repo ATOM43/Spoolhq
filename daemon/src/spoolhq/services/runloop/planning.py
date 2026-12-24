@@ -37,7 +37,7 @@ from spoolhq.services.runloop.model import (
     record_phase,
     user_errors,
 )
-from spoolhq.services.runloop.prompting import planner_code_map
+from spoolhq.services.runloop.prompting import folder_code_map
 from spoolhq.services.runs import (
     Attempt,
     AttemptKind,
@@ -139,7 +139,7 @@ class PlanJobs:
             append_transcript(attempt, message)
 
         try:
-            code_map = planner_code_map(settings, project_dir(project, self.projects_dir))
+            code_map = folder_code_map(settings, project_dir(project, self.projects_dir))
             result = generate_plan(
                 project,
                 runner,

@@ -78,7 +78,8 @@ class Failure:
     failed: tuple[str, ...] = ()
     """What failed, in run order: gate names (``format`` and ``coverage`` included),
     ``item N`` for "Done when" items not met or not checked, ``scope <file>``
-    for changes outside the scope, the agent's outcome, denied commands."""
+    for changes outside the scope, ``product <kind> <file> <other file>`` for product
+    problems sent back, the agent's outcome, denied commands."""
 
     @property
     def fingerprint(self) -> str:
@@ -120,7 +121,8 @@ def classify_gates(gate_run: GateRun) -> Failure:
 def classify_review(result: ReviewResult) -> Failure:
     items = [f"item {item.index}" for item in result.unmet()]
     files = [f"scope {finding.file}" for finding in result.scope_findings]
-    return Failure(FailureClass.REVIEW, tuple(dict.fromkeys([*items, *files])))
+    clashes = [f"product {p.kind} {p.file} {p.against.file}" for p in result.to_fix()]
+    return Failure(FailureClass.REVIEW, tuple(dict.fromkeys([*items, *files, *clashes])))
 
 
 def denied_commands(run_log: RunLog, attempt: Attempt) -> tuple[str, ...]:
@@ -230,7 +232,11 @@ def after_rejection(ctx: RunContext, reviewed: ReviewResult, stopped: Ending | N
     that is wrong, another attempt can't fix them and a person decides: blocked at once.
     Otherwise retry as usual, and a block also names those items."""
     problem = plan_problem(reviewed.items)
-    fixable = reviewed.scope_findings or any(i.result == "not_met" for i in reviewed.items)
+    fixable = (
+        reviewed.scope_findings
+        or reviewed.to_fix()
+        or any(i.result == "not_met" for i in reviewed.items)
+    )
     if problem and not fixable:
         return Ending(EndKind.BLOCKED, problem)
     step = stopped or retry_or_block(ctx, AttemptKind.REVIEW_RETRY, "changes requested")

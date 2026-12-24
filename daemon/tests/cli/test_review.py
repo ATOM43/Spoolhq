@@ -257,3 +257,44 @@ def test_a_coverage_report_in_the_checkout_is_left_alone_and_not_offered(
     runner.invoke(app, ["review", "demo", "T07"])
     assert (repo / "coverage.xml").is_file()
     assert "written by the test gate" not in agent.calls[0][0]
+
+
+def test_product_problems_are_checked_against_the_base_and_printed(
+    repo: Path, workspace: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    run_git(repo, "checkout", "--quiet", "main")
+    commit_file(repo, "lib.py", "def slug(text): ...\n", "helper")
+    run_git(repo, "checkout", "--quiet", "feat/T07-parse-slug")
+    run_git(repo, "merge", "--quiet", "--no-edit", "main")
+    later = (workspace / "tickets" / "T07-parse-slug.md").read_text(encoding="utf-8")
+    later = later.replace("id: T07", "id: T08")
+    (workspace / "tickets" / "T08-later.md").write_text(later, encoding="utf-8")
+    problem = {
+        "kind": "duplicates",
+        "file": "slugs.py",
+        "location": "parse_slug",
+        "against": {"file": "lib.py", "location": "slug"},
+        "problem": "It is slug again.",
+        "fix": "Import slug from lib.",
+    }
+    items = [{"index": i, "result": "met", "evidence": EVIDENCE, "reason": "r"} for i in (1, 2, 3)]
+    answer = {
+        "items": items,
+        "scope_findings": [],
+        "product_problems": [problem, {**problem, "covered_by": "T08"}],
+    }
+    lines = (REVIEW_FIXTURES / "approve.jsonl").read_text(encoding="utf-8").splitlines()
+    last = {**json.loads(lines[-1]), "result": f"<review>{json.dumps(answer)}</review>"}
+    path = tmp_path / "answer.jsonl"
+    path.write_text("\n".join([*lines[:-1], json.dumps(last)]) + "\n", encoding="utf-8")
+    agent = FakeRunner([path])
+    monkeypatch.setattr(review, "make_runner", lambda project: agent)
+
+    result = runner.invoke(app, ["review", "demo", "T07"])
+
+    said = "duplicates [slugs.py:parse_slug and lib.py:slug] — It is slug again. "
+    assert f"✗ sent back: {said}Fix: Import slug from lib." in result.stdout
+    assert f"→ left for T08: {said}" in result.stdout
+    assert "problems with the rest of the product: duplicates in slugs.py" in result.stdout
+    assert result.exit_code == 1
+    assert "\n<plan>\n" in agent.calls[0][0]

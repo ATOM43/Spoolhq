@@ -3,6 +3,7 @@ import threading
 from pathlib import Path
 
 from spoolhq.services.agents import FakeRunner
+from spoolhq.services.context import ProductView
 from spoolhq.services.review import ReviewInputs, review
 from tests.conftest import REVIEW_FIXTURES
 
@@ -22,8 +23,19 @@ def test_inputs_have_no_field_for_the_implementers_own_account() -> None:
         "notes_home",
         "coverage_report",
         "spec",
+        "product",
     }
     assert not names & {"transcript", "summary", "progress_note", "implementer_summary"}
+    around = {field.name for field in dataclasses.fields(ProductView)}
+    assert around == {
+        "tickets",
+        "base_files",
+        "repo_docs",
+        "progress_entries",
+        "decisions_lines",
+        "code_map",
+        "code_map_chars",
+    }
 
 
 def test_each_review_is_its_own_run(inputs: ReviewInputs, home: Path) -> None:

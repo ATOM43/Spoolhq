@@ -2,8 +2,8 @@
 and its scope; code computes the verdict from what it reports.
 
 ``review()`` runs a fresh, read-only agent (Read, Glob, Grep) in the worktree with the
-ticket, the gate results and the diff, and returns a validated ``ReviewResult``. It
-never sees the implementer's transcript, summary or progress note. This package
+ticket, the gate results, the diff and the product around it, and returns a validated
+``ReviewResult``. It never sees the implementer's transcript, summary or progress note. This package
 imports only ``services.agents``, ``services.context`` and ``services.notes``. See
 ``docs/review.md``.
 """
@@ -14,6 +14,8 @@ from spoolhq.services.review.model import (
     GateLine,
     ItemResult,
     ItemVerdict,
+    ProblemKind,
+    ProductProblem,
     ReviewInputs,
     ReviewResult,
     ScopeFinding,
@@ -47,6 +49,8 @@ __all__ = [
     "ItemResult",
     "ItemVerdict",
     "ParsedReview",
+    "ProblemKind",
+    "ProductProblem",
     "ReviewInputs",
     "ReviewResult",
     "ScopeFinding",

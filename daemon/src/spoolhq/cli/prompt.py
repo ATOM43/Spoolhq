@@ -11,6 +11,7 @@ from typing import Annotated
 import typer
 
 from spoolhq.cli.common import fail, settings
+from spoolhq.cli.runs import _run_log
 from spoolhq.services.context import (
     ContextError,
     ContextInputs,
@@ -21,6 +22,7 @@ from spoolhq.services.context import (
 )
 from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.projects import ProjectError, has_spec, load_project, project_dir
+from spoolhq.services.runloop import left_for
 from spoolhq.services.tickets import TicketError, list_tickets
 
 prompt_app = typer.Typer(
@@ -71,6 +73,8 @@ def show_command(
         for dep in ticket.meta.depends_on
     )
     repo = project_settings.repo_path
+    with _run_log(workspace) as run_log:
+        left = left_for(run_log, ticket.id) if run_log else ()
     inputs = ContextInputs(
         ticket=TicketView(
             id=ticket.id,
@@ -90,6 +94,7 @@ def show_command(
         progress_entries=project_settings.context.progress_entries,
         decisions_lines=project_settings.context.decisions_lines,
         decision_areas=tuple(project_settings.notes.decision_areas),
+        left_problems=left,
     )
     try:
         prompt = build_implementer_prompt(inputs, override_dir=workspace / PROMPTS_DIR)

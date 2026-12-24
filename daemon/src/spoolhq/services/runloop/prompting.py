@@ -28,6 +28,7 @@ from spoolhq.services.runloop.acceptance import worktree_cases
 from spoolhq.services.runloop.artifacts import item_result
 from spoolhq.services.runloop.commands import agent_commands
 from spoolhq.services.runloop.model import RunContext
+from spoolhq.services.runloop.product import left_for, sent_back
 from spoolhq.services.runloop.retries import max_attempts
 from spoolhq.services.runs import (
     ArtifactName,
@@ -65,12 +66,13 @@ def code_map(ctx: RunContext) -> str | None:
     return ctx.code_map[1]
 
 
-def planner_code_map(project: Project, workspace: Path) -> str | None:
-    """The code map of the project's checkout for the planner (read-only, Graphify writes
+def folder_code_map(project: Project, workspace: Path, folder: Path | None = None) -> str | None:
+    """The code map of ``folder``, the project's checkout by default, outside a run (the planner
+    and ``spool review``; read-only, Graphify writes
     only to the cache); None when it is off or unavailable."""
     if not project.context.code_map_chars:
         return None
-    built = refresh(project.repo_path, workspace)
+    built = refresh(folder or project.repo_path, workspace)
     return built.text if built else None
 
 
@@ -167,6 +169,7 @@ def previous_attempt(
             for failure, text in zip(failures, fitted, strict=True)
         ),
         review_notes=_review_notes(reviewed),
+        product_problems=sent_back(reviewed),
         conflict_files=conflicts,
         system_note=note,
         pr_review=str(feedback["pr_review"]) if "pr_review" in feedback else None,
@@ -241,5 +244,6 @@ def implementer_prompt(ctx: RunContext, attempt: Attempt, *, network: bool) -> s
         decision_areas=tuple(ctx.project.notes.decision_areas),
         acceptance=_acceptance(ctx),
         withdrawn_cases=_withdrawn(ctx),
+        left_problems=left_for(ctx.run_log, ctx.ticket_id),
     )
     return build_implementer_prompt(inputs, override_dir=ctx.workspace / PROMPTS_DIR).text

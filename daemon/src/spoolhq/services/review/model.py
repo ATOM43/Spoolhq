@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Literal, Protocol
 
 from spoolhq.services.agents import Outcome
+from spoolhq.services.context import ProductView
 from spoolhq.services.notes import ROOT, NotesHome
 
 Verdict = Literal["approved", "changes_requested", "needs_human"]
@@ -18,6 +19,9 @@ Verdict = Literal["approved", "changes_requested", "needs_human"]
 answer could not be read twice. Never taken from the reviewer's answer."""
 ItemResult = Literal["met", "not_met", "not_checked"]
 """``not_checked``: the diff and the repository can't show it. Never a pass."""
+ProblemKind = Literal["breaks", "duplicates", "contradicts"]
+"""``breaks``: something else in the product stops working; ``duplicates``: it builds again
+what exists; ``contradicts``: it goes against a recorded decision."""
 
 
 class AssertionCheck(Protocol):
@@ -88,6 +92,9 @@ class ReviewInputs:
     that states a coverage figure, and for nothing else."""
     spec: str | None = None
     """The project's spec, whole: what an item that refers to it means, never evidence."""
+    product: ProductView | None = None
+    """The product around the ticket (T120), and what a product problem is checked against.
+    ``None``: the prompt doesn't ask for any, and one reported all the same is dropped."""
 
 
 @dataclass(frozen=True)
@@ -121,6 +128,23 @@ class ScopeFinding:
 
 
 @dataclass(frozen=True)
+class ProductProblem:
+    """A clash between the change and the rest of the product; code confirmed that both
+    places are where they have to be, not that the reviewer is right about them."""
+
+    kind: ProblemKind
+    file: str
+    """A changed file."""
+    location: str
+    against: Evidence
+    """What it clashes with: a file that was there before the change."""
+    problem: str
+    fix: str
+    covered_by: str | None = None
+    """The open ticket the fix is left for; ``None``: sent back to be fixed now."""
+
+
+@dataclass(frozen=True)
 class ReviewResult:
     run_outcome: Outcome
     verdict: Verdict | None
@@ -143,7 +167,13 @@ class ReviewResult:
     scope_findings: tuple[ScopeFinding, ...] = ()
     ignored: tuple[str, ...] = ()
     """What code ignored in the reviewer's answer: a stated verdict, dropped findings."""
+    product_problems: tuple[ProductProblem, ...] = ()
+    """Those sent back and those left for another ticket (``covered_by``)."""
 
     def unmet(self) -> tuple[ItemVerdict, ...]:
         """The items that are not met or could not be checked."""
         return tuple(item for item in self.items if item.result != "met")
+
+    def to_fix(self) -> tuple[ProductProblem, ...]:
+        """The product problems sent back, not left for another ticket."""
+        return tuple(p for p in self.product_problems if p.covered_by is None)

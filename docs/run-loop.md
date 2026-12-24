@@ -14,13 +14,13 @@ For each run:
 4. **Gates** ([gates](gates.md)), their logs in the attempt folder and the results in `gates.json`. If any gate fails: the attempt ends `gates_failed`; with gate retries left, a `gate_retry` attempt starts at step 2, else the run is blocked: `gates failed after 3 retries: just lint, test guard` (every gate that didn't pass, in run order; `GateRun.failed_commands`, also used for the gates on merged code).
 5. **Review** ([review](review.md)) of `git diff <base>...HEAD` (from the merge base with the default branch), with the items the gates checked taken from `check_done_when`. The worktree's `HEAD` and `git status` must be the same before and after; if not, the run is blocked with `reviewer changed the worktree`. The verdict, computed in code, goes to `review.json`.
    - `approved`: the attempt ends `approved`; step 6.
-   - `changes_requested`: with review retries left, a `review_retry` attempt starts at step 2 with the unmet items and scope findings as review notes, else blocked: `changes requested after 2 retries`. If items that could not be checked are all that is wrong, it blocks at once, without a retry: `the review could not verify "Done when" item 2 … Ways forward: reword the item so the change can show it, add an acceptance case that checks it, or unblock the ticket with a note`.
+   - `changes_requested`: with review retries left, a `review_retry` attempt starts at step 2 with the unmet items and scope findings as review notes and the [product problems](review.md#product-problems) in a section of their own, else blocked: `changes requested after 2 retries`. If items that could not be checked are all that is wrong, it blocks at once, without a retry: `the review could not verify "Done when" item 2 … Ways forward: reword the item so the change can show it, add an acceptance case that checks it, or unblock the ticket with a note`.
    - `needs_human` (the reviewer's answer could not be read twice): the attempt ends `needs_human` and the run goes to integration like an approved one; the [merge policy](merge-policy.md) then sends it to a person (a pull request with a remote, else local approval) with the errors first.
 6. **Integrate.** The `Integrator` gets the approved run (see [The integration seam](#the-integration-seam) and [integration.md](integration.md)). A merge conflict with main starts one `conflict_retry` attempt; gates failing on the merged code start a `gate_retry`.
 
 Before each attempt the loop checks `agents.budget_per_ticket` (tokens and/or USD) against the run's total usage (tokens weighted, cache reads at a tenth); when it is used up the run is blocked: `budget used up: 2,104,331 of 2,000,000 weighted tokens` (or `budget used up: $2.10 of $2.00`).
 
-Before an implementer attempt, the loop gets the code map ([code graph](codegraph.md)). It builds it in the worktree before the first attempt and updates it before a retry only if the worktree's `HEAD` moved or it has uncommitted changes. A retry with the same code reuses it. If Graphify is missing, fails or times out, the run carries on without a map and doesn't try again until the next run. The reviewer never gets the map.
+Before an implementer attempt, the loop gets the code map ([code graph](codegraph.md)). It builds it in the worktree before the first attempt and updates it before a retry only if the worktree's `HEAD` moved or it has uncommitted changes. A retry with the same code reuses it. If Graphify is missing, fails or times out, the run carries on without a map and doesn't try again until the next run. The reviewer gets it too, updated the same way after the attempt's commit.
 
 Each phase change is a `run.phase` event whose `text` is the line `spool run` prints:
 
@@ -55,7 +55,7 @@ Every failed attempt gets one class from a closed list, stored in `attempts.fail
 | `test` | the test gate failed |
 | `coverage` | the test guard failed on coverage alone |
 | `file_size`, `secret_scan`, `test_guard`, `smoke`, `acceptance` | that gate failed |
-| `review` | gates passed, the reviewer change was sent back (identifiers: `item N`, `scope <file>`) |
+| `review` | gates passed, the reviewer change was sent back (identifiers: `item N`, `scope <file>`, `product <kind> <file> <other file>`) |
 | `agent_error` | the agent crashed, timed out, hit a turn or budget limit, or returned no run note |
 | `usage_limited` | a usage limit (the run pauses) |
 | `provider_overloaded` | the backend reported a provider overload in a structured field (the run pauses; [below](#provider-overload)) |
@@ -204,7 +204,7 @@ With `run.unattended` **and** `run.resolve_blocks` on, a ticket that blocks is f
 
 **When.** `drive_ticket` wraps the state machine, so it sees every block. The resolver acts only if both settings are on (read again at that moment), the last attempt has a [failure](#failure-classes), that failure's fingerprint was never resolved on this ticket, it acted fewer than `limits.max_resolutions` times on the ticket over all its runs (a run of it that ended without an answer doesn't count), no budget or ceiling is reached, and the worktree is clean with no edit of the cases by the agent. Otherwise the block waits for you as always.
 
-**What it sees.** A fresh, read-only run on the planner's backend, in an empty repository made for it in `<SpoolHQ home>/resolver` and removed after (never the system's temp folder, which Codex refuses, decision 740), with the prompt `resolver.md.j2` (overridable in `<workspace>/prompts/`): the ticket, its items and their assertions, the case file, the block reason, the failing gates' output, the reviewer's result per item, the project's spec cut [as for the reviewer](review.md#the-spec), and the diff without notes files. Never the implementer's run note or reasoning. Its messages are in the attempt's `transcript.jsonl`, and its tokens count on that attempt.
+**What it sees.** A fresh, read-only run on the planner's backend, in an empty repository made for it in `<SpoolHQ home>/resolver` and removed after (never the system's temp folder, which Codex refuses, decision 740), with the prompt `resolver.md.j2` (overridable in `<workspace>/prompts/`): the ticket, its items and their assertions, the case file, the block reason, the failing gates' output, the reviewer's result per item, its scope findings and product problems, the project's spec cut [as for the reviewer](review.md#the-spec), and the diff without notes files. Never the implementer's run note or reasoning. Its messages are in the attempt's `transcript.jsonl`, and its tokens count on that attempt.
 
 **What it may answer.** One JSON object in a `<resolution>` block: a `note` for the implementer, an `item_edit`, a `case_edit`, or `decline`. Prose is never interpreted. An unknown field is refused by name, and a `verdict` is ignored and recorded as ignored.
 
@@ -268,7 +268,7 @@ The ticket drawer's "What happened" section, `history` in the [API](api.md#ticke
 | Kind | Shows |
 | --- | --- |
 | `gates_failed` | which gates failed, on the attempt or on the code merged with main |
-| `review_rejected` | each item not met or not checked, with the reviewer's reason, and each scope finding. A reviewer that stopped early rejected nothing |
+| `review_rejected` | each item not met or not checked, with the reviewer's reason, each scope finding, and each product problem sent back, with both places and the fix. A reviewer that stopped early rejected nothing |
 | `blocked` | the reason. A block the resolver looked at and left is listed once |
 | `resolver` | what it did (applied, declined, refused, failed), why, its note to the implementer, and each change before and after |
 | `unblocked` | your note |

@@ -84,4 +84,20 @@ describe("reviewLine", () => {
       text: `Review: ${text}`,
     });
   });
+
+  it.each([
+    [["T12"], "waiting", "some items not verified", "1 product problem"],
+    [["T12", null], "failed", "changes requested", "2 product problems"],
+  ])("counts product problems left for %j", (tickets, tone, label, count) => {
+    const report = {
+      verdict: "changes_requested",
+      items: [{ result: "met" }, { result: "not_checked" }],
+      scope_findings: [],
+      product_problems: tickets.map((covered_by) => ({ covered_by })),
+    } as unknown as ReviewReport;
+    expect(reviewLine(report, false)).toEqual({
+      tone,
+      text: `Review: ${label} · 1 of 2 met · ${count}`,
+    });
+  });
 });

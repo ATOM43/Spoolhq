@@ -545,6 +545,57 @@ describe("Review panel", () => {
     expect(details().querySelector("script")).toBeNull();
   });
 
+  it("shows the problems with the rest of the product and what happened to them", async () => {
+    const title = "Problems with the rest of the product";
+    const problem = {
+      kind: "duplicates" as const,
+      file: "pages/home.tsx",
+      location: "formatMm",
+      against: { file: "shared/format.ts", location: "1-4" },
+      problem: `A second formatMm. ${XSS}`,
+      fix: "Import the shared one.",
+      covered_by: null,
+    };
+    const review = REVIEW("changes_requested");
+    reports.review = {
+      ...review,
+      product_problems: [
+        problem,
+        { ...problem, kind: "contradicts", covered_by: "T12" },
+      ],
+    };
+    stored = [step("review", "failed")];
+    await showLive();
+    await tab(/Review/);
+    const list = await within(details()).findByRole("list", { name: title });
+    const [back, left] = list.children;
+    for (const text of [
+      "Builds something again",
+      "Sent back",
+      "pages/home.tsx · formatMm",
+      "shared/format.ts · 1-4",
+      "A second formatMm.",
+      "Import the shared one.",
+    ]) {
+      expect(back).toHaveTextContent(text);
+    }
+    expect(left).toHaveTextContent("Goes against a decision");
+    expect(left).toHaveTextContent("Left for T12");
+    expect(details().querySelector("script")).toBeNull();
+
+    reports.review = { ...review, product_problems: [] };
+    await emit(step("review", "failed"));
+    expect(
+      await within(details()).findByText("None were found."),
+    ).toBeInTheDocument();
+
+    reports.review = review; // from before T120
+    await emit(step("review", "failed"));
+    await waitFor(() => {
+      expect(within(details()).queryByText(title)).toBeNull();
+    });
+  });
+
   it("says when nothing is outside the scope, and when there are no items", async () => {
     const review: Schemas["ReviewReport"] = {
       ...REVIEW("approved"),

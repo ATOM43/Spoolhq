@@ -21,7 +21,12 @@ from pathlib import Path
 from typing import Any
 
 from spoolhq.services.agents import AgentEvent, AgentPolicy, Budget, Outcome
-from spoolhq.services.context import escape_closing_tag, render_template, spec_block
+from spoolhq.services.context import (
+    escape_closing_tag,
+    product_vars,
+    render_template,
+    spec_block,
+)
 from spoolhq.services.gates import CaseError, CaseFile, case_path, parse_case_file
 from spoolhq.services.git import merge_head, run_git
 from spoolhq.services.planner.criteria import interface_commands
@@ -32,6 +37,7 @@ from spoolhq.services.runloop.guards import edited_cases, reviewed_change
 from spoolhq.services.runloop.locking import head, restore, spoolhq_commit, uncommitted
 from spoolhq.services.runloop.machine import drive, next_kind
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
+from spoolhq.services.runloop.product import sent_back
 from spoolhq.services.runloop.resolutions import (
     NOTE,
     Change,
@@ -225,6 +231,7 @@ def resolver_prompt(
             {"file": esc(f["file"], "review"), "reason": esc(f["reason"], "review")}
             for f in reviewed.get("scope_findings", [])
         ],
+        "product_problems": product_vars(sent_back(reviewed), "review"),
         "diff": esc(trim_diff(reviewed_change(ctx, notes=False)[0])[0], "diff"),
     }
     prompts = ctx.workspace / "prompts"

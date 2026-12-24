@@ -76,7 +76,7 @@ const VERDICT = {
   needs_human: { tone: "waiting", label: "needs a person" },
 } as const;
 
-/** "Review: changes requested · 4 of 5 met". */
+/** "Review: changes requested · 4 of 5 met · 1 product problem". */
 export function reviewLine(
   report: ReviewReport | null,
   running: boolean,
@@ -92,10 +92,12 @@ export function reviewLine(
   if (report.verdict == null) {
     return { tone: "none", text: "Review: stopped early" };
   }
+  const problems = report.product_problems ?? [];
   // Items nobody could verify are all that is wrong: that is no failure.
   const unverified =
     report.verdict === "changes_requested" &&
     report.scope_findings.length === 0 &&
+    problems.every((problem) => problem.covered_by) &&
     report.items.some((item) => item.result === "not_checked") &&
     report.items.every((item) => item.result !== "not_met");
   const { tone, label } = unverified
@@ -104,6 +106,14 @@ export function reviewLine(
   const met = report.items.filter((item) => item.result === "met").length;
   return {
     tone,
-    text: `Review: ${label} · ${String(met)} of ${String(report.items.length)} met`,
+    text: [
+      `Review: ${label}`,
+      `${String(met)} of ${String(report.items.length)} met`,
+      ...(problems.length > 0
+        ? [
+            `${String(problems.length)} product problem${problems.length === 1 ? "" : "s"}`,
+          ]
+        : []),
+    ].join(" · "),
   };
 }

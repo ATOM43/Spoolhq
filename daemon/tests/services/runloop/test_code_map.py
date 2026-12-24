@@ -41,7 +41,7 @@ def set_code_map_chars(projects_dir: Path, chars: int) -> None:
 
 
 @pytest.mark.integration
-def test_the_implementer_gets_the_map_and_the_reviewer_never_does(
+def test_the_implementer_and_the_reviewer_get_the_map(
     make_loop: LoopFactory,
     transcripts: Transcripts,
     registry: RunRegistry,
@@ -62,8 +62,8 @@ def test_the_implementer_gets_the_map_and_the_reviewer_never_does(
     assert "\n## Code map\n" in prompt
     assert "### Community 0" in prompt
     [(review_prompt, _)] = reviewer.calls
-    assert "code_map" not in review_prompt
-    assert "Community 0" not in review_prompt
+    assert "\n<code_map>\n" in review_prompt
+    assert "### Community 0" in review_prompt
     # Built from the run's worktree, into the workspace's cache, before the attempt.
     [build] = [call for call in fake_graphify.calls() if call["command"] == "full"]
     assert Path(build["argv"][1]) == worktrees / "demo" / "T01"
@@ -90,7 +90,8 @@ def test_the_next_run_updates_the_cache_instead_of_rebuilding(
     second = run_once(loop, "T02")
 
     assert status(registry, first) is status(registry, second) is RunStatus.DONE
-    assert fake_graphify.commands() == ["full", "cluster", "update", "cluster"]
+    # Each review updates it too: the attempt's commit changed the code.
+    assert fake_graphify.commands() == ["full", "cluster", *["update", "cluster"] * 3]
     assert all("## Code map" in prompt for prompt, _ in implementer.calls)
 
 

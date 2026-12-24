@@ -26,6 +26,11 @@ class CommitFiles:
         listed = self._tree(prefix) if prefix else self._tree()
         return [path.removeprefix(prefix) for path in listed if path.startswith(prefix)]
 
+    def files(self) -> frozenset[str]:
+        """Every file in the commit, repo-relative."""
+        args = ("ls-tree", "-r", "--full-tree", "--name-only", "-z", self.commit)
+        return frozenset(filter(None, run_git(args, self.repo).check().stdout.split("\0")))
+
     def read(self, path: str) -> str | None:
         """The file's text; ``None`` when it is missing, a folder or a symlink."""
         if not self._tree(path).get(path, "").startswith("100"):

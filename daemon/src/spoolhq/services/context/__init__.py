@@ -30,15 +30,18 @@ from spoolhq.services.context.model import (
     GateFailure,
     InterruptedCommand,
     PreviousAttempt,
+    ProductNote,
     RenderedPrompt,
     RepoDocs,
     ReviewNote,
     TicketView,
 )
+from spoolhq.services.context.product import PlanTicket, ProductView, product_blocks
 from spoolhq.services.context.render import (
     IMPLEMENTER_TEMPLATE,
     build_implementer_prompt,
     escape_closing_tag,
+    product_vars,
     render_template,
     spec_block,
 )
@@ -57,7 +60,10 @@ __all__ = [
     "FailedCommand",
     "InterruptedCommand",
     "GateFailure",
+    "PlanTicket",
     "PreviousAttempt",
+    "ProductNote",
+    "ProductView",
     "PromptTemplateError",
     "RenderedPrompt",
     "RepoDocs",
@@ -68,6 +74,8 @@ __all__ = [
     "escape_closing_tag",
     "keep_connected",
     "keep_head",
+    "product_blocks",
+    "product_vars",
     "read_repo_docs",
     "render_template",
     "spec_block",

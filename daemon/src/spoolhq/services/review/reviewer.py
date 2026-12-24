@@ -1,10 +1,10 @@
 """``review()``: one independent, read-only agent run that checks a ticket's diff.
 
-The reviewer reports results, evidence and scope findings; the verdict is computed here
-in code (``verdict.py``). Each attempt is a fresh run with a fresh prompt. Invalid output
-is retried once with the validation errors (never the previous output); a second invalid
-answer becomes ``needs_human``. Run outcomes other than ``completed`` are passed through for the run
-loop (T13) to handle.
+The reviewer reports results, evidence, scope findings and product problems; the
+verdict is computed here in code (``verdict.py``). Each attempt is a fresh run with a
+fresh prompt. Invalid output is retried once with the validation errors (never the previous
+output); a second invalid answer becomes ``needs_human``. Run outcomes other than
+``completed`` are passed through for the run loop (T13) to handle.
 """
 
 import threading
@@ -21,7 +21,12 @@ from spoolhq.services.agents import (
     reads_with_shell,
 )
 from spoolhq.services.agents.runner import EventCallback, RawCallback
-from spoolhq.services.context import escape_closing_tag, render_template, spec_block
+from spoolhq.services.context import (
+    escape_closing_tag,
+    product_blocks,
+    render_template,
+    spec_block,
+)
 from spoolhq.services.review.diff import trim_diff
 from spoolhq.services.review.model import GateCheck, ReviewInputs, ReviewResult
 from spoolhq.services.review.verdict import (
@@ -32,7 +37,7 @@ from spoolhq.services.review.verdict import (
 )
 
 REVIEWER_TEMPLATE = "reviewer.md.j2"
-DEFAULT_BUDGET = Budget(max_turns=20, max_usd=None, max_tokens=None, timeout_s=600)
+DEFAULT_BUDGET = Budget(max_turns=30, max_usd=None, max_tokens=None, timeout_s=900)
 
 
 def _ignore(_event: AgentEvent) -> None:
@@ -74,7 +79,11 @@ def render_review_prompt(
 ) -> str:
     """The reviewer's prompt; every untrusted value is escaped for its own block.
     ``shell_reads``: the backend reads files only through shell commands (Codex)."""
+    product = product_blocks(inputs.product, inputs.ticket_id) if inputs.product else None
+    names = ("plan", "related_tickets", "progress_log", "decisions", "code_map")
     variables: dict[str, Any] = {
+        "product": product,
+        "product_names": [name for name in names if product and product[name]],
         "shell_reads": shell_reads,
         "items": [
             {
@@ -190,12 +199,15 @@ def review(
             errors.append(exc.errors)
             continue
         checked = check_review(inputs, parsed)
-        verdict, rule = compute_verdict(checked.items, checked.scope_findings)
+        verdict, rule = compute_verdict(
+            checked.items, checked.scope_findings, checked.product_problems
+        )
         return finish(
             verdict=verdict,
             rule=rule,
             items=checked.items,
             scope_findings=checked.scope_findings,
+            product_problems=checked.product_problems,
             ignored=checked.ignored,
             summary="",
         )

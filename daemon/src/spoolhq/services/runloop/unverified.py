@@ -21,12 +21,13 @@ RULE = "unverified_items"
 
 def waivable(reviewed: ReviewResult, *, gates_passed: bool) -> bool:
     """Whether unverified items are all that is wrong. Never with a failed gate, a scope
-    finding, an item that is not met, or one the reviewer called ``not_met`` and code
-    downgraded for missing evidence; and at least one item has to be met."""
+    finding, a product problem to fix, an item that is not met, or one the reviewer called
+    ``not_met`` and code downgraded for missing evidence; and at least one item has to be met."""
     results = [item.result for item in reviewed.items]
     return (
         gates_passed
         and not reviewed.scope_findings
+        and not reviewed.to_fix()
         and "not_met" not in results
         and "met" in results
         and "not_checked" in results

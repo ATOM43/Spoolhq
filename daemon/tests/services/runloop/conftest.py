@@ -177,9 +177,11 @@ class Transcripts:
         outcome: str = "success",
         file: str = "hello.py",
         scope: Mapping[str, str] | None = None,
+        product: Sequence[Mapping[str, Any]] | None = None,
     ) -> Path:
         """A reviewer run ending with a ``<review>`` block, its evidence in ``file``.
-        ``met`` (``None``: not checked) and the ``scope`` findings decide the verdict;
+        ``met`` (``None``: not checked), the ``scope`` findings and the ``product`` problems (left
+        out of the answer if None) decide the verdict;
         ``kind`` only says which is meant, but ``unreadable`` ends without a block."""
         if outcome == "overloaded":
             return self._write([_init(REVIEW_TOOLS), OVERLOADED])
@@ -202,7 +204,8 @@ class Transcripts:
             for i, ok in enumerate(met, start=1)
         ]
         findings = [{"file": path, "reason": why} for path, why in (scope or {}).items()]
-        body = json.dumps({"items": items, "scope_findings": findings})
+        answer = {"items": items, "scope_findings": findings}
+        body = json.dumps(answer if product is None else {**answer, "product_problems": product})
         text = "Reviewed." if kind == "unreadable" else f"Reviewed.\n<review>{body}</review>"
         return self._write(
             [

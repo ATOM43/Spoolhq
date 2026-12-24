@@ -274,7 +274,7 @@ def test_budget_defaults_and_overrides(inputs: ReviewInputs, home: Path) -> None
     run(inputs, Recorder(Outcome.TIMED_OUT), home)
     custom = Budget(max_turns=5, max_usd=None, max_tokens=100)
     run(inputs, Recorder(Outcome.TIMED_OUT), home, budget=custom)
-    assert seen[0] == Budget(max_turns=20, max_usd=None, max_tokens=None, timeout_s=600)
+    assert seen[0] == Budget(max_turns=30, max_usd=None, max_tokens=None, timeout_s=900)
     assert seen[1] is custom
 
 

@@ -99,6 +99,23 @@ class ReviewNote:
 
 
 @dataclass(frozen=True)
+class ProductNote:
+    """A problem a review found with the rest of the product (T120), for the agent that has
+    to fix it; every text is untrusted."""
+
+    kind: str
+    """``breaks``, ``duplicates`` or ``contradicts``."""
+    file: str
+    location: str
+    against_file: str
+    against_location: str
+    problem: str
+    fix: str
+    ticket_id: str = ""
+    """The ticket whose review left it, when it was handed on to this one."""
+
+
+@dataclass(frozen=True)
 class PreviousAttempt:
     kind: str
     """One of ``ATTEMPT_KINDS`` (T07's attempt kinds, as plain strings)."""
@@ -106,6 +123,8 @@ class PreviousAttempt:
     failing_tests: tuple[str, ...] = ()
     gate_failures: tuple[GateFailure, ...] = ()
     review_notes: tuple[ReviewNote, ...] = ()
+    product_problems: tuple[ProductNote, ...] = ()
+    """What the review found wrong with the rest of the product and sent back."""
     conflict_files: tuple[str, ...] = ()
     user_note: str | None = None
     """What the user wrote for this retry ("Note from the user")."""
@@ -164,6 +183,8 @@ class ContextInputs:
     repo-relative; ``None`` when it has no cases."""
     withdrawn_cases: tuple[tuple[str, str], ...] = ()
     """The name and reason of each of its cases SpoolHQ won't run; untrusted."""
+    left_problems: tuple[ProductNote, ...] = ()
+    """What the reviews of merged tickets left for this one, newest first."""
     smoke_by_spoolhq: bool = False
     """The sandbox has no network, so the smoke command is left out of ``commands`` and
     the prompt says SpoolHQ runs it after the attempt (T98)."""

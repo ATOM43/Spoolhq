@@ -15,6 +15,7 @@ its own folder, the repo's own ``DECISIONS.md`` is read too, always as a full lo
 
 import logging
 import re
+from collections.abc import Collection
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from spoolhq.core.repo_files import MAX_READ_BYTES, read_repo_text
@@ -27,28 +28,50 @@ _INDEX_LINE = re.compile(r"(\d+) · (.*) · ([^·]+\.md)")
 _ENTRY_START = re.compile(r"(\d+)\. ")
 
 
-def read_repo_docs(repo: Path, decisions_count: int, home: NotesHome = ROOT) -> RepoDocs:
-    """``CLAUDE.md`` and the notes from ``repo`` (``None`` if missing or a symlink)."""
+def read_repo_docs(
+    repo: Path, decisions_count: int, home: NotesHome = ROOT, *, skip: Collection[str] = ()
+) -> RepoDocs:
+    """``CLAUDE.md`` and the notes from ``repo`` (``None`` if missing or a symlink). A file in
+    ``skip`` (repo-relative) isn't read, and a note says that the ticket changes it."""
     notes: list[str] = []
     claude_md, progress_md, decisions = (
-        _read(repo, name, notes) for name in ("CLAUDE.md", home.progress, home.decisions)
+        _read(repo, name, notes, skip) for name in ("CLAUDE.md", home.progress, home.decisions)
     )
-    expanded = expand_index(repo, decisions, decisions_count) if decisions else None
+    expanded = expand_index(repo, decisions, decisions_count, skip) if decisions else None
+    if decisions and expanded is not None:
+        areas = {_normal(m[3]) for m in map(_index_match, decisions.splitlines()) if m}
+        notes += [f"{home.decisions}: {_left_out(area)}" for area in sorted(areas & {*skip})]
     return RepoDocs(
         claude_md=claude_md,
         progress_md=progress_md,
         decisions_md=expanded if expanded is not None else decisions,
         decisions_selected=expanded is not None,
-        repo_decisions_md=_read(repo, ROOT.decisions, notes) if home.own else None,
+        repo_decisions_md=_read(repo, ROOT.decisions, notes, skip) if home.own else None,
         repo_progress=home.own and _inside(repo, ROOT.progress) is not None,
         notes=tuple(notes),
         home=home,
     )
 
 
-def _read(repo: Path, name: str, notes: list[str]) -> str | None:
+def _left_out(name: str) -> str:
+    return f"[left out: this ticket changes {name}]"
+
+
+def _normal(rel: str) -> str:
+    """``rel`` as git names it: without ``./`` or doubled slashes."""
+    return PurePosixPath(rel).as_posix()
+
+
+def _index_match(line: str) -> re.Match[str] | None:
+    return _INDEX_LINE.fullmatch(line.strip())
+
+
+def _read(repo: Path, name: str, notes: list[str], skip: Collection[str]) -> str | None:
     """``repo / name`` through ``read_repo_text``; a skip or a cut appends ``name: [note]``."""
     path = repo / name
+    if name in skip:
+        notes.append(f"{name}: {_left_out(name)}")
+        return None
     if path.is_symlink() or any((repo / p).is_symlink() for p in PurePosixPath(name).parents):
         notes.append(f"{name}: [skipped: {name} is a symlink in the repository]")
         return None
@@ -58,12 +81,13 @@ def _read(repo: Path, name: str, notes: list[str]) -> str | None:
     return text
 
 
-def expand_index(repo: Path, text: str, count: int) -> str | None:
-    """The newest ``count`` decisions in full, or ``None`` if ``text`` is not an index."""
+def expand_index(repo: Path, text: str, count: int, skip: Collection[str] = ()) -> str | None:
+    """The newest ``count`` decisions in full, or ``None`` if ``text`` is not an index. An
+    entry in a ``skip`` file keeps its index line."""
     index = sorted(
         (int(match[1]), line, match[3])
         for line in text.splitlines()
-        if (match := _INDEX_LINE.fullmatch(line.strip()))
+        if (match := _index_match(line))
     )
     if not index:
         return None
@@ -72,7 +96,7 @@ def expand_index(repo: Path, text: str, count: int) -> str | None:
     missing: list[str] = []
     for number, line, rel in index[-count:]:
         if rel not in files:
-            files[rel] = _area_entries(repo, rel)
+            files[rel] = None if _normal(rel) in skip else _area_entries(repo, rel)
         area = files[rel]
         entry = area.get(number) if area is not None else None
         if entry is None:

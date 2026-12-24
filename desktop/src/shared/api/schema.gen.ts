@@ -2051,6 +2051,29 @@ export interface components {
             /** Field */
             field: string;
         };
+        /**
+         * ProductProblem
+         * @description A clash between the change and the rest of the product; code confirmed that both
+         *     places are where they have to be, not that the reviewer is right about them.
+         */
+        ProductProblem: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "breaks" | "duplicates" | "contradicts";
+            /** File */
+            file: string;
+            /** Location */
+            location: string;
+            against: components["schemas"]["Evidence"];
+            /** Problem */
+            problem: string;
+            /** Fix */
+            fix: string;
+            /** Covered By */
+            covered_by?: string | null;
+        };
         /** ProjectDetail */
         ProjectDetail: {
             /** Name */
@@ -2251,6 +2274,8 @@ export interface components {
             summary: string;
             /** Stopped */
             stopped: string | null;
+            /** Product Problems */
+            product_problems?: components["schemas"]["ProductProblem"][] | null;
         };
         /** RollbackView */
         RollbackView: {

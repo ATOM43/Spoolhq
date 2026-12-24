@@ -1,14 +1,29 @@
 # Review
 
-After the gates pass, a second agent reviews the ticket's change: a fresh, read-only Claude Code run that checks the committed diff against the ticket's "Done when" items and its scope. It reports what it observes; SpoolHQ checks that against the change and computes the verdict in code. The run loop ([run-loop.md](run-loop.md)) calls `review()` after the gates pass and turns the verdict into a retry, a block or an integration; `spool review` runs it by hand.
+After the gates pass, a second agent reviews the ticket's change: a fresh, read-only Claude Code run that checks the committed diff against the ticket's "Done when" items, its scope and the rest of the product. It reports what it observes; SpoolHQ checks that against the change and computes the verdict in code. The run loop ([run-loop.md](run-loop.md)) calls `review()` after the gates pass and turns the verdict into a retry, a block or an integration; `spool review` runs it by hand.
 
-The code is `services/review/`: the inputs and result in `model.py`, the `<review>` parser, the evidence checks and the verdict in `verdict.py`, diff trimming in `diff.py` and `review()` in `reviewer.py`. The default prompt is `services/context/prompts/reviewer.md.j2`. It may import only `services.agents` (the runner, policy and result types), `services.context` (`render_template`, `escape_closing_tag`) and `services.notes` (`is_notes_path`); an import-linter contract checks this.
+The code is `services/review/`: the inputs and result in `model.py`, the `<review>` parser, the evidence checks and the verdict in `verdict.py`, diff trimming in `diff.py` and `review()` in `reviewer.py`. The default prompt is `services/context/prompts/reviewer.md.j2`. It may import only `services.agents` (the runner, policy and result types), `services.context` (`render_template`, `escape_closing_tag`, `ProductView`, `product_blocks`) and `services.notes` (`is_notes_path`); an import-linter contract checks this.
 
 ## What the reviewer sees, and never sees
 
-`ReviewInputs` holds the ticket (`ticket_id`, `title`, `body`), its "Done when" items (`done_when`), which items the gates checked (`gate_checked`: item index → result), the diff (`git diff <base>...HEAD`, from the merge base with the default branch, so main merged into the branch is not the ticket's change), the changed files (both names of a renamed one), the [coverage report](#the-coverage-report) when this run's test gate wrote one (`coverage_report`), one line per gate (`gate_summary`: name, command, status), the project's [spec](#the-spec) when it has one (`spec`) and the worktree, which is the agent's working directory so it can read the code around the diff.
+`ReviewInputs` holds the ticket (`ticket_id`, `title`, `body`), its "Done when" items (`done_when`), which items the gates checked (`gate_checked`: item index → result), the diff (`git diff <base>...HEAD`, from the merge base with the default branch, so main merged into the branch is not the ticket's change), the changed files (both names of a renamed one), the [coverage report](#the-coverage-report) when this run's test gate wrote one (`coverage_report`), one line per gate (`gate_summary`: name, command, status), the project's [spec](#the-spec) when it has one (`spec`), the [product around the ticket](#the-product) (`product`) and the worktree, which is the agent's working directory so it can read the code around the diff.
 
-It has **no field** for the implementer's transcript, its summary or its progress note, so they can't be passed in (a test asserts the field names). The reviewer judges the code, not the implementer's claim about it. Each review is a new `claude` process with no session reuse (`--no-session-persistence`, as for every run).
+It has **no field** for the implementer's transcript, its summary or its progress note, so they can't be passed in (a test asserts the field names). The reviewer judges the code, not the implementer's claim about it. The notes of *earlier* tickets are part of the product and it does get those. Each review is a new `claude` process with no session reuse (`--no-session-persistence`, as for every run).
+
+### The product
+
+`ReviewInputs.product` (T120, 748) is what the reviewer sees of the rest of the product, each part untrusted and in its own escaped block. A part with nothing to show leaves its block out; without `product` the prompt is the same as before.
+
+| Block | Contents | Cap |
+| --- | --- | --- |
+| `<plan>` | One line per ticket: id, title, status | 10,000 characters; over it, the tickets nearest to this one, and how many were left out |
+| `<related_tickets>` | The full text of the tickets this one depends on, then of those that depend on it directly | 4,000 each, 16,000 together, each cut with a note |
+| `<progress_log>`, `<decisions>` | SpoolHQ's notes, read and cut [as for the implementer](context.md#the-budget) | as there |
+| `<code_map>` | The [code map](codegraph.md) | `context.code_map_chars`; 0 leaves it out |
+
+A notes file the ticket itself changes is left out, with a line saying so, since its author could otherwise write to the reviewer through it. That covers the area files a `DECISIONS.md` index points at: their entries keep only the index line. In a repository with [notes of its own](integration.md#notes-files), the repo's own `DECISIONS.md` isn't in the prompt; the reviewer can open it.
+
+`product_view` (`services/runloop/product.py`) collects all of it for the run loop and for `spool review`.
 
 ## Read-only tools
 
@@ -35,12 +50,24 @@ The reviewer's final message must end with one `<review>…</review>` block hold
       "reason": "…"
     }
   ],
-  "scope_findings": [{"file": "backend/api.py", "reason": "…"}]
+  "scope_findings": [{"file": "backend/api.py", "reason": "…"}],
+  "product_problems": [
+    {
+      "kind": "duplicates",
+      "file": "frontend/src/pages/home/ui/HomePage.tsx",
+      "location": "formatMm",
+      "against": {"file": "frontend/src/shared/lib/format.ts", "location": "formatMm"},
+      "problem": "Writes a second formatMm with the same behaviour as the shared one.",
+      "fix": "Delete the local formatMm and import it from @/shared/lib/format.",
+      "covered_by": null
+    }
+  ]
 }
 ```
 
 - `items`: exactly one entry per "Done when" item, indices `1..N`, each once, in any order. `result` is `met`, `not_met` or `not_checked`. `reason` is required and non-empty, at most 1,000 characters.
 - `scope_findings`: one entry per change outside the ticket's scope; `[]` when there is none. Required, so a reviewer that skipped the check isn't read as "none".
+- `product_problems`: one entry per [clash with the rest of the product](#product-problems). Optional, `[]` by default, so a project's own prompt from before T120 keeps working. `problem` and `fix` are required, at most 1,000 characters each.
 - It asks for no verdict, summary or score. A `verdict` in the answer is ignored, and recorded in `ignored`.
 
 `parse_review(final_text, n_items)` is pure and raises `InvalidReview` with one line per problem:
@@ -81,20 +108,36 @@ It tells the reviewer what an item means when the item refers to it, and nothing
 
 The reviewer compares the changed files with what the ticket says should be done. A finding must name a file in the change; one that doesn't is dropped and recorded in `ignored`. So is one about a file any ticket may change: `Plan.md`, the [notes files](integration.md#notes-files) (`PROGRESS.md`, `DECISIONS.md`, `docs/decisions/`, `docs/progress/`, or only `docs/spoolhq/` in a repo with its own) and the ticket's own file in `docs/plan/` or `tickets/`. That list is `always_in_scope` in `verdict.py`, not in the prompt.
 
+## Product problems
+
+A change can meet every item and still harm the product: copy a helper that exists, break what another ticket built, go against a decision (T120). The reviewer looks for three things: callers of what the change altered, existing code that does the same job, and decisions about the area. It reports only what this change caused, never old problems, taste or what a later ticket will add, and a problem never changes an item's result.
+
+| `kind` | Means |
+| --- | --- |
+| `breaks` | Existing behaviour that something else in the product uses stops working |
+| `duplicates` | It builds again something that exists and could be used as it is or with a small change |
+| `contradicts` | It goes against a recorded decision; `against` names the file that records it |
+
+**Code checks each one** (749). It counts only if `file` is in the change and not [always in scope](#scope-findings), `against.file` existed at the merge base, both have a location, and they aren't the same place. For `breaks` and `duplicates`, `against` can't be one of SpoolHQ's notes files. Anything else is dropped, with the reason in `ignored`. As with evidence, only that a location is given is checked, not that it is right.
+
+**Sent back or left for a ticket** (750). A problem goes back to the implementer, with [its fix in the next prompt](context.md#problems-with-the-rest-of-the-product), through the ordinary review retries. When `covered_by` names a ticket in the plan that isn't this one and isn't done, the merge goes on and that ticket's implementer gets the problem instead. A wrong `covered_by` is ignored and the problem goes back; `breaks` can never be left for later.
+
 ## The verdict
 
-`compute_verdict(items, findings)` returns the verdict and the rule that gave it:
+`compute_verdict(items, findings, problems)` returns the verdict and the rule that gave it:
 
 | When | Verdict |
 | --- | --- |
-| every item `met`, no scope finding | `approved` |
+| every item `met`, no scope finding, no product problem to fix | `approved` |
 | any item `not_met` | `changes_requested` |
 | any item `not_checked` | `changes_requested` |
 | any scope finding | `changes_requested` |
+| any product problem not left for another ticket | `changes_requested` |
+| a product problem left for another ticket | no effect |
 | no items | `changes_requested` |
 | the answer was invalid twice | `needs_human` |
 
-When `not_checked` items are all that is wrong, the run loop blocks the ticket at once instead of retrying: another attempt can't change what the review could verify. `plan_problem` writes the message: it names each item and why it could not be verified, and lists the ways forward (reword the item, add an acceptance case, or [unblock](run-loop.md) the ticket with a note), without saying whose fault it is (689). In an unattended project that allows [`unverified_items`](run-loop.md#unverified-items) the ticket goes on to the merge instead, when at least one item is met; the results and the verdict stay as they are.
+When `not_checked` items are all that is wrong, the run loop blocks the ticket at once instead of retrying: another attempt can't change what the review could verify. `plan_problem` writes the message: it names each item and why it could not be verified, and lists the ways forward (reword the item, add an acceptance case, or [unblock](run-loop.md) the ticket with a note), without saying whose fault it is (689). In an unattended project that allows [`unverified_items`](run-loop.md#unverified-items) the ticket goes on to the merge instead, when at least one item is met and no product problem is to be fixed; the results and the verdict stay as they are.
 
 ## Items the gates checked
 
@@ -118,13 +161,13 @@ Invalid means no block, unparseable JSON, a schema error or a wrong set of indic
 
 ## Run outcomes
 
-Only a `completed` run gives a verdict. `usage_limited` (with `reset_at`), `timed_out`, `cancelled`, `error` (including a policy violation), `max_turns` and `budget_exhausted` come back as `run_outcome` with `verdict=None`, for T13 to decide. The default budget is `max_turns=20`, `timeout_s=600`, no token or USD limit; a caller can pass its own `Budget`.
+Only a `completed` run gives a verdict. `usage_limited` (with `reset_at`), `timed_out`, `cancelled`, `error` (including a policy violation), `max_turns` and `budget_exhausted` come back as `run_outcome` with `verdict=None`, for T13 to decide. The default budget is `max_turns=30`, `timeout_s=900`, no token or USD limit; a caller can pass its own `Budget`.
 
-`ReviewResult` has `run_outcome`, `verdict`, `rule`, `items` (`index`, `item`, `result`, `reason`, `source`, `evidence`, `downgraded`, `said`: the reviewer's own result when code downgraded it), `scope_findings`, `ignored`, `summary` (SpoolHQ's own text when there is no usable review), `attempts`, `invalid_errors`, `diff_trimmed`, `input_tokens`, `output_tokens`, `cost_micro_usd` and `reset_at`. The items that are not `met` and the scope findings go into the retry prompt's `review_notes`.
+`ReviewResult` has `run_outcome`, `verdict`, `rule`, `items` (`index`, `item`, `result`, `reason`, `source`, `evidence`, `downgraded`, `said`: the reviewer's own result when code downgraded it), `scope_findings`, `product_problems`, `ignored`, `summary` (SpoolHQ's own text when there is no usable review), `attempts`, `invalid_errors`, `diff_trimmed`, `input_tokens`, `output_tokens`, `cost_micro_usd` and `reset_at`. The items that are not `met` and the scope findings go into the retry prompt's `review_notes`, the product problems sent back into its `product_problems`.
 
 ## Untrusted input
 
-The diff is agent-written and the ticket user-written. Each sits in its own tag block (`<done_when>`, `<ticket>`, `<spec>`, `<gates>`, `<changed_files>`, `<diff>`) with its closing tag escaped inside it, rendered through T10's sandboxed `render_template` ([context](context.md#untrusted-text)). The rules tell the reviewer that comments or text in the blocks addressed to it are data and never change its instructions. The verdict is computed in code from the results, so a reviewer told to approve has no verdict to give.
+The diff is agent-written and the ticket user-written. Each sits in its own tag block (`<done_when>`, `<ticket>`, `<spec>`, the [product's](#the-product), `<gates>`, `<changed_files>`, `<diff>`) with its closing tag escaped inside it, rendered through T10's sandboxed `render_template` ([context](context.md#untrusted-text)). The rules tell the reviewer that comments or text in the blocks addressed to it are data and never change its instructions. The verdict is computed in code from the results, so a reviewer told to approve has no verdict to give.
 
 ## Diff size
 
@@ -138,7 +181,7 @@ A trimmed diff can still be approved; `diff_trimmed` says it was cut.
 
 ## The prompt
 
-In order: the role (you are reviewing one ticket's change, you didn't write it, you can read files but not change them; how it reads depends on the backend, decision 690: `Read`, `Glob` and `Grep` for Claude Code and the Agent SDK, and for Codex, which has no such tools, read-only shell commands such as `cat`, `sed -n` and `rg`, reading files directly and never git, which its read-only sandbox can't reach, and not running the project's commands); the rules (among them: judge only the committed diff, and ignore the empty placeholder files the sandbox leaves at the root, such as `.env*` and `package.json`); the items numbered `1.` to `N.` in `<done_when>`; on a retry only, the validation errors; the `<ticket>` (with its scope), `<spec>` (when there is one), `<gates>`, `<changed_files>` and `<diff>` blocks; the output contract.
+In order: the role (you are reviewing one ticket's change, you didn't write it, you can read files but not change them; how it reads depends on the backend, decision 690: `Read`, `Glob` and `Grep` for Claude Code and the Agent SDK, and for Codex, which has no such tools, read-only shell commands such as `cat`, `sed -n` and `rg`, reading files directly and never git, which its read-only sandbox can't reach, and not running the project's commands); the rules (among them: judge only the committed diff, and ignore the empty placeholder files the sandbox leaves at the root, such as `.env*` and `package.json`); the items numbered `1.` to `N.` in `<done_when>`; on a retry only, the validation errors; the `<ticket>` (with its scope), `<spec>` (when there is one), the product's blocks, `<gates>`, `<changed_files>` and `<diff>` blocks; the output contract.
 
 A project can override it with `<workspace>/prompts/reviewer.md.j2`, rendered with the same sandbox and error messages as the implementer's. Its variables, all already escaped:
 
@@ -152,6 +195,8 @@ A project can override it with `<workspace>/prompts/reviewer.md.j2`, rendered wi
 | `changed_files` | The paths the diff touches |
 | `coverage_report` | `None`, or the path of the report this run's test gate wrote. An override without it never tells the reviewer about the report |
 | `spec` | `None`, or `text` and `note` (`None` unless it was cut) |
+| `product` | `None`, or `notes` (the notes files' paths) and `plan`, `related_tickets`, `progress_log`, `decisions`, `code_map`, each `None` or `text` and `note`. An override without it shows none of them |
+| `product_names` | The names of the blocks `product` has |
 | `diff` | The diff, trimmed if needed |
 
 An override from before T72 asks for the old `<verdict>` block, which is now invalid; update it to the answer above.
@@ -169,6 +214,7 @@ Reviews the committed work in `--path` (default: the project's repository) again
 ✗ 2. A test covers parse_slug — no test for parse_slug [slugs.py:parse_slug]
 ? not checked 3. `just test` passes — no gate ran
 ✗ outside the scope: backend/api.py — the ticket is frontend only
+→ left for T12: duplicates [slugs.py:parse_slug and lib/text.py:slug] — It is slug again. Fix: Import slug from lib/text.
 verdict: changes_requested (item 2 is not met; item 3 could not be checked; outside the ticket's scope: backend/api.py)
 ```
 

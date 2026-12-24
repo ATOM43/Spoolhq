@@ -10,7 +10,7 @@ so an override cannot forget it.
 
 import dataclasses
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -47,7 +47,12 @@ from spoolhq.services.context.budget import (
     words,
 )
 from spoolhq.services.context.errors import ContextBudgetError, PromptTemplateError
-from spoolhq.services.context.model import ContextInputs, PreviousAttempt, RenderedPrompt
+from spoolhq.services.context.model import (
+    ContextInputs,
+    PreviousAttempt,
+    ProductNote,
+    RenderedPrompt,
+)
 from spoolhq.services.notes import ROOT
 
 PACKAGE = "spoolhq.services.context"
@@ -55,6 +60,7 @@ TEMPLATE_DIR = "prompts"
 IMPLEMENTER_TEMPLATE = "implementer.md.j2"
 DEFAULT_LABEL = "default"
 
+LEFT_TAG = "left_by_reviews"
 _TEMPLATE_NAME_RE = re.compile(r"[a-z][a-z0-9_-]*\.md\.j2")
 _FIT_ATTEMPTS = 3
 _UNDEFINED_NAME_RE = re.compile(r"'(?P<name>[^']+)' is undefined")
@@ -222,6 +228,14 @@ def _ticket_vars(inputs: ContextInputs) -> dict[str, Any]:
     }
 
 
+def product_vars(notes: Iterable[ProductNote], tag: str) -> list[dict[str, str]]:
+    """Product problems as template values, each escaped for the block ``tag``."""
+    return [
+        {key: _clean(value, tag) for key, value in dataclasses.asdict(note).items()}
+        for note in notes
+    ]
+
+
 def _previous_vars(previous: PreviousAttempt | None) -> dict[str, Any] | None:
     if previous is None:
         return None
@@ -248,6 +262,7 @@ def _previous_vars(previous: PreviousAttempt | None) -> dict[str, Any] | None:
             }
             for note in previous.review_notes
         ],
+        "product_problems": product_vars(previous.product_problems, tag),
         "conflict_files": [_clean(path, tag) for path in previous.conflict_files],
         "user_note": _clean(previous.user_note, tag) if previous.user_note else None,
         "pr_review": (
@@ -343,6 +358,7 @@ def build_implementer_prompt(
     variables: dict[str, Any] = {
         "ticket": _ticket_vars(inputs),
         "previous": _previous_vars(inputs.previous),
+        "left_problems": product_vars(inputs.left_problems, LEFT_TAG),
         "commands": [
             (normalize_newlines(name), normalize_newlines(command))
             for name, command in inputs.commands.items()
@@ -384,6 +400,11 @@ def build_implementer_prompt(
         variables["previous"] = _previous_vars(previous)
         current = len(template.render(variables))
         cuts.append("gate output: [trimmed: summaries only, no room]")
+    while inputs.max_chars - current < MIN_CONTEXT_ROOM and variables["left_problems"]:
+        # Never a reason to stop the ticket either: the oldest go first.
+        variables["left_problems"].pop()
+        current = len(template.render(variables))
+        cuts.append("a problem left by an earlier review: [trimmed: left out, no room]")
     if inputs.max_chars - current < MIN_CONTEXT_ROOM:
         raise ContextBudgetError(
             f"ticket {inputs.ticket.id} needs {current:,} characters before any context; "

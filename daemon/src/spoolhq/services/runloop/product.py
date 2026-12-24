@@ -1,0 +1,101 @@
+"""The product around a ticket (T120): what the reviewer is shown of it, and the problems a
+review found there, for the implementer that has to fix them.
+
+``product_view`` collects it for the run loop and ``spool review``. A problem a review left
+for another ticket (``covered_by``) is never stored again: ``left_for`` reads it from the
+approved review of each merged ticket.
+"""
+
+import json
+import logging
+from collections.abc import Collection
+from pathlib import Path
+from typing import Any
+
+from spoolhq.services.context import PlanTicket, ProductNote, ProductView, read_repo_docs
+from spoolhq.services.git import CommitFiles
+from spoolhq.services.notes import NotesHome
+from spoolhq.services.projects import Project
+from spoolhq.services.runs import (
+    ArtifactName,
+    AttemptStatus,
+    RunKind,
+    RunLog,
+    RunStatus,
+    attempt_files,
+)
+from spoolhq.services.tickets import list_tickets
+
+logger = logging.getLogger(__name__)
+
+ALL = 100_000
+MAX_LEFT = 10
+
+
+def product_view(
+    project: Project,
+    projects_dir: Path,
+    folder: Path,
+    *,
+    base: str,
+    changed: Collection[str],
+    home: NotesHome,
+    code_map: str | None,
+) -> ProductView:
+    """The product around the ticket whose work is in ``folder``. ``base`` is the commit its
+    change starts from, ``changed`` the files in it: a notes file among them is left out."""
+    return ProductView(
+        tickets=tuple(
+            PlanTicket(t.id, t.meta.title, t.meta.status, t.body, tuple(t.meta.depends_on))
+            for t in list_tickets(project.name, projects_dir=projects_dir).tickets
+        ),
+        base_files=CommitFiles(folder, base).files(),
+        repo_docs=read_repo_docs(folder, project.context.decisions_lines, home, skip=changed),
+        progress_entries=project.context.progress_entries,
+        decisions_lines=project.context.decisions_lines,
+        code_map=code_map,
+        code_map_chars=project.context.code_map_chars,
+    )
+
+
+def _note(problem: dict[str, Any], ticket_id: str = "") -> ProductNote:
+    return ProductNote(
+        kind=str(problem["kind"]),
+        file=str(problem["file"]),
+        location=str(problem["location"]),
+        against_file=str(problem["against"]["file"]),
+        against_location=str(problem["against"]["location"]),
+        problem=str(problem["problem"]),
+        fix=str(problem["fix"]),
+        ticket_id=ticket_id,
+    )
+
+
+def sent_back(reviewed: dict[str, Any]) -> tuple[ProductNote, ...]:
+    """The problems a stored ``review.json`` sent back; those left for a ticket aren't."""
+    found = reviewed.get("product_problems") or []
+    return tuple(_note(p) for p in found if p.get("covered_by") is None)
+
+
+def left_for(run_log: RunLog, ticket_id: str) -> tuple[ProductNote, ...]:
+    """What the reviews of merged tickets left for ``ticket_id``: the newest ``MAX_LEFT``,
+    newest first, from each merged ticket's latest run."""
+    latest: dict[str, Any] = {}
+    for run in run_log.list_runs(limit=ALL):  # newest first
+        if run.kind is RunKind.TICKET:
+            latest.setdefault(run.ticket_id, run)
+    merged = [run for run in latest.values() if run.status is RunStatus.DONE]
+    left: list[ProductNote] = []
+    for run in sorted(merged, key=lambda run: (run.ended_at or "", run.id), reverse=True):
+        attempts = run_log.list_attempts(run.id)
+        if not attempts or attempts[-1].status is not AttemptStatus.APPROVED:
+            continue  # no approved review
+        try:
+            path = attempt_files(attempts[-1].workspace, attempts[-1])[ArtifactName.REVIEW.value]
+            found = json.loads(path.read_text(encoding="utf-8")).get("product_problems") or []
+            left += [_note(p, run.ticket_id) for p in found if p.get("covered_by") == ticket_id]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            logger.warning("skipped the review of %s (run %d): %r", run.ticket_id, run.id, exc)
+        if len(left) >= MAX_LEFT:
+            break
+    return tuple(left[:MAX_LEFT])

@@ -1,0 +1,172 @@
+"""Problems with the rest of the product (T120): what code keeps of them, who they go to,
+and the verdict."""
+
+import dataclasses
+import json
+from typing import Any
+
+import pytest
+
+from spoolhq.services.context import PlanTicket, ProductView, RepoDocs
+from spoolhq.services.review import (
+    CheckedReview,
+    InvalidReview,
+    ReviewInputs,
+    check_review,
+    compute_verdict,
+    parse_review,
+    render_review_prompt,
+)
+
+HELPER = "lib/format.py"
+
+
+@pytest.fixture
+def product_inputs(inputs: ReviewInputs) -> ReviewInputs:
+    """T07 adds ``slugs.py`` and changes ``lib/format.py``; T06 is done, T08 is open."""
+    tickets = (
+        PlanTicket("T06", "Old", "done"),
+        PlanTicket("T07", "This", "running", depends_on=("T06",)),
+        PlanTicket("T08", "Next", "ready", depends_on=("T07",)),
+    )
+    base = frozenset({HELPER, "lib/other.py", "PROGRESS.md", "DECISIONS.md"})
+    changed = ("slugs.py", HELPER, "PROGRESS.md")
+    product = ProductView(tickets, base, RepoDocs(progress_md="## T06\n\nAdded format.\n"))
+    return dataclasses.replace(inputs, changed_files=changed, product=product)
+
+
+def problem(**fields: Any) -> dict[str, Any]:
+    return {
+        "kind": "duplicates",
+        "file": "slugs.py",
+        "location": "format_slug",
+        "against": {"file": HELPER, "location": "format_slug"},
+        "problem": "Writes format_slug again.",
+        "fix": "Import it from lib.format.",
+        "covered_by": None,
+        **fields,
+    }
+
+
+def answer(*problems: dict[str, Any]) -> str:
+    evidence = [{"file": "slugs.py", "location": "1"}]
+    items = [{"index": i, "result": "met", "evidence": evidence, "reason": "r"} for i in (1, 2, 3)]
+    data = {"items": items, "scope_findings": [], "product_problems": list(problems)}
+    return f"<review>{json.dumps(data)}</review>"
+
+
+def checked(inputs: ReviewInputs, *problems: dict[str, Any]) -> CheckedReview:
+    return check_review(inputs, parse_review(answer(*problems), 3))
+
+
+def verdict(found: CheckedReview) -> tuple[str, str]:
+    return compute_verdict(found.items, found.scope_findings, found.product_problems)
+
+
+def test_a_kept_problem_sends_the_ticket_back_and_the_rule_names_it(
+    product_inputs: ReviewInputs,
+) -> None:
+    found = checked(product_inputs, problem(file="./slugs.py"))
+    [kept] = found.product_problems
+    assert (kept.file, kept.against.file, kept.fix) == (
+        "slugs.py",
+        HELPER,
+        "Import it from lib.format.",
+    )
+    assert found.ignored == ()
+    assert verdict(found) == (
+        "changes_requested",
+        "problems with the rest of the product: duplicates in slugs.py",
+    )
+
+
+def test_one_an_open_ticket_covers_is_left_for_it(product_inputs: ReviewInputs) -> None:
+    found = checked(product_inputs, problem(covered_by="T08"))
+    assert [p.covered_by for p in found.product_problems] == ["T08"]
+    assert verdict(found)[0] == "approved"
+
+
+@pytest.mark.parametrize(
+    ("fields", "why"),
+    [
+        ({"file": "lib/other.py"}, "lib/other.py is not in the change"),
+        ({"file": "PROGRESS.md"}, "PROGRESS.md is always in scope"),
+        ({"location": " "}, "no line range or symbol in slugs.py"),
+        ({"against": {"file": "nope.py", "location": "f"}}, "nope.py did not exist before"),
+        ({"against": {"file": "slugs.py", "location": "f"}}, "slugs.py did not exist before"),
+        ({"against": {"file": "lib/../lib/format.py", "location": "f"}}, "did not exist before"),
+        ({"against": {"file": "/etc/passwd", "location": "f"}}, "did not exist before"),
+        ({"against": {"file": HELPER, "location": ""}}, "no line range or symbol in lib/format"),
+        ({"against": {"file": "PROGRESS.md", "location": "f"}}, "holds notes"),
+        ({"file": HELPER}, "the same place twice"),
+    ],
+)
+def test_a_problem_whose_places_dont_hold_is_dropped(
+    product_inputs: ReviewInputs, fields: dict[str, Any], why: str
+) -> None:
+    found = checked(product_inputs, problem(**fields))
+    assert found.product_problems == ()
+    [line] = found.ignored
+    assert line.startswith("product problem (duplicates) dropped: ") and why in line
+    assert verdict(found)[0] == "approved"
+
+
+def test_a_decision_may_be_recorded_in_a_notes_file(product_inputs: ReviewInputs) -> None:
+    against = {"file": "DECISIONS.md", "location": "12"}
+    kept = checked(product_inputs, problem(kind="contradicts", against=against))
+    assert len(kept.product_problems) == 1
+    assert checked(product_inputs, problem(kind="breaks", against=against)).product_problems == ()
+
+
+@pytest.mark.parametrize(
+    ("fields", "why"),
+    [
+        ({"covered_by": "T99"}, "there is no such ticket"),
+        ({"covered_by": "T06"}, "that ticket is done"),
+        ({"covered_by": "T07"}, "it is this ticket"),
+        ({"covered_by": ""}, "there is no such ticket"),
+        ({"covered_by": "T08", "kind": "breaks"}, "never left for later"),
+    ],
+)
+def test_a_wrong_covered_by_is_ignored_and_the_problem_stays(
+    product_inputs: ReviewInputs, fields: dict[str, Any], why: str
+) -> None:
+    found = checked(product_inputs, problem(**fields))
+    assert [p.covered_by for p in found.product_problems] == [None]
+    [line] = found.ignored
+    assert "ignored: " in line and why in line
+    assert verdict(found)[0] == "changes_requested"
+
+
+def test_without_the_product_nothing_can_be_confirmed(inputs: ReviewInputs) -> None:
+    found = checked(inputs, problem())
+    assert found.product_problems == () and "nothing to check it against" in found.ignored[0]
+
+
+@pytest.mark.parametrize(
+    "fields", [{"kind": "ugly"}, {"fix": " "}, {"problem": "x" * 1_001}, {"score": 1}]
+)
+def test_a_malformed_problem_is_an_invalid_answer(fields: dict[str, Any]) -> None:
+    with pytest.raises(InvalidReview, match="product_problems.0"):
+        parse_review(answer(problem(**fields)), 3)
+
+
+# --- the prompt -----------------------------------------------------------------------------
+
+
+def test_the_prompt_shows_the_product_as_data_and_asks_for_problems(
+    product_inputs: ReviewInputs,
+) -> None:
+    prompt = render_review_prompt(product_inputs, "d")
+    assert "`<plan>`, `<related_tickets>`, `<progress_log>`, `<gates>`" in prompt
+    assert "code_map" not in prompt and "<decisions>" not in prompt  # nothing to show
+    for tag in ("plan", "related_tickets", "progress_log"):
+        assert prompt.count(f"\n<{tag}>\n") == prompt.count(f"</{tag}>") == 1, tag
+    assert "Added format." in prompt and '"product_problems": [' in prompt
+    lower = prompt.lower()
+    assert not any(word in lower for word in ("verdict", "approve", "changes_requested"))
+
+
+def test_without_the_product_the_prompt_is_as_before(inputs: ReviewInputs) -> None:
+    prompt = render_review_prompt(inputs, "d")
+    assert "product" not in prompt and "<plan>" not in prompt

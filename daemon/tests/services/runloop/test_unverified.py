@@ -11,6 +11,7 @@ from typer.testing import CliRunner
 
 from spoolhq.cli import app
 from spoolhq.services.agents import AgentPolicy, CodexCliRunner, FakeRunner, codex_config
+from spoolhq.services.context import PlanTicket, ProductView
 from spoolhq.services.projects import load_project
 from spoolhq.services.review import ReviewInputs, ReviewResult
 from spoolhq.services.review.verdict import check_review, compute_verdict, parse_review
@@ -38,8 +39,11 @@ MET, NOT_MET, UNCHECKED = ("met", True), ("not_met", True), ("not_checked", Fals
 MET_UNPROVED, NOT_MET_UNPROVED = ("met", False), ("not_met", False)
 
 
-def judged(answers: list[tuple[str, bool]], finding: bool, worktree: Path) -> ReviewResult:
-    """The review's result, through the same code as a run's."""
+def judged(
+    answers: list[tuple[str, bool]], finding: bool, worktree: Path, covered_by: str | None = "-"
+) -> ReviewResult:
+    """The review's result, through the same code as a run's. ``covered_by``: a product problem
+    with it, unless it is ``-``."""
     items = [
         {
             "index": index,
@@ -50,7 +54,17 @@ def judged(answers: list[tuple[str, bool]], finding: bool, worktree: Path) -> Re
         for index, (result, proved) in enumerate(answers, start=1)
     ]
     findings = [{"file": "a.py", "reason": "r"}] if finding else []
-    data = json.dumps({"items": items, "scope_findings": findings})
+    problem = {
+        "kind": "duplicates",
+        "file": "a.py",
+        "location": "f",
+        "against": {"file": "b.py", "location": "f"},
+        "problem": "p",
+        "fix": "x",
+        "covered_by": covered_by,
+    }
+    problems = [] if covered_by == "-" else [problem]
+    data = json.dumps({"items": items, "scope_findings": findings, "product_problems": problems})
     inputs = ReviewInputs(
         ticket_id="T01",
         title="t",
@@ -61,11 +75,13 @@ def judged(answers: list[tuple[str, bool]], finding: bool, worktree: Path) -> Re
         changed_files=("a.py",),
         gate_summary=(),
         worktree=worktree,
+        product=ProductView((PlanTicket("T02", "t", "ready"),), frozenset({"b.py"})),
     )
     checked = check_review(inputs, parse_review(f"<review>{data}</review>", len(answers)))
-    verdict, rule = compute_verdict(checked.items, checked.scope_findings)
+    verdict, rule = compute_verdict(checked.items, checked.scope_findings, checked.product_problems)
     fields: dict[str, Any] = dict.fromkeys(ReviewResult.__dataclass_fields__)
     fields |= {"verdict": verdict, "rule": rule, "items": checked.items}
+    fields |= {"product_problems": checked.product_problems}
     return ReviewResult(**{**fields, "scope_findings": checked.scope_findings})
 
 
@@ -91,6 +107,14 @@ def test_what_can_be_waived(
     tmp_path: Path,
 ) -> None:
     assert waivable(judged(answers, finding, tmp_path), gates_passed=gates_passed) is merges
+
+
+def test_a_product_problem_to_fix_is_never_waived_and_one_left_for_a_ticket_is(
+    tmp_path: Path,
+) -> None:
+    answers = [MET, UNCHECKED]
+    assert not waivable(judged(answers, False, tmp_path, None), gates_passed=True)
+    assert waivable(judged(answers, False, tmp_path, "T02"), gates_passed=True)
 
 
 def run_one(

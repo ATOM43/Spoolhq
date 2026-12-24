@@ -65,6 +65,8 @@ from spoolhq.services.runloop.policy import (
     path_matches,
 )
 from spoolhq.services.runloop.polling import GitHubPoller
+from spoolhq.services.runloop.product import left_for, product_view
+from spoolhq.services.runloop.prompting import folder_code_map
 from spoolhq.services.runloop.resolutions import (
     Resolution,
     describe_resolutions,
@@ -91,6 +93,9 @@ __all__ = [
     "main_cases",
     "main_withdrawn",
     "review_cases",
+    "folder_code_map",
+    "left_for",
+    "product_view",
     "Unverified",
     "describe_unverified",
     "unverified_items",

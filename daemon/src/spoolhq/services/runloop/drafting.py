@@ -23,7 +23,7 @@ from spoolhq.services.projects import NO_TEST_COMMAND, Project, load_project, pr
 from spoolhq.services.runloop.loop import RunLoop
 from spoolhq.services.runloop.model import NotFoundError, RunActiveError, RunLoopError, user_errors
 from spoolhq.services.runloop.planning import PlanJobs
-from spoolhq.services.runloop.prompting import planner_code_map
+from spoolhq.services.runloop.prompting import folder_code_map
 from spoolhq.services.runs import (
     Attempt,
     AttemptKind,
@@ -144,7 +144,7 @@ class DraftJobs:
                 home=self.home,
                 cancel=cancel,
                 on_raw=on_raw,
-                code_map=planner_code_map(settings, workspace),
+                code_map=folder_code_map(settings, workspace),
             )
             error = result.error
         except Exception as exc:

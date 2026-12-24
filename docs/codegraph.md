@@ -1,6 +1,6 @@
 # Code graph
 
-Most of an agent's steps go into exploring the repository (the T29 token study). To cut that, the implementer's and the planner's prompts carry a short **code map**: the summary of a [Graphify](https://github.com/Graphify-Labs/graphify) graph of the code. It lists the most connected symbols, surprising connections, import cycles and groups of related symbols. The code is in `services/codegraph/` (it imports no other service; plain paths in, text out), and the wiring is in `services/runloop/prompting.py` and the context pack ([context](context.md)).
+Most of an agent's steps go into exploring the repository (the T29 token study). To cut that, the implementer's, the planner's and the reviewer's prompts carry a short **code map**: the summary of a [Graphify](https://github.com/Graphify-Labs/graphify) graph of the code. It lists the most connected symbols, surprising connections, import cycles and groups of related symbols. The code is in `services/codegraph/` (it imports no other service; plain paths in, text out), and the wiring is in `services/runloop/prompting.py` and the context pack ([context](context.md)).
 
 ## Graphify is optional
 
@@ -23,6 +23,7 @@ Graphify always runs with `GRAPHIFY_BACKEND=none` and `extract --code-only`: a l
 ## When it runs
 
 - **Implementer**: in the run's worktree, after the worktree is created and before the first attempt. Before a retry it runs again only if the code changed: the worktree's `HEAD` moved (the last attempt committed something) or there are uncommitted changes (a merge being resolved). A retry with the same code reuses the map.
+- **Reviewer**: in the same worktree, after the gates pass, again only if the code changed since the last map; the attempt after a rejection reuses it. `spool review` builds it for the folder it reviews.
 - **Planner**: on the project's checkout, read-only, before the plan run starts.
 
 ## The cache
@@ -62,7 +63,7 @@ The cache lives in the workspace, never in the repository. Graphify runs from th
 
 From `GRAPH_REPORT.md`, the prompt keeps the Summary, God Nodes, Surprising Connections, Import Cycles and Communities sections. It leaves out the title (it names SpoolHQ's temp folder), the build commit, the list of placeholder community names, knowledge gaps and suggested questions (which tell the reader to run Graphify).
 
-The map is its own `<code_map>` block under "Code map", after the notes. Its text is untrusted: it is escaped and fenced like the other blocks ([context](context.md#untrusted-text)). It is capped at `context.code_map_chars` (default 8,000; `0` turns the map off and Graphify is never run) and counts against `context.max_chars`. It is filled last, so the notes come first. When it is too long, the least connected communities (fewest `Nodes (N)`) are dropped first, and a note says how many were kept (`[trimmed: kept the 40 most connected of 161 parts]`). The reviewer never gets the map. Every backend gets it the same way, as part of the prompt.
+The map is its own `<code_map>` block under "Code map", after the notes. Its text is untrusted: it is escaped and fenced like the other blocks ([context](context.md#untrusted-text)). It is capped at `context.code_map_chars` (default 8,000; `0` turns the map off and Graphify is never run) and counts against `context.max_chars`. It is filled last, so the notes come first. When it is too long, the least connected communities (fewest `Nodes (N)`) are dropped first, and a note says how many were kept (`[trimmed: kept the 40 most connected of 161 parts]`). The reviewer gets it with the same cap ([review](review.md#the-product), 748). Every backend gets it the same way, as part of the prompt.
 
 ## AI labels later
 

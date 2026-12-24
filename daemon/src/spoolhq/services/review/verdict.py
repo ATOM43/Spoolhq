@@ -21,6 +21,8 @@ from spoolhq.services.review.model import (
     Evidence,
     ItemResult,
     ItemVerdict,
+    ProblemKind,
+    ProductProblem,
     ReviewInputs,
     ScopeFinding,
     Verdict,
@@ -67,10 +69,23 @@ class ParsedFinding(_Parsed):
     reason: str = Field(min_length=1, max_length=REASON_MAX, pattern=r"\S")
 
 
+class ParsedProblem(_Parsed):
+    kind: ProblemKind
+    file: str
+    # Optional here: a missing place drops the problem, it doesn't ask the model again.
+    location: str = ""
+    against: ParsedEvidence
+    problem: str = Field(min_length=1, max_length=REASON_MAX, pattern=r"\S")
+    fix: str = Field(min_length=1, max_length=REASON_MAX, pattern=r"\S")
+    covered_by: str | None = None
+
+
 class ParsedReview(_Parsed):
     items: tuple[ParsedItem, ...]
     scope_findings: tuple[ParsedFinding, ...]
     """Required, so a reviewer that skipped the scope check is not read as "none"."""
+    product_problems: tuple[ParsedProblem, ...] = ()
+    """Optional, so a project's own prompt from before T120 keeps working."""
     verdict: Any = None
     """Never used: only recorded as ignored when the answer has one."""
 
@@ -188,6 +203,79 @@ class CheckedReview:
     items: tuple[ItemVerdict, ...]
     scope_findings: tuple[ScopeFinding, ...]
     ignored: tuple[str, ...]
+    product_problems: tuple[ProductProblem, ...] = ()
+
+
+def _problem_flaw(
+    said: ParsedProblem, here: Evidence, against: Evidence, inputs: ReviewInputs
+) -> str | None:
+    """Why the problem can't count, or None: both places have to be where they must be."""
+    if inputs.product is None:
+        return "there is nothing to check it against"
+    file, other = one_line(here.file), one_line(against.file)
+    if here.file not in inputs.changed_files:
+        return f"{file} is not in the change"
+    if always_in_scope(here.file, inputs.ticket_id, inputs.notes_home):
+        return f"{file} is always in scope"
+    if not here.location:
+        return f"it gave no line range or symbol in {file}"
+    if against.file not in inputs.product.base_files:
+        return f"{other or 'the file it clashes with'} did not exist before the change"
+    if said.kind != "contradicts" and is_notes_path(against.file, inputs.notes_home):
+        return f"{other} holds notes, not the product"
+    if not against.location:
+        return f"it gave no line range or symbol in {other}"
+    if here == against:
+        return "it names the same place twice"
+    return None
+
+
+def _handed_to(said: ParsedProblem, inputs: ReviewInputs) -> tuple[str | None, str | None]:
+    """The open ticket the problem can be left for, or None and why it can't."""
+    if said.covered_by is None or inputs.product is None:
+        return None, None
+    ticket = said.covered_by.strip()
+    status = {t.id: t.status for t in inputs.product.tickets}.get(ticket)
+    if said.kind == "breaks":
+        why = "a change that breaks something is never left for later"
+    elif ticket == inputs.ticket_id:
+        why = "it is this ticket"
+    elif status is None:
+        why = "there is no such ticket"
+    elif status == "done":
+        why = "that ticket is done"
+    else:
+        return ticket, None
+    return None, f"covered_by {one_line(ticket) or '(empty)'} ignored: {why}"
+
+
+def _checked_problems(
+    inputs: ReviewInputs, parsed: ParsedReview
+) -> tuple[list[ProductProblem], list[str]]:
+    """The product problems whose two places hold, and what was dropped or ignored."""
+    kept: list[ProductProblem] = []
+    ignored: list[str] = []
+    for said in parsed.product_problems:
+        here = Evidence(_repo_path(said.file, inputs), one_line(said.location))
+        against = Evidence(_repo_path(said.against.file, inputs), one_line(said.against.location))
+        if flaw := _problem_flaw(said, here, against, inputs):
+            ignored.append(f"product problem ({said.kind}) dropped: {flaw}")
+            continue
+        ticket, why = _handed_to(said, inputs)
+        if why:
+            ignored.append(f"product problem ({said.kind}) in {one_line(here.file)}: {why}")
+        kept.append(
+            ProductProblem(
+                kind=said.kind,
+                file=here.file,
+                location=here.location,
+                against=against,
+                problem=said.problem.strip(),
+                fix=said.fix.strip(),
+                covered_by=ticket,
+            )
+        )
+    return kept, ignored
 
 
 def check_review(inputs: ReviewInputs, parsed: ParsedReview) -> CheckedReview:
@@ -223,7 +311,10 @@ def check_review(inputs: ReviewInputs, parsed: ParsedReview) -> CheckedReview:
             ignored.append(f"scope finding dropped: {one_line(file)} is always in scope")
         else:
             findings.append(ScopeFinding(file, " ".join(said.reason.split())))
-    return CheckedReview(tuple(items), tuple(findings), tuple(ignored))
+    problems, dropped = _checked_problems(inputs, parsed)
+    return CheckedReview(
+        tuple(items), tuple(findings), (*ignored, *dropped), product_problems=tuple(problems)
+    )
 
 
 def _numbered(items: Sequence[ItemVerdict], one: str, many: str) -> str:
@@ -232,10 +323,13 @@ def _numbered(items: Sequence[ItemVerdict], one: str, many: str) -> str:
 
 
 def compute_verdict(
-    items: Sequence[ItemVerdict], findings: Sequence[ScopeFinding]
+    items: Sequence[ItemVerdict],
+    findings: Sequence[ScopeFinding],
+    problems: Sequence[ProductProblem] = (),
 ) -> tuple[Verdict, str]:
-    """The verdict and the rule that gave it: ``approved`` only when there are items,
-    every one is ``met`` and no change is outside the scope."""
+    """The verdict and the rule that gave it: ``approved`` only when there are items, every
+    one is ``met``, no change is outside the scope and every product problem is left for
+    another ticket."""
     if not items:
         return "changes_requested", 'there is no "Done when" item to check'
     why = []
@@ -246,6 +340,8 @@ def compute_verdict(
         why.append(_numbered(unchecked, "could not be checked", "could not be checked"))
     if files := list(dict.fromkeys(finding.file for finding in findings)):
         why.append(f"outside the ticket's scope: {', '.join(files)}")
+    if clashes := [f"{p.kind} in {p.file}" for p in problems if p.covered_by is None]:
+        why.append(f"problems with the rest of the product: {', '.join(dict.fromkeys(clashes))}")
     if why:
         return "changes_requested", "; ".join(why)
     return "approved", "every item is met and no change is outside the ticket's scope"

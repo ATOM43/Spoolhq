@@ -1,9 +1,11 @@
 import {
+  ArrowRight,
   CircleCheck,
   CircleQuestionMark,
   CircleX,
   Eye,
   OctagonX,
+  Undo2,
   type LucideIcon,
 } from "lucide-react";
 
@@ -41,8 +43,16 @@ const RESULT: Record<
   },
 };
 
+type Problem = NonNullable<ReviewReport["product_problems"]>[number];
+
+const KIND: Record<Problem["kind"], string> = {
+  breaks: "Breaks something that works",
+  duplicates: "Builds something again",
+  contradicts: "Goes against a decision",
+};
+
 /** The verdict SpoolHQ computed and its rule, then each "Done when" item with its result
- * and evidence, the changes outside the scope, and what was ignored in the reviewer's
+ * and evidence, the changes outside the scope, the problems with the rest of the product, and what was ignored in the reviewer's
  * answer. Reasons go through the safe Markdown (untrusted text, never HTML). */
 export function ReviewPanel({
   report,
@@ -129,6 +139,9 @@ export function ReviewPanel({
           No change outside the ticket's scope was reported.
         </p>
       ) : null}
+      {report.product_problems ? (
+        <ProductProblems problems={report.product_problems} />
+      ) : null}
       {report.ignored.length > 0 ? (
         <section className="flex flex-col gap-1 text-sm text-ink-muted">
           <h4 className="font-semibold">Ignored in the reviewer's answer</h4>
@@ -142,6 +155,68 @@ export function ReviewPanel({
         </section>
       ) : null}
     </div>
+  );
+}
+
+function ProductProblems({ problems }: { problems: Problem[] }) {
+  const title = "Problems with the rest of the product";
+  return (
+    <section className="flex flex-col gap-1">
+      <h4 className="text-sm font-semibold">{title}</h4>
+      {problems.length === 0 ? (
+        <p className="text-sm text-ink-muted">None were found.</p>
+      ) : (
+        <ul
+          aria-label={title}
+          className="flex flex-col divide-y rounded-md border"
+        >
+          {problems.map((problem, index) => (
+            <ProblemRow key={index} problem={problem} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function ProblemRow({ problem }: { problem: Problem }) {
+  const {
+    icon: Icon,
+    tone,
+    label,
+  } = problem.covered_by
+    ? {
+        icon: ArrowRight,
+        tone: "text-ink-muted",
+        label: `Left for ${problem.covered_by}`,
+      }
+    : { icon: Undo2, tone: "text-danger", label: "Sent back" };
+  return (
+    <li className="flex flex-col gap-1 px-3 py-2 text-sm">
+      <p className="flex flex-wrap items-center gap-x-2 font-medium">
+        {KIND[problem.kind]}
+        <span className={cn("flex items-center gap-1 font-normal", tone)}>
+          <Icon aria-hidden className="size-4 shrink-0" />
+          {label}
+        </span>
+      </p>
+      <ul aria-label="Places" className="flex flex-col">
+        {[problem, problem.against].map((place, index) => (
+          <li key={index}>
+            <code className="font-mono text-xs break-all">
+              {place.file} · {place.location}
+            </code>
+          </li>
+        ))}
+      </ul>
+      <div className="text-ink-muted">
+        <Markdown source={problem.problem} />
+      </div>
+      <div className="flex flex-col">
+        <span className="font-medium">Fix</span>
+        <Markdown source={problem.fix} />
+      </div>
+    </li>
   );
 }
 
