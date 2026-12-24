@@ -19,7 +19,7 @@ Done when:
 - [x] No case waits for a person where an ordinary rejection wouldn't
 - [x] The app and `spool review` show the problems and what happened to them
 - [x] The real check is reported, with what each run said
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+- [x] Lint and tests pass, and CI is green on Linux, macOS and Windows
 
 ## Progress
 
