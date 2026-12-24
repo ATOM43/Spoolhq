@@ -12,7 +12,7 @@ Done when:
 - [x] The Run tab shows what the resolver did before the attempt in view, on that attempt only for a note
 - [x] `spool tickets show` prints one line per history entry
 - [x] Approving and rejecting a waiting ticket are in the history, a rejection with its exact note
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+- [x] Lint and tests pass, and CI is green on Linux, macOS and Windows
 
 ## Progress
 
