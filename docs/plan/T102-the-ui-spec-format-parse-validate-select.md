@@ -12,7 +12,7 @@ Done when:
 - [x] Duplicate screens, a missing Shell and oversized sections are named errors
 - [x] Each screen has a status (`existing`, `changed` or `new`) and a reference line
 - [x] A missing reference file is an error; unused images and screens without one are listed
-- [ ] Lint and tests pass, and CI is green on Linux
+- [x] Lint and tests pass, and CI is green on Linux
 
 ## Progress
 
