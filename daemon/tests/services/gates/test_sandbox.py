@@ -157,9 +157,8 @@ def test_the_cache_folder_and_which_gates_have_the_network(
     monkeypatch.setenv("XDG_CACHE_HOME", str(user / "xdg"))
     assert gate_cache("demo") == user / "xdg" / "spoolhq" / "gates" / "demo"
     sandbox = Bubblewrap(user, user, network=frozenset({"test"}))
-    assert [g for g in ("install", "format", "lint", "test", "smoke") if sandbox.allows_network(g)]
-    assert not sandbox.allows_network("lint") and sandbox.allows_network("install")
-    assert sandbox.allows_network("test")
+    gates = ("install", "format", "lint", "test", "smoke")
+    assert [gate for gate in gates if sandbox.allows_network(gate)] == ["install", "test"]
 
 
 def test_unsandboxed_changes_nothing_and_says_why(worktree: Path) -> None:
