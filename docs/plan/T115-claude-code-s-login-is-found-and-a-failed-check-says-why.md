@@ -13,7 +13,7 @@ Done when:
 - [x] SpoolHQ finds the login
 - [x] A check that failed is never shown as "not logged in"
 - [x] A login in `CLAUDE_CODE_OAUTH_TOKEN` works, and the agent's commands can't see the token
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+- [x] Lint and tests pass, and CI is green on Linux, macOS and Windows
 
 ## Progress
 
