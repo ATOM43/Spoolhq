@@ -37,6 +37,9 @@ class AgentRunner(Protocol):
     one reader thread, never concurrently. ``run`` calls ``detect`` first and raises
     BackendUnavailableError with its reason when the backend can't run; everything
     that happens once the agent started is reported in the ``RunResult``'s outcome.
+    ``policy.images`` are reference images a read-only agent must get to see: ``run``
+    checks them again before it starts anything (PolicyError), hands them over in the
+    backend's own way and names them at the end of the prompt (``images.py``).
     """
 
     name: str

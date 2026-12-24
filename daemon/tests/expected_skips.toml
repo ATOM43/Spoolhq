@@ -194,3 +194,30 @@ reason = "Checks POSIX process groups, which Windows doesn't have."
 test = "tests/services/tickets/test_editor.py::test_editor_that_cannot_start"
 platforms = ["win32"]
 reason = "Needs a file that is marked executable but can't start; Windows has no executable bit."
+
+# Reference images (T101): opt-in real runs, and symlinks.
+
+[[daemon]]
+test = "tests/services/agents/test_real_images.py::test_a_real_model_sees_the_reference_image[agent-sdk]"
+platforms = ["linux", "darwin", "win32"]
+reason = "Calls a real model through the Agent SDK: it needs an API key and costs credit. Run by hand with SPOOLHQ_REAL_BACKENDS=agent-sdk."
+
+[[daemon]]
+test = "tests/services/agents/test_real_images.py::test_a_real_model_sees_the_reference_image[claude]"
+platforms = ["linux", "darwin", "win32"]
+reason = "Runs the real claude CLI against a real model: it needs a logged-in account. Run by hand with SPOOLHQ_REAL_BACKENDS=claude."
+
+[[daemon]]
+test = "tests/services/agents/test_real_images.py::test_a_real_model_sees_the_reference_image[codex]"
+platforms = ["linux", "darwin", "win32"]
+reason = "Runs the real Codex CLI against a real model: it needs a login. Run by hand with SPOOLHQ_REAL_BACKENDS=codex and SPOOLHQ_CODEX_MODEL."
+
+[[daemon]]
+test = "tests/services/agents/test_images.py::test_a_symlink_anywhere_on_the_way_is_refused"
+platforms = ["win32"]
+reason = "Creates symlinks, which Windows allows only with a privilege; it runs where the system can."
+
+[[daemon]]
+test = "tests/services/agents/test_images.py::test_a_file_replaced_by_a_symlink_is_refused_on_every_backend"
+platforms = ["win32"]
+reason = "Creates symlinks, which Windows allows only with a privilege; it runs where the system can."

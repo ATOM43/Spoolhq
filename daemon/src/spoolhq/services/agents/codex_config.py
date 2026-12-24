@@ -285,6 +285,8 @@ def build_argv(
     ]
     if model is not None:
         argv += ["--model", model]
+    # One flag each, joined with "=": a bare --image would also take the final "-".
+    argv += [f"--image={path}" for path in policy.images]
     for override in overrides:
         argv += ["-c", override]
     return [*argv, "-"]

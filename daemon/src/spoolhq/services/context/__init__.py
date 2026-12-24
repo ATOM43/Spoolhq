@@ -8,6 +8,7 @@ callers pass plain values in. See ``docs/context.md``.
 """
 
 from spoolhq.core.agent_policy import READ_ONLY_GIT
+from spoolhq.core.prompt_text import escape_closing_tag
 from spoolhq.services.context.budget import (
     Trimmed,
     cap_command_output,
@@ -40,7 +41,6 @@ from spoolhq.services.context.product import PlanTicket, ProductView, product_bl
 from spoolhq.services.context.render import (
     IMPLEMENTER_TEMPLATE,
     build_implementer_prompt,
-    escape_closing_tag,
     product_vars,
     render_template,
     spec_block,

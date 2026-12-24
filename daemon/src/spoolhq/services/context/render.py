@@ -28,6 +28,7 @@ from jinja2.exceptions import SecurityError
 from jinja2.sandbox import SandboxedEnvironment
 
 from spoolhq.core.agent_policy import READ_ONLY_GIT
+from spoolhq.core.prompt_text import escape_closing_tag
 from spoolhq.services.context.budget import (
     CLAUDE_MD_CAP,
     COMMAND_OUTPUT_MAX,
@@ -71,12 +72,6 @@ _UNDEFINED_NAME_RE = re.compile(r"'(?P<name>[^']+)' is undefined")
 
 def normalize_newlines(text: str) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n")
-
-
-def escape_closing_tag(text: str, tag: str) -> str:
-    """Escape every ``</tag>`` (any case, with or without spaces) as ``<\\/tag>``."""
-    pattern = re.compile(rf"<\s*/\s*({re.escape(tag)})\s*>", re.IGNORECASE)
-    return pattern.sub(lambda match: f"<\\/{match.group(1)}>", text)
 
 
 def _clean(text: str, tag: str) -> str:

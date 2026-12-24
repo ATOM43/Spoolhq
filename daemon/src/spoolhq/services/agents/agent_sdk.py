@@ -49,6 +49,7 @@ from spoolhq.services.agents.claude_config import (
 from spoolhq.services.agents.claude_stream import ClaudeStreamParser
 from spoolhq.services.agents.codex_config import ROLES, refusal, required_parts
 from spoolhq.services.agents.endpoint import KEYRING_SERVICE, endpoint_token, missing_token
+from spoolhq.services.agents.images import prompt_with_images
 from spoolhq.services.agents.login import probe
 from spoolhq.services.agents.model import (
     FORBIDDEN_COMMAND_CHARS,
@@ -354,6 +355,7 @@ class AgentSdkRunner:
         on_raw: RawCallback | None = None,
         cancel: threading.Event,
     ) -> RunResult:
+        prompt = prompt_with_images(prompt, policy, self._home, attached=False)
         info = self.detect()
         cli, credential = self._cli(), self._credential()
         if not info.usable or cli is None or credential is None:

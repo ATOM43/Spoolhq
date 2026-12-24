@@ -34,6 +34,7 @@ from spoolhq.services.agents.codex_stream import NO_COMMAND, SPOOLHQ_NOTE, Codex
 from spoolhq.services.agents.egress import check as egress_check
 from spoolhq.services.agents.egress import sandbox_argv, self_command
 from spoolhq.services.agents.endpoint import CustomEndpoint, endpoint_token, missing_token
+from spoolhq.services.agents.images import prompt_with_images
 from spoolhq.services.agents.login import Probed, probe, unchecked
 from spoolhq.services.agents.model import (
     AgentEvent,
@@ -281,6 +282,7 @@ class CodexCliRunner:
         on_raw: RawCallback | None = None,
         cancel: threading.Event,
     ) -> RunResult:
+        prompt = prompt_with_images(prompt, policy, self._home, attached=True)
         info = self.detect()
         cmd = self._command()
         if cmd is None or not (info.installed and info.logged_in) or not info.policy_parts:

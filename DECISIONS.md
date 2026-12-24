@@ -756,3 +756,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 750 · A product problem goes back with its fix, or on to the open ticket that covers it; no person is asked · docs/decisions/runloop.md
 751 · A push to `main` runs CI on Linux only; macOS and Windows run every night and by hand · docs/decisions/core.md
 752 · `just ci-wait` waits only for push runs and names the last "Other systems" run; `just ci-others` starts one and waits for it · docs/decisions/core.md
+753 · Reference images are part of the policy, for read-only roles only · docs/decisions/agents.md
+754 · Reference images are PNG or JPEG only, decided by the first bytes · docs/decisions/agents.md
+755 · Reference images are checked twice: when they go on the policy, and again before a run starts anything · docs/decisions/agents.md

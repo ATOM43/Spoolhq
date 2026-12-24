@@ -36,6 +36,7 @@ from spoolhq.services.agents.claude_stream import (
     ClaudeStreamParser,
 )
 from spoolhq.services.agents.endpoint import REDACTED, endpoint_token, missing_token
+from spoolhq.services.agents.images import prompt_with_images
 from spoolhq.services.agents.login import Probed, probe, unchecked
 from spoolhq.services.agents.model import (
     AgentPolicy,
@@ -305,6 +306,7 @@ class ClaudeCliRunner:
         on_raw: RawCallback | None = None,
         cancel: threading.Event,
     ) -> RunResult:
+        prompt = prompt_with_images(prompt, policy, self._home, attached=False)
         info = self.detect()
         cmd = self._command()
         if not info.usable or cmd is None:

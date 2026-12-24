@@ -70,6 +70,11 @@ class AgentPolicy:
     tool caches (``UV_CACHE_DIR``). The one path added to the sandbox's writable set."""
     pnpm_home: Path | None = None
     """Where the gates' install keeps the pnpm version the project pins, read-only here (T118)."""
+    images: tuple[Path, ...] = ()
+    """Absolute paths of the reference images the agent gets, in order (T101). Read-only
+    roles only; set them with ``images.with_images``."""
+    image_folder: Path | None = None
+    """The repo-relative folder ``images`` must be in, so that a run can check it again."""
 
     @classmethod
     def for_worktree(cls, worktree: Path, commands: Mapping[str, str], home: Path) -> "AgentPolicy":

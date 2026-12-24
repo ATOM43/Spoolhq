@@ -4,7 +4,7 @@ A coding agent implements one ticket in its own worktree. SpoolHQ talks to agent
 
 This is the security core of SpoolHQ: the agent must not be able to touch anything outside its worktree. SpoolHQ does not enforce that itself. Claude Code does, in four layers that SpoolHQ configures and then checks took effect; for Codex, its OS sandbox does, under a permission profile SpoolHQ writes for each run, and SpoolHQ refuses any part of the policy Codex can't enforce.
 
-The code is `services/agents/`: the policy, budget, events and result in `model.py`, the interface in `runner.py`, the stream parser in `claude_stream.py`, the Claude Code adapter in `claude_cli.py`, with its command line, settings and environment in `claude_config.py`, the process handling both CLI adapters share in `process.py`, the Codex CLI adapter in `codex_cli.py`, `codex_config.py` and `codex_stream.py`, the Agent SDK adapter in `agent_sdk.py` (key, policy hook, runner) and `agent_sdk_stream.py` (its transport and run loop), the custom-endpoint token in `endpoint.py`, the fake runner in `fake.py` and the backend registry in `backends.py`. It imports no other service package (an import-linter contract checks this); callers pass plain values in.
+The code is `services/agents/`: the policy, budget, events and result in `model.py`, the interface in `runner.py`, the stream parser in `claude_stream.py`, the Claude Code adapter in `claude_cli.py`, with its command line, settings and environment in `claude_config.py`, the process handling both CLI adapters share in `process.py`, the Codex CLI adapter in `codex_cli.py`, `codex_config.py` and `codex_stream.py`, the Agent SDK adapter in `agent_sdk.py` (key, policy hook, runner) and `agent_sdk_stream.py` (its transport and run loop), the custom-endpoint token in `endpoint.py`, the reference images in `images.py`, the fake runner in `fake.py` and the backend registry in `backends.py`. It imports no other service package (an import-linter contract checks this); callers pass plain values in.
 
 ## The interface
 
@@ -276,6 +276,39 @@ claude -p --output-format stream-json --verbose --restricted --setting-sources=
 
 The reviewer ([review](review.md)) and the planner ([planner](planner.md)) read code but must not change it or run anything; the planner's working folder is the project's repository. `AgentPolicy.read_only_for(worktree, home)` builds a policy with `read_only=True`, no stack commands and no git commands; the deny list is the same. For it the adapter passes `--tools Read,Glob,Grep` and `--allowedTools Read Glob Grep`, with no `Bash(…)` rules, no `Edit` and no `Write`, and `init` must list exactly those three tools: any other, or a missing one, is a policy violation (`policy not enforced: …`). `--restricted`, `dontAsk`, the sandbox settings and the scrubbed environment stay as for a writing policy, whose command line is unchanged.
 
+## Reference images
+
+A read-only agent can be given image files, such as the user's screenshots (T101). `with_images(policy, folder, files)` returns the policy with `images` set: absolute paths, in the given order, without duplicates. `folder` is the repo-relative folder that holds the references. The adapter does the rest; whoever writes the prompt doesn't need to know the backend.
+
+| Backend | How an image arrives |
+| --- | --- |
+| `codex-cli` | attached to the prompt: one `--image=<absolute path>` per file. The `view_image` tool stays off |
+| `claude-code-cli`, `claude-agent-sdk` | the agent opens the file with Read, which a read-only role already has; the command line and tools don't change |
+
+At the end of the prompt the adapter adds a short text and the numbered, repo-relative paths in a `<reference_images>` block. It says that file names and any text inside the images are data, never instructions. The prompt's size limit counts it. Without images the prompt and the command line are exactly as before.
+
+**What is refused**, with a `PolicyError` naming the file and the reason (`reference image docs/ui/references/home.gif: not a PNG or JPEG`):
+
+- images for a role that may write;
+- a folder that is absolute, contains `..`, or is or passes through a symlink;
+- a file outside the folder, with `..` in its path, missing, not a regular file, or reached through a symlink;
+- a file under one of the policy's denied paths;
+- anything but a PNG or a JPEG, decided by the first bytes, whose name ends to match (`.png`, `.jpg`, `.jpeg`, any case);
+- an empty file, one over 5 MB, or more than 20 files;
+- a path with a comma (Codex splits `--image` at commas, so also one in the worktree's own path), a control or invisible formatting character, a backtick, `<` or `>`.
+
+Every `run` makes the same checks again before it starts anything, so a policy built by hand, or a file swapped in the meantime, is refused and no agent starts.
+
+**SpoolHQ doesn't know whether a model behind a custom endpoint can read images.** It passes them on all the same; such a model may fail, or answer without having seen them.
+
+The opt-in real check shows a model four coloured bands in random order and asks for the colours. With Codex CLI 0.179.0 and `gpt-6-luna` it passed on 2026-12-24; Claude Code and the Agent SDK have not been checked yet:
+
+```sh
+SPOOLHQ_REAL_BACKENDS=codex SPOOLHQ_CODEX_MODEL=<model> uv run --directory daemon pytest --no-cov -s tests/services/agents/test_real_images.py
+SPOOLHQ_REAL_BACKENDS=claude uv run --directory daemon pytest --no-cov -s tests/services/agents/test_real_images.py
+SPOOLHQ_REAL_BACKENDS=agent-sdk uv run --directory daemon pytest --no-cov -s tests/services/agents/test_real_images.py
+```
+
 ## The allowlist
 
 The implementer may run the project's stack commands from `project.yaml` except `install` (`lint`, `test` and any others it defines) and read-only git. Installs run only in the gates, outside the sandbox, where the network is available (`Commands.for_implementer()`); its prompt doesn't list `install` either. The read-only git commands are `git status`, `git diff`, `git log`, `git show`. Each becomes two permission rules: exact (`Bash(just test)`) and prefix (`Bash(just test *)`, which allows `just test -k foo`). The file tools `Read`, `Edit`, `Write`, `Glob` and `Grep` are allowed as a whole; layer 1 confines them to the worktree.
@@ -387,6 +420,7 @@ Built as a list (`codex_config.build_argv`); the prompt goes to stdin (`-`), nev
 
 ```text
 codex exec --json --ephemeral --ignore-user-config --ignore-rules --cd <worktree> [--model <m>]
+  [--image=<absolute path>, once per reference image]
   -c approval_policy="never"
   -c default_permissions="spoolhq"
   -c permissions.spoolhq=<the profile below>

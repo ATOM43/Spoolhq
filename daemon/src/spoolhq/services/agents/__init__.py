@@ -26,6 +26,7 @@ from spoolhq.services.agents.codex_config import reads_with_shell, temp_worktree
 from spoolhq.services.agents.codex_stream import CodexStreamParser
 from spoolhq.services.agents.endpoint import ENDPOINT_NAME
 from spoolhq.services.agents.fake import FakeRunner
+from spoolhq.services.agents.images import with_images
 from spoolhq.services.agents.model import (
     AgentEvent,
     AgentPolicy,
@@ -85,4 +86,5 @@ __all__ = [
     "repo_settings_refusal",
     "backend_names",
     "make_runner",
+    "with_images",
 ]

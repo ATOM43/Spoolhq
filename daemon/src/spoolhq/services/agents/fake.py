@@ -16,6 +16,7 @@ from typing import Any
 
 from spoolhq.services.agents.claude_config import ENV_SET, permission_modes, requested_tools
 from spoolhq.services.agents.claude_stream import ClaudeStreamParser, PolicyViolation
+from spoolhq.services.agents.images import check_images
 from spoolhq.services.agents.model import (
     AgentPolicy,
     BackendInfo,
@@ -35,9 +36,10 @@ class FakeRunner:
     """``AgentRunner`` that replays ``transcript`` (one JSON message per line).
 
     With a sequence, each ``run`` replays the next transcript, and a run past the end
-    raises. ``calls`` holds each run's prompt and policy. ``name`` tells fakes registered
-    as different backends apart. With ``stall_s``, the run then waits that long like a
-    hung agent, so the budget's ``timeout_s`` and ``cancel`` apply as in a real run.
+    raises. ``calls`` holds each run's prompt and policy, with the ``images`` it was given.
+    ``name`` tells fakes registered as different backends apart. With ``stall_s``, the
+    run then waits that long like a hung agent, so the budget's ``timeout_s`` and
+    ``cancel`` apply as in a real run.
     ``delay_s`` waits between messages, so a run looks live; ``cycle`` starts the
     sequence again instead of raising; ``render`` rewrites a transcript from the prompt.
     ``unexcluded_settings`` simulates a backend that would load those repo settings files.
@@ -88,6 +90,7 @@ class FakeRunner:
         on_raw: RawCallback | None = None,
         cancel: threading.Event,
     ) -> RunResult:
+        check_images(policy, Path.home())
         index = 0 if self._repeat else len(self.calls)
         if self.cycle:
             index %= len(self.transcripts)
