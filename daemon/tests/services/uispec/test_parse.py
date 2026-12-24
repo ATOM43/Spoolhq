@@ -2,13 +2,14 @@ import time
 
 import pytest
 
-from spoolhq.services.uispec import CODES, ParsedUiSpec, UiSpec, parse_ui_spec
+from spoolhq.services.uispec import CODES, ParsedUiSpec, Shell, Source, UiSpec, parse_ui_spec
+from spoolhq.services.uispec.parse import EXPECTED
 from tests.conftest import FIXTURES_DIR
 
 EXAMPLE = (FIXTURES_DIR / "uispec" / "example.md").read_text("utf-8")
 LONG = "x" * 200
 CUT = "x" * 79 + "…"
-SCREEN = "## Screen: extra\nroute: /extra\nstatus: new\nreference: none\n\nText.\n"
+SCREEN = "## Screen: extra\nroute: /extra\nstatus: new\nfrom: demands\nreference: none\n\nText.\n"
 SOURCE = "source: frontend/src/pages/compare/ui/ComparePage.tsx\n"
 ALLOWED = "Shell, Tokens, Components, Flows, Assumptions, 'Screen: <id>' or No UI"
 ID_RULE = (
@@ -34,21 +35,22 @@ def test_the_example_parses_without_a_problem() -> None:
     assert parsed.problems == ()
     assert [(s.name, s.line) for s in spec.shared] == [
         ("Shell", 3),
-        ("Tokens", 7),
-        ("Components", 10),
-        ("Flows", 13),
-        ("Assumptions", 16),
+        ("Tokens", 14),
+        ("Components", 17),
+        ("Flows", 20),
+        ("Assumptions", 23),
     ]
     revisions, compare, demands = spec.screens
-    assert (revisions.id, revisions.line, revisions.status) == ("revisions", 19, "changed")
-    assert revisions.sources == ("frontend/src/pages/revisions/ui/RevisionsPage.tsx",)
+    assert (revisions.id, revisions.line, revisions.status) == ("revisions", 26, "changed")
+    assert revisions.sources == (Source("frontend/src/pages/revisions/ui/RevisionsPage.tsx", 29),)
+    assert spec.shell == Shell("changed", (Source("frontend/src/app/AppShell.tsx", 5),))
     assert (compare.status, compare.references) == ("existing", ())
     assert (demands.route, demands.from_screens) == ("/demands", ("revisions",))
     (reference,) = demands.references
     assert (reference.path, reference.mark, reference.line) == (
         "docs/ui/references/demands.png",
         "target",
-        41,
+        48,
     )
     pieces = [*spec.shared, *spec.screens]
     assert "# UI spec\n\n" + "".join(piece.text for piece in pieces) == EXAMPLE
@@ -57,20 +59,20 @@ def test_the_example_parses_without_a_problem() -> None:
 # What to replace in the example, by what, and the one problem that gives. The "|" in a
 # message stands for ", line <line>: ".
 CASES = [
-    ("Text 14 px.", "\n```", "unclosed-fence", 9, "code block, line 9: is never closed"),
+    ("Text 14 px.", "\n```", "unclosed-fence", 16, "code block, line 16: is never closed"),
     (
         "## Assumptions",
         f"## {LONG}",
         "unknown-section",
-        16,
-        f"section '{CUT}', line 16: the name must be {ALLOWED}",
+        23,
+        f"section '{CUT}', line 23: the name must be {ALLOWED}",
     ),
     (
         "## Assumptions",
         "## FLOWS",
         "duplicate-section",
-        16,
-        "Flows, line 16: is already on line 13",
+        23,
+        "Flows, line 23: is already on line 20",
     ),
     (
         EXAMPLE[EXAMPLE.index("## Shell") : EXAMPLE.index("## Tokens")],
@@ -80,7 +82,50 @@ CASES = [
         "the file has no '## Shell' section",
     ),
     (
-        EXAMPLE[EXAMPLE.index("Header") : EXAMPLE.index("## Tokens")],
+        "## Shell\nstatus: changed\n",
+        "## Shell\n",
+        "missing-field",
+        3,
+        "Shell, line 3: status is missing: add 'status: existing', 'status: changed' or "
+        "'status: new' directly under the heading, and a blank line before the text",
+    ),
+    (
+        "source: frontend/src/app/AppShell.tsx\n",
+        "",
+        "missing-source",
+        4,
+        "Shell, line 4: status changed needs at least one 'source: …' line",
+    ),
+    (
+        "source: frontend/src/app/AppShell.tsx",
+        "source: /AppShell.tsx",
+        "bad-path",
+        5,
+        "Shell, line 5: source '/AppShell.tsx' must be relative to the repository",
+    ),
+    (
+        "AppShell.tsx\n",
+        "AppShell.tsx\nroute: /\n",
+        "unknown-field",
+        6,
+        "Shell, line 6: unknown field 'route'; the fields are status, source",
+    ),
+    (
+        "AppShell.tsx\n",
+        "AppShell.tsx\nstatus: new\n",
+        "duplicate-field",
+        6,
+        "Shell, line 6: status is already on line 4",
+    ),
+    (
+        "Left navigation: a new entry, Demands, after Compare.",
+        "",
+        "missing-text",
+        11,
+        "Shell, line 11: a changed shell needs a '### Change' part with text",
+    ),
+    (
+        EXAMPLE[EXAMPLE.index("status: changed") : EXAMPLE.index("## Tokens")],
         " \n",
         "empty-shell",
         3,
@@ -90,51 +135,51 @@ CASES = [
         "## Screen: compare",
         "## Screen: Compare",
         "bad-screen-id",
-        31,
+        38,
         f"screen 'Compare'|{ID_RULE}",
     ),
-    ("## Screen: compare", "## Screen:", "bad-screen-id", 31, f"screen ''|{ID_RULE}"),
+    ("## Screen: compare", "## Screen:", "bad-screen-id", 38, f"screen ''|{ID_RULE}"),
     (
         "## Screen: compare",
         "## Screen: revisions",
         "duplicate-screen",
-        31,
-        "screen 'revisions'|is already on line 19",
+        38,
+        "screen 'revisions'|is already on line 26",
     ),
     (
         "from: revisions\n",
-        "A table.\n",
+        "from: revisions\nA table.\n",
         "not-a-field",
-        40,
+        48,
         "screen 'demands'|'A table.' is not a field; text starts after a blank line",
     ),
     (
         "from: revisions",
-        "Form: revisions",
+        "from: revisions\nForm: revisions",
         "unknown-field",
-        40,
+        48,
         f"screen 'demands'|unknown field 'Form'; {FIELDS}",
     ),
     (
         "from: revisions",
-        "Status: new",
+        "from: revisions\nStatus: new",
         "duplicate-field",
-        40,
-        "screen 'demands'|status is already on line 39",
+        48,
+        "screen 'demands'|status is already on line 46",
     ),
     (
         "from: revisions",
-        "route: /x",
+        "from: revisions\nroute: /x",
         "duplicate-field",
-        40,
-        "screen 'demands'|route is already on line 38",
+        48,
+        "screen 'demands'|route is already on line 45",
     ),
     *(
         (
             line + "\n",
             "",
             "missing-field",
-            37,
+            44,
             f"screen 'demands'|{key} is missing: add a '{key}: …' line directly under the heading",
         )
         for key, line in [
@@ -148,7 +193,7 @@ CASES = [
             "route: /demands",
             f"route: {value}",
             "bad-route",
-            38,
+            45,
             f"screen 'demands'|route must be a path like /projects/:id, or none, not '{shown}'",
         )
         for value, shown in [
@@ -162,29 +207,35 @@ CASES = [
         "status: new",
         "status: planned",
         "bad-status",
-        39,
+        46,
         "screen 'demands'|status must be existing, changed or new, not 'planned'",
     ),
     (
         "reference: none",
         "reference: none (current)",
         "bad-reference",
-        35,
+        42,
         f"screen 'compare'|{NOT_ALONE}",
     ),
-    ("from: revisions", "reference: none", "bad-reference", 40, f"screen 'demands'|{NOT_ALONE}"),
+    (
+        "from: revisions",
+        "from: revisions\nreference: none",
+        "bad-reference",
+        48,
+        f"screen 'demands'|{NOT_ALONE}",
+    ),
     (
         "reference: none",
         "reference: a.png (target)",
         "bad-mark",
-        35,
+        42,
         "screen 'compare'|a reference of status existing needs (current) after 'a.png'",
     ),
     (
         "revisions.png (current)",
         "revisions.png",
         "bad-mark",
-        23,
+        30,
         "screen 'revisions'|a reference of status changed needs (current) or (target) after "
         "'docs/ui/references/revisions.png'",
     ),
@@ -192,16 +243,16 @@ CASES = [
         "demands.png (target)",
         "demands.png (current)",
         "bad-mark",
-        41,
+        48,
         "screen 'demands'|a reference of status new needs (target) or no mark after "
         "'docs/ui/references/demands.png'",
     ),
     *(
         (
             "from: revisions",
-            f"reference: {path}",
+            f"from: revisions\nreference: {path}",
             "bad-path",
-            40,
+            48,
             f"screen 'demands'|reference {why}",
         )
         for path, why in [
@@ -217,56 +268,56 @@ CASES = [
         "source: frontend/src/pages/compare",
         "source: ../compare",
         "bad-path",
-        34,
+        41,
         "screen 'compare'|source '../compare/ui/ComparePage.tsx' must not contain '..'",
     ),
     (
         "from: revisions",
         "from: demands",
         "bad-from",
-        40,
+        47,
         "screen 'demands'|from must name another screen, and 'demands' is this screen itself",
     ),
     (
         "from: revisions",
         "from: revision",
         "bad-from",
-        40,
+        47,
         "screen 'demands'|from must name another screen, and 'revision' is not in the file",
     ),
     (
         SOURCE,
         "",
         "missing-source",
-        33,
+        40,
         "screen 'compare'|status existing needs at least one 'source: …' line",
     ),
     (
         "from: revisions",
-        "source: a.tsx",
+        "from: revisions\nsource: a.tsx",
         "unexpected-source",
-        40,
+        48,
         "screen 'demands'|a new screen has no source",
     ),
     (
         EXAMPLE[EXAMPLE.index("A DataTable") :],
         "",
         "missing-text",
-        37,
+        44,
         "screen 'demands'|a new screen needs text after its fields and a blank line",
     ),
     (
-        "### Change\n",
-        "#### Change\n",
+        "### Change\nA failed",
+        "#### Change\nA failed",
         "missing-text",
-        19,
+        26,
         "screen 'revisions'|a changed screen needs a '### Change' part with text",
     ),
     (
         "A table of revisions with their verdicts.",
         "",
         "missing-text",
-        25,
+        32,
         "screen 'revisions'|a changed screen needs a '### Today' part with text",
     ),
     (
@@ -280,7 +331,7 @@ CASES = [
         "route: /demands",
         "route: /compare",
         "same-route",
-        38,
+        45,
         "screen 'demands'|screen 'compare' has the same route '/compare'",
     ),
     (
@@ -306,18 +357,69 @@ def test_one_mistake_is_one_problem(old: str, new: str, code: str, line: int, me
 def test_all_mistakes_are_reported_at_once_sorted_by_line() -> None:
     text = (
         EXAMPLE.replace("## Assumptions", "## Guesses")
-        .replace("### Change\n", "")
+        .replace("### Change\nA failed", "A failed")
         .replace("status: existing", "status: old")
         .replace("from: revisions", "from: nowhere")
         .replace("route: /demands", "route: demands")
     )
     assert [(code, line) for code, line, _ in found(text)] == [
-        ("unknown-section", 16),
-        ("missing-text", 19),
-        ("bad-status", 32),
-        ("bad-route", 37),
-        ("bad-from", 39),
+        ("unknown-section", 23),
+        ("missing-text", 26),
+        ("bad-status", 39),
+        ("bad-route", 44),
+        ("bad-from", 46),
     ]
+
+
+NEEDS_TEXT = "Shell, line 1: the shell of status {} needs text after its fields and a blank line"
+
+
+@pytest.mark.parametrize(
+    ("shell", "problems"),
+    [
+        ("status: existing\nsource: a.tsx\nsource: b.tsx\n\nA header.", []),
+        ("status: new\n\nA header.", []),
+        ("status: existing\nsource: a.tsx", [("empty-shell", 1, NEEDS_TEXT.format("existing"))]),
+        ("status: new\n", [("empty-shell", 1, NEEDS_TEXT.format("new"))]),
+        (
+            "status: new\nsource: a.tsx\n\nA header.",
+            [("unexpected-source", 3, "Shell, line 3: a new shell has no source")],
+        ),
+        (
+            "status: old\n\nA header.",
+            [
+                (
+                    "bad-status",
+                    2,
+                    "Shell, line 2: status must be existing, changed or new, not 'old'",
+                )
+            ],
+        ),
+    ],
+)
+def test_the_shells_statuses(shell: str, problems: list[tuple[str, int, str]]) -> None:
+    text = f"## Shell\n{shell}\n" + "".join(f"## {n}\nx\n" for n in EXPECTED)
+    assert found(text) == problems
+
+
+def test_a_new_screen_needs_a_way_in_from_one_that_exists() -> None:
+    def codes(*screens: tuple[str, str], text: str = EXAMPLE) -> list[tuple[str, str]]:
+        for screen_id, leads in screens:
+            text += "\n" + SCREEN.replace("extra", screen_id).replace("from: demands\n", leads)
+        return [(p.code, p.section) for p in parse_ui_spec(text).problems]
+
+    assert codes(("a", "")) == [("not-reachable", "screen 'a'")]
+    # Over other new screens, in any order.
+    assert codes(("a", "from: b\n"), ("b", "from: demands\n")) == []
+    assert codes(("a", "from: b\n"), ("b", "from: a\n")) == [
+        ("not-reachable", "screen 'a'"),
+        ("not-reachable", "screen 'b'"),
+    ]
+    # One wrong 'from' is one mistake, also for the screens behind it.
+    assert codes(("a", "from: x\n"), ("b", "from: a\n")) == [("bad-from", "screen 'a'")]
+    # Where nothing exists yet, 'from' is optional.
+    only_new = EXAMPLE[: EXAMPLE.index("## Screen: revisions")]
+    assert codes(("a", ""), ("b", ""), text=only_new) == []
 
 
 def test_sections_after_an_unclosed_fence_are_still_checked() -> None:
@@ -376,14 +478,14 @@ def test_the_shared_limit(newline: str) -> None:
     assert found(padded(0)) == []
     message = "the shared sections have 6001 characters together, at most 6000"
     # Assumptions is the section that crosses it.
-    assert found(padded(1)) == [("shared-too-long", 16, f"Assumptions, line 16: {message}")]
+    assert found(padded(1)) == [("shared-too-long", 23, f"Assumptions, line 23: {message}")]
 
 
 def test_the_screen_limit() -> None:
     size = len(spec_of(parse_ui_spec(EXAMPLE)).screens[2].text)
     assert found(EXAMPLE + "x" * (3_000 - size)) == []
-    message = "screen 'demands', line 37: has 3001 characters, at most 3000"
-    assert found(EXAMPLE + "x" * (3_001 - size)) == [("screen-too-long", 37, message)]
+    message = "screen 'demands', line 44: has 3001 characters, at most 3000"
+    assert found(EXAMPLE + "x" * (3_001 - size)) == [("screen-too-long", 44, message)]
 
 
 def test_the_number_of_screens() -> None:
@@ -401,7 +503,7 @@ def test_no_ui() -> None:
         ("empty-no-ui", 1, "No UI, line 1: needs the reason why the task has no UI")
     ]
     alone = "No UI, line 3: can't stand next to any other section"
-    for other in ["## Shell\nA header.\n", SCREEN]:
+    for other in ["## Shell\nA header.\n", SCREEN.replace("from: demands\n", "")]:
         assert found(text + other) == [("no-ui-not-alone", 3, alone)]
 
 

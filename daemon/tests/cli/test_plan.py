@@ -328,7 +328,7 @@ def test_generate_runs_the_design_run_first(
     assert result.exit_code == 0, result.output
     assert len(planner.calls) == 2 and "A table of parts." in planner.calls[1][0]
     assert result.stdout.splitlines()[:4] == [
-        "UI spec: 1 screen, 1 without an image, 1 assumption, 1 skipped file",
+        "UI spec: 1 screen (1 new), 1 without an image, 1 assumption, 1 skipped file",
         f"  {ui_project / 'UI.md'}",
         "note: skipped in docs/ui/references, not a PNG or JPEG: docs/ui/references/a.gif",
         "wrote 18 draft tickets (39.5h)",

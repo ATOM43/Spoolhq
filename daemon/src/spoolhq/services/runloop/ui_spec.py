@@ -10,11 +10,10 @@ import dataclasses
 import hashlib
 import json
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
 
 from spoolhq.services.agents import AgentRunner, Outcome
 from spoolhq.services.agents.runner import RawCallback
@@ -22,7 +21,16 @@ from spoolhq.services.context import ContextError, template_text
 from spoolhq.services.planner import PlannerError, load_existing, read_spec
 from spoolhq.services.planner.planner import PROMPTS_DIR
 from spoolhq.services.planner.prompt import UI_SPEC_TEMPLATE
+from spoolhq.services.planner.ui_claims import (
+    RECORD_FILE,
+    RepoFiles,
+    read_record,
+    recorded_differences,
+    repo_files,
+    route_problems,
+)
 from spoolhq.services.planner.ui_spec import (
+    MAX_LISTED,
     UI_SPEC_FILE,
     References,
     UiSpecResult,
@@ -41,9 +49,7 @@ from spoolhq.services.projects import (
     template_description as stored_description,
 )
 from spoolhq.services.projects.yaml_io import write_atomic
-from spoolhq.services.uispec import check_references, parse_ui_spec
-
-RECORD_FILE = ".spoolhq/ui-spec.json"
+from spoolhq.services.uispec import check_references, check_sources, parse_ui_spec
 
 
 @dataclass(frozen=True)
@@ -80,28 +86,31 @@ def _read(path: Path) -> bytes:
     return data if data.strip() else b""
 
 
-def _record(workspace: Path) -> dict[str, Any]:
-    """``ui-spec.json``; a missing or unreadable one records nothing."""
-    try:
-        data = json.loads((workspace / RECORD_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
 def _inputs(
-    settings: Project, task: str, description: str | None, prompt: str, found: References
+    settings: Project,
+    task: str,
+    description: str | None,
+    prompt: str,
+    found: References,
+    files: RepoFiles,
 ) -> str:
-    """The hash of what a design run is made from, without the repository's code."""
+    """The hash of what a design run is made from; of the repository's code only the UI
+    files count."""
     try:
         images = [[f, _sha256((settings.repo_path / f).read_bytes())] for f in found.images]
     except OSError as exc:
         raise PlannerError(f"cannot read a reference image: {exc}") from exc
-    return _sha256(json.dumps([task, description, prompt, images]).encode("utf-8"))
+    return _sha256(json.dumps([task, description, prompt, images, files.ui]).encode("utf-8"))
 
 
 def _write(
-    workspace: Path, result: UiSpecResult, text: str, before: bytes, inputs: str, found: References
+    workspace: Path,
+    result: UiSpecResult,
+    text: str,
+    before: bytes,
+    inputs: str,
+    found: References,
+    routes: Sequence[str],
 ) -> None:
     """The record first, then the draft, each in one rename. A crash between them leaves
     the old draft, which ``replaces`` still recognises as SpoolHQ's own."""
@@ -112,6 +121,8 @@ def _write(
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "images": [note.model_dump() for note in result.images],
         "skipped": list(found.skipped),
+        "differences": [difference.model_dump() for difference in result.differences],
+        "routes_not_found": list(routes),
     }
     target = workspace / RECORD_FILE
     try:
@@ -153,7 +164,8 @@ def ensure_ui_spec(
         prompt = template_text(UI_SPEC_TEMPLATE, override_dir=prompts)
     except (ProjectError, OSError, UnicodeDecodeError) as exc:
         raise PlannerError(str(exc)) from exc
-    inputs = _inputs(settings, task, template_description, prompt, found)
+    files = repo_files(settings)
+    inputs = _inputs(settings, task, template_description, prompt, found, files)
     skipped = skipped_note(settings, found.skipped)
     notes = (skipped,) if skipped else ()
 
@@ -166,32 +178,39 @@ def ensure_ui_spec(
         problems = list(parsed.problems)
         if parsed.spec is not None:
             problems += check_references(parsed.spec, found.images)
+            problems += check_sources(parsed.spec, files.tracked)
         errors = [p.message for p in problems if p.level == "error"]
         if parsed.spec is None or errors:
             error = f"fix {path} first: " + "; ".join(errors)
             return UiSpecStep(error=". ".join([error, *more]), path=path, run=run)
+        differences = recorded_differences(workspace, data)
+        routes = [p.message for p in route_problems(settings, parsed.spec, files)]
+        listed = [*map(str, differences[:MAX_LISTED]), *routes[:MAX_LISTED]]
         return UiSpecStep(
             text=data.decode("utf-8") if parsed.spec.no_ui is None else None,
-            summary=describe_ui_spec(parsed.spec, found),
-            notes=(*notes, *more),
+            summary=describe_ui_spec(parsed.spec, found, len(differences), len(routes)),
+            notes=(*notes, *listed, *more),
             path=path,
             run=run,
         )
 
-    before, record = _read(path), _record(workspace)
+    before, record = _read(path), read_record(workspace)
     if before:
         digest = _sha256(before)
         changed = record.get("inputs") != inputs
         if digest not in (record.get("draft"), record.get("replaces")):
             why = (
-                f"the task, the images or the prompt changed since {UI_SPEC_FILE} was written; "
-                "delete it to have a new one written"
+                "the task, the images, the UI files or the prompt changed since "
+                f"{UI_SPEC_FILE} was written; delete it to have a new one written"
             )
             return use(before, None, *((why,) if record and changed else ()))
         if digest == record.get("draft") and not changed:
             step = use(before)
             if step.error is None:
                 return step
+    # Here a draft is SpoolHQ's own. One without screens, or from an older format, is no help.
+    last = parse_ui_spec(before.decode("utf-8", "replace")).spec
+    previous = before.decode("utf-8") if last is not None and last.screens else None
     report(f"design run started, reference images: {len(found.images)}")
     try:
         result = author_ui_spec(
@@ -204,6 +223,7 @@ def ensure_ui_spec(
             code_map=code_map,
             override_dir=prompts,
             on_raw=on_raw,
+            previous=previous,
         )
     except ContextError as exc:
         raise PlannerError(str(exc)) from exc
@@ -218,7 +238,9 @@ def ensure_ui_spec(
         kept = f"{UI_SPEC_FILE} changed during the design run, so it was kept as it is"
         step = use(now, result, kept)
     else:
-        _write(workspace, result, result.text, now, inputs, found)
+        spec = parse_ui_spec(result.text).spec
+        routes = [p.message for p in route_problems(settings, spec, files)] if spec else []
+        _write(workspace, result, result.text, now, inputs, found, routes)
         step = use(result.text.encode("utf-8"), result)
     report(f"design run finished: {step.summary or step.error}")
     return step

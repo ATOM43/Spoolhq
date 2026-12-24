@@ -1,10 +1,13 @@
 """The UI spec: one Markdown file with the shared UI rules and one section per screen.
 
 ``parse_ui_spec`` reads and checks it, ``check_references`` compares it with the images
-that exist, and ``select`` cuts out what one ticket needs. Pure text in, text out: no
-files, no git, no agent, and no other service package. See ``docs/ui-spec.md``.
+that exist, ``check_sources`` and ``check_routes`` compare its claims about the code with
+what the caller found there, and ``select`` cuts out what one ticket needs. Pure text in,
+text out: no files, no git, no agent, and no other service package. See
+``docs/ui-spec.md``.
 """
 
+from spoolhq.services.uispec.claims import check_routes, check_sources, route_parts
 from spoolhq.services.uispec.model import (
     CODES,
     MAX_SCREEN_CHARS,
@@ -15,6 +18,9 @@ from spoolhq.services.uispec.model import (
     Reference,
     Screen,
     Section,
+    Shell,
+    Source,
+    Status,
     UiSpec,
     UnknownScreenError,
 )
@@ -31,10 +37,16 @@ __all__ = [
     "Reference",
     "Screen",
     "Section",
+    "Shell",
+    "Source",
+    "Status",
     "UiSpec",
     "UnknownScreenError",
     "check_references",
+    "check_routes",
+    "check_sources",
     "parse_ui_spec",
+    "route_parts",
     "select",
     "shared_text",
 ]

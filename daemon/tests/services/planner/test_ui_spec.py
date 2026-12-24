@@ -140,7 +140,11 @@ def test_a_symlink_is_refused(
         (MAPPED, [{**seen(A), "extra": 1}], "<images> 0.extra: "),
         (MAPPED, None, "no <images> block"),
         (MAPPED.replace("a.png", "c.png"), [seen(A, unused="old")], "c.png' doesn't exist"),
-        (MAPPED.replace("status: new", "status: planned"), [seen(A)], "'home', line 11: status"),
+        (
+            MAPPED.replace("/\nstatus: new", "/\nstatus: planned"),
+            [seen(A)],
+            "'home', line 13: status",
+        ),
         (
             MAPPED.replace("## Assumptions\n- Sorting was open: newest first.\n\n", ""),
             [seen(A)],
@@ -190,7 +194,7 @@ def test_a_wrong_answer_is_asked_again_once_with_every_error(
     assert [note.shows for note in result.images] == ["A table"]
     retry = runner.calls[1][0]
     assert f"- <images>: no entry for {A}\n" in retry
-    assert "- screen 'home', line 10: route must be" in retry
+    assert "- screen 'home', line 12: route must be" in retry
     assert "previous answer was invalid" not in runner.calls[0][0]
 
     twice = design(settings, transcripts(tmp_path, wrong, wrong), home)
@@ -309,8 +313,8 @@ def test_the_overview_warns_about_what_to_look_at(
     (folder / "a.png").write_bytes(PNG)
     (folder / "b.gif").write_bytes(PNG)
     assert warnings() == [
-        "UI spec: 1 screen, 1 without an image, 1 assumption, 1 unused image, 1 skipped file. "
-        f"Check {draft}"
+        "UI spec: 1 screen (1 new), 1 without an image, 1 assumption, 1 unused image, "
+        f"1 skipped file. Check {draft}"
     ]
     (folder / "b.gif").unlink()
     draft.write_text(MAPPED.replace("- Sorting was open: newest first.", "None."), "utf-8")
@@ -323,6 +327,32 @@ def test_no_ui_is_described_by_its_reason(settings: Project) -> None:
     spec = parse_ui_spec(NO_UI).spec
     assert spec is not None
     assert describe_ui_spec(spec, reference_files(settings)) == "no UI: A command-line tool."
+
+
+def test_the_summary_counts_by_status_and_leaves_out_zero(settings: Project) -> None:
+    def screen(name: str, status: str) -> str:
+        source = "" if status == "new" else "source: a.tsx\n"
+        parts = "### Today\nA.\n### Change\nB.\n" if status == "changed" else "A list.\n"
+        way_in = "from: s0\n" if status == "new" else ""
+        return (
+            f"\n## Screen: {name}\nroute: /{name}\nstatus: {status}\n{source}{way_in}"
+            f"reference: none\n\n{parts}"
+        )
+
+    names = ["existing"] * 4 + ["changed", "new"]
+    mixed = "".join(screen(f"s{n}", status) for n, status in enumerate(names))
+    shared = UI_SPEC[: UI_SPEC.index("## Screen")]
+    spec = parse_ui_spec(shared + mixed).spec
+    fresh = parse_ui_spec(UI_SPEC).spec
+    assert spec is not None and fresh is not None
+    found = reference_files(settings)
+    assert describe_ui_spec(spec, found, 3, 1) == (
+        "UI spec: 6 screens (4 existing, 1 changed, 1 new), 2 without an image, 1 assumption, "
+        "3 differences from the last spec, 1 route not found"
+    )
+    assert describe_ui_spec(fresh, found) == (
+        "UI spec: 1 screen (1 new), 1 without an image, 1 assumption"
+    )
 
 
 # --- the prompts ------------------------------------------------------------------------
@@ -352,6 +382,8 @@ def test_closing_tags_are_escaped_in_both_prompts() -> None:
     )
     assert planner.count("</ui_spec>") == 1 and "x <\\/ui_spec>" in planner
     assert "names the screen's id in its `scope`" in planner
+    assert "`changed`: exactly one ticket changes it" in planner
+    assert "An `existing` screen gets no ticket." in planner
 
 
 def test_a_long_spec_keeps_the_shared_sections_and_the_fields() -> None:
@@ -364,7 +396,10 @@ def test_a_long_spec_keeps_the_shared_sections_and_the_fields() -> None:
     block = ui_spec_block(text)
     assert block["note"] == UI_SPEC_CUT
     cut = block["text"] or ""
-    assert "## Shell\nHeader with the app name.\n\n## Assumptions\n- Sorting was open" in cut
+    assert (
+        "## Shell\nstatus: new\n\nHeader with the app name.\n\n## Assumptions\n- Sorting was open"
+        in cut
+    )
     assert "## Screen: s15\nroute: /s15\nstatus: new\nreference: none" in cut
     assert "word" not in cut and "A table of parts" not in cut
     assert UI_SPEC_CUT in render_planner_prompt("s", Existing((), ()), "t", ui_spec=text)

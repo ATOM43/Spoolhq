@@ -39,11 +39,14 @@ CODES: dict[str, Level] = {
     "unexpected-source": "error",
     "missing-text": "error",
     "missing-image": "error",
+    "not-reachable": "error",
+    "missing-source-file": "error",
     "missing-section": "note",
     "same-route": "note",
     "stray-text": "note",
     "no-reference": "note",
     "unused-image": "note",
+    "route-not-found": "note",
 }
 """Every problem code and its level; ``docs/ui-spec.md`` explains each."""
 
@@ -77,6 +80,20 @@ class Reference:
 
 
 @dataclass(frozen=True)
+class Source:
+    path: str
+    line: int
+
+
+@dataclass(frozen=True)
+class Shell:
+    """What the fields under ``## Shell`` say; its text is in ``UiSpec.shared``."""
+
+    status: Status
+    sources: tuple[Source, ...]
+
+
+@dataclass(frozen=True)
 class Screen:
     id: str
     line: int
@@ -88,7 +105,7 @@ class Screen:
     references: tuple[Reference, ...]
     """Empty for ``none``."""
     from_screens: tuple[str, ...]
-    sources: tuple[str, ...]
+    sources: tuple[Source, ...]
 
 
 @dataclass(frozen=True)
@@ -97,6 +114,8 @@ class UiSpec:
     screens: tuple[Screen, ...] = ()
     no_ui: str | None = None
     """Why the task has no UI; then there are no sections and no screens."""
+    shell: Shell | None = None
+    """None only without a UI."""
 
 
 @dataclass(frozen=True)

@@ -32,7 +32,9 @@ The `<ui_spec>` block describes the app's shell, its shared rules and every scre
 
 - The UI spec decides which screens exist: don't add a screen, and don't contradict one.
 - Every ticket that touches a screen names the screen's id in its `scope` and writes out there what it needs from the spec: its part of the shell, the layout, labels, columns, empty, loading and error states, and where each action leads. The implementer doesn't get the UI spec, so never write "see the UI spec".
-- In a project without a UI yet (every screen is `new`), the first UI ticket builds the shell, and every other UI ticket depends on it.
+- The shell's `status` decides who builds it. `new`: the first UI ticket builds the shell, and every other UI ticket depends on it. `changed`: exactly one ticket changes it, and the tickets that need that change depend on that one. `existing`: no ticket for the shell.
+- An `existing` screen gets no ticket.
+- A ticket for a `changed` screen names the screen's `source` files in its `scope`, and says there that everything not listed stays as it is.
 
 {% endif %}
 ## Criteria anchored to real values

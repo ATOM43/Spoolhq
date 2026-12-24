@@ -468,6 +468,8 @@ REFERENCES = "docs/ui/references"
 UI_SPEC = """# UI spec
 
 ## Shell
+status: new
+
 Header with the app name.
 
 ## Assumptions
@@ -482,9 +484,15 @@ A table of parts.
 """
 
 
-def design_answer(spec: str = UI_SPEC, images: Sequence[dict[str, Any]] | None = None) -> str:
-    """The design run's final message."""
+def design_answer(
+    spec: str = UI_SPEC,
+    images: Sequence[dict[str, Any]] | None = None,
+    differences: Sequence[dict[str, str]] | None = None,
+) -> str:
+    """The design run's final message; one with a last spec needs ``differences``."""
     listed = "" if images is None else f"<images>\n{json.dumps(images)}\n</images>\n"
+    if differences is not None:
+        listed += f"<differences>\n{json.dumps(differences)}\n</differences>\n"
     return f"Designed.\n{listed}<ui_spec>\n{spec}</ui_spec>"
 
 

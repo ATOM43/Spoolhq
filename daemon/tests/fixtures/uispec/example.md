@@ -1,8 +1,15 @@
 # UI spec
 
 ## Shell
+status: changed
+source: frontend/src/app/AppShell.tsx
+
+### Today
 Header with the app name, a project selector and an import badge.
-Left navigation: Revisions, Compare, Demands (new entry).
+Left navigation: Revisions, Compare.
+
+### Change
+Left navigation: a new entry, Demands, after Compare.
 
 ## Tokens
 Spacing in steps of 4 px. Text 14 px. Red and green only for verdicts.

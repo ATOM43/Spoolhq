@@ -767,3 +767,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 761 · Planning stops when the UI spec can't be written · docs/decisions/projects-tickets.md
 762 · A model that can't see says so in a field, and its images must have been opened · docs/decisions/projects-tickets.md
 763 · The UI spec's warning has its own line in the plan banner · docs/decisions/projects-tickets.md
+764 · The shell has a status, like a screen · docs/decisions/projects-tickets.md
+765 · What a spec says about existing screens is checked against the tracked files · docs/decisions/projects-tickets.md
+766 · A route that isn't found is only a note · docs/decisions/projects-tickets.md
+767 · A re-plan lists where the last spec and the code differ, and no screen disappears silently · docs/decisions/projects-tickets.md

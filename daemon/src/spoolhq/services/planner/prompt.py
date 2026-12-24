@@ -20,6 +20,7 @@ from spoolhq.services.context import (
 )
 from spoolhq.services.notes import ROOT, NotesHome
 from spoolhq.services.planner.evidence import Source, trim_evidence
+from spoolhq.services.planner.model import one_line
 from spoolhq.services.planner.store import Existing
 from spoolhq.services.planner.validate import next_id
 from spoolhq.services.tickets import Ticket
@@ -30,6 +31,7 @@ DRAFT_TEMPLATE = "ticket-draft.md.j2"
 UI_SPEC_TEMPLATE = "ui-spec.md.j2"
 MAX_UI_SPEC_CHARS = 40_000
 """A longer UI spec reaches the planner without the text of its screens."""
+MAX_UI_FILES_CHARS = 8_000
 UI_SPEC_CUT = (
     f"[trimmed: the UI spec is over {MAX_UI_SPEC_CHARS:,} characters, so each screen has only "
     "its heading and fields here]"
@@ -72,15 +74,29 @@ def _evidence(parts: Sequence[Source], chars: int) -> dict[str, Any] | None:
     return {"text": escape_closing_tag(text, "evidence"), "note": note}
 
 
-def ui_spec_block(ui_spec: str) -> dict[str, str | None]:
-    """The planner's ``ui_spec`` (untrusted, already checked). Over the limit, the shared
+def ui_spec_block(ui_spec: str, tag: str = "ui_spec") -> dict[str, str | None]:
+    """A UI spec (untrusted, already checked) for its ``<tag>`` block. Over the limit, the shared
     sections stay whole and each screen keeps its heading and fields, with a note."""
     note = None
     spec = parse_ui_spec(ui_spec).spec if len(ui_spec) > MAX_UI_SPEC_CHARS else None
     if spec is not None:
         screens = ["\n".join(takewhile(str.strip, s.text.split("\n"))) for s in spec.screens]
         ui_spec, note = "\n\n".join([shared_text(spec).rstrip(), *screens]), UI_SPEC_CUT
-    return {"text": escape_closing_tag(ui_spec, "ui_spec"), "note": note}
+    return {"text": escape_closing_tag(ui_spec, tag), "note": note}
+
+
+def _ui_files(paths: Sequence[str]) -> dict[str, Any] | None:
+    """The paths (untrusted), one per line, that fit in ``MAX_UI_FILES_CHARS``."""
+    lines = [escape_closing_tag(one_line(path), "ui_files") for path in paths]
+    size, kept = 0, 0
+    for line in lines:
+        size += len(line) + 1
+        if size > MAX_UI_FILES_CHARS:
+            break
+        kept += 1
+    left = len(lines) - kept
+    note = f"[trimmed: {left:,} of {len(lines):,} files left out]" if left else None
+    return {"text": "\n".join(lines[:kept]), "note": note} if lines else None
 
 
 def render_ui_spec_prompt(
@@ -93,14 +109,20 @@ def render_ui_spec_prompt(
     previous_errors: Sequence[str] = (),
     override_dir: Path | None = None,
     shell_reads: bool = False,
+    ui_files: Sequence[str] = (),
+    previous_spec: str | None = None,
 ) -> str:
-    """The design run's prompt; the runner adds the images' names at its end."""
+    """The design run's prompt; the runner adds the images' names at its end.
+    ``ui_files`` are the tracked files that look like UI code, ``previous_spec`` the last
+    spec, both untrusted."""
     variables: dict[str, Any] = {
         "task": escape_closing_tag(task, "task"),
         "template": (
             escape_closing_tag(template_description, "template") if template_description else None
         ),
         "code_map": _code_map(code_map, code_map_chars),
+        "ui_files": _ui_files(ui_files),
+        "previous_spec": ui_spec_block(previous_spec, "previous_spec") if previous_spec else None,
         "has_images": has_images,
         "previous_errors": list(previous_errors) or None,
         "shell_reads": shell_reads,

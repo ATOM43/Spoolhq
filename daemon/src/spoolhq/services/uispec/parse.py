@@ -18,6 +18,8 @@ from spoolhq.services.uispec.model import (
     Reference,
     Screen,
     Section,
+    Shell,
+    Source,
     Status,
     UiSpec,
     problem,
@@ -32,6 +34,7 @@ EXPECTED = ("Tokens", "Components", "Flows")
 NO_UI = "No UI"
 ALLOWED = f"{', '.join(SHARED)}, 'Screen: <id>' or {NO_UI}"
 FIELDS = ("route", "status", "reference", "from", "source")
+SHELL_FIELDS = ("status", "source")
 FORBIDDEN_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Zl", "Zp"})
 """Unicode control, invisible formatting, undecodable and line-breaking characters."""
 
@@ -114,12 +117,11 @@ class _Parser:
                 self.add("empty-no-ui", line, NO_UI, "needs the reason why the task has no UI")
             if any(other.name.casefold() != NO_UI.casefold() for other in found.blocks):
                 self.add("no-ui-not-alone", line, NO_UI, "can't stand next to any other section")
-        else:
-            self.check_shared(shared)
+        shell = self.check_shared(shared) if no_ui is None else None
         read = self.screens(screens)
         if no_ui is not None:
             return UiSpec(no_ui=self.text(no_ui[0].start + 1, no_ui[0].end).strip())
-        return UiSpec(tuple(section for _, section in shared.values()), read)
+        return UiSpec(tuple(section for _, section in shared.values()), read, shell=shell)
 
     def check_preamble(self, end: int) -> None:
         filled = [index for index in range(end) if self.lines[index].strip()]
@@ -129,16 +131,34 @@ class _Parser:
             text = "no ticket gets the text before the first '##' section"
             self.add("stray-text", filled[0] + 1, "start of the file", text)
 
-    def check_shared(self, shared: dict[str, tuple[Block, Section]]) -> None:
-        if "Shell" not in shared:
-            self.add("missing-shell", 1, "", "the file has no '## Shell' section")
-        else:
-            block, section = shared["Shell"]
-            if not self.filled(block.start + 1, block.end):
-                self.add("empty-shell", section.line, "Shell", "must not be empty")
+    def check_shared(self, shared: dict[str, tuple[Block, Section]]) -> Shell | None:
+        """The shell, or None without a usable status."""
         for name in EXPECTED:
             if name not in shared:
                 self.add("missing-section", 1, "", f"the file has no '## {name}' section")
+        if "Shell" not in shared:
+            self.add("missing-shell", 1, "", "the file has no '## Shell' section")
+            return None
+        block, line = shared["Shell"][0], shared["Shell"][1].line
+        if not self.filled(block.start + 1, block.end):
+            self.add("empty-shell", line, "Shell", "must not be empty")
+            return None
+        values, body = self.fields(block, "Shell", SHELL_FIELDS, MAX_SHARED_CHARS)
+        if "status" not in values:
+            message = (
+                "status is missing: add 'status: existing', 'status: changed' or 'status: new' "
+                "directly under the heading, and a blank line before the text"
+            )
+            self.add("missing-field", line, "Shell", message)
+        status = self.status(values, "Shell")
+        sources = self.sources(values, "Shell", status)
+        if status is None:
+            return None
+        if status != "changed" and not self.filled(body, block.end):
+            text = f"the shell of status {status} needs text after its fields and a blank line"
+            self.add("empty-shell", line, "Shell", text)
+        self.check_parts(block, body, "Shell", status)
+        return Shell(status, sources)
 
     def screens(self, found: list[tuple[str, Block]]) -> tuple[Screen, ...]:
         if len(found) > MAX_SCREENS:
@@ -164,7 +184,31 @@ class _Parser:
             screen = self.screen(screen_id, block, known, routes)
             if screen is not None:
                 screens.append(screen)
+        self.check_reachable(screens, known)
         return tuple(screens)
+
+    def check_reachable(self, screens: list[Screen], known: set[str]) -> None:
+        """Every new screen has a way in from one that exists, if any does."""
+        if len(known) > MAX_SCREENS or all(screen.status == "new" for screen in screens):
+            return
+        # A screen with a wrong status or 'from' has its own error, so it counts as reached.
+        reached = known - {screen.id for screen in screens}
+        waiting = []
+        for screen in screens:
+            wrong = any(s == screen.id or s not in known for s in screen.from_screens)
+            if screen.status != "new" or wrong:
+                reached.add(screen.id)
+            else:
+                waiting.append(screen)
+        while found := [s for s in waiting if not reached.isdisjoint(s.from_screens)]:
+            reached.update(screen.id for screen in found)
+            waiting = [screen for screen in waiting if screen.id not in reached]
+        for screen in waiting:
+            text = (
+                "no existing or changed screen leads to this new one: add a 'from: …' line "
+                "with the screen that does"
+            )
+            self.add("not-reachable", screen.line, _label(screen.id), text)
 
     def screen(
         self, screen_id: str, block: Block, known: set[str], routes: dict[str, str]
@@ -175,7 +219,7 @@ class _Parser:
         if (size := _size(text)) > MAX_SCREEN_CHARS:
             message = f"has {size} characters, at most {MAX_SCREEN_CHARS}"
             self.add("screen-too-long", line, section, message)
-        values, body = self.fields(block, section)
+        values, body = self.fields(block, section, FIELDS, MAX_SCREEN_CHARS)
         for key in ("route", "status", "reference"):
             if key not in values:
                 message = f"{key} is missing: add a '{key}: …' line directly under the heading"
@@ -188,20 +232,13 @@ class _Parser:
                 why = "is this screen itself" if value == screen_id else "is not in the file"
                 message = f"from must name another screen, and {quote(value)} {why}"
                 self.add("bad-from", at, section, message)
-        sources = values.get("source", [])
-        for at, value in sources:
-            if wrong := _path_problem(value):
-                self.add("bad-path", at, section, f"source {quote(value)} {wrong}")
+        sources = self.sources(values, section, status)
         if status is None:
             return None
-        if status == "new":
-            for at, _ in sources:
-                self.add("unexpected-source", at, section, "a new screen has no source")
-        elif not sources:
-            at = values["status"][0][0]
-            message = f"status {status} needs at least one 'source: …' line"
-            self.add("missing-source", at, section, message)
-        self.check_text(block, body, section, status)
+        if status == "new" and not self.filled(body, block.end):
+            message = "a new screen needs text after its fields and a blank line"
+            self.add("missing-text", line, section, message)
+        self.check_parts(block, body, section, status)
         return Screen(
             id=screen_id,
             line=line,
@@ -210,11 +247,14 @@ class _Parser:
             route=route,
             references=references,
             from_screens=tuple(value for _, value in values.get("from", [])),
-            sources=tuple(value for _, value in sources),
+            sources=sources,
         )
 
-    def fields(self, block: Block, section: str) -> tuple[Values, int]:
-        """The values of the screen's known fields, and the index where its text starts."""
+    def fields(
+        self, block: Block, section: str, known: tuple[str, ...], limit: int
+    ) -> tuple[Values, int]:
+        """The values of the section's ``known`` fields, and the index where its text starts.
+        ``limit`` is the section's own size limit."""
         values: Values = {}
         size = 0
         for index in range(block.start + 1, block.end):
@@ -225,16 +265,16 @@ class _Parser:
             name, colon, value = line.partition(":")
             name = name.strip(" \t")
             key = name.lower()
-            if colon and key in FIELDS:
+            if colon and key in known:
                 if key in ("route", "status") and key in values:
                     text = f"{key} is already on line {values[key][0][0]}"
                     self.add("duplicate-field", index + 1, section, text)
                 else:
                     values.setdefault(key, []).append((index + 1, value.strip(" \t")))
-            elif size > MAX_SCREEN_CHARS:
+            elif size > limit:
                 continue  # Already too long: a megabyte of stray lines isn't worth listing.
             elif colon and _KEY_RE.fullmatch(name):
-                text = f"unknown field {quote(name)}; the fields are {', '.join(FIELDS)}"
+                text = f"unknown field {quote(name)}; the fields are {', '.join(known)}"
                 self.add("unknown-field", index + 1, section, text)
             else:
                 text = f"{quote(line)} is not a field; text starts after a blank line"
@@ -265,6 +305,19 @@ class _Parser:
             self.add("bad-status", line, section, text)
         return None
 
+    def sources(self, values: Values, section: str, status: Status | None) -> tuple[Source, ...]:
+        found = values.get("source", [])
+        for at, value in found:
+            if wrong := _path_problem(value):
+                self.add("bad-path", at, section, f"source {quote(value)} {wrong}")
+            if status == "new":
+                what = "shell" if section == "Shell" else "screen"
+                self.add("unexpected-source", at, section, f"a new {what} has no source")
+        if status in ("existing", "changed") and not found:
+            message = f"status {status} needs at least one 'source: …' line"
+            self.add("missing-source", values["status"][0][0], section, message)
+        return tuple(Source(value, at) for at, value in found)
+
     def references(
         self, values: Values, section: str, status: Status | None
     ) -> tuple[Reference, ...]:
@@ -292,12 +345,11 @@ class _Parser:
             references.append(Reference(path, mark or "target", line))
         return tuple(references)
 
-    def check_text(self, block: Block, body: int, section: str, status: Status) -> None:
-        if status == "new" and not self.filled(body, block.end):
-            text = "a new screen needs text after its fields and a blank line"
-            self.add("missing-text", block.start + 1, section, text)
+    def check_parts(self, block: Block, body: int, section: str, status: Status) -> None:
+        """What is changed says how it is today and what changes."""
         if status != "changed":
             return
+        what = "shell" if section == "Shell" else "screen"
         parts = [part for part in block.parts if part[1] >= body]
         ends = [index for _, index in parts[1:]] + [block.end]
         for wanted in ("Today", "Change"):
@@ -308,7 +360,7 @@ class _Parser:
             ]
             if not any(filled for _, filled in matching):
                 line = matching[0][0] + 1 if matching else block.start + 1
-                text = f"a changed screen needs a '### {wanted}' part with text"
+                text = f"a changed {what} needs a '### {wanted}' part with text"
                 self.add("missing-text", line, section, text)
 
 

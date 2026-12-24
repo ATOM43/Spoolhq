@@ -16,7 +16,7 @@ REVISIONS = EXAMPLE[EXAMPLE.index("## Screen: revisions") : EXAMPLE.index("## Sc
 DEMANDS = EXAMPLE[EXAMPLE.index("## Screen: demands") :]
 FOLDER = "docs/ui/references"
 IMAGES = [f"{FOLDER}/revisions.png", f"{FOLDER}/demands.png"]
-NO_IMAGE = ("no-reference", 31, "screen 'compare', line 31: has no reference image")
+NO_IMAGE = ("no-reference", 38, "screen 'compare', line 38: has no reference image")
 
 
 def parsed(text: str) -> UiSpec:
@@ -70,10 +70,12 @@ def test_the_selected_text_keeps_its_line_endings(newline: str) -> None:
 @pytest.mark.parametrize("newline", ["\n", "\r\n"])
 def test_a_last_section_without_a_line_ending_gets_one_before_the_next(newline: str) -> None:
     # The shared section stands last in the file, and first in the selection.
-    text = (DEMANDS.replace("from: revisions\n", "") + "## Shell\nA header.").replace("\n", newline)
+    text = (
+        DEMANDS.replace("from: revisions\n", "") + "## Shell\nstatus: new\n\nA header."
+    ).replace("\n", newline)
     demands = text[: text.index("## Shell")]
     selected = select(parsed(text), ["demands"])
-    assert selected == f"## Shell{newline}A header.{newline}" + demands
+    assert selected == f"## Shell{newline}status: new{newline}{newline}A header.{newline}" + demands
 
 
 def test_references_that_all_exist() -> None:
@@ -87,19 +89,19 @@ def test_a_missing_reference_is_an_error() -> None:
         ("missing-image", "error"),
     ]
     assert (problems[1].line, problems[1].message) == (
-        41,
-        f"screen 'demands', line 41: the reference '{IMAGES[1]}' doesn't exist",
+        48,
+        f"screen 'demands', line 48: the reference '{IMAGES[1]}' doesn't exist",
     )
 
 
 def test_a_reference_that_differs_in_case_names_the_right_file() -> None:
     message = (
-        f"screen 'demands', line 41: the reference '{IMAGES[1]}' doesn't exist; "
+        f"screen 'demands', line 48: the reference '{IMAGES[1]}' doesn't exist; "
         f"the file is called '{FOLDER}/Demands.PNG'"
     )
     assert checked(parsed(EXAMPLE), [IMAGES[0], f"{FOLDER}/Demands.PNG"]) == [
         NO_IMAGE,
-        ("missing-image", 41, message),
+        ("missing-image", 48, message),
     ]
 
 
@@ -107,7 +109,7 @@ def test_an_unused_image_is_a_note() -> None:
     problems = check_references(parsed(EXAMPLE), [*IMAGES, "docs/ui/references/old.png"])
     assert [(p.code, p.level, p.line, p.message) for p in problems] == [
         ("unused-image", "note", 1, f"no screen uses the image '{FOLDER}/old.png'"),
-        ("no-reference", "note", 31, NO_IMAGE[2]),
+        ("no-reference", "note", 38, NO_IMAGE[2]),
     ]
 
 

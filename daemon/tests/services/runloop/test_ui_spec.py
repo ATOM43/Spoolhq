@@ -1,5 +1,6 @@
 """The design run before the planner, through the daemon's plan jobs (T103)."""
 
+import hashlib
 import json
 import os
 import threading
@@ -11,9 +12,10 @@ import pytest
 from spoolhq.services.agents import FakeRunner
 from spoolhq.services.planner import render_planner_prompt
 from spoolhq.services.planner.store import Existing
+from spoolhq.services.planner.ui_claims import RECORD_FILE
+from spoolhq.services.planner.ui_spec import ui_spec_warning
 from spoolhq.services.projects import load_project
 from spoolhq.services.runloop import PlanJobs, RunLoopError
-from spoolhq.services.runloop.ui_spec import RECORD_FILE
 from spoolhq.services.runs import EventKind, Run, RunRegistry, RunStatus
 from tests.conftest import (
     DASHBOARD_PLAN,
@@ -22,13 +24,17 @@ from tests.conftest import (
     UI_SPEC,
     design_answer,
     plan_transcript,
+    run_git,
 )
 
 IMAGE = f"{REFERENCES}/a.png"
 MAPPED = UI_SPEC.replace("reference: none", f"reference: {IMAGE}")
-ANSWER = design_answer(MAPPED, [{"file": IMAGE, "shows": "A table", "unused": None}])
+SEEN = [{"file": IMAGE, "shows": "A table", "unused": None}]
+ANSWER = design_answer(MAPPED, SEEN)
+AGAIN = design_answer(MAPPED, SEEN, [])
+"""The answer when there is a last spec."""
 NO_UI = "# UI spec\n\n## No UI\nA command-line\ntool.\n"
-SUMMARY = "UI spec: 1 screen, 1 assumption"
+SUMMARY = "UI spec: 1 screen (1 new), 1 assumption"
 
 Plan = Callable[..., tuple[FakeRunner, Run]]
 
@@ -182,7 +188,7 @@ def test_unchanged_inputs_skip_the_run_and_changed_ones_replace_the_draft(
     for number, change in enumerate(changes):
         change()
         text = MAPPED.replace("parts", f"parts, version {number}")
-        runner, _ = plan(ANSWER.replace(MAPPED, text))
+        runner, _ = plan(AGAIN.replace(MAPPED, text))
         assert len(runner.calls) == 2, number
         assert draft.read_text("utf-8") == text
 
@@ -205,10 +211,10 @@ def test_an_edited_draft_is_used_and_never_overwritten(
     assert any("delete it to have a new one written" in note for note in notes) is recorded
 
     # An error in it stops planning, with the line, before any agent.
-    draft.write_text(MAPPED.replace("status: new", "status: planned"), "utf-8")
+    draft.write_text(MAPPED.replace("/\nstatus: new", "/\nstatus: planned"), "utf-8")
     runner, run = plan()
     assert runner.calls == [] and run.status is RunStatus.BLOCKED
-    assert run.reason is not None and "screen 'home', line 11: status must be" in run.reason
+    assert run.reason is not None and "screen 'home', line 13: status must be" in run.reason
     assert ("delete it to have" in run.reason) is recorded
 
 
@@ -227,7 +233,7 @@ def test_a_crash_between_the_two_files_leaves_spoolhqs_draft_its_own(
         real(path, text)
 
     monkeypatch.setattr(ui_spec, "write_atomic", crash)
-    new = ANSWER.replace("A table of parts", "A list of parts")
+    new = AGAIN.replace("A table of parts", "A list of parts")
     _, run = plan(new, planner=False)
     assert run.reason == "cannot write UI.md: disk full"
     assert (ui_project / "UI.md").read_text("utf-8") == MAPPED
@@ -307,3 +313,148 @@ def test_a_refused_image_is_an_error_when_the_button_is_pressed(
     with pytest.raises(RunLoopError, match="a.png: not a PNG or JPEG"):
         plan(ANSWER)
     assert registry.open(ui_project).run_log.list_runs() == []
+
+
+# --- a repository that has a UI (T111) --------------------------------------------------
+
+HOME = "src/pages/home/HomePage.tsx"
+EXISTING = f"""# UI spec
+
+## Shell
+status: existing
+source: src/App.tsx
+
+A header.
+
+## Assumptions
+None.
+
+## Screen: home
+route: /
+status: existing
+source: {HOME}
+reference: none
+
+## Screen: runs
+route: /p/:id/runs
+status: changed
+source: src/App.tsx
+reference: none
+
+### Today
+A list.
+
+### Change
+A filter.
+
+## Screen: history
+route: /history
+status: new
+from: home
+reference: none
+
+A table of runs.
+"""
+COUNTS = "UI spec: 3 screens (1 existing, 1 changed, 1 new), 2 without an image"
+
+
+def moved(old: str, new: str) -> dict[str, str]:
+    return {"screen": "home", "spec": old, "code": new}
+
+
+@pytest.fixture
+def ui_repo(ui_project: Path, git_repo: Path) -> Path:
+    """The project's repository with a small UI, staged."""
+    for name, text in {
+        "src/App.tsx": '<Route path="/p/:id/runs" />',
+        HOME: "<h1>Home</h1>",
+        "server.py": "x = 1",
+    }.items():
+        (git_repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (git_repo / name).write_text(text, "utf-8")
+    run_git(git_repo, "add", ".")
+    return git_repo
+
+
+def test_a_source_that_is_not_there_is_asked_again(
+    plan: Plan, ui_repo: Path, ui_project: Path
+) -> None:
+    wrong = EXISTING.replace(HOME, "src/pages/Home.tsx")
+    runner, run = plan(design_answer(wrong), design_answer(EXISTING))
+    assert len(runner.calls) == 3
+    assert "line 15: the source 'src/pages/Home.tsx' is not a tracked file" in runner.calls[1][0]
+    assert run.reason == f"18 draft tickets written; {COUNTS}"
+
+    (ui_project / "UI.md").write_text(wrong, "utf-8")
+    runner, run = plan()
+    assert runner.calls == [] and run.status is RunStatus.BLOCKED
+    assert run.reason is not None and "screen 'home', line 15: the source" in run.reason
+
+
+def test_only_a_changed_ui_file_causes_a_new_run(plan: Plan, ui_repo: Path) -> None:
+    plan(design_answer(EXISTING))
+    os.utime(ui_repo / HOME, (1, 1))
+    (ui_repo / "server.py").write_text("x = 2", "utf-8")
+    (ui_repo / "src" / "App.test.tsx").write_text("test()", "utf-8")
+    run_git(ui_repo, "add", ".")
+    assert len(plan()[0].calls) == 1
+
+    (ui_repo / HOME).write_text("<h1>Start</h1>", "utf-8")
+    run_git(ui_repo, "add", ".")
+    runner, _ = plan(design_answer(EXISTING, differences=[]))
+    assert len(runner.calls) == 2
+    assert "\n<previous_spec>\n" in runner.calls[0][0]
+    assert EXISTING.strip() in runner.calls[0][0]
+
+
+def test_a_re_plan_lists_the_differences_and_keeps_them(
+    plan: Plan, ui_repo: Path, ui_project: Path, registry: RunRegistry
+) -> None:
+    runner, _ = plan(design_answer(EXISTING))
+    assert "previous_spec" not in runner.calls[0][0]
+    assert "<differences>" not in runner.calls[0][0]
+
+    (ui_repo / "src" / "App.tsx").write_text("<main />", "utf-8")
+    run_git(ui_repo, "add", ".")
+    listed = [moved(f"says {n}", f"does {n}") for n in range(12)]
+    runner, run = plan(design_answer(EXISTING), design_answer(EXISTING, differences=listed))
+    assert "no <differences> block" in runner.calls[1][0]
+    summary = f"{COUNTS}, 12 differences from the last spec, 1 route not found"
+    assert run.reason == f"18 draft tickets written; {summary}"
+    notes = phases(registry, run)
+    said = [note for note in notes if note.startswith("difference in home: ")]
+    assert len(said) == 10
+    assert said[0] == "difference in home: the last spec says 'says 0', the code 'does 0'"
+    assert "screen 'runs', line 18: no UI file mentions 'runs' of the route '/p/:id/runs'" in notes
+    record = json.loads((ui_project / RECORD_FILE).read_text("utf-8"))
+    assert record["differences"] == listed
+    assert len(record["routes_not_found"]) == 1
+
+    # Used again without a run it says the same, in the banner too; an edit clears it.
+    assert plan()[1].reason == run.reason
+    draft = ui_project / "UI.md"
+    settings = load_project("demo", projects_dir=ui_project.parent)
+    [warning] = ui_spec_warning(settings, ui_project)
+    assert warning.message == f"{summary}. Check {draft}"
+    draft.write_text(EXISTING + "\nMine.\n", "utf-8")
+    [warning] = ui_spec_warning(settings, ui_project)
+    assert warning.message == f"{COUNTS}, 1 route not found. Check {draft}"
+
+    # An edited draft is never the last spec: no design run gets it.
+    (ui_repo / HOME).write_text("<h1>New</h1>", "utf-8")
+    run_git(ui_repo, "add", ".")
+    runner, _ = plan()
+    assert len(runner.calls) == 1 and "<plan>" in runner.calls[0][0]
+
+
+def test_a_draft_of_an_older_format_is_replaced_without_being_sent(
+    plan: Plan, ui_repo: Path, ui_project: Path
+) -> None:
+    plan(design_answer(EXISTING))
+    old = EXISTING.replace("status: existing\nsource: src/App.tsx\n\n", "", 1).encode()
+    (ui_project / "UI.md").write_bytes(old)
+    record = json.loads((ui_project / RECORD_FILE).read_text("utf-8"))
+    record["draft"] = hashlib.sha256(old).hexdigest()
+    (ui_project / RECORD_FILE).write_text(json.dumps(record), "utf-8")
+    runner, _ = plan(design_answer(EXISTING))
+    assert len(runner.calls) == 2 and "previous_spec" not in runner.calls[0][0]

@@ -10,8 +10,15 @@ The [design run](planner.md#the-design-run) writes the file before the planner s
 # UI spec
 
 ## Shell
+status: changed
+source: frontend/src/app/AppShell.tsx
+
+### Today
 Header with the app name, a project selector and an import badge.
-Left navigation: Revisions, Compare, Demands (new entry).
+Left navigation: Revisions, Compare.
+
+### Change
+Left navigation: a new entry, Demands, after Compare.
 
 ## Tokens
 Spacing in steps of 4 px. Text 14 px. Red and green only for verdicts.
@@ -67,13 +74,25 @@ A section starts at a line `## <name>` outside a fenced code block and runs to t
 
 | Section | Rules |
 | --- | --- |
-| `Shell` | Required, not empty |
+| `Shell` | Required, with the [fields of the shell](#fields-of-the-shell) |
 | `Tokens`, `Components`, `Flows` | A note when missing |
 | `Assumptions` | Optional |
 | `Screen: <id>` | One per screen. The id is lower-case letters, digits and hyphens, doesn't start with a hyphen, has at most 40 characters and is unique |
 | `No UI` | The reason why the task has no UI; can't stand next to any other section |
 
 Names are matched without regard to case, and each section stands at most once. Any other `##` section is an error. Only a title (`# UI spec`) belongs before the first section: no ticket gets any other text there.
+
+## Fields of the shell
+
+`status` and `source`, written like a screen's fields and with the same rules for paths. No other field is allowed there.
+
+| `status` | `source` | Text |
+| --- | --- | --- |
+| `existing` | at least one | what is there today |
+| `changed` | at least one | `### Today` and `### Change`, both filled |
+| `new` | not allowed | required |
+
+`status` is required and stands once.
 
 ## Fields of a screen
 
@@ -84,7 +103,7 @@ Names are matched without regard to case, and each section stands at most once. 
 | `route` | once | a path starting with `/` without spaces (`/projects/:id`), or `none` for a dialog or a desktop view |
 | `status` | once | `existing`, `changed` or `new` |
 | `reference` | once or more | a repo-relative path, optionally followed by ` (current)` or ` (target)`; or `none`, alone |
-| `from` | any number | the id of another screen, which leads to this one |
+| `from` | any number, see below | the id of another screen, which leads to this one |
 | `source` | any number | a repo-relative source file |
 
 Paths use `/`, are not absolute, and have no `..`, no backslash and no control or invisible characters.
@@ -97,6 +116,8 @@ Paths use `/`, are not absolute, and have no `..`, no backslash and no control o
 
 `reference: none` needs no mark, whatever the status.
 
+If the file has an `existing` or `changed` screen, every `new` screen must be reachable from one of them by following `from` lines, directly or through other new screens. In a file where every screen is new, `from` is optional.
+
 ## Limits
 
 Counted in characters, with the headings; a Windows line ending counts as one.
@@ -105,7 +126,7 @@ Counted in characters, with the headings; a Windows line ending counts as one.
 - Each screen: 3,000
 - Screens: 60
 
-In a field block longer than a whole screen may be, unknown fields and lines that aren't fields are listed only up to that limit; the screen is `screen-too-long` anyway.
+In a field block longer than its section may be, unknown fields and lines that aren't fields are listed only up to that limit; the section is too long anyway.
 
 ## Problems
 
@@ -121,7 +142,7 @@ screen 'demands', line 41: status must be existing, changed or new, not 'planned
 | `unknown-section` | error | A `##` section with another name |
 | `duplicate-section` | error | A shared section or `No UI` stands twice |
 | `missing-shell` | error | There is no `Shell` |
-| `empty-shell` | error | `Shell` has no text |
+| `empty-shell` | error | `Shell` is empty, or an existing or new one has no text after its fields |
 | `shared-too-long` | error | The shared sections are over the limit; the line is the section that crosses it |
 | `empty-no-ui` | error | `No UI` gives no reason |
 | `no-ui-not-alone` | error | `No UI` stands next to another section |
@@ -131,25 +152,28 @@ screen 'demands', line 41: status must be existing, changed or new, not 'planned
 | `screen-too-long` | error | A screen is over the limit |
 | `not-a-field` | error | A line right under the heading isn't `key: value`; text starts after a blank line |
 | `unknown-field` | error | A key that isn't in the table |
-| `duplicate-field` | error | `route` or `status` stands twice |
-| `missing-field` | error | `route`, `status` or `reference` is missing |
+| `duplicate-field` | error | `route` or `status` stands twice (in the shell: `status`) |
+| `missing-field` | error | `route`, `status` or `reference` is missing (in the shell: `status`) |
 | `bad-route` | error | `route` is neither a path nor `none` |
 | `bad-status` | error | `status` has another value |
 | `bad-reference` | error | `reference: none` has a mark or stands next to another reference |
 | `bad-mark` | error | The mark doesn't fit the status |
 | `bad-path` | error | A `reference` or `source` path is empty or breaks the rules |
 | `bad-from` | error | `from` names this screen or one that isn't in the file |
-| `missing-source` | error | An existing or changed screen has no `source` |
-| `unexpected-source` | error | A new screen has a `source` |
-| `missing-text` | error | A new screen has no text, or a changed one no filled `### Today` or `### Change` |
+| `missing-source` | error | An existing or changed screen or shell has no `source` |
+| `unexpected-source` | error | A new screen or shell has a `source` |
+| `missing-text` | error | A new screen has no text, or a changed screen or shell no filled `### Today` or `### Change` |
 | `missing-image` | error | A reference file doesn't exist; the message names a file that differs only in case |
+| `not-reachable` | error | No existing or changed screen leads to a new one, though the file has some |
+| `missing-source-file` | error | A `source` is not a tracked file of the repository, or is a link; the message names a file that differs only in case |
 | `missing-section` | note | `Tokens`, `Components` or `Flows` is missing |
 | `same-route` | note | Two screens have the same route |
 | `stray-text` | note | There is text before the first section other than the title |
 | `no-reference` | note | A screen has `reference: none` |
 | `unused-image` | note | No screen uses an image |
+| `route-not-found` | note | The last fixed part of an existing or changed screen's route is in no UI file's path or text |
 
-The last two notes and `missing-image` come from `check_references(spec, images)`, which compares a parsed spec with the images that exist. The rest come from `parse_ui_spec(text)`.
+`missing-image`, `no-reference` and `unused-image` come from `check_references(spec, images)`, which compares a parsed spec with the images that exist. `missing-source-file` comes from `check_sources(spec, files)`, with the repository's tracked files. `route-not-found` comes from `check_routes(spec, found)`: `route_parts(spec)` gives the part to look for (`runs` for `/projects/:id/runs`; none for `/` and a route of parameters only), and the caller searches. The rest come from `parse_ui_spec(text)`.
 
 ## What a ticket gets
 
