@@ -754,3 +754,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 748 · The reviewer sees the product around the ticket, and still never the implementer's account · docs/decisions/runloop.md
 749 · A product problem counts only when code confirms the files it names · docs/decisions/runloop.md
 750 · A product problem goes back with its fix, or on to the open ticket that covers it; no person is asked · docs/decisions/runloop.md
+751 · A push to `main` runs CI on Linux only; macOS and Windows run every night and by hand · docs/decisions/core.md
+752 · `just ci-wait` waits only for push runs and names the last "Other systems" run; `just ci-others` starts one and waits for it · docs/decisions/core.md

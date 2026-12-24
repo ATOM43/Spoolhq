@@ -30,4 +30,4 @@ Done when:
 - [ ] A snapshot test of the rendered implementer prompt contains the formatter
       command and the "not the limit" sentence
 - [ ] No string in the context pack enumerates permitted commands inaccurately
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+- [ ] Lint and tests pass, and CI is green on Linux

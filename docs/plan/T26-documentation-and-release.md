@@ -11,3 +11,4 @@ Done when:
 
 - [ ] Someone else installs it and runs a template project from the README alone
 - [ ] Every v1 item in the overview maps to a ticket, a test or a doc page
+- [ ] `just ci-others` passes on the commit that gets the release tag, and the tag's own runs are green on all three systems before the draft release is published

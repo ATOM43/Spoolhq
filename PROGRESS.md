@@ -9,12 +9,8 @@ Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88
 - **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, smoke, acceptance, file size, test guard, coverage, secret scan), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, optional Graphify code map.
 - **API and CLI**: REST with one error format, ETags and WebSocket events with replay; `spool serve`, `init`, `project`, `tickets`, `plan`, `run`, `runs`, `coverage`, `review`, `gates`, `prompt`, `templates`, `agents`, `worktrees`, `github`, `secrets`, `tracker`.
 - **Desktop** (`desktop/`, Tauri 2 + React): Home with Needs you, the New project dialog, Settings, and the project panel (Spec, Tickets with plan review and the ticket drawer, Run with live run, gates, review, diff and past runs, Settings), Add ticket with planner drafts, the tracker sync line.
-- **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux, macOS and Windows, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
+- **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux for every push and on macOS and Windows every night, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
-
-## T115 · Claude Code's login is found, and a failed check says why
-
-SpoolHQ now finds Claude Code's login in all three documented places: the saved login, `CLAUDE_CODE_OAUTH_TOKEN`, then `ANTHROPIC_API_KEY`. The token goes only to the `claude` process. Settings and `spool agents` show which one was found, or all three ways to log in. An expired login and a check that failed have their own messages, for Codex too, instead of "not logged in". Decisions 741 and 742; see [T115](docs/plan/T115-claude-code-s-login-is-found-and-a-failed-check-says-why.md).
 
 ## T116 · The ticket shows who stepped in, and what they said
 
@@ -31,3 +27,7 @@ On Linux every project command of a run (gates, install, lock, format repair, ac
 ## T120 · The reviewer sees the whole product
 
 The reviewer now gets the plan, the neighbouring tickets, the progress notes, the decisions and the code map, and reports where a change breaks, copies or contradicts the rest of the product. Code confirms both files. A problem goes back with its fix, or on to the open ticket that covers it while the merge goes on; no person is asked. The Review tab, the drawer and `spool review` show both. Decisions 748–750; see [T120](docs/plan/T120-the-reviewer-sees-the-whole-product.md).
+
+## Linux CI on every push, macOS and Windows every night
+
+A push to `main` now runs CI on Linux only. The new "Other systems" workflow runs macOS and Windows every night when `main` has changed, and by hand with `just ci-others`; pull requests and `v*` tags still run on all three. `just ci-wait` waits only for the push's runs and names the last "Other systems" result. Decisions 751 and 752; see [unticketed work](docs/plan/unticketed.md).

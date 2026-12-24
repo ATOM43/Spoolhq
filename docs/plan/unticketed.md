@@ -353,3 +353,9 @@ A follow-up to [T95](T95-the-automatic-block-resolver.md).
 - **`spool review`** uses `as_judged`, like the run loop. Decision 719. Its diff still shows the resolver's commit to the case file, which the run loop leaves out.
 - **Squash warning** at the top of a pull request that holds a resolver commit. Decision 722.
 - Everything here was tested with fakes: no real resolver, planner, reviewer or GitHub was used.
+
+## Linux CI on every push, macOS and Windows every night (2026-12-24)
+
+- **Workflows:** `daemon.yml`, `rust.yml`, `package.yml` and `template.yml` choose their systems from the event and can be called; their concurrency groups no longer use `github.workflow`. The new `other-systems.yml` calls them for macOS and Windows at 02:17 UTC when `main` has changed, and by hand. Pull requests and `v*` tags still run on all three. Decision 751.
+- **`just ci-wait`** waits only for the push's runs and adds one line on the last finished "Other systems" run. **`just ci-others`** starts that workflow on the pushed `main` and waits for it. Decision 752.
+- **Rules:** a ticket is done when CI is green on Linux (`CLAUDE.md`, `CONTRIBUTING.md`); T74, T119 and T26 say so in their "Done when" lists.

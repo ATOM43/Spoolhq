@@ -42,7 +42,7 @@ uv run --directory daemon python ../scripts/smoke_sidecar.py ../desktop/src-taur
 
 ### CI
 
-`.github/workflows/package.yml` runs `just build-daemon` and the smoke test on Linux, macOS and Windows, on pushes to `daemon/**`, the two scripts and the workflow itself, and on `v*` tags (GitHub doesn't apply path filters to tag pushes).
+`.github/workflows/package.yml` runs `just build-daemon` and the smoke test: on Linux for pushes to `daemon/**`, the two scripts and the workflow itself; on macOS and Windows every night and with `just ci-others` ([CI](architecture.md#ci)); on all three for pull requests and `v*` tags (GitHub doesn't apply path filters to tag pushes).
 
 `tauri-build` fails when an `externalBin` file is missing, even for `cargo clippy` or `cargo test`. The Rust workflow therefore runs `just sidecar-placeholder` first, which creates an empty `binaries/spoolhq-<triple>` if none exists and never overwrites a real binary. `just install` runs it too, so `just lint-rust` works right after cloning. An app built with the placeholder can't start a daemon: Home shows the daemon-missing state.
 

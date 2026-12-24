@@ -4,6 +4,7 @@ decisions index matching ``docs/decisions/``."""
 import base64
 import importlib.util
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -917,8 +918,11 @@ class FakeGh:
 
     def __call__(self, args: list[str]) -> str:
         self.calls.append(args)
+        if "--status" in args:  # the last finished "Other systems" run
+            return "[]"
         if args[:2] == ["run", "list"]:
             assert args[args.index("--commit") + 1] == CI_SHA  # always the full SHA
+            assert args[args.index("--event") + 1] == "push"
             self.polls += 1
             ids = [i for i, at in self.appear.items() if at <= self.polls]
             return json.dumps([{"databaseId": i} for i in ids])
@@ -937,7 +941,13 @@ def _ci_wait(gh: FakeGh, timeout_s: float = 3600) -> Any:
     def sleep(seconds: float) -> None:
         now[0] += seconds
 
-    return ci_wait.wait(gh, CI_SHA, timeout_s=timeout_s, sleep=sleep, clock=lambda: now[0])
+    return ci_wait.wait(
+        gh,
+        lambda: ci_wait.run_ids(gh, CI_SHA, "--event", "push"),
+        timeout_s=timeout_s,
+        sleep=sleep,
+        clock=lambda: now[0],
+    )
 
 
 def test_ci_wait_waits_until_every_run_is_completed_and_picks_up_late_runs() -> None:
@@ -979,6 +989,96 @@ def test_ci_wait_exit_code(
     gh = FakeGh({1: [("completed", conclusion)]}, appear={1: 1})
     assert ci_wait.main([], gh=gh) == code
     assert f"W1: {conclusion} (run 1)" in capsys.readouterr().out
+
+
+class FakeOthers:
+    """GitHub with one green push run (1), an older "Other systems" run (2) on the same
+    commit, and the one `gh workflow run` starts (3), listed one poll late."""
+
+    def __init__(self, last: str = "[]", new_conclusion: str = "success", main: str = CI_SHA):
+        self.last, self.new_conclusion, self.main = last, new_conclusion, main
+        self.started = False
+        self.polls_after_start = 0
+        self.viewed: list[int] = []
+
+    def __call__(self, args: list[str]) -> str:
+        if args[0] == "api":
+            return self.main + "\n"
+        if args[:2] == ["workflow", "run"]:
+            assert args[2:] == ["other-systems.yml", "--ref", "main"]
+            self.started = True
+            return ""
+        if args[:2] == ["run", "list"]:
+            if "--status" in args:
+                return self.last
+            assert args[args.index("--commit") + 1] == CI_SHA
+            if args[args.index("--event") + 1] == "push":
+                return json.dumps([{"databaseId": 1}])
+            assert args[args.index("--workflow") + 1] == "other-systems.yml"
+            self.polls_after_start += self.started
+            return json.dumps(
+                [{"databaseId": i} for i in ([3, 2] if self.polls_after_start > 1 else [2])]
+            )
+        run_id = int(args[2])
+        self.viewed.append(run_id)
+        conclusion = {1: "success", 2: "failure", 3: self.new_conclusion}[run_id]
+        jobs = [
+            {"name": "rust / rust (macos-latest)", "conclusion": "success"},
+            {"name": "daemon / daemon tests (windows-latest)", "conclusion": conclusion},
+        ]
+        return json.dumps(
+            {"name": f"W{run_id}", "status": "completed", "conclusion": conclusion, "jobs": jobs}
+        )
+
+
+def _last(conclusion: str) -> str:
+    run = {"databaseId": 2, "conclusion": conclusion, "headSha": CI_SHA}
+    return json.dumps([{**run, "createdAt": "2026-12-24T02:17:09Z"}])
+
+
+@pytest.mark.parametrize(
+    ("last", "line"),
+    [
+        (
+            _last("failure"),
+            "Other systems: failed at c2f56aa on 2026-12-24 (run 2): "
+            "daemon / daemon tests (windows-latest)",
+        ),
+        (_last("success"), "Other systems: passed at c2f56aa on 2026-12-24 (run 2)"),
+        ("[]", "Other systems: no finished run yet"),
+        ("<html>", "Other systems: the last run could not be read (JSONDecodeError)"),
+        ('[{"databaseId": 2}]', "Other systems: the last run could not be read (KeyError)"),
+    ],
+)
+def test_ci_wait_names_the_last_other_systems_run_without_failing(
+    last: str, line: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(ci_wait, "head_sha", lambda: CI_SHA)
+    assert ci_wait.main([], gh=FakeOthers(last=last)) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == line
+
+
+@pytest.mark.parametrize(("conclusion", "code"), [("success", 0), ("failure", 1)])
+def test_ci_others_waits_for_the_run_it_started(
+    conclusion: str, code: int, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(ci_wait, "head_sha", lambda: CI_SHA)
+    monkeypatch.setattr(ci_wait, "POLL_S", 0.0)
+    gh = FakeOthers(new_conclusion=conclusion)
+    assert ci_wait.main(["--others"], gh=gh) == code
+    assert gh.viewed == [3]
+    out = capsys.readouterr().out
+    assert f"  daemon / daemon tests (windows-latest): {conclusion}" in out
+
+
+def test_ci_others_refuses_when_head_is_not_the_pushed_main(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(ci_wait, "head_sha", lambda: CI_SHA)
+    gh = FakeOthers(main="5b81b1bdb34993e35d79f7263c4ff760861fe6a2")
+    assert ci_wait.main(["--others"], gh=gh) == 2
+    assert not gh.started
+    assert "HEAD (c2f56aa) is not the pushed main (5b81b1b)" in capsys.readouterr().err
 
 
 # Expected skips (tests/skips.py and expected_skips.toml) and the workflows that check them.
@@ -1096,3 +1196,73 @@ def test_the_daemon_workflow_checks_its_skips() -> None:
         run for run in _commands(_workflow("daemon.yml"), "daemon") if "just test-daemon" in run
     ]
     assert "--expected-skips=daemon" in command
+
+
+# Linux on every push, macOS and Windows at night (DECISIONS 751).
+
+MATRIX_WORKFLOWS = {"daemon.yml", "rust.yml", "package.yml", "template.yml"}
+LINUX, MACOS, WINDOWS = "ubuntu-latest", "macos-latest", "windows-latest"
+
+
+def _systems(expression: str, event: str, ref_type: str) -> list[str]:
+    """Evaluate a matrix line: `fromJSON(a && b && 'list' || … || 'list')`, no brackets."""
+    match = re.fullmatch(r"\$\{\{ fromJSON\( ?(.+)\) \}\}", expression)
+    assert match, expression
+    context = {"github.event_name": event, "github.ref_type": ref_type}
+    for alternative in match[1].split(" || "):
+        *conditions, value = alternative.split(" && ")
+        pairs = [condition.split(" == ") for condition in conditions]
+        if all(context[name] == wanted.strip("'") for name, wanted in pairs):
+            systems: list[str] = json.loads(value.strip("'"))
+            return systems
+    raise AssertionError(f"no alternative holds: {expression}")
+
+
+@pytest.mark.parametrize("name", sorted(MATRIX_WORKFLOWS))
+@pytest.mark.parametrize(
+    ("event", "ref_type", "systems"),
+    [
+        ("push", "branch", [LINUX]),
+        ("push", "tag", [LINUX, MACOS, WINDOWS]),
+        ("pull_request", "branch", [LINUX, MACOS, WINDOWS]),
+        ("schedule", "branch", [MACOS, WINDOWS]),
+        ("workflow_dispatch", "branch", [MACOS, WINDOWS]),
+    ],
+)
+def test_the_event_chooses_the_systems(
+    name: str, event: str, ref_type: str, systems: list[str]
+) -> None:
+    workflow = _workflow(name)
+    assert {"push", "pull_request", "workflow_call"} <= set(workflow["on"])
+    (job,) = workflow["jobs"].values()
+    assert job["runs-on"] == "${{ matrix.os }}"
+    assert _systems(job["strategy"]["matrix"]["os"], event, ref_type) == systems
+
+
+def test_no_two_workflows_share_a_concurrency_group() -> None:
+    groups: dict[str, str] = {}
+    for path in (REPO / ".github" / "workflows").glob("*.yml"):
+        workflow = _workflow(path.name)
+        group = workflow["concurrency"]["group"]
+        if path.name in MATRIX_WORKFLOWS:
+            # In a called workflow it is the caller's name, the same for all four.
+            assert "github.workflow" not in group, path.name
+            assert "${{ github.event_name }}" in group, path.name
+        groups[path.name] = group.replace("${{ github.workflow }}", workflow["name"])
+    assert groups.keys() >= MATRIX_WORKFLOWS | {"other-systems.yml"}
+    assert len(set(groups.values())) == len(groups), groups
+
+
+def test_other_systems_calls_the_four_workflows_without_secrets() -> None:
+    workflow = _workflow("other-systems.yml")
+    assert set(workflow["on"]) == {"schedule", "workflow_dispatch"}
+    assert workflow["permissions"] == {"contents": "read"}
+    calls = {name: job for name, job in workflow["jobs"].items() if "uses" in job}
+    assert set(workflow["jobs"]) - set(calls) == {"changed"}
+    called = sorted(job["uses"] for job in calls.values())
+    assert called == sorted(f"./.github/workflows/{name}" for name in MATRIX_WORKFLOWS)
+    for job in calls.values():
+        assert job["needs"] == "changed"  # side by side: none waits for another
+        assert "secrets" not in job
+    text = (REPO / ".github" / "workflows" / "other-systems.yml").read_text(encoding="utf-8")
+    assert "secrets." not in text

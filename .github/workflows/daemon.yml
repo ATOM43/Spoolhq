@@ -23,13 +23,16 @@ on:
       - daemon/uv.lock
       - desktop/pnpm-lock.yaml
       - desktop/src-tauri/Cargo.lock
+  workflow_call: # from other-systems.yml
 
 permissions:
   contents: read
 
-# One group per workflow and branch: a newer push cancels the older run.
+# A newer push cancels the older run. The name is fixed because github.workflow is the
+# caller's name when other-systems.yml calls this; the event keeps a push from cancelling
+# a nightly run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: daemon-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -38,7 +41,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # A push to a branch: Linux. At night or by hand (other-systems.yml): the other two.
+        # A pull request or a tag: all three.
+        os: >-
+          ${{ fromJSON(
+          github.event_name == 'push' && github.ref_type == 'branch' && '["ubuntu-latest"]' ||
+          github.event_name == 'schedule' && '["macos-latest", "windows-latest"]' ||
+          github.event_name == 'workflow_dispatch' && '["macos-latest", "windows-latest"]' ||
+          '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30 # Windows takes 10-16 min, and over 20 on a slow runner
     steps:

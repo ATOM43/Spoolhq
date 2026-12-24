@@ -1,0 +1,60 @@
+name: Other systems
+
+# macOS and Windows, which a push to main doesn't wait for: every night if main changed
+# since the last green run, and by hand with `just ci-others` (docs/architecture.md, CI).
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Must differ from every called workflow's group, or this run would cancel its own jobs.
+concurrency:
+  group: other-systems-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.compare.outputs.run }}
+    steps:
+      # No earlier green run, or no answer: `last` stays empty and everything runs.
+      - name: Compare with the last green run
+        id: compare
+        env:
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=""
+          if [ "$EVENT" = schedule ]; then
+            last=$(gh run list --workflow other-systems.yml --status success --limit 1 \
+              --json headSha --jq '.[0].headSha // ""') || last=""
+          fi
+          if [ "$last" = "$SHA" ]; then run=false; else run=true; fi
+          echo "last green: ${last:-none}, this commit: $SHA, run: $run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  daemon:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    uses: ./.github/workflows/daemon.yml
+  rust:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    uses: ./.github/workflows/rust.yml
+  package:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    uses: ./.github/workflows/package.yml
+  template:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    uses: ./.github/workflows/template.yml

@@ -1,12 +1,16 @@
 """Wait for the current commit's CI runs and print each one's conclusion.
 
-Run as `just ci-wait` after pushing; don't write another watcher (DECISIONS 560). It
-takes the full SHA from `git rev-parse HEAD` (`gh run list --commit` matches only a full
-SHA; a short one matches nothing, silently), lists runs only to learn their IDs, and asks
-each ID for its status with `gh run view`, so a run counts as done only when GitHub says
-it is `completed`. It is finished when every run it knows is completed and a fresh list
-names no new one. Exit 0 if every run succeeded, 1 if any did not, 2 if no run appeared
-or the wait timed out. Standard library only; `gh` must be logged in.
+Run as `just ci-wait` after pushing; don't write another watcher (DECISIONS 560). It waits
+only for the push's runs, then adds one line about the last finished "Other systems" run
+(macOS and Windows, nightly), which never changes the exit code. `just ci-others`
+(`--others`) starts that workflow on `main` and waits for the run it started (DECISIONS
+752). It takes the full SHA from `git rev-parse HEAD` (`gh run list --commit` matches only
+a full SHA; a short one matches nothing, silently), lists runs only to learn their IDs,
+and asks each ID for its status with `gh run view`, so a run counts as done only when
+GitHub says it is `completed`. It is finished when every run it knows is completed and a
+fresh list names no new one. Exit 0 if every run succeeded, 1 if any did not, 2 if no run
+appeared, the wait timed out, or `--others` refused because HEAD isn't the pushed main.
+Standard library only; `gh` must be logged in.
 """
 
 import argparse
@@ -22,6 +26,7 @@ POLL_S = 20.0
 APPEAR_S = 180.0
 """How long to wait for the first run after a push before giving up."""
 PASSED = frozenset({"success", "skipped", "neutral"})
+OTHERS = "other-systems.yml"
 
 Gh = Callable[[list[str]], str]
 
@@ -45,8 +50,8 @@ def head_sha() -> str:
     return done.stdout.strip()
 
 
-def run_ids(gh: Gh, sha: str) -> set[int]:
-    out = gh(["run", "list", "--commit", sha, "--limit", "50", "--json", "databaseId"])
+def run_ids(gh: Gh, sha: str, *filters: str) -> set[int]:
+    out = gh(["run", "list", "--commit", sha, *filters, "--limit", "50", "--json", "databaseId"])
     return {int(run["databaseId"]) for run in json.loads(out)}
 
 
@@ -58,17 +63,17 @@ def view(gh: Gh, run_id: int) -> dict[str, Any]:
 
 def wait(
     gh: Gh,
-    sha: str,
+    list_ids: Callable[[], set[int]],
     *,
     timeout_s: float,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
 ) -> dict[int, dict[str, Any]] | None:
-    """Every run of ``sha`` once all are completed, or None on timeout or no runs."""
+    """Every listed run once all are completed, or None on timeout or no runs."""
     start = clock()
     views: dict[int, dict[str, Any]] = {}
     while True:
-        ids = run_ids(gh, sha)
+        ids = list_ids()
         for run_id in ids:
             if views.get(run_id, {}).get("status") != "completed":
                 views[run_id] = view(gh, run_id)
@@ -90,19 +95,60 @@ def report(views: dict[int, dict[str, Any]]) -> tuple[list[str], bool]:
     return lines, all(run["conclusion"] in PASSED for run in views.values())
 
 
+def last_others(gh: Gh) -> str:
+    """One line about the last finished "Other systems" run; never raises on a bad answer."""
+    fields = "databaseId,conclusion,headSha,createdAt"
+    query = ["--workflow", OTHERS, "--status", "completed", "--limit", "1", "--json", fields]
+    try:
+        runs = json.loads(gh(["run", "list", *query]))
+        if not runs:
+            return "Other systems: no finished run yet"
+        run = runs[0]
+        where = f"at {run['headSha'][:7]} on {run['createdAt'][:10]} (run {run['databaseId']})"
+        if run["conclusion"] in PASSED:
+            return f"Other systems: passed {where}"
+        jobs = view(gh, run["databaseId"])["jobs"]
+        failed = [job["name"] for job in jobs if job["conclusion"] not in PASSED]
+        return f"Other systems: failed {where}: {', '.join(failed)}"
+    except (subprocess.SubprocessError, OSError, ValueError, LookupError, TypeError) as error:
+        return f"Other systems: the last run could not be read ({type(error).__name__})"
+
+
 def main(argv: list[str] | None = None, gh: Gh = real_gh) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--timeout-min", type=float, default=60.0)
+    parser.add_argument(
+        "--others", action="store_true", help="start macOS and Windows on main and wait for them"
+    )
     args = parser.parse_args(argv)
+    name = "ci-others" if args.others else "ci-wait"
     sha = head_sha()
-    print(f"ci-wait: waiting for the CI runs of {sha}", flush=True)
-    views = wait(gh, sha, timeout_s=args.timeout_min * 60)
+    filters = ["--event", "push"]
+    known: set[int] = set()
+    if args.others:
+        pushed = gh(["api", "repos/{owner}/{repo}/commits/main", "--jq", ".sha"]).strip()
+        if sha != pushed:
+            print(
+                f"ci-others: HEAD ({sha[:7]}) is not the pushed main ({pushed[:7]}); "
+                "push or pull first",
+                file=sys.stderr,
+            )
+            return 2
+        filters = ["--workflow", OTHERS, "--event", "workflow_dispatch"]
+        known = run_ids(gh, sha, *filters)
+        gh(["workflow", "run", OTHERS, "--ref", "main"])
+    print(f"{name}: waiting for the CI runs of {sha}", flush=True)
+    views = wait(gh, lambda: run_ids(gh, sha, *filters) - known, timeout_s=args.timeout_min * 60)
     if views is None:
-        print("ci-wait: no runs appeared, or they did not finish in time", file=sys.stderr)
-        return 2
-    lines, passed = report(views)
-    print("\n".join(lines))
-    return 0 if passed else 1
+        print(f"{name}: no runs appeared, or they did not finish in time", file=sys.stderr)
+        code = 2
+    else:
+        lines, passed = report(views)
+        print("\n".join(lines))
+        code = 0 if passed else 1
+    if not args.others:
+        print(last_others(gh))
+    return code
 
 
 if __name__ == "__main__":

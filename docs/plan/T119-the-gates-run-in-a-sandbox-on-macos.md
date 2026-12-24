@@ -12,4 +12,5 @@ Done when:
 - [ ] Lint, test and smoke have no network; install and lock have it
 - [ ] The template passes install, lint, test and smoke in the sandbox on macOS
 - [ ] `docs/gates.md` no longer says macOS has no gate sandbox
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+- [ ] Lint and tests pass, and CI is green on Linux
+- [ ] `just ci-others` passes
