@@ -18,7 +18,7 @@ Done when:
 - [x] Without the setting, nothing changes
 - [x] The planner is told to write values out instead of pointing at the spec
 - [x] A gate that wasn't checked is never shown as failed
-- [ ] Lint and tests pass, and CI is green on Linux, macOS and Windows
+- [x] Lint and tests pass, and CI is green on Linux, macOS and Windows
 
 ## Progress
 
