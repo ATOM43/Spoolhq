@@ -76,6 +76,7 @@ const NO_GIT: TicketDetail["git"] = {
   pr_state: null,
   pr_checked_at: null,
 };
+const NO_HISTORY = { history: [], history_hidden: 0 };
 const SHA = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
 const run = (status: string, extra = {}) => ({
   id: 7,
@@ -197,7 +198,14 @@ function reset() {
 const detailOf = (id: string) => {
   const found = state.tickets.find((t) => t.id === id);
   return found
-    ? { ...found, run: null, attempts: [], git: NO_GIT, ...state.runs[id] }
+    ? {
+        ...found,
+        run: null,
+        attempts: [],
+        git: NO_GIT,
+        ...NO_HISTORY,
+        ...state.runs[id],
+      }
     : null;
 };
 
@@ -542,48 +550,83 @@ describe("approve and merge", () => {
 });
 
 describe("sections", () => {
-  it("marks a ticket the block resolver touched, whatever its status", async () => {
-    state.runs.T01 = {
-      ...state.runs.T01,
+  it("shows what happened once, under why it needs you", async () => {
+    const reason = "each row links";
+    state.runs.T04 = {
+      ...state.runs.T04,
       resolutions: [
         {
           run_id: 7,
-          attempt: 2,
+          attempt: 3,
           status: "applied",
           block: "no progress",
-          reason: "No row without a value can link.",
-          changes: [
-            {
-              what: "item 3",
-              before: "Each row links",
-              after: "Each full row links",
-            },
-          ],
-          commit: "1a2b3c4d5e6f",
+          reason,
+          changes: [{ what: "item 3", before: "a", after: "b" }],
+          commit: null,
           ignored: [],
         },
       ],
-    };
-    const { drawer } = show("T01");
-    await userEvent.click(
-      await drawer.findByText("Changed by SpoolHQ's resolver"),
-    );
-    expect(drawer.getByText("Each full row links")).toBeVisible();
-  });
-
-  it("marks a ticket merged with unverified items, with each reason", async () => {
-    state.runs.T01 = {
-      ...state.runs.T01,
-      unverified: [
-        { index: 2, item: "Lists the questions", reason: "the spec was cut" },
+      unverified: [{ index: 2, item: "Lists them", reason: "spec was cut" }],
+      history: [
+        {
+          ts: "2026-11-06T10:00:00Z",
+          run_id: 7,
+          attempt: 3,
+          kind: "resolver",
+          title: "Resolver · changed item 3",
+          texts: [{ label: "Why", text: reason }],
+        },
+        {
+          ts: "2026-11-06T10:01:00Z",
+          run_id: 7,
+          attempt: 3,
+          kind: "waived",
+          title: "Rule skipped · unverified_items",
+          texts: [{ label: "Item 2, not verified", text: "spec was cut" }],
+        },
       ],
     };
-    const { drawer } = show("T01");
-    await userEvent.click(
-      await drawer.findByText("Merged with unverified items: 2"),
+    const { drawer } = show("T04");
+    // getByText and getByRole fail on a second match.
+    expect(await drawer.findByText("Resolver · changed item 3")).toBeVisible();
+    expect(drawer.getByText(reason)).toBeVisible();
+    expect(drawer.getByText("spec was cut")).toBeVisible();
+    expect(drawer.queryByText("Changed by SpoolHQ's resolver")).toBeNull();
+    expect(drawer.queryByText(/with unverified items/)).toBeNull();
+    const section = drawer.getByRole("region", { name: "What happened" });
+    const needsYou = drawer.getByRole("heading", { name: "Why it needs you" });
+    expect(section.previousElementSibling).toBe(needsYou.parentElement);
+  });
+
+  it("puts what happened first otherwise, with its loading and error states", async () => {
+    const answer = GET.getMockImplementation() as Handler;
+    let fail: (error: Error) => void = () => undefined;
+    GET.mockImplementation((path, init) =>
+      path === "/api/projects/{name}/tickets/{ticket_id}"
+        ? new Promise((_resolve, reject) => {
+            fail = reject;
+          })
+        : answer(path, init),
     );
-    expect(drawer.getByText("2. Lists the questions")).toBeVisible();
-    expect(drawer.getByText("the spec was cut")).toBeVisible();
+    const { drawer } = show("T01");
+    const section = await drawer.findByRole("region", {
+      name: "What happened",
+    });
+    expect(section.previousElementSibling).toBeNull();
+    expect(section).toHaveTextContent("Loading…");
+    fail(apiError(500, "the run log is locked"));
+    expect(await within(section).findByRole("alert")).toHaveTextContent(
+      "Couldn't load: the run log is locked",
+    );
+    GET.mockImplementation(answer);
+    await userEvent.click(
+      within(section).getByRole("button", { name: "Retry" }),
+    );
+    expect(
+      await within(section).findByText(
+        "Nothing unusual happened: no blocks, no rejections.",
+      ),
+    ).toBeVisible();
   });
 
   it("shows why it needs you, attempts and git", async () => {

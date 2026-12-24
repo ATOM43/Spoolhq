@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from "react";
 
 import { TicketEditForm } from "@/features/ticket-edit";
 import { useProject } from "@/entities/project";
-import { Resolutions } from "@/entities/run";
 import {
   TicketStatusBadge,
   useTicketDetail,
@@ -14,6 +13,7 @@ import {
 import { Button, ConfirmDialog, ReasonButton } from "@/shared/ui";
 
 import { AcceptanceSection } from "./AcceptanceSection";
+import { HistorySection } from "./HistorySection";
 import { PrimaryAction } from "./PrimaryAction";
 import { ReadSections } from "./ReadSections";
 import {
@@ -23,7 +23,6 @@ import {
   NeedsYouSection,
 } from "./RunSections";
 import { Section } from "./Section";
-import { UnverifiedItems } from "./UnverifiedItems";
 
 const LOCKED: Partial<Record<TicketStatus, string>> = {
   running: "Locked while the ticket is running",
@@ -256,8 +255,11 @@ function Columns({
           ) : null}
         </DetailState>
       ) : null}
-      <Resolutions resolutions={data?.resolutions} />
-      <UnverifiedItems items={data?.unverified} merged={status === "done"} />
+      <Section title="What happened">
+        <DetailState query={detail}>
+          {data ? <HistorySection detail={data} onShowRun={onShowRun} /> : null}
+        </DetailState>
+      </Section>
       <ReadSections
         project={project}
         ticket={ticket}

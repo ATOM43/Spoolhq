@@ -9,6 +9,7 @@ import {
 import { cn, formatUsage } from "@/shared/lib";
 
 import { hours } from "../model/groups";
+import { TicketMarks } from "./TicketMarks";
 
 const WITH_REASON: readonly TicketStatus[] = ["blocked", "awaiting_approval"];
 
@@ -72,6 +73,10 @@ export function TicketRow({
           >
             {meta.title}
           </button>
+          <TicketMarks
+            marks={activity?.marks ?? []}
+            done={meta.status === "done"}
+          />
           {next ? (
             <span className="rounded-sm bg-accent/10 px-1.5 text-xs font-medium text-accent">
               Next

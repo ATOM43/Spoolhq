@@ -746,3 +746,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 740 · Agents never run in a system temp folder · docs/decisions/agents.md
 741 · A login check that failed is never reported as "not logged in" · docs/decisions/agents.md
 742 · Claude Code's login is looked for in three places: the saved login, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` · docs/decisions/agents.md
+743 · A ticket's history is worked out from the run log, never stored separately · docs/decisions/runloop.md

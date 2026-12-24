@@ -33,6 +33,7 @@ from spoolhq.services.runloop.locking import head, restore, spoolhq_commit, unco
 from spoolhq.services.runloop.machine import drive, next_kind
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.resolutions import (
+    NOTE,
     Change,
     Resolution,
     resolver_commits,
@@ -337,7 +338,7 @@ def _act(ctx: RunContext, attempt: Attempt, block: str, record: dict[str, Any]) 
         record["status"] = "declined"
         return
     if answer.action == "note":
-        changes: tuple[Change, ...] = (Change("unblock note", None, answer.note),)
+        changes: tuple[Change, ...] = (Change(NOTE, None, answer.note),)
     else:
         original = _ticket(ctx).text
         proposal = propose(
@@ -393,7 +394,7 @@ def _listed(changes: tuple[Change, ...]) -> str:
 
 def _note(changes: tuple[Change, ...]) -> str:
     """What the next attempt's prompt says about the resolution."""
-    if changes[0].what == "unblock note":
+    if changes[0].what == NOTE:
         return f"{FROM_RESOLVER} decided a gap the ticket left open: {changes[0].after}"
     return (
         f"{FROM_RESOLVER} changed this ticket's criteria. The ticket above already has the new "

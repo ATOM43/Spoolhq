@@ -17,7 +17,8 @@ LISTED = 50
 """The most withdrawals one event lists, each cut by ``brief``: an event holds 64 KiB."""
 
 
-def _line(text: str, limit: int) -> str:
+def one_line(text: str, limit: int) -> str:
+    """Untrusted ``text`` as one printable line of at most ``limit`` characters."""
     text = "".join(c for c in " ".join(text.split()) if c.isprintable())
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
@@ -33,11 +34,15 @@ class Withdrawn:
 
     @classmethod
     def of(cls, case: str, item: int, reason: str, *, user_edited: bool) -> "Withdrawn":
-        return cls(_line(case, 200), item, _line(reason, 500), user_edited)
+        return cls(one_line(case, 200), item, one_line(reason, 500), user_edited)
 
     def brief(self) -> dict[str, Any]:
         """Short enough that ``LISTED`` of them fit in one event or prompt."""
-        return {"case": _line(self.case, 80), "item": self.item, "reason": _line(self.reason, 200)}
+        return {
+            "case": one_line(self.case, 80),
+            "item": self.item,
+            "reason": one_line(self.reason, 200),
+        }
 
 
 def run_withdrawn(run_log: RunLog, run_id: int) -> list[Withdrawn]:

@@ -41,6 +41,8 @@ PLAN_RUN_ID = "plan"
 """The ``ticket_id`` of every plan run, and the folder of its attempts (``runs/plan/``)."""
 DRAFT_RUN_ID = "draft"
 """The same for draft runs (``runs/draft/``)."""
+UNBLOCKED_BY_USER = "unblocked by the user"
+"""The ``message`` of the ``log`` event a person's unblock leaves, with its ``user_note``."""
 AGENT_RUN_IDS = frozenset({PLAN_RUN_ID, DRAFT_RUN_ID})
 """The ``ticket_id`` of the runs that aren't a ticket's."""
 

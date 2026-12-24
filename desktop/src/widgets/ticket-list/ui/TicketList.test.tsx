@@ -172,6 +172,81 @@ describe("Tickets tab", () => {
     expect((await row("T03")).queryByTitle(/Acceptance cases/)).toBeNull();
   });
 
+  it("marks who stepped in: at most two chips in order, then +n", async () => {
+    const marked = (
+      id: string,
+      status: TicketStatus,
+      marks: NonNullable<Ticket["activity"]>["marks"],
+    ) =>
+      ticket(
+        id,
+        status,
+        {},
+        {
+          attempts: 1,
+          tokens: 0,
+          cost_micro_usd: null,
+          run_id: 1,
+          reason: null,
+          marks,
+        },
+      );
+    tickets = [
+      marked("T01", "ready", [
+        "resolver",
+        "unverified",
+        "unblocked",
+        "review_fixed",
+      ]),
+      marked("T02", "ready", ["unblocked", "review_fixed"]),
+      marked("T03", "ready", ["resolver", "unblocked", "review_fixed"]),
+      marked("T04", "ready", []),
+      marked("T05", "done", ["resolver"]),
+    ];
+    show();
+    const cell = async (id: string) =>
+      (await screen.findByText(`Title ${id}`)).parentElement as HTMLElement;
+    const chips = async (id: string) =>
+      [...(await cell(id)).querySelectorAll(":scope > span")].map(
+        (chip) => chip.textContent,
+      );
+    expect(await chips("T01")).toEqual([
+      "Changed by resolver",
+      "Merged unverified",
+      "+2Unblocked by you, Fixed after review",
+    ]);
+    expect(await chips("T02")).toEqual([
+      "Unblocked by you",
+      "Fixed after review",
+    ]);
+    expect(await chips("T03")).toEqual([
+      "Changed by resolver",
+      "Unblocked by you",
+      "+1Fixed after review",
+    ]);
+    expect(await chips("T04")).toEqual([]);
+
+    const first = within(await cell("T01"));
+    expect(first.getByText("Changed by resolver")).toHaveClass("text-warning");
+    expect(first.getByText("Merged unverified")).toHaveClass("text-warning");
+    expect(first.getByText("Merged unverified").querySelector("svg")).not.toBe(
+      null,
+    );
+    expect(
+      first.getByTitle("Unblocked by you, Fixed after review"),
+    ).toBeVisible();
+    const second = within(await cell("T02"));
+    expect(second.getByText("Unblocked by you")).toHaveClass("text-ink-muted");
+    expect(second.getByText("Fixed after review")).toHaveClass(
+      "text-ink-muted",
+    );
+    await userEvent.click(second.getByText("Unblocked by you"));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("T02");
+
+    await userEvent.click(screen.getByRole("button", { name: /Done/ }));
+    expect(await chips("T05")).toEqual(["Fixed by resolver"]);
+  });
+
   it("groups in order, hides empty groups, collapses Done and marks Next", async () => {
     tickets = [
       ticket("T01", "done"),
@@ -187,6 +262,7 @@ describe("Tickets tab", () => {
           cost_micro_usd: null,
           run_id: 4,
           reason: "gates failed 3 times",
+          marks: [],
         },
       ),
       ticket(
@@ -199,6 +275,7 @@ describe("Tickets tab", () => {
           cost_micro_usd: 840_000,
           run_id: 5,
           reason: "diff 612 lines > 400",
+          marks: [],
         },
       ),
       ticket("T06", "running"),

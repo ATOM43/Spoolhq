@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from spoolhq.core.daemon_lock import acquire_lock
 from spoolhq.services.agents import FakeRunner
 from spoolhq.services.runloop import Agents, RunLoopError
-from spoolhq.services.runs import AttemptKind, RunLog, RunStatus
+from spoolhq.services.runs import UNBLOCKED_BY_USER, AttemptKind, RunLog, RunStatus
 from spoolhq.services.scheduler import create
 from spoolhq.services.tickets import load_ticket, render_ticket
 from tests.api.test_runs import follow
@@ -79,11 +79,35 @@ def test_listed_tickets_carry_their_runs(
         "cost_micro_usd": 840_000,
         "run_id": new.id,
         "reason": "diff 612 lines > 400",
+        "marks": [],
     }
     assert by_id[second]["activity"] is None
     assert "plan" not in by_id
     one = client.get(f"/api/projects/demo/tickets/{first}", headers=auth(token)).json()
     assert one["activity"] is None
+
+
+def test_the_list_has_marks_and_the_ticket_its_history(
+    client: TestClient, token: str, workspace: Path, fixture_tickets: Path
+) -> None:
+    tid = TICKET_FIXTURES[0].name[:3]
+    note = "<script>alert(1)</script> **use** [this](javascript:x)"
+    with RunLog(workspace, daemon_instance="test") as log:
+        run = log.start_run(tid)
+        log.append_event(run.id, "log", {"message": UNBLOCKED_BY_USER, "user_note": note})
+
+    listed = client.get("/api/projects/demo/tickets", headers=auth(token)).json()["tickets"]
+    assert next(t for t in listed if t["id"] == tid)["activity"]["marks"] == ["unblocked"]
+    one = client.get(f"/api/projects/demo/tickets/{tid}", headers=auth(token)).json()
+    [entry] = one["history"]
+    assert {key: entry[key] for key in entry if key != "ts"} == {
+        "run_id": run.id,
+        "attempt": None,
+        "kind": "unblocked",
+        "title": "Unblocked by you",
+        "texts": [{"label": "Your note", "text": note}],
+    }
+    assert one["history_hidden"] == 0
 
 
 def test_ticket_ids_are_checked_in_the_path(

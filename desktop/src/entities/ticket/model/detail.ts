@@ -5,6 +5,7 @@ import { api, queryKeys, type Schemas } from "@/shared/api";
 export type TicketDetail = Schemas["TicketDetail"];
 export type TicketMeta = Schemas["TicketMeta"];
 export type TicketAttempt = Schemas["TicketAttemptView"];
+export type HistoryEntry = Schemas["HistoryEntryView"];
 export type RuleHit = Schemas["RuleHitView"];
 
 /** One ticket with its latest run, attempts and git state, and the file's ETag. */

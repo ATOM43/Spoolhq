@@ -11,6 +11,7 @@ export {
   ruleLabel,
   saveTicket,
   useTicketDetail,
+  type HistoryEntry,
   type NewTicket,
   type RuleHit,
   type TicketAttempt,

@@ -24,8 +24,8 @@ The OpenAPI schema is at `/openapi.json` and `/docs` while the daemon runs. The 
 | `GET /api/projects/{name}` | the summary plus `repo`, `default_branch`, `remote` (all three null while `settings_error` is set), `invalid_tickets`, and what can run: `next_ticket` (what `run/next` would start, else null) and `idle` (`{code, ticket_ids, message}` when nothing can: `all_done`, `running`, `awaiting_approval`, `blocked`, `waiting`, `plan_not_approved` or `invalid_plan`; null with no tickets) |
 | `GET`, `PUT /api/projects/{name}/settings` | `project.yaml` as `{"settings": {...}}`, validated by the project model (a 422's `field` is the first problem's dotted path, e.g. `agents.backends.codex-cli.base_url`); [ETag](#etags-and-edit-conflicts); a save with a `tracker` block starts the sync thread |
 | `GET`, `PUT /api/projects/{name}/spec` | `CONTEXT.md` as `{"content": "..."}`; ETag |
-| `GET /api/projects/{name}/tickets?status=&phase=` | `{"tickets": [...], "invalid": [...]}`; each ticket is `id`, `file_name`, `meta` (the frontmatter), `body`, `done_when` (its items, each `text`, `checked` and `check`) and `activity` (null before its first run: `attempts`, `tokens` of attempts without a cost, `cost_micro_usd` summed over those with one, the latest run's `run_id` and `reason`) |
-| `GET /api/projects/{name}/tickets/{id}` | one ticket (`activity` null) with its ETag and [what the drawer shows](#ticket-detail): `run`, `attempts`, `git` |
+| `GET /api/projects/{name}/tickets?status=&phase=` | `{"tickets": [...], "invalid": [...]}`; each ticket is `id`, `file_name`, `meta` (the frontmatter), `body`, `done_when` (its items, each `text`, `checked` and `check`) and `activity` (null before its first run: `attempts`, `tokens` of attempts without a cost, `cost_micro_usd` summed over those with one, the latest run's `run_id` and `reason`, and [`marks`](#ticket-marks)) |
+| `GET /api/projects/{name}/tickets/{id}` | one ticket (`activity` null) with its ETag and [what the drawer shows](#ticket-detail): `run`, `attempts`, `git`, `history` |
 | `POST /api/projects/{name}/tickets` | [add a ticket](#adding-a-ticket) by hand: 201 with the ticket and its `ETag`; the daemon assigns the id |
 | `POST /api/projects/{name}/tickets/draft` | `{"request"}`: start [drafting tickets](#drafting-tickets) with the planner: 202 `{"job_id"}`, or 409 with the reason it can't start |
 | `GET /api/projects/{name}/tickets/draft/{job_id}` | the draft job: `state`, `error`, `run_id`, and its `drafts` with their `problems` |
@@ -276,6 +276,18 @@ Problem codes: `schema` (a field missing or of the wrong type, or an unknown key
 | `git.pr_checked_at` | when this daemon last checked the project's open pull requests (null before the first check since it started) |
 | `acceptance` | the case file on the default branch: `path`, `text`, `cases` (how many), `error`, `declined` (`item`, `reason`) and `withdrawn` (`case`, `item`, `reason`): the cases that [won't run](gates.md#acceptance), as the file and the ticket are now; null without a file |
 | `review_retries_left` | the latest run's review retries left: `limits.review_retries` minus those used since its last reset (null without a run) |
+| `history`, `history_hidden` | what happened to the ticket over all its runs, oldest first ([run-loop.md](run-loop.md#what-happened-to-a-ticket)): the newest 100 entries, and how many older ones were left out. Each has `ts`, `run_id`, `attempt` (the run's latest at that time; null before the first), `kind`, `title` (the entry in one line) and `texts` (`label`, `text` of at most 2,000 characters). All of it is untrusted plain text: never render it as markdown or HTML |
+
+### Ticket marks
+
+`activity.marks` in the list says who stepped in, always in this order:
+
+| Mark | When |
+| --- | --- |
+| `resolver` | the [block resolver](run-loop.md#the-block-resolver) changed the ticket or sent the implementer a note, in any run |
+| `unverified` | it merged through the [`unverified_items`](run-loop.md#unverified-items) waiver |
+| `unblocked` | a person unblocked it, in any run |
+| `review_fixed` | the reviewer sent back an earlier attempt of the run that merged |
 
 ## Attempt reports
 

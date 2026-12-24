@@ -5585,6 +5585,84 @@
         "type": "object",
         "title": "Health"
       },
+      "HistoryEntryView": {
+        "properties": {
+          "ts": {
+            "type": "string",
+            "title": "Ts"
+          },
+          "run_id": {
+            "type": "integer",
+            "title": "Run Id"
+          },
+          "attempt": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "gates_failed",
+              "review_rejected",
+              "blocked",
+              "resolver",
+              "unblocked",
+              "waived",
+              "case_withdrawn",
+              "paused",
+              "merged"
+            ],
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "texts": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryTextView"
+            },
+            "type": "array",
+            "title": "Texts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ts",
+          "run_id",
+          "attempt",
+          "kind",
+          "title",
+          "texts"
+        ],
+        "title": "HistoryEntryView",
+        "description": "One thing that happened to the ticket (T116)."
+      },
+      "HistoryTextView": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "text"
+        ],
+        "title": "HistoryTextView"
+      },
       "IdleView": {
         "properties": {
           "code": {
@@ -7663,6 +7741,20 @@
               }
             ],
             "title": "Reason"
+          },
+          "marks": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "resolver",
+                "unverified",
+                "unblocked",
+                "review_fixed"
+              ]
+            },
+            "type": "array",
+            "title": "Marks",
+            "default": []
           }
         },
         "type": "object",
@@ -7939,6 +8031,19 @@
             "type": "array",
             "title": "Unverified",
             "default": []
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryEntryView"
+            },
+            "type": "array",
+            "title": "History",
+            "default": []
+          },
+          "history_hidden": {
+            "type": "integer",
+            "title": "History Hidden",
+            "default": 0
           }
         },
         "type": "object",

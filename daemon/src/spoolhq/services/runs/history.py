@@ -8,6 +8,7 @@ a client pages sorts before every cursor, so it never shows up twice.
 
 import base64
 import binascii
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from spoolhq.services.runs.log import RunLog
@@ -144,3 +145,16 @@ def ticket_ids(run_log: RunLog) -> set[str]:
             "SELECT DISTINCT ticket_id FROM runs WHERE kind = ?", (RunKind.TICKET.value,)
         ).fetchall()
     return {row[0] for row in rows}
+
+
+def ticket_events(run_log: RunLog, ticket_id: str, kinds: Sequence[EventKind]) -> list[Event]:
+    """The events of ``kinds`` over every run of the ticket, oldest first."""
+    marks = ", ".join("?" * len(kinds))
+    with run_log._reading() as conn:
+        rows = conn.execute(
+            f"SELECT {EVENT_COLUMNS} FROM events "  # noqa: S608 - constant columns and placeholders
+            f"WHERE run_id IN (SELECT id FROM runs WHERE ticket_id = ?) AND kind IN ({marks}) "
+            "ORDER BY id",
+            (ticket_id, *(kind.value for kind in kinds)),
+        ).fetchall()
+    return [to_event(row) for row in rows]

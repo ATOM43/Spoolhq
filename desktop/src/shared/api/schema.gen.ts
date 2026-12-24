@@ -1804,6 +1804,34 @@ export interface components {
             service: "spoolhq";
         };
         /**
+         * HistoryEntryView
+         * @description One thing that happened to the ticket (T116).
+         */
+        HistoryEntryView: {
+            /** Ts */
+            ts: string;
+            /** Run Id */
+            run_id: number;
+            /** Attempt */
+            attempt: number | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "gates_failed" | "review_rejected" | "blocked" | "resolver" | "unblocked" | "waived" | "case_withdrawn" | "paused" | "merged";
+            /** Title */
+            title: string;
+            /** Texts */
+            texts: components["schemas"]["HistoryTextView"][];
+        };
+        /** HistoryTextView */
+        HistoryTextView: {
+            /** Label */
+            label: string;
+            /** Text */
+            text: string;
+        };
+        /**
          * IdleView
          * @description Why no ticket can run now (``spool run next`` says the same).
          */
@@ -2479,6 +2507,11 @@ export interface components {
             run_id: number | null;
             /** Reason */
             reason: string | null;
+            /**
+             * Marks
+             * @default []
+             */
+            marks: ("resolver" | "unverified" | "unblocked" | "review_fixed")[];
         };
         /** TicketAttemptView */
         TicketAttemptView: {
@@ -2550,6 +2583,16 @@ export interface components {
              * @default []
              */
             unverified: components["schemas"]["UnverifiedView"][];
+            /**
+             * History
+             * @default []
+             */
+            history: components["schemas"]["HistoryEntryView"][];
+            /**
+             * History Hidden
+             * @default 0
+             */
+            history_hidden: number;
         };
         /** TicketGitView */
         TicketGitView: {

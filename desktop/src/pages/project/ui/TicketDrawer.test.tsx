@@ -96,6 +96,7 @@ const T04: Ticket = {
     cost_micro_usd: null,
     run_id: 7,
     reason: "gates failed",
+    marks: [],
   },
 };
 
@@ -160,6 +161,8 @@ const detailOf = (ticket: Ticket) => ({
   ...ticket,
   run: ticket.id === "T04" ? T04_RUN : null,
   attempts: ticket.id === "T04" ? [T04_ATTEMPT] : [],
+  history: [],
+  history_hidden: 0,
   git: {
     branch: null,
     commits: null,

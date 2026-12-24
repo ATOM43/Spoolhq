@@ -7,8 +7,8 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from spoolhq.api.schemas.runs import AttemptView, Reject, ResolutionView, RunView, UnverifiedView
-from spoolhq.services.runloop import MainCases, TicketRuns, Withdrawn
-from spoolhq.services.runs import TicketActivity
+from spoolhq.services.runloop import HistoryKind, MainCases, TicketRuns, Withdrawn
+from spoolhq.services.runs import Mark, TicketActivity
 from spoolhq.services.tickets import DoneItem, InvalidTicket, Ticket, TicketMeta
 
 
@@ -22,6 +22,9 @@ class TicketActivityView(BaseModel):
     """The ticket's latest run."""
     reason: str | None
     """That run's reason: why it is blocked or waits for approval."""
+    marks: list[Mark] = []
+    """Who stepped in, in display order: ``resolver`` changed it, it merged ``unverified``,
+    a person ``unblocked`` it, or it merged after a rejection (``review_fixed``)."""
 
     @classmethod
     def of(cls, activity: TicketActivity) -> "TicketActivityView":
@@ -116,6 +119,25 @@ class AcceptanceView(BaseModel):
     """The cases SpoolHQ won't run, as the file and the ticket are now (T94)."""
 
 
+class HistoryTextView(BaseModel):
+    label: str
+    text: str
+    """Untrusted plain text, at most 2,000 characters."""
+
+
+class HistoryEntryView(BaseModel):
+    """One thing that happened to the ticket (T116)."""
+
+    ts: str
+    run_id: int
+    attempt: int | None
+    """The run's latest attempt at that time; null before its first."""
+    kind: HistoryKind
+    title: str
+    """The entry in one line, untrusted plain text."""
+    texts: list[HistoryTextView]
+
+
 class TicketDetail(TicketView):
     """``GET …/tickets/{id}``: the ticket with its latest run, attempts and git state."""
 
@@ -132,6 +154,10 @@ class TicketDetail(TicketView):
     """What the block resolver did to the ticket, over every run (T95)."""
     unverified: list[UnverifiedView] = []
     """The items the latest run went on to the merge with, unverified (T114)."""
+    history: list[HistoryEntryView] = []
+    """What happened over every run, oldest first: at most the newest 100 (T116)."""
+    history_hidden: int = 0
+    """How many older entries ``history`` leaves out."""
 
     @classmethod
     def of_runs(
@@ -152,6 +178,8 @@ class TicketDetail(TicketView):
             review_retries_left=runs.review_retries_left,
             resolutions=[ResolutionView.of(r) for r in runs.resolutions],
             unverified=[UnverifiedView(**asdict(u)) for u in runs.unverified],
+            history=[HistoryEntryView(**asdict(entry)) for entry in runs.history.entries],
+            history_hidden=runs.history.hidden,
             acceptance=AcceptanceView(
                 path=cases.path,
                 text=cases.text,

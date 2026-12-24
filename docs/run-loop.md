@@ -228,7 +228,7 @@ resolved:
 
 The whole item is replaced, however many lines it spans. It is laid over the ticket wherever it is judged (`as_judged`), read from the resolver's own commit and not from the worktree. Each resolution is one commit by `SpoolHQ resolver <spoolhq@localhost>`, kept apart from the agent's squash when the ticket lands, so `git revert` of it undoes all of it and none of the agent's work. A GitHub "squash and merge" of the pull request would fold them together, so such a pull request [warns against it](merge-policy.md#the-rules). A note changes no file, so it has no commit.
 
-**After it.** The implementer gets a fresh round, told what changed and that an agent, not you, did it. A `resolved` item is never gate-checked again: [the reviewer judges it](review.md#items-the-gates-checked). If the work is still rejected, the ticket blocks with the new block and what the resolver tried. The ticket stays marked for good: "Changed by SpoolHQ's resolver", with each text before and after, in the Run tab, the ticket drawer and `spool runs show`; and the [merge policy](merge-policy.md#the-rules) opens a pull request for it, or waits for your approval without a remote, and the tickets that depend on it wait too. To let an unattended run finish by itself, add `resolver_touched` to `run.unattended_allow`: the ticket then merges like any other, still marked, and [the summary](#unattended-mode) names what was changed.
+**After it.** The implementer gets a fresh round, told what changed and that an agent, not you, did it. A `resolved` item is never gate-checked again: [the reviewer judges it](review.md#items-the-gates-checked). If the work is still rejected, the ticket blocks with the new block and what the resolver tried. The ticket stays marked for good: "Changed by SpoolHQ's resolver", with each text before and after, in the Run tab and `spool runs show`, and in the ticket drawer under [What happened](#what-happened-to-a-ticket); and the [merge policy](merge-policy.md#the-rules) opens a pull request for it, or waits for your approval without a remote, and the tickets that depend on it wait too. To let an unattended run finish by itself, add `resolver_touched` to `run.unattended_allow`: the ticket then merges like any other, still marked, and [the summary](#unattended-mode) names what was changed.
 
 Every time it acts, one `resolution` event holds the block, the fingerprint, the status (`applied`, `declined`, `refused`, `failed`), the reason, and each change before and after.
 
@@ -258,6 +258,24 @@ Tests use a fake one that returns `merged` (it never asks the policy), or `HoldF
 ## Dependencies are injected
 
 `RunLoop(registry, projects_dir=…, worktrees_dir=…, home=…, agents=Agents(implementer, reviewer), integrator=…, clock=…, gates=…)`: tests pass `FakeRunner`s with transcript sequences, a fake clock and fake gates. The daemon builds it in its lifespan with the installed Claude Code for both roles and `Delivery`. Event bus listeners stay cheap: the loop never does real work inside a bus callback, and the resume timer only starts a worker.
+
+## What happened to a ticket
+
+The ticket drawer's "What happened" section and `history` in the [API](api.md#ticket-detail) list what happened to a ticket over all its runs, a discarded one included. `services/runloop/history.py` works it out from the run log's events, the attempts and their review files each time (T116, decision 743), so old tickets have it too.
+
+| Kind | Shows |
+| --- | --- |
+| `gates_failed` | which gates failed, on the attempt or on the code merged with main |
+| `review_rejected` | each item not met or not checked, with the reviewer's reason, and each scope finding. A reviewer that stopped early rejected nothing |
+| `blocked` | the reason. A block the resolver looked at and left is listed once |
+| `resolver` | what it did (applied, declined, refused, failed), why, its note to the implementer, and each change before and after |
+| `unblocked` | your note |
+| `waived` | a merge-policy rule that was skipped, its detail and the setting that allowed it, from the run's last decision; for `unverified_items` also the items and why each couldn't be verified |
+| `case_withdrawn` | the case, its item and the reason |
+| `paused` | the reason |
+| `merged` | the commit |
+
+A missing or damaged review file leaves its entry with a short text. The list shows the same facts as [marks](api.md#ticket-marks).
 
 ## API and CLI
 

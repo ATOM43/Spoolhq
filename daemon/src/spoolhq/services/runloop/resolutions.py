@@ -14,6 +14,8 @@ from spoolhq.services.runs import EventKind, RunLog
 ResolutionStatus = Literal["applied", "declined", "refused", "failed"]
 """``refused``: code turned its answer down; ``failed``: it gave none."""
 TOUCHED = "Changed by SpoolHQ's resolver"
+NOTE = "unblock note"
+"""``Change.what`` of a note to the implementer, which changes no file."""
 ALL = 100_000
 
 
@@ -51,7 +53,7 @@ class Resolution:
         return f"{self.status}: {self.reason}"
 
 
-def _of(run_id: int, data: dict[str, Any]) -> Resolution:
+def read_resolution(run_id: int, data: dict[str, Any]) -> Resolution:
     return Resolution(
         run_id=run_id,
         attempt=int(data["attempt"]),
@@ -68,7 +70,7 @@ def _of(run_id: int, data: dict[str, Any]) -> Resolution:
 def run_resolutions(run_log: RunLog, run_id: int) -> list[Resolution]:
     """One run's, oldest first."""
     events = run_log.events_since(0, run_id=run_id, limit=ALL)
-    return [_of(run_id, e.payload) for e in events if e.kind is EventKind.RESOLUTION]
+    return [read_resolution(run_id, e.payload) for e in events if e.kind is EventKind.RESOLUTION]
 
 
 def ticket_resolutions(run_log: RunLog, ticket_id: str) -> list[Resolution]:

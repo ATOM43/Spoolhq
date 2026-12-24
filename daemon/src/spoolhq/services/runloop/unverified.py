@@ -56,14 +56,13 @@ def unverified_items(attempts: Sequence[Attempt]) -> list[Unverified]:
     if path is None:
         return []
     try:
-        items = json.loads(path.read_text(encoding="utf-8")).get("items", [])
-    except (OSError, ValueError, AttributeError):
+        return [
+            Unverified(int(i["index"]), str(i["item"]), str(i.get("downgraded") or i["reason"]))
+            for i in json.loads(path.read_text(encoding="utf-8")).get("items", [])
+            if item_result(i) == "not_checked"
+        ]
+    except (OSError, ValueError, AttributeError, KeyError, TypeError):
         return []  # a damaged file hides the mark, not the run
-    return [
-        Unverified(int(i["index"]), str(i["item"]), str(i.get("downgraded") or i["reason"]))
-        for i in items
-        if item_result(i) == "not_checked"
-    ]
 
 
 def describe_unverified(found: Sequence[Unverified]) -> list[str]:

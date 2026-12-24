@@ -36,6 +36,7 @@ from spoolhq.services.runloop.resolutions import resolver_changes
 from spoolhq.services.runloop.retries import record_unblock
 from spoolhq.services.runloop.unverified import unverified_items
 from spoolhq.services.runs import (
+    UNBLOCKED_BY_USER,
     ArtifactName,
     Attempt,
     AttemptKind,
@@ -198,7 +199,7 @@ def unblock(
         if status != "blocked" or not runs or runs[0].status is not RunStatus.BLOCKED:
             raise NotBlockedError(f"{ticket_id} is {status}, not blocked")
         said = {"user_note": note.strip()}
-        record_unblock(run_log, runs[0].id, "unblocked by the user", said, reset=reset_retries)
+        record_unblock(run_log, runs[0].id, UNBLOCKED_BY_USER, said, reset=reset_retries)
         return loop._continue(settings, workspace, run_log, runs[0], None, AttemptKind.PR_CHANGES)
 
 

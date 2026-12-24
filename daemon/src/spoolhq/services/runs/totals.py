@@ -3,9 +3,29 @@ step a run is on."""
 
 import json
 from dataclasses import dataclass
+from typing import Literal, get_args
 
 from spoolhq.services.runs.log import RunLog
-from spoolhq.services.runs.model import EventKind
+from spoolhq.services.runs.model import UNBLOCKED_BY_USER, EventKind
+
+Mark = Literal["resolver", "unverified", "unblocked", "review_fixed"]
+"""Who stepped in on a ticket (T116), in the order the list shows them."""
+_MARKS = """
+SELECT 'resolver', runs.ticket_id FROM events JOIN runs ON runs.id = events.run_id
+WHERE events.kind = 'resolution' AND json_extract(events.payload, '$.status') = 'applied'
+UNION
+SELECT 'unblocked', runs.ticket_id FROM events JOIN runs ON runs.id = events.run_id
+WHERE events.kind = 'log' AND json_extract(events.payload, '$.message') = ?
+UNION
+SELECT 'unverified', runs.ticket_id FROM runs, json_each(runs.policy, '$.waived') AS hit
+WHERE runs.status = 'done' AND json_extract(hit.value, '$.rule') = 'unverified_items'
+UNION
+SELECT 'review_fixed', runs.ticket_id FROM attempts JOIN runs ON runs.id = attempts.run_id
+WHERE runs.status = 'done' AND attempts.status = 'changes_requested'
+AND COALESCE(json_extract(attempts.failure, '$.class'), 'review') = 'review'
+"""
+"""A discarded run counts for the first two. An attempt whose reviewer stopped early is
+``changes_requested`` too, with another class; before T71 there was none."""
 
 
 @dataclass(frozen=True)
@@ -54,6 +74,7 @@ class TicketActivity:
     """The ticket's latest run."""
     reason: str | None
     """That run's reason (why it is blocked or waits for approval)."""
+    marks: tuple[Mark, ...] = ()
 
 
 def ticket_activity(run_log: RunLog) -> dict[str, TicketActivity]:
@@ -71,8 +92,10 @@ def ticket_activity(run_log: RunLog) -> dict[str, TicketActivity]:
             "SELECT ticket_id, id, reason FROM runs "
             "WHERE id IN (SELECT MAX(id) FROM runs WHERE kind = 'ticket' GROUP BY ticket_id)"
         ).fetchall()
+        marked = set(conn.execute(_MARKS, (UNBLOCKED_BY_USER,)))
     found = {}
     for ticket_id, run_id, reason in latest:
         attempts, tokens, cost = usage.get(ticket_id, (0, 0, None))
-        found[ticket_id] = TicketActivity(int(attempts), int(tokens), cost, run_id, reason)
+        marks = tuple(mark for mark in get_args(Mark) if (mark, ticket_id) in marked)
+        found[ticket_id] = TicketActivity(int(attempts), int(tokens), cost, run_id, reason, marks)
     return found

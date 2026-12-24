@@ -7,6 +7,7 @@ from typing import Literal
 from spoolhq.services.git import GitError, github_repo, ticket_branch
 from spoolhq.services.projects import Project
 from spoolhq.services.runloop.failures import overload_paused
+from spoolhq.services.runloop.history import History, ticket_history
 from spoolhq.services.runloop.integration import last_merged, tag_name
 from spoolhq.services.runloop.machine import retries_used
 from spoolhq.services.runloop.model import Current
@@ -59,6 +60,8 @@ class TicketRuns:
     """What the block resolver did to the ticket, over every run (T95)."""
     unverified: tuple[Unverified, ...] = ()
     """The items the latest run went on to the merge with, unverified (T114)."""
+    history: History = History()
+    """What happened to the ticket, over every run (T116)."""
 
 
 def _pr_state(run: Run | None) -> PrState | None:
@@ -93,6 +96,7 @@ def ticket_runs(
         attempts=attempts,
         resolutions=tuple(ticket_resolutions(run_log, ticket_id)),
         unverified=tuple(unverified_items(run_log.list_attempts(latest.id)) if latest else ()),
+        history=ticket_history(run_log, ticket_id),
         git=TicketGit(
             branch=branch[0] if branch else None,
             commits=branch[1] if branch else None,

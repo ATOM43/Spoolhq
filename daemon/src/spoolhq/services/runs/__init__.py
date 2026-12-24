@@ -52,6 +52,7 @@ from spoolhq.services.runs.history import (
     encode_cursor,
     page_events,
     page_runs,
+    ticket_events,
     ticket_ids,
 )
 from spoolhq.services.runs.journal import (
@@ -70,6 +71,7 @@ from spoolhq.services.runs.model import (
     DRAFT_RUN_ID,
     PLAN_RUN_ID,
     TERMINAL_RUN_STATUSES,
+    UNBLOCKED_BY_USER,
     Attempt,
     AttemptKind,
     AttemptStatus,
@@ -89,6 +91,7 @@ from spoolhq.services.runs.redaction import redact_attempt
 from spoolhq.services.runs.registry import RunRegistry, WorkspaceRuns
 from spoolhq.services.runs.rows import MAX_PAYLOAD_BYTES
 from spoolhq.services.runs.totals import (
+    Mark,
     TicketActivity,
     Totals,
     latest_phase,
@@ -97,6 +100,9 @@ from spoolhq.services.runs.totals import (
 )
 
 __all__ = [
+    "UNBLOCKED_BY_USER",
+    "Mark",
+    "ticket_events",
     "COVERAGE",
     "MARK",
     "MARK_BEFORE",
