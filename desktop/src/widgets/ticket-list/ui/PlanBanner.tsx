@@ -58,6 +58,34 @@ function WarningList({
   );
 }
 
+const LANGUAGES: Record<string, string> = {
+  python: "Python",
+  node: "Node",
+  rust: "Rust",
+};
+
+/** A new stack's dependencies per language, and what approving means for them. */
+function StackDependencies({ stack }: { stack: NonNullable<Plan["stack"]> }) {
+  return (
+    <>
+      <ul aria-label="Dependencies" className="mt-1 flex flex-col gap-1">
+        {stack.languages.map((language) => (
+          <li key={language} className="break-words">
+            {LANGUAGES[language] ?? language}:{" "}
+            <span className="font-mono text-xs">
+              {stack.dependencies[language]?.join(", ") || "none"}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1">
+        Approving also approves these dependencies for the setup ticket
+        {stack.setup_ticket ? ` ${stack.setup_ticket}` : ""}.
+      </p>
+    </>
+  );
+}
+
 /** The draft banner: size, problems and never-blocking warnings as links,
  * Approve plan (D4) and Re-plan. */
 export function PlanBanner({
@@ -94,6 +122,11 @@ export function PlanBanner({
   const count = plural(plan.ticket_count, "ticket");
   const summary = approvalSummary(tickets);
   const stack = plan.stack;
+  const applies = !stack
+    ? ""
+    : stack.template === null
+      ? "SpoolHQ sets the commands in project.yaml. "
+      : `SpoolHQ puts the ${stack.template} template into the repository as one commit and sets the commands in project.yaml. `;
 
   return (
     <section
@@ -121,14 +154,23 @@ export function PlanBanner({
         </p>
         {stack ? (
           <div className="my-2">
-            <p className="font-semibold">Stack: {stack.template}</p>
+            <p className="font-semibold">
+              {stack.template === null
+                ? "New stack"
+                : `Stack: ${stack.template}`}
+            </p>
             {stack.summary ? (
               <p className="text-ink-muted">{stack.summary}</p>
             ) : null}
             <p className="break-words">{stack.reason}</p>
+            {stack.template === null ? (
+              <StackDependencies stack={stack} />
+            ) : null}
             <p className="text-ink-muted">
-              Approving the plan puts it into the repository and sets the
-              commands. To use another stack, name it in the spec and re-plan.
+              {stack.template === null
+                ? "Approving the plan sets the commands; the setup ticket then builds the project. "
+                : "Approving the plan puts it into the repository and sets the commands. "}
+              To use another stack, name it in the spec and re-plan.
             </p>
           </div>
         ) : null}
@@ -228,7 +270,7 @@ export function PlanBanner({
       <ConfirmDialog
         open={confirm === "approve"}
         title={`Approve ${count}?`}
-        consequence={`${stack ? `SpoolHQ puts the ${stack.template} template into the repository as one commit and sets the commands in project.yaml. ` : ""}The tickets become Ready. Nothing runs until you press Run next or Run all, and you can still edit a Ready ticket before it starts.`}
+        consequence={`${applies}The tickets become Ready. Nothing runs until you press Run next or Run all, and you can still edit a Ready ticket before it starts.`}
         action={`Approve ${count}`}
         onCancel={() => {
           setConfirm(null);
@@ -246,7 +288,16 @@ export function PlanBanner({
           {stack ? (
             <>
               <dt className="text-ink-muted">Stack</dt>
-              <dd>{stack.template}</dd>
+              <dd className="min-w-0 break-words">
+                {stack.template ?? (
+                  <>
+                    <p>New stack</p>
+                    <p>{stack.summary}</p>
+                    <p>{stack.reason}</p>
+                    <StackDependencies stack={stack} />
+                  </>
+                )}
+              </dd>
             </>
           ) : null}
           <dt className="text-ink-muted">Tickets</dt>

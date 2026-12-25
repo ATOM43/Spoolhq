@@ -573,6 +573,9 @@ describe("Tickets tab", () => {
         summary: "FastAPI · React",
         reason: "The spec asks for <b>a web app</b>",
         commands: { test: "just test" },
+        languages: [],
+        dependencies: {},
+        setup_ticket: null,
       },
     };
     POST.mockImplementation(() =>
@@ -611,6 +614,41 @@ describe("Tickets tab", () => {
         "Couldn't approve the plan: justfile is in the way",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("shows a new stack and its dependencies in the banner and the dialog", async () => {
+    tickets = [ticket("T04", "draft")];
+    plan = {
+      ...PLAN,
+      state: "draft",
+      ticket_count: 1,
+      total_h: 2,
+      stack: {
+        template: null,
+        summary: "A command line tool on Typer",
+        reason: "The spec asks for <b>a CLI</b>",
+        commands: { test: "just test" },
+        languages: ["python", "node"],
+        dependencies: { python: ["typer", "pytest"], node: [] },
+        setup_ticket: "T04",
+      },
+    };
+    show();
+
+    const banner = await screen.findByRole("region", { name: "Draft plan" });
+    await userEvent.click(screen.getByRole("button", { name: "Approve plan" }));
+    const dialog = screen.getByRole("dialog", { name: "Approve 1 ticket?" });
+    for (const place of [banner, dialog]) {
+      expect(place).toHaveTextContent("New stack");
+      expect(place).toHaveTextContent("A command line tool on Typer");
+      expect(place).toHaveTextContent("The spec asks for <b>a CLI</b>");
+      expect(place).toHaveTextContent("Python: typer, pytest");
+      expect(place).toHaveTextContent("Node: none");
+      expect(place).toHaveTextContent(
+        "Approving also approves these dependencies for the setup ticket T04.",
+      );
+      expect(place).not.toHaveTextContent("into the repository");
+    }
   });
 
   it("without a stack, says nothing about one", async () => {
