@@ -41,7 +41,7 @@ The OpenAPI schema is at `/openapi.json` and `/docs` while the daemon runs. The 
 | `POST /api/projects/{name}/plan/cancel` | stops the planner and returns its run; 409 `conflict` when none is running ([planner.md](planner.md#api)) |
 | `POST /api/projects/{name}/plan/generate`, `/plan/approve` | see [planner.md](planner.md#api); approve answers 409 `plan_invalid` with the problems while [any exist](#plan-summary) |
 | `POST /api/projects/{name}/run/next`, `/run/all`, `/run/ticket/{id}` | start a run (201); 409 `conflict` naming the role when [a role can't run](run-loop.md#every-role-is-checked), as for `run/resume`, unblock and reject |
-| `POST /api/projects/{name}/run/pause`, `/run/resume`, `/run/cancel` | the current run (or `?run_id=`) |
+| `POST /api/projects/{name}/run/pause`, `/run/resume`, `/run/cancel` | the current run (or `?run_id=`); `/run/resume?run_id=` continues exactly that paused or interrupted run, 404 when it doesn't wait |
 | `GET /api/projects/{name}/runs/current` | the active (else latest) run with its phase lines, tokens and `cost_micro_usd` (null unless an API-key backend reported a cost), and `latest_seq` |
 | `GET /api/projects/{name}/runs?cursor=&limit=&kind=` | the run history, [paged](#paged-run-history), each run with its attempts summed up |
 | `GET /api/projects/{name}/runs/{run_id}` | one run with its `attempts` (number, kind, status — the verdict —, backend, tokens, times) and `resolutions`: what the [block resolver](run-loop.md#the-block-resolver) did to its ticket, in any run (also on `GET …/tickets/{ticket_id}`) |
@@ -210,7 +210,7 @@ The dialog never copies `origin` into the remote field; it offers it with **Push
 
 ## Shutdown
 
-`POST /api/shutdown` (token required) is how the desktop app quits a daemon it started ([packaging](packaging.md#closing-quitting-and-the-tray)). Each project's active run, running or paused, is cancelled the way `run/cancel` does it: the agent is stopped, the worktree and branch removed, the ticket goes back to `ready` and the run is marked `cancelled` ("cancelled by the user"), not `interrupted`; each run's worker gets 10 s. Then the event streams close (1001) and `spool serve` exits with code 0 once the answer is sent. The answer lists the cancelled runs as they ended; an idle daemon answers `{"cancelled": []}`.
+`POST /api/shutdown` (token required) is how the desktop app quits a daemon it started ([packaging](packaging.md#closing-quitting-and-the-tray)). Each project's working run is cancelled the way `run/cancel` does it: the agent is stopped, the worktree and branch removed, the ticket goes back to `ready` and the run is marked `cancelled` ("cancelled by the user"), not `interrupted`; each run's worker gets 10 s. A paused run stays `paused`, and the next daemon takes it back. Then the event streams close (1001) and `spool serve` exits with code 0 once the answer is sent. The answer lists the cancelled runs as they ended; an idle daemon answers `{"cancelled": []}`.
 
 ## Trying a stack command
 

@@ -12,3 +12,11 @@ export function isRunLive(current: CurrentRun | undefined): boolean {
     current?.active === true && (status === "running" || status === "paused")
   );
 }
+
+/** Whether a run a stopped daemon interrupted still waits to be resumed or discarded.
+ * `step` is the project's `run_step`: a discarded run keeps its status. */
+export const isInterrupted = (
+  run: { kind: string; status: string },
+  step: string | null | undefined,
+): boolean =>
+  run.kind === "ticket" && run.status === "interrupted" && step !== "discarded";

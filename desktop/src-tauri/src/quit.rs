@@ -3,8 +3,9 @@
 //!
 //! Closing the window hides it while `desktop.keep_running` is on (the default), so the
 //! daemon and any run keep going. Quitting a daemon the app started asks it to shut
-//! down (`POST /api/shutdown` cancels the run like Cancel does), confirming first when a
-//! run is going; a daemon found running (`spool serve`) is left alone.
+//! down (`POST /api/shutdown` cancels a working run like Cancel does and leaves a paused
+//! one paused), confirming first when a run is working; a daemon found running
+//! (`spool serve`) is left alone.
 
 use std::future::Future;
 use std::path::Path;
@@ -87,6 +88,14 @@ pub fn plan(owns_daemon: bool, running: &[String]) -> QuitPlan {
 /// The tickets of active runs (running or paused) in a `GET /api/projects` answer.
 pub fn running_tickets(projects: &serde_json::Value) -> Vec<String> {
     active(projects)
+        .filter_map(|project| project["run"]["ticket_id"].as_str().map(str::to_owned))
+        .collect()
+}
+
+/// The tickets whose run Quit cancels: a paused run stays paused, so it isn't one.
+pub fn cancelled_by_quit(projects: &serde_json::Value) -> Vec<String> {
+    active(projects)
+        .filter(|project| project["run_state"] == "running")
         .filter_map(|project| project["run"]["ticket_id"].as_str().map(str::to_owned))
         .collect()
 }
@@ -267,6 +276,12 @@ mod tests {
     fn running_tickets_are_the_running_and_paused_runs() {
         assert_eq!(running_tickets(&projects()), ["T03", "T05"]);
         assert!(running_tickets(&json!({ "error": {} })).is_empty());
+    }
+
+    #[test]
+    fn quit_asks_only_about_working_runs() {
+        assert_eq!(cancelled_by_quit(&projects()), ["T05"]);
+        assert!(cancelled_by_quit(&json!([projects()[1]])).is_empty());
     }
 
     #[test]

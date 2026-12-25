@@ -591,6 +591,7 @@ describe("Home", () => {
       project("beta", { draft: 24, total: 24, remaining_h: 61 }),
       project("gamma", {
         run: run({
+          id: 41,
           ticket_id: "T04",
           status: "interrupted",
           reason: "the daemon stopped",
@@ -647,10 +648,9 @@ describe("Home", () => {
     await userEvent.click(
       within(interrupted).getByRole("button", { name: "Resume" }),
     );
-    expect(POST).toHaveBeenCalledWith(
-      "/api/projects/{name}/run/ticket/{ticket_id}",
-      { params: { path: { name: "gamma", ticket_id: "T04" } } },
-    );
+    expect(POST).toHaveBeenCalledWith("/api/projects/{name}/run/resume", {
+      params: { path: { name: "gamma" }, query: { run_id: 41 } },
+    });
     await userEvent.click(
       within(interrupted).getByRole("button", { name: "Discard" }),
     );

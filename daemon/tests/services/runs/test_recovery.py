@@ -3,6 +3,7 @@
 import subprocess
 import sys
 import textwrap
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -86,8 +87,9 @@ def test_killed_daemon_leaves_an_interrupted_run(workspace: Path) -> None:
 def test_recovery_scope(workspace: Path, clock: FixedClock) -> None:
     with RunLog(workspace, clock=clock, daemon_instance="old") as old:
         paused = old.start_run("T01")
-        old.start_attempt(paused.id, AttemptKind.INITIAL)
-        old.set_run_status(paused.id, RunStatus.PAUSED, "usage limit")
+        cut_off = old.start_attempt(paused.id, AttemptKind.INITIAL)
+        old.finish_attempt(cut_off.id, AttemptStatus.INTERRUPTED)
+        old.set_run_status(paused.id, RunStatus.PAUSED, "usage limit", reset_at=clock())
         waiting = old.start_run("T02")
         finished = old.start_attempt(waiting.id, AttemptKind.INITIAL)
         old.finish_attempt(finished.id, AttemptStatus.APPROVED)
@@ -110,10 +112,13 @@ def test_recovery_scope(workspace: Path, clock: FixedClock) -> None:
 
         recovered = recover_interrupted(log)
 
-        assert [run.id for run in recovered] == [paused.id, done_attempt_run.id]
+        assert [run.id for run in recovered] == [done_attempt_run.id]
         after = {run.id: run for run in log.list_runs()}
-        assert after[paused.id].status is RunStatus.INTERRUPTED
-        assert after[paused.id].reason == INTERRUPTED_REASON
+        # A paused run only moves to this daemon; its status, reason and reset_at stay.
+        assert before[paused.id].reset_at is not None
+        assert after[paused.id] == replace(before[paused.id], daemon_instance="current")
+        assert after[done_attempt_run.id].status is RunStatus.INTERRUPTED
+        assert after[done_attempt_run.id].reason == INTERRUPTED_REASON
         for run_id in (waiting.id, done.id, blocked.id, cancelled.id, mine.id):
             assert after[run_id] == before[run_id]
         assert after[mine.id].status is RunStatus.RUNNING
@@ -125,9 +130,8 @@ def test_recovery_scope(workspace: Path, clock: FixedClock) -> None:
 
         new_events = log.events_since(0)[events_before:]
         assert [(e.kind, e.run_id) for e in new_events] == [
-            (EventKind.RUN_INTERRUPTED, paused.id),
             (EventKind.RUN_INTERRUPTED, done_attempt_run.id),
         ]
-        assert new_events[0].payload["from"] == "paused"
+        assert new_events[0].payload["from"] == "running"
         assert recover_interrupted(log) == []
-        assert len(log.events_since(0)) == events_before + 2
+        assert len(log.events_since(0)) == events_before + 1

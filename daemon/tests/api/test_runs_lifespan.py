@@ -1,11 +1,14 @@
 """Daemon wiring: startup recovery in the lifespan, the run registry and the instance lock."""
 
+import json
 import logging
 import os
 import subprocess
 import sys
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,7 +16,9 @@ from fastapi.testclient import TestClient
 from spoolhq.api import create_app
 from spoolhq.core.config import load_settings
 from spoolhq.core.daemon_lock import DaemonAlreadyRunning, acquire_daemon_lock, lock_path
+from spoolhq.services.agents import FakeRunner
 from spoolhq.services.projects import init_project, list_workspaces
+from spoolhq.services.runloop import Agents
 from spoolhq.services.runs import (
     INTERRUPTED_REASON,
     AttemptKind,
@@ -22,6 +27,7 @@ from spoolhq.services.runs import (
     RunStatus,
     state_db_path,
 )
+from tests.conftest import AGENT_FIXTURES, REVIEW_FIXTURES
 
 
 def make_workspace(name: str, repo: Path, projects_dir: Path) -> Path:
@@ -204,3 +210,75 @@ def test_serve_refuses_while_another_daemon_holds_the_lock(home: Path, free_port
             if time.monotonic() > deadline:
                 raise
             time.sleep(0.1)
+
+
+# A run across a restart ---------------------------------------------------------------
+
+
+def limited(tmp_path: Path, reset_at: datetime) -> Path:
+    """An implementer run that ends on a usage limit resetting at ``reset_at``."""
+    epoch = int(reset_at.timestamp())
+    lines = (AGENT_FIXTURES / "success_writes_file.jsonl").read_text("utf-8").splitlines()
+    result = json.loads(lines[-1])
+    result |= {"is_error": True, "result": f"Claude AI usage limit reached|{epoch}"}
+    info = {"status": "rejected", "resetsAt": epoch, "rateLimitType": "five_hour"}
+    limit = {"type": "rate_limit_event", "rate_limit_info": info}
+    path = tmp_path / "limited.jsonl"
+    path.write_text("\n".join([*lines[:-1], json.dumps(limit), json.dumps(result)]), "utf-8")
+    return path
+
+
+def daemon(token: str, implementer: Path) -> TestClient:
+    agents = Agents(FakeRunner(implementer), FakeRunner(REVIEW_FIXTURES / "approve.jsonl"))
+    app = create_app(load_settings(), token=token, agents=agents)
+    return TestClient(
+        app,
+        base_url=f"http://127.0.0.1:{load_settings().port}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+
+def settled(client: TestClient) -> dict[str, Any]:
+    client.app.state.runloop.wait("demo", 30)  # type: ignore[attr-defined]
+    current: dict[str, Any] = client.get("/api/projects/demo/runs/current").json()
+    return current
+
+
+def test_a_run_paused_by_a_usage_limit_survives_a_restart(
+    run_project: Path, token: str, tmp_path: Path
+) -> None:
+    reset_at = datetime.now(UTC) + timedelta(hours=1)
+    worktree = load_settings().worktrees_dir / "demo" / "T07"
+    with daemon(token, limited(tmp_path, reset_at)) as client:
+        assert client.post("/api/projects/demo/run/next").status_code == 201
+        before = settled(client)["run"]
+        assert before["status"] == "paused" and before["reset_at"] is not None
+
+    with daemon(token, AGENT_FIXTURES / "success_writes_file.jsonl") as client:
+        current = client.get("/api/projects/demo/runs/current").json()
+        assert current["active"] and not current["working"]
+        assert current["run"] == before
+        assert worktree.is_dir()
+        refused = client.post("/api/projects/demo/run/ticket/T07")
+        assert refused.status_code == 409
+        assert refused.json()["error"]["message"] == (
+            "T07's run is paused. Resume it, or discard it"
+        )
+
+        resumed = client.post(f"/api/projects/demo/run/resume?run_id={before['id']}")
+        assert resumed.status_code == 200, resumed.text
+        after = settled(client)["run"]
+        assert after["id"] == before["id"]
+        assert after["status"] not in ("paused", "interrupted", "running")
+        attempts = client.get(f"/api/projects/demo/runs/{before['id']}").json()["attempts"]
+        assert [a["number"] for a in attempts][:2] == [1, 2]
+
+
+def test_quitting_leaves_a_paused_run_paused(run_project: Path, token: str, tmp_path: Path) -> None:
+    with daemon(token, limited(tmp_path, datetime.now(UTC) + timedelta(hours=1))) as client:
+        client.post("/api/projects/demo/run/next")
+        run = settled(client)["run"]
+        assert client.post("/api/shutdown").json() == {"cancelled": []}
+    assert (load_settings().worktrees_dir / "demo" / "T07").is_dir()
+    with RunLog.open_read_only(run_project) as log:
+        assert log.get_run(run["id"]).status is RunStatus.PAUSED

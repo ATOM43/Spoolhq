@@ -47,6 +47,7 @@ from spoolhq.services.runloop import (
     PlanJobs,
     ProjectDeletions,
     RunLoop,
+    restore_paused,
 )
 from spoolhq.services.runs import RunRegistry
 from spoolhq.services.tracker.sync import TrackerSync
@@ -74,13 +75,14 @@ def create_app(
     (``app.state.worktree_recovery``), and starts the run loop (``app.state.runloop``)
     with ``agents`` (default: each project's ``agents.*`` backends) and
     ``integrator`` (default: ``Delivery``, local or to ``git.remote``; ``run.integration:
-    hold`` per project).
+    hold`` per project), which takes back the runs that were paused.
     Plan generation runs beside it (``app.state.plans``, with ``agents.planner``), and
     so does the poller of open GitHub pull requests (``app.state.github``, every 60 s),
     and the tracker sync (``app.state.tracker``, its thread started once a project has a
     ``tracker`` block; ``tracker_transport`` replaces its HTTP transport in tests).
     On shutdown the loop stops its agents and leaves their runs for the next startup's
-    recovery. The caller must hold the daemon single-instance lock while it runs.
+    recovery; paused runs stay paused. The caller must hold the daemon single-instance
+    lock while it runs.
     ``fake_runner`` names the dev scenario ``agents`` replay, for ``GET /api/agents``.
     """
     if token is None:
@@ -114,6 +116,7 @@ def create_app(
                 agents=agents,
                 integrator=integrator,
             )
+            restore_paused(app.state.runloop)  # before the poller can start a run
             app.state.github = GitHubPoller(app.state.runloop, registry)
             app.state.github.start()
             app.state.tracker = TrackerSync(

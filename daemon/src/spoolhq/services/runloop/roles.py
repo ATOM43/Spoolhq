@@ -13,8 +13,7 @@ from spoolhq.services.endpoints.resolve import first_problem
 from spoolhq.services.projects import Project, project_dir
 from spoolhq.services.runloop import sandbox
 from spoolhq.services.runloop.model import RunContext, RunLoopError, record_phase
-from spoolhq.services.runs import Run, RunKind, RunLog, RunStatus
-from spoolhq.services.tickets import load_ticket
+from spoolhq.services.runs import RunStatus
 
 if TYPE_CHECKING:
     from spoolhq.services.runloop.loop import RunLoop
@@ -57,13 +56,17 @@ def stops_before(
 def auto_resume(loop: "RunLoop", project: str) -> None:
     """A scheduled resume. A refused one shows on the run, which stays ``paused`` and waits
     for a person."""
+    with loop._mutex:
+        due = loop._active.get(project)
+    if due is None or due.thread is not None:
+        return
     try:
-        loop.resume(project)
+        loop.resume(project, due.run_id)  # by id: never an interrupted run instead
     except RunLoopError as exc:
         logger.warning("cannot resume the run", extra={"project": project, "error": str(exc)})
         with loop._mutex:
             active = loop._active.get(project)
-            if active is None or active.thread is not None:
+            if active is None or active is not due or active.thread is not None:
                 return  # cancelled or resumed by a person meanwhile
             # Not loop._project: a project.yaml that can't be read may be the refusal.
             run_log = loop._registry.open(project_dir(project, loop.projects_dir)).run_log
@@ -72,18 +75,3 @@ def auto_resume(loop: "RunLoop", project: str) -> None:
             text = f"{active.ticket_id} · paused · the scheduled resume was refused: {exc}"
             record_phase(run_log, active.run_id, "paused", text)
             run_log.set_run_status(active.run_id, RunStatus.PAUSED, str(exc))
-
-
-def resumable(loop: "RunLoop", project: str, run_log: RunLog) -> Run | None:
-    """The newest paused or interrupted run whose ticket is still running."""
-    seen: set[str] = set()
-    for run in run_log.list_runs(limit=200):
-        if run.kind is not RunKind.TICKET or run.ticket_id in seen:
-            continue
-        seen.add(run.ticket_id)
-        if run.status not in (RunStatus.PAUSED, RunStatus.INTERRUPTED):
-            continue
-        ticket = load_ticket(project, run.ticket_id, projects_dir=loop.projects_dir)
-        if ticket.meta.status == "running":
-            return run
-    return None

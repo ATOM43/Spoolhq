@@ -1,4 +1,4 @@
-"""Cancelling every active run before the daemon exits (``POST /api/shutdown``)."""
+"""Cancelling every working run before the daemon exits (``POST /api/shutdown``)."""
 
 from collections.abc import Iterable
 
@@ -12,18 +12,18 @@ force-kills the daemon 15 s after asking."""
 
 
 def cancel_all(loop: RunLoop, projects: Iterable[str], wait_s: float = CANCEL_WAIT_S) -> list[Run]:
-    """Cancel each project's active run like Cancel does (run ``cancelled``, worktree
-    removed, ticket back to ``ready``) and wait for its worker to finish."""
+    """Cancel each project's working run like Cancel does (run ``cancelled``, worktree
+    removed, ticket back to ``ready``) and wait for its worker to finish. A paused run
+    stays paused; the next daemon takes it back (``restore.restore_paused``)."""
     cancelled = []
     for project in projects:
         try:
-            if not loop.current(project).active:
-                continue
-            loop.cancel(project)
+            with loop._mutex:  # so a run that pauses meanwhile isn't cancelled
+                if not loop.current(project).working:
+                    continue
+                run_id = loop.cancel(project).id
         except RunLoopError:
             continue  # a broken or vanished project has no run to cancel
         loop.wait(project, wait_s)
-        run = loop.current(project).run
-        if run is not None:
-            cancelled.append(run)
+        cancelled.append(loop._registry.get(project).run_log.get_run(run_id))
     return cancelled

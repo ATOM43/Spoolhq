@@ -11,7 +11,7 @@ import pytest
 
 from spoolhq.services.agents import FakeRunner
 from spoolhq.services.projects import load_project, save_project
-from spoolhq.services.runloop import Delivery, RunLoop, unattended
+from spoolhq.services.runloop import Delivery, RunLoop, restore_paused, unattended
 from spoolhq.services.runs import EventKind, RunLog, RunRegistry, RunStatus, recover_interrupted
 from spoolhq.services.tickets import load_ticket, save_ticket
 from tests.conftest import fake_tool_cmd
@@ -297,7 +297,7 @@ def test_the_token_ceiling_is_cumulative_across_resumes_until_it_is_raised(
 
 
 @pytest.mark.integration
-def test_an_interrupted_unattended_run_resumes_as_unattended_after_a_restart(
+def test_a_paused_unattended_run_resumes_as_unattended_after_a_restart(
     make_loop: LoopFactory,
     transcripts: Transcripts,
     clock: ManualClock,
@@ -308,10 +308,10 @@ def test_an_interrupted_unattended_run_resumes_as_unattended_after_a_restart(
     configure(projects_dir, budget_tokens=100)
     run_all(make_loop, transcripts, clock, [own_files(t) for t in IDS], ["approve"] * 3)
     t01_tokens = summaries(log_of(registry))[-1]["ceilings"]["spent_tokens"]
-    # The daemon stops; the next one marks T02's run interrupted and knows no session.
+    # The daemon stops; the next one keeps T02's run paused and knows no session.
     with RunLog(project, daemon_instance="next") as next_daemon:
-        [interrupted] = recover_interrupted(next_daemon)
-    assert interrupted.ticket_id == "T02"
+        assert recover_interrupted(next_daemon) == []
+        assert next_daemon.list_runs(limit=1)[0].ticket_id == "T02"
     configure(projects_dir, budget_tokens=10**9)
     after, _ = make_loop(
         [transcripts.implement(own_files(t)) for t in IDS[1:]],
@@ -319,6 +319,7 @@ def test_an_interrupted_unattended_run_resumes_as_unattended_after_a_restart(
         integrator=Delivery(clock=clock),
     )
 
+    restore_paused(after)
     after.resume("demo")
     after.wait("demo")
 

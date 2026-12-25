@@ -11,12 +11,12 @@ A **run** is one execution of the loop for one ticket, from being picked until i
 | Status | Meaning |
 | --- | --- |
 | `running` | The loop is working on the ticket. |
-| `paused` | Waiting for a subscription usage-limit reset (`reset_at`), or paused by the user. |
+| `paused` | Waiting for a usage-limit reset or an overloaded provider (`reset_at`), or for a person. Survives restarts. |
 | `awaiting_approval` | A PR or local approval is pending. Survives restarts. |
 | `done` | Finished and merged. Terminal. |
 | `blocked` | Stopped; a person has to step in. Terminal. |
 | `cancelled` | Stopped on request. Terminal. |
-| `interrupted` | The daemon stopped while the run was active (see [Recovery](#recovery)). Terminal. |
+| `interrupted` | The daemon stopped while the run was working (see [Recovery](#recovery)). Terminal. |
 
 A terminal status sets `ended_at`, and a run that has ended can't change again: `set_run_status` raises `run 12 is already done`, and `start_attempt` refuses it too. The one exception is `reopen_run(run_id)`: the run loop resumes an `interrupted` run, or continues a `blocked` one the user unblocks, in its kept worktree, which moves it back to `running` under the current daemon instance and clears `ended_at` and `reason` (event `run.status` with reason `resumed`).
 
@@ -185,8 +185,9 @@ A subscriber's callback or queue error never reaches the publisher or other subs
 
 `recover_interrupted(run_log)` closes what a stopped daemon left behind, in one transaction:
 
-- Every run in `running` or `paused` whose `daemon_instance` is not the current one becomes `interrupted`, with `ended_at` set and the reason `the daemon stopped while this run was active`. Each gets exactly one `run.interrupted` event.
+- Every run in `running` whose `daemon_instance` is not the current one becomes `interrupted`, with `ended_at` set and the reason `the daemon stopped while this run was active`. Each gets exactly one `run.interrupted` event.
 - Every `running` attempt of those runs becomes `interrupted`, with `ended_at` set.
+- A `paused` run keeps its status, reason and `reset_at` and only moves to the current `daemon_instance`, with no event; the run loop takes it back ([run-loop.md](run-loop.md#paused-blocked-cancelled-interrupted)).
 - `awaiting_approval`, `done`, `blocked` and `cancelled` runs are untouched (approval survives restarts), and so are the current daemon's own runs.
 - A second call finds nothing and adds no events.
 

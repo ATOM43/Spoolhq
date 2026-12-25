@@ -1,5 +1,5 @@
 import type { ProjectDetail } from "@/entities/project";
-import { isRunLive, type CurrentRun } from "@/entities/run";
+import { isInterrupted, isRunLive, type CurrentRun } from "@/entities/run";
 import { formatTokens, formatUsage as formatProjectUsage } from "@/shared/lib";
 
 export type Tab = "spec" | "tickets" | "run" | "settings";
@@ -21,6 +21,13 @@ export type PanelState =
       ticket: string;
       reason: string | null;
       resumesAt: string | null;
+      tab: Tab;
+    }
+  | {
+      kind: "interrupted";
+      ticket: string;
+      runId: number;
+      reason: string | null;
       tab: Tab;
     }
   | { kind: "idle"; reason: string; tab: Tab };
@@ -86,6 +93,15 @@ export function panelState(
       ticket: run.ticket_id,
       step: current.phases.at(-1)?.text ?? null,
       attempt: current.attempts,
+      tab: "run",
+    };
+  }
+  if (run && isInterrupted(run, project.run_step)) {
+    return {
+      kind: "interrupted",
+      ticket: run.ticket_id,
+      runId: run.id,
+      reason: run.reason,
       tab: "run",
     };
   }

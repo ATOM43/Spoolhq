@@ -1,4 +1,4 @@
-"""``POST /api/shutdown``: cancel every active run, then stop the daemon (token required).
+"""``POST /api/shutdown``: cancel every working run, then stop the daemon (token required).
 
 The desktop app calls it when it quits a daemon it started."""
 
@@ -16,8 +16,9 @@ router = APIRouter(prefix="/api", dependencies=[Security(bearer_scheme)])
 
 @router.post("/shutdown")
 def shutdown(request: Request) -> Shutdown:
-    """Cancel each active run like Cancel does (``cancelled``, worktree removed, ticket
-    back to Ready), then close the event streams and exit once this answer is sent."""
+    """Cancel each working run like Cancel does (``cancelled``, worktree removed, ticket
+    back to Ready), then close the event streams and exit once this answer is sent. A
+    paused run stays paused, and the next daemon takes it back."""
     loop: RunLoop = request.app.state.runloop
     registry: RunRegistry = request.app.state.runs
     cancelled = cancel_all(loop, registry.projects)

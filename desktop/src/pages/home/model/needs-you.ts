@@ -1,4 +1,5 @@
 import type { ProjectSummary } from "@/entities/project";
+import { isInterrupted } from "@/entities/run";
 import { trackerLabel, type TrackerView } from "@/entities/tracker";
 
 export type NeedsYouKind =
@@ -20,6 +21,8 @@ export interface NeedsYouCard {
   reason: string;
   /** When it started needing the user, if known. */
   at: string | null;
+  /** For `interrupted`: the run to resume. */
+  runId?: number;
   /** For `cleanup`: the creation job to dismiss. */
   job?: string;
 }
@@ -98,11 +101,7 @@ export function needsYouCards(
         at: project.last_activity ?? null,
       });
     }
-    if (
-      run?.kind === "ticket" &&
-      run.status === "interrupted" &&
-      project.run_step !== "discarded"
-    ) {
+    if (run && isInterrupted(run, project.run_step)) {
       const title = tickets[project.name]?.find(
         (ticket) => ticket.id === run.ticket_id,
       )?.meta.title;
@@ -114,6 +113,7 @@ export function needsYouCards(
         title: null,
         reason: sentence(run.reason ?? "The run was interrupted"),
         at: run.ended_at ?? null,
+        runId: run.id,
       });
     }
     if (project.run_state === "paused" && run?.reset_at) {

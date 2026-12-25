@@ -9,23 +9,27 @@ from spoolhq.services.runs.model import AttemptStatus, EventKind, Run, RunStatus
 from spoolhq.services.runs.rows import fetch_run
 
 INTERRUPTED_REASON = "the daemon stopped while this run was active"
-RECOVERABLE = (RunStatus.RUNNING, RunStatus.PAUSED)
 
 
 def recover_interrupted(run_log: RunLog) -> list[Run]:
-    """Mark ``running`` and ``paused`` runs of other daemon instances ``interrupted``.
+    """Mark ``running`` runs of other daemon instances ``interrupted``.
 
     Their ``running`` attempts become ``interrupted`` too, and each run gets one
-    ``run.interrupted`` event, all in one transaction. ``awaiting_approval`` and ended
-    runs are untouched, as are the current instance's runs; a second call is a no-op.
+    ``run.interrupted`` event, all in one transaction. A ``paused`` run only moves to this
+    instance, whose run loop takes it back; it isn't in the result. ``awaiting_approval``
+    and ended runs are untouched, as are the current instance's runs; a second call is a
+    no-op.
     Callers must hold the daemon single-instance lock, so that the other instance is
     known to be gone.
     """
     with run_log.transaction() as tx:
+        tx.conn.execute(
+            "UPDATE runs SET daemon_instance = ? WHERE status = ? AND daemon_instance != ?",
+            (run_log.daemon_instance, RunStatus.PAUSED.value, run_log.daemon_instance),
+        )
         rows = tx.conn.execute(
-            "SELECT id, status FROM runs WHERE status IN (?, ?) AND daemon_instance != ? "
-            "ORDER BY id",
-            (*(status.value for status in RECOVERABLE), run_log.daemon_instance),
+            "SELECT id, status FROM runs WHERE status = ? AND daemon_instance != ? ORDER BY id",
+            (RunStatus.RUNNING.value, run_log.daemon_instance),
         ).fetchall()
         if not rows:
             return []

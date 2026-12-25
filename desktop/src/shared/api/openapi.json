@@ -3666,7 +3666,7 @@
     "/api/shutdown": {
       "post": {
         "summary": "Shutdown",
-        "description": "Cancel each active run like Cancel does (``cancelled``, worktree removed, ticket\nback to Ready), then close the event streams and exit once this answer is sent.",
+        "description": "Cancel each working run like Cancel does (``cancelled``, worktree removed, ticket\nback to Ready), then close the event streams and exit once this answer is sent. A\npaused run stays paused, and the next daemon takes it back.",
         "operationId": "shutdown_api_shutdown_post",
         "responses": {
           "200": {

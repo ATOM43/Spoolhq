@@ -20,8 +20,8 @@ const sentence = (text: string | null): string =>
 
 /**
  * The end of a run and its next action (screens spec, Run tab): merged (with the next
- * ticket when one started), blocked (Unblock), needs approval (Review), paused by a
- * usage limit or a provider overload (it resumes by itself), cancelled or interrupted (Run next).
+ * ticket when one started), blocked (Unblock), needs approval (Review), paused (it resumes
+ * by itself, or waits for the user), cancelled (Run next) or interrupted (Resume, Discard).
  */
 export function ResultPanel({
   run,
@@ -38,6 +38,7 @@ export function ResultPanel({
   next: string | null;
   onViewNext: () => void;
   onOpenTicket: (id: string) => void;
+  /** The caller's buttons for a cancelled or interrupted run. */
   runNext: ReactNode;
 }) {
   const open = () => {
@@ -94,10 +95,14 @@ export function ResultPanel({
       return (
         <Result icon={<CirclePause />} tone="text-warning">
           <span>
-            Paused{run.reason ? `: ${sentence(run.reason)}` : ""} · resumes{" "}
-            {run.reset_at ? time(run.reset_at) : "later"}
+            Paused{run.reason ? `: ${sentence(run.reason)}` : ""}
+            {run.reset_at ? ` · resumes ${time(run.reset_at)}` : ""}
           </span>
-          <span className="text-ink-muted">The run continues by itself.</span>
+          <span className="text-ink-muted">
+            {run.reset_at
+              ? "The run continues by itself."
+              : "Resume it when you're ready"}
+          </span>
         </Result>
       );
     case "cancelled":

@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux for every push and on macOS and Windows every night, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
 
-## Reviews build on each other
-
-A review could reject as out of scope what an earlier one had asked for, and two problems between the same files counted as no progress. Reviewer and implementer now get what earlier reviews of the ticket asked for, code never counts those files as out of scope, and a product problem only ends a ticket through the review retries. The resolver may write a note when only such problems are open. Decisions 781–783; see [unticketed](docs/plan/unticketed.md).
-
 ## T123 · The plan chooses the template of an empty project
 
 A project from an empty repository can be planned from its spec alone. A short read-only run picks a built-in template, the draft shows it with the reason, and approving commits it, sets the commands and readies the tickets, or changes nothing. The user's files and settings stay. When none fits, the message says why. Decisions 784–787; see [T123](docs/plan/T123-the-plan-chooses-the-template-of-an-empty-project.md).
@@ -31,3 +27,7 @@ With a UI spec, each planned ticket says in fields which screens it builds, and 
 ## Only product problems that matter send a ticket back
 
 The reviewer labels each product problem `main` or `edge` and says when someone runs into it. Code sends back only `main` ones; a missing label counts as `main`. Edge cases are kept as follow-ups of the merged ticket: `spool run follow-ups`, the API, the review panel, the drawer and the Tickets tab. A block names only what the resolver did since a person last acted. Decisions 795–797; see [unticketed](docs/plan/unticketed.md).
+
+## A paused or interrupted run can be resumed after a restart
+
+A run paused by a usage limit or an overload stays paused when SpoolHQ closes, and continues by itself after the restart; one paused by the user waits. Home's Resume continues the interrupted run instead of starting its ticket. The project header and the Run tab show an interrupted run with Resume and Discard. Quitting the app no longer cancels a paused run. Decisions 798–801; see [unticketed](docs/plan/unticketed.md).

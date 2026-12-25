@@ -398,3 +398,12 @@ A follow-up to [T95](T95-the-automatic-block-resolver.md).
 - **Block message.** A block at attempt 9 quoted the resolver's answer to attempt 3. It now names only what the resolver did since a person last acted, and says when the resolver wasn't asked because its turns are used up. Decision 795.
 - **Left as it is.** An attended run has no summary at its end, so it doesn't count follow-ups there. They can't be dismissed or turned into tickets.
 - Tested with fakes; no real reviewer was run, so how well one labels problems is not known yet.
+
+## A paused or interrupted run can be resumed after a restart (2026-12-25)
+
+- **Cause.** A run paused by a usage limit became `interrupted` when SpoolHQ was closed, and its timer was gone. Home's Resume then started the ticket instead of resuming the run (`T22 is running, not ready`), and the project view knew no interrupted run.
+- **Paused stays paused.** `runloop/restore.py` takes each paused run back at startup and schedules its timer again. Startup worktree recovery keeps its worktree, and quitting the app no longer cancels it. Decisions 798 and 800.
+- **Resume by id.** `run/resume?run_id=` continues exactly that run; starting its ticket says to resume or discard it. Decision 799.
+- **App.** "Interrupted T22" with Resume and Discard in the header and the Run tab, from one feature shared with Home. Decision 801.
+- **Left as it is.** The app looks only at a project's latest run. An older interrupted run behind a newer one doesn't show there; `spool run resume <project> --run <id>` or `spool run discard <project> <ticket>` ends it.
+- Tested with the fake runner across real daemon lifespans; no real model was run.

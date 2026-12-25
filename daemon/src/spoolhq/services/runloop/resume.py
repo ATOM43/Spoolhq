@@ -3,8 +3,8 @@
 A run paused by a usage limit resumes at ``reset_at`` plus ``RESUME_DELAY``. The timer
 checks the injected clock once per ``poll_s`` on its own daemon thread, so tests can
 advance a fake clock and call ``check()``. It is cancelled when the daemon shuts down.
-Nothing resumes automatically after a crash: an interrupted run waits for
-``spool run resume``.
+It lives in memory: ``restore.restore_paused`` schedules it again after a restart. An
+interrupted run never gets one: it waits for ``spool run resume``.
 """
 
 import logging

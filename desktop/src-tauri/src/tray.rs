@@ -127,7 +127,7 @@ pub fn request_quit(app: &AppHandle) {
         let running = if owns {
             fetch_projects(&app.state::<Http>())
                 .await
-                .map(|projects| quit::running_tickets(&projects))
+                .map(|projects| quit::cancelled_by_quit(&projects))
                 .unwrap_or_default()
         } else {
             Vec::new()

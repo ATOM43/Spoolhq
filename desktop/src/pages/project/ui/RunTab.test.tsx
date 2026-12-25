@@ -572,6 +572,53 @@ describe("Run tab, no active run", () => {
     );
   });
 
+  const INTERRUPTED: PanelState = {
+    kind: "interrupted",
+    ticket: "T15",
+    runId: 7,
+    reason: "the daemon stopped",
+    tab: "run",
+  };
+
+  it("resumes an interrupted run by its id, and shows a refusal", async () => {
+    const stopped = runOf({ status: "interrupted", ended_at: "2026-11-07" });
+    current = currentOf(stopped, false);
+    show(INTERRUPTED);
+    const last = await screen.findByRole("region", { name: "Last run" });
+    expect(
+      within(last).queryByRole("button", { name: /^Run next/ }),
+    ).toBeNull();
+    expect(
+      within(last).getByRole("button", { name: "Discard" }),
+    ).toBeInTheDocument();
+    POST.mockRejectedValue(new Error("the worktree of T15 is gone"));
+    await userEvent.click(within(last).getByRole("button", { name: "Resume" }));
+    expect(POST).toHaveBeenCalledWith("/api/projects/{name}/run/resume", {
+      params: { path: { name: "demo" }, query: { run_id: 7 } },
+    });
+    expect(await within(last).findByRole("alert")).toHaveTextContent(
+      "the worktree of T15 is gone",
+    );
+  });
+
+  it("refetches the run after a resume", async () => {
+    const stopped = runOf({ status: "interrupted", ended_at: "2026-11-07" });
+    current = currentOf(stopped, false);
+    show(INTERRUPTED);
+    await screen.findByRole("region", { name: "Last run" });
+    current = currentOf(runOf(), true);
+    await userEvent.click(screen.getByRole("button", { name: "Resume" }));
+    expect(await screen.findByText("Attempt 1 of 4")).toBeInTheDocument();
+  });
+
+  it("another run's result never offers to resume the interrupted one", async () => {
+    current = currentOf(runOf({ id: 8, status: "cancelled" }), false);
+    show(INTERRUPTED);
+    await screen.findByRole("region", { name: "Last run" });
+    expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Run next" })).toBeDisabled();
+  });
+
   it("gives Run next's disabled reason", async () => {
     current = currentOf(runOf({ status: "done" }), false);
     show({ kind: "idle", reason: "All tickets done", tab: "tickets" });

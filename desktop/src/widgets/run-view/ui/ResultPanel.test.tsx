@@ -120,6 +120,13 @@ describe("ResultPanel", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
+  it("paused without a time waits for the user", () => {
+    show(run({ status: "paused", reason: "paused by the user" }));
+    expect(screen.getByText("Paused: Paused by the user")).toBeInTheDocument();
+    expect(screen.getByText("Resume it when you're ready")).toBeInTheDocument();
+    expect(screen.queryByText(/by itself/)).toBeNull();
+  });
+
   it("a timed pause names its reason", () => {
     const resets = "2026-11-07T14:30:00Z";
     const time = new Date(resets).toLocaleTimeString([], {
@@ -139,7 +146,7 @@ describe("ResultPanel", () => {
   it.each([
     ["cancelled", "Cancelled"],
     ["interrupted", "Interrupted: The daemon stopped"],
-  ])("%s offers Run next", (status, text) => {
+  ])("%s offers the caller's buttons", (status, text) => {
     show(run({ status, reason: "the daemon stopped" }));
     expect(screen.getByText(text)).toBeInTheDocument();
     expect(
@@ -149,8 +156,7 @@ describe("ResultPanel", () => {
 
   it("is shown only once a run has a result", () => {
     expect(hasResult(run({ status: "running" }))).toBe(false);
-    expect(hasResult(run({ status: "paused" }))).toBe(false);
-    expect(hasResult(run({ status: "paused", reset_at: "x" }))).toBe(true);
+    expect(hasResult(run({ status: "paused" }))).toBe(true);
     expect(hasResult(run({ status: "blocked" }))).toBe(true);
   });
 });

@@ -128,7 +128,7 @@ An agent run the backend ends on a provider overload, after the backend's own re
 - The run resumes by itself after 5, then 15, then 45 minutes (plus the timer's 60 s), up to `limits.max_overload_resumes` (default 3) overloads in a row. The reason says which: `the implementer's provider is overloaded; automatic resume 1 of 3`.
 - After that it stays `paused` with no resume time, waiting for a person: `… after 3 automatic resumes (limits.max_overload_resumes); resume the run to try again, or cancel it`. It never blocks the ticket. A completed agent run ends the streak.
 - In unattended mode the pauses and resumes need nobody, and the summary line of each ticket says `paused N× for a provider overload`.
-- A daemon restart turns the paused run `interrupted`, like any paused run; `spool run resume` continues it, and the streak count carries on from the attempt rows.
+- A daemon restart keeps the pause and its resume time, like any paused run's ([crash recovery](#paused-blocked-cancelled-interrupted)), and the streak count carries on from the attempt rows.
 
 ## Every role is checked
 
@@ -151,23 +151,26 @@ A scheduled resume (after a usage limit or an overload) that is refused leaves t
 
 | Run status | How | Ticket | Worktree | What next |
 | --- | --- | --- | --- | --- |
-| `paused` | a usage limit resetting within `limits.max_usage_pause_h` (default 24; a later reset blocks the ticket, naming the reset time), a [provider overload](#provider-overload), a [backend that went away](#every-role-is-checked), or `spool run pause` | `running` | kept | resumes by itself at `reset_at` + 60 s (usage limit or overload, daemon running), or `spool run resume` |
+| `paused` | a usage limit resetting within `limits.max_usage_pause_h` (default 24; a later reset blocks the ticket, naming the reset time), a [provider overload](#provider-overload), a [backend that went away](#every-role-is-checked), or `spool run pause` | `running` | kept | resumes by itself at `reset_at` + 60 s (usage limit or overload; after a restart too), or `spool run resume` |
 | `blocked` | retries used up, an agent error, budget used up, the reviewer changed the worktree, an internal error | `blocked` | kept, for inspection | unblock it with a note (`POST …/tickets/{id}/unblock`: the same run continues in the kept worktree with a `pr_changes` attempt whose prompt has the note), or `spool run discard` and run again |
 | `cancelled` | `spool run cancel` | `ready` | removed, with its branch | — |
-| `interrupted` | the daemon stopped while the run was active ([runs](runs.md#recovery)) | `running` | kept | `spool run resume`, or `spool run discard` |
+| `interrupted` | the daemon stopped while the run was working ([runs](runs.md#recovery)) | `running` | kept | `spool run resume`, or `spool run discard` |
 | `awaiting_approval` | the [merge policy](merge-policy.md) wants a person (hold mode included), waiting for a clean main checkout, or its integration was interrupted | `awaiting_approval` | kept | `spool run approve` (alias `integrate`) or `spool run reject --note` |
 | `awaiting_approval` with a pull request | delivered as a GitHub pull request ([github.md](github.md#pr-mode)) | `awaiting_approval` | removed | the poller: merged → `done`, changes requested → a `pr_changes` attempt, closed → `blocked` |
 | `done` | approved and merged | `done` | removed | — |
 
-**Usage limits pause, never block.** When the implementer or the reviewer returns `usage_limited`, the current attempt becomes `interrupted`, the run `paused` with `reset_at` stored on the run row, and the daemon schedules a resume at `reset_at` plus 60 s. The timer reads the loop's clock once a second on its own thread and is cancelled when the daemon shuts down. Without a known `reset_at`, the run waits for `spool run resume`.
+**Usage limits pause, never block.** When the implementer or the reviewer returns `usage_limited`, the current attempt becomes `interrupted`, the run `paused` with `reset_at` stored on the run row, and the daemon schedules a resume at `reset_at` plus 60 s. The timer reads the loop's clock once a second on its own thread. It lives in memory, so it ends with the daemon and is scheduled again from the run's `reset_at` at the next startup. Without a known `reset_at`, the run waits for `spool run resume`.
 
 **Pause** waits for the current agent call to finish (its work is committed), then stops before the next step. The attempt it stopped is `interrupted`, so resume starts a new attempt of the same kind, which doesn't count against the retries. A paused run still counts as the project's active run.
 
-**Resume** continues a `paused` run, or the newest `interrupted` run whose ticket is still `running`, in its kept worktree (`WorktreeManager.resume`). An interrupted run is reopened (`RunLog.reopen_run`: `interrupted` → `running`, the only way out of a terminal status). The next attempt's kind comes from the last attempt: an `interrupted` one is repeated, `gates_failed` (or an implementer `error` from an early stop) gives `gate_retry`, `changes_requested` gives `review_retry`, and an `approved` or `needs_human` one only integrates. If the worktree is gone, the run is blocked: `the worktree of T04 is gone; discard it with spool run discard T04`.
+**Resume** continues the project's active `paused` run, or else the newest paused or `interrupted` run whose ticket is still `running`, in its kept worktree (`WorktreeManager.resume`). With a run id it continues exactly that run, also when the project has another one waiting; an id that doesn't wait is refused. Starting the ticket of such a run is refused with `T22's run was interrupted. Resume it, or discard it` (or `is paused`). An interrupted run is reopened (`RunLog.reopen_run`: `interrupted` → `running`, the only way out of a terminal status). The next attempt's kind comes from the last attempt: an `interrupted` one is repeated, `gates_failed` (or an implementer `error` from an early stop) gives `gate_retry`, `changes_requested` gives `review_retry`, and an `approved` or `needs_human` one only integrates. If the worktree is gone, the run is blocked: `the worktree of T04 is gone; discard it with spool run discard T04`.
 
-**Crash recovery.** At startup the run log marks a stopped daemon's active runs `interrupted` and keeps their worktrees ([git](git.md#crash-recovery)); their tickets stay `running`. Nothing resumes automatically after a crash: `spool run resume` continues the run, `spool run discard <ticket>` removes its worktree and branch and puts the ticket back to `ready`. Discard also works on a `blocked` ticket.
+**Crash recovery.** What a stopped daemon left, at the next startup ([git](git.md#crash-recovery) keeps the worktrees, and the tickets stay `running`):
 
-**Shutdown.** When the daemon stops, the loop cancels the timer, stops the running agents and waits up to 20 s for the workers; their runs stay `running` in the database, so the next startup marks them `interrupted` and keeps their worktrees.
+- **A `paused` run stays paused** with its reason and `reset_at`. `restore_paused` (`runloop/restore.py`) makes it the project's active run again, without a thread, before anything can start a run, so pause, resume and cancel work as before. With a `reset_at` its timer is scheduled again; if that time passed while the daemon was off, the run resumes on the first check. Without one it waits for a person. A project that can't be read is skipped with a log line. Of several paused runs in a project the newest is active, and the next one follows when it ends.
+- **A `running` run becomes `interrupted`** and never resumes by itself: `spool run resume` continues the run, `spool run discard <ticket>` removes its worktree and branch and puts the ticket back to `ready`. Discard also works on a `blocked` ticket.
+
+**Shutdown.** When the daemon stops, the loop cancels the timer, stops the running agents and waits up to 20 s for the workers; their runs stay `running` in the database, so the next startup marks them `interrupted` and keeps their worktrees. A paused run stays `paused`, also when the app quits its daemon (`POST /api/shutdown`), which cancels only working runs.
 
 ## Cancel
 

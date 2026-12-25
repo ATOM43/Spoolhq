@@ -87,7 +87,7 @@ With it off, closing the window quits.
 | Daemon | What happens |
 | --- | --- |
 | Started by the app, a run going | A confirm: "A run is going (T05). Quit stops it; the ticket goes back to Ready." (**Quit** · **Keep running**; closing the dialog keeps running). Then as below. |
-| Started by the app, idle | `POST /api/shutdown` ([API](api.md#shutdown)): the daemon cancels each run like Cancel (marked `cancelled`, worktree removed), closes the event streams and exits. The app waits up to 15 s for the launcher to end, then kills the group or job; it kills the group or job in any case afterwards, so no stray child is left. If the request fails, it sends SIGTERM to the group first (Unix). |
+| Started by the app, idle or paused | `POST /api/shutdown` ([API](api.md#shutdown)): the daemon cancels each working run like Cancel (marked `cancelled`, worktree removed), leaves a paused one paused for the next start, closes the event streams and exits. The app waits up to 15 s for the launcher to end, then kills the group or job; it kills the group or job in any case afterwards, so no stray child is left. If the request fails, it sends SIGTERM to the group first (Unix). |
 | External (`spool serve`) | The app quits; the daemon and any run keep going. No confirm. |
 
 If the app exits any other way while it still owns a daemon, it stops the group (SIGTERM, a kill after 5 s); on Windows the Job Object ends it regardless.

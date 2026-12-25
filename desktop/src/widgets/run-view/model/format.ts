@@ -46,7 +46,5 @@ export function useMaxAttempts(project: string): number | null {
 
 /** Whether a run has a result to show in place of the step indicator. */
 export function hasResult(run: RunDetail): boolean {
-  return (
-    run.status !== "running" && !(run.status === "paused" && !run.reset_at)
-  );
+  return run.status !== "running";
 }

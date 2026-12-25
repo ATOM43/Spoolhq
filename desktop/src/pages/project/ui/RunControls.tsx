@@ -1,4 +1,5 @@
 import {
+  CircleAlert,
   CirclePause,
   CircleSlash,
   LoaderCircle,
@@ -8,6 +9,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { ResumeOrDiscard } from "@/features/interrupted-run";
 import { OpenSettingsLink, useAgentBlocker } from "@/features/settings";
 import { ConfirmDialog, ReasonButton } from "@/shared/ui";
 
@@ -108,6 +110,20 @@ export function RunControls({
             {state.kind === "paused_limit" ? "Resume now" : "Resume"}
           </ReasonButton>
           {cancel}
+        </>
+      ) : state.kind === "interrupted" ? (
+        <>
+          <span className="flex items-center gap-1.5 text-sm text-warning">
+            <CircleAlert aria-hidden className="size-4" />
+            Interrupted {state.ticket}
+            {state.reason ? ` · ${state.reason}` : ""}
+          </span>
+          <ResumeOrDiscard
+            project={project}
+            runId={state.runId}
+            ticket={state.ticket}
+            offline={offline}
+          />
         </>
       ) : (
         <>

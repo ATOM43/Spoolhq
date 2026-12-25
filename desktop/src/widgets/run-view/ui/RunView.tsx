@@ -22,7 +22,8 @@ export interface RunViewProps {
   onOpenTicket: (id: string) => void;
   /** Leave the ended run for the past-runs table. */
   onShowPast: () => void;
-  /** **Run next**, or its disabled reason, for a cancelled or interrupted run. */
+  /** **Run next**, or its disabled reason, for a cancelled or discarded run; Resume and
+   * Discard for an interrupted one. */
   runNext: ReactNode;
 }
 

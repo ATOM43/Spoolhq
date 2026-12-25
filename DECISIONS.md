@@ -801,3 +801,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 795 · A block names only what the resolver did since a person last acted · docs/decisions/runloop.md
 796 · Only a product problem that matters sends a ticket back; the reviewer labels it, code decides · docs/decisions/runloop.md
 797 · Follow-ups are read from the approved reviews of merged tickets, never stored again · docs/decisions/runloop.md
+798 · A paused run stays paused across a restart, and its timer is scheduled again · docs/decisions/runloop.md
+799 · Resume takes a run id, and a timer only resumes the run it was set for · docs/decisions/runloop.md
+800 · Quitting the app cancels only working runs · docs/decisions/runloop.md
+801 · An interrupted run has its own state in the project header · docs/decisions/desktop.md

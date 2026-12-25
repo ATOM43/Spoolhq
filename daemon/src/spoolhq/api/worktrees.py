@@ -3,7 +3,7 @@
 ``recover_all_integrations`` finishes or undoes the integrations a stopped daemon left
 open (``services/runloop``), before any worktree is removed.
 ``services/git`` knows nothing about runs, so the ``keep`` rule (a ticket whose latest
-run is blocked, awaiting approval or interrupted keeps its worktree) is built here, from
+run is blocked, awaiting approval, paused or interrupted keeps its worktree) is built here, from
 each workspace's ``RunLog``.
 """
 
@@ -26,13 +26,15 @@ from spoolhq.services.runs import RunLog, RunLogError, RunRegistry, RunStatus
 
 logger = logging.getLogger("spoolhq.daemon")
 
-# Interrupted runs (a crash, reboot or restart) keep their commits for T13 to resume.
-KEEP_STATUSES = frozenset({RunStatus.BLOCKED, RunStatus.AWAITING_APPROVAL, RunStatus.INTERRUPTED})
+# Paused and interrupted runs keep their commits: the run loop resumes from them.
+KEEP_STATUSES = frozenset(
+    {RunStatus.BLOCKED, RunStatus.AWAITING_APPROVAL, RunStatus.PAUSED, RunStatus.INTERRUPTED}
+)
 
 
 def keep_for(run_log: RunLog) -> Callable[[str], bool]:
-    """``keep(ticket_id)``: True when the ticket's latest run is blocked, awaiting approval
-    or interrupted.
+    """``keep(ticket_id)``: True when the ticket's latest run is blocked, awaiting approval,
+    paused or interrupted.
 
     If the run log can't be read, the worktree is kept: removing work that a person
     may still need is worse than leaving a folder behind.

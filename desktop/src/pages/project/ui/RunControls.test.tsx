@@ -236,6 +236,61 @@ describe("run controls", () => {
     expect(button("Resume")).toBeEnabled();
   });
 
+  describe("interrupted", () => {
+    const interrupted = current(
+      { id: 41, status: "interrupted", reason: "the daemon stopped" },
+      false,
+    );
+
+    it("says so with its reason, and offers Resume and Discard, never Run next", async () => {
+      show(project({ next_ticket: "T16" }), interrupted);
+      expect(
+        screen.getByText("Interrupted T15 · the daemon stopped"),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("Idle")).toBeNull();
+      expect(screen.queryByRole("button", { name: /^Run/ })).toBeNull();
+      await userEvent.click(button("Resume"));
+      expect(POST).toHaveBeenCalledWith("/api/projects/{name}/run/resume", {
+        params: { path: { name: "demo" }, query: { run_id: 41 } },
+      });
+    });
+
+    it("Discard asks first", async () => {
+      show(project(), interrupted);
+      await userEvent.click(button("Discard"));
+      const dialog = screen.getByRole("dialog", {
+        name: "Discard T15's interrupted run?",
+      });
+      expect(POST).not.toHaveBeenCalled();
+      await userEvent.click(
+        within(dialog).getByRole("button", { name: "Discard run" }),
+      );
+      expect(POST).toHaveBeenCalledWith(
+        "/api/projects/{name}/tickets/{ticket_id}/discard",
+        { params: { path: { name: "demo", ticket_id: "T15" } } },
+      );
+    });
+
+    it("shows a refusal next to the buttons", async () => {
+      POST.mockRejectedValue(new Error("the reviewer can't run"));
+      show(project(), interrupted);
+      await userEvent.click(button("Resume"));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "the reviewer can't run",
+      );
+    });
+
+    it("is over once discarded", () => {
+      show(project({ next_ticket: "T15", run_step: "discarded" }), interrupted);
+      expect(button("Run next (T15)")).toBeEnabled();
+      expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+    });
+
+    it("opens the project on the Run tab", () => {
+      expect(panelState(project(), interrupted).tab).toBe("run");
+    });
+  });
+
   it("nothing ready: names the blocked ticket", () => {
     show(
       project({

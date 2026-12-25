@@ -19,7 +19,7 @@ from spoolhq.services.gates import run_gates
 from spoolhq.services.git import GitError, Worktree, WorktreeManager, ensure_clean
 from spoolhq.services.git import ensure_no_operation_in_progress as ensure_no_operation
 from spoolhq.services.projects import NO_TEST_COMMAND, Project, load_project, project_dir
-from spoolhq.services.runloop import approval, details, roles, sandbox
+from spoolhq.services.runloop import approval, details, restore, roles, sandbox
 from spoolhq.services.runloop.acceptance import needs_authoring, prepare_cases
 from spoolhq.services.runloop.delivery import Delivery
 from spoolhq.services.runloop.integrator import Integrator
@@ -300,7 +300,7 @@ class RunLoop:
                 active.lock = None
             active.thread = None
             if not keep and self._active.get(project) is active:
-                del self._active[project]
+                restore.take_next(self, project)
 
     # --- requests ---------------------------------------------------------------------
 
@@ -311,6 +311,8 @@ class RunLoop:
             raise RunLoopError(NO_TEST_COMMAND)
         roles.check(self, settings)  # before a run row or worktree exists
         with self._mutex:
+            if ticket_id is not None:
+                restore.refuse_waiting(self, project, run_log, ticket_id)
             self._check_free(project)
             lock = take_run_lock(workspace, project)
             try:
@@ -366,37 +368,29 @@ class RunLoop:
             if active.thread is not None:
                 active.flags.cancel.set()  # the worker stops the agent and cleans up
                 return run_log.get_run(active.run_id)
-            # Paused: no worker, so clean up here.
-            self.timer.cancel(project)
-            del self._active[project]
-            with user_errors():
-                self._manager(settings).teardown(active.ticket_id)
-                run = run_log.set_run_status(
-                    active.run_id, RunStatus.CANCELLED, "cancelled by the user"
-                )
-                self._ticket_status(project, active.ticket_id, "ready")
+            # Paused: no worker, so clean up here. If that fails, the run stays paused.
+            try:
+                with user_errors():
+                    self._manager(settings).teardown(active.ticket_id)
+                    run = run_log.set_run_status(
+                        active.run_id, RunStatus.CANCELLED, "cancelled by the user"
+                    )
+                    self._ticket_status(project, active.ticket_id, "ready")
+            finally:
+                restore.take_next(self, project)
             record_phase(run_log, run.id, "cancelled", f"{active.ticket_id} · cancelled")
             return run
 
     def resume(self, project: str, run_id: int | None = None) -> Run:
-        """Continue a paused run, or one a stopped daemon interrupted, in its worktree,
-        with a new attempt of the kind that was cut off."""
+        """Continue a paused run, or one a stopped daemon interrupted (``restore.to_resume``
+        says which), in its worktree, with a new attempt of the kind that was cut off."""
         settings, workspace, run_log = self._project(project)
         roles.check(self, settings)
         with self._mutex:
             active = self._active.get(project)
             if active is not None and active.thread is not None:
                 self._check_free(project)
-            with user_errors():
-                found = (
-                    run_log.get_run(active.run_id)
-                    if active is not None
-                    else roles.resumable(self, project, run_log)
-                )
-            if found is None:
-                raise RunLoopError(f"nothing to resume in '{project}'")
-            if run_id is not None and run_id != found.id:
-                raise NotFoundError(f"run {run_id} is not the run to resume in '{project}'")
+            found = restore.to_resume(self, project, run_log, run_id)
             return self._continue(settings, workspace, run_log, found, None)
 
     def _continue(
@@ -430,9 +424,9 @@ class RunLoop:
                             f"the worktree of {ticket.id} is gone; "
                             f"discard it with `spool run discard {ticket.id}`"
                         )
-                        self._active.pop(project, None)
                         run_log.set_run_status(found.id, RunStatus.BLOCKED, reason)
                         self._ticket_status(project, ticket.id, "blocked")
+                        restore.take_next(self, project)
                         raise RunLoopError(reason)
                     ctx = self._context(
                         settings, workspace, run_log, ticket, run, manager, worktree, integrator
@@ -482,7 +476,8 @@ class RunLoop:
             thread.join(timeout)
 
     def close(self) -> None:
-        """Daemon shutdown: stop the timer and the agents; runs are left for recovery."""
+        """Daemon shutdown: stop the timer and the agents; working runs are left for
+        recovery, and paused ones stay paused (``restore.restore_paused``)."""
         self.timer.close()
         with self._mutex:
             threads = []

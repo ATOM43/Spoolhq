@@ -1,0 +1,97 @@
+"""The runs that wait to be resumed: which one a resume continues, and taking a paused
+one back as its project's active run after a restart.
+
+Like ``approval.py`` and ``roles.py``, the functions use the run loop's own helpers.
+Callers hold the loop's lock, except ``restore_paused``. See
+``docs/run-loop.md#paused-blocked-cancelled-interrupted``.
+"""
+
+import logging
+from datetime import datetime
+from typing import TYPE_CHECKING
+
+from spoolhq.services.runloop.model import (
+    Active,
+    Flags,
+    NotFoundError,
+    RunLoopError,
+    user_errors,
+)
+from spoolhq.services.runloop.unattended import RESUMABLE
+from spoolhq.services.runs import Run, RunKind, RunLog, RunStatus
+
+if TYPE_CHECKING:
+    from spoolhq.services.runloop.loop import RunLoop
+
+logger = logging.getLogger(__name__)
+
+
+def waiting(loop: "RunLoop", project: str, run_log: RunLog) -> list[Run]:
+    """The paused and interrupted runs, newest first: each its ticket's latest, with the
+    ticket still ``running`` (a discarded one is ``ready``)."""
+    latest: dict[str, Run] = {}
+    for run in run_log.list_runs(limit=100_000):
+        if run.kind is RunKind.TICKET:
+            latest.setdefault(run.ticket_id, run)
+    held = [run for run in latest.values() if run.status in RESUMABLE]
+    if not held:
+        return []
+    statuses = {t.id: t.meta.status for t in loop._listing(project).tickets}
+    # A ticket file that doesn't load counts: resuming its run then says what is wrong.
+    return [run for run in held if statuses.get(run.ticket_id, "running") == "running"]
+
+
+def to_resume(loop: "RunLoop", project: str, run_log: RunLog, run_id: int | None) -> Run:
+    """Run ``run_id`` if it waits; without an id, the active run, else the newest waiting."""
+    active = loop._active.get(project)
+    if active is not None and run_id in (None, active.run_id):
+        return run_log.get_run(active.run_id)
+    with user_errors():
+        for run in waiting(loop, project, run_log):
+            if run_id in (None, run.id):
+                return run
+    if run_id is not None:
+        raise NotFoundError(f"run {run_id} is not the run to resume in '{project}'")
+    raise RunLoopError(f"nothing to resume in '{project}'")
+
+
+def refuse_waiting(loop: "RunLoop", project: str, run_log: RunLog, ticket_id: str) -> None:
+    """RunLoopError when ``ticket_id`` can't start because its run waits to be resumed."""
+    with user_errors():
+        found = [r for r in waiting(loop, project, run_log) if r.ticket_id == ticket_id]
+    for run in found:
+        how = "is paused" if run.status is RunStatus.PAUSED else "was interrupted"
+        raise RunLoopError(f"{ticket_id}'s run {how}. Resume it, or discard it")
+
+
+def take_next(loop: "RunLoop", project: str) -> None:
+    """Let go of the project's active run and make its newest paused one, if any, the
+    active run: no thread, and its timer scheduled when it has a ``reset_at``."""
+    loop.timer.cancel(project)
+    loop._active.pop(project, None)
+    if loop._registry.held(project):
+        logger.warning("not restoring a run: being deleted", extra={"project": project})
+        return
+    try:
+        runs = waiting(loop, project, loop._registry.get(project).run_log)
+        run = next((run for run in runs if run.status is RunStatus.PAUSED), None)
+    except Exception:  # one broken project never stops the startup or a worker's end
+        logger.exception("cannot restore the paused run", extra={"project": project})
+        return
+    if run is None:
+        return
+    # No session: resuming loads the stored one (``Session.load``).
+    loop._active[project] = Active(run.ticket_id, run.id, Flags())
+    if run.reset_at is not None:
+        loop.timer.schedule(project, datetime.fromisoformat(run.reset_at))
+
+
+def restore_paused(loop: "RunLoop") -> None:
+    """At startup, after recovery and before anything can start a run: every project's
+    paused run is active again, as it was in the daemon before."""
+    for project in loop._registry.projects:
+        with loop._mutex:
+            take_next(loop, project)
+            if (active := loop._active.get(project)) is not None:
+                extra = {"project": project, "run_id": active.run_id}
+                logger.info("paused run restored", extra=extra)

@@ -1144,8 +1144,9 @@ export interface paths {
         put?: never;
         /**
          * Shutdown
-         * @description Cancel each active run like Cancel does (``cancelled``, worktree removed, ticket
-         *     back to Ready), then close the event streams and exit once this answer is sent.
+         * @description Cancel each working run like Cancel does (``cancelled``, worktree removed, ticket
+         *     back to Ready), then close the event streams and exit once this answer is sent. A
+         *     paused run stays paused, and the next daemon takes it back.
          */
         post: operations["shutdown_api_shutdown_post"];
         delete?: never;

@@ -80,6 +80,7 @@ from spoolhq.services.runloop.resolutions import (
     ticket_resolutions,
 )
 from spoolhq.services.runloop.resolver import as_judged
+from spoolhq.services.runloop.restore import restore_paused
 from spoolhq.services.runloop.resume import RESUME_DELAY, ResumeTimer
 from spoolhq.services.runloop.shutdown import cancel_all
 from spoolhq.services.runloop.ui_spec import UiSpecStep, ensure_ui_spec
@@ -167,6 +168,7 @@ __all__ = [
     "path_matches",
     "recover_integrations",
     "reject",
+    "restore_paused",
     "unblock",
     "take_run_lock",
     "TicketGit",

@@ -84,7 +84,7 @@ def test_awaiting_approval_keeps_and_done_removes(
 
 
 @pytest.mark.parametrize("status", [RunStatus.RUNNING, RunStatus.PAUSED])
-def test_interrupted_run_keeps_its_worktree(
+def test_a_paused_or_interrupted_run_keeps_its_worktree(
     git_repo: Path, workspace: Path, token: str, status: RunStatus
 ) -> None:
     settings = load_settings()
@@ -102,7 +102,10 @@ def test_interrupted_run_keeps_its_worktree(
         assert report.kept == ["T04"]
         assert report.removed == ["T05"]
         with RunLog(workspace, daemon_instance="check") as log:
-            assert log.list_runs(ticket_id="T04", limit=1)[0].status is RunStatus.INTERRUPTED
+            found = log.list_runs(ticket_id="T04", limit=1)[0].status
+            assert found is (
+                RunStatus.PAUSED if status is RunStatus.PAUSED else RunStatus.INTERRUPTED
+            )
 
     assert manager.resume("T04") == interrupted
     assert interrupted.branch in run_git(git_repo, "branch", "--list")

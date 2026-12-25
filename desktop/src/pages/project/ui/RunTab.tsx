@@ -1,6 +1,7 @@
 import { LoaderCircle, StepForward } from "lucide-react";
 import { useState } from "react";
 
+import { ResumeOrDiscard } from "@/features/interrupted-run";
 import { useAgentBlocker } from "@/features/settings";
 import { isRunLive, type CurrentRun } from "@/entities/run";
 import { ReasonButton } from "@/shared/ui";
@@ -19,7 +20,7 @@ import type { PanelState } from "../model/state";
 /**
  * The Run tab: a replay (`?run=7&attempt=2`) first, so a run that starts meanwhile never
  * takes it over; else the run being watched (live, then its result); else the last run
- * with Run next and the past runs, or "No runs yet". A run that started while another
+ * with Run next (or Resume and Discard) and the past runs, or "No runs yet". A run that started while another
  * was watched (Run all) is offered through the result panel's **View T16**.
  */
 export function RunTab({
@@ -52,7 +53,16 @@ export function RunTab({
   if (live && watched === null) {
     setWatched(live.id);
   }
-  const runNext = <RunNext project={project} state={state} />;
+  const runNext =
+    state.kind === "interrupted" && state.runId === (watched ?? run?.id) ? (
+      <ResumeOrDiscard
+        project={project}
+        runId={state.runId}
+        ticket={state.ticket}
+      />
+    ) : (
+      <RunNext project={project} state={state} />
+    );
 
   if (current.isPending) {
     return (
@@ -143,7 +153,9 @@ function RunNext({ project, state }: { project: string; state: PanelState }) {
       : state.kind === "ready"
         ? (agent ??
           (action.isPending ? "Waiting for the daemon to answer" : null))
-        : "A run is already going";
+        : state.kind === "interrupted"
+          ? `${state.ticket} was interrupted — resume or discard it first`
+          : "A run is already going";
   return (
     <ReasonButton
       size="sm"

@@ -11,19 +11,19 @@ import {
   OctagonX,
   Play,
   RotateCcw,
-  Trash2,
   X,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import type { ProjectSummary } from "@/entities/project";
 import { ticketsQuery } from "@/entities/ticket";
 import { trackerQuery, useTrackerAction } from "@/entities/tracker";
+import { ResumeOrDiscard } from "@/features/interrupted-run";
 import { cn, formatTime, timeAgo } from "@/shared/lib";
-import { Button, ConfirmDialog } from "@/shared/ui";
+import { Button } from "@/shared/ui";
 
-import { useDismissJob, useInterruptedRun } from "../model/actions";
+import { useDismissJob } from "../model/actions";
 import {
   needsYouCards,
   type NeedsYouCard,
@@ -218,7 +218,13 @@ function Action({ card }: { card: NeedsYouCard }) {
         </LinkButton>
       );
     case "interrupted":
-      return <ResumeOrDiscard project={card.project} ticket={ticket} />;
+      return (
+        <ResumeOrDiscard
+          project={card.project}
+          runId={card.runId ?? 0}
+          ticket={ticket}
+        />
+      );
     case "cleanup":
       return <Dismiss job={card.job ?? ""} />;
     case "tracker":
@@ -289,62 +295,5 @@ function LinkButton({
         {children}
       </Link>
     </Button>
-  );
-}
-
-function ResumeOrDiscard({
-  project,
-  ticket,
-}: {
-  project: string;
-  ticket: string;
-}) {
-  const action = useInterruptedRun(project, ticket);
-  const [confirming, setConfirming] = useState(false);
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex gap-2">
-        <Button
-          size="sm"
-          disabled={action.isPending}
-          onClick={() => {
-            action.mutate("resume");
-          }}
-        >
-          <RotateCcw aria-hidden />
-          Resume
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={action.isPending}
-          onClick={() => {
-            setConfirming(true);
-          }}
-        >
-          <Trash2 aria-hidden />
-          Discard
-        </Button>
-      </div>
-      {action.error ? (
-        <p role="alert" className="text-sm text-danger">
-          {action.error.message}
-        </p>
-      ) : null}
-      <ConfirmDialog
-        open={confirming}
-        title={`Discard ${ticket}'s interrupted run?`}
-        consequence="Its worktree is removed and the ticket returns to Ready. Commits already on main stay."
-        action="Discard run"
-        destructive
-        onCancel={() => {
-          setConfirming(false);
-        }}
-        onConfirm={() => {
-          setConfirming(false);
-          action.mutate("discard");
-        }}
-      />
-    </div>
   );
 }
