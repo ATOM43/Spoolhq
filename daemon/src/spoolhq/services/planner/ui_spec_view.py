@@ -121,7 +121,7 @@ def read_ui_spec(settings: Project, workspace: Path) -> UiSpecView | None:
         return None
     except OSError as exc:
         raise PlannerError(f"cannot read {path}: {exc}") from exc
-    text = data.decode("utf-8", "replace")
+    text = data.decode("utf-8", "replace").replace("\r\n", "\n")  # saved on Windows
     if not text.strip():
         return None
     parsed = parse_ui_spec(text)

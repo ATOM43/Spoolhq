@@ -72,6 +72,6 @@ def demo(
         log.start_run("T02")
     (gate_caches / "demo" / "uv").mkdir(parents=True)
     (gate_caches / "other").mkdir()
-    (git_repo / "notes.txt").write_text("mine\n", encoding="utf-8")
+    (git_repo / "notes.txt").write_bytes(b"mine\n")
     before = before_edit | {"notes.txt": b"mine\n", "status --porcelain": "?? notes.txt\n"}
     return Demo(folders, git_repo, workspace, manager, before)

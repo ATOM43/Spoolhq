@@ -193,7 +193,10 @@ def get_ui_spec(client: TestClient, token: str) -> dict[str, object]:
     return body
 
 
-def test_the_ui_spec_in_parts(ui_project: Path, plan_client: TestClient, token: str) -> None:
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])  # as an editor on Windows saves it
+def test_the_ui_spec_in_parts(
+    ui_project: Path, plan_client: TestClient, token: str, newline: str
+) -> None:
     path = "/api/projects/{}/plan/ui-spec"
     assert plan_client.get(path.format("demo")).status_code == 401
     assert plan_client.get(path.format("nope"), headers=auth(token)).status_code == 404
@@ -204,7 +207,7 @@ def test_the_ui_spec_in_parts(ui_project: Path, plan_client: TestClient, token: 
     )
 
     file = ui_project / "UI.md"
-    file.write_text(UI_SPEC, encoding="utf-8")
+    file.write_text(UI_SPEC, encoding="utf-8", newline=newline)
     assert get_ui_spec(plan_client, token) == {
         "path": str(file),
         "summary": "UI spec: 1 screen (1 new), 1 without an image, 1 assumption",
@@ -226,19 +229,23 @@ def test_the_ui_spec_in_parts(ui_project: Path, plan_client: TestClient, token: 
         "problems": [],
     }
 
-    file.write_text(UI_SPEC.replace("reference: none", "reference: gone.png"), encoding="utf-8")
+    file.write_text(
+        UI_SPEC.replace("reference: none", "reference: gone.png"), encoding="utf-8", newline=newline
+    )
     gone = get_ui_spec(plan_client, token)  # still readable in parts
     assert gone["problems"] == [
         {"line": 14, "message": "screen 'home', line 14: the reference 'gone.png' doesn't exist"}
     ]
     assert gone["raw"] is None and gone["screens"]
 
-    file.write_text("# UI spec\n\n## No UI\nA command-line tool.\n", encoding="utf-8")
+    file.write_text(
+        "# UI spec\n\n## No UI\nA command-line tool.\n", encoding="utf-8", newline=newline
+    )
     no_ui = get_ui_spec(plan_client, token)
     assert (no_ui["no_ui"], no_ui["screens"]) == ("A command-line tool.", [])
 
     broken = UI_SPEC.replace("status: new\nreference", "status: odd\nreference")
-    file.write_text(broken, encoding="utf-8")
+    file.write_text(broken, encoding="utf-8", newline=newline)
     raw = get_ui_spec(plan_client, token)
     assert (raw["raw"], raw["summary"], raw["screens"]) == (broken, None, [])
     problems = raw["problems"]

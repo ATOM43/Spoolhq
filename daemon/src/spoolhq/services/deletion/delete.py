@@ -10,6 +10,7 @@ from pathlib import Path
 from spoolhq.services.deletion.report import (
     Folders,
     folder_problem,
+    is_link,
     other_repos,
     ticket_worktrees,
 )
@@ -49,7 +50,7 @@ class Deleted:
 
 def _worktrees(name: str, repo: Path | None, folders: Folders, outcome: Deleted) -> None:
     root = folders.worktrees_dir / name
-    if root.is_symlink():
+    if is_link(root):
         return  # not SpoolHQ's: `_caches` lists it as left
     try:
         branch = load_project(name, projects_dir=folders.projects_dir).default_branch
@@ -77,7 +78,10 @@ def _caches(name: str, folders: Folders, outcome: Deleted) -> None:
     """The gate cache, and the worktrees folder once it is empty."""
     outcome.tree(gate_cache(name))
     root = folders.worktrees_dir / name
-    if not (root.exists() or root.is_symlink()):
+    if is_link(root):  # not SpoolHQ's; on Windows rmdir would remove it
+        outcome.left.append(str(root))
+        return
+    if not root.exists():
         return
     try:
         root.rmdir()

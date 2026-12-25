@@ -56,6 +56,11 @@ class DeletionReport:
     """Commits no remote is known to have; None without a remote or if unknown."""
 
 
+def is_link(path: Path) -> bool:
+    """A symlink, or its Windows sibling, a junction: what is behind it isn't SpoolHQ's."""
+    return path.is_symlink() or path.is_junction()
+
+
 def within(inner: Path, outer: Path) -> bool:
     """Whether ``inner`` is ``outer`` or inside it, on the disk: links are resolved, and
     another spelling of a folder (letter case, a bind mount) is the same folder."""
@@ -99,7 +104,7 @@ def repo_problem(name: str, folders: Folders) -> str | None:
 
 def folder_problem(name: str, repo: Path, folders: Folders) -> str | None:
     """The rules about the folder itself and who else uses it."""
-    if repo.is_symlink() or repo.is_junction():
+    if is_link(repo):
         return "The repository folder is a symlink"
     try:
         real = repo.resolve(strict=True)
@@ -144,7 +149,7 @@ def check_repo(name: str, folders: Folders, confirm_name: str | None) -> None:
 
 def ticket_worktrees(name: str, folders: Folders) -> list[Path]:
     root = folders.worktrees_dir / name
-    if root.is_symlink() or not root.is_dir():
+    if is_link(root) or not root.is_dir():
         return []
     return [path for path in root.iterdir() if TICKET_ID_RE.fullmatch(path.name)]
 

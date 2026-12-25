@@ -1,14 +1,20 @@
 """services/deletion: what goes, what stays, and what happens when something can't go."""
 
 import os
-import shutil
 import sys
 from pathlib import Path
 
 import pytest
 
-from spoolhq.services.deletion import Deleted, check_repo, delete_leftovers, delete_project
+from spoolhq.services.deletion import (
+    Deleted,
+    check_repo,
+    delete_leftovers,
+    delete_project,
+    report,
+)
 from spoolhq.services.deletion import delete as module
+from spoolhq.services.git import remove_path
 from spoolhq.services.projects import init_project, list_workspaces
 from spoolhq.services.runs import RunLog
 from spoolhq.services.tickets import list_tickets
@@ -94,7 +100,23 @@ def test_a_linked_worktrees_folder_is_left_and_named(demo: Demo, tmp_path: Path)
     root.rename(tmp_path / "moved")
     root.symlink_to(tmp_path / "moved")
     assert delete(demo).left == [str(root)]
+    assert root.is_symlink()
     assert (tmp_path / "moved" / "T02" / "app.py").exists()
+
+
+@pytest.mark.parametrize("empty", [False, True])
+def test_a_junction_as_worktrees_folder_is_left_and_named(
+    demo: Demo, monkeypatch: pytest.MonkeyPatch, empty: bool
+) -> None:
+    root = demo.folders.worktrees_dir / "demo"
+    if empty:  # rmdir would succeed, as it does on a link on Windows
+        demo.manager.teardown("T02", delete_branch=False)
+        assert list(root.iterdir()) == []
+    monkeypatch.setattr(Path, "is_junction", lambda path: path == root)
+    assert report("demo", demo.folders).worktrees == 0
+    assert delete(demo).left == [str(root)]
+    assert root.is_dir()
+    assert (root / "T02" / "app.py").exists() != empty
 
 
 def test_the_repository_goes_too_when_asked(demo: Demo, tmp_path: Path, gate_caches: Path) -> None:
@@ -191,6 +213,6 @@ def test_a_broken_run_log(demo: Demo, gate_caches: Path) -> None:
 
 
 def test_a_repository_that_no_longer_exists(demo: Demo, gate_caches: Path) -> None:
-    shutil.rmtree(demo.repo)
+    remove_path(demo.repo)  # git's object files are read-only, which stops rmtree on Windows
     assert delete(demo).left == []
     assert_gone(demo, gate_caches)
