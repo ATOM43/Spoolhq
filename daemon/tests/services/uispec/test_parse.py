@@ -535,10 +535,11 @@ ONE_MB = 1_000_000
     ids=lambda text: f"{text[:12]!r}-{len(text)}",
 )
 def test_hostile_text_is_refused_quickly(text: str) -> None:
-    # CPU time: the other test workers don't count.
+    # CPU time: the other test workers don't count. Linear is 0.3 s here and 1.2 s on a slow CI
+    # machine; quadratic would be minutes.
     start = time.process_time()
     parsed = parse_ui_spec(text)
-    assert time.process_time() - start < 1
+    assert time.process_time() - start < 5
     assert parsed.spec is None
     assert all(problem.line >= 1 for problem in parsed.problems)
     assert all(problem.message.isprintable() for problem in parsed.problems[:100])
