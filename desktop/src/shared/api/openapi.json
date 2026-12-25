@@ -6466,6 +6466,45 @@
         "title": "PlanRunView",
         "description": "The latest run that drafted the plan, whatever else runs."
       },
+      "PlanStackView": {
+        "properties": {
+          "template": {
+            "type": "string",
+            "title": "Template"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "commands": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Commands"
+          }
+        },
+        "type": "object",
+        "required": [
+          "template",
+          "summary",
+          "reason",
+          "commands"
+        ],
+        "title": "PlanStackView",
+        "description": "The template that approving the plan puts into the repository."
+      },
       "PlanStarted": {
         "properties": {
           "run_id": {
@@ -6599,6 +6638,16 @@
             "type": "array",
             "title": "Warnings"
           },
+          "stack": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanStackView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "run": {
             "anyOf": [
               {
@@ -6618,6 +6667,7 @@
           "total_h",
           "problems",
           "warnings",
+          "stack",
           "run"
         ],
         "title": "PlanView"

@@ -221,6 +221,7 @@ def test_every_scenario_has_its_transcripts() -> None:
         "plan",
         "ticket-draft",
         "ui-spec",
+        "stack",
     ]
     for implementer, reviewer in SCENARIOS.values():
         for name in (*implementer, *reviewer, "plan.jsonl", "ticket-draft.jsonl", "design.jsonl"):
@@ -270,3 +271,16 @@ def test_a_hand_added_ticket_runs_without_a_spec(
     prompt = implementer.calls[0][0]
     assert "Add a fake test" in prompt
     assert "<spec>\n" not in prompt and "## The project spec" not in prompt
+
+
+@pytest.mark.usefixtures("git_identity")
+def test_stack_plans_an_empty_project(empty_project: Path, token: str) -> None:
+    settings = load_settings()
+    app = create_app(settings, token=token, agents=dev_agents("stack", delay_s=0))
+    base = "/api/projects/demo/plan"
+    with TestClient(app, base_url=f"http://127.0.0.1:{settings.port}") as client:
+        client.post(f"{base}/generate", headers=auth(token)).raise_for_status()
+        app.state.plans.wait("demo", 30)
+        plan = client.get(base, headers=auth(token)).json()
+        assert (plan["stack"]["template"], plan["ticket_count"]) == ("fixture", 3)
+        client.post(f"{base}/approve", headers=auth(token)).raise_for_status()

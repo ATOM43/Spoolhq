@@ -12,6 +12,7 @@ from spoolhq.services.planner import (
 )
 from spoolhq.services.runloop import PlanRun
 from spoolhq.services.scheduler import PlanProblem
+from spoolhq.services.stack import PlannedStack
 
 
 class GeneratePlan(BaseModel):
@@ -31,8 +32,8 @@ class PlanApproved(BaseModel):
 class PlanProblemView(BaseModel):
     code: str
     """``cycle``, ``unknown_dependency``, ``duplicate_id``, ``missing_done_when``,
-    ``invalid_ticket``, ``invalid_check`` or, as warnings only, ``unanchored_criteria``,
-    ``undeclared_interface``, ``unvalidated_checks`` and ``ui_spec``."""
+    ``invalid_ticket``, ``invalid_check``, ``stack_changed`` or, as warnings only,
+    ``unanchored_criteria``, ``undeclared_interface``, ``unvalidated_checks`` and ``ui_spec``."""
     message: str
     ticket_ids: list[str]
     """The tickets it is about; a cycle's members in work order."""
@@ -68,6 +69,26 @@ class PlanRunView(BaseModel):
         )
 
 
+class PlanStackView(BaseModel):
+    """The template that approving the plan puts into the repository."""
+
+    template: str
+    summary: str | None
+    reason: str
+    """The agent's, one line (untrusted)."""
+    commands: dict[str, str]
+    """What ``project.yaml`` gets as ``commands``."""
+
+    @classmethod
+    def of(cls, stack: PlannedStack) -> "PlanStackView":
+        return cls(
+            template=stack.choice.template,
+            summary=stack.contract.summary,
+            reason=stack.choice.reason,
+            commands=stack.settings.commands.model_dump(exclude_none=True),
+        )
+
+
 class PlanView(BaseModel):
     state: PlanState
     generated_at: str | None
@@ -80,6 +101,8 @@ class PlanView(BaseModel):
     """``unanchored_criteria`` and ``undeclared_interface`` per ticket, one
     ``unvalidated_checks`` and one ``ui_spec``: shown, never blocking approval."""
 
+    stack: PlanStackView | None
+    """Set while a draft made for a chosen template waits for approval."""
     run: PlanRunView | None
 
     @classmethod
@@ -91,6 +114,7 @@ class PlanView(BaseModel):
             total_h=plan.total_h,
             problems=[_view(p) for p in plan.problems],
             warnings=[_view(p) for p in plan.warnings],
+            stack=PlanStackView.of(plan.stack) if plan.stack is not None else None,
             run=PlanRunView.of(run) if run is not None else None,
         )
 

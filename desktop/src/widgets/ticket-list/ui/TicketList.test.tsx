@@ -56,6 +56,7 @@ const PLAN: Plan = {
   total_h: 0,
   problems: [],
   warnings: [],
+  stack: null,
   run: null,
 };
 
@@ -387,6 +388,7 @@ describe("Tickets tab", () => {
         },
       ],
       warnings: [],
+      stack: null,
       run: null,
     };
     show();

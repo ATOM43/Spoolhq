@@ -97,16 +97,22 @@ def test_create_an_empty_project_and_poll_it(
     assert job["rollback"] is None
     assert run_git(repo, "log", "--format=%s").strip() == "Initial commit (SpoolHQ)"
 
-    # No test command: the panel says why, and the scheduler refuses to run.
+    # A plan chooses its stack, so nothing is missing yet; but no ticket can run.
     detail = client.get("/api/projects/demo", headers=auth(token)).json()
-    assert detail["next_ticket"] is None
-    assert detail["idle"]["code"] == "no_commands"
-    assert detail["idle"]["message"] == "Set the stack commands in project.yaml first"
+    assert (detail["next_ticket"], detail["idle"]) == (None, None)
     run = client.post("/api/projects/demo/run/next", headers=auth(token))
     assert run.status_code == 409
     assert run.json()["error"]["message"] == "Set the stack commands in project.yaml first"
     plan = client.post("/api/projects/demo/plan/generate", headers=auth(token))
     assert plan.status_code == 409
+    assert plan.json()["error"]["message"] == "Write a spec first"
+
+    # With code in it, no template is chosen: the panel says what is missing.
+    (repo / "app.py").write_text("", encoding="utf-8")
+    run_git(repo, "add", "app.py")
+    detail = client.get("/api/projects/demo", headers=auth(token)).json()
+    assert detail["idle"]["code"] == "no_commands"
+    assert detail["idle"]["message"] == "Set the stack commands in project.yaml first"
 
 
 @pytest.mark.integration

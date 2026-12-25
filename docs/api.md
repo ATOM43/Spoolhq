@@ -36,7 +36,7 @@ The OpenAPI schema is at `/openapi.json` and `/docs` while the daemon runs. The 
 | `PUT /api/projects/{name}/tickets/{id}` | `{"meta", "body"}` with `If-Match`; see [Editing a ticket](#editing-a-ticket) |
 | `POST /api/projects/{name}/tickets/{id}/unblock` | `{"note", "reset_retries"}`: continue a blocked ticket's run with a new attempt whose prompt has the note (`note` 1 character or more, else 422; `reset_retries` default true gives the run its full gate and review retries again; 409 `not_blocked`) |
 | `POST /api/projects/{name}/tickets/{id}/approve` (`/integrate`), `/reject`, `/discard` | see [run-loop.md](run-loop.md#api-and-cli) |
-| `GET /api/projects/{name}/plan` | the [plan summary](#plan-summary): `state`, `generated_at`, `ticket_count`, `total_h`, `problems`, `run` |
+| `GET /api/projects/{name}/plan` | the [plan summary](#plan-summary): `state`, `generated_at`, `ticket_count`, `total_h`, `problems`, `stack`, `run` |
 | `GET /api/projects/{name}/plan/ui-spec` | the [plan's UI spec](#the-plans-ui-spec) in parts; 404 without one |
 | `POST /api/projects/{name}/plan/cancel` | stops the planner and returns its run; 409 `conflict` when none is running ([planner.md](planner.md#api)) |
 | `POST /api/projects/{name}/plan/generate`, `/plan/approve` | see [planner.md](planner.md#api); approve answers 409 `plan_invalid` with the problems while [any exist](#plan-summary) |
@@ -139,7 +139,7 @@ Each preset is written as `project.yaml` [`merge_policy`](merge-policy.md) keys:
 
 ### Projects without commands
 
-Stack commands are optional in `project.yaml`. Without a `test` command a project can't plan or run tickets: `run/next` and `plan/generate` answer 409 "Set the stack commands in project.yaml first", and the project detail's `idle` has code `no_commands` with that message.
+Stack commands are optional in `project.yaml`. Without a `test` command a project can't run tickets. While its repository is empty, a plan [chooses its stack](planner.md#choosing-the-stack): `plan/generate` works once there is a spec (409 "Write a spec first" before), `next_ticket` is null, and `idle` is null or `plan_not_approved`. Drafting a ticket answers 409 "Generate a plan first; it chooses the stack". In any other project without a `test` command, `run/next` and `plan/generate` answer 409 "Set the stack commands in project.yaml first", and the project detail's `idle` has code `no_commands` with that message.
 
 ## Plan summary
 
@@ -150,7 +150,8 @@ Stack commands are optional in `project.yaml`. Without a `test` command a projec
 | `state` | `planning` while the planner runs in this daemon, else `draft` (any draft ticket), `approved` (tickets, none draft) or `none` (no tickets) |
 | `generated_at` | when the planner last wrote the plan (`.spoolhq/plan.json`), or null |
 | `ticket_count`, `total_h` | the drafts and their summed estimate while the plan is a draft (what approving moves), every ticket otherwise |
-| `problems` | each `{code, message, ticket_ids}`, in this order: `invalid_ticket` (a file that doesn't load; `ticket_ids` from its file name), `unknown_dependency` (the ticket and the missing id), `cycle` (its members in work order, from the lowest id: `T07`, `T08`, `T09` for T07 → T08 → T09 → T07), `duplicate_id`, `missing_done_when` (a ticket that isn't done and has no "Done when" items) |
+| `problems` | each `{code, message, ticket_ids}`, in this order: `invalid_ticket` (a file that doesn't load; `ticket_ids` from its file name), `unknown_dependency` (the ticket and the missing id), `cycle` (its members in work order, from the lowest id: `T07`, `T08`, `T09` for T07 → T08 → T09 → T07), `duplicate_id`, `missing_done_when` (a ticket that isn't done and has no "Done when" items), `stack_changed` (the project is no longer what the plan's template was chosen for) |
+| `stack` | the template that approving puts into the repository, or null: `{template, summary, reason, commands}`. Set while a draft made for a [chosen template](planner.md#choosing-the-stack) waits for approval. `reason` is the agent's text (untrusted) |
 | `run` | the planner's latest run, or null: `{id, attempt, status, reason, started_at, ended_at}`. `runs/current` may be a ticket's run at the same time, so follow the planner here. The acceptance-case run after an approval is not one of these |
 
 `POST …/plan/approve` checks the same problems first. With any, it answers 409 and changes no file:

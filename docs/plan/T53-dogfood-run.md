@@ -1,6 +1,6 @@
 ### T53 · Dogfood run
 
-SpoolHQ builds the dashboard from its spec; the hidden tests decide. *Depends on: T25, T111 · 3 h*
+SpoolHQ builds the dashboard from its spec; the hidden tests decide. *Depends on: T25, T111, T124 · 3 h*
 
 - A fresh project from the fastapi-react template, in its own repo, with only the benchmark's spec and inputs copied in.
 - The planner drafts the plan; the user reviews and approves it.

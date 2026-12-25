@@ -26,6 +26,7 @@ from spoolhq.services.planner import (
     declared_gates,
     generate_plan,
     unvalidated_warning,
+    waiting_stack,
 )
 from spoolhq.services.projects import ProjectError, load_project, project_dir
 from spoolhq.services.runloop import author_plan, cases_to_write, ensure_ui_spec
@@ -37,6 +38,7 @@ from spoolhq.services.scheduler import (
     summary,
     validate_plan,
 )
+from spoolhq.services.stack import ensure_stack
 from spoolhq.services.tickets import InvalidTicket, TicketError, TicketListing, list_tickets
 
 plan_app = typer.Typer(
@@ -150,14 +152,19 @@ def make_runner(project: str) -> AgentRunner:
 
 def _problem_lines(project: str, listing: TicketListing) -> list[str]:
     """The plan's problems, then once, unindented, the note on items with no check."""
+    projects_dir = settings().projects_dir
     try:
-        loaded = load_project(project, projects_dir=settings().projects_dir)
+        loaded = load_project(project, projects_dir=projects_dir)
+        if waiting := waiting_stack(loaded, project_dir(project, projects_dir)):
+            loaded = waiting.stack.settings
     except ProjectError as exc:
         fail(f"error: {exc}")
     gates, home = declared_gates(loaded), notes_home(FolderFiles(loaded.repo_path))
     problems = [problem.message for problem in validate_plan(listing.tickets)]
     problems += [error for ticket in listing.invalid for error in ticket.errors]
     problems += [problem.message for problem in check_problems(listing.tickets, gates, home)]
+    if waiting is not None and waiting.problem:
+        problems.append(waiting.problem)
     notes = [f"note: {w.message}" for w in unvalidated_warning(listing.tickets)]
     return ([f"  {problem}" for problem in problems] or ["  none"]) + notes
 
@@ -200,7 +207,8 @@ def generate_command(
     ] = None,
 ) -> None:
     """Run the planner on the project's CONTEXT.md and write draft tickets. A design run
-    writes the UI spec (UI.md) first, unless context.ui_spec is false."""
+    writes the UI spec (UI.md) first, unless context.ui_spec is false. In a project with
+    no code and no commands, a template is chosen before that; approving applies it."""
     projects_dir = settings().projects_dir
     description = None
     if template_description is not None:
@@ -211,14 +219,28 @@ def generate_command(
     typer.echo("planning… (this can take a few minutes)", err=True)
     runner = make_runner(project)
     try:
+        loaded, stack = load_project(project, projects_dir=projects_dir), None
+        if loaded.commands.test is None:
+            chosen = ensure_stack(
+                loaded,
+                runner,
+                projects_dir=projects_dir,
+                home=home_dir(),
+                cancel=threading.Event(),
+            )
+            if (stack := chosen.stack) is None:
+                fail(f"error: {chosen.error}")
+            typer.echo(f"stack: {stack.choice.template}")
+            typer.echo(f"  {stack.choice.reason}")
         step = ensure_ui_spec(
-            load_project(project, projects_dir=projects_dir),
+            loaded,
             runner,
             projects_dir=projects_dir,
             home=home_dir(),
             template_description=description,
             cancel=threading.Event(),
             report=lambda line: typer.echo(line, err=True),
+            stack=stack,
         )
         if step.error is not None:
             fail(f"error: {step.error}")
@@ -235,6 +257,7 @@ def generate_command(
             template_description=description,
             cancel=threading.Event(),
             ui_spec=step.text,
+            stack=stack,
         )
     except (PlannerError, ProjectError, BackendUnavailableError) as exc:
         fail(f"error: {exc}")
@@ -274,13 +297,20 @@ def show_command(project: ProjectArg) -> None:
 
 @plan_app.command("approve")
 def approve_command(project: ProjectArg) -> None:
-    """Check the whole plan, move every draft to ready, then write and commit the approved
-    tickets' acceptance cases (the planner's backend, as approval in the app does)."""
+    """Check the whole plan, put the template it was made for into the repository, move
+    every draft to ready, then write and commit the approved tickets' acceptance cases (the
+    planner's backend, as approval in the app does)."""
     projects_dir = settings().projects_dir
     try:
+        loaded = load_project(project, projects_dir=projects_dir)
+        waiting = waiting_stack(loaded, project_dir(project, projects_dir))
         approved = approve_plan(project, projects_dir=projects_dir)
-    except PlannerError as exc:
+    except (PlannerError, ProjectError) as exc:
         fail(f"error: {exc}")
+    if waiting is not None:
+        commands = waiting.stack.settings.commands.model_dump(exclude_none=True)
+        typer.echo(f"put {waiting.stack.choice.template} into the repository")
+        typer.echo(f"set in project.yaml: {', '.join(commands)}")
     typer.echo(f"approved {len(approved)} tickets: {', '.join(approved)}")
     tickets = cases_to_write(project, approved, projects_dir=projects_dir)
     if not tickets:

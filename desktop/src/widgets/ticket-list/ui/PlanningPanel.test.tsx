@@ -60,6 +60,7 @@ const PLANNING: Plan = {
   total_h: 0,
   problems: [],
   warnings: [],
+  stack: null,
   run: PLAN_RUN,
 };
 const SPEC: UiSpec = {

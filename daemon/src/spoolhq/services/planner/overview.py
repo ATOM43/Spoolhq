@@ -10,10 +10,11 @@ from typing import Literal
 from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.planner.checks import declared_gates, unvalidated_warning
 from spoolhq.services.planner.criteria import criteria_warnings, interface_warnings
-from spoolhq.services.planner.store import PLAN_FILE, plan_problems
+from spoolhq.services.planner.store import PLAN_FILE, plan_problems, waiting_stack
 from spoolhq.services.planner.ui_spec_view import ui_spec_warning
 from spoolhq.services.projects import load_project, project_dir
 from spoolhq.services.scheduler import PlanProblem
+from spoolhq.services.stack import PlannedStack
 from spoolhq.services.tickets import list_tickets
 
 PlanState = Literal["none", "planning", "draft", "approved"]
@@ -32,6 +33,8 @@ class PlanOverview:
     """``unanchored_criteria`` and ``undeclared_interface`` per ticket, one
     ``unvalidated_checks`` for items with no check, and one ``ui_spec`` for what to look
     at in a draft's UI spec: shown in the banner, never blocking approval."""
+    stack: PlannedStack | None = None
+    """What approving the drafts puts into the repository."""
 
 
 def _generated_at(workspace: Path) -> str | None:
@@ -47,24 +50,31 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
     invalid ``project.yaml``."""
     listing = list_tickets(project, projects_dir=projects_dir)
     settings = load_project(project, projects_dir=projects_dir)
-    gates, home = declared_gates(settings), notes_home(FolderFiles(settings.repo_path))
+    workspace = project_dir(project, projects_dir)
     drafts = [ticket for ticket in listing.tickets if ticket.meta.status == "draft"]
+    waiting = waiting_stack(settings, workspace) if drafts else None
+    if waiting is not None:
+        settings = waiting.stack.settings
+    gates, home = declared_gates(settings), notes_home(FolderFiles(settings.repo_path))
     state: PlanState = (
         "planning" if planning else "draft" if drafts else "approved" if listing.tickets else "none"
     )
     counted = drafts or listing.tickets
     hours = sum((Decimal(str(ticket.meta.estimate_h)) for ticket in counted), Decimal(0))
-    workspace = project_dir(project, projects_dir)
+    problems = plan_problems(listing.tickets, listing.invalid, gates=gates, home=home)
+    if waiting is not None and waiting.problem:
+        problems.append(PlanProblem("stack_changed", (), waiting.problem))
     return PlanOverview(
         state=state,
         generated_at=_generated_at(workspace),
         ticket_count=len(counted),
         total_h=float(hours),
-        problems=tuple(plan_problems(listing.tickets, listing.invalid, gates=gates, home=home)),
+        problems=tuple(problems),
         warnings=(
             *criteria_warnings(listing.tickets),
             *interface_warnings(listing.tickets),
             *unvalidated_warning(listing.tickets),
             *(ui_spec_warning(settings, workspace) if drafts else ()),
         ),
+        stack=waiting.stack if waiting else None,
     )

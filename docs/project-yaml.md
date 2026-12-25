@@ -101,7 +101,7 @@ run:
 | `template.ref` | no | | The resolved commit for a git template (or a local git work tree), SpoolHQ's version for a built-in; left out for a plain folder. |
 | `commands.install` | no | | Non-empty command the gates run to install dependencies. It runs without a shell ([gates](gates.md#no-shell)): no `&&`, `\|\|`, `\|`, `;`, `>`, `<`, `` ` `` or `$(`; put anything longer in a justfile recipe. |
 | `commands.lint` | no | | Non-empty lint command; same rules. |
-| `commands.test` | no | | Non-empty test command; same rules. Without it the project can't plan or run tickets ("Set the stack commands in project.yaml first"). The planner ends every ticket's "Done when" with `` `<test command>` passes ``. |
+| `commands.test` | no | | Non-empty test command; same rules. Without it the project can't run tickets, and only an empty repository can be planned, since its plan [chooses the stack](planner.md#choosing-the-stack); any other says "Set the stack commands in project.yaml first". The planner ends every ticket's "Done when" with `` `<test command>` passes ``. |
 | `commands.format`, `commands.format_check`, `commands.smoke`, `commands.start` | no | | Non-empty commands; same rules. `format_check` (or else, in the run loop only, `format`) is the [format gate](gates.md#format)'s command and `format` the formatting repair's; `smoke` is the [smoke gate](gates.md#smoke)'s; `start` (long-running) is checked by the template contract check. |
 | `agents.default` | no | `claude-code-cli` | A known backend: `claude-code-cli`, `codex-cli` or `claude-agent-sdk` ([agents](agents.md#roles-and-backends)). |
 | `agents.planner`, `agents.implementer`, `agents.reviewer` | no | `agents.default` | Per-role override: a backend name (same values as `agents.default`), or a mapping `{backend, model}` with `backend` a name or `default` (the default when left out) and `model` the role's own model. `agents.planner` is the backend of the [planner](planner.md). `spool agents --project <name>` shows what each role uses. |
@@ -159,7 +159,7 @@ run:
 | `tracker.status_map.<status>` | no | `to do` for `draft` and `ready`, `in progress` for `running`, `awaiting_approval` and `blocked`, `complete` for `done` | The tracker status each ticket status shows as, compared case-insensitively; the list must have it ([status map](tracker.md#status-map)). |
 | `tracker.comment_on_runs` | no | `true` | Comment on the ticket's task when a run ends: outcome, attempts, usage and the PR or commit. |
 
-`spool init` and the app's New project write the commands you give, after running each once ([creation job](api.md#creating-a-project)); an empty repo may start with none. With `--template`, they default to the template's `spoolhq-template.yaml`, and the template's description is saved next to `project.yaml` as `TEMPLATE.md`, which the [planner](planner.md) reads.
+`spool init` and the app's New project write the commands you give, after running each once ([creation job](api.md#creating-a-project)); an empty repo may start with none; approving its first plan then writes the commands, `template`, coverage settings and acceptance folder of the [template it chose](planner.md#choosing-the-stack), and leaves what you set. With `--template`, they default to the template's `spoolhq-template.yaml`, and the template's description is saved next to `project.yaml` as `TEMPLATE.md`, which the [planner](planner.md) reads.
 
 ## Errors
 

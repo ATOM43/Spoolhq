@@ -74,3 +74,14 @@ def test_a_project_can_override_the_prompt(tmp_path: Path) -> None:
     (prompts / "planner.md.j2").write_text("{{ nope }}", "utf-8")
     with pytest.raises(PromptTemplateError, match="prompts/planner.md.j2: undefined variable"):
         render_planner_prompt("spec", NONE, "t", override_dir=prompts)
+
+
+def test_only_a_chosen_template_is_not_there_yet() -> None:
+    applied = render_planner_prompt("spec", NONE, "t", template_description="FastAPI")
+    assert "- The template described below has already been applied to the repository." in applied
+    assert "\n## The applied template\n" in applied
+    chosen = render_planner_prompt(
+        "spec", NONE, "t", template_description="FastAPI", template_pending=True
+    )
+    assert "already been applied" not in chosen and "no ticket sets it up" in chosen
+    assert "\n## The chosen template\n" in chosen

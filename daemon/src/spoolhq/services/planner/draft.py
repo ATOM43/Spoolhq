@@ -34,13 +34,13 @@ from spoolhq.services.planner.model import MAX_ESTIMATE_H, PlannerError, clean_t
 from spoolhq.services.planner.planner import PLANNER_MAX_TURNS, PROMPTS_DIR, read_spec
 from spoolhq.services.planner.prompt import render_draft_prompt
 from spoolhq.services.projects import (
-    NO_TEST_COMMAND,
     ProjectError,
     has_spec,
     load_project,
     project_dir,
 )
 from spoolhq.services.scheduler import TicketProblem, ticket_problems
+from spoolhq.services.stack import no_commands_reason
 from spoolhq.services.tickets import (
     ALLOW_DELETIONS,
     Ticket,
@@ -249,7 +249,7 @@ def draft_tickets(
         raise PlannerError(f"fix the invalid ticket files first: {names}")
     test_command = settings.commands.test
     if test_command is None:
-        raise PlannerError(NO_TEST_COMMAND)
+        raise PlannerError(no_commands_reason(settings))
     workspace = project_dir(project, projects_dir)
     spec = read_spec(workspace) if has_spec(project, projects_dir=projects_dir) else None
     policy = AgentPolicy.read_only_for(settings.repo_path, home, role="planner")

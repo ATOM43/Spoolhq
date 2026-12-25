@@ -133,7 +133,8 @@ def tickets_lock(workspace: Path) -> Iterator[None]:
 def ticket_files_lock(workspace: Path) -> Iterator[None]:
     """Both locks a change to ticket files takes, always in this order: the project's edit
     lock (this process), then ``tickets_lock`` (every process). Neither is reentrant. Hold
-    it only while files are read and written, never while an agent, a gate or git runs."""
+    it only while files are read and written, never while an agent, a gate or git runs; only
+    ``approve_plan`` runs git under it, to apply a project's template with its tickets."""
     with edit_lock(workspace), tickets_lock(workspace):
         yield
 

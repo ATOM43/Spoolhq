@@ -1,6 +1,7 @@
 """Plan generation on the daemon: ``generate_plan`` in a worker thread, recorded in the
 run log as a run of kind ``plan`` with one attempt and its usage. The design run that
-writes the UI spec (``ui_spec.ensure_ui_spec``) comes first, in the same attempt.
+writes the UI spec (``ui_spec.ensure_ui_spec``) comes first, in the same attempt, and in a
+project without commands the choice of its template (``stack.ensure_stack``) before that.
 
 The checks that need no agent (the project, ``CONTEXT.md``, valid ticket files) run
 before the run starts, so the caller gets those errors at once; one plan per project
@@ -36,7 +37,7 @@ from spoolhq.services.planner import (
     read_spec,
     read_ui_spec,
 )
-from spoolhq.services.projects import NO_TEST_COMMAND, Project, load_project, project_dir
+from spoolhq.services.projects import Project, load_project, project_dir
 from spoolhq.services.runloop.acceptance import author_plan, cases_to_write
 from spoolhq.services.runloop.lock import refuse_deleted
 from spoolhq.services.runloop.model import (
@@ -60,6 +61,13 @@ from spoolhq.services.runs import (
     RunStatus,
     append_transcript,
     latest_plan_run,
+)
+from spoolhq.services.stack import (
+    PlannedStack,
+    StackError,
+    StackResult,
+    check_choosable,
+    ensure_stack,
 )
 from spoolhq.services.tickets import Ticket
 
@@ -145,8 +153,8 @@ class PlanJobs:
         workspace = self._workspace(project)
         with user_errors():
             settings = load_project(project, projects_dir=self.projects_dir)
-        if settings.commands.test is None:
-            raise RunLoopError(NO_TEST_COMMAND)
+            if settings.commands.test is None:
+                check_choosable(settings, projects_dir=self.projects_dir)
         if self.runner is None and (problem := role_problem(settings.agents, "planner", self.home)):
             raise RunLoopError(problem)
         runner = self.runner or settings.agents.runner_for("planner")
@@ -199,11 +207,33 @@ class PlanJobs:
             append_transcript(attempt, message)
 
         error: str | None = None
+        stack: PlannedStack | None = None
+        code_map: str | None = None
         try:
-            steps.start("code_map")
-            code_map = folder_code_map(settings, project_dir(project, self.projects_dir))
-            steps.end("passed" if code_map else "skipped")
-            if not cancel.is_set():
+            if settings.commands.test is None:
+                steps.start("stack")
+                chosen = ensure_stack(
+                    settings,
+                    runner,
+                    projects_dir=self.projects_dir,
+                    home=self.home,
+                    cancel=cancel,
+                    on_raw=on_raw,
+                    on_event=recorder,
+                    on_retry=steps.retry,
+                )
+                if chosen.run is not None:
+                    self._add_usage(run_log, attempt, chosen.run)
+                stack, error = chosen.stack, chosen.error
+                if stack is not None:
+                    line = f"stack: {stack.choice.template}: {stack.choice.reason}"
+                    record_phase(run_log, attempt.run_id, "stack", line, attempt)
+                    steps.end("skipped" if chosen.reused else "passed", chosen.reused)
+            if error is None:
+                steps.start("code_map")
+                code_map = folder_code_map(settings, project_dir(project, self.projects_dir))
+                steps.end("passed" if code_map else "skipped")
+            if error is None and not cancel.is_set():
                 steps.start("ui_spec", running=settings.context.ui_spec)
                 step = ensure_ui_spec(
                     settings,
@@ -217,6 +247,7 @@ class PlanJobs:
                     cancel=cancel,
                     code_map=code_map,
                     report=report,
+                    stack=stack,
                 )
                 if step.run is not None:
                     self._add_usage(run_log, attempt, step.run)
@@ -240,6 +271,7 @@ class PlanJobs:
                     cancel=cancel,
                     code_map=code_map,
                     ui_spec=step.text,
+                    stack=stack,
                 )
                 for line in result.renumbered:
                     record_phase(run_log, attempt.run_id, "plan", line, attempt)
@@ -248,7 +280,9 @@ class PlanJobs:
                     steps.end("passed")
         except Exception as exc:
             logger.exception("plan generation failed", extra={"project": project})
-            error = str(exc) if isinstance(exc, PlannerError) else f"internal error: {exc}"
+            error = (
+                str(exc) if isinstance(exc, PlannerError | StackError) else f"internal error: {exc}"
+            )
         try:
             written = result is not None and result.error is None
             cancelled = cancel.is_set() and not written
@@ -258,7 +292,9 @@ class PlanJobs:
             logger.exception("cannot record the plan run", extra={"project": project})
 
     @staticmethod
-    def _add_usage(run_log: RunLog, attempt: Attempt, used: PlanResult | UiSpecResult) -> None:
+    def _add_usage(
+        run_log: RunLog, attempt: Attempt, used: PlanResult | UiSpecResult | StackResult
+    ) -> None:
         run_log.record_usage(
             attempt.id,
             used.input_tokens,

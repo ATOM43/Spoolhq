@@ -14,6 +14,7 @@ from tests.conftest import (
     dashboard_plan,
     design_answer,
     plan_transcript,
+    stack_transcript,
 )
 
 runner = CliRunner()
@@ -415,3 +416,27 @@ def test_generate_names_the_items_still_failing_after_the_re_ask(
     assert result.exit_code == 0, result.output
     assert "1 items still fail the check rules after a re-ask;" in result.stdout
     assert '  T01 item 1 "PROGRESS.md has an entry": names PROGRESS.md' in result.stdout
+
+
+@pytest.mark.usefixtures("git_identity")
+def test_an_empty_project_gets_its_stack(
+    empty_project: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    none = stack_transcript(tmp_path / "none.jsonl", None, "It needs Go")
+    use_planner(monkeypatch, none)
+    failed = runner.invoke(app, ["plan", "generate", "demo"])
+    assert failed.exit_code == 1
+    assert "error: No built-in template fits this spec: It needs Go. Name one" in failed.stderr
+
+    use_planner(monkeypatch, stack_transcript(tmp_path / "stack.jsonl"), DASHBOARD_PLAN)
+    result = runner.invoke(app, ["plan", "generate", "demo"])
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines()[:2] == ["stack: fixture", "  It fits"]
+    assert runner.invoke(app, ["plan", "show", "demo"]).stdout.endswith("problems:\n  none\n")
+
+    approved = runner.invoke(app, ["plan", "approve", "demo"])
+    assert approved.exit_code == 0, approved.output
+    assert approved.stdout.splitlines()[:2] == [
+        "put fixture into the repository",
+        "set in project.yaml: install, lint, test",
+    ]

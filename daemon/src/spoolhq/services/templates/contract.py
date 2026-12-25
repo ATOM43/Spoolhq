@@ -97,6 +97,20 @@ class TemplateContract(_Strict):
     """Where its projects keep acceptance cases, set as ``gates.acceptance_dir``."""
 
 
+def contract_settings(contract: TemplateContract) -> dict[str, dict[str, Any]]:
+    """What a project gets from its template in ``project.yaml`` besides the commands, by
+    section."""
+    gates = {
+        name: value
+        for name in ("coverage_report", "coverage_floor", "acceptance_dir")
+        if (value := getattr(contract, name)) is not None
+    }
+    found: dict[str, dict[str, Any]] = {"gates": gates} if gates else {}
+    if contract.sample_data is not None:
+        found["context"] = {"sample_data_dir": contract.sample_data}
+    return found
+
+
 def _message(line: str, label: str) -> str:
     prefix = f"template {label!r}: {CONTRACT_FILE}"
     for command in REQUIRED_COMMANDS:

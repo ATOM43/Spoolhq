@@ -2129,6 +2129,22 @@ export interface components {
             /** Ended At */
             ended_at: string | null;
         };
+        /**
+         * PlanStackView
+         * @description The template that approving the plan puts into the repository.
+         */
+        PlanStackView: {
+            /** Template */
+            template: string;
+            /** Summary */
+            summary: string | null;
+            /** Reason */
+            reason: string;
+            /** Commands */
+            commands: {
+                [key: string]: string;
+            };
+        };
         /** PlanStarted */
         PlanStarted: {
             /** Run Id */
@@ -2178,6 +2194,7 @@ export interface components {
             problems: components["schemas"]["PlanProblemView"][];
             /** Warnings */
             warnings: components["schemas"]["PlanProblemView"][];
+            stack: components["schemas"]["PlanStackView"] | null;
             run: components["schemas"]["PlanRunView"] | null;
         };
         /**

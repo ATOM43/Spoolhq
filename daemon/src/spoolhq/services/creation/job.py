@@ -32,6 +32,7 @@ from spoolhq.services.projects import ProjectError, init_project
 from spoolhq.services.templates import (
     TemplateError,
     check_safe,
+    contract_settings,
     init_repo,
     load_contract,
     open_template,
@@ -250,14 +251,7 @@ class Runner:
             template = {"name": contract.name, "source": found.source, "ref": found.ref}
             self.template_name = contract.name
             description = contract.description
-            if contract.coverage_report is not None:
-                extra.setdefault("gates", {})["coverage_report"] = contract.coverage_report
-            if contract.coverage_floor is not None:
-                extra.setdefault("gates", {})["coverage_floor"] = contract.coverage_floor
-            if contract.acceptance_dir is not None:
-                extra.setdefault("gates", {})["acceptance_dir"] = contract.acceptance_dir
-            if contract.sample_data is not None:
-                extra["context"] = {"sample_data_dir": contract.sample_data}
+            extra |= contract_settings(contract)  # the request sets neither section
             # The checked gates come from the request; these only from the template.
             for name in OPTIONAL_COMMANDS:
                 if value := getattr(contract.commands, name):

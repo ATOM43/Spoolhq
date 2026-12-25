@@ -10,9 +10,11 @@ error while swapping them in puts the old files back.
 
 import hashlib
 import json
+import logging
 import re
 import threading
 from collections.abc import Collection, Mapping, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -33,6 +35,14 @@ from spoolhq.services.scheduler import (
     used_ids,
     validate_plan,
 )
+from spoolhq.services.stack import (
+    STACK_FILE,
+    PlannedStack,
+    apply_stack,
+    can_choose,
+    planned_stack,
+    read_choice,
+)
 from spoolhq.services.tickets import (
     InvalidTicket,
     Ticket,
@@ -45,7 +55,12 @@ from spoolhq.services.tickets import (
 from spoolhq.services.tickets.errors import source_name
 from spoolhq.services.tickets.store import FILE_NAME_RE
 
+logger = logging.getLogger(__name__)
+
 PLAN_FILE = ".spoolhq/plan.json"
+STACK_CHANGED = (
+    "The repository or project.yaml changed since the plan was made. Generate the plan again"
+)
 
 
 def sha256(data: bytes) -> str:
@@ -230,18 +245,21 @@ def write_plan(
     projects_dir: Path,
     cancel: threading.Event | None = None,
     now: datetime | None = None,
+    template: str | None = None,
 ) -> Written | None:
     """Write ``drafts`` (file name → text) against the tickets there are now, read again under
     ``ticket_files_lock``: the drafts the planner wrote and nobody edited since are replaced,
     everything else is kept, and a new ticket whose number was taken gets the next free one.
-    The new hashes go to ``plan.json``. None, with nothing changed, if ``cancel`` is set."""
+    The new hashes go to ``plan.json``, with the ``template`` the plan waits for. None,
+    with nothing changed, if ``cancel`` is set."""
     workspace = project_dir(project, projects_dir)
     try:
         used = used_ids(project, workspace, projects_dir=projects_dir)  # runs git, so before
         with ticket_files_lock(workspace):
             if cancel is not None and cancel.is_set():
                 return None
-            return _write_plan(project, drafts, used, projects_dir, now or datetime.now(UTC))
+            at = now or datetime.now(UTC)
+            return _write_plan(project, drafts, used, projects_dir, at, template)
     except (OSError, TicketError, SchedulerError) as exc:
         raise PlannerError(f"cannot write the plan; nothing changed: {exc}") from exc
 
@@ -252,6 +270,7 @@ def _write_plan(
     used: Collection[str],
     projects_dir: Path,
     now: datetime,
+    template: str | None,
 ) -> Written:
     workspace = project_dir(project, projects_dir)
     folder = tickets_dir(project, projects_dir=projects_dir)
@@ -268,13 +287,15 @@ def _write_plan(
         files[f"{renamed.get(ticket_id, ticket_id)}-{rest}"] = rename_ids(text, renamed)
     ids = {name.split("-", 1)[0]: name for name in files}
     gone = [ticket for ticket in existing.replaceable if ticket.file_name not in files]
-    record = {
+    record: dict[str, object] = {
         "generated_at": now.isoformat(timespec="seconds"),
         "tickets": {
             ticket_id: sha256(files[ids[ticket_id]].encode("utf-8"))
             for ticket_id in sorted(ids, key=id_key)
         },
     }
+    if template is not None:
+        record["template"] = template
     writes = {folder / name: text for name, text in files.items()}
     writes[workspace / PLAN_FILE] = json.dumps(record, indent=2) + "\n"
     _replace_all(writes, [folder / ticket.file_name for ticket in gone])
@@ -317,23 +338,52 @@ def plan_problems(
     return problems + check_problems(tickets, gates, home)
 
 
+@dataclass(frozen=True)
+class WaitingStack:
+    """The template a draft plan was made for, which approving it applies."""
+
+    stack: PlannedStack
+    problem: str | None
+    """Why it can't be applied any more."""
+
+
+def waiting_stack(settings: Project, workspace: Path) -> WaitingStack | None:
+    """The stored choice while the plan in ``plan.json`` waits for it, else None."""
+    choice = read_choice(workspace)
+    try:
+        planned = json.loads((workspace / PLAN_FILE).read_text(encoding="utf-8"))["template"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if choice is None:
+        return None
+    same = planned == choice.template and can_choose(settings)
+    return WaitingStack(planned_stack(settings, choice), None if same else STACK_CHANGED)
+
+
 def approve_plan(project: str, *, projects_dir: Path) -> tuple[str, ...]:
-    """Move every draft to ``ready`` in one step, after checking the whole plan.
+    """Move every draft to ``ready`` in one step, after checking the whole plan. A plan
+    made for a chosen template first puts it into the repository (``apply_stack``).
 
     ``unanchored_criteria`` never blocks; the flag is stored on each approved ticket.
     Raises PlanInvalid listing every ``plan_problems`` problem, else PlannerError for
-    refused transitions or ``nothing to approve`` when there are no drafts; then
-    nothing changes. Returns the approved ids. Holds ``ticket_files_lock``.
+    refused transitions, a template that can't be applied or ``nothing to approve`` when
+    there are no drafts; then nothing changes. Returns the approved ids. Holds
+    ``ticket_files_lock``.
     """
     try:
-        settings = load_project(project, projects_dir=projects_dir)
         with ticket_files_lock(tickets_dir(project, projects_dir=projects_dir).parent):
+            # Read under the lock: applying a template writes the settings back.
+            settings = load_project(project, projects_dir=projects_dir)
             return _approve(project, settings, projects_dir)
     except (TicketError, ProjectError, TicketLockedError) as exc:
         raise PlannerError(str(exc)) from exc
 
 
 def _approve(project: str, settings: Project, projects_dir: Path) -> tuple[str, ...]:
+    workspace = project_dir(project, projects_dir)
+    waiting = waiting_stack(settings, workspace)
+    if waiting is not None:
+        settings = waiting.stack.settings
     listing = list_tickets(project, projects_dir=projects_dir)
     gates, home = declared_gates(settings), notes_home(FolderFiles(settings.repo_path))
     problems = plan_problems(listing.tickets, listing.invalid, gates=gates, home=home)
@@ -350,6 +400,8 @@ def _approve(project: str, settings: Project, projects_dir: Path) -> tuple[str, 
             refused.append(str(exc))
     if refused:
         raise PlannerError("cannot approve the plan: " + "; ".join(refused))
+    if waiting is not None and waiting.problem:
+        raise PlannerError(waiting.problem)
     folder = tickets_dir(project, projects_dir=projects_dir)
     writes: dict[Path, str] = {}
     for ticket in drafts:
@@ -357,9 +409,16 @@ def _approve(project: str, settings: Project, projects_dir: Path) -> tuple[str, 
         # Recomputed so the flag on the approved ticket reflects the user's edits.
         ticket.meta.unanchored_criteria = ticket_unanchored(ticket)
         writes[folder / ticket.file_name] = render_ticket(ticket)
+    applied = apply_stack(waiting.stack, projects_dir=projects_dir) if waiting else nullcontext()
     try:
-        _replace_all(writes, [])
+        with applied:
+            _replace_all(writes, [])
     except OSError as exc:
         names = ", ".join(source_name(ticket.file_name) for ticket in drafts)
         raise PlannerError(f"cannot approve; nothing changed ({names}): {exc}") from exc
+    if waiting is not None:
+        try:
+            (workspace / STACK_FILE).unlink(missing_ok=True)
+        except OSError:  # approved all the same; the next plan ignores the file
+            logger.warning("cannot delete the stored stack", extra={"project": project})
     return tuple(ticket.id for ticket in drafts)

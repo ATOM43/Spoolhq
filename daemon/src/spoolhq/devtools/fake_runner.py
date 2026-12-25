@@ -6,7 +6,8 @@ run on a real change: the failing version fails the test gate. Reviewer transcri
 their review's items from the prompt's "Done when" list, so they fit any ticket. The
 planner always returns the same three-ticket plan, after a design run that finds no UI
 (so a dev project with reference images can't plan); asked to draft tickets, it returns one
-draft built from the request, or two linked drafts when the request says "split". Only
+draft built from the request, or two linked drafts when the request says "split". An empty
+project gets the first built-in template; ``stack`` does that slowly enough to watch. Only
 ``ui-spec`` gets a real UI spec, slowly enough to watch the planning panel.
 """
 
@@ -16,6 +17,7 @@ from pathlib import Path
 
 from spoolhq.services.agents import FakeRunner
 from spoolhq.services.runloop import Agents
+from spoolhq.services.templates import builtin_names
 
 SCENARIOS_DIR = Path(__file__).parent / "scenarios"
 DELAY_S = 0.5
@@ -33,6 +35,7 @@ SCENARIOS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "plan": (("implement.jsonl",), ("review-approve.jsonl",)),
     "ticket-draft": (("implement.jsonl",), ("review-approve.jsonl",)),
     "ui-spec": (("implement.jsonl",), ("review-approve.jsonl",)),
+    "stack": (("implement.jsonl",), ("review-approve.jsonl",)),
 }
 
 _DONE_WHEN = re.compile(r"<done_when>(.*?)</done_when>", re.DOTALL)
@@ -71,14 +74,19 @@ def fill_review(prompt: str, transcript: str) -> str:
 _NO_UI = "<ui_spec>\n# UI spec\n\n## No UI\nThe fake runner designs nothing.\n</ui_spec>"
 
 
+_STACK = "<stack>{}</stack>"
+
+
 def fill_drafts(prompt: str, transcript: str) -> str:
     """The plan transcript for a planning prompt, ending with ``No UI`` for the design
-    run's; for a drafting prompt, the draft
+    run's and with the first built-in template for a stack choice; for a drafting prompt, the draft
     transcript with one draft from the request, or two (D2 after D1) if it says "split"."""
     found = _REQUEST.search(prompt)
-    if found is None and "\n<task>\n" in prompt:
+    if found is None and ("\n<task>\n" in prompt or "\n<templates>\n" in prompt):
+        choice = {"template": builtin_names()[0], "reason": "The fake runner takes the first one."}
+        answer = _NO_UI if "\n<task>\n" in prompt else _STACK.format(json.dumps(choice))
         lines = [json.loads(line) for line in transcript.splitlines()]
-        lines[-1]["result"] = _NO_UI
+        lines[-1]["result"] = answer
         return "\n".join(json.dumps(line) for line in lines)
     if found is None:
         return transcript
@@ -136,7 +144,7 @@ def dev_agents(scenario: str, *, delay_s: float = DELAY_S) -> Agents:
         planner=FakeRunner(
             SCENARIOS_DIR / "plan.jsonl",
             # Slow enough to watch the planning panel, and to cancel it.
-            delay_s=delay_s * 3 if scenario == "ui-spec" else delay_s,
+            delay_s=delay_s * 3 if scenario in ("ui-spec", "stack") else delay_s,
             cycle=True,
             render=fill_ui_spec if scenario == "ui-spec" else fill_drafts,
         ),

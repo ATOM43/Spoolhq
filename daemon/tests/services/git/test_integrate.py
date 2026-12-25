@@ -9,6 +9,7 @@ from spoolhq.services.git import (
     WorktreeManager,
     advance,
     commit_message,
+    commit_paths,
     commit_staged,
     conclude_merge,
     create_tag,
@@ -363,3 +364,17 @@ def test_symlinks_inside_the_repo_are_allowed(
     _stage_link(branch, path, target)
 
     assert outside_symlinks(branch, main_sha) == []
+
+
+@pytest.mark.usefixtures("git_identity")
+def test_commit_paths_leaves_what_else_is_staged(git_repo: Path) -> None:
+    for name in ("a[1].txt", "a1.txt", "b.txt"):
+        (git_repo / name).write_text("x\n", encoding="utf-8")
+    run_git(git_repo, "add", "a1.txt")
+    sha = commit_paths(git_repo, ["a[1].txt"], "one file")
+    assert head(git_repo) == sha
+    assert run_git(git_repo, "show", "--format=%s", "--name-only").split("\n\n") == [
+        "one file",
+        "a[1].txt\n",
+    ]
+    assert run_git(git_repo, "status", "--porcelain").splitlines() == ["A  a1.txt", "?? b.txt"]

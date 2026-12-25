@@ -264,6 +264,20 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "services.stack imports only agents, context, git, projects and templates"
+type = "forbidden"
+source_modules = ["spoolhq.services.stack"]
+forbidden_modules = [
+    "spoolhq.services.creation",
+    "spoolhq.services.planner",
+    "spoolhq.services.review",
+    "spoolhq.services.runs",
+    "spoolhq.services.scheduler",
+    "spoolhq.services.tickets",
+    "spoolhq.services.tracker",
+]
+
+[[tool.importlinter.contracts]]
 name = "services.creation imports only projects, templates, gates, git, agents and notes"
 type = "forbidden"
 source_modules = ["spoolhq.services.creation"]
@@ -294,6 +308,7 @@ source_modules = [
     "spoolhq.services.review",
     "spoolhq.services.runs",
     "spoolhq.services.scheduler",
+    "spoolhq.services.stack",
     "spoolhq.services.templates",
     "spoolhq.services.tickets",
     "spoolhq.services.tracker",

@@ -2,7 +2,7 @@
 
 A template is a project skeleton a new project's repository is generated from (`spool init --template`, or the app's New project). The generated repo already installs, lints and tests clean, so the planner starts from real work instead of setup. Templates are [Copier](https://copier.readthedocs.io/) templates with one extra file, `spoolhq-template.yaml`, that tells SpoolHQ the template's name, a description for the planner and the gate commands.
 
-The code is `services/templates/`: the contract in `contract.py`, sources in `sources.py`, the Copier call and `git init` in `generate.py`, and the contract check in `check.py`. It may import `services.projects`, `services.gates` and `services.git` (an import-linter contract forbids the rest). The creation job (`services/creation/`) and `spool templates list|check` (in `cli/templates.py`) call it.
+The code is `services/templates/`: the contract in `contract.py`, sources in `sources.py`, the Copier call and `git init` in `generate.py`, and the contract check in `check.py`. It may import `services.projects`, `services.gates` and `services.git` (an import-linter contract forbids the rest). The creation job (`services/creation/`), `services/stack/` and `spool templates list|check` (in `cli/templates.py`) call it.
 
 ## Sources
 
@@ -102,6 +102,10 @@ spool init <name> --repo <path> --template <built-in> [--install CMD --lint CMD 
 It runs the [creation job](api.md#creating-a-project), the same one as the app: the workspace, then Copier non-interactively with the template's defaults and `project_name` set to the project name, then the stack commands (the template's own unless given) once each, then `git init --initial-branch=main`, stage everything and commit `chore: generate from <template> <ref>` through the integration commit helper (hooks and signing disabled, nothing written to any git config; your git identity is needed). Copier's answers file, `.copier-answers.yml`, is committed, so `copier update` can work later (SpoolHQ doesn't run it). `project.yaml` gets the commands, a `template` block (`name`, `source`, `ref`; see [project-yaml](project-yaml.md)), and the description goes to `TEMPLATE.md`.
 
 `--repo` must not exist (its parent must) or be an empty folder. Any failed step [rolls back](api.md#rollback) what was created: the folder if SpoolHQ created it, its contents if it was empty before, and the workspace.
+
+## Applied by a plan
+
+A project whose repository has no code and no commands gets its template from the plan instead: the planner's backend [chooses a built-in](planner.md#choosing-the-stack) from the spec, using each one's `summary` and `description`, and [approving the plan](planner.md#approval) renders it with the same trust check, defaults and commit message. Files that are already there stay. Unlike in the creation job, the commands aren't run first.
 
 ## The contract check
 

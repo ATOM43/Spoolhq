@@ -53,6 +53,7 @@ from spoolhq.services.projects.yaml_io import write_atomic
 from spoolhq.services.runloop import RunLoop, RunLoopError
 from spoolhq.services.runs import RunLogError, RunRegistry, latest_phase, project_totals
 from spoolhq.services.scheduler import PlanError, explain_idle, next_ready, remaining_hours
+from spoolhq.services.stack import can_choose
 from spoolhq.services.tickets import TicketListing, list_tickets
 
 router = APIRouter(prefix="/api/projects", dependencies=[Security(bearer_scheme)])
@@ -205,8 +206,13 @@ def get_project(name: ProjectName, request: Request) -> ProjectDetail:
     except PlanError as exc:
         idle = IdleView(code="invalid_plan", ticket_ids=[], message=str(exc))
     if project is not None and project.commands.test is None:
+        if not can_choose(project):
+            idle = IdleView(code="no_commands", ticket_ids=[], message=NO_TEST_COMMAND)
+        elif next_ticket is not None and summary.draft:
+            idle = IdleView(
+                code="plan_not_approved", ticket_ids=[], message="the plan is not approved yet"
+            )
         next_ticket = None
-        idle = IdleView(code="no_commands", ticket_ids=[], message=NO_TEST_COMMAND)
     return ProjectDetail(
         **summary.model_dump(),
         repo=str(project.repo) if project else None,

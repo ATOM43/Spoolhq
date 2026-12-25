@@ -148,18 +148,26 @@ def unresolved_files(worktree: Path, conflicted: Sequence[str]) -> tuple[str, ..
     return tuple(sorted(left))
 
 
-def commit(worktree: Path, message: str, *, allow_empty: bool = False) -> str:
+def commit(
+    worktree: Path, message: str, *, allow_empty: bool = False, only: Path | None = None
+) -> str:
     """Commit what is staged (concluding a merge, even with no change); the new sha.
+    ``only`` is a file of NUL-separated paths: then just those, whatever else is staged.
 
     Hooks are disabled by ``run_git``; ``user.useConfigOnly`` refuses a guessed identity.
     """
-    empty = ["--allow-empty"] if allow_empty else []
+    options = ["--allow-empty"] if allow_empty else []
+    literal = []
+    if only is not None:
+        literal = ["--literal-pathspecs"]
+        options += ["--only", f"--pathspec-from-file={only}", "--pathspec-file-nul"]
     result = run_git(
         [
+            *literal,
             "-c",
             "user.useConfigOnly=true",
             "commit",
-            *empty,
+            *options,
             "--no-verify",
             "--quiet",
             "-m",
@@ -176,6 +184,17 @@ def commit(worktree: Path, message: str, *, allow_empty: bool = False) -> str:
             )
         raise command_error(result)
     return _git(worktree, "rev-parse", "HEAD").strip()
+
+
+def commit_paths(repo: Path, paths: Sequence[str], message: str) -> str:
+    """Commit exactly ``paths`` as they are on disk, ignored ones too; the new sha. What
+    else is staged stays staged. After a failure ``paths`` may be staged (``unstage``)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        spec = Path(tmp) / "paths"
+        spec.write_bytes("\0".join(paths).encode("utf-8"))
+        listed = (f"--pathspec-from-file={spec}", "--pathspec-file-nul")
+        _git(repo, "--literal-pathspecs", "add", "--force", *listed)
+        return commit(repo, message, only=spec)
 
 
 def conclude_merge(worktree: Path, message: str) -> str:

@@ -133,6 +133,7 @@ const PLAN: Plan = {
   total_h: 4,
   problems: [],
   warnings: [],
+  stack: null,
   run: null,
 };
 

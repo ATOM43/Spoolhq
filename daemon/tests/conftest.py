@@ -518,6 +518,34 @@ def plan_project(workspace: Path) -> Path:
 
 
 @pytest.fixture
+def empty_project(git_repo: Path, projects_dir: Path, builtin_fixture: str) -> Path:
+    """``demo`` without commands or code, with the dashboard spec and no design run. The one
+    built-in template is ``fixture``, with files, a ``.gitignore`` and coverage settings."""
+    from spoolhq.services.projects import init_project
+    from spoolhq.services.templates import sources
+
+    root = sources.builtin_root() / builtin_fixture
+    contract = root / "spoolhq-template.yaml"
+    extra = "summary: A fixture\ncoverage_report: cov.xml\ncoverage_floor: 80\n"
+    contract.write_text(contract.read_text(encoding="utf-8") + extra, encoding="utf-8")
+    (root / ".gitignore").write_text("*.log\n.venv/\n", encoding="utf-8")
+    (root / "app" / "core").mkdir(parents=True)
+    (root / "app" / "core" / "main.py").write_text("print()\n", encoding="utf-8")
+    extra_settings = {"context": {"ui_spec": False}}
+    workspace = init_project(
+        "demo", git_repo, projects_dir=projects_dir, commands={}, extra=extra_settings
+    ).path
+    shutil.copy(PLANNER_FIXTURES / "CONTEXT.md", workspace / "CONTEXT.md")
+    return workspace
+
+
+def stack_transcript(path: Path, template: str | None = "fixture", reason: str = "It fits") -> Path:
+    """A planner run that answers a stack choice."""
+    answer = json.dumps({"template": template, "reason": reason})
+    return plan_transcript(path, f"Chosen.\n<stack>{answer}</stack>")
+
+
+@pytest.fixture
 def ui_project(plan_project: Path) -> Path:
     """``plan_project`` with the design run on, as by default."""
     from spoolhq.services.projects import load_project, save_project

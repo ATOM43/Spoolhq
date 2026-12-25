@@ -173,6 +173,7 @@ def render_planner_prompt(
     shell_reads: bool = False,
     home: NotesHome = ROOT,
     ui_spec: str | None = None,
+    template_pending: bool = False,
 ) -> str:
     """The planner's prompt; ``override_dir`` is the workspace's ``prompts/`` folder.
     ``gates`` are the project's declared gates (``checks.declared_gates``).
@@ -180,12 +181,14 @@ def render_planner_prompt(
     ``evidence`` (``collect_evidence``'s parts) to ``evidence_chars``, last parts first.
     ``shell_reads``: the backend reads only through shell commands (Codex).
     ``home``: where SpoolHQ writes its notes, which no item may rest on.
-    ``ui_spec`` (untrusted): the plan's UI spec, or None without a UI."""
+    ``ui_spec`` (untrusted): the plan's UI spec, or None without a UI.
+    ``template_pending``: the template is chosen, and applied when the plan is approved."""
     variables: dict[str, Any] = {
         "spec": escape_closing_tag(spec, "spec"),
         "template": (
             escape_closing_tag(template_description, "template") if template_description else None
         ),
+        "template_pending": template_pending,
         "kept": _kept(existing.kept),
         "reusable": [ticket.id for ticket in existing.replaceable],
         "next_id": next_id(existing),

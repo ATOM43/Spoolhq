@@ -39,6 +39,7 @@ from spoolhq.services.projects import (
     project_dir,
 )
 from spoolhq.services.projects import template_description as stored_description
+from spoolhq.services.stack import PlannedStack
 
 PLANNER_MAX_TURNS = 30
 SPEC_FILE = "CONTEXT.md"
@@ -76,6 +77,7 @@ def generate_plan(
     cancel: threading.Event,
     code_map: str | None = None,
     ui_spec: str | None = None,
+    stack: PlannedStack | None = None,
 ) -> PlanResult:
     """Plan ``project`` from its ``CONTEXT.md`` and write the drafts.
 
@@ -83,14 +85,17 @@ def generate_plan(
     the workspace's ``TEMPLATE.md`` is used, if there is one. ``code_map`` is the code
     graph's summary, cut to ``context.code_map_chars``; the evidence inventory
     (``collect_evidence``) is cut to ``context.evidence_chars``. ``ui_spec`` is the checked
-    UI spec the plan must follow, None without a UI. ``on_retry`` is called before an
-    invalid answer is asked again. The tickets are written against what is there then
-    (``write_plan``); a ``cancel`` set by then writes nothing. Raises PlannerError before the
-    agent starts (bad project, invalid ticket files, no spec) and whatever
+    UI spec the plan must follow, None without a UI. With a ``stack`` that approval will
+    apply, its settings and description count instead of the project's. ``on_retry`` is
+    called before an invalid answer is asked again. The tickets are written against what is
+    there then (``write_plan``); a ``cancel`` set by then writes nothing. Raises PlannerError
+    before the agent starts (bad project, invalid ticket files, no spec) and whatever
     ``runner.run`` raises then; everything after the agent started is in the result.
     """
     try:
-        settings = load_project(project, projects_dir=projects_dir)
+        settings = stack.settings if stack else load_project(project, projects_dir=projects_dir)
+        if template_description is None and stack is not None:
+            template_description = stack.contract.description
         if template_description is None:
             # The description saved by `spool init --template` (TEMPLATE.md).
             template_description = stored_description(project, projects_dir=projects_dir)
@@ -177,6 +182,7 @@ def generate_plan(
             shell_reads=reads_with_shell(runner.name),
             home=notes,
             ui_spec=ui_spec,
+            template_pending=stack is not None,
         )
         result = runner.run(
             prompt,
@@ -205,7 +211,13 @@ def generate_plan(
         if checked.rejected and attempt == 0:
             errors = list(checked.rejected)
             continue
-        written = write_plan(project, checked.drafts, projects_dir=projects_dir, cancel=cancel)
+        written = write_plan(
+            project,
+            checked.drafts,
+            projects_dir=projects_dir,
+            cancel=cancel,
+            template=stack.choice.template if stack else None,
+        )
         if written is None:
             cancelled = finish("planner run ended: cancelled")
             return dataclasses.replace(cancelled, outcome=Outcome.CANCELLED)

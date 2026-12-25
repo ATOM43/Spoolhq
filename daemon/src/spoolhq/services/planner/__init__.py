@@ -10,8 +10,8 @@ files. ``approve_plan()`` moves every draft to ``ready``; nothing runs before th
 ``author_ui_spec()`` writes the plan's UI spec before the planner runs, read-only too.
 ``author_cases()`` turns one ticket's "Done when" items into acceptance cases.
 This package may import ``services.agents``, ``services.context``, ``services.gates``,
-``services.git``, ``services.projects``, ``services.scheduler``, ``services.tickets``
-and ``services.uispec``. See
+``services.git``, ``services.projects``, ``services.scheduler``, ``services.stack``,
+``services.tickets`` and ``services.uispec``. See
 ``docs/planner.md``.
 """
 
@@ -52,11 +52,13 @@ from spoolhq.services.planner.prompt import (
 from spoolhq.services.planner.store import (
     PLAN_FILE,
     Existing,
+    WaitingStack,
     Written,
     approve_plan,
     load_existing,
     plan_problems,
     render_draft,
+    waiting_stack,
     write_plan,
 )
 from spoolhq.services.planner.ui_spec import (
@@ -129,6 +131,8 @@ __all__ = [
     "read_spec",
     "render_draft",
     "render_planner_prompt",
+    "WaitingStack",
+    "waiting_stack",
     "Written",
     "write_plan",
 ]

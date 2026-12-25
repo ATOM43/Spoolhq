@@ -787,3 +787,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 781 · What an earlier review asked for is in the ticket's scope, decided by the stored files · docs/decisions/runloop.md
 782 · A product problem sent back is never "no progress" · docs/decisions/runloop.md
 783 · The resolver may continue a ticket on which only product problems and scope findings are open · docs/decisions/runloop.md
+784 · The planner's backend chooses the template of an empty project, by name only · docs/decisions/agents.md
+785 · A template goes into an existing repository only while that holds no code · docs/decisions/projects-tickets.md
+786 · Approving a plan applies its template in one step, or changes nothing · docs/decisions/projects-tickets.md
+787 · `plan.json` names the template its drafts were made for · docs/decisions/projects-tickets.md

@@ -13,7 +13,7 @@ from spoolhq.services.agents import FakeRunner
 from spoolhq.services.runloop import Agents
 from spoolhq.services.runloop.planning import _Job
 from spoolhq.services.runs import RunKind, RunLog, RunStatus
-from tests.conftest import DASHBOARD_PLAN, REVIEW_FIXTURES, UI_SPEC
+from tests.conftest import DASHBOARD_PLAN, REVIEW_FIXTURES, UI_SPEC, run_git, stack_transcript
 
 ROUTES = [f"/api/projects/demo/plan/{action}" for action in ("generate", "cancel", "approve")]
 
@@ -121,6 +121,7 @@ def test_plan_summary_none_draft_and_approved(
         "total_h": 0.0,
         "problems": [],
         "warnings": [],
+        "stack": None,
         "run": None,
     }
     response = plan_client.post("/api/projects/demo/plan/generate", headers=auth(token))
@@ -367,3 +368,46 @@ def test_a_clean_approve_makes_the_drafts_ready(
         assert "status: ready\n" in path.read_text(encoding="utf-8")
     missing = plan_client.post("/api/projects/nope/plan/approve", headers=auth(token))
     assert missing.status_code == 404
+
+
+@pytest.mark.usefixtures("git_identity")
+def test_the_draft_shows_its_stack_until_it_is_approved(
+    empty_project: Path, git_repo: Path, token: str, tmp_path: Path
+) -> None:
+    settings = load_settings()
+    planner = FakeRunner([stack_transcript(tmp_path / "stack.jsonl"), DASHBOARD_PLAN])
+    agents = Agents(implementer=planner, reviewer=planner, planner=planner)
+    app = create_app(settings, token=token, agents=agents)
+    with TestClient(app, base_url=f"http://127.0.0.1:{settings.port}") as client:
+        mine = empty_project / "tickets" / "T50-mine.md"
+        mine.write_text(
+            "---\nid: T50\ntitle: Mine\nphase: 0\ndepends_on: []\nstatus: ready\nestimate_h: 1\n"
+            "---\n\n## Done when\n- [ ] It works\n",
+            encoding="utf-8",
+        )
+        detail = client.get("/api/projects/demo", headers=auth(token)).json()
+        assert (detail["next_ticket"], detail["idle"]) == (None, None)  # nothing can run it yet
+        mine.unlink()
+
+        assert get_plan(client, token)["stack"] is None
+        client.post("/api/projects/demo/plan/generate", headers=auth(token))
+        app.state.plans.wait("demo", 30)
+        plan = get_plan(client, token)
+        assert plan["problems"] == []
+        stack = plan["stack"]
+        assert isinstance(stack, dict)
+        assert (stack["template"], stack["summary"], stack["reason"]) == (
+            "fixture",
+            "A fixture",
+            "It fits",
+        )
+        assert set(stack["commands"]) == {"install", "lint", "test"}
+        detail = client.get("/api/projects/demo", headers=auth(token)).json()
+        assert detail["next_ticket"] is None
+        assert detail["idle"]["code"] == "plan_not_approved"
+
+        response = client.post("/api/projects/demo/plan/approve", headers=auth(token))
+        assert response.status_code == 200, response.text
+        assert get_plan(client, token)["stack"] is None
+        assert client.get("/api/projects/demo", headers=auth(token)).json()["next_ticket"] == "T01"
+    assert "app/core/main.py" in run_git(git_repo, "ls-files")

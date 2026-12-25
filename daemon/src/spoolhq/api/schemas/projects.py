@@ -101,7 +101,8 @@ class ProjectDetail(ProjectSummary):
     next_ticket: str | None = None
     """The ticket ``run/next`` would start; null when none can run (see ``idle``)."""
     idle: IdleView | None = None
-    """Why nothing can run; null when ``next_ticket`` is set or there are no tickets."""
+    """Why nothing can run; null when ``next_ticket`` is set, there are no tickets, or the
+    project first needs a plan that chooses its stack."""
 
 
 class JobStarted(BaseModel):

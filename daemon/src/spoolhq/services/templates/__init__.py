@@ -15,6 +15,7 @@ from spoolhq.services.templates.contract import (
     TemplateCommands,
     TemplateContract,
     TemplateError,
+    contract_settings,
     load_contract,
     parse_contract,
 )
@@ -46,6 +47,7 @@ __all__ = [
     "builtin_root",
     "check_safe",
     "check_template",
+    "contract_settings",
     "init_repo",
     "is_git_url",
     "load_contract",

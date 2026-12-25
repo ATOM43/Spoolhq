@@ -50,6 +50,7 @@ from spoolhq.services.projects import (
     template_description as stored_description,
 )
 from spoolhq.services.projects.yaml_io import write_atomic
+from spoolhq.services.stack import PlannedStack
 from spoolhq.services.uispec import check_references, check_sources, parse_ui_spec
 
 
@@ -152,10 +153,16 @@ def ensure_ui_spec(
     on_raw: RawCallback | None = None,
     on_event: EventCallback | None = None,
     on_retry: Callable[[], None] | None = None,
+    stack: PlannedStack | None = None,
 ) -> UiSpecStep:
     """The UI spec for ``settings``' plan. ``report`` gets a line when a design run starts
-    and one when it ends. Raises PlannerError for what stops planning before an agent
-    starts, the planner's own reasons included, and whatever ``runner.run`` raises."""
+    and one when it ends. With a ``stack`` that approval will apply, its settings and
+    description count instead of the project's. Raises PlannerError for what stops planning
+    before an agent starts, the planner's own reasons included, and whatever ``runner.run``
+    raises."""
+    if stack is not None:
+        settings = stack.settings
+        template_description = template_description or stack.design_description
     if not settings.context.ui_spec:
         return UiSpecStep()
     workspace = project_dir(settings.name, projects_dir)

@@ -2,7 +2,7 @@
 
 The planner turns a project's spec into draft tickets. A read-only agent reads `CONTEXT.md` (and the repository, to see what already exists) and answers with a `<plan>` JSON block; SpoolHQ validates it and writes one `draft` ticket file per ticket. You review and edit the drafts, then `spool plan approve` moves them all to `ready`. **Nothing runs until approval**: the scheduler only picks `ready` tickets.
 
-The code is `services/planner/`: the plan schema in `model.py`, parsing and checking in `validate.py`, the prompt in `prompt.py`, draft files, hashes, re-plan merging and approval in `store.py`, `generate_plan()` in `planner.py`, and the design run in `ui_spec.py`. The default prompt is `services/context/prompts/planner.md.j2`. It may import `services.agents`, `services.context`, `services.projects`, `services.scheduler`, `services.tickets` and `services.uispec`, not `services.review`, `services.runs` or `services.tracker` (an import-linter contract checks this). `spool plan generate|show|approve` (in `cli/plan.py`) call it directly; the daemon runs it on a worker thread for the API (`services/runloop/planning.py`, `PlanJobs`).
+The code is `services/planner/`: the plan schema in `model.py`, parsing and checking in `validate.py`, the prompt in `prompt.py`, draft files, hashes, re-plan merging and approval in `store.py`, `generate_plan()` in `planner.py`, and the design run in `ui_spec.py`. The default prompt is `services/context/prompts/planner.md.j2`. It may import `services.agents`, `services.context`, `services.projects`, `services.scheduler`, `services.stack`, `services.tickets` and `services.uispec`, not `services.review`, `services.runs` or `services.tracker` (an import-linter contract checks this). `spool plan generate|show|approve` (in `cli/plan.py`) call it directly; the daemon runs it on a worker thread for the API (`services/runloop/planning.py`, `PlanJobs`).
 
 ## Inputs
 
@@ -21,6 +21,28 @@ Untrusted text is only ever a variable in the sandboxed template, never template
 Invalid ticket files stop the planner before it starts (`some ticket files are invalid; fix them first (spool plan check): …`), since it can't tell which tickets to keep.
 
 The UI spec is one more input, in `<ui_spec>`, when the project has a UI: see the next section.
+
+## Choosing the stack
+
+A project whose repository is still empty needs no commands to be planned: planning first chooses one of the [built-in templates](templates.md#sources) from the spec, and [approval](#approval) puts it into the repository. The code is `services/stack/`: when a template is chosen in `choice.py`, the agent in `choose.py`, applying it in `apply.py`.
+
+**When.** All of this must hold (`can_choose`); otherwise nothing changes, and a project without a `test` command says "Set the stack commands in project.yaml first":
+
+- `project.yaml` has no command at all and no `template`.
+- The project is a whole repository, with the default branch checked out and a commit on it.
+- The tracked files are only `README*` and `LICENSE*` at the root, `.gitignore`, and files under `docs/`.
+
+**The agent.** One read-only run of the planner's backend, with at most 5 turns and the per-ticket budget. Its prompt ([`stack.md.j2`](../daemon/src/spoolhq/services/context/prompts/stack.md.j2)) can't be overridden and gets `spec`, `templates` (each built-in's `name`, `summary` and `description`) and `previous_errors`. It answers with one block:
+
+```text
+<stack>{"template": "fastapi-react", "reason": "…"}</stack>
+```
+
+Only a built-in's name counts, or `null` when none fits; the reason is one line of at most 300 characters, and any other key is refused. An invalid answer is asked again once with the errors. **No command ever comes from the agent**: they are read from the built-in's contract. When none fits, the plan ends with `No built-in template fits this spec: <reason>. Name one in the spec, or set the commands in project.yaml`. To get another template, name it in the spec and plan again.
+
+**The choice** is `<workspace>/.spoolhq/stack.json`: `template`, `version` (SpoolHQ's), `reason`, and `inputs`, a hash of the spec, the prompt and the built-ins' contracts. While the hash is the same, a re-plan uses it again without an agent.
+
+**Nothing in the repository or `project.yaml` changes while planning.** The design run, the planner and the plan checks work with the settings the project will have (commands, coverage, acceptance folder), held in memory. Both agents get the template's description and are told that its files aren't there yet.
 
 ## The design run
 
@@ -220,6 +242,16 @@ What that pass writes is kept as written, emoji and accents included. A characte
 
 **`undeclared_interface` never blocks either** (T83). The planner gives every ticket an `interface`: the routes and commands it adds or changes, with paths and field names it chooses where the spec doesn't fix them, or `[]` for none. The draft carries it as an `## Interface` section ([ticket format](ticket-format.md#interface)), `No external interface.` for `[]`. A generated ticket (with a `needs_examples` key) whose body has no non-empty `## Interface` section is listed in the plan overview's `warnings` as `undeclared_interface`, named by its id and title, and the banner lists it apart from the unanchored ones. Nothing guesses from the scope which tickets have external behaviour, as for `unanchored_criteria`: the declaration is the signal, and a planner that leaves `interface` out gets the warning instead of a retry. A hand-written ticket is exempt. An interface you edit in a draft survives a re-plan (the edited draft is kept) and approval (only `status` changes).
 
+**A plan made with a chosen template** applies it first, in the app and in the CLI alike (`apply_stack`):
+
+1. The plan and the [conditions](#choosing-the-stack) are checked again. If the project changed: `The repository or project.yaml changed since the plan was made. Generate the plan again` (`stack_changed` in the plan's problems).
+2. The template is rendered into a temp folder, and every file is checked before one is written. A file that is already tracked stays as it is; only `.gitignore` gets the lines it lacks. An untracked file in the way, a `.gitignore` with uncommitted changes and a path through a link are refused by name.
+3. The files are copied and committed as `chore: generate from <template> <version>`. The commit holds only these files: whatever else is staged, changed or untracked stays so.
+4. `project.yaml` gets the commands, `template`, the coverage settings and the acceptance folder, as when a project is [created from the template](templates.md#what-spool-init---template-does), and the description becomes `TEMPLATE.md`. What you set yourself stays.
+5. The drafts become `ready` and `stack.json` goes. Only then are the acceptance cases written.
+
+If a step fails, the repository, `project.yaml`, `TEMPLATE.md` and the tickets are put back, and the error says what failed: `cannot apply fastapi-react; nothing changed: …`. The template's commands don't run here; the first ticket's gates run them.
+
 ## Each item says how it is checked
 
 An item is only reviewable if reading the change and the repository shows it holds, or a gate that runs a command checks it. The planner says which for every item; code checks the answer.
@@ -237,9 +269,9 @@ Tickets drafted from a request (Add ticket) don't ask for checks yet; their item
 
 | Command | What it does |
 | --- | --- |
-| `spool plan generate <project> [--template-description FILE]` | Runs the [design run](#the-design-run) when one is needed, then the planner (with the stored `TEMPLATE.md` when no file is given) and prints the number of drafts written with their hours, the kept and deleted tickets, the critical path and any plan problems. Exits 1 with the error if the plan fails. |
+| `spool plan generate <project> [--template-description FILE]` | [Chooses the template](#choosing-the-stack) of an empty project and prints it with its reason. Runs the [design run](#the-design-run) when one is needed, then the planner (with the stored `TEMPLATE.md` when no file is given) and prints the number of drafts written with their hours, the kept and deleted tickets, the critical path and any plan problems. Exits 1 with the error if the plan fails. |
 | `spool plan show <project>` | The drafts with their estimates and dependencies, the total, and the plan problems (or `none`). |
-| `spool plan approve <project>` | Moves every draft to `ready` and writes the generated tickets' acceptance cases, or exits 1 naming every problem. |
+| `spool plan approve <project>` | Puts a chosen template into the repository and prints what it set. Moves every draft to `ready` and writes the generated tickets' acceptance cases, or exits 1 naming every problem. |
 
 They run locally; the daemon is not needed. `generate` uses your logged-in `claude`, like `spool review`.
 
@@ -257,7 +289,7 @@ Both need the token; errors use the [API's error format](api.md#errors).
 
 The planner's work is recorded in the [run log](runs.md) as a run of kind `plan` (ticket id `plan`) with one attempt of kind `plan` in `runs/plan/<NNN>/` (its transcript) and the attempt's usage (input, output and cache-read tokens, so `spool runs show` gives the weighted total the budget counts). The run ends `done` (`18 draft tickets written`), `blocked` with the error, or `cancelled` when you cancel it or the daemon stops.
 
-**Its steps** are `step` events like a ticket run's: `code_map`, `ui_spec`, `plan`, each `running`, then `passed`, `failed` or `skipped`. `attempt` counts how often the step's agent was asked (2 after an invalid answer), and a UI spec that needed no new run is `skipped` with `reused` saying why. The step that a cancel cut off ends as `skipped`. The agent's own events (`agent.tool_call` and the rest) are recorded as they come, so the app shows what it is doing.
+**Its steps** are `step` events like a ticket run's: `stack` (only when a template is [chosen](#choosing-the-stack) or used again), `code_map`, `ui_spec`, `plan`, each `running`, then `passed`, `failed` or `skipped`. `attempt` counts how often the step's agent was asked (2 after an invalid answer), and a stack or UI spec that needed no new run is `skipped` with `reused` saying why. The step that a cancel cut off ends as `skipped`. The agent's own events (`agent.tool_call` and the rest) are recorded as they come, so the app shows what it is doing.
 
 **Cancelling** stops only the planner. No ticket changes: the cancel is looked at again under the ticket lock, just before writing, and once the files are being written the plan finishes. A `UI.md` that was already written stays and is used again by the next plan. A code map that is being built finishes first (at most two minutes).
 
@@ -284,5 +316,6 @@ The answer is a `<drafts>` block with `{"drafts": [...]}`. If its shape can't be
 
 ## Known limits
 
+- **A daemon killed in the middle of an approval puts nothing back.** If the template's commit is there but `project.yaml` has no commands, undo the commit or set the commands.
 - **The spec isn't trimmed.** The whole `CONTEXT.md` goes into the prompt; a very large spec costs tokens on every turn.
 - **Ids are not renumbered.** A plan with an id below the next free one is retried, not fixed.
