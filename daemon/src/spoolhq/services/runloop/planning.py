@@ -16,6 +16,8 @@ written in one step under the ticket lock (``planner.write_plan``).
 
 import logging
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -74,6 +76,7 @@ from spoolhq.services.tickets import Ticket
 logger = logging.getLogger(__name__)
 
 SHUTDOWN_WAIT_S = 20.0
+PLANNING = "Planning is running. Wait until it has finished, or cancel it"
 
 
 @dataclass
@@ -446,6 +449,15 @@ class PlanJobs:
         with self._mutex:
             job = self._jobs.get(project)
             return job is not None and job.thread.is_alive()
+
+    @contextmanager
+    def not_planning(self, project: str) -> Iterator[None]:
+        """No planner starts meanwhile; RunLoopError when one runs already."""
+        with self._mutex:
+            job = self._jobs.get(project)
+            if job is not None and job.thread.is_alive():
+                raise RunLoopError(PLANNING)
+            yield
 
     def writing_cases(self, project: str) -> bool:
         """Whether an approved plan's acceptance cases are being written here now."""

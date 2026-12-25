@@ -48,7 +48,8 @@ class PlanOverview:
     """What approving the drafts commits for the UI."""
 
 
-def _generated_at(workspace: Path) -> str | None:
+def generated_at(workspace: Path) -> str | None:
+    """When the planner last wrote the plan; None if it never did."""
     try:
         value = json.loads((workspace / PLAN_FILE).read_text(encoding="utf-8"))["generated_at"]
     except (OSError, ValueError, KeyError, TypeError):
@@ -80,7 +81,7 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
         problems.append(PlanProblem("stack_changed", (), waiting.problem))
     return PlanOverview(
         state=state,
-        generated_at=_generated_at(workspace),
+        generated_at=generated_at(workspace),
         ticket_count=len(counted),
         total_h=float(hours),
         problems=tuple(problems),

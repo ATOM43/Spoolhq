@@ -16,8 +16,13 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 
-from spoolhq.services.planner import PlanInvalid
-from spoolhq.services.projects import ProjectError, ProjectValidationError, split_error
+from spoolhq.services.planner import PlanInvalid, UiImageError
+from spoolhq.services.projects import (
+    EditConflict,
+    ProjectError,
+    ProjectValidationError,
+    split_error,
+)
 from spoolhq.services.runloop import RunLoopError
 from spoolhq.services.runs import RunLogError
 from spoolhq.services.scheduler import (
@@ -39,6 +44,12 @@ STATUS_CODES = {
     422: "validation_error",
 }
 RUN_LOOP_STATUS = {"not_found": status.HTTP_404_NOT_FOUND}
+UI_IMAGE_STATUS = {
+    "invalid": (422, "validation_error"),
+    "exists": (409, "already_exists"),
+    "conflict": (409, "conflict"),
+    "not_found": (404, "not_found"),
+}
 
 
 class ErrorBody(BaseModel):
@@ -77,6 +88,11 @@ def problem_view(problem: PlanProblem) -> dict[str, Any]:
     return {"code": problem.code, "message": problem.message, "ticket_ids": problem.ticket_ids}
 
 
+def edit_conflict(exc: EditConflict, current: BaseModel) -> ApiError:
+    """412 with the file's ETag and its content as its GET returns it."""
+    return ApiError(412, "edit_conflict", str(exc), etag=exc.etag, current=current.model_dump())
+
+
 @contextmanager
 def service_errors() -> Iterator[None]:
     """Refusals from the services become ApiErrors: unknown things 404, the rest 409
@@ -86,6 +102,8 @@ def service_errors() -> Iterator[None]:
     except PlanInvalid as exc:
         problems = [problem_view(problem) for problem in exc.problems]
         raise ApiError(409, "plan_invalid", str(exc), problems=problems) from exc
+    except UiImageError as exc:
+        raise ApiError(*UI_IMAGE_STATUS[exc.code], str(exc)) from exc
     except RunLoopError as exc:
         raise ApiError(RUN_LOOP_STATUS.get(exc.code, 409), exc.code, str(exc)) from exc
     except ProjectValidationError as exc:

@@ -156,6 +156,17 @@ class PlanView(BaseModel):
         )
 
 
+class UiSpecText(BaseModel):
+    content: str
+    """``UI.md``, exactly as stored (untrusted)."""
+    read_only: str | None = None
+    """Why it can't be edited now; null when it can."""
+
+
+class SaveUiSpecText(BaseModel):
+    content: str
+
+
 class UiSpecSection(BaseModel):
     name: str
     text: str

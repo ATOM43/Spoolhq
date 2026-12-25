@@ -10,7 +10,7 @@ import dataclasses
 import hashlib
 import json
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -30,6 +30,7 @@ from spoolhq.services.planner.ui_claims import (
     repo_files,
     route_problems,
 )
+from spoolhq.services.planner.ui_images import described_images
 from spoolhq.services.planner.ui_routes import FoundRoute, found_routes
 from spoolhq.services.planner.ui_spec import (
     MAX_LISTED,
@@ -98,15 +99,19 @@ def _inputs(
     found: References,
     files: RepoFiles,
     routes: Sequence[FoundRoute],
+    notes: Sequence[Mapping[str, str]],
 ) -> str:
     """The hash of what a design run is made from; of the repository's code only the UI
-    files and the routes in it count."""
+    files and the routes in it count. Without ``notes`` on the images it is as it was before
+    there were any."""
     try:
         images = [[f, _sha256((settings.repo_path / f).read_bytes())] for f in found.images]
     except OSError as exc:
         raise PlannerError(f"cannot read a reference image: {exc}") from exc
     code = [files.ui, [[found.route, found.files] for found in routes]]
-    return _sha256(json.dumps([task, description, prompt, images, *code]).encode("utf-8"))
+    said = [notes] if notes else []
+    parts = [task, description, prompt, images, *code, *said]
+    return _sha256(json.dumps(parts).encode("utf-8"))
 
 
 def _write(
@@ -183,7 +188,10 @@ def ensure_ui_spec(
         raise PlannerError(str(exc)) from exc
     files = repo_files(settings)
     code_routes = found_routes(settings, files)
-    inputs = _inputs(settings, task, template_description, prompt, found, files, code_routes)
+    image_notes = described_images(settings, workspace, found.images)
+    inputs = _inputs(
+        settings, task, template_description, prompt, found, files, code_routes, image_notes
+    )
     skipped = skipped_note(settings, found.skipped)
     notes = (skipped,) if skipped else ()
 
@@ -247,6 +255,7 @@ def ensure_ui_spec(
             on_event=on_event,
             on_retry=on_retry,
             previous=previous,
+            image_notes=image_notes,
         )
     except ContextError as exc:
         raise PlannerError(str(exc)) from exc

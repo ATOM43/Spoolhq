@@ -85,6 +85,7 @@ from spoolhq.services.runloop.resume import RESUME_DELAY, ResumeTimer
 from spoolhq.services.runloop.screens import ticket_ui
 from spoolhq.services.runloop.shutdown import cancel_all
 from spoolhq.services.runloop.ui_spec import UiSpecStep, ensure_ui_spec
+from spoolhq.services.runloop.ui_text import UiText, read_ui_text, save_ui_text
 from spoolhq.services.runloop.unverified import (
     Unverified,
     describe_unverified,
@@ -146,6 +147,9 @@ __all__ = [
     "NotBlockedError",
     "NotFoundError",
     "PlanJobs",
+    "UiText",
+    "read_ui_text",
+    "save_ui_text",
     "PlanRun",
     "PolicyDecision",
     "ProjectDeletions",

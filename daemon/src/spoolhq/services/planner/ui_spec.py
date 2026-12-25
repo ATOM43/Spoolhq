@@ -12,7 +12,7 @@ import json
 import os
 import re
 import threading
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -325,8 +325,10 @@ def author_ui_spec(
     on_event: EventCallback | None = None,
     on_retry: Callable[[], None] | None = None,
     previous: UiSpec | None = None,
+    image_notes: Sequence[Mapping[str, str]] = (),
 ) -> UiSpecResult:
-    """Run the design agent on ``task``. ``previous`` is the last spec (untrusted): the agent
+    """Run the design agent on ``task``. ``image_notes`` is what the user says about the
+    images. ``previous`` is the last spec (untrusted): the agent
     gets only its decisions, and code compares the answer with it. ``on_retry`` is called
     before an invalid answer is asked again. Raises
     PlannerError before it starts (an image that can't be sent, repo settings the backend
@@ -393,6 +395,7 @@ def author_ui_spec(
             ui_files=[path for path, _ in files.ui],
             routes_found=[(found.route, found.files) for found in routes],
             earlier_decisions=earlier,
+            image_notes=image_notes,
         )
         left = None if cap is None else cap - used
         try:

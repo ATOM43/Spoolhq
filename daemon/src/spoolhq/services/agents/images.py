@@ -95,7 +95,7 @@ def _checked_folder(policy: AgentPolicy) -> Path:
         problem = "must not contain '..'"
     elif not (policy.worktree / folder).is_relative_to(policy.worktree):
         problem = "outside the worktree"  # a Windows drive or root without the other
-    elif (link := _symlink(policy.worktree, policy.worktree / folder)) is not None:
+    elif (link := symlink_in(policy.worktree, policy.worktree / folder)) is not None:
         problem = f"{link} is a symlink"
     if problem is not None:
         raise PolicyError(f"reference folder {_printable(folder.as_posix())}: {problem}")
@@ -112,7 +112,7 @@ def _problem(policy: AgentPolicy, folder: Path, path: Path, home: Path) -> str |
     # The whole path for the comma: Codex gets the absolute one.
     if "," in str(path) or not _plain(path.relative_to(policy.worktree).as_posix()):
         return "its path has a comma, a control character, a backtick, '<' or '>'"
-    link = _symlink(policy.worktree, path)
+    link = symlink_in(policy.worktree, path)
     if link is not None:
         return f"{link} is a symlink"
     real = path.resolve()
@@ -141,7 +141,7 @@ def _problem(policy: AgentPolicy, folder: Path, path: Path, home: Path) -> str |
     return None
 
 
-def _symlink(root: Path, path: Path) -> str | None:
+def symlink_in(root: Path, path: Path) -> str | None:
     """The first symlink (or Windows junction) on the way from ``root`` to ``path``,
     ``path`` included, relative to ``root``."""
     current = root

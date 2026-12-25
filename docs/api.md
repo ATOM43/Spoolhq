@@ -1,6 +1,6 @@
 # Daemon API
 
-The daemon listens on `127.0.0.1` only (port 8765 unless `port` says otherwise). Every `/api/*` route needs the token from `~/.spoolhq/token` as `Authorization: Bearer <token>`, except `GET /api/health`; the event WebSocket takes it in its first message instead ([below](#event-websocket)). A request with a foreign `Host` header gets 400, a body over 1 MB gets 413.
+The daemon listens on `127.0.0.1` only (port 8765 unless `port` says otherwise). Every `/api/*` route needs the token from `~/.spoolhq/token` as `Authorization: Bearer <token>`, except `GET /api/health`; the event WebSocket takes it in its first message instead ([below](#event-websocket)). A request with a foreign `Host` header gets 400, a body over 1 MB gets 413 (over 7 MB when adding a [reference image](#reference-images)).
 
 The OpenAPI schema is at `/openapi.json` and `/docs` while the daemon runs. The desktop app's typed client is generated from it (see [TypeScript client](#typescript-client)).
 
@@ -38,6 +38,9 @@ The OpenAPI schema is at `/openapi.json` and `/docs` while the daemon runs. The 
 | `POST /api/projects/{name}/tickets/{id}/approve` (`/integrate`), `/reject`, `/discard` | see [run-loop.md](run-loop.md#api-and-cli) |
 | `GET /api/projects/{name}/plan` | the [plan summary](#plan-summary): `state`, `generated_at`, `ticket_count`, `total_h`, `problems`, `stack`, `ui_commit`, `run` |
 | `GET /api/projects/{name}/plan/ui-spec` | the [plan's UI spec](#the-plans-ui-spec) in parts; 404 without one |
+| `GET`, `PUT /api/projects/{name}/plan/ui-spec/text` | its [text](#the-plans-ui-spec) as `{"content", "read_only"}`; ETag |
+| `GET /api/projects/{name}/ui-references` | the [reference images](#reference-images) |
+| `PUT`, `PATCH`, `DELETE /api/projects/{name}/ui-references/{file_name}` | add, describe or remove one; each answers with the new list |
 | `POST /api/projects/{name}/plan/cancel` | stops the planner and returns its run; 409 `conflict` when none is running ([planner.md](planner.md#api)) |
 | `POST /api/projects/{name}/plan/generate`, `/plan/approve` | see [planner.md](planner.md#api); approve answers 409 `plan_invalid` with the problems while [any exist](#plan-summary) |
 | `POST /api/projects/{name}/run/next`, `/run/all`, `/run/ticket/{id}` | start a run (201); 409 `conflict` naming the role when [a role can't run](run-loop.md#every-role-is-checked), as for `run/resume`, unblock and reject |
@@ -178,6 +181,29 @@ Without problems every draft becomes `ready` (200 `{"approved": [...]}`); with n
 | `raw`, `problems` | an edited file with errors: its whole text, and each `{line, message}`. A missing image or source file is only a problem; the parts are still there |
 
 404 `not_found` when there is no `UI.md` yet, or when `context.ui_spec` is off.
+
+`GET …/plan/ui-spec/text` gives the file as it is stored, and in `read_only` why it can't be edited now, or null: planning runs, the plan is approved (`The UI spec is approved. To change it, generate a new plan`), or the file isn't UTF-8 or is over 1 MB. After a plan run that failed it can be edited; the next run keeps the edited text. `PUT` takes `{"content"}` with `If-Match` like [the spec](#etags-and-edit-conflicts), saves it also with errors, and answers 409 with that reason when it is read-only.
+
+## Reference images
+
+The PNG and JPEG files in `context.ui_references_dir` for the [design run](planner.md#the-design-run). Names and notes are untrusted text.
+
+| Field | |
+| --- | --- |
+| `enabled` | `context.ui_spec`; when false no design run uses the images |
+| `folder` | the folder in the repository |
+| `images` | each `{name, size, committed, note, view, problem}`, subfolders included; `name` is the path in the folder, and `problem` says why the file would stop the design run |
+| `skipped` | each `{name, reason}`: files the design run leaves out |
+
+`PUT …/{file_name}` takes `{"content": "<base64>", "note", "view", "replace"}` and commits the image to the default branch as `docs: add UI reference <name>`. Nothing is written when it is refused:
+
+- 422: a name with anything but letters, digits, spaces, `.`, `_` and `-`, over 100 characters, with a leading dot or another ending than `.png`, `.jpg` or `.jpeg`; content that isn't base64, doesn't start like the format its name says, or is over 5 MiB; a note over 200 characters.
+- 409 `already_exists`: an image of that name without `"replace": true`, or one whose name differs only in case.
+- 409 `conflict`: 20 images already, a symlink in the path, a checkout with uncommitted changes, another branch checked out, or a default branch that moved three times.
+
+`PATCH …/{file_name}` sets `note`, `view` (`current` or `target`) or both, null to clear one, without a commit. `DELETE …/{file_name}` removes a committed image as `docs: remove UI reference <name>`, any other from the folder. Both answer 404 for a name that isn't listed.
+
+Each of these also takes the name as `?file_name=` on the list's own path, where `POST` does what `PATCH` does. The app uses that form: its bridge passes neither `PATCH` nor percent-encoded paths.
 
 ## Testing a secret
 

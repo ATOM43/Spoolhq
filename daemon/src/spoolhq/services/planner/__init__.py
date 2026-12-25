@@ -43,7 +43,7 @@ from spoolhq.services.planner.model import (
     clean_title,
     one_line,
 )
-from spoolhq.services.planner.overview import PlanOverview, PlanState, plan_overview
+from spoolhq.services.planner.overview import PlanOverview, PlanState, generated_at, plan_overview
 from spoolhq.services.planner.planner import PLANNER_MAX_TURNS, generate_plan, read_spec
 from spoolhq.services.planner.prompt import (
     DRAFT_TEMPLATE,
@@ -64,6 +64,15 @@ from spoolhq.services.planner.store import (
 )
 from spoolhq.services.planner.ui_claims import UI_SPEC_FILE
 from spoolhq.services.planner.ui_commit import UiCommit, check_ui, committed_ui
+from spoolhq.services.planner.ui_images import (
+    ImageAbout,
+    UiImageError,
+    UiImages,
+    add_ui_image,
+    describe_ui_image,
+    list_ui_images,
+    remove_ui_image,
+)
 from spoolhq.services.planner.ui_spec import (
     UiSpecResult,
     author_ui_spec,
@@ -80,6 +89,14 @@ from spoolhq.services.planner.validate import CheckedPlan, check_plan, next_id, 
 __all__ = [
     "UI_SPEC_FILE",
     "UiCommit",
+    "ImageAbout",
+    "UiImageError",
+    "UiImages",
+    "add_ui_image",
+    "describe_ui_image",
+    "list_ui_images",
+    "remove_ui_image",
+    "generated_at",
     "UiSpecResult",
     "check_ui",
     "committed_ui",

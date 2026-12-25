@@ -815,3 +815,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 809 · A clash with the UI spec is weighed like any other problem · docs/decisions/runloop.md
 810 · The reviewer gets the repo's own decisions · docs/decisions/runloop.md
 811 · A finished screen always keeps its description · docs/decisions/projects-tickets.md
+812 · A reference image goes straight to the default branch · docs/decisions/projects-tickets.md
+813 · What the user says about an image stays in the workspace, and code adds it to the prompt · docs/decisions/projects-tickets.md
+814 · The UI spec's text is read-only while planning runs and once the plan is approved · docs/decisions/projects-tickets.md
+815 · The image routes also take the name as a query parameter, and `POST` for `PATCH` · docs/decisions/api.md

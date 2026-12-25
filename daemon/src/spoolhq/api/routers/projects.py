@@ -7,7 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter, Request, Response, Security, status
 
-from spoolhq.api.errors import ApiError, service_errors
+from spoolhq.api.errors import ApiError, edit_conflict, service_errors
 from spoolhq.api.params import (
     IfMatch,
     ProjectName,
@@ -257,7 +257,7 @@ def put_settings(
                 lambda: save_project(project, projects_dir=settings(request).projects_dir),
             )
         except EditConflict as exc:
-            raise _conflict(exc, SettingsFile(settings=_settings_data(name, request))) from exc
+            raise edit_conflict(exc, SettingsFile(settings=_settings_data(name, request))) from exc
     if project.tracker is not None:
         request.app.state.tracker.start_if_needed()  # a new tracker block needs no restart
     return SettingsFile(settings=_settings_data(name, request))
@@ -286,7 +286,7 @@ def put_spec(
         )
     except EditConflict as exc:
         current = SpecFile(content=exc.data.decode("utf-8", errors="replace"))
-        raise _conflict(exc, current) from exc
+        raise edit_conflict(exc, current) from exc
     return body
 
 
@@ -312,7 +312,3 @@ def try_stack_command(name: ProjectName, body: CommandTest, request: Request) ->
         output_truncated=result.output_truncated,
         timeout_s=COMMAND_TEST_TIMEOUT_S,
     )
-
-
-def _conflict(exc: EditConflict, current: Any) -> ApiError:
-    return ApiError(412, "edit_conflict", str(exc), etag=exc.etag, current=current.model_dump())

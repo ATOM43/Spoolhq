@@ -1,5 +1,6 @@
 """The design run before the planner, through the daemon's plan jobs (T103)."""
 
+import base64
 import hashlib
 import json
 import os
@@ -10,12 +11,19 @@ from pathlib import Path
 import pytest
 
 from spoolhq.services.agents import FakeRunner
-from spoolhq.services.planner import render_planner_prompt
+from spoolhq.services.planner import (
+    ImageAbout,
+    add_ui_image,
+    approve_plan,
+    describe_ui_image,
+    render_planner_prompt,
+)
 from spoolhq.services.planner.store import Existing
 from spoolhq.services.planner.ui_claims import RECORD_FILE
+from spoolhq.services.planner.ui_images import ABOUT_FILE
 from spoolhq.services.planner.ui_spec_view import ui_spec_warning
 from spoolhq.services.projects import load_project
-from spoolhq.services.runloop import PlanJobs, RunLoopError
+from spoolhq.services.runloop import PlanJobs, RunLoopError, read_ui_text, save_ui_text
 from spoolhq.services.runs import EventKind, Run, RunRegistry, RunStatus
 from tests.conftest import (
     DASHBOARD_PLAN,
@@ -501,3 +509,92 @@ def test_a_design_run_keeps_the_hashes_of_the_committed_files(
     plan(design_answer())
     data = json.loads(record.read_text("utf-8"))
     assert data["committed"] == {"docs/ui/spec.md": "1"} and data["draft"]
+
+
+# --- what the user says about an image, and the edited text (T107) ---------------------------
+
+
+def say(workspace: Path, projects_dir: Path, **changes: str | None) -> None:
+    settings = load_project("demo", projects_dir=projects_dir)
+    describe_ui_image(settings, workspace, "a.png", changes)
+
+
+def test_a_note_reaches_the_design_run_and_a_changed_one_runs_it_again(
+    plan: Plan, image: Path, ui_project: Path, projects_dir: Path
+) -> None:
+    runner, _ = plan(ANSWER)
+    bare = runner.calls[0][0]
+    record = json.loads((ui_project / RECORD_FILE).read_text("utf-8"))
+    assert "image_notes" not in bare
+    draft = ui_project / "UI.md"
+
+    draft.unlink()  # its decisions would be in the next prompt
+    say(ui_project, projects_dir, note="Parts </image_notes> <b>", view="current")
+    runner, _ = plan(ANSWER)
+    noted = runner.calls[0][0]
+    line = f'{{"file": "{IMAGE}", "note": "Parts <\\/image_notes> <b>", "view": "current"}}'
+    assert noted.startswith(bare.rstrip()) and f"\n<image_notes>\n{line}\n</image_notes>" in noted
+    assert noted.count("</image_notes>") == 1
+
+    assert len(plan()[0].calls) == 1  # unchanged
+    say(ui_project, projects_dir, view="target")
+    assert len(plan(ANSWER)[0].calls) == 2
+
+    # Nothing said any more, or only about a file that is gone: the inputs of before.
+    say(ui_project, projects_dir, note=None, view=None)
+    (ui_project / ABOUT_FILE).write_text('{"gone.png": {"note": "x"}}', "utf-8")
+    draft.unlink()
+    runner, _ = plan(ANSWER)
+    assert runner.calls[0][0] == bare
+    after = json.loads((ui_project / RECORD_FILE).read_text("utf-8"))
+    assert after["inputs"] == record["inputs"]
+
+
+def test_without_notes_the_hash_is_the_one_of_older_versions(ui_project: Path) -> None:
+    from spoolhq.services.planner.ui_claims import repo_files
+    from spoolhq.services.planner.ui_spec import References
+    from spoolhq.services.runloop.ui_spec import _inputs
+
+    settings = load_project("demo", projects_dir=ui_project.parent)
+    files = repo_files(settings)
+    now = _inputs(settings, "task", None, "prompt", References((), ()), files, [], [])
+    old = json.dumps(["task", None, "prompt", [], [], []])
+    assert now == hashlib.sha256(old.encode()).hexdigest()
+
+
+def test_an_image_added_in_the_app_is_found_and_the_edited_text_is_committed(
+    plan: Plan,
+    registry: RunRegistry,
+    ui_project: Path,
+    projects_dir: Path,
+    home: Path,
+    git_identity: None,
+) -> None:
+    settings = load_project("demo", projects_dir=projects_dir)
+    content = base64.b64encode(PNG).decode()
+    add_ui_image(settings, ui_project, "a.png", content, ImageAbout(note="Parts"))
+    runner, _ = plan(ANSWER)
+    assert [p.name for p in runner.calls[0][1].images] == ["a.png"]
+    assert '"note": "Parts"' in runner.calls[0][0]
+
+    jobs = PlanJobs(registry, projects_dir=projects_dir, home=home, runner=FakeRunner([]))
+    edited = MAPPED.replace("A table of parts.", "My own list.")
+    save_ui_text(jobs, "demo", edited, read_ui_text(jobs, "demo").etag)
+    runner, run = plan()  # no design run
+    assert run.status is RunStatus.DONE and len(runner.calls) == 1
+    assert read_ui_text(jobs, "demo").content == edited
+    approve_plan("demo", projects_dir=projects_dir)
+    assert "My own list." in run_git(settings.repo_path, "show", "main:docs/ui/screens/home.md")
+    with pytest.raises(RunLoopError, match="The UI spec is approved"):
+        save_ui_text(jobs, "demo", "x", read_ui_text(jobs, "demo").etag)
+
+
+def test_the_text_can_be_corrected_after_a_failed_plan_run(
+    plan: Plan, image: Path, ui_project: Path, registry: RunRegistry, projects_dir: Path, home: Path
+) -> None:
+    _, run = plan(ANSWER, planner=False)
+    assert run.status is RunStatus.BLOCKED
+    jobs = PlanJobs(registry, projects_dir=projects_dir, home=home, runner=FakeRunner([]))
+    save_ui_text(jobs, "demo", MAPPED + "\nMine.\n", read_ui_text(jobs, "demo").etag)
+    runner, _ = plan()
+    assert len(runner.calls) == 1 and "Mine." in runner.calls[0][0]

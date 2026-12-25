@@ -791,6 +791,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{name}/plan/ui-spec/text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ui Spec Text
+         * @description ``UI.md`` as it is stored, and why it can't be edited now.
+         */
+        get: operations["get_ui_spec_text_api_projects__name__plan_ui_spec_text_get"];
+        /**
+         * Put Ui Spec Text
+         * @description Save ``UI.md`` as it is, also with errors; 409 with the reason when it is read-only.
+         */
+        put: operations["put_ui_spec_text_api_projects__name__plan_ui_spec_text_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{name}/plan/generate": {
         parameters: {
             query?: never;
@@ -843,6 +867,63 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/ui-references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Ui References */
+        get: operations["get_ui_references_api_projects__name__ui_references_get"];
+        /**
+         * Put Ui Reference
+         * @description Commit an image to the default branch; 409 ``already_exists`` without ``replace``.
+         */
+        put: operations["put_ui_reference_api_projects__name__ui_references_put"];
+        /**
+         * Describe Ui Reference
+         * @description Set ``note``, ``view`` or both, without a commit; null clears one.
+         */
+        post: operations["describe_ui_reference_api_projects__name__ui_references_post"];
+        /**
+         * Delete Ui Reference
+         * @description Remove a committed image with a commit, an uncommitted one from the folder.
+         */
+        delete: operations["delete_ui_reference_api_projects__name__ui_references_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/ui-references/{file_name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Ui Reference
+         * @description Commit an image to the default branch; 409 ``already_exists`` without ``replace``.
+         */
+        put: operations["put_ui_reference_api_projects__name__ui_references__file_name__put"];
+        post?: never;
+        /**
+         * Delete Ui Reference
+         * @description Remove a committed image with a commit, an uncommitted one from the folder.
+         */
+        delete: operations["delete_ui_reference_api_projects__name__ui_references__file_name__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Describe Ui Reference
+         * @description Set ``note``, ``view`` or both, without a commit; null clears one.
+         */
+        patch: operations["describe_ui_reference_api_projects__name__ui_references__file_name__patch"];
         trace?: never;
     };
     "/api/projects/{name}/github/sync": {
@@ -1199,6 +1280,29 @@ export interface components {
              * @default []
              */
             withdrawn: components["schemas"]["WithdrawnView"][];
+        };
+        /** AddUiReference */
+        AddUiReference: {
+            /**
+             * Note
+             * @description What it shows: one line, at most 200 characters.
+             */
+            note?: string | null;
+            /**
+             * View
+             * @description How the app looks now, or how it should look.
+             */
+            view?: ("current" | "target") | null;
+            /**
+             * Content
+             * @description The PNG or JPEG in base64, at most 5 MiB decoded.
+             */
+            content: string;
+            /**
+             * Replace
+             * @default false
+             */
+            replace: boolean;
         };
         /**
          * AgentTest
@@ -2011,6 +2115,22 @@ export interface components {
             /** Message */
             message: string;
         };
+        /**
+         * ImageAbout
+         * @description What the user says about one image.
+         */
+        ImageAbout: {
+            /**
+             * Note
+             * @description What it shows: one line, at most 200 characters.
+             */
+            note?: string | null;
+            /**
+             * View
+             * @description How the app looks now, or how it should look.
+             */
+            view?: ("current" | "target") | null;
+        };
         /** InspectRepo */
         InspectRepo: {
             /** Path */
@@ -2670,6 +2790,11 @@ export interface components {
             pr_url?: string | null;
             policy?: components["schemas"]["PolicyView"] | null;
         };
+        /** SaveUiSpecText */
+        SaveUiSpecText: {
+            /** Content */
+            content: string;
+        };
         /** ScopeFinding */
         ScopeFinding: {
             /** File */
@@ -2725,6 +2850,13 @@ export interface components {
         Shutdown: {
             /** Cancelled */
             cancelled: components["schemas"]["RunView"][];
+        };
+        /** SkippedFile */
+        SkippedFile: {
+            /** Name */
+            name: string;
+            /** Reason */
+            reason: string;
         };
         /** SpecFile */
         SpecFile: {
@@ -3008,6 +3140,32 @@ export interface components {
             /** Failed At */
             failed_at: string | null;
         };
+        /** UiReferenceView */
+        UiReferenceView: {
+            /** Name */
+            name: string;
+            /** Size */
+            size: number;
+            /** Committed */
+            committed: boolean;
+            /** Note */
+            note: string | null;
+            /** View */
+            view: ("current" | "target") | null;
+            /** Problem */
+            problem: string | null;
+        };
+        /** UiReferences */
+        UiReferences: {
+            /** Enabled */
+            enabled: boolean;
+            /** Folder */
+            folder: string;
+            /** Images */
+            images: components["schemas"]["UiReferenceView"][];
+            /** Skipped */
+            skipped: components["schemas"]["SkippedFile"][];
+        };
         /** UiSpecProblem */
         UiSpecProblem: {
             /** Line */
@@ -3041,6 +3199,13 @@ export interface components {
             name: string;
             /** Text */
             text: string;
+        };
+        /** UiSpecText */
+        UiSpecText: {
+            /** Content */
+            content: string;
+            /** Read Only */
+            read_only?: string | null;
         };
         /**
          * UnverifiedView
@@ -4918,6 +5083,77 @@ export interface operations {
             };
         };
     };
+    get_ui_spec_text_api_projects__name__plan_ui_spec_text_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UiSpecText"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_ui_spec_text_api_projects__name__plan_ui_spec_text_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag from the last GET. */
+                "if-match"?: string | null;
+            };
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveUiSpecText"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UiSpecText"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     generate_plan_api_projects__name__plan_generate_post: {
         parameters: {
             query?: never;
@@ -5005,6 +5241,255 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlanApproved"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_ui_references_api_projects__name__ui_references_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UiReferences"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_ui_reference_api_projects__name__ui_references_put: {
+        parameters: {
+            query: {
+                file_name: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddUiReference"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UiReferences"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    describe_ui_reference_api_projects__name__ui_references_post: {
+        parameters: {
+            query: {
+                file_name: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImageAbout"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UiReferences"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_ui_reference_api_projects__name__ui_references_delete: {
+        parameters: {
+            query: {
+                file_name: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UiReferences"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_ui_reference_api_projects__name__ui_references__file_name__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+                file_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddUiReference"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UiReferences"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_ui_reference_api_projects__name__ui_references__file_name__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+                file_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UiReferences"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    describe_ui_reference_api_projects__name__ui_references__file_name__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+                file_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImageAbout"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UiReferences"];
                 };
             };
             /** @description An error. */

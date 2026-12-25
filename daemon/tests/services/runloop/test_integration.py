@@ -1,5 +1,6 @@
 """LocalIntegrator through the run loop: real temporary repos, fake agents and gates."""
 
+import base64
 import os
 import sys
 from collections.abc import Callable
@@ -10,11 +11,12 @@ import pytest
 from spoolhq.services.agents import AgentPolicy, FakeRunner
 from spoolhq.services.gates import run_gates
 from spoolhq.services.git import GitError
+from spoolhq.services.planner import ImageAbout, add_ui_image
 from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runloop import LocalIntegrator, RunLoop, RunLoopError, integration
 from spoolhq.services.runs import EventKind, RunLog, RunRegistry, RunStatus, open_integrations
 from spoolhq.services.tickets import load_ticket
-from tests.conftest import UNSANDBOXED, commit_file, run_git
+from tests.conftest import PNG, REFERENCES, UNSANDBOXED, commit_file, run_git
 from tests.services.runloop.conftest import (
     PASSING,
     Hooked,
@@ -198,6 +200,31 @@ def test_main_moved_before_integration_is_merged_in_and_gated(
         "hello.py",
     ]
     assert (repo / "other.py").is_file() and (repo / "hello.py").is_file()
+
+
+def test_an_image_added_while_a_ticket_runs_stops_no_merge(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    registry: RunRegistry,
+    repo: Path,
+    project: Path,
+    projects_dir: Path,
+    local: LocalIntegrator,
+) -> None:
+    settings = load_project("demo", projects_dir=projects_dir)
+    content = base64.b64encode(PNG).decode()
+    implementer, _ = hooked(
+        [transcripts.implement()],
+        lambda n: add_ui_image(settings, project, "a.png", content, ImageAbout()),
+    )
+    loop, _ = make_loop(implementer, [transcripts.review("approve")], integrator=local)
+
+    run_id = run(loop)
+
+    assert log_of(registry).get_run(run_id).status is RunStatus.DONE
+    assert subjects(repo)[1] == "docs: add UI reference a.png"
+    assert (repo / REFERENCES / "a.png").read_bytes() == PNG and (repo / "hello.py").is_file()
+    assert git(repo, "status", "--porcelain") == ""
 
 
 def test_gates_failing_after_the_merge_use_a_gate_retry(
