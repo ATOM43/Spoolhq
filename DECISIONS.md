@@ -770,4 +770,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 764 · The shell has a status, like a screen · docs/decisions/projects-tickets.md
 765 · What a spec says about existing screens is checked against the tracked files · docs/decisions/projects-tickets.md
 766 · A route that isn't found is only a note · docs/decisions/projects-tickets.md
-767 · A re-plan lists where the last spec and the code differ, and no screen disappears silently · docs/decisions/projects-tickets.md
+767 · A re-plan lists where the last spec and the code differ, and no screen disappears silently (superseded by 768 and 770) · docs/decisions/projects-tickets.md
+768 · The design run never sees what the last spec says about today's app · docs/decisions/projects-tickets.md
+769 · Code finds the routes, and each must be accounted for · docs/decisions/projects-tickets.md
+770 · Specs are compared by code, by id, and only in their fields · docs/decisions/projects-tickets.md

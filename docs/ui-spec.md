@@ -175,6 +175,8 @@ screen 'demands', line 41: status must be existing, changed or new, not 'planned
 
 `missing-image`, `no-reference` and `unused-image` come from `check_references(spec, images)`, which compares a parsed spec with the images that exist. `missing-source-file` comes from `check_sources(spec, files)`, with the repository's tracked files. `route-not-found` comes from `check_routes(spec, found)`: `route_parts(spec)` gives the part to look for (`runs` for `/projects/:id/runs`; none for `/` and a route of parameters only), and the caller searches. The rest come from `parse_ui_spec(text)`.
 
+`compare_specs(last, new, files, explained)` lists what changed from one spec to the next ([the design run](planner.md#the-design-run) shows it). These are changes, not problems, and they have no code.
+
 ## What a ticket gets
 
 `select(spec, screen_ids)` returns the shared sections and then the chosen screens, each in the file's order and character for character. (If the file's last line has no line ending and another section follows it in the selection, one is added.) Without ids it returns an empty string; an unknown id raises `UnknownScreenError`, which lists the known ones. `shared_text(spec)` returns only the shared sections.

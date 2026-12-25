@@ -348,7 +348,7 @@ def test_the_summary_counts_by_status_and_leaves_out_zero(settings: Project) -> 
     found = reference_files(settings)
     assert describe_ui_spec(spec, found, 3, 1) == (
         "UI spec: 6 screens (4 existing, 1 changed, 1 new), 2 without an image, 1 assumption, "
-        "3 differences from the last spec, 1 route not found"
+        "3 changes since the last spec, 1 route not found"
     )
     assert describe_ui_spec(fresh, found) == (
         "UI spec: 1 screen (1 new), 1 without an image, 1 assumption"

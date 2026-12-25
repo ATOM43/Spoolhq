@@ -26,17 +26,16 @@ def check_sources(spec: UiSpec, files: Collection[str]) -> list[Problem]:
     return sorted(problems, key=lambda found: found.line)
 
 
+def fixed_part(route: str | None) -> str | None:
+    """The last part of ``route`` that isn't a parameter: ``runs`` for ``/projects/:id/runs``."""
+    parts = [p for p in (route or "").split("/") if p and not p.startswith(PARAMETER_STARTS)]
+    return parts[-1] if parts else None
+
+
 def route_parts(spec: UiSpec) -> dict[str, str]:
-    """Per existing or changed screen, its route's last part that isn't a parameter:
-    ``runs`` for ``/projects/:id/runs``. Screens whose route has none are left out."""
-    parts = {}
-    for screen in spec.screens:
-        if screen.status == "new" or screen.route is None:
-            continue
-        fixed = [p for p in screen.route.split("/") if p and not p.startswith(PARAMETER_STARTS)]
-        if fixed:
-            parts[screen.id] = fixed[-1]
-    return parts
+    """The ``fixed_part`` per existing or changed screen that has one."""
+    parts = {s.id: fixed_part(s.route) for s in spec.screens if s.status != "new"}
+    return {screen: part for screen, part in parts.items() if part}
 
 
 def check_routes(spec: UiSpec, found: Collection[str]) -> list[Problem]:

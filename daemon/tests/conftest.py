@@ -487,12 +487,12 @@ A table of parts.
 def design_answer(
     spec: str = UI_SPEC,
     images: Sequence[dict[str, Any]] | None = None,
-    differences: Sequence[dict[str, str]] | None = None,
+    routes: Sequence[dict[str, str | None]] | None = None,
 ) -> str:
-    """The design run's final message; one with a last spec needs ``differences``."""
+    """The design run's final message; with routes in the code it needs ``routes``."""
     listed = "" if images is None else f"<images>\n{json.dumps(images)}\n</images>\n"
-    if differences is not None:
-        listed += f"<differences>\n{json.dumps(differences)}\n</differences>\n"
+    if routes is not None:
+        listed += f"<routes>\n{json.dumps(routes)}\n</routes>\n"
     return f"Designed.\n{listed}<ui_spec>\n{spec}</ui_spec>"
 
 

@@ -2,8 +2,8 @@
 
 It runs before the planner, in the project's repository, with the task and the user's
 reference images. Code checks the answer (the format, that every image was seen and is
-used or explained, and what it says about the existing code: ``ui_claims.py``); a wrong
-one is asked again once with the errors, and a second one
+used or explained, and what it says about the existing code: ``ui_claims.py`` and
+``ui_routes.py``); a wrong one is asked again once with the errors, and a second one
 fails: the planner never starts without the spec. A model that says it can't see an image
 is not asked again. Nothing is written here; ``runloop/ui_spec.py`` keeps the draft.
 """
@@ -40,12 +40,12 @@ from spoolhq.services.agents.runner import RawCallback
 from spoolhq.services.planner.model import PlannerError, one_line
 from spoolhq.services.planner.prompt import render_ui_spec_prompt
 from spoolhq.services.planner.ui_claims import (
-    Difference,
-    read_differences,
-    recorded_differences,
+    earlier_decisions,
+    recorded_changes,
     repo_files,
     route_problems,
 )
+from spoolhq.services.planner.ui_routes import MAX_ROUTES, RouteNote, found_routes, read_routes
 from spoolhq.services.projects import Project
 from spoolhq.services.scheduler import PlanProblem
 from spoolhq.services.uispec import (
@@ -53,6 +53,7 @@ from spoolhq.services.uispec import (
     UiSpec,
     check_references,
     check_sources,
+    compare_specs,
     parse_ui_spec,
 )
 
@@ -104,8 +105,10 @@ class UiSpecResult:
     error: str | None
     text: str | None
     images: tuple[ImageNote, ...]
-    differences: tuple[Difference, ...]
-    """Where the last spec and the code differ; empty without a last spec."""
+    changes: tuple[str, ...]
+    """What changed since the last spec; empty without one."""
+    routes: tuple[RouteNote, ...]
+    """What the agent said about each route that code found."""
     attempts: int
     input_tokens: int
     output_tokens: int
@@ -184,7 +187,7 @@ def assumption_count(spec: UiSpec) -> int:
     return len(lines)
 
 
-def _to_check(spec: UiSpec, found: References, differences: int, routes: int) -> list[str]:
+def _to_check(spec: UiSpec, found: References, changes: int, routes: int) -> list[str]:
     """The non-zero counts of what the user should look at."""
     unused = [p for p in check_references(spec, found.images) if p.code == "unused-image"]
     without = sum(not s.references for s in spec.screens if s.status != "existing")
@@ -193,16 +196,16 @@ def _to_check(spec: UiSpec, found: References, differences: int, routes: int) ->
         (n := assumption_count(spec), _plural(n, "assumption")),
         (len(unused), _plural(len(unused), "unused image")),
         (len(found.skipped), _plural(len(found.skipped), "skipped file")),
-        (differences, f"{_plural(differences, 'difference')} from the last spec"),
+        (changes, f"{_plural(changes, 'change')} since the last spec"),
         (routes, f"{_plural(routes, 'route')} not found"),
     ]
     return [text for count, text in counts if count]
 
 
-def describe_ui_spec(spec: UiSpec, found: References, differences: int = 0, routes: int = 0) -> str:
+def describe_ui_spec(spec: UiSpec, found: References, changes: int = 0, routes: int = 0) -> str:
     """``UI spec: 5 screens (4 existing, 1 new), 1 without an image, 3 assumptions`` or
-    ``no UI: <reason>``. ``differences`` and ``routes`` count what the run listed and the
-    routes that weren't found."""
+    ``no UI: <reason>``. ``changes`` counts what changed since the last spec,
+    ``routes`` the routes that weren't found."""
     if spec.no_ui is None:
         first = f"UI spec: {_plural(len(spec.screens), 'screen')}"
         by_status = Counter(screen.status for screen in spec.screens)
@@ -213,7 +216,7 @@ def describe_ui_spec(spec: UiSpec, found: References, differences: int = 0, rout
         reason = one_line(spec.no_ui)
         cut = reason[: MAX_REASON - 1] + "…" if len(reason) > MAX_REASON else reason
         first = f"no UI: {cut}"
-    return ", ".join([first, *_to_check(spec, found, differences, routes)])
+    return ", ".join([first, *_to_check(spec, found, changes, routes)])
 
 
 def ui_spec_warning(settings: Project, workspace: Path) -> list[PlanProblem]:
@@ -230,10 +233,10 @@ def ui_spec_warning(settings: Project, workspace: Path) -> list[PlanProblem]:
         routes = len(route_problems(settings, spec, repo_files(settings)))
     except (OSError, UnicodeDecodeError, PlannerError):
         return []
-    differences = len(recorded_differences(workspace, data))
-    if not _to_check(spec, found, differences, routes):
+    changes = len(recorded_changes(workspace, data))
+    if not _to_check(spec, found, changes, routes):
         return []
-    summary = describe_ui_spec(spec, found, differences, routes)
+    summary = describe_ui_spec(spec, found, changes, routes)
     return [PlanProblem("ui_spec", (), f"{summary}. Check {path}")]
 
 
@@ -245,7 +248,8 @@ class Answer:
     text: str
     images: tuple[ImageNote, ...]
     errors: tuple[str, ...]
-    differences: tuple[Difference, ...] = ()
+    changes: tuple[str, ...] = ()
+    routes: tuple[RouteNote, ...] = ()
 
 
 def _block(text: str, tag: str) -> str | None:
@@ -287,11 +291,14 @@ def check_answer(
     unopened: Collection[str] = (),
     *,
     files: Collection[str] = (),
+    routes: Sequence[str] = (),
     previous: UiSpec | None = None,
+    final: bool = False,
 ) -> Answer:
     """The final message's spec and images with every problem in them. ``sent`` are the
     images the agent got, ``unopened`` those it should have opened with Read but didn't,
-    ``files`` the repository's tracked files, ``previous`` the last spec it got."""
+    ``files`` the repository's tracked files, ``routes`` those it got, ``previous`` the last
+    spec. In the ``final`` answer a screen that is gone is only a change."""
     # Half a surrogate pair can't be written to a file.
     final_text = final_text.encode("utf-8", "replace").decode("utf-8").replace("\r\n", "\n")
     notes, errors = _image_notes(final_text, sent)
@@ -299,10 +306,19 @@ def check_answer(
     block = _block(final_text, "ui_spec")
     parsed = parse_ui_spec(block + "\n") if block is not None else None
     spec = parsed.spec if parsed is not None else None
-    differences: tuple[Difference, ...] = ()
-    if previous is not None:
-        differences, wrong = read_differences(_block(final_text, "differences"), previous, spec)
+    said: tuple[RouteNote, ...] = ()
+    if routes:
+        said, wrong = read_routes(_block(final_text, "routes"), routes, spec)
         errors += wrong
+    changes: tuple[str, ...] = ()
+    if previous is not None and spec is not None:
+        found = compare_specs(previous, spec, files, [r.route for r in said if r.reason])
+        changes = tuple(change.text for change in found)
+        errors += [
+            f"{change.text}: add it with its id, or say in <routes> why its route is no screen"
+            for change in found
+            if change.unexplained and not final
+        ]
     if parsed is None:
         return Answer("", notes, (*errors, "no <ui_spec> block in the final message"))
     text = f"{block}\n"
@@ -326,7 +342,7 @@ def check_answer(
                     f"no screen uses {note.file}: make it its screen's reference, or say in "
                     "'unused' why no screen uses it"
                 )
-    return Answer(text, notes, tuple(errors), differences)
+    return Answer(text, notes, tuple(errors), changes, said)
 
 
 class _Listener:
@@ -372,10 +388,10 @@ def author_ui_spec(
     code_map: str | None = None,
     override_dir: Path | None = None,
     on_raw: RawCallback | None = None,
-    previous: str | None = None,
+    previous: UiSpec | None = None,
 ) -> UiSpecResult:
-    """Run the design agent on ``task``. ``previous`` is the last spec (untrusted), if it
-    is one with screens: the answer then lists where it and the code differ. Raises
+    """Run the design agent on ``task``. ``previous`` is the last spec (untrusted): the agent
+    gets only its decisions, and code compares the answer with it. Raises
     PlannerError before it starts (an image that can't be sent, repo settings the backend
     can't override) and whatever ``runner.run`` raises then; everything after that is in
     the result."""
@@ -383,7 +399,11 @@ def author_ui_spec(
     if refused := repo_settings_refusal(runner, settings.repo_path):
         raise PlannerError(refused)
     files = repo_files(settings)
-    last = parse_ui_spec(previous).spec if previous is not None else None
+    routes = found_routes(settings, files)
+    listed = [found.route for found in routes[:MAX_ROUTES]]
+    earlier = None
+    if previous is not None:
+        earlier = earlier_decisions(settings, previous, files, [r.route for r in routes])
     attached = reads_with_shell(runner.name)  # Codex gets the images with the prompt
     limit = settings.agents.budget_per_ticket
     cap = limit.tokens if limit is not None else None
@@ -397,7 +417,8 @@ def author_ui_spec(
             error=error,
             text=answer.text if answer else None,
             images=answer.images if answer else (),
-            differences=answer.differences if answer else (),
+            changes=answer.changes if answer else (),
+            routes=answer.routes if answer else (),
             attempts=len(results),
             input_tokens=sum(r.input_tokens for r in results),
             output_tokens=sum(r.output_tokens for r in results),
@@ -413,7 +434,7 @@ def author_ui_spec(
         if on_raw is not None:
             on_raw(message)
 
-    for _attempt in range(ATTEMPTS):
+    for attempt in range(ATTEMPTS):
         used = sum(
             weighted_tokens(r.input_tokens, r.output_tokens, r.cache_read_tokens) for r in results
         )
@@ -431,7 +452,8 @@ def author_ui_spec(
             override_dir=override_dir,
             shell_reads=attached,
             ui_files=[path for path, _ in files.ui],
-            previous_spec=previous if last is not None else None,
+            routes_found=[(found.route, found.files) for found in routes],
+            earlier_decisions=earlier,
         )
         left = None if cap is None else cap - used
         try:
@@ -460,7 +482,9 @@ def author_ui_spec(
             found.images,
             () if attached else heard.unopened(policy),
             files=files.tracked,
-            previous=last,
+            routes=listed,
+            previous=previous,
+            final=attempt == ATTEMPTS - 1,
         )
         if any(note.shows is None for note in answer.images):
             return finish(

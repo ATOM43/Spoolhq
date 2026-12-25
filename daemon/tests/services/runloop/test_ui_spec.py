@@ -31,8 +31,6 @@ IMAGE = f"{REFERENCES}/a.png"
 MAPPED = UI_SPEC.replace("reference: none", f"reference: {IMAGE}")
 SEEN = [{"file": IMAGE, "shows": "A table", "unused": None}]
 ANSWER = design_answer(MAPPED, SEEN)
-AGAIN = design_answer(MAPPED, SEEN, [])
-"""The answer when there is a last spec."""
 NO_UI = "# UI spec\n\n## No UI\nA command-line\ntool.\n"
 SUMMARY = "UI spec: 1 screen (1 new), 1 assumption"
 
@@ -188,7 +186,7 @@ def test_unchanged_inputs_skip_the_run_and_changed_ones_replace_the_draft(
     for number, change in enumerate(changes):
         change()
         text = MAPPED.replace("parts", f"parts, version {number}")
-        runner, _ = plan(AGAIN.replace(MAPPED, text))
+        runner, _ = plan(ANSWER.replace(MAPPED, text))
         assert len(runner.calls) == 2, number
         assert draft.read_text("utf-8") == text
 
@@ -233,7 +231,7 @@ def test_a_crash_between_the_two_files_leaves_spoolhqs_draft_its_own(
         real(path, text)
 
     monkeypatch.setattr(ui_spec, "write_atomic", crash)
-    new = AGAIN.replace("A table of parts", "A list of parts")
+    new = ANSWER.replace("A table of parts", "A list of parts")
     _, run = plan(new, planner=False)
     assert run.reason == "cannot write UI.md: disk full"
     assert (ui_project / "UI.md").read_text("utf-8") == MAPPED
@@ -358,8 +356,7 @@ A table of runs.
 COUNTS = "UI spec: 3 screens (1 existing, 1 changed, 1 new), 2 without an image"
 
 
-def moved(old: str, new: str) -> dict[str, str]:
-    return {"screen": "home", "spec": old, "code": new}
+ROUTES: list[dict[str, str | None]] = [{"route": "/p/:id/runs", "screen": "runs", "reason": None}]
 
 
 @pytest.fixture
@@ -380,7 +377,7 @@ def test_a_source_that_is_not_there_is_asked_again(
     plan: Plan, ui_repo: Path, ui_project: Path
 ) -> None:
     wrong = EXISTING.replace(HOME, "src/pages/Home.tsx")
-    runner, run = plan(design_answer(wrong), design_answer(EXISTING))
+    runner, run = plan(design_answer(wrong, None, ROUTES), design_answer(EXISTING, None, ROUTES))
     assert len(runner.calls) == 3
     assert "line 15: the source 'src/pages/Home.tsx' is not a tracked file" in runner.calls[1][0]
     assert run.reason == f"18 draft tickets written; {COUNTS}"
@@ -392,7 +389,7 @@ def test_a_source_that_is_not_there_is_asked_again(
 
 
 def test_only_a_changed_ui_file_causes_a_new_run(plan: Plan, ui_repo: Path) -> None:
-    plan(design_answer(EXISTING))
+    plan(design_answer(EXISTING, None, ROUTES))
     os.utime(ui_repo / HOME, (1, 1))
     (ui_repo / "server.py").write_text("x = 2", "utf-8")
     (ui_repo / "src" / "App.test.tsx").write_text("test()", "utf-8")
@@ -401,60 +398,87 @@ def test_only_a_changed_ui_file_causes_a_new_run(plan: Plan, ui_repo: Path) -> N
 
     (ui_repo / HOME).write_text("<h1>Start</h1>", "utf-8")
     run_git(ui_repo, "add", ".")
-    runner, _ = plan(design_answer(EXISTING, differences=[]))
-    assert len(runner.calls) == 2
-    assert "\n<previous_spec>\n" in runner.calls[0][0]
-    assert EXISTING.strip() in runner.calls[0][0]
+    assert len(plan(design_answer(EXISTING, None, ROUTES))[0].calls) == 2
+
+    # A route can live in a file that isn't UI code.
+    (ui_repo / "src" / "routes.ts").write_text('[{ path: "/old", to: "/" }]', "utf-8")
+    run_git(ui_repo, "add", ".")
+    old: dict[str, str | None] = {"route": "/old", "screen": None, "reason": "a redirect"}
+    runner, _ = plan(design_answer(EXISTING, None, [*ROUTES, old]))
+    assert len(runner.calls) == 2 and '{"route": "/old"' in runner.calls[0][0]
 
 
-def test_a_re_plan_lists_the_differences_and_keeps_them(
+def test_a_re_plan_lists_the_changes_and_keeps_them(
     plan: Plan, ui_repo: Path, ui_project: Path, registry: RunRegistry
 ) -> None:
-    runner, _ = plan(design_answer(EXISTING))
-    assert "previous_spec" not in runner.calls[0][0]
-    assert "<differences>" not in runner.calls[0][0]
+    runner, _ = plan(design_answer(EXISTING, None, ROUTES))
+    assert "earlier_decisions" not in runner.calls[0][0]
 
-    (ui_repo / "src" / "App.tsx").write_text("<main />", "utf-8")
+    (ui_repo / "src" / "App.tsx").write_text('<Route path="/start" />', "utf-8")
     run_git(ui_repo, "add", ".")
-    listed = [moved(f"says {n}", f"does {n}") for n in range(12)]
-    runner, run = plan(design_answer(EXISTING), design_answer(EXISTING, differences=listed))
-    assert "no <differences> block" in runner.calls[1][0]
-    summary = f"{COUNTS}, 12 differences from the last spec, 1 route not found"
-    assert run.reason == f"18 draft tickets written; {summary}"
+    many = "".join(
+        f"\n## Screen: s{n}\nroute: none\nstatus: new\nfrom: home\nreference: none\n\nA.\n"
+        for n in range(12)
+    )
+    why: dict[str, str | None] = {"route": "/start", "screen": None, "reason": "a redirect"}
+    new = design_answer(EXISTING + many, None, [why])
+    runner, run = plan(design_answer(EXISTING + many), new)
+    first, retry = runner.calls[0][0], runner.calls[1][0]
+    assert "no <routes> block" in retry
+    assert "- runs: /p/:id/runs" in first and "A table of runs." in first
+    for old in ("A header.", "A list.", "A filter.", "previous_spec", "<differences>"):
+        assert old not in first
+    assert run.reason is not None and "12 changes since the last spec, 1 route not" in run.reason
     notes = phases(registry, run)
-    said = [note for note in notes if note.startswith("difference in home: ")]
+    said = [note for note in notes if note.startswith("since the last spec: ")]
     assert len(said) == 10
-    assert said[0] == "difference in home: the last spec says 'says 0', the code 'does 0'"
+    assert said[0] == "since the last spec: screen 's0' is there for the first time"
     assert "screen 'runs', line 18: no UI file mentions 'runs' of the route '/p/:id/runs'" in notes
     record = json.loads((ui_project / RECORD_FILE).read_text("utf-8"))
-    assert record["differences"] == listed
-    assert len(record["routes_not_found"]) == 1
+    assert len(record["changes"]) == 12 and len(record["routes_not_found"]) == 1
+    assert record["routes_without_a_screen"] == {"/start": "a redirect"}
 
     # Used again without a run it says the same, in the banner too; an edit clears it.
     assert plan()[1].reason == run.reason
     draft = ui_project / "UI.md"
     settings = load_project("demo", projects_dir=ui_project.parent)
     [warning] = ui_spec_warning(settings, ui_project)
-    assert warning.message == f"{summary}. Check {draft}"
+    assert "12 changes since the last spec" in warning.message
     draft.write_text(EXISTING + "\nMine.\n", "utf-8")
     [warning] = ui_spec_warning(settings, ui_project)
     assert warning.message == f"{COUNTS}, 1 route not found. Check {draft}"
 
-    # An edited draft is never the last spec: no design run gets it.
+    # Nothing of an edited draft is sent: no design run gets it.
     (ui_repo / HOME).write_text("<h1>New</h1>", "utf-8")
     run_git(ui_repo, "add", ".")
     runner, _ = plan()
     assert len(runner.calls) == 1 and "<plan>" in runner.calls[0][0]
 
 
+def test_a_screen_that_disappears_is_asked_about_once(
+    plan: Plan, ui_repo: Path, registry: RunRegistry
+) -> None:
+    plan(design_answer(EXISTING, None, ROUTES))
+    (ui_repo / HOME).write_text("<h1>Start</h1>", "utf-8")
+    run_git(ui_repo, "add", ".")
+    a, b = EXISTING.index("## Screen: home"), EXISTING.index("## Screen: runs")
+    gone = design_answer(
+        (EXISTING[:a] + EXISTING[b:]).replace("from: home", "from: runs"), None, ROUTES
+    )
+    runner, run = plan(gone, gone)
+    text = f"screen 'home' (route /) is gone, its source file '{HOME}' is still there"
+    assert f"- {text}: add it with its id, or say in <routes>" in runner.calls[1][0]
+    assert run.status is RunStatus.DONE and f"since the last spec: {text}" in phases(registry, run)
+
+
 def test_a_draft_of_an_older_format_is_replaced_without_being_sent(
     plan: Plan, ui_repo: Path, ui_project: Path
 ) -> None:
-    plan(design_answer(EXISTING))
+    plan(design_answer(EXISTING, None, ROUTES))
     old = EXISTING.replace("status: existing\nsource: src/App.tsx\n\n", "", 1).encode()
     (ui_project / "UI.md").write_bytes(old)
     record = json.loads((ui_project / RECORD_FILE).read_text("utf-8"))
     record["draft"] = hashlib.sha256(old).hexdigest()
     (ui_project / RECORD_FILE).write_text(json.dumps(record), "utf-8")
-    runner, _ = plan(design_answer(EXISTING))
-    assert len(runner.calls) == 2 and "previous_spec" not in runner.calls[0][0]
+    runner, _ = plan(design_answer(EXISTING, None, ROUTES))
+    assert len(runner.calls) == 2 and "earlier_decisions" not in runner.calls[0][0]

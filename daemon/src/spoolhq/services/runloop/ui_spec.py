@@ -25,10 +25,11 @@ from spoolhq.services.planner.ui_claims import (
     RECORD_FILE,
     RepoFiles,
     read_record,
-    recorded_differences,
+    recorded_changes,
     repo_files,
     route_problems,
 )
+from spoolhq.services.planner.ui_routes import FoundRoute, found_routes
 from spoolhq.services.planner.ui_spec import (
     MAX_LISTED,
     UI_SPEC_FILE,
@@ -93,14 +94,16 @@ def _inputs(
     prompt: str,
     found: References,
     files: RepoFiles,
+    routes: Sequence[FoundRoute],
 ) -> str:
     """The hash of what a design run is made from; of the repository's code only the UI
-    files count."""
+    files and the routes in it count."""
     try:
         images = [[f, _sha256((settings.repo_path / f).read_bytes())] for f in found.images]
     except OSError as exc:
         raise PlannerError(f"cannot read a reference image: {exc}") from exc
-    return _sha256(json.dumps([task, description, prompt, images, files.ui]).encode("utf-8"))
+    code = [files.ui, [[found.route, found.files] for found in routes]]
+    return _sha256(json.dumps([task, description, prompt, images, *code]).encode("utf-8"))
 
 
 def _write(
@@ -121,7 +124,8 @@ def _write(
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "images": [note.model_dump() for note in result.images],
         "skipped": list(found.skipped),
-        "differences": [difference.model_dump() for difference in result.differences],
+        "changes": list(result.changes),
+        "routes_without_a_screen": {r.route: r.reason for r in result.routes if r.reason},
         "routes_not_found": list(routes),
     }
     target = workspace / RECORD_FILE
@@ -165,7 +169,8 @@ def ensure_ui_spec(
     except (ProjectError, OSError, UnicodeDecodeError) as exc:
         raise PlannerError(str(exc)) from exc
     files = repo_files(settings)
-    inputs = _inputs(settings, task, template_description, prompt, found, files)
+    code_routes = found_routes(settings, files)
+    inputs = _inputs(settings, task, template_description, prompt, found, files, code_routes)
     skipped = skipped_note(settings, found.skipped)
     notes = (skipped,) if skipped else ()
 
@@ -183,12 +188,15 @@ def ensure_ui_spec(
         if parsed.spec is None or errors:
             error = f"fix {path} first: " + "; ".join(errors)
             return UiSpecStep(error=". ".join([error, *more]), path=path, run=run)
-        differences = recorded_differences(workspace, data)
+        changes = recorded_changes(workspace, data)
         routes = [p.message for p in route_problems(settings, parsed.spec, files)]
-        listed = [*map(str, differences[:MAX_LISTED]), *routes[:MAX_LISTED]]
+        listed = [
+            *(f"since the last spec: {change}" for change in changes[:MAX_LISTED]),
+            *routes[:MAX_LISTED],
+        ]
         return UiSpecStep(
             text=data.decode("utf-8") if parsed.spec.no_ui is None else None,
-            summary=describe_ui_spec(parsed.spec, found, len(differences), len(routes)),
+            summary=describe_ui_spec(parsed.spec, found, len(changes), len(routes)),
             notes=(*notes, *listed, *more),
             path=path,
             run=run,
@@ -208,9 +216,8 @@ def ensure_ui_spec(
             step = use(before)
             if step.error is None:
                 return step
-    # Here a draft is SpoolHQ's own. One without screens, or from an older format, is no help.
-    last = parse_ui_spec(before.decode("utf-8", "replace")).spec
-    previous = before.decode("utf-8") if last is not None and last.screens else None
+    # Here a draft is SpoolHQ's own. One from an older format is no help.
+    previous = parse_ui_spec(before.decode("utf-8", "replace")).spec
     report(f"design run started, reference images: {len(found.images)}")
     try:
         result = author_ui_spec(

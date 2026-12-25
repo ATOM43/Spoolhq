@@ -7,6 +7,7 @@ can override a template with ``<workspace>/prompts/planner.md.j2`` (planning),
 request) there.
 """
 
+import json
 from collections.abc import Sequence
 from itertools import takewhile
 from pathlib import Path
@@ -22,6 +23,7 @@ from spoolhq.services.notes import ROOT, NotesHome
 from spoolhq.services.planner.evidence import Source, trim_evidence
 from spoolhq.services.planner.model import one_line
 from spoolhq.services.planner.store import Existing
+from spoolhq.services.planner.ui_routes import MAX_ROUTES
 from spoolhq.services.planner.validate import next_id
 from spoolhq.services.tickets import Ticket
 from spoolhq.services.uispec import parse_ui_spec, shared_text
@@ -32,6 +34,7 @@ UI_SPEC_TEMPLATE = "ui-spec.md.j2"
 MAX_UI_SPEC_CHARS = 40_000
 """A longer UI spec reaches the planner without the text of its screens."""
 MAX_UI_FILES_CHARS = 8_000
+MAX_ROUTE_FILES = 3
 UI_SPEC_CUT = (
     f"[trimmed: the UI spec is over {MAX_UI_SPEC_CHARS:,} characters, so each screen has only "
     "its heading and fields here]"
@@ -74,15 +77,15 @@ def _evidence(parts: Sequence[Source], chars: int) -> dict[str, Any] | None:
     return {"text": escape_closing_tag(text, "evidence"), "note": note}
 
 
-def ui_spec_block(ui_spec: str, tag: str = "ui_spec") -> dict[str, str | None]:
-    """A UI spec (untrusted, already checked) for its ``<tag>`` block. Over the limit, the shared
-    sections stay whole and each screen keeps its heading and fields, with a note."""
+def ui_spec_block(ui_spec: str) -> dict[str, str | None]:
+    """A UI spec (untrusted, already checked) for its tag block. Over the limit, the shared sections
+    stay whole and each screen keeps its heading and fields, with a note."""
     note = None
     spec = parse_ui_spec(ui_spec).spec if len(ui_spec) > MAX_UI_SPEC_CHARS else None
     if spec is not None:
         screens = ["\n".join(takewhile(str.strip, s.text.split("\n"))) for s in spec.screens]
         ui_spec, note = "\n\n".join([shared_text(spec).rstrip(), *screens]), UI_SPEC_CUT
-    return {"text": escape_closing_tag(ui_spec, tag), "note": note}
+    return {"text": escape_closing_tag(ui_spec, "ui_spec"), "note": note}
 
 
 def _ui_files(paths: Sequence[str]) -> dict[str, Any] | None:
@@ -99,6 +102,26 @@ def _ui_files(paths: Sequence[str]) -> dict[str, Any] | None:
     return {"text": "\n".join(lines[:kept]), "note": note} if lines else None
 
 
+def _routes_found(routes: Sequence[tuple[str, Sequence[str]]]) -> dict[str, Any] | None:
+    """The routes and their files (untrusted), one JSON object per line, so that the answer
+    can copy a route as it stands. Escaping a closing tag leaves the JSON value the same."""
+    kept = [
+        json.dumps({"route": route, "files": list(files[:MAX_ROUTE_FILES])}, ensure_ascii=False)
+        for route, files in routes[:MAX_ROUTES]
+    ]
+    left = len(routes) - len(kept)
+    note = f"[trimmed: {left:,} of {len(routes):,} routes left out]" if left else None
+    text = escape_closing_tag("\n".join(kept), "routes_found")
+    return {"text": text, "note": note} if kept else None
+
+
+def _earlier_decisions(text: str | None) -> dict[str, Any] | None:
+    if not text:
+        return None
+    kept = keep_head(escape_closing_tag(text, "earlier_decisions"), MAX_UI_SPEC_CHARS)
+    return {"text": kept.text, "note": kept.note}
+
+
 def render_ui_spec_prompt(
     task: str,
     *,
@@ -110,11 +133,13 @@ def render_ui_spec_prompt(
     override_dir: Path | None = None,
     shell_reads: bool = False,
     ui_files: Sequence[str] = (),
-    previous_spec: str | None = None,
+    routes_found: Sequence[tuple[str, Sequence[str]]] = (),
+    earlier_decisions: str | None = None,
 ) -> str:
     """The design run's prompt; the runner adds the images' names at its end.
-    ``ui_files`` are the tracked files that look like UI code, ``previous_spec`` the last
-    spec, both untrusted."""
+    ``ui_files`` are the tracked files that look like UI code, ``routes_found`` the
+    routes in them with their files, ``earlier_decisions`` what the last spec chose; all
+    untrusted."""
     variables: dict[str, Any] = {
         "task": escape_closing_tag(task, "task"),
         "template": (
@@ -122,7 +147,8 @@ def render_ui_spec_prompt(
         ),
         "code_map": _code_map(code_map, code_map_chars),
         "ui_files": _ui_files(ui_files),
-        "previous_spec": ui_spec_block(previous_spec, "previous_spec") if previous_spec else None,
+        "routes_found": _routes_found(routes_found),
+        "earlier_decisions": _earlier_decisions(earlier_decisions),
         "has_images": has_images,
         "previous_errors": list(previous_errors) or None,
         "shell_reads": shell_reads,

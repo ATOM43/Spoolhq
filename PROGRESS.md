@@ -30,4 +30,4 @@ Before the planner, a read-only agent now writes one UI spec for the whole plan 
 
 ## T111 · The design run starts from the existing UI
 
-The design run now gets the list of UI files and its last spec, and code checks what it says: source files must be tracked, new screens reachable, dropped screens explained. The shell has a status, and a merged UI change causes a new run. In the real check a re-plan missed a renamed button; the prompt was tightened after that, not yet tried with a model. Decisions 764–767; see [T111](docs/plan/T111-the-design-run-starts-from-the-existing-ui.md).
+The design run describes the UI from the code: it gets the UI files and the routes that code found, and must account for each route. Of its last spec it sees only choices (ids, routes, assumptions, unbuilt screens), and code lists what changed since. Source files must be tracked, new screens reachable, and a merged UI change causes a new run. Checked with a real model. Decisions 764–770; see [T111](docs/plan/T111-the-design-run-starts-from-the-existing-ui.md).

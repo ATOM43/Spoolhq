@@ -1,5 +1,5 @@
-"""What the design run says about the code that exists, and where its last spec and that
-code differ: the facts to check it against, and what the record keeps of it.
+"""What the design run says about the code that exists: the facts to check it against, what
+it is told of the last spec, and what the record keeps of it.
 
 The files come from git's index, so a merged or staged change counts and a file's date
 doesn't. File names, routes and the agent's answer are untrusted.
@@ -11,15 +11,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Any
-
-from pydantic import AfterValidator, BaseModel, ConfigDict, TypeAdapter, ValidationError
+from typing import Any
 
 from spoolhq.core.globs import glob_matches
 from spoolhq.services.git import GitError, run_git
 from spoolhq.services.planner.model import PlannerError, one_line
 from spoolhq.services.projects import Project
-from spoolhq.services.uispec import Problem, UiSpec, check_routes, route_parts
+from spoolhq.services.uispec import Problem, UiSpec, check_routes, fixed_part, route_parts
 
 RECORD_FILE = ".spoolhq/ui-spec.json"
 UI_ENDINGS = (
@@ -38,8 +36,8 @@ UI_ENDINGS = (
     ".ui",
     ".xaml",
 )
-MAX_DIFFERENCE = 200
-SHELL = "shell"
+ROUTE_ENDINGS = (".ts", ".tsx", ".js", ".jsx", ".vue", ".svelte")
+"""Files that can hold a route."""
 
 
 # --- the repository's files -------------------------------------------------------------
@@ -53,6 +51,8 @@ class RepoFiles:
     ui: tuple[tuple[str, str], ...]
     """The path and git object id of each file that looks like UI code, without the
     tests, sorted."""
+    code: tuple[tuple[str, str], ...]
+    """The same for the files that can hold a route."""
 
 
 def repo_files(settings: Project) -> RepoFiles:
@@ -71,12 +71,17 @@ def _files(listing: str, test_paths: tuple[str, ...]) -> RepoFiles:
         info, _, path = entry.partition("\t")
         if info.startswith("100"):
             ids[path] = info.split(" ")[1]
-    ui = sorted(
+    kept = [
         (path, blob)
-        for path, blob in ids.items()
-        if path.lower().endswith(UI_ENDINGS) and not any(glob_matches(g, path) for g in test_paths)
+        for path, blob in sorted(ids.items())
+        if path.lower().endswith((*UI_ENDINGS, *ROUTE_ENDINGS))
+        and not any(glob_matches(g, path) for g in test_paths)
+    ]
+    ui, code = (
+        tuple(file for file in kept if file[0].lower().endswith(endings))
+        for endings in (UI_ENDINGS, ROUTE_ENDINGS)
     )
-    return RepoFiles(frozenset(ids), tuple(ui))
+    return RepoFiles(frozenset(ids), ui, code)
 
 
 def route_problems(settings: Project, spec: UiSpec, files: RepoFiles) -> list[Problem]:
@@ -86,6 +91,36 @@ def route_problems(settings: Project, spec: UiSpec, files: RepoFiles) -> list[Pr
         return check_routes(spec, _mentioned(settings.repo_path, parts, files.ui))
     except GitError as exc:
         raise PlannerError(f"cannot search the repository's files: {exc}") from exc
+
+
+def earlier_decisions(
+    settings: Project, last: UiSpec, files: RepoFiles, routes: Sequence[str]
+) -> str | None:
+    """What the next design run is told of ``last``: every screen's id and route, the
+    assumptions, and the new screens that aren't built yet. Never what it says about the
+    app as it was, which the agent would copy. ``routes`` are the ones found in the code.
+    Raises PlannerError."""
+    if not last.screens:
+        return None
+    planned = {
+        s.id: part for s in last.screens if s.status == "new" and (part := fixed_part(s.route))
+    }
+    try:
+        built = _mentioned(settings.repo_path, tuple(sorted(set(planned.values()))), files.ui)
+    except GitError as exc:
+        raise PlannerError(f"cannot search the repository's files: {exc}") from exc
+    built |= {part for route in routes for part in route.split("/")}
+    return "\n\n".join(
+        [
+            "\n".join(f"- {screen.id}: {screen.route or 'none'}" for screen in last.screens),
+            *(section.text.strip() for section in last.shared if section.name == "Assumptions"),
+            *(
+                s.text.strip()
+                for s in last.screens
+                if s.id in planned and planned[s.id] not in built
+            ),
+        ]
+    )
 
 
 @lru_cache(maxsize=8)
@@ -108,71 +143,6 @@ def _mentioned(
     return frozenset(found)
 
 
-# --- where the last spec and the code differ --------------------------------------------
-
-
-def _line(value: str) -> str:
-    value = one_line(value)
-    if not 0 < len(value) <= MAX_DIFFERENCE:
-        raise ValueError(f"must have 1 to {MAX_DIFFERENCE} characters, not {len(value)}")
-    return value
-
-
-class Difference(BaseModel):
-    """One place where the last spec says one thing and the code does another."""
-
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-
-    screen: str
-    """An id from the last spec, or ``shell``."""
-    spec: Annotated[str, AfterValidator(_line)]
-    code: Annotated[str, AfterValidator(_line)]
-
-    def __str__(self) -> str:
-        where = one_line(self.screen)
-        return f"difference in {where}: the last spec says '{self.spec}', the code '{self.code}'"
-
-
-_DIFFERENCES = TypeAdapter(tuple[Difference, ...])
-
-
-def read_differences(
-    block: str | None, previous: UiSpec, spec: UiSpec | None
-) -> tuple[tuple[Difference, ...], list[str]]:
-    """The answer's ``<differences>`` block, and what is wrong with it: ``previous`` is the
-    last spec, ``spec`` the answer's (None when it has errors of its own)."""
-    if block is None:
-        return (), ["no <differences> block in the final message"]
-    try:
-        differences = _DIFFERENCES.validate_json(block)
-    except ValidationError as exc:
-        return (), [
-            f"<differences> {'.'.join(str(part) for part in error['loc'])}: {error['msg']}"
-            for error in exc.errors()
-        ]
-    listed = {difference.screen for difference in differences}
-    known = {screen.id for screen in previous.screens}
-    errors = [
-        f"<differences>: {one_line(name)[:MAX_DIFFERENCE]!r} is neither a screen of the last "
-        f"spec nor {SHELL!r}"
-        for name in sorted(listed - known - {SHELL})
-    ]
-    if spec is not None:
-        routes = {screen.id: screen.route for screen in spec.screens}
-        for screen in previous.screens:
-            if screen.id in listed:
-                continue
-            if screen.id not in routes:
-                why = "is in the last spec and not in the new one"
-            elif routes[screen.id] != screen.route:
-                was, now = screen.route or "none", routes[screen.id] or "none"
-                why = f"had the route {was} in the last spec and has {now} now"
-            else:
-                continue
-            errors.append(f"<differences>: screen {screen.id!r} {why}: add an entry that says why")
-    return differences, errors
-
-
 # --- the record -------------------------------------------------------------------------
 
 
@@ -185,12 +155,10 @@ def read_record(workspace: Path) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def recorded_differences(workspace: Path, draft: bytes) -> Sequence[Difference]:
-    """What the design run that wrote ``draft`` listed; nothing once the draft is edited."""
+def recorded_changes(workspace: Path, draft: bytes) -> Sequence[str]:
+    """What the design run that wrote ``draft`` changed; nothing once the draft is edited."""
     record = read_record(workspace)
-    if record.get("draft") != hashlib.sha256(draft).hexdigest():
+    changes = record.get("changes")
+    if record.get("draft") != hashlib.sha256(draft).hexdigest() or not isinstance(changes, list):
         return ()
-    try:
-        return _DIFFERENCES.validate_json(json.dumps(record.get("differences", [])))
-    except ValidationError:
-        return ()
+    return [one_line(change) for change in changes if isinstance(change, str)]

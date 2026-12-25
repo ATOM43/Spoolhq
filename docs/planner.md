@@ -29,17 +29,19 @@ Every ticket runs in a fresh session, so without a shared picture each UI ticket
 It has the planner's role, model and policy, works in the project's repository, and gets 60 turns and the planner's token limit, counted separately. Its inputs are the task (`CONTEXT.md`), the template description, the code map (none from `spool plan generate`), the format, the reference images, and:
 
 - **The UI files**, in `<ui_files>`: the tracked files that end in `.tsx`, `.jsx`, `.vue`, `.svelte`, `.astro`, `.html`, `.jinja`, `.j2`, `.erb`, `.blade.php`, `.dart`, `.qml`, `.ui` or `.xaml`, without test files (`gates.test_paths`) and links, sorted, at most 8,000 characters, with a note that counts the ones left out. A hint for where to look, not proof that a UI exists. No such files, no block.
-- **The last spec**, in `<previous_spec>`, when `UI.md` is there as SpoolHQ wrote it, is valid and has screens. Over 40,000 characters it is cut as for the planner.
+- **The routes found by code**, in `<routes_found>`, one JSON object per line with the route and up to three of its files, at most 60 with a note about the rest. `services/planner/ui_routes.py` reads the tracked files' text from git's index, without test files, and finds a `path` property or attribute with a literal string in `.ts`, `.tsx`, `.js`, `.jsx`, `.vue` and `.svelte` files, and the page files `app/**/page.{tsx,jsx,ts,js}` and `routes/**/+page.svelte` in any folder (groups like `(shop)` and slots like `@modal` are not part of the route). Empty values, `*`, values with spaces and everything under `/api` are left out. None found, no block.
+- **Earlier decisions**, in `<earlier_decisions>`, when `UI.md` is there as SpoolHQ wrote it and has screens: the id and route of each screen, the text of `## Assumptions`, and the full text of each `new` screen that isn't built yet, which means that no UI file mentions the last fixed part of its route and no found route has it. At most 40,000 characters. Nothing else of the last spec is sent: what it says about the app as it was would be copied.
 
-The run starts from the code: it lists the screens that exist with their routes and source files, and adds or changes only what the task asks for ([rules](../daemon/src/spoolhq/services/context/prompts/ui-spec.md.j2)). What it says about the code is checked in `services/planner/ui_claims.py`.
+The run starts from the code: it lists the screens that exist with their routes and source files, and adds or changes only what the task asks for ([rules](../daemon/src/spoolhq/services/context/prompts/ui-spec.md.j2)). What it says about the code is checked in `services/planner/ui_claims.py` and `ui_routes.py`.
 
 **Reference images** are every `.png`, `.jpg` and `.jpeg` in `context.ui_references_dir` (`docs/ui/references`) and its subfolders, sorted by path. Other files are skipped, and a note names them. An image that [may not reach an agent](agents.md#reference-images), a linked subfolder, or more than 20 images stop the plan before an agent starts; in the app, when you press the button.
 
-**The answer** ends with an `<images>` block when there are images, one entry per image (`file`, `shows`, `unused`), a `<differences>` block when there is a last spec, and a `<ui_spec>` block. Code checks that:
+**The answer** ends with an `<images>` block when there are images, one entry per image (`file`, `shows`, `unused`), a `<routes>` block when routes were found, and a `<ui_spec>` block. Code checks that:
 
 - the spec has no error, and its reference files exist;
 - every `source` is a tracked file of the repository; a linked file doesn't count;
-- `<differences>` is a list of `screen` (an id from the last spec, or `shell`), `spec` and `code` (one line each, at most 200 characters), and every screen of the last spec that is missing from the new one or has another route there has an entry, so nothing disappears silently. That the agent found every other difference can't be checked;
+- `<routes>` has exactly one entry for each route that was sent, with either `screen` (the id of an `existing` or `changed` screen) or `reason` (one line, at most 200 characters, why the route is no screen of its own), never both and never neither. Whether the screen is the right one isn't checked;
+- no screen disappears silently: one that was `existing` or `changed` in the last spec, is missing now and still has a tracked source file needs a reason in `<routes>`. This is asked once; after the retry it is only one of the changes, so a page that was really removed can't block planning;
 - `<images>` has exactly one entry for each image that was sent;
 - every image is a screen's `reference` or has a reason in `unused`, never both and never neither;
 - `## Assumptions` is there, unless the spec is `No UI`;
@@ -49,7 +51,9 @@ A wrong answer is asked again once, with all errors. After a second one planning
 
 **The routes** are only looked for: the last part of an existing or changed screen's route that isn't a parameter should be in the path or the staged text of a UI file (`git grep`, as plain text). When it isn't, that is a note, because frameworks build routes in many ways.
 
-**The draft** is `<workspace>/UI.md`. `<workspace>/.spoolhq/ui-spec.json` records its hash, the hash of its inputs, the time, what each image shows, why an image is unused, the skipped files, the differences from the last spec and the routes that weren't found. The inputs are the task's text, each image's path and content, the prompt template's text, the template description, and the path and git object id of each UI file, from the index. So a merged UI ticket causes a new run at the next plan, and a backend change doesn't.
+**The changes since the last spec** are found by plain code (`compare_specs` in `services/uispec/compare.py`), which matches the screens by id: a screen that is gone or there for the first time, another route, another status (`new` to `existing` reads as "built since"), other source files, and the shell's status and source files. Labels and text are not compared: the new spec is written from the code, so it is the one that counts. A change is one between two specs, so it can also come from the task or from the agent naming another file of the same page.
+
+**The draft** is `<workspace>/UI.md`. `<workspace>/.spoolhq/ui-spec.json` records its hash, the hash of its inputs, the time, what each image shows, why an image is unused, the skipped files, the changes since the last spec, the reasons given for routes without a screen and the routes that weren't found. The inputs are the task's text, each image's path and content, the prompt template's text, the template description, the path and git object id of each UI file, from the index, and the routes found by code with their files, since a route can live in a `.ts` file. So a merged UI ticket causes a new run at the next plan, and a backend change doesn't.
 
 | `UI.md` | Inputs | What happens |
 | --- | --- | --- |
@@ -62,7 +66,7 @@ An edited draft with errors, a `source` that isn't a tracked file included, stop
 
 **What the planner does with it**: the spec is in the prompt whole. Over 40,000 characters it gets the shared sections in full and only the heading and fields of each screen, with a note. It counts against `context.max_chars` before the evidence. The spec decides which screens exist; every ticket that touches one names its id in the Scope and writes out what it needs, because the implementer doesn't get the spec. A `new` shell is built by the first UI ticket, and the other UI tickets depend on it; a `changed` one is changed by one ticket, and those that need the change depend on that; an `existing` shell or screen gets no ticket. A ticket for a `changed` screen names its source files and says that everything not listed stays as it is. With `No UI` the prompt is the same as without a design run.
 
-**What you see**: a phase line when the run starts and ends, one more part in the plan run's closing reason (`UI spec: 6 screens (4 existing, 1 changed, 1 new), 2 without an image, 1 assumption, 3 differences from the last spec, 1 route not found`, or `no UI: <reason>`), a phase line for each difference and each route that wasn't found (at most 10 of each; the record keeps all), and one `ui_spec` warning in the draft plan's banner when there are assumptions, changed or new screens without an image, unused images, skipped files, differences or routes not found. Editing the draft clears the differences. It gives the counts and the path of `UI.md`, and never blocks approval. `spool plan generate` prints the same line, the path and each note.
+**What you see**: a phase line when the run starts and ends, one more part in the plan run's closing reason (`UI spec: 6 screens (4 existing, 1 changed, 1 new), 2 without an image, 1 assumption, 3 changes since the last spec, 1 route not found`, or `no UI: <reason>`), a phase line for each change since the last spec and each route that wasn't found (at most 10 of each; the record keeps all), and one `ui_spec` warning in the draft plan's banner when there are assumptions, changed or new screens without an image, unused images, skipped files, changes since the last spec or routes not found. Editing the draft clears the changes. It gives the counts and the path of `UI.md`, and never blocks approval. `spool plan generate` prints the same line, the path and each note.
 
 A project can replace the prompt with `<workspace>/prompts/ui-spec.md.j2`. Its variables, all already escaped:
 
@@ -72,7 +76,8 @@ A project can replace the prompt with `<workspace>/prompts/ui-spec.md.j2`. Its v
 | `template` | `None`, or the template description |
 | `code_map` | `None`, or `text` and `note`, cut to `context.code_map_chars` |
 | `ui_files` | `None`, or `text` (one path per line) and `note` (how many were left out, or `None`) |
-| `previous_spec` | `None`, or `text` (the last spec) and `note` (why it was cut, or `None`). When it is set, the answer needs a `<differences>` block, so your prompt has to ask for one |
+| `routes_found` | `None`, or `text` (one JSON object per line) and `note` (how many were left out, or `None`). When it is set, the answer needs a `<routes>` block, so your prompt has to ask for one |
+| `earlier_decisions` | `None`, or `text` and `note` (why it was cut, or `None`) |
 | `has_images` | Whether there are reference images; the backend adds their names at the end of the prompt |
 | `previous_errors` | `None`, or the list of errors on a retry |
 | `shell_reads` | As for the planner |
