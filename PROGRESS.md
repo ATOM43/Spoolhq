@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux for every push and on macOS and Windows every night, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
 
-## Linux CI on every push, macOS and Windows every night
-
-A push to `main` now runs CI on Linux only. The new "Other systems" workflow runs macOS and Windows every night when `main` has changed, and by hand with `just ci-others`; pull requests and `v*` tags still run on all three. `just ci-wait` waits only for the push's runs and names the last "Other systems" result. Decisions 751 and 752; see [unticketed work](docs/plan/unticketed.md).
-
 ## T101 · Reference images reach a read-only agent
 
 A read-only agent can be given PNG or JPEG files on all three backends: attached with `--image` for Codex, opened with Read for Claude Code and the Agent SDK. Unsafe files are refused when they go on the policy and again before a run starts. A real Codex run named the colours of a test picture; the other two are not checked with a real model yet. Nothing in the app uses it until T103. Decisions 753–755; see [T101](docs/plan/T101-reference-images-reach-a-read-only-agent.md).
@@ -31,3 +27,7 @@ Before the planner, a read-only agent now writes one UI spec for the whole plan 
 ## T111 · The design run starts from the existing UI
 
 The design run describes the UI from the code: it gets the UI files and the routes that code found, and must account for each route. Of its last spec it sees only choices (ids, routes, assumptions, unbuilt screens), and code lists what changed since. Source files must be tracked, new screens reachable, and a merged UI change causes a new run. Checked with a real model. Decisions 764–770; see [T111](docs/plan/T111-the-design-run-starts-from-the-existing-ui.md).
+
+## SpoolHQ's own lockfile commit is never out of scope
+
+A ticket that adds a package could block on the lockfile SpoolHQ itself had committed, when its scope said not to edit it. The run loop now works out which lockfiles only SpoolHQ wrote, by commit hash; code drops the reviewer's findings on them and the prompt says to judge the manifest. New tickets get no rules about lockfiles. Decision 771; see [unticketed](docs/plan/unticketed.md).

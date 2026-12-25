@@ -31,6 +31,7 @@ from spoolhq.services.review.model import (
 REASON_MAX = 1000
 SHOWN_MAX = 200
 """Untrusted text quoted in a message is cut to this many characters."""
+LOCKED = "was written by SpoolHQ's lock step"
 PLAN_FILE = "Plan.md"
 TICKET_DIRS = ("docs/plan", "tickets")
 
@@ -217,6 +218,8 @@ def _problem_flaw(
         return f"{file} is not in the change"
     if always_in_scope(here.file, inputs.ticket_id, inputs.notes_home):
         return f"{file} is always in scope"
+    if here.file in inputs.spoolhq_files:
+        return f"{file} {LOCKED}"
     if not here.location:
         return f"it gave no line range or symbol in {file}"
     if against.file not in inputs.product.base_files:
@@ -282,7 +285,8 @@ def check_review(inputs: ReviewInputs, parsed: ParsedReview) -> CheckedReview:
     """What ``parsed`` says that the change supports. Gate-checked items take the gates'
     answer; a partly covered one is the reviewer's, its reason naming what the gate said. A
     result without usable file evidence becomes ``not_checked``, a finding must name a
-    changed file that isn't always in scope; whatever is dropped is recorded."""
+    changed file that isn't always in scope or SpoolHQ's own lockfile; whatever is dropped is
+    recorded."""
     by_index = {item.index: item for item in parsed.items}
     items: list[ItemVerdict] = []
     for index, text in enumerate(inputs.done_when, start=1):
@@ -309,6 +313,8 @@ def check_review(inputs: ReviewInputs, parsed: ParsedReview) -> CheckedReview:
             ignored.append(f"scope finding dropped: {one_line(file)} is not in the change")
         elif always_in_scope(file, inputs.ticket_id, inputs.notes_home):
             ignored.append(f"scope finding dropped: {one_line(file)} is always in scope")
+        elif file in inputs.spoolhq_files:
+            ignored.append(f"scope finding dropped: {one_line(file)} {LOCKED}")
         else:
             findings.append(ScopeFinding(file, " ".join(said.reason.split())))
     problems, dropped = _checked_problems(inputs, parsed)

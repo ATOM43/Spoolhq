@@ -774,3 +774,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 768 · The design run never sees what the last spec says about today's app · docs/decisions/projects-tickets.md
 769 · Code finds the routes, and each must be accounted for · docs/decisions/projects-tickets.md
 770 · Specs are compared by code, by id, and only in their fields · docs/decisions/projects-tickets.md
+771 · A lockfile only SpoolHQ committed is never out of scope, decided by recorded hash · docs/decisions/runloop.md

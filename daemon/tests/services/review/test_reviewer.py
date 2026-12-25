@@ -333,3 +333,13 @@ def test_a_coverage_report_adds_one_rule_and_changes_nothing_else(inputs: Review
     assert rule.startswith("- `backend/coverage.xml` was written by the test gate for this commit.")
     for part in ("and for nothing else", "git-ignored", "file names", "don't average percentages"):
         assert part in rule
+
+
+def test_spoolhqs_lockfiles_add_one_rule_and_change_nothing_else(inputs: ReviewInputs) -> None:
+    without = render_review_prompt(inputs, inputs.diff)
+    own = dataclasses.replace(inputs, spoolhq_files=("web/pnpm-lock.yaml", "api/uv.lock"))
+    lines = render_review_prompt(own, inputs.diff).splitlines()
+    [rule] = [line for line in lines if "lock step" in line]
+    assert [line for line in lines if line != rule] == without.splitlines()
+    assert "`web/pnpm-lock.yaml`, `api/uv.lock` from the manifests" in rule
+    assert "didn't edit them" in rule and "Judge the manifest, not the lockfile." in rule

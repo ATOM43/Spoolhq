@@ -359,3 +359,11 @@ A follow-up to [T95](T95-the-automatic-block-resolver.md).
 - **Workflows:** `daemon.yml`, `rust.yml`, `package.yml` and `template.yml` choose their systems from the event and can be called; their concurrency groups no longer use `github.workflow`. The new `other-systems.yml` calls them for macOS and Windows at 02:17 UTC when `main` has changed, and by hand. Pull requests and `v*` tags still run on all three. Decision 751.
 - **`just ci-wait`** waits only for the push's runs and adds one line on the last finished "Other systems" run. **`just ci-others`** starts that workflow on the pushed `main` and waits for it. Decision 752.
 - **Rules:** a ticket is done when CI is green on Linux (`CLAUDE.md`, `CONTRIBUTING.md`); T74, T119 and T26 say so in their "Done when" lists.
+
+## SpoolHQ's own lockfile commit is never out of scope (2026-12-25)
+
+- **Cause.** A ticket added packages and its scope said not to edit the lockfile. SpoolHQ's lock step committed `pnpm-lock.yaml`, the reviewer reported it as out of scope twice, and the ticket blocked as no progress with every item met.
+- **Fix.** `spoolhq_lockfiles` (`runloop/reviewing.py`) finds the lockfiles only SpoolHQ committed, by the hashes in the ticket's lock records, and passes them as `ReviewInputs.spoolhq_files`. `check_review` drops scope findings and product problems on them into `ignored`, and the prompt tells the reviewer to judge the manifest. Decision 771.
+- **At the source.** The planner's and the ticket draft's prompts say not to write rules about lockfiles.
+- **Left as it is.** An attempt whose own commit touched a lockfile keeps the finding counting for the rest of the branch, even after SpoolHQ put it back. `spool review` doesn't work the files out.
+- Tested with fakes and real git; no real reviewer was run.

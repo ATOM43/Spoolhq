@@ -95,6 +95,7 @@ def render_review_prompt(
         ],
         "previous_errors": previous_errors or None,
         "coverage_report": inputs.coverage_report,
+        "spoolhq_files": inputs.spoolhq_files,
         "spec": spec_block(inputs.spec, f"{inputs.title}\n{inputs.body}"),
         "ticket": {
             name: escape_closing_tag(value, "ticket")

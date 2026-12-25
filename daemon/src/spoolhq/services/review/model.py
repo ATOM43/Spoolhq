@@ -92,6 +92,8 @@ class ReviewInputs:
     that states a coverage figure, and for nothing else."""
     spec: str | None = None
     """The project's spec, whole: what an item that refers to it means, never evidence."""
+    spoolhq_files: tuple[str, ...] = ()
+    """The changed lockfiles only SpoolHQ's lock step wrote: never a finding or a problem."""
     product: ProductView | None = None
     """The product around the ticket (T120), and what a product problem is checked against.
     ``None``: the prompt doesn't ask for any, and one reported all the same is dropped."""

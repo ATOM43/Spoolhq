@@ -108,6 +108,8 @@ It tells the reviewer what an item means when the item refers to it, and nothing
 
 The reviewer compares the changed files with what the ticket says should be done. A finding must name a file in the change; one that doesn't is dropped and recorded in `ignored`. So is one about a file any ticket may change: `Plan.md`, the [notes files](integration.md#notes-files) (`PROGRESS.md`, `DECISIONS.md`, `docs/decisions/`, `docs/progress/`, or only `docs/spoolhq/` in a repo with its own) and the ticket's own file in `docs/plan/` or `tickets/`. That list is `always_in_scope` in `verdict.py`, not in the prompt.
 
+**SpoolHQ's own lockfiles** (771). When a ticket changes a dependency, SpoolHQ writes and commits the lockfile itself ([dependencies](run-loop.md#dependencies)), so a finding on it is one no implementer can fix. The run loop passes those files as `ReviewInputs.spoolhq_files` (`spoolhq_lockfiles` in `runloop/reviewing.py`; empty by default, and in `spool review`). A changed file is in it only when it is a lockfile and every commit since the merge base that touches it (first parent; in a merge, only files changed from every parent) is in a `lock` record of this ticket, in any of its runs. The commit's hash decides, never its author; if anything can't be read, the file isn't in it. A scope finding or product problem on such a file is dropped: `scope finding dropped: pnpm-lock.yaml was written by SpoolHQ's lock step`. The prompt names the files and says to judge the manifest, where a package the ticket doesn't need still counts.
+
 ## Product problems
 
 A change can meet every item and still harm the product: copy a helper that exists, break what another ticket built, go against a decision (T120). The reviewer looks for three things: callers of what the change altered, existing code that does the same job, and decisions about the area. It reports only what this change caused, never old problems, taste or what a later ticket will add, and a problem never changes an item's result.
@@ -118,7 +120,7 @@ A change can meet every item and still harm the product: copy a helper that exis
 | `duplicates` | It builds again something that exists and could be used as it is or with a small change |
 | `contradicts` | It goes against a recorded decision; `against` names the file that records it |
 
-**Code checks each one** (749). It counts only if `file` is in the change and not [always in scope](#scope-findings), `against.file` existed at the merge base, both have a location, and they aren't the same place. For `breaks` and `duplicates`, `against` can't be one of SpoolHQ's notes files. Anything else is dropped, with the reason in `ignored`. As with evidence, only that a location is given is checked, not that it is right.
+**Code checks each one** (749). It counts only if `file` is in the change, not [always in scope](#scope-findings) and not a lockfile SpoolHQ wrote, `against.file` existed at the merge base, both have a location, and they aren't the same place. For `breaks` and `duplicates`, `against` can't be one of SpoolHQ's notes files. Anything else is dropped, with the reason in `ignored`. As with evidence, only that a location is given is checked, not that it is right.
 
 **Sent back or left for a ticket** (750). A problem goes back to the implementer, with [its fix in the next prompt](context.md#problems-with-the-rest-of-the-product), through the ordinary review retries. When `covered_by` names a ticket in the plan that isn't this one and isn't done, the merge goes on and that ticket's implementer gets the problem instead. A wrong `covered_by` is ignored and the problem goes back; `breaks` can never be left for later.
 
@@ -194,6 +196,7 @@ A project can override it with `<workspace>/prompts/reviewer.md.j2`, rendered wi
 | `gates` | `name`, `command`, `status` |
 | `changed_files` | The paths the diff touches |
 | `coverage_report` | `None`, or the path of the report this run's test gate wrote. An override without it never tells the reviewer about the report |
+| `spoolhq_files` | the changed lockfiles only SpoolHQ wrote, often none. An override without it leaves the reviewer untold, but code still drops findings on them |
 | `spec` | `None`, or `text` and `note` (`None` unless it was cut) |
 | `product` | `None`, or `notes` (the notes files' paths) and `plan`, `related_tickets`, `progress_log`, `decisions`, `code_map`, each `None` or `text` and `note`. An override without it shows none of them |
 | `product_names` | The names of the blocks `product` has |

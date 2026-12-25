@@ -170,3 +170,17 @@ def test_the_prompt_shows_the_product_as_data_and_asks_for_problems(
 def test_without_the_product_the_prompt_is_as_before(inputs: ReviewInputs) -> None:
     prompt = render_review_prompt(inputs, "d")
     assert "product" not in prompt and "<plan>" not in prompt
+
+
+def test_a_problem_in_a_lockfile_spoolhq_wrote_is_dropped(product_inputs: ReviewInputs) -> None:
+    lock = "web/pnpm-lock.yaml"
+    changed = (*product_inputs.changed_files, lock)
+    inputs = dataclasses.replace(product_inputs, changed_files=changed, spoolhq_files=(lock,))
+    found = checked(inputs, problem(file=lock), problem())
+    assert [p.file for p in found.product_problems] == ["slugs.py"]
+    [ignored] = found.ignored
+    assert ignored == (
+        f"product problem (duplicates) dropped: {lock} was written by SpoolHQ's lock step"
+    )
+    unlisted = dataclasses.replace(inputs, spoolhq_files=())
+    assert [p.file for p in checked(unlisted, problem(file=lock)).product_problems] == [lock]

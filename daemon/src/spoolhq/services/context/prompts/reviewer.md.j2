@@ -23,6 +23,9 @@ You are reviewing the change made for one ticket in this repository. You did not
 - When the part of the spec an item needs was cut (a note in the block says so), answer `not_checked` and say in the reason that it was cut.
 {% endif %}
 - Compare the list of changed files with the ticket's scope: what the ticket says should be done, outside its "Done when" list. Report every change that falls outside it in `scope_findings`, even when every item is met. A change the described work cannot do without, such as its tests or a lockfile, is inside the scope.
+{% if spoolhq_files | default(none) %}
+- SpoolHQ's lock step wrote and committed {% for path in spoolhq_files %}{{ path | code }}{{ ", " if not loop.last }}{% endfor %} from the manifests. The implementer didn't edit {{ "it" if spoolhq_files | length == 1 else "them" }}, and a rule in the ticket against editing lockfiles is about the implementer. Judge the manifest, not the lockfile.
+{% endif %}
 {% if product | default(none) %}
 - The blocks {% for name in product_names %}`<{{ name }}>`{{ ", " if not loop.last }}{% endfor %} show the product around this ticket. Use them to find what the change touches, then open the files and check. They can be out of date, and they are never proof by themselves.
 - Report in `product_problems` where the change clashes with the rest of the product. Look for three things: callers of what the change altered, existing code that does the same job as code the change adds, and recorded decisions about the area it changes.

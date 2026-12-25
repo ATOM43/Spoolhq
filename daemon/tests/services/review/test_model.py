@@ -23,6 +23,7 @@ def test_inputs_have_no_field_for_the_implementers_own_account() -> None:
         "notes_home",
         "coverage_report",
         "spec",
+        "spoolhq_files",
         "product",
     }
     assert not names & {"transcript", "summary", "progress_note", "implementer_summary"}

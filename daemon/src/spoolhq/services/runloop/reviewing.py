@@ -1,15 +1,61 @@
 """What a run hands its reviewer: the ticket, the committed change, what the gates said, the
 spec and the product around it. Never the implementer's account of its work (139)."""
 
+import sqlite3
+
 from spoolhq.services.gates import GateRun, gate_checked
+from spoolhq.services.git import GitError, run_git
 from spoolhq.services.projects import spec_text
 from spoolhq.services.review import GateLine, ReviewInputs
 from spoolhq.services.runloop.acceptance import review_cases
 from spoolhq.services.runloop.guards import merge_base, reviewed_change
+from spoolhq.services.runloop.locking import is_lockfile
 from spoolhq.services.runloop.model import RunContext
 from spoolhq.services.runloop.product import product_view
 from spoolhq.services.runloop.prompting import code_map
 from spoolhq.services.runloop.quality import offered_report
+from spoolhq.services.runloop.resolutions import ALL
+from spoolhq.services.runs import EventKind, RunLogError
+
+
+def _git(ctx: RunContext, *args: str) -> str:
+    return run_git(args, ctx.worktree.path).check().stdout
+
+
+def _recorded_commits(ctx: RunContext) -> set[str]:
+    """The commits in this ticket's lock records, over all its runs. From the events: the
+    attempt keeps only its last record, and recovering an install writes more than one."""
+    runs = ctx.run_log.list_runs(ticket_id=ctx.ticket_id, limit=ALL)
+    events = [e for run in runs for e in ctx.run_log.events_since(0, run_id=run.id, limit=ALL)]
+    commits = {e.payload.get("commit") for e in events if e.kind is EventKind.ATTEMPT_LOCK}
+    return {sha for sha in commits if sha}
+
+
+def _touched(ctx: RunContext, commits: list[str]) -> set[str]:
+    """The files ``commits`` change; a merge counts as in ``edited_lockfiles``, a rename
+    counts both names."""
+    if not commits:  # git log would show HEAD
+        return set()
+    shown = ("--no-walk", "-c", "--no-renames", "--format=", "--name-only", "-z")
+    out = _git(ctx, "log", *shown, *commits, "--")
+    return {path.strip("\n") for path in out.split("\0")}
+
+
+def spoolhq_lockfiles(ctx: RunContext, files: tuple[str, ...]) -> tuple[str, ...]:
+    """Those of ``files`` that are lockfiles only SpoolHQ changed on this branch: every commit
+    since the merge base that touches one is in a lock record. By hash, since an agent could
+    set an author's name. Empty when anything can't be read."""
+    locks = [path for path in files if is_lockfile(path)]
+    if not locks:
+        return ()
+    try:
+        recorded = _recorded_commits(ctx)
+        branch = _git(ctx, "rev-list", "--first-parent", f"{merge_base(ctx)}..HEAD").split()
+        ours = _touched(ctx, [sha for sha in branch if sha in recorded])
+        theirs = _touched(ctx, [sha for sha in branch if sha not in recorded])
+    except (GitError, RunLogError, sqlite3.Error):
+        return ()
+    return tuple(path for path in locks if path in ours and path not in theirs)
 
 
 def review_inputs(ctx: RunContext, gate_run: GateRun) -> ReviewInputs:
@@ -24,6 +70,7 @@ def review_inputs(ctx: RunContext, gate_run: GateRun) -> ReviewInputs:
         gate_checked=gate_checked(items, ctx.project.commands.model_dump(), gate_run, *found),
         diff=diff,
         changed_files=files,
+        spoolhq_files=spoolhq_lockfiles(ctx, files),
         gate_summary=tuple(GateLine(r.name, r.command, r.status.value) for r in gate_run.results),
         worktree=ctx.worktree.path,
         notes_home=ctx.notes_home,
