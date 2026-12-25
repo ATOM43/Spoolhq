@@ -1,6 +1,7 @@
 /** A SpoolHQ project: its spec, settings and repository. */
 export {
   COALESCE_MS,
+  forgetProjectEvents,
   useProjectEvents,
   type EventSource,
 } from "./model/events";

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, DaemonError } from "@/shared/api";
@@ -56,7 +57,9 @@ function apiError(status: number, extra: Partial<Record<string, unknown>>) {
 function show() {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ProjectSettings project="demo" onDirtyChange={vi.fn()} />
+      <MemoryRouter>
+        <ProjectSettings project="demo" busy={null} onDirtyChange={vi.fn()} />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }

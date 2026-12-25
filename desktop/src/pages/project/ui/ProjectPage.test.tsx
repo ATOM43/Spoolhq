@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
@@ -118,7 +118,10 @@ function project(extra: Partial<ProjectDetail> = {}): ProjectDetail {
 
 function showPanel(path = "/p/demo") {
   const router = createMemoryRouter(
-    [{ path: "/p/:id", element: <ProjectPage /> }],
+    [
+      { path: "/", element: <p>The Home page</p> },
+      { path: "/p/:id", element: <ProjectPage /> },
+    ],
     { initialEntries: [path] },
   );
   render(
@@ -137,6 +140,26 @@ const LOGGED_IN = {
   installed: true,
   logged_in: true,
   reason: null,
+};
+const LIVE = {
+  project: "demo",
+  active: true,
+  working: true,
+  run: {
+    id: 1,
+    kind: "ticket",
+    ticket_id: "T01",
+    status: "running",
+    reason: null,
+    started_at: "2026-11-05T10:00:00Z",
+    ended_at: null,
+    reset_at: null,
+    progress_note: null,
+  },
+  attempts: 1,
+  input_tokens: 0,
+  output_tokens: 0,
+  phases: [],
 };
 let backends: (typeof LOGGED_IN)[] = [];
 
@@ -301,6 +324,57 @@ describe("project panel", () => {
     );
     expect(screen.getByText("FAILED test_example")).toBeInTheDocument();
     expect(screen.queryByRole("tab")).toBeNull();
+  });
+
+  it("an open tab goes Home when its project is deleted", async () => {
+    showPanel();
+    await screen.findByRole("tab", { name: "Run" });
+    const answer = GET.getMockImplementation();
+    GET.mockImplementation((path, init) =>
+      path === "/api/projects/{name}"
+        ? Promise.reject(
+            new DaemonError({
+              kind: "api",
+              status: 404,
+              code: "not_found",
+              message: "no project 'demo'",
+              field: null,
+              etag: null,
+              current: null,
+            }),
+          )
+        : answer?.(path, init),
+    );
+    // What the daemon's 4404 does to the open stream.
+    act(() => {
+      vi.mocked(subscribeEvents).mock.calls[0]?.[0].onStop?.("no such project");
+    });
+    expect(await screen.findByText("The Home page")).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).toBeNull();
+  });
+
+  it.each([
+    ["running", "Cancel the run first"],
+    ["idle", null],
+  ] as const)("a %s project's delete button", async (status, reason) => {
+    const answer = GET.getMockImplementation();
+    GET.mockImplementation((path, init) =>
+      path === "/api/projects/{name}/runs/current" && status === "running"
+        ? ok(LIVE)
+        : answer?.(path, init),
+    );
+    showPanel("/p/demo?tab=settings");
+    const name = "Delete project…";
+    await screen.findByRole("button", { name });
+    await waitFor(() => {
+      const button = screen.getByRole("button", { name }); // replaced once the run is known
+      if (reason) {
+        expect(button).toBeDisabled();
+        expect(button).toHaveAccessibleDescription(reason);
+      } else {
+        expect(button).toBeEnabled();
+      }
+    });
   });
 
   it("opens on the tab the link asks for", async () => {

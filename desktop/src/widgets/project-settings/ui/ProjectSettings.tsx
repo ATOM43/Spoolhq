@@ -18,6 +18,7 @@ import {
   useProjectSettings,
   type SettingsFile,
 } from "@/entities/project";
+import { DeleteProjectSection } from "@/features/project-delete";
 import { openSettings } from "@/features/settings";
 import {
   UNATTENDED_FIELDS,
@@ -70,8 +71,26 @@ function Loading({ text }: { text: string }) {
   );
 }
 
-/** V2 · Settings tab: the project's own settings, Agents (T47) and Unattended (T80). */
-export function ProjectSettings({ project, onDirtyChange }: Props) {
+/** V2 · Settings tab: the project's own settings, Agents (T47) and Unattended (T80), and
+ * deleting it, which also works when its settings don't load. */
+export function ProjectSettings({
+  busy,
+  ...props
+}: Props & {
+  /** Why the project can't be deleted now. */
+  busy: string | null;
+}) {
+  return (
+    <div className="overflow-auto">
+      <Settings {...props} />
+      <div className="mx-auto max-w-3xl px-6 pb-10">
+        <DeleteProjectSection project={props.project} busy={busy} />
+      </div>
+    </div>
+  );
+}
+
+function Settings({ project, onDirtyChange }: Props) {
   const settings = useProjectSettings(project);
   const agents = useAgents();
   if (settings.isPending) {
@@ -223,148 +242,139 @@ function AgentsSection({
     problem && !shownFields.includes(problem.field ?? "") ? problem : null;
 
   return (
-    <div className="overflow-auto">
-      <div className="mx-auto flex max-w-3xl flex-col gap-6 p-6">
-        {conflict ? (
-          <div
-            role="alert"
-            className="flex items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm"
-          >
-            <TriangleAlert
-              aria-hidden
-              className="size-4 shrink-0 text-warning"
-            />
-            <span className="flex-1">project.yaml changed on disk</span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                take(conflict);
-                setConflict(null);
-                setProblem(null);
-                queryClient.setQueryData(
-                  queryKeys.projectSettings(project),
-                  conflict,
-                );
-              }}
-            >
-              Reload
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setConflict(null);
-                setSaved(conflict);
-                void save(conflict);
-              }}
-            >
-              Keep mine
-            </Button>
-          </div>
-        ) : null}
-        <div className="flex flex-col gap-1">
-          <DeliveryLine {...delivery} />
-          {delivery.remote ? (
-            <p className="ml-6 text-sm text-ink-muted">
-              To stop pushing, remove git.remote from project.yaml.
-            </p>
-          ) : null}
-        </div>
-        <section
-          aria-labelledby="agents-heading"
-          className="flex flex-col gap-5"
+    <div className="mx-auto flex max-w-3xl flex-col gap-6 p-6">
+      {conflict ? (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm"
         >
-          <div className="flex flex-col gap-1">
-            <h2 id="agents-heading" className="text-lg font-semibold">
-              Agents
-            </h2>
-            <p className="text-sm text-ink-muted">
-              Which coding agent each role uses in this project. Saved to its
-              project.yaml in the workspace, never in the repo.
-            </p>
-          </div>
-          <BackendSelect
-            label="Default backend"
-            value={form.default}
-            backends={backends}
-            error={errorFor("agents.default")}
-            onChange={(value) => {
-              edit({ ...form, default: value });
+          <TriangleAlert aria-hidden className="size-4 shrink-0 text-warning" />
+          <span className="flex-1">project.yaml changed on disk</span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              take(conflict);
+              setConflict(null);
+              setProblem(null);
+              queryClient.setQueryData(
+                queryKeys.projectSettings(project),
+                conflict,
+              );
             }}
-          />
-          {ROLES.map((role) => (
-            <RoleFields
-              key={role}
-              project={project}
-              role={role}
-              form={form}
-              backends={backends}
-              errorFor={errorFor}
-              onChange={(fields) => {
-                edit({ ...form, roles: { ...form.roles, [role]: fields } });
-              }}
-            />
-          ))}
-          <BackendDefaults
+          >
+            Reload
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setConflict(null);
+              setSaved(conflict);
+              void save(conflict);
+            }}
+          >
+            Keep mine
+          </Button>
+        </div>
+      ) : null}
+      <div className="flex flex-col gap-1">
+        <DeliveryLine {...delivery} />
+        {delivery.remote ? (
+          <p className="ml-6 text-sm text-ink-muted">
+            To stop pushing, remove git.remote from project.yaml.
+          </p>
+        ) : null}
+      </div>
+      <section aria-labelledby="agents-heading" className="flex flex-col gap-5">
+        <div className="flex flex-col gap-1">
+          <h2 id="agents-heading" className="text-lg font-semibold">
+            Agents
+          </h2>
+          <p className="text-sm text-ink-muted">
+            Which coding agent each role uses in this project. Saved to its
+            project.yaml in the workspace, never in the repo.
+          </p>
+        </div>
+        <BackendSelect
+          label="Default backend"
+          value={form.default}
+          backends={backends}
+          error={errorFor("agents.default")}
+          onChange={(value) => {
+            edit({ ...form, default: value });
+          }}
+        />
+        {ROLES.map((role) => (
+          <RoleFields
+            key={role}
+            project={project}
+            role={role}
             form={form}
             backends={backends}
             errorFor={errorFor}
-            onChange={editBackend}
+            onChange={(fields) => {
+              edit({ ...form, roles: { ...form.roles, [role]: fields } });
+            }}
           />
-        </section>
-        <UnattendedSection
-          form={unattended}
+        ))}
+        <BackendDefaults
+          form={form}
+          backends={backends}
           errorFor={errorFor}
-          onChange={editUnattended}
+          onChange={editBackend}
         />
-        <div className="flex flex-col gap-5">
-          {otherProblem ? (
-            <p
-              role="alert"
-              className="flex items-center gap-2 text-sm text-danger"
-            >
-              <CircleAlert aria-hidden className="size-4 shrink-0" />
-              Couldn't save:{" "}
-              {otherProblem.field ? `${otherProblem.field}: ` : ""}
-              {otherProblem.message}
-            </p>
-          ) : null}
-          <div className="flex items-center gap-3">
-            <ReasonButton
-              reason={
-                saving
-                  ? "Saving…"
-                  : conflict
-                    ? "Reload or keep yours first"
-                    : dirty
-                      ? null
-                      : "No changes to save"
-              }
-              onClick={() => void save(saved)}
-            >
-              Save
-            </ReasonButton>
-            <span className="flex items-center gap-1.5 text-sm text-ink-muted [&_svg]:size-4">
-              {dirty ? (
-                <>
-                  <PencilLine aria-hidden />
-                  Unsaved changes
-                </>
-              ) : (
-                <>
-                  <CircleCheck aria-hidden className="text-success" />
-                  Saved
-                </>
-              )}
-            </span>
-          </div>
+      </section>
+      <UnattendedSection
+        form={unattended}
+        errorFor={errorFor}
+        onChange={editUnattended}
+      />
+      <div className="flex flex-col gap-5">
+        {otherProblem ? (
+          <p
+            role="alert"
+            className="flex items-center gap-2 text-sm text-danger"
+          >
+            <CircleAlert aria-hidden className="size-4 shrink-0" />
+            Couldn't save: {otherProblem.field ? `${otherProblem.field}: ` : ""}
+            {otherProblem.message}
+          </p>
+        ) : null}
+        <div className="flex items-center gap-3">
+          <ReasonButton
+            reason={
+              saving
+                ? "Saving…"
+                : conflict
+                  ? "Reload or keep yours first"
+                  : dirty
+                    ? null
+                    : "No changes to save"
+            }
+            onClick={() => void save(saved)}
+          >
+            Save
+          </ReasonButton>
+          <span className="flex items-center gap-1.5 text-sm text-ink-muted [&_svg]:size-4">
+            {dirty ? (
+              <>
+                <PencilLine aria-hidden />
+                Unsaved changes
+              </>
+            ) : (
+              <>
+                <CircleCheck aria-hidden className="text-success" />
+                Saved
+              </>
+            )}
+          </span>
         </div>
-        <p className="text-sm text-ink-muted">
-          Other project settings come in a later version; for now edit
-          project.yaml.
-        </p>
       </div>
+      <p className="text-sm text-ink-muted">
+        Other project settings come in a later version; for now edit
+        project.yaml.
+      </p>
     </div>
   );
 }

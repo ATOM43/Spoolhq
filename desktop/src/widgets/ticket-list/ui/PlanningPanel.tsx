@@ -114,7 +114,8 @@ export function PlanningPanel({
     <PlanFailed
       key={run.id}
       project={project.name}
-      runId={run.id}
+      // With the time: a new project with a deleted one's name counts from 1 again.
+      runKey={`${String(run.id)}/${run.started_at}`}
       reason={failure}
     />
   ) : null;
@@ -379,14 +380,14 @@ function LatestActivity({
 
 function PlanFailed({
   project,
-  runId,
+  runKey,
   reason,
 }: {
   project: string;
-  runId: number;
+  runKey: string;
   reason: string;
 }) {
-  const key = `${project}/${String(runId)}`;
+  const key = `${project}/${runKey}`;
   const [hidden, setHidden] = useState(dismissed.has(key));
   const generate = useGeneratePlan(project);
   const agent = useAgentBlocker();

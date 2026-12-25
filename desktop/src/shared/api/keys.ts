@@ -29,6 +29,7 @@ export const queryKeys = {
     ["project-settings", project, "limits"] as const,
   // Polled on its own (sync runs outside ticket runs), so not under ["projects"].
   tracker: (project: string) => ["tracker", project] as const,
+  deletion: (project: string) => ["deletion", project] as const,
   templates: ["templates"] as const,
   // Rust's update state, not the daemon's.
   update: ["update"] as const,

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { Button } from "./button";
 import { Dialog } from "./dialog";
+import { ReasonButton } from "./reason-button";
 
 /** D4: one pattern for every irreversible step; the body states the consequence. */
 export function ConfirmDialog({
@@ -9,6 +10,8 @@ export function ConfirmDialog({
   title,
   consequence,
   action,
+  keep = "Keep going",
+  blocked = null,
   destructive = false,
   onConfirm,
   onCancel,
@@ -19,6 +22,10 @@ export function ConfirmDialog({
   consequence: string;
   /** The action as a verb: "Cancel run". */
   action: string;
+  /** The way out. */
+  keep?: string;
+  /** Why the action can't be chosen yet. */
+  blocked?: string | null;
   destructive?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -31,14 +38,15 @@ export function ConfirmDialog({
       {children}
       <div className="mt-6 flex justify-end gap-2">
         <Button variant="outline" onClick={onCancel}>
-          Keep going
+          {keep}
         </Button>
-        <Button
+        <ReasonButton
+          reason={blocked}
           variant={destructive ? "destructive" : "default"}
           onClick={onConfirm}
         >
           {action}
-        </Button>
+        </ReasonButton>
       </div>
     </Dialog>
   );

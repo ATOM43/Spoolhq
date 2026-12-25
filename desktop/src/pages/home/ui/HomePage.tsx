@@ -1,4 +1,5 @@
 import { useDaemonStatus } from "@/features/daemon-status";
+import { LeftoversNotice } from "@/features/project-delete";
 import { DaemonStatusPanel } from "@/widgets/daemon-down-panel";
 import { TopBar } from "@/widgets/top-bar";
 
@@ -13,6 +14,7 @@ export function HomePage() {
       {status.state === "ok" ? (
         <div className="flex flex-col gap-8 px-6 py-8">
           <h1 className="text-2xl font-semibold tracking-tight">Home</h1>
+          <LeftoversNotice />
           {/* Mounted only while the daemon answers, so its queries refetch when it is back. */}
           <ProjectsSection />
         </div>

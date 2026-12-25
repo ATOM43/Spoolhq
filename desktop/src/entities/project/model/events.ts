@@ -14,6 +14,11 @@ export const COALESCE_MS = 250;
 // The last seq seen per project, so a remount resumes where the last stream stopped.
 const lastSeq = new Map<string, number>();
 
+/** A deleted project's name may be used again, and its events then start at 1. */
+export function forgetProjectEvents(project: string): void {
+  lastSeq.delete(project);
+}
+
 /** A project as its REST answer gave it: `latest_seq` is where its state was read. */
 export interface EventSource {
   name: string;
@@ -66,6 +71,11 @@ export function useProjectEvents(projects: readonly EventSource[]): void {
             lastSeq.get(project) ?? 0,
             startsRef.current.get(project) ?? 0,
           ),
+          onStop: () => {
+            // Most likely deleted: the refetch says so.
+            forgetProjectEvents(project);
+            mark(queryKeys.projects);
+          },
         },
         (event) => {
           lastSeq.set(project, event.seq);

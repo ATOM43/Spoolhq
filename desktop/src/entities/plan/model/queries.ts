@@ -25,8 +25,9 @@ export function planFailure(plan: Plan | undefined): string | null {
 
 /** The plan's state, size and problems. Its key sits under the project's tickets, so
  * the run events that refresh the tickets refresh it too. */
-export function usePlan(project: string) {
+export function usePlan(project: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: queryKeys.plan(project),
     queryFn: () =>
       body(

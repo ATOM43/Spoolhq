@@ -85,4 +85,24 @@ describe("useProjectEvents", () => {
     );
     expect(subscribe.mock.calls[1]?.[0]).toMatchObject({ since: 9 });
   });
+
+  it("a stream the daemon ends refreshes the project and forgets its events", () => {
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const probe = (
+      <QueryClientProvider client={client}>
+        <Probe projects={[{ name: "gone", latest_seq: 0 }]} />
+      </QueryClientProvider>
+    );
+    const view = render(probe);
+    act(() => {
+      subscribe.mock.calls[0]?.[1](envelope(9, "log"));
+      subscribe.mock.calls[0]?.[0].onStop?.("the daemon has no such project");
+      vi.advanceTimersByTime(COALESCE_MS);
+    });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.projects });
+    view.unmount();
+    render(probe); // a new project with the same name
+    expect(subscribe.mock.calls[1]?.[0]).toMatchObject({ since: 0 });
+  });
 });

@@ -1,8 +1,9 @@
-import { FolderX, LoaderCircle, RotateCw } from "lucide-react";
+import { LoaderCircle, RotateCw } from "lucide-react";
 import { useCallback, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Navigate, useParams, useSearchParams } from "react-router";
 
 import { useDaemonStatus } from "@/features/daemon-status";
+import { deleteBlocker } from "@/features/project-delete";
 import {
   useProject,
   useProjectEvents,
@@ -15,7 +16,6 @@ import { DaemonError } from "@/shared/api";
 import {
   Button,
   ConfirmDialog,
-  EmptyState,
   Tabs,
   TabsContent,
   TabsList,
@@ -92,16 +92,7 @@ function Panel({ name }: { name: string }) {
       project.error.detail.kind === "api" &&
       project.error.detail.status === 404;
     return missing ? (
-      <EmptyState
-        icon={<FolderX aria-hidden />}
-        title={`No project named ${name}`}
-        description="It may have been deleted, or its workspace moved."
-        action={
-          <Button asChild>
-            <Link to="/">Back to Home</Link>
-          </Button>
-        }
-      />
+      <Navigate to="/" replace /> // deleted, here or in another window
     ) : (
       <div
         role="alert"
@@ -338,6 +329,10 @@ function Loaded({
             <ProjectSettings
               project={project.name}
               onDirtyChange={setSettingsDirty}
+              busy={deleteBlocker({
+                running: live,
+                planning: isPlanning(plan.data),
+              })}
             />
           </TabsContent>
           {ticket === NEW_TICKET ? (

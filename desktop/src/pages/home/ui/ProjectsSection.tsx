@@ -5,9 +5,12 @@ import {
   LoaderCircle,
   RotateCw,
   Settings,
+  Trash2,
 } from "lucide-react";
+import { useId, useRef, useState } from "react";
 import { Link } from "react-router";
 
+import { isPlanning, usePlan } from "@/entities/plan";
 import {
   ProjectStatus,
   settingsErrorLine,
@@ -17,6 +20,7 @@ import {
   type ProjectSummary,
 } from "@/entities/project";
 import { NewProjectButton } from "@/features/project-create";
+import { deleteBlocker, DeleteProjectDialog } from "@/features/project-delete";
 import { formatUsage, timeAgo } from "@/shared/lib";
 import {
   Button,
@@ -171,30 +175,88 @@ function ProjectCard({ project }: { project: ProjectSummary }) {
           </span>
         </div>
       </Link>
-      <CardMenu project={project.name} />
+      <CardMenu project={project} />
     </div>
   );
 }
 
 /** The card's ⋯ menu, beside the card's link (a link can't hold another). */
-function CardMenu({ project }: { project: string }) {
+function CardMenu({ project }: { project: ProjectSummary }) {
+  const { name, run_state } = project;
+  const [open, setOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const summary = useRef<HTMLElement>(null);
+  const reasonId = useId();
+  // The list doesn't say whether a plan is being generated, so ask while the menu is open.
+  const creating = run_state === "creating";
+  const plan = usePlan(name, open && !creating);
+  const blocker = deleteBlocker({
+    creating,
+    running: run_state === "running" || run_state === "paused",
+    planning: isPlanning(plan.data),
+  });
   return (
-    <details className="group absolute top-3 right-3">
-      <summary
-        aria-label={`${project} actions`}
-        className="flex size-7 cursor-pointer list-none items-center justify-center rounded-md text-ink-muted outline-none hover:bg-surface-sunken focus-visible:ring-[3px] focus-visible:ring-accent/50 [&::-webkit-details-marker]:hidden"
+    <>
+      <details
+        className="group absolute top-3 right-3"
+        open={open}
+        onToggle={(event) => {
+          setOpen(event.currentTarget.open);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && open) {
+            setOpen(false);
+            summary.current?.focus();
+          }
+        }}
       >
-        <Ellipsis aria-hidden className="size-4" />
-      </summary>
-      <div className="absolute top-full right-0 z-50 mt-1 min-w-44 rounded-md border bg-surface p-1 shadow-md">
-        <Link
-          to={`/p/${project}?tab=settings`}
-          className="flex items-center gap-2 rounded px-2 py-1.5 text-sm outline-none hover:bg-surface-sunken focus-visible:bg-surface-sunken"
+        <summary
+          ref={summary}
+          aria-label={`${name} actions`}
+          className="flex size-7 cursor-pointer list-none items-center justify-center rounded-md text-ink-muted outline-none hover:bg-surface-sunken focus-visible:ring-[3px] focus-visible:ring-accent/50 [&::-webkit-details-marker]:hidden"
         >
-          <Settings aria-hidden className="size-4" />
-          Project settings
-        </Link>
-      </div>
-    </details>
+          <Ellipsis aria-hidden className="size-4" />
+        </summary>
+        <div className="absolute top-full right-0 z-50 mt-1 w-60 rounded-md border bg-surface p-1 shadow-md">
+          <Link
+            to={`/p/${name}?tab=settings`}
+            className="flex items-center gap-2 rounded px-2 py-1.5 text-sm outline-none hover:bg-surface-sunken focus-visible:bg-surface-sunken"
+          >
+            <Settings aria-hidden className="size-4" />
+            Project settings
+          </Link>
+          <button
+            type="button"
+            // Not `disabled`: the keyboard must reach it to hear the reason.
+            aria-disabled={blocker !== null}
+            aria-describedby={blocker ? reasonId : undefined}
+            className="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm text-danger outline-none hover:bg-surface-sunken focus-visible:bg-surface-sunken aria-disabled:cursor-default aria-disabled:text-ink-muted"
+            onClick={() => {
+              if (!blocker) {
+                setOpen(false);
+                setDeleting(true);
+              }
+            }}
+          >
+            <Trash2 aria-hidden className="size-4" />
+            Delete project…
+          </button>
+          {blocker ? (
+            <p id={reasonId} className="px-2 pb-1.5 text-xs text-ink-muted">
+              {blocker}
+            </p>
+          ) : null}
+        </div>
+      </details>
+      {deleting ? (
+        <DeleteProjectDialog
+          project={name}
+          returnFocus={summary}
+          onClose={() => {
+            setDeleting(false);
+          }}
+        />
+      ) : null}
+    </>
   );
 }

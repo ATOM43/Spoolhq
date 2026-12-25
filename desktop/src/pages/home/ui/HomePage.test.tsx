@@ -16,6 +16,8 @@ import {
   type Schemas,
 } from "@/shared/api";
 
+import { Toaster } from "@/shared/ui";
+
 import { HomePage } from "./HomePage";
 
 vi.mock("@/shared/api", async (importOriginal) => {
@@ -115,6 +117,7 @@ function renderHome() {
   render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
+      <Toaster />
     </QueryClientProvider>,
   );
 }
@@ -123,6 +126,16 @@ const projectCalls = () =>
   GET.mock.calls.filter(([path]) => path === "/api/projects").length;
 
 let fakeRunner: string | null = null;
+let plan: unknown = null;
+
+/** The delete item of one card's menu; it is in the DOM while the menu is closed. */
+function deleteItem(name: string) {
+  const menu = screen.getByLabelText(`${name} actions`).closest("details");
+  if (!menu) {
+    throw new Error(`${name} has no menu`);
+  }
+  return within(menu).getByText("Delete project…");
+}
 
 describe("Home", () => {
   beforeEach(() => {
@@ -132,9 +145,29 @@ describe("Home", () => {
     tickets = {};
     trackers = {};
     fakeRunner = null;
+    plan = { state: "approved", run: null };
     GET.mockImplementation((path, init) => {
       if (path === "/api/projects") {
         return ok(projects);
+      }
+      if (path === "/api/projects/{name}/plan") {
+        return ok(plan);
+      }
+      if (path === "/api/projects/{name}/deletion") {
+        const name = (init as { params: { path: { name: string } } }).params
+          .path.name;
+        const broken = name === "broken";
+        return ok({
+          name,
+          workspace: `/w/${name}`,
+          repo: broken ? null : `/code/${name}`,
+          tickets: 0,
+          worktrees: 0,
+          repo_problem: broken ? "The project's settings have a problem" : null,
+          uncommitted: 0,
+          has_remote: true,
+          unpushed: 0,
+        });
       }
       if (path === "/api/projects/{name}/tickets") {
         const name = (init as { params: { path: { name: string } } }).params
@@ -313,6 +346,160 @@ describe("Home", () => {
       "Idle",
     );
     expect(screen.queryByText(/Unknown/)).toBeNull();
+  });
+
+  it("offers to delete a project that doesn't load, and names what is left", async () => {
+    projects = [
+      project("broken", {
+        settings_error: { file: "/w/p.yaml", field: "repo", message: "bad" },
+      }),
+      project("fine"),
+    ];
+    POST.mockImplementation(() => {
+      projects = projects.slice(1);
+      return ok({ deleted: [], left: ["/w/.broken.0a.deleted/stuck"] });
+    });
+    renderHome();
+    const user = userEvent.setup();
+    await screen.findByRole("link", { name: /broken/ });
+    await user.click(deleteItem("broken"));
+    const dialog = screen.getByRole("dialog", { name: "Delete broken?" });
+    expect(
+      await within(dialog).findByText(/project.yaml can't be read/),
+    ).toBeVisible();
+    await user.click(
+      within(dialog).getByRole("button", { name: "Delete project" }),
+    );
+    expect(
+      await screen.findByText(/Project broken deleted, but/),
+    ).toBeVisible();
+    expect(screen.getByText("/w/.broken.0a.deleted/stuck")).toBeVisible();
+    await waitFor(() => {
+      expect(screen.queryByRole("link", { name: /broken/ })).toBeNull();
+    });
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(/Project broken deleted/)).toBeNull();
+  });
+
+  it("deletes a project from its card's menu and stays on Home", async () => {
+    projects = [project("alpha"), project("beta")];
+    POST.mockImplementation(() => {
+      projects = projects.slice(0, 1);
+      return ok({ deleted: ["/w/beta"], left: [] });
+    });
+    renderHome();
+    const user = userEvent.setup();
+    await screen.findByRole("link", { name: /beta/ });
+    await user.click(screen.getByLabelText("beta actions"));
+    await user.click(deleteItem("beta"));
+    const dialog = screen.getByRole("dialog", { name: "Delete beta?" });
+    expect(await within(dialog).findByText("/code/beta")).toBeVisible();
+    expect(screen.queryByText("Project panel")).toBeNull();
+
+    // With the box ticked only the exact name will do; unticked, no name is needed.
+    const box = within(dialog).getByRole("checkbox");
+    await user.click(box);
+    const both = within(dialog).getByRole("button", {
+      name: "Delete project and repository",
+    });
+    const name = within(dialog).getByRole("textbox");
+    await user.type(name, "Beta");
+    expect(both).toBeDisabled();
+    await user.clear(name);
+    await user.type(name, "beta");
+    expect(
+      within(dialog).getByRole("button", {
+        name: "Delete project and repository",
+      }),
+    ).toBeEnabled();
+    await user.click(box);
+    await user.click(
+      within(dialog).getByRole("button", { name: "Delete project" }),
+    );
+    expect(POST).toHaveBeenCalledExactlyOnceWith(
+      "/api/projects/{name}/delete",
+      {
+        params: { path: { name: "beta" } },
+        body: { delete_repo: false, confirm_name: null },
+      },
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("link", { name: /beta/ })).toBeNull();
+    });
+    expect(screen.getByRole("link", { name: /alpha/ })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Home" })).toBeVisible();
+    expect(screen.getByText("Project beta deleted")).toBeVisible();
+  });
+
+  it.each([
+    ["running", "Cancel the run first"],
+    ["paused", "Cancel the run first"],
+    ["creating", "Wait until creating the project is finished"],
+    ["planning", "Cancel planning first"],
+  ])("a %s project can't be deleted, and says why", async (state, reason) => {
+    const planning = state === "planning";
+    projects = [project("busy", { run_state: planning ? "idle" : state })];
+    plan = planning
+      ? { state: "planning", run: run({ kind: "plan" }) }
+      : { state: "approved", run: null };
+    renderHome();
+    const user = userEvent.setup();
+    await user.click(await screen.findByLabelText("busy actions"));
+    expect(await screen.findByText(reason)).toBeVisible();
+    const item = deleteItem("busy");
+    expect(item).toHaveAttribute("aria-disabled", "true");
+    expect(item).toHaveAccessibleDescription(reason);
+    await user.click(item);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("shows the daemon's refusal in the dialog and keeps the card", async () => {
+    projects = [project("alpha")];
+    POST.mockImplementation(() =>
+      Promise.reject(
+        new DaemonError({
+          kind: "api",
+          status: 409,
+          code: "conflict",
+          message: "Wait until drafting the ticket is finished",
+          field: null,
+          etag: null,
+          current: null,
+        }),
+      ),
+    );
+    renderHome();
+    const user = userEvent.setup();
+    await user.click(await screen.findByLabelText("alpha actions"));
+    await user.click(deleteItem("alpha"));
+    const dialog = screen.getByRole("dialog");
+    await within(dialog).findByRole("checkbox");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Delete project" }),
+    );
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Not deleted: Wait until drafting the ticket is finished",
+    );
+    expect(screen.getByText("alpha")).toBeInTheDocument();
+  });
+
+  it("the menu and the dialog work with the keyboard, and the focus returns", async () => {
+    projects = [project("alpha")];
+    renderHome();
+    const user = userEvent.setup();
+    const menu = await screen.findByLabelText("alpha actions");
+    await user.click(menu);
+    await user.keyboard("{Escape}");
+    expect(menu.closest("details")).not.toHaveAttribute("open");
+    expect(menu).toHaveFocus();
+    await user.click(menu);
+    deleteItem("alpha").focus();
+    await user.keyboard("{Enter}");
+    screen.getByRole("button", { name: "Keep project" }).focus();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(menu).toHaveFocus();
+    expect(screen.queryByText("Project panel")).toBeNull();
   });
 
   it("badges an unattended project beside an unchanged status chip", async () => {

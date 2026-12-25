@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/shared/api";
@@ -31,7 +32,9 @@ let models: Record<string, unknown>;
 function show() {
   return render(
     <QueryClientProvider client={new QueryClient()}>
-      <ProjectSettings project="demo" onDirtyChange={vi.fn()} />
+      <MemoryRouter>
+        <ProjectSettings project="demo" busy={null} onDirtyChange={vi.fn()} />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
