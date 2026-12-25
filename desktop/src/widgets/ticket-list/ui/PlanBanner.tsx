@@ -93,6 +93,7 @@ export function PlanBanner({
   const uiSpec = plan.warnings.filter((w) => w.code === "ui_spec");
   const count = plural(plan.ticket_count, "ticket");
   const summary = approvalSummary(tickets);
+  const stack = plan.stack;
 
   return (
     <section
@@ -118,6 +119,19 @@ export function PlanBanner({
             </span>
           ) : null}
         </p>
+        {stack ? (
+          <div className="my-2">
+            <p className="font-semibold">Stack: {stack.template}</p>
+            {stack.summary ? (
+              <p className="text-ink-muted">{stack.summary}</p>
+            ) : null}
+            <p className="break-words">{stack.reason}</p>
+            <p className="text-ink-muted">
+              Approving the plan puts it into the repository and sets the
+              commands. To use another stack, name it in the spec and re-plan.
+            </p>
+          </div>
+        ) : null}
         {problems.length > 0 ? (
           <>
             <p>
@@ -214,7 +228,7 @@ export function PlanBanner({
       <ConfirmDialog
         open={confirm === "approve"}
         title={`Approve ${count}?`}
-        consequence="The tickets become Ready. Nothing runs until you press Run next or Run all, and you can still edit a Ready ticket before it starts."
+        consequence={`${stack ? `SpoolHQ puts the ${stack.template} template into the repository as one commit and sets the commands in project.yaml. ` : ""}The tickets become Ready. Nothing runs until you press Run next or Run all, and you can still edit a Ready ticket before it starts.`}
         action={`Approve ${count}`}
         onCancel={() => {
           setConfirm(null);
@@ -229,6 +243,12 @@ export function PlanBanner({
         }}
       >
         <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 rounded-md border bg-surface-sunken p-3 text-sm">
+          {stack ? (
+            <>
+              <dt className="text-ink-muted">Stack</dt>
+              <dd>{stack.template}</dd>
+            </>
+          ) : null}
           <dt className="text-ink-muted">Tickets</dt>
           <dd>
             {plan.ticket_count} in {plural(summary.phases, "phase")}

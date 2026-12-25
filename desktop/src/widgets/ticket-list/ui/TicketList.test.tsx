@@ -7,6 +7,7 @@ import type { Plan } from "@/entities/plan";
 import type { ProjectDetail } from "@/entities/project";
 import type { Ticket, TicketStatus } from "@/entities/ticket";
 import { api, DaemonError } from "@/shared/api";
+import { Toaster } from "@/shared/ui";
 
 import { TicketList } from "./TicketList";
 
@@ -558,6 +559,66 @@ describe("Tickets tab", () => {
     expect(POST).toHaveBeenCalledWith("/api/projects/{name}/plan/approve", {
       params: { path: { name: "demo" } },
     });
+  });
+
+  it("shows the draft's stack, and says that approving applies it", async () => {
+    tickets = [ticket("T01", "draft")];
+    plan = {
+      ...PLAN,
+      state: "draft",
+      ticket_count: 1,
+      total_h: 2,
+      stack: {
+        template: "fastapi-react",
+        summary: "FastAPI · React",
+        reason: "The spec asks for <b>a web app</b>",
+        commands: { test: "just test" },
+      },
+    };
+    POST.mockImplementation(() =>
+      Promise.reject(
+        new DaemonError({
+          kind: "api",
+          status: 409,
+          code: "conflict",
+          message: "justfile is in the way",
+          field: null,
+          etag: null,
+          current: null,
+        }),
+      ),
+    );
+    show();
+    render(<Toaster />);
+
+    const banner = await screen.findByRole("region", { name: "Draft plan" });
+    expect(banner).toHaveTextContent("Stack: fastapi-react");
+    expect(banner).toHaveTextContent("FastAPI · React");
+    expect(banner).toHaveTextContent("The spec asks for <b>a web app</b>");
+    expect(banner).toHaveTextContent(
+      "Approving the plan puts it into the repository and sets the commands. To use another stack, name it in the spec and re-plan.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Approve plan" }));
+    const dialog = screen.getByRole("dialog", { name: "Approve 1 ticket?" });
+    expect(dialog).toHaveTextContent(
+      "SpoolHQ puts the fastapi-react template into the repository as one commit",
+    );
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Approve 1 ticket" }),
+    );
+    expect(
+      await screen.findByText(
+        "Couldn't approve the plan: justfile is in the way",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("without a stack, says nothing about one", async () => {
+    tickets = [ticket("T01", "draft")];
+    plan = { ...PLAN, state: "draft", ticket_count: 1, total_h: 2 };
+    show();
+    const banner = await screen.findByRole("region", { name: "Draft plan" });
+    expect(banner).not.toHaveTextContent("Stack");
   });
 
   it("Re-plan asks first", async () => {

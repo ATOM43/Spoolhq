@@ -87,7 +87,8 @@ export function useCancelPlan(project: string) {
   });
 }
 
-/** `POST …/plan/approve`: every draft becomes ready (409 `plan_invalid` otherwise). */
+/** `POST …/plan/approve`: every draft becomes ready (409 `plan_invalid` otherwise). It can
+ * also write the plan's stack into project.yaml, so the settings are read again. */
 export function useApprovePlan(project: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -101,6 +102,9 @@ export function useApprovePlan(project: string) {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.projects }),
         queryClient.invalidateQueries({ queryKey: queryKeys.tickets(project) }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.projectSettings(project),
+        }),
       ]),
   });
 }

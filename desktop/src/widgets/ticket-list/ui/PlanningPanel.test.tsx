@@ -317,6 +317,28 @@ describe("the steps", () => {
     expect(row("plan")).not.toHaveTextContent(/\d:\d\d/);
   });
 
+  it("has the stack first, only in a project that chooses one", async () => {
+    events.unshift(
+      step(-4, "stack", "running"),
+      step(-2, "stack", "running", { attempt: 2 }),
+      step(0, "stack", "passed", { attempt: 2 }),
+    );
+    const first = show();
+    await panel();
+    await waitFor(() => {
+      expect(row("stack")).toHaveTextContent(
+        "DoneChoosing the stacksecond try0:04",
+      );
+    });
+    const listed = screen.getByLabelText("Planning steps").children;
+    expect(listed[0]).toHaveAttribute("data-step", "stack");
+    first.unmount();
+    events = events.slice(3);
+    show();
+    await screen.findByText("Reading the code");
+    expect(screen.queryByText("Choosing the stack")).toBeNull();
+  });
+
   it("counts every second, and is right again after mounting again", async () => {
     const first = show();
     await panel();

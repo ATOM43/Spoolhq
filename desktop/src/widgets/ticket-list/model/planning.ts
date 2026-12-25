@@ -4,7 +4,7 @@ export type PlanStepState =
   "pending" | "running" | "passed" | "failed" | "skipped";
 
 export interface PlanStep {
-  name: "code_map" | "ui_spec" | "plan";
+  name: "stack" | "code_map" | "ui_spec" | "plan";
   label: string;
   state: PlanStepState;
   /** How often the step's agent was asked: 2 after an invalid answer. */
@@ -12,20 +12,22 @@ export interface PlanStep {
   /** Null while the step waits, or when it was skipped at once. */
   startedAt: string | null;
   endedAt: string | null;
-  /** Why the UI spec that was there needed no new one: "unchanged, reused". */
+  /** Why the stack or UI spec that was there needed no new one: "unchanged, reused". */
   reused: string | null;
 }
 
 const LABELS: readonly [PlanStep["name"], string][] = [
+  ["stack", "Choosing the stack"],
   ["code_map", "Reading the code"],
   ["ui_spec", "Writing the UI spec"],
   ["plan", "Drafting tickets"],
 ];
 const ENDED = new Set(["passed", "failed", "skipped"]);
 
-/** The plan run's steps from its `step` events; every time is an event's own. */
+/** The plan run's steps from its `step` events; every time is an event's own. The stack
+ * is only a step in a project that has none yet. */
 export function planSteps(events: readonly RunEvent[]): PlanStep[] {
-  return LABELS.map(([name, label]) => {
+  const steps = LABELS.map(([name, label]) => {
     const step: PlanStep = {
       name,
       label,
@@ -53,6 +55,7 @@ export function planSteps(events: readonly RunEvent[]): PlanStep[] {
     }
     return step;
   });
+  return steps.filter((s) => s.name !== "stack" || s.state !== "pending");
 }
 
 export interface Activity {
