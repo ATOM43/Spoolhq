@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from spoolhq.services.runs import EventKind, RunLog
+from spoolhq.services.runs import REJECTED_BY_USER, UNBLOCKED_BY_USER, EventKind, RunLog
 
 ResolutionStatus = Literal["applied", "declined", "refused", "failed"]
 """``refused``: code turned its answer down; ``failed``: it gave none."""
@@ -71,6 +71,21 @@ def run_resolutions(run_log: RunLog, run_id: int) -> list[Resolution]:
     """One run's, oldest first."""
     events = run_log.events_since(0, run_id=run_id, limit=ALL)
     return [read_resolution(run_id, e.payload) for e in events if e.kind is EventKind.RESOLUTION]
+
+
+def resolutions_since_person(run_log: RunLog, run_id: int) -> list[Resolution]:
+    """The run's since a person last unblocked the ticket or sent it back (here or on the
+    pull request), oldest first: what is before that is about a settled block."""
+    found: list[Resolution] = []
+    for event in run_log.events_since(0, run_id=run_id, limit=ALL):
+        if event.kind is EventKind.RESOLUTION:
+            found.append(read_resolution(run_id, event.payload))
+        elif event.kind is EventKind.LOG and (
+            event.payload.get("message") in (UNBLOCKED_BY_USER, REJECTED_BY_USER)
+            or "pr_review" in event.payload
+        ):
+            found = []
+    return found
 
 
 def ticket_resolutions(run_log: RunLog, ticket_id: str) -> list[Resolution]:

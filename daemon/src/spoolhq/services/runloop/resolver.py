@@ -42,6 +42,7 @@ from spoolhq.services.runloop.resolutions import (
     NOTE,
     Change,
     Resolution,
+    resolutions_since_person,
     resolver_commits,
     run_resolutions,
     ticket_resolutions,
@@ -114,8 +115,9 @@ def as_judged(
 # --- when -----------------------------------------------------------------------------
 
 
-def _blocked_attempt(ctx: RunContext) -> Attempt | None:
-    """The attempt whose failure the resolver may look at, or None: a person's then."""
+def _allowed(ctx: RunContext) -> tuple[Project, Attempt] | None:
+    """The project's settings and the failed attempt, when the project lets the resolver act
+    on such a block at all."""
     try:  # read again: a permission taken back during a long run counts at once
         settings = load_project(ctx.project.name, projects_dir=ctx.projects_dir)
     except ProjectError:
@@ -125,12 +127,35 @@ def _blocked_attempt(ctx: RunContext) -> Attempt | None:
     attempts = ctx.run_log.list_attempts(ctx.run.id)
     if not attempts or attempts[-1].failure is None:
         return None  # blocked on something no attempt failed on, so there is no fingerprint
-    # A resolver that gave no answer did not act.
-    acted = [r for r in ticket_resolutions(ctx.run_log, ctx.ticket_id) if r.status != "failed"]
+    return settings, attempts[-1]
+
+
+def _acted(ctx: RunContext) -> list[Resolution]:
+    """Each time it acted on the ticket; one that gave no answer did not act."""
+    return [r for r in ticket_resolutions(ctx.run_log, ctx.ticket_id) if r.status != "failed"]
+
+
+def _used_up(ctx: RunContext) -> str | None:
+    """That the resolver, though allowed, has no turn left; None when it never had one."""
+    allowed, acted = _allowed(ctx), len(_acted(ctx))
+    if allowed is None or not acted or acted < (most := allowed[0].limits.max_resolutions):
+        return None
+    return (
+        f"SpoolHQ's resolver wasn't asked: it already acted {acted} of {most} times on this ticket"
+    )
+
+
+def _blocked_attempt(ctx: RunContext) -> Attempt | None:
+    """The attempt whose failure the resolver may look at, or None: a person's then."""
+    allowed = _allowed(ctx)
+    if allowed is None:
+        return None
+    settings, attempt = allowed
+    acted = _acted(ctx)
     if len(acted) >= settings.limits.max_resolutions:
         return None
-    if any(r.fingerprint == attempts[-1].failure["fingerprint"] for r in acted):
-        if not _only_problems_open(ctx, attempts[-1]):  # their files don't tell two apart
+    if any(r.fingerprint == (attempt.failure or {})["fingerprint"] for r in acted):
+        if not _only_problems_open(ctx, attempt):  # their files don't tell two apart
             return None
     if over_budget(ctx) or (ctx.ceiling is not None and ctx.ceiling()):
         return None
@@ -138,23 +163,31 @@ def _blocked_attempt(ctx: RunContext) -> Attempt | None:
         return None
     if edited_cases(ctx):
         return None  # its commit would make the agent's own edit of the cases look like SpoolHQ's
-    return attempts[-1]
+    return attempt
 
 
 def drive_ticket(ctx: RunContext, kind: AttemptKind | None) -> Ending:
     """``drive``, and after a block the resolver when it may act: what it changes gets a
-    fresh round, as a person's unblock does. What it tried is in the final block's reason."""
+    fresh round, as a person's unblock does. What it tried since a person last acted is in the
+    final block's reason, or that it had no turn left for this block."""
     while True:
         ending = drive(ctx, kind)
         if ending.kind is not EndKind.BLOCKED:
             return ending
+        used_up = _used_up(ctx)  # before it is asked: its answer can take the last turn
         if resolve(ctx, ending.reason or "blocked"):
             kind = AttemptKind.PR_CHANGES
             continue
         if ctx.flags.cancel.is_set() and not ctx.flags.stop.is_set():
             return Ending(EndKind.CANCELLED)
-        said = [_said(r) for r in run_resolutions(ctx.run_log, ctx.run.id)]
-        return dataclasses.replace(ending, reason=". ".join([ending.reason or "blocked", *said]))
+        said = [_said(r) for r in resolutions_since_person(ctx.run_log, ctx.run.id)]
+        parts = [ending.reason or "blocked", *said, *([used_up] if used_up else [])]
+        return dataclasses.replace(ending, reason=_joined(parts))
+
+
+def _joined(parts: list[str]) -> str:
+    """Sentences in one text; one that already ends with a full stop gets no second."""
+    return ". ".join([*(part.rstrip().removesuffix(".") for part in parts[:-1]), parts[-1]])
 
 
 def _said(found: Resolution) -> str:

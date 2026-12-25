@@ -798,3 +798,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 792 · Which ticket builds which screen is a field, and code acts on the field only · docs/decisions/projects-tickets.md
 793 · A screen without a ticket never costs the plan · docs/decisions/projects-tickets.md
 794 · A draft's screens are checked against `UI.md` as it is now, by who was done when it was made · docs/decisions/projects-tickets.md
+795 · A block names only what the resolver did since a person last acted · docs/decisions/runloop.md

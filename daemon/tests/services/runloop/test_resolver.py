@@ -9,10 +9,15 @@ import pytest
 
 from spoolhq.services.agents import FakeRunner
 from spoolhq.services.projects import load_project, save_project
-from spoolhq.services.runloop import LocalIntegrator, RunLoop, describe_resolutions
+from spoolhq.services.runloop import (
+    LocalIntegrator,
+    RunLoop,
+    describe_resolutions,
+    ticket_history,
+)
 from spoolhq.services.runloop.model import RunContext
 from spoolhq.services.runloop.resolutions import Resolution, ticket_resolutions
-from spoolhq.services.runloop.resolver import RESOLVER_AUTHOR
+from spoolhq.services.runloop.resolver import RESOLVER_AUTHOR, _joined
 from spoolhq.services.runs import EventKind, RunRegistry, RunStatus
 from tests.conftest import commit_file, run_git
 from tests.services.runloop.conftest import (
@@ -200,6 +205,50 @@ def test_it_acts_at_most_max_resolutions_times_on_a_ticket(
     # A third block with its own fingerprint, and nobody asked: the default is 2.
     fingerprints = [r.fingerprint for r in found(registry)]
     assert len(fingerprints) == len(set(fingerprints)) == 2
+
+
+def test_a_block_names_only_what_the_resolver_did_since_a_person_last_acted(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    clock: ManualClock,
+    registry: RunRegistry,
+    projects_dir: Path,
+) -> None:
+    """Declined at attempt 3, unblocked, blocked again at attempt 6 with its turns used up."""
+    configure(projects_dir, resolve_blocks=True)
+    limits(projects_dir, max_resolutions=1)
+    rounds = [REJECT, (True, False, True), (False, False, True)]
+    decline = {**DECLINE, "reason": "the function is missing."}
+    three = [transcripts.implement()] * 3
+    loop, _ = make_loop(
+        [*three, answer(transcripts, decline), *three],
+        [transcripts.review("x", met) for met in rounds * 2],
+        integrator=LocalIntegrator(clock=clock),
+    )
+    run(loop)
+    block = "changes requested after 2 retries"
+    # The answer to this block is shown, though it took the last turn.
+    said = "SpoolHQ's resolver declined: the function is missing."
+    assert outcome(registry)[1] == f"{block}. {said}"
+
+    loop.unblock("demo", "T01", "go on")
+    loop.wait("demo")
+    _, reason, attempts = outcome(registry)
+    assert len(attempts) == 6
+    wasnt = "SpoolHQ's resolver wasn't asked: it already acted 1 of 1 times on this ticket"
+    assert reason == f"{block}. {wasnt}"
+    log = registry.get("demo").run_log
+    entries = ticket_history(log, "T01").entries
+    assert [(e.kind, e.attempt) for e in entries if e.kind in ("blocked", "resolver")] == [
+        ("blocked", 3),
+        ("resolver", 3),
+        ("blocked", 6),
+    ]
+
+
+def test_a_block_that_ends_with_a_full_stop_gets_no_second_one() -> None:
+    assert _joined(["blocked.", "declined: no."]) == "blocked. declined: no."
+    assert _joined(["blocked", "declined"]) == "blocked. declined"
 
 
 # --- what it sees and may answer ------------------------------------------------------
