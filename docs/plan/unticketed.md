@@ -367,3 +367,7 @@ A follow-up to [T95](T95-the-automatic-block-resolver.md).
 - **At the source.** The planner's and the ticket draft's prompts say not to write rules about lockfiles.
 - **Left as it is.** An attempt whose own commit touched a lockfile keeps the finding counting for the rest of the branch, even after SpoolHQ put it back. `spool review` doesn't work the files out.
 - Tested with fakes and real git; no real reviewer was run.
+
+## `ci-wait` survives a failed `gh` call; `project.yaml` is named once (2026-12-25)
+
+- **`scripts/ci_wait.py`:** one failed `gh run list` or `gh run view` ended the wait with a traceback that hid gh's reason. A failed poll is now repeated at the next one, and five in a row end the wait with exit code 2 and gh's own text. Every other failed call ends the same way at once; `gh workflow run` is never repeated, since it would start a second run.

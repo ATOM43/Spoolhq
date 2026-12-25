@@ -7,9 +7,11 @@ only for the push's runs, then adds one line about the last finished "Other syst
 752). It takes the full SHA from `git rev-parse HEAD` (`gh run list --commit` matches only
 a full SHA; a short one matches nothing, silently), lists runs only to learn their IDs,
 and asks each ID for its status with `gh run view`, so a run counts as done only when
-GitHub says it is `completed`. It is finished when every run it knows is completed and a
+GitHub says it is `completed`. While it waits, a poll whose `gh` call failed is repeated at
+the next one, and MAX_FAILURES in a row end the wait; `gh workflow run` is never repeated,
+since that would start a second run. It is finished when every run it knows is completed and a
 fresh list names no new one. Exit 0 if every run succeeded, 1 if any did not, 2 if no run
-appeared, the wait timed out, or `--others` refused because HEAD isn't the pushed main.
+appeared, the wait timed out, `gh` failed, or `--others` refused because HEAD isn't the pushed main.
 Standard library only; `gh` must be logged in.
 """
 
@@ -27,8 +29,14 @@ APPEAR_S = 180.0
 """How long to wait for the first run after a push before giving up."""
 PASSED = frozenset({"success", "skipped", "neutral"})
 OTHERS = "other-systems.yml"
+MAX_FAILURES = 5
+"""Polls in a row that may fail before the wait gives up."""
 
 Gh = Callable[[list[str]], str]
+
+
+class GhError(Exception):
+    """A `gh` call failed; the message is gh's own error text."""
 
 
 def tool(name: str) -> str:
@@ -39,7 +47,9 @@ def tool(name: str) -> str:
 
 
 def real_gh(args: list[str]) -> str:
-    done = subprocess.run([tool("gh"), *args], capture_output=True, text=True, check=True)  # noqa: S603
+    done = subprocess.run([tool("gh"), *args], capture_output=True, text=True, check=False)  # noqa: S603
+    if done.returncode != 0:
+        raise GhError(done.stderr.strip() or f"gh {args[0]} failed (exit {done.returncode})")
     return done.stdout
 
 
@@ -69,19 +79,30 @@ def wait(
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
 ) -> dict[int, dict[str, Any]] | None:
-    """Every listed run once all are completed, or None on timeout or no runs."""
+    """Every listed run once all are completed, or None on timeout or no runs. Raises
+    GhError when MAX_FAILURES polls in a row failed."""
     start = clock()
     views: dict[int, dict[str, Any]] = {}
+    failures = 0
     while True:
-        ids = list_ids()
-        for run_id in ids:
-            if views.get(run_id, {}).get("status") != "completed":
-                views[run_id] = view(gh, run_id)
-        settled = all(views[run_id]["status"] == "completed" for run_id in ids)
-        if ids and settled and ids == set(views):
-            return views
+        try:
+            ids = list_ids()
+            for run_id in ids:
+                if views.get(run_id, {}).get("status") != "completed":
+                    views[run_id] = view(gh, run_id)
+        except GhError:
+            failures += 1
+            if failures == MAX_FAILURES:
+                raise
+            appeared = True  # unknown, so only the timeout counts
+        else:
+            failures = 0
+            appeared = bool(ids)
+            settled = all(views[run_id]["status"] == "completed" for run_id in ids)
+            if ids and settled and ids == set(views):
+                return views
         elapsed = clock() - start
-        if elapsed > timeout_s or (not ids and elapsed > APPEAR_S):
+        if elapsed > timeout_s or (not appeared and elapsed > APPEAR_S):
             return None
         sleep(POLL_S)
 
@@ -110,11 +131,21 @@ def last_others(gh: Gh) -> str:
         jobs = view(gh, run["databaseId"])["jobs"]
         failed = [job["name"] for job in jobs if job["conclusion"] not in PASSED]
         return f"Other systems: failed {where}: {', '.join(failed)}"
-    except (subprocess.SubprocessError, OSError, ValueError, LookupError, TypeError) as error:
+    except GhError as error:
+        return f"Other systems: the last run could not be read ({error})"
+    except (OSError, ValueError, LookupError, TypeError) as error:
         return f"Other systems: the last run could not be read ({type(error).__name__})"
 
 
 def main(argv: list[str] | None = None, gh: Gh = real_gh) -> int:
+    try:
+        return run(argv, gh)
+    except GhError as error:
+        print(f"ci-wait: gh failed: {error}", file=sys.stderr)
+        return 2
+
+
+def run(argv: list[str] | None, gh: Gh) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--timeout-min", type=float, default=60.0)
     parser.add_argument(

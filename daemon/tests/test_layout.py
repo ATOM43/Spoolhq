@@ -991,6 +991,52 @@ def test_ci_wait_exit_code(
     assert f"W1: {conclusion} (run 1)" in capsys.readouterr().out
 
 
+class FlakyGh(FakeGh):
+    """One green run, but the calls numbered in ``failing`` (from 1) fail."""
+
+    def __init__(self, failing: range):
+        super().__init__({1: [("completed", "success")]}, appear={1: 1})
+        self.failing = failing
+
+    def __call__(self, args: list[str]) -> str:
+        if len(self.calls) + 1 in self.failing:
+            self.calls.append(args)
+            raise ci_wait.GhError("HTTP 502: Bad Gateway")
+        return super().__call__(args)
+
+
+@pytest.mark.parametrize("call", [1, 2])  # `run list`, `run view`
+def test_ci_wait_survives_a_failed_call(
+    call: int, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(ci_wait, "head_sha", lambda: CI_SHA)
+    monkeypatch.setattr(ci_wait, "POLL_S", 0.0)
+    assert ci_wait.main([], gh=FlakyGh(range(call, call + 1))) == 0
+    assert "W1: success (run 1)" in capsys.readouterr().out
+
+
+def test_ci_wait_gives_up_after_five_failures_in_a_row(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(ci_wait, "head_sha", lambda: CI_SHA)
+    monkeypatch.setattr(ci_wait, "POLL_S", 0.0)
+    assert ci_wait.main([], gh=FlakyGh(range(1, 5))) == 0  # four are survived
+    gh = FlakyGh(range(1, 100))
+    assert ci_wait.main([], gh=gh) == 2
+    assert len(gh.calls) == 5
+    assert capsys.readouterr().err == "ci-wait: gh failed: HTTP 502: Bad Gateway\n"
+
+
+def test_ci_wait_a_failed_gh_raises_its_own_error_text(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ci_wait, "tool", lambda name: sys.executable)
+    with pytest.raises(ci_wait.GhError, match="^no such run$"):
+        ci_wait.real_gh(["-c", "import sys; sys.exit('no such run')"])
+    with pytest.raises(ci_wait.GhError, match=r"failed \(exit 4\)"):
+        ci_wait.real_gh(["-c", "import sys; sys.exit(4)"])
+
+
 class FakeOthers:
     """GitHub with one green push run (1), an older "Other systems" run (2) on the same
     commit, and the one `gh workflow run` starts (3), listed one poll late."""
@@ -1079,6 +1125,24 @@ def test_ci_others_refuses_when_head_is_not_the_pushed_main(
     assert ci_wait.main(["--others"], gh=gh) == 2
     assert not gh.started
     assert "HEAD (c2f56aa) is not the pushed main (5b81b1b)" in capsys.readouterr().err
+
+
+def test_ci_others_never_repeats_a_failed_workflow_run(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(ci_wait, "head_sha", lambda: CI_SHA)
+    calls: list[list[str]] = []
+    github = FakeOthers()
+
+    def gh(args: list[str]) -> str:
+        calls.append(args)
+        if args[0] == "workflow":
+            raise ci_wait.GhError("HTTP 500")
+        return github(args)
+
+    assert ci_wait.main(["--others"], gh=gh) == 2
+    assert [args[0] for args in calls] == ["api", "run", "workflow"]
+    assert capsys.readouterr().err == "ci-wait: gh failed: HTTP 500\n"
 
 
 # Expected skips (tests/skips.py and expected_skips.toml) and the workflows that check them.
