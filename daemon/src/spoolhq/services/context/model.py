@@ -113,6 +113,9 @@ class ProductNote:
     fix: str
     ticket_id: str = ""
     """The ticket whose review left it, when it was handed on to this one."""
+    attempt: str = field(default="", compare=False)
+    """The number of the attempt whose review asked for it, when that was an earlier one. Not
+    compared: the same problem reported again is the same problem."""
 
 
 @dataclass(frozen=True)
@@ -185,6 +188,8 @@ class ContextInputs:
     """The name and reason of each of its cases SpoolHQ won't run; untrusted."""
     left_problems: tuple[ProductNote, ...] = ()
     """What the reviews of merged tickets left for this one, newest first."""
+    asked_before: tuple[ProductNote, ...] = ()
+    """What reviews before the last one asked this ticket to fix, newest first."""
     smoke_by_spoolhq: bool = False
     """The sandbox has no network, so the smoke command is left out of ``commands`` and
     the prompt says SpoolHQ runs it after the attempt (T98)."""

@@ -14,6 +14,9 @@ Everything you may use is in this message. Your working directory is empty; don'
 - **An item only points at the spec** ("the questions from the spec") instead of saying what it expects, so nobody could verify it. Edit the item to state the values the spec below gives: copied from it, never invented. If the spec doesn't give them, or that part was cut, decline.
 {% endif %}
 - **An acceptance case cannot pass, or checks something the ticket does not ask**, whatever the work does. Change the case, or withdraw it.
+{% if rejections | default(none) %}
+- **Only product problems and scope findings are open.** This is the case here, and the exception to "decline": every "Done when" item is met and no gate failed, but the reviews keep sending the work back. Write a note that says how to solve all open problems together, so that no fix undoes an earlier one: for each problem which file changes and how, as many sentences as that takes. A file that one review asked to change and another rejected as out of scope is allowed; say so. `<rejections>` below has every review in order. Decline only if you can't see one change that solves them all.
+{% endif %}
 
 If you are unsure which it is, decline. A person will look.
 
@@ -108,6 +111,25 @@ It says what the ticket's words refer to. It is not a list of things this ticket
   - the fix it asks for: {{ p.fix }}
 {% endfor %}
 </review>
+{% if rejections | default(none) %}
+
+## Every review that sent this ticket back, oldest first
+
+<rejections>
+{% for r in rejections %}
+- attempt {{ r.attempt }}:
+{% if r.unmet %}
+  - "Done when" items not met or not checked: {{ r.unmet | join(", ") }}
+{% endif %}
+{% for p in r.problems %}
+  - {{ p.kind }}, {{ p.file | code }} against {{ p.against_file | code }}: {{ p.problem }} The fix it asked for: {{ p.fix }}
+{% endfor %}
+{% for finding in r.scope %}
+  - rejected as outside the scope: {{ finding.file | code }}: {{ finding.reason }}
+{% endfor %}
+{% endfor %}
+</rejections>
+{% endif %}
 
 ## The change under review
 

@@ -22,7 +22,7 @@ from spoolhq.services.context import (
 )
 from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.projects import ProjectError, has_spec, load_project, project_dir
-from spoolhq.services.runloop import left_for
+from spoolhq.services.runloop import asked_before, left_for
 from spoolhq.services.tickets import TicketError, list_tickets
 
 prompt_app = typer.Typer(
@@ -75,6 +75,7 @@ def show_command(
     repo = project_settings.repo_path
     with _run_log(workspace) as run_log:
         left = left_for(run_log, ticket.id) if run_log else ()
+        asked = asked_before(run_log, ticket.id) if run_log else ()
     inputs = ContextInputs(
         ticket=TicketView(
             id=ticket.id,
@@ -95,6 +96,7 @@ def show_command(
         decisions_lines=project_settings.context.decisions_lines,
         decision_areas=tuple(project_settings.notes.decision_areas),
         left_problems=left,
+        asked_before=asked,
     )
     try:
         prompt = build_implementer_prompt(inputs, override_dir=workspace / PROMPTS_DIR)

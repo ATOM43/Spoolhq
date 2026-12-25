@@ -11,7 +11,7 @@ from spoolhq.services.runloop.acceptance import review_cases
 from spoolhq.services.runloop.guards import merge_base, reviewed_change
 from spoolhq.services.runloop.locking import is_lockfile
 from spoolhq.services.runloop.model import RunContext
-from spoolhq.services.runloop.product import product_view
+from spoolhq.services.runloop.product import asked_before, product_view
 from spoolhq.services.runloop.prompting import code_map
 from spoolhq.services.runloop.quality import offered_report
 from spoolhq.services.runloop.resolutions import ALL
@@ -85,4 +85,5 @@ def review_inputs(ctx: RunContext, gate_run: GateRun) -> ReviewInputs:
             home=ctx.notes_home,
             code_map=code_map(ctx),
         ),
+        asked_before=asked_before(ctx.run_log, ctx.ticket_id),
     )

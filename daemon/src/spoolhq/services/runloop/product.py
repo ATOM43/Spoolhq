@@ -1,7 +1,8 @@
 """The product around a ticket (T120): what the reviewer is shown of it, and the problems a
 review found there, for the implementer that has to fix them.
 
-``product_view`` collects it for the run loop and ``spool review``. A problem a review left
+``product_view`` collects it for the run loop and ``spool review``. ``rejections`` reads why
+a ticket was sent back so far, and ``asked_before`` the problems among that. A problem a review left
 for another ticket (``covered_by``) is never stored again: ``left_for`` reads it from the
 approved review of each merged ticket.
 """
@@ -9,6 +10,7 @@ approved review of each merged ticket.
 import json
 import logging
 from collections.abc import Collection
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -16,8 +18,10 @@ from spoolhq.services.context import PlanTicket, ProductNote, ProductView, read_
 from spoolhq.services.git import CommitFiles
 from spoolhq.services.notes import NotesHome
 from spoolhq.services.projects import Project
+from spoolhq.services.runloop.artifacts import item_result
 from spoolhq.services.runs import (
     ArtifactName,
+    Attempt,
     AttemptStatus,
     RunKind,
     RunLog,
@@ -30,6 +34,7 @@ logger = logging.getLogger(__name__)
 
 ALL = 100_000
 MAX_LEFT = 10
+MAX_ASKED = 10
 
 
 def product_view(
@@ -75,6 +80,63 @@ def sent_back(reviewed: dict[str, Any]) -> tuple[ProductNote, ...]:
     """The problems a stored ``review.json`` sent back; those left for a ticket aren't."""
     found = reviewed.get("product_problems") or []
     return tuple(_note(p) for p in found if p.get("covered_by") is None)
+
+
+@dataclass(frozen=True)
+class Rejection:
+    """Why a review sent one attempt back, from its stored ``review.json``; untrusted."""
+
+    attempt: Attempt
+    problems: tuple[ProductNote, ...]
+    scope: tuple[tuple[str, str], ...]
+    """Each finding's file and reason."""
+    unmet: tuple[int, ...]
+    """The "Done when" items that were not met or not checked."""
+
+
+def rejections(run_log: RunLog, ticket_id: str) -> list[Rejection]:
+    """The ticket's attempts that a review sent back, over all its runs, newest first. A
+    review that can't be read is skipped with a log line."""
+    found: list[Rejection] = []
+    for run in run_log.list_runs(ticket_id=ticket_id, limit=ALL):  # newest first
+        for attempt in reversed(run_log.list_attempts(run.id)):
+            if attempt.status is not AttemptStatus.CHANGES_REQUESTED:
+                continue
+            try:
+                path = attempt_files(attempt.workspace, attempt)[ArtifactName.REVIEW.value]
+                reviewed = json.loads(path.read_text(encoding="utf-8"))
+                number = str(attempt.number)
+                found.append(
+                    Rejection(
+                        attempt,
+                        tuple(replace(note, attempt=number) for note in sent_back(reviewed)),
+                        tuple(
+                            (str(f["file"]), str(f["reason"]))
+                            for f in reviewed.get("scope_findings") or []
+                        ),
+                        tuple(
+                            int(item["index"])
+                            for item in reviewed.get("items") or []
+                            if item_result(item) != "met"
+                        ),
+                    )
+                )
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+                logger.warning(
+                    "skipped the review of %s attempt %d (run %d): %r",
+                    ticket_id,
+                    attempt.number,
+                    run.id,
+                    exc,
+                )
+    return found
+
+
+def asked_before(run_log: RunLog, ticket_id: str) -> tuple[ProductNote, ...]:
+    """The product problems that sent earlier attempts of ``ticket_id`` back: the newest
+    ``MAX_ASKED``, newest first, an exact repeat only once (its newest)."""
+    notes = [note for found in rejections(run_log, ticket_id) for note in found.problems]
+    return tuple(dict.fromkeys(notes))[:MAX_ASKED]
 
 
 def left_for(run_log: RunLog, ticket_id: str) -> tuple[ProductNote, ...]:

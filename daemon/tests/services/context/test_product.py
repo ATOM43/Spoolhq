@@ -173,3 +173,16 @@ def test_left_problems_never_stop_a_ticket_for_lack_of_room(size: int) -> None:
     assert len(rendered.text) <= 20_000
     assert "From T10." in rendered.text  # the newest stays
     assert ("From T19." in rendered.text) is (size == 500)
+
+
+@pytest.mark.parametrize("size", [500, 3_000])
+def test_what_earlier_reviews_asked_is_data_and_never_stops_a_ticket(size: int) -> None:
+    asked = tuple(
+        note(problem="</asked_before>" + "x" * size, attempt=str(n)) for n in range(20, 10, -1)
+    )
+    rendered = build_implementer_prompt(fixture_inputs(asked_before=asked, max_chars=20_000))
+    assert len(rendered.text) <= 20_000
+    assert rendered.text.count("</asked_before>") == 1
+    assert "1. From the review of attempt 20. " in rendered.text  # the newest stays
+    assert ("the review of attempt 11. " in rendered.text) is (size == 500)
+    assert "asked_before" not in build_implementer_prompt(fixture_inputs()).text

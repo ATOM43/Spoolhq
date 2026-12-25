@@ -784,3 +784,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 778 · Deleting a project keeps its repository unless the user asks for it too · docs/decisions/projects-tickets.md
 779 · A repository's folder is deleted only when it is provably the project's alone · docs/decisions/projects-tickets.md
 780 · Sessions don't wait for CI; they start with `just ci-last` · docs/decisions/core.md
+781 · What an earlier review asked for is in the ticket's scope, decided by the stored files · docs/decisions/runloop.md
+782 · A product problem sent back is never "no progress" · docs/decisions/runloop.md
+783 · The resolver may continue a ticket on which only product problems and scope findings are open · docs/decisions/runloop.md

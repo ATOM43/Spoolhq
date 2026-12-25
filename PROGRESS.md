@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux for every push and on macOS and Windows every night, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
 
-## T103 · The design run writes the UI spec draft
-
-Before the planner, a read-only agent now writes one UI spec for the whole plan to `UI.md` in the workspace, from the task, the repository and the screenshots in `docs/ui/references`. Code checks it and asks once more; without a valid spec planning stops. An edited draft is never overwritten, and unchanged inputs skip the run. `context.ui_spec: false` turns it off. Decisions 759–763; see [T103](docs/plan/T103-the-design-run-writes-the-ui-spec-draft.md).
-
 ## T111 · The design run starts from the existing UI
 
 The design run describes the UI from the code: it gets the UI files and the routes that code found, and must account for each route. Of its last spec it sees only choices (ids, routes, assumptions, unbuilt screens), and code lists what changed since. Source files must be tracked, new screens reachable, and a merged UI change causes a new run. Checked with a real model. Decisions 764–770; see [T111](docs/plan/T111-the-design-run-starts-from-the-existing-ui.md).
@@ -31,3 +27,7 @@ Nothing waits for the planner any more. Tickets run, merge and can be edited whi
 ## T122 · Delete a project
 
 A project can be deleted from its card on Home, at the end of its Settings tab, and with `spool project delete`, also when it doesn't load. Its worktrees, marked branches, run log, workspace and caches go; the repository stays unless you tick the box and type the name, and only when nothing else uses its folder. It is refused while something works on the project, and what can't be deleted is named. Decisions 778 and 779; see [T122](docs/plan/T122-delete-a-project.md).
+
+## Reviews build on each other
+
+A review could reject as out of scope what an earlier one had asked for, and two problems between the same files counted as no progress. Reviewer and implementer now get what earlier reviews of the ticket asked for, code never counts those files as out of scope, and a product problem only ends a ticket through the review retries. The resolver may write a note when only such problems are open. Decisions 781–783; see [unticketed](docs/plan/unticketed.md).

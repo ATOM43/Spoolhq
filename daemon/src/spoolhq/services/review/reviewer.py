@@ -24,6 +24,7 @@ from spoolhq.services.agents.runner import EventCallback, RawCallback
 from spoolhq.services.context import (
     escape_closing_tag,
     product_blocks,
+    product_vars,
     render_template,
     spec_block,
 )
@@ -96,6 +97,7 @@ def render_review_prompt(
         "previous_errors": previous_errors or None,
         "coverage_report": inputs.coverage_report,
         "spoolhq_files": inputs.spoolhq_files,
+        "asked_before": product_vars(inputs.asked_before, "asked_before"),
         "spec": spec_block(inputs.spec, f"{inputs.title}\n{inputs.body}"),
         "ticket": {
             name: escape_closing_tag(value, "ticket")

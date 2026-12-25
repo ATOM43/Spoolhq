@@ -37,7 +37,7 @@ from spoolhq.services.runloop.guards import edited_cases, reviewed_change
 from spoolhq.services.runloop.locking import head, restore, spoolhq_commit, uncommitted
 from spoolhq.services.runloop.machine import drive, next_kind
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
-from spoolhq.services.runloop.product import sent_back
+from spoolhq.services.runloop.product import Rejection, rejections, sent_back
 from spoolhq.services.runloop.resolutions import (
     NOTE,
     Change,
@@ -72,6 +72,7 @@ logger = logging.getLogger(__name__)
 
 RESOLVER_TEMPLATE = "resolver.md.j2"
 RESOLVER_AUTHOR = "SpoolHQ resolver <spoolhq@localhost>"
+MAX_REJECTIONS = 10
 BUDGET = Budget(max_turns=5, max_usd=None, max_tokens=None, timeout_s=600)
 FROM_RESOLVER = "SpoolHQ's resolver, an agent and not the user,"
 
@@ -129,7 +130,8 @@ def _blocked_attempt(ctx: RunContext) -> Attempt | None:
     if len(acted) >= settings.limits.max_resolutions:
         return None
     if any(r.fingerprint == attempts[-1].failure["fingerprint"] for r in acted):
-        return None
+        if not _only_problems_open(ctx, attempts[-1]):  # their files don't tell two apart
+            return None
     if over_budget(ctx) or (ctx.ceiling is not None and ctx.ceiling()):
         return None
     if uncommitted(ctx) or merge_head(ctx.worktree.path):
@@ -178,6 +180,19 @@ def _artifact(ctx: RunContext, attempt: Attempt, name: ArtifactName) -> dict[str
     path = attempt_files(ctx.workspace, attempt).get(name.value)
     data = json.loads(path.read_text(encoding="utf-8")) if path is not None else {}
     return data if isinstance(data, dict) else {}
+
+
+def _only_problems_open(ctx: RunContext, attempt: Attempt) -> list[Rejection]:
+    """The ticket's newest rejections, oldest first, when product problems and scope findings
+    are all that is open; else none. A review only runs once every gate passed, so a rejected
+    attempt with every item met has nothing else. None either for a ticket no review ever
+    sent back for a product problem."""
+    found = rejections(ctx.run_log, ctx.ticket_id)
+    if not found or found[0].attempt.id != attempt.id or found[0].unmet:
+        return []
+    if not any(rejection.problems for rejection in found):
+        return []
+    return found[:MAX_REJECTIONS][::-1]
 
 
 def resolver_prompt(
@@ -232,6 +247,18 @@ def resolver_prompt(
             for f in reviewed.get("scope_findings", [])
         ],
         "product_problems": product_vars(sent_back(reviewed), "review"),
+        "rejections": [
+            {
+                "attempt": found.attempt.number,
+                "unmet": found.unmet,
+                "problems": product_vars(found.problems, "rejections"),
+                "scope": [
+                    {"file": esc(file, "rejections"), "reason": esc(reason, "rejections")}
+                    for file, reason in found.scope
+                ],
+            }
+            for found in _only_problems_open(ctx, attempt)
+        ],
         "diff": esc(trim_diff(reviewed_change(ctx, notes=False)[0])[0], "diff"),
     }
     prompts = ctx.workspace / "prompts"
@@ -325,7 +352,8 @@ def resolve(ctx: RunContext, block: str) -> bool:
     ctx.phase("resolver", f"{tid} · resolver · {done.summary}", attempt)
     if done.status != "applied":
         return False
-    note = {"resolver_note": _note(done.changes)}
+    together = bool(_only_problems_open(ctx, attempt))
+    note = {"resolver_note": _note(done.changes, together=together)}
     record_unblock(ctx.run_log, ctx.run.id, "unblocked by SpoolHQ's resolver", note, reset=True)
     ctx.ticket = as_judged(_ticket(ctx), ctx.project, ctx.worktree.path, ctx.run_log, ctx.run.id)
     return True
@@ -399,8 +427,11 @@ def _listed(changes: tuple[Change, ...]) -> str:
     )
 
 
-def _note(changes: tuple[Change, ...]) -> str:
-    """What the next attempt's prompt says about the resolution."""
+def _note(changes: tuple[Change, ...], *, together: bool) -> str:
+    """What the next attempt's prompt says about the resolution. ``together``: only product
+    problems and scope findings were open, so the note is about those."""
+    if changes[0].what == NOTE and together:
+        return f"{FROM_RESOLVER} says how to solve the open problems together: {changes[0].after}"
     if changes[0].what == NOTE:
         return f"{FROM_RESOLVER} decided a gap the ticket left open: {changes[0].after}"
     return (

@@ -62,6 +62,7 @@ IMPLEMENTER_TEMPLATE = "implementer.md.j2"
 DEFAULT_LABEL = "default"
 
 LEFT_TAG = "left_by_reviews"
+ASKED_TAG = "asked_before"
 _TEMPLATE_NAME_RE = re.compile(r"[a-z][a-z0-9_-]*\.md\.j2")
 _FIT_ATTEMPTS = 3
 _UNDEFINED_NAME_RE = re.compile(r"'(?P<name>[^']+)' is undefined")
@@ -360,6 +361,7 @@ def build_implementer_prompt(
         "ticket": _ticket_vars(inputs),
         "previous": _previous_vars(inputs.previous),
         "left_problems": product_vars(inputs.left_problems, LEFT_TAG),
+        "asked_before": product_vars(inputs.asked_before, ASKED_TAG),
         "commands": [
             (normalize_newlines(name), normalize_newlines(command))
             for name, command in inputs.commands.items()
@@ -401,11 +403,12 @@ def build_implementer_prompt(
         variables["previous"] = _previous_vars(previous)
         current = len(template.render(variables))
         cuts.append("gate output: [trimmed: summaries only, no room]")
-    while inputs.max_chars - current < MIN_CONTEXT_ROOM and variables["left_problems"]:
-        # Never a reason to stop the ticket either: the oldest go first.
-        variables["left_problems"].pop()
-        current = len(template.render(variables))
-        cuts.append("a problem left by an earlier review: [trimmed: left out, no room]")
+    for name, what in (("left_problems", "left by"), ("asked_before", "asked by")):
+        while inputs.max_chars - current < MIN_CONTEXT_ROOM and variables[name]:
+            # Never a reason to stop the ticket either: the oldest go first.
+            variables[name].pop()
+            current = len(template.render(variables))
+            cuts.append(f"a problem {what} an earlier review: [trimmed: left out, no room]")
     if inputs.max_chars - current < MIN_CONTEXT_ROOM:
         raise ContextBudgetError(
             f"ticket {inputs.ticket.id} needs {current:,} characters before any context; "

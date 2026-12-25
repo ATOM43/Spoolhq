@@ -379,3 +379,13 @@ A follow-up to [T95](T95-the-automatic-block-resolver.md).
 
 - **Rule:** a ticket is done when `just lint` and `just test` pass locally and it is pushed. A session starts with `just ci-last` and fixes a red `main` first, in its own commit (`CLAUDE.md`, `CONTRIBUTING.md`). Decision 780.
 - **`just ci-last`** (`scripts/ci_wait.py --last`) prints the last finished push run of each workflow on `main` and the "Other systems" line, and never waits. `ci-wait` and `ci-others` are unchanged.
+
+## Reviews build on each other (2026-12-25)
+
+- **Cause.** Two tickets blocked with every item met and every gate passed. In one, a review rejected as out of scope the change an earlier review had asked for, and the next one reported the undone problem again. In the other, two different duplicates between the same two files counted as "failed the same way".
+- **Memory.** `rejections` and `asked_before` (`runloop/product.py`) read what earlier reviews of the ticket sent back from their `review.json` files. The reviewer gets it as `ReviewInputs.asked_before`, the implementer under "Asked by earlier reviews". `check_review` drops a scope finding on either file of such a problem. Decision 781.
+- **All at once.** The reviewer is told to report every product problem in one review.
+- **No progress.** A rejection with a product problem to fix never ends the ticket early; the review retries do. Decision 782, which changes 750.
+- **Resolver.** When only product problems and scope findings are open, it may write a note on how to solve them together. Decision 783.
+- **Left as it is.** A finding on a new file that a fix creates still counts in code; only the prompt speaks for it. A ticket the resolver touched still waits for a person unless `resolver_touched` is allowed.
+- Tested with fakes; no real reviewer was run.

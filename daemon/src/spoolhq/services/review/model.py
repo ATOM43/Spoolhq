@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Literal, Protocol
 
 from spoolhq.services.agents import Outcome
-from spoolhq.services.context import ProductView
+from spoolhq.services.context import ProductNote, ProductView
 from spoolhq.services.notes import ROOT, NotesHome
 
 Verdict = Literal["approved", "changes_requested", "needs_human"]
@@ -97,6 +97,9 @@ class ReviewInputs:
     product: ProductView | None = None
     """The product around the ticket (T120), and what a product problem is checked against.
     ``None``: the prompt doesn't ask for any, and one reported all the same is dropped."""
+    asked_before: tuple[ProductNote, ...] = ()
+    """The product problems that sent earlier attempts back, newest first: what those reviews
+    said, never the implementer's account. Their files are never a scope finding."""
 
 
 @dataclass(frozen=True)

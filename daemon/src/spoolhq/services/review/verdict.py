@@ -285,8 +285,8 @@ def check_review(inputs: ReviewInputs, parsed: ParsedReview) -> CheckedReview:
     """What ``parsed`` says that the change supports. Gate-checked items take the gates'
     answer; a partly covered one is the reviewer's, its reason naming what the gate said. A
     result without usable file evidence becomes ``not_checked``, a finding must name a
-    changed file that isn't always in scope or SpoolHQ's own lockfile; whatever is dropped is
-    recorded."""
+    changed file that isn't always in scope, SpoolHQ's own lockfile or one an earlier review
+    asked to fix; whatever is dropped is recorded."""
     by_index = {item.index: item for item in parsed.items}
     items: list[ItemVerdict] = []
     for index, text in enumerate(inputs.done_when, start=1):
@@ -306,6 +306,10 @@ def check_review(inputs: ReviewInputs, parsed: ParsedReview) -> CheckedReview:
     if "verdict" in parsed.model_fields_set:
         stated = one_line(json.dumps(parsed.verdict, ensure_ascii=False))
         ignored.append(f"the reviewer stated a verdict ({stated}); code computes it")
+    asked: dict[str, str] = {}
+    for note in inputs.asked_before:  # newest first
+        for path in (note.file, note.against_file):
+            asked.setdefault(path, note.attempt)
     findings: list[ScopeFinding] = []
     for said in parsed.scope_findings:
         file = _repo_path(said.file, inputs)
@@ -315,6 +319,11 @@ def check_review(inputs: ReviewInputs, parsed: ParsedReview) -> CheckedReview:
             ignored.append(f"scope finding dropped: {one_line(file)} is always in scope")
         elif file in inputs.spoolhq_files:
             ignored.append(f"scope finding dropped: {one_line(file)} {LOCKED}")
+        elif file in asked:
+            ignored.append(
+                f"scope finding dropped: {one_line(file)} had to change for the fix that the "
+                f"review of attempt {asked[file]} asked for"
+            )
         else:
             findings.append(ScopeFinding(file, " ".join(said.reason.split())))
     problems, dropped = _checked_problems(inputs, parsed)

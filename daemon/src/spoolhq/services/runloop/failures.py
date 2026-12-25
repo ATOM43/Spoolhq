@@ -80,6 +80,9 @@ class Failure:
     ``item N`` for "Done when" items not met or not checked, ``scope <file>``
     for changes outside the scope, ``product <kind> <file> <other file>`` for product
     problems sent back, the agent's outcome, denied commands."""
+    comparable: bool = True
+    """False with a product problem to fix: its files don't tell two problems apart, so the
+    same fingerprint again doesn't mean nothing improved."""
 
     @property
     def fingerprint(self) -> str:
@@ -122,7 +125,8 @@ def classify_review(result: ReviewResult) -> Failure:
     items = [f"item {item.index}" for item in result.unmet()]
     files = [f"scope {finding.file}" for finding in result.scope_findings]
     clashes = [f"product {p.kind} {p.file} {p.against.file}" for p in result.to_fix()]
-    return Failure(FailureClass.REVIEW, tuple(dict.fromkeys([*items, *files, *clashes])))
+    failed = tuple(dict.fromkeys([*items, *files, *clashes]))
+    return Failure(FailureClass.REVIEW, failed, comparable=not clashes)
 
 
 def denied_commands(run_log: RunLog, attempt: Attempt) -> tuple[str, ...]:
@@ -199,12 +203,13 @@ def reject(
 ) -> Ending | None:
     """Finish the failed attempt with its failure recorded. When a retry failed exactly
     like the attempt before it, stop the ticket: blocked, ``failure.stop`` set, and the
-    retries left unspent. A person's attempt (``ROUND_STARTS``) starts a fresh history."""
+    retries left unspent. A person's attempt (``ROUND_STARTS``) starts a fresh history, and
+    a failure that isn't ``comparable`` never stops it."""
     log = ctx.run_log
     record_failure(log, attempt, failure.record())
     log.finish_attempt(attempt.id, status)
     ctx.phase("failed", f"{ctx.ticket_id} attempt {attempt.number} · {failure.describe()}", attempt)
-    if attempt.kind in ROUND_STARTS:
+    if attempt.kind in ROUND_STARTS or not failure.comparable:
         return None
     earlier = [
         a

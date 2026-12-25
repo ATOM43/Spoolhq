@@ -28,7 +28,7 @@ from spoolhq.services.runloop.acceptance import worktree_cases
 from spoolhq.services.runloop.artifacts import item_result
 from spoolhq.services.runloop.commands import agent_commands
 from spoolhq.services.runloop.model import RunContext
-from spoolhq.services.runloop.product import left_for, sent_back
+from spoolhq.services.runloop.product import asked_before, left_for, sent_back
 from spoolhq.services.runloop.retries import max_attempts
 from spoolhq.services.runs import (
     ArtifactName,
@@ -215,6 +215,9 @@ def implementer_prompt(ctx: RunContext, attempt: Attempt, *, network: bool) -> s
     meta = ctx.ticket.meta
     # The ticket's committed notes: untracked and git-ignored files never reach the prompt.
     repo = ctx.worktree.path
+    previous = previous_attempt(ctx, kind, attempt.number)
+    shown = previous.product_problems if previous else ()  # the last review's
+    asked = asked_before(ctx.run_log, ctx.ticket_id)
     inputs = ContextInputs(
         ticket=TicketView(
             id=ctx.ticket_id,
@@ -235,7 +238,7 @@ def implementer_prompt(ctx: RunContext, attempt: Attempt, *, network: bool) -> s
         repo_docs=read_repo_docs(repo, ctx.project.context.decisions_lines, ctx.notes_home),
         commands=ctx.project.commands.for_implementer(network=network),
         smoke_by_spoolhq=not network and bool(ctx.project.commands.smoke),
-        previous=previous_attempt(ctx, kind, attempt.number),
+        previous=previous,
         max_chars=ctx.project.context.max_chars,
         progress_entries=ctx.project.context.progress_entries,
         decisions_lines=ctx.project.context.decisions_lines,
@@ -245,5 +248,6 @@ def implementer_prompt(ctx: RunContext, attempt: Attempt, *, network: bool) -> s
         acceptance=_acceptance(ctx),
         withdrawn_cases=_withdrawn(ctx),
         left_problems=left_for(ctx.run_log, ctx.ticket_id),
+        asked_before=tuple(note for note in asked if note not in shown),
     )
     return build_implementer_prompt(inputs, override_dir=ctx.workspace / PROMPTS_DIR).text

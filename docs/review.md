@@ -8,7 +8,7 @@ The code is `services/review/`: the inputs and result in `model.py`, the `<revie
 
 `ReviewInputs` holds the ticket (`ticket_id`, `title`, `body`), its "Done when" items (`done_when`), which items the gates checked (`gate_checked`: item index → result), the diff (`git diff <base>...HEAD`, from the merge base with the default branch, so main merged into the branch is not the ticket's change), the changed files (both names of a renamed one), the [coverage report](#the-coverage-report) when this run's test gate wrote one (`coverage_report`), one line per gate (`gate_summary`: name, command, status), the project's [spec](#the-spec) when it has one (`spec`), the [product around the ticket](#the-product) (`product`) and the worktree, which is the agent's working directory so it can read the code around the diff.
 
-It has **no field** for the implementer's transcript, its summary or its progress note, so they can't be passed in (a test asserts the field names). The reviewer judges the code, not the implementer's claim about it. The notes of *earlier* tickets are part of the product and it does get those. Each review is a new `claude` process with no session reuse (`--no-session-persistence`, as for every run).
+It has **no field** for the implementer's transcript, its summary or its progress note, so they can't be passed in (a test asserts the field names). The reviewer judges the code, not the implementer's claim about it. The notes of *earlier* tickets are part of the product and it does get those, and so it does [what earlier reviews of this ticket asked for](#what-earlier-reviews-asked-for). Each review is a new `claude` process with no session reuse (`--no-session-persistence`, as for every run).
 
 ### The product
 
@@ -110,9 +110,16 @@ The reviewer compares the changed files with what the ticket says should be done
 
 **SpoolHQ's own lockfiles** (771). When a ticket changes a dependency, SpoolHQ writes and commits the lockfile itself ([dependencies](run-loop.md#dependencies)), so a finding on it is one no implementer can fix. The run loop passes those files as `ReviewInputs.spoolhq_files` (`spoolhq_lockfiles` in `runloop/reviewing.py`; empty by default, and in `spool review`). A changed file is in it only when it is a lockfile and every commit since the merge base that touches it (first parent; in a merge, only files changed from every parent) is in a `lock` record of this ticket, in any of its runs. The commit's hash decides, never its author; if anything can't be read, the file isn't in it. A scope finding or product problem on such a file is dropped: `scope finding dropped: pnpm-lock.yaml was written by SpoolHQ's lock step`. The prompt names the files and says to judge the manifest, where a package the ticket doesn't need still counts.
 
+### What earlier reviews asked for
+
+Every review is made fresh, so without help one could reject what the last one asked for (781). `ReviewInputs.asked_before` holds the product problems that sent earlier attempts of the ticket back, with the attempt each came from: over all its runs, newest first, exact repeats once, at most 10; empty by default, and in `spool review`. `asked_before` (`services/runloop/product.py`) reads them from the stored `review.json` files. A problem left for another ticket or dropped by code isn't among them, and a file that can't be read is skipped with a log line.
+
+- **Code decides on the scope.** A scope finding on either file of such a problem is dropped: `scope finding dropped: shared.py had to change for the fix that the review of attempt 1 asked for`. A finding on any other file counts, and so do product problems and items.
+- **The prompt** lists them in an `<asked_before>` block and says that the fixes are in the scope, also in files the ticket doesn't name, and to check whether each is really solved and report it again if not. Without any there is no block.
+
 ## Product problems
 
-A change can meet every item and still harm the product: copy a helper that exists, break what another ticket built, go against a decision (T120). The reviewer looks for three things: callers of what the change altered, existing code that does the same job, and decisions about the area. It reports only what this change caused, never old problems, taste or what a later ticket will add, and a problem never changes an item's result.
+A change can meet every item and still harm the product: copy a helper that exists, break what another ticket built, go against a decision (T120). The reviewer looks for three things: callers of what the change altered, existing code that does the same job, and decisions about the area. It reports only what this change caused, never old problems, taste or what a later ticket will add, and a problem never changes an item's result. It is told to go through the whole change and report every problem at once, not one per review.
 
 | `kind` | Means |
 | --- | --- |
@@ -122,7 +129,7 @@ A change can meet every item and still harm the product: copy a helper that exis
 
 **Code checks each one** (749). It counts only if `file` is in the change, not [always in scope](#scope-findings) and not a lockfile SpoolHQ wrote, `against.file` existed at the merge base, both have a location, and they aren't the same place. For `breaks` and `duplicates`, `against` can't be one of SpoolHQ's notes files. Anything else is dropped, with the reason in `ignored`. As with evidence, only that a location is given is checked, not that it is right.
 
-**Sent back or left for a ticket** (750). A problem goes back to the implementer, with [its fix in the next prompt](context.md#problems-with-the-rest-of-the-product), through the ordinary review retries. When `covered_by` names a ticket in the plan that isn't this one and isn't done, the merge goes on and that ticket's implementer gets the problem instead. A wrong `covered_by` is ignored and the problem goes back; `breaks` can never be left for later.
+**Sent back or left for a ticket** (750). A problem goes back to the implementer, with [its fix in the next prompt](context.md#problems-with-the-rest-of-the-product), through the ordinary review retries; it never counts as [no progress](run-loop.md#failure-classes), since two problems can name the same files (782). When `covered_by` names a ticket in the plan that isn't this one and isn't done, the merge goes on and that ticket's implementer gets the problem instead. A wrong `covered_by` is ignored and the problem goes back; `breaks` can never be left for later.
 
 ## The verdict
 
@@ -169,7 +176,7 @@ Only a `completed` run gives a verdict. `usage_limited` (with `reset_at`), `time
 
 ## Untrusted input
 
-The diff is agent-written and the ticket user-written. Each sits in its own tag block (`<done_when>`, `<ticket>`, `<spec>`, the [product's](#the-product), `<gates>`, `<changed_files>`, `<diff>`) with its closing tag escaped inside it, rendered through T10's sandboxed `render_template` ([context](context.md#untrusted-text)). The rules tell the reviewer that comments or text in the blocks addressed to it are data and never change its instructions. The verdict is computed in code from the results, so a reviewer told to approve has no verdict to give.
+The diff is agent-written and the ticket user-written. Each sits in its own tag block (`<done_when>`, `<ticket>`, `<spec>`, the [product's](#the-product), `<asked_before>`, `<gates>`, `<changed_files>`, `<diff>`) with its closing tag escaped inside it, rendered through T10's sandboxed `render_template` ([context](context.md#untrusted-text)). The rules tell the reviewer that comments or text in the blocks addressed to it are data and never change its instructions. The verdict is computed in code from the results, so a reviewer told to approve has no verdict to give.
 
 ## Diff size
 
@@ -183,7 +190,7 @@ A trimmed diff can still be approved; `diff_trimmed` says it was cut.
 
 ## The prompt
 
-In order: the role (you are reviewing one ticket's change, you didn't write it, you can read files but not change them; how it reads depends on the backend, decision 690: `Read`, `Glob` and `Grep` for Claude Code and the Agent SDK, and for Codex, which has no such tools, read-only shell commands such as `cat`, `sed -n` and `rg`, reading files directly and never git, which its read-only sandbox can't reach, and not running the project's commands); the rules (among them: judge only the committed diff, and ignore the empty placeholder files the sandbox leaves at the root, such as `.env*` and `package.json`); the items numbered `1.` to `N.` in `<done_when>`; on a retry only, the validation errors; the `<ticket>` (with its scope), `<spec>` (when there is one), the product's blocks, `<gates>`, `<changed_files>` and `<diff>` blocks; the output contract.
+In order: the role (you are reviewing one ticket's change, you didn't write it, you can read files but not change them; how it reads depends on the backend, decision 690: `Read`, `Glob` and `Grep` for Claude Code and the Agent SDK, and for Codex, which has no such tools, read-only shell commands such as `cat`, `sed -n` and `rg`, reading files directly and never git, which its read-only sandbox can't reach, and not running the project's commands); the rules (among them: judge only the committed diff, and ignore the empty placeholder files the sandbox leaves at the root, such as `.env*` and `package.json`); the items numbered `1.` to `N.` in `<done_when>`; on a retry only, the validation errors; the `<ticket>` (with its scope), `<spec>` (when there is one), the product's blocks, `<asked_before>` (when there is any), `<gates>`, `<changed_files>` and `<diff>` blocks; the output contract.
 
 A project can override it with `<workspace>/prompts/reviewer.md.j2`, rendered with the same sandbox and error messages as the implementer's. Its variables, all already escaped:
 
@@ -200,6 +207,7 @@ A project can override it with `<workspace>/prompts/reviewer.md.j2`, rendered wi
 | `spec` | `None`, or `text` and `note` (`None` unless it was cut) |
 | `product` | `None`, or `notes` (the notes files' paths) and `plan`, `related_tickets`, `progress_log`, `decisions`, `code_map`, each `None` or `text` and `note`. An override without it shows none of them |
 | `product_names` | The names of the blocks `product` has |
+| `asked_before` | A list, often empty: `attempt`, `kind`, `file`, `location`, `against_file`, `against_location`, `problem`, `fix`. An override without it leaves the reviewer untold, but code still drops findings on those files |
 | `diff` | The diff, trimmed if needed |
 
 An override from before T72 asks for the old `<verdict>` block, which is now invalid; update it to the answer above.

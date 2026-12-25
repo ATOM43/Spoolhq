@@ -109,17 +109,6 @@ def test_one_an_open_ticket_covers_merges_and_reaches_that_ticket(
     assert status(projects_dir, "T02") == "done"
 
 
-def test_the_same_problem_twice_stops_for_no_progress(
-    make_loop: LoopFactory, transcripts: Transcripts, registry: RunRegistry
-) -> None:
-    reviews = [transcripts.review("", product=[problem(problem=text)]) for text in ("a", "b")]
-    loop, _ = make_loop([transcripts.implement()] * 2, reviews)
-    run(loop)
-    ended = log_of(registry).get_run(1)
-    assert ended.status is RunStatus.BLOCKED
-    assert (ended.reason or "").startswith("no progress: attempts 1 and 2 failed the same way")
-
-
 def test_an_open_problem_is_never_merged_with_unverified_items(
     make_loop: LoopFactory,
     transcripts: Transcripts,
@@ -130,10 +119,10 @@ def test_an_open_problem_is_never_merged_with_unverified_items(
     configure(projects_dir, unattended_allow=["unverified_items"])
     merging = Merging()
     review = transcripts.review("", (True, None, True), product=[problem()])
-    loop, _ = make_loop([transcripts.implement()] * 2, [review] * 2, integrator=merging)
+    loop, _ = make_loop([transcripts.implement()] * 3, [review] * 3, integrator=merging)
     run(loop)
     assert merging.calls == []
-    assert len(log_of(registry).list_attempts(1)) == 2
+    assert len(log_of(registry).list_attempts(1)) == 3
     assert status(projects_dir, "T01") == "blocked"
 
 
@@ -142,12 +131,12 @@ def test_the_resolver_sees_the_problem(
 ) -> None:
     configure(projects_dir, resolve_blocks=True)
     decline = '<resolution>{"action": "decline", "reason": "the work"}</resolution>'
-    work = [*[transcripts.implement()] * 2, transcripts.implement(final=decline)]
+    work = [*[transcripts.implement()] * 3, transcripts.implement(final=decline)]
     implementer = FakeRunner(work)
     review = transcripts.review("", product=[problem()])
-    loop, _ = make_loop(implementer, [review] * 2)
+    loop, _ = make_loop(implementer, [review] * 3)
     run(loop)
-    asked = implementer.calls[2][0]
+    asked = implementer.calls[3][0]
     assert "problem with the rest of the product (duplicates): A second say_hello." in asked
     assert "`shared.py`, `say_hello`" in asked and FIX in asked
 
