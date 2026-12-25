@@ -211,11 +211,12 @@ class RunLog:
         """Start a run for ``ticket_id`` in status ``running``; event ``run.started``."""
         return self._start(check_ticket_id(ticket_id), RunKind.TICKET)
 
-    def start_plan_run(self, kind: RunKind = RunKind.PLAN) -> Run:
-        """Start a ``plan`` (or ``draft``) run, ticket id the kind; event ``run.started``."""
-        return self._start(kind.value, kind)
+    def start_plan_run(self, kind: RunKind = RunKind.PLAN, *, planner: bool = False) -> Run:
+        """Start a ``plan`` (or ``draft``) run, ticket id the kind; event ``run.started``.
+        ``planner``: it drafts the plan (``latest_plan_run``), not acceptance cases."""
+        return self._start(kind.value, kind, {"planner": True} if planner else {})
 
-    def _start(self, ticket_id: str, kind: RunKind) -> Run:
+    def _start(self, ticket_id: str, kind: RunKind, extra: Mapping[str, Any] | None = None) -> Run:
         with self.transaction() as tx:
             cursor = tx.conn.execute(
                 "INSERT INTO runs (ticket_id, status, daemon_instance, started_at, kind) "
@@ -224,7 +225,7 @@ class RunLog:
             )
             assert cursor.lastrowid is not None  # noqa: S101 - an INSERT always sets it
             run = self._run(tx.conn, cursor.lastrowid)
-            payload = {"ticket_id": ticket_id}
+            payload = {"ticket_id": ticket_id, **(extra or {})}
             if kind is not RunKind.TICKET:
                 payload["kind"] = kind.value
             tx.append_event(run.id, EventKind.RUN_STARTED, payload)

@@ -2463,6 +2463,54 @@
         }
       }
     },
+    "/api/projects/{name}/plan/ui-spec": {
+      "get": {
+        "summary": "Get Ui Spec",
+        "description": "The project's UI spec (``UI.md``) in parts, or its raw text when it has errors.",
+        "operationId": "get_ui_spec_api_projects__name__plan_ui_spec_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanUiSpec"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{name}/plan/generate": {
       "post": {
         "summary": "Generate Plan",
@@ -2510,6 +2558,54 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PlanStarted"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{name}/plan/cancel": {
+      "post": {
+        "summary": "Cancel Plan",
+        "description": "Stop the planner; the run ends as ``cancelled`` and no ticket changes.",
+        "operationId": "cancel_plan_api_projects__name__plan_cancel_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunView"
                 }
               }
             }
@@ -6098,6 +6194,66 @@
         ],
         "title": "PlanProblemView"
       },
+      "PlanRunView": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "attempt": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "attempt",
+          "status",
+          "reason",
+          "started_at",
+          "ended_at"
+        ],
+        "title": "PlanRunView",
+        "description": "The latest run that drafted the plan, whatever else runs."
+      },
       "PlanStarted": {
         "properties": {
           "run_id": {
@@ -6114,6 +6270,77 @@
           "run"
         ],
         "title": "PlanStarted"
+      },
+      "PlanUiSpec": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "no_ui": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Ui"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/UiSpecSection"
+            },
+            "type": "array",
+            "title": "Sections",
+            "default": []
+          },
+          "screens": {
+            "items": {
+              "$ref": "#/components/schemas/UiSpecScreen"
+            },
+            "type": "array",
+            "title": "Screens",
+            "default": []
+          },
+          "raw": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/UiSpecProblem"
+            },
+            "type": "array",
+            "title": "Problems",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "summary"
+        ],
+        "title": "PlanUiSpec"
       },
       "PlanView": {
         "properties": {
@@ -6159,6 +6386,16 @@
             },
             "type": "array",
             "title": "Warnings"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanRunView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -6168,7 +6405,8 @@
           "ticket_count",
           "total_h",
           "problems",
-          "warnings"
+          "warnings",
+          "run"
         ],
         "title": "PlanView"
       },
@@ -8567,6 +8805,103 @@
           "failed_at"
         ],
         "title": "TrackerView"
+      },
+      "UiSpecProblem": {
+        "properties": {
+          "line": {
+            "type": "integer",
+            "title": "Line"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "line",
+          "message"
+        ],
+        "title": "UiSpecProblem"
+      },
+      "UiSpecReference": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "mark": {
+            "type": "string",
+            "title": "Mark"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "mark"
+        ],
+        "title": "UiSpecReference"
+      },
+      "UiSpecScreen": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route"
+          },
+          "references": {
+            "items": {
+              "$ref": "#/components/schemas/UiSpecReference"
+            },
+            "type": "array",
+            "title": "References"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "route",
+          "references",
+          "text"
+        ],
+        "title": "UiSpecScreen"
+      },
+      "UiSpecSection": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "text"
+        ],
+        "title": "UiSpecSection"
       },
       "UnverifiedView": {
         "properties": {

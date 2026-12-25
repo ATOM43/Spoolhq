@@ -188,3 +188,5 @@ class PlanResult:
     output_tokens: int
     cache_read_tokens: int
     cost_micro_usd: int | None
+    renumbered: tuple[str, ...] = ()
+    """``T14 is now T16: the number was taken while planning``, one line per ticket."""

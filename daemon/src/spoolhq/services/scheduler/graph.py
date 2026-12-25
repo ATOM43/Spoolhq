@@ -69,6 +69,19 @@ def require_valid(tickets: Sequence[Ticket]) -> None:
         raise PlanError(problems)
 
 
+def require_runnable(tickets: Sequence[Ticket]) -> None:
+    """Like ``require_valid``, but a draft's unknown dependency or a cycle through a draft
+    passes: a draft can't run, so it only stops its plan's approval, never a run."""
+    drafts = {ticket.id for ticket in tickets if ticket.meta.status == "draft"}
+    problems = [
+        problem
+        for problem in validate_plan(tickets)
+        if problem.code == "duplicate_id" or drafts.isdisjoint(problem.ticket_ids)
+    ]
+    if problems:
+        raise PlanError(problems)
+
+
 def find_cycles(deps: dict[str, set[str]]) -> list[list[str]]:
     """The cycles a depth-first walk in id order finds, each reported once.
 

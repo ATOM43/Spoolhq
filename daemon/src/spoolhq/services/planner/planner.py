@@ -7,7 +7,9 @@ unless all that is wrong is items' checks: then the plan is written with those i
 they are, and approval stays blocked until the user fixes them.
 """
 
+import dataclasses
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -22,13 +24,13 @@ from spoolhq.services.agents import (
     reads_with_shell,
     repo_settings_refusal,
 )
-from spoolhq.services.agents.runner import RawCallback
+from spoolhq.services.agents.runner import EventCallback, RawCallback
 from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.planner.checks import declared_gates
 from spoolhq.services.planner.evidence import collect_evidence
 from spoolhq.services.planner.model import InvalidPlan, PlannerError, PlanResult
 from spoolhq.services.planner.prompt import render_planner_prompt, ui_spec_block
-from spoolhq.services.planner.store import load_existing, write_plan
+from spoolhq.services.planner.store import Written, load_existing, rename_ids, write_plan
 from spoolhq.services.planner.validate import check_plan, parse_plan
 from spoolhq.services.projects import (
     NO_TEST_COMMAND,
@@ -44,6 +46,10 @@ PROMPTS_DIR = "prompts"
 
 
 def _ignore(_event: AgentEvent) -> None:
+    pass
+
+
+def _no_retry() -> None:
     pass
 
 
@@ -65,6 +71,8 @@ def generate_plan(
     template_description: str | None = None,
     model: str | None = None,
     on_raw: RawCallback | None = None,
+    on_event: EventCallback = _ignore,
+    on_retry: Callable[[], None] = _no_retry,
     cancel: threading.Event,
     code_map: str | None = None,
     ui_spec: str | None = None,
@@ -75,7 +83,9 @@ def generate_plan(
     the workspace's ``TEMPLATE.md`` is used, if there is one. ``code_map`` is the code
     graph's summary, cut to ``context.code_map_chars``; the evidence inventory
     (``collect_evidence``) is cut to ``context.evidence_chars``. ``ui_spec`` is the checked
-    UI spec the plan must follow, None without a UI. Raises PlannerError before the
+    UI spec the plan must follow, None without a UI. ``on_retry`` is called before an
+    invalid answer is asked again. The tickets are written against what is there then
+    (``write_plan``); a ``cancel`` set by then writes nothing. Raises PlannerError before the
     agent starts (bad project, invalid ticket files, no spec) and whatever
     ``runner.run`` raises then; everything after the agent started is in the result.
     """
@@ -107,23 +117,26 @@ def generate_plan(
 
     def finish(
         error: str | None,
-        written: tuple[str, ...] = (),
-        deleted: tuple[str, ...] = (),
+        written: Written | None = None,
         rejected: tuple[str, ...] = (),
     ) -> PlanResult:
         costs = [r.cost_micro_usd for r in results if r.cost_micro_usd is not None]
         return PlanResult(
             outcome=results[-1].outcome,
             error=error,
-            written=written,
-            deleted=deleted,
-            kept=tuple(ticket.id for ticket in existing.kept),
+            written=written.ids if written else (),
+            deleted=written.deleted if written else (),
+            kept=written.kept if written else tuple(ticket.id for ticket in existing.kept),
             rejected=rejected,
             attempts=len(results),
             input_tokens=sum(r.input_tokens for r in results),
             output_tokens=sum(r.output_tokens for r in results),
             cache_read_tokens=sum(r.cache_read_tokens for r in results),
             cost_micro_usd=sum(costs) if costs else None,
+            renumbered=tuple(
+                f"{old} is now {new}: the number was taken while planning"
+                for old, new in (written.renamed.items() if written else ())
+            ),
         )
 
     final: list[str] = []
@@ -146,6 +159,8 @@ def generate_plan(
             if used >= limit.tokens:
                 return finish(f"budget used up: {used:,} of {limit.tokens:,} weighted tokens")
             left = limit.tokens - used
+        if attempt > 0:
+            on_retry()
         final.clear()
         prompt = render_planner_prompt(
             spec,
@@ -168,7 +183,7 @@ def generate_plan(
             policy,
             Budget(max_turns=PLANNER_MAX_TURNS, max_usd=None, max_tokens=left),
             model=model,
-            on_event=_ignore,
+            on_event=on_event,
             on_raw=capture,
             cancel=cancel,
         )
@@ -190,8 +205,11 @@ def generate_plan(
         if checked.rejected and attempt == 0:
             errors = list(checked.rejected)
             continue
-        deleted = write_plan(project, checked.drafts, existing, projects_dir=projects_dir)
-        written = tuple(ticket.id for ticket in checked.tickets)
-        return finish(None, written, deleted, checked.rejected)
+        written = write_plan(project, checked.drafts, projects_dir=projects_dir, cancel=cancel)
+        if written is None:
+            cancelled = finish("planner run ended: cancelled")
+            return dataclasses.replace(cancelled, outcome=Outcome.CANCELLED)
+        rejected = tuple(rename_ids(line, written.renamed) for line in checked.rejected)
+        return finish(None, written, rejected)
 
     return finish("planner output invalid: " + "; ".join(errors))

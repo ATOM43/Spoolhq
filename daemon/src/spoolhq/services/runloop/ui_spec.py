@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from spoolhq.services.agents import AgentRunner, Outcome
-from spoolhq.services.agents.runner import RawCallback
+from spoolhq.services.agents.runner import EventCallback, RawCallback
 from spoolhq.services.context import ContextError, template_text
 from spoolhq.services.planner import PlannerError, load_existing, read_spec
 from spoolhq.services.planner.planner import PROMPTS_DIR
@@ -36,10 +36,10 @@ from spoolhq.services.planner.ui_spec import (
     References,
     UiSpecResult,
     author_ui_spec,
-    describe_ui_spec,
     design_policy,
     skipped_note,
 )
+from spoolhq.services.planner.ui_spec_view import describe_ui_spec
 from spoolhq.services.projects import (
     NO_TEST_COMMAND,
     Project,
@@ -66,6 +66,8 @@ class UiSpecStep:
     path: Path | None = None
     run: UiSpecResult | None = None
     """The design run, when one was needed."""
+    reused: str | None = None
+    """Why the draft that was there needed no design run."""
 
     @property
     def cancelled(self) -> bool:
@@ -148,6 +150,8 @@ def ensure_ui_spec(
     template_description: str | None = None,
     code_map: str | None = None,
     on_raw: RawCallback | None = None,
+    on_event: EventCallback | None = None,
+    on_retry: Callable[[], None] | None = None,
 ) -> UiSpecStep:
     """The UI spec for ``settings``' plan. ``report`` gets a line when a design run starts
     and one when it ends. Raises PlannerError for what stops planning before an agent
@@ -211,11 +215,12 @@ def ensure_ui_spec(
                 "the task, the images, the UI files or the prompt changed since "
                 f"{UI_SPEC_FILE} was written; delete it to have a new one written"
             )
-            return use(before, None, *((why,) if record and changed else ()))
+            step = use(before, None, *((why,) if record and changed else ()))
+            return dataclasses.replace(step, reused="edited by you, used as it is")
         if digest == record.get("draft") and not changed:
             step = use(before)
             if step.error is None:
-                return step
+                return dataclasses.replace(step, reused="unchanged, reused")
     # Here a draft is SpoolHQ's own. One from an older format is no help.
     previous = parse_ui_spec(before.decode("utf-8", "replace")).spec
     report(f"design run started, reference images: {len(found.images)}")
@@ -230,6 +235,8 @@ def ensure_ui_spec(
             code_map=code_map,
             override_dir=prompts,
             on_raw=on_raw,
+            on_event=on_event,
+            on_retry=on_retry,
             previous=previous,
         )
     except ContextError as exc:

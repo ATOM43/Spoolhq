@@ -21,11 +21,11 @@ from typing import Literal, cast
 
 import httpx
 
-from spoolhq.services.projects import ProjectError, edit_lock, load_project, project_dir
+from spoolhq.services.projects import ProjectError, load_project, project_dir
 from spoolhq.services.projects.model import Tracker
 from spoolhq.services.runs import EventKind, Run, RunKind, RunLog, RunRegistry, outbox
 from spoolhq.services.runs.db import utc_now
-from spoolhq.services.scheduler import tickets_lock
+from spoolhq.services.scheduler import ticket_files_lock
 from spoolhq.services.secrets import SECRETS, SecretName, read_secret
 from spoolhq.services.tickets import (
     Ticket,
@@ -313,7 +313,7 @@ class TrackerSync:
     def _write_ref(self, project: str, ticket_id: str, ref: str) -> None:
         """Store the task's ref in the ticket, under the ticket locks, through the store."""
         workspace = project_dir(project, projects_dir=self.projects_dir)
-        with edit_lock(workspace), tickets_lock(workspace):
+        with ticket_files_lock(workspace):
             ticket = load_ticket(project, ticket_id, projects_dir=self.projects_dir)
             ticket.meta.tracker_ref = ref
             save_ticket(project, ticket, projects_dir=self.projects_dir)

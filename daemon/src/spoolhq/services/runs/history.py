@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from spoolhq.services.runs.log import RunLog
-from spoolhq.services.runs.model import Event, EventKind, Run, RunKind
+from spoolhq.services.runs.model import PLAN_RUN_ID, Event, EventKind, Run, RunKind
 from spoolhq.services.runs.rows import EVENT_COLUMNS, RUN_COLUMNS, to_event, to_run
 
 
@@ -83,6 +83,18 @@ def page_runs(
     more = len(rows) > limit
     stats = {int(row[0]): RunStats(*row[1:]) for row in sums}
     return RunPage(runs, encode_cursor(runs[-1]) if more else None, stats)
+
+
+def latest_plan_run(run_log: RunLog) -> Run | None:
+    """The newest run that drafts the plan; never one that writes acceptance cases."""
+    with run_log._reading() as conn:
+        row = conn.execute(
+            f"SELECT {RUN_COLUMNS} FROM runs WHERE ticket_id = ? AND EXISTS ("  # noqa: S608 - constant columns
+            "SELECT 1 FROM events WHERE run_id = runs.id AND kind = ? "
+            "AND json_extract(payload, '$.planner')) ORDER BY id DESC LIMIT 1",
+            (PLAN_RUN_ID, EventKind.RUN_STARTED.value),
+        ).fetchone()
+    return to_run(row) if row is not None else None
 
 
 @dataclass(frozen=True)

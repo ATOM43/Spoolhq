@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
+from spoolhq.services.scheduler.create import ticket_files_lock
 from spoolhq.services.scheduler.errors import TicketEditError, TicketLockedError, TransitionError
 from spoolhq.services.scheduler.graph import validate_plan
 from spoolhq.services.scheduler.schedule import waiting_on
@@ -17,6 +18,7 @@ from spoolhq.services.tickets import (
     load_ticket,
     parse_done_when,
     save_ticket,
+    tickets_dir,
 )
 from spoolhq.services.tickets.errors import source_name
 
@@ -86,9 +88,18 @@ def apply_transition(
 
     Only the ``status`` line of the file changes; setting the same status writes
     nothing. Starting a ticket (``running``) is refused while any ticket file of the
-    project is invalid, since its dependencies could not be checked.
+    project is invalid, since its dependencies could not be checked. The files are read
+    and written under ``ticket_files_lock``, so a plan being written is never seen half done.
     """
     status = parse_status(new_status)
+    workspace = tickets_dir(project, projects_dir=projects_dir).parent
+    with ticket_files_lock(workspace):
+        return _apply(project, ticket_id, status, projects_dir=projects_dir)
+
+
+def _apply(
+    project: str, ticket_id: str, status: TicketStatus, *, projects_dir: Path
+) -> TransitionResult:
     ticket = load_ticket(project, ticket_id, projects_dir=projects_dir)
     previous = ticket.meta.status
     listing = list_tickets(project, projects_dir=projects_dir)

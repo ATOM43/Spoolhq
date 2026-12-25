@@ -13,7 +13,7 @@ from spoolhq.services.agents import FakeRunner
 from spoolhq.services.planner import render_planner_prompt
 from spoolhq.services.planner.store import Existing
 from spoolhq.services.planner.ui_claims import RECORD_FILE
-from spoolhq.services.planner.ui_spec import ui_spec_warning
+from spoolhq.services.planner.ui_spec_view import ui_spec_warning
 from spoolhq.services.projects import load_project
 from spoolhq.services.runloop import PlanJobs, RunLoopError
 from spoolhq.services.runs import EventKind, Run, RunRegistry, RunStatus
@@ -273,11 +273,11 @@ def test_a_cancel_during_the_design_run_writes_nothing(
     tmp_path: Path,
 ) -> None:
     runner, run, jobs = _started(
-        registry, projects_dir, home, tmp_path, lambda: jobs._jobs["demo"].cancel.set()
+        registry, projects_dir, home, tmp_path, lambda: jobs.cancel("demo")
     )
     jobs.wait("demo", 30)
     done = registry.get("demo").run_log.get_run(run.id)
-    assert (done.status, done.reason) == (RunStatus.CANCELLED, "cancelled")
+    assert (done.status, done.reason) == (RunStatus.CANCELLED, "cancelled by the user")
     assert len(runner.calls) == 1
     assert not (ui_project / "UI.md").exists() and not (ui_project / RECORD_FILE).exists()
 

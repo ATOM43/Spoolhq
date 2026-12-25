@@ -74,7 +74,6 @@ def test_a_failed_write_leaves_the_old_files(
     tickets = plan_project / "tickets"
     before = {p.name: p.read_bytes() for p in tickets.iterdir()}
     record = (plan_project / store.PLAN_FILE).read_bytes()
-    existing = load_existing("demo", projects_dir=projects_dir)
     drafts = {"T01-new.md": "new\n", "T02-new.md": "new\n"}
     real_replace = Path.replace
     calls = []
@@ -87,7 +86,7 @@ def test_a_failed_write_leaves_the_old_files(
 
     monkeypatch.setattr(Path, "replace", flaky)
     with pytest.raises(PlannerError, match="cannot write the plan; nothing changed: disk full"):
-        write_plan("demo", drafts, existing, projects_dir=projects_dir)
+        write_plan("demo", drafts, projects_dir=projects_dir)
     monkeypatch.undo()
 
     assert calls  # the swap had started

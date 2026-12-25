@@ -52,8 +52,13 @@ from spoolhq.services.runs import (
     format_ts,
     utc_now,
 )
-from spoolhq.services.scheduler import apply_transition, explain_idle, next_ready
-from spoolhq.services.tickets import Ticket, list_tickets, load_ticket
+from spoolhq.services.scheduler import (
+    apply_transition,
+    explain_idle,
+    next_ready,
+    ticket_files_lock,
+)
+from spoolhq.services.tickets import Ticket, TicketListing, list_tickets, load_ticket
 
 logger = logging.getLogger(__name__)
 Begin = RunContext | partial[RunContext]
@@ -144,8 +149,13 @@ class RunLoop:
             clock=self.clock,
         )
 
+    def _listing(self, project: str) -> TicketListing:
+        """Every ticket, read under the lock, so never a plan that is half written."""
+        with ticket_files_lock(project_dir(project, self.projects_dir)):
+            return list_tickets(project, projects_dir=self.projects_dir)
+
     def _pick(self, project: str, ticket_id: str | None) -> Ticket | None:
-        listing = list_tickets(project, projects_dir=self.projects_dir)
+        listing = self._listing(project)
         if ticket_id is None:
             return next_ready(listing.tickets)
         ticket = next((t for t in listing.tickets if t.id == ticket_id), None)
@@ -301,8 +311,7 @@ class RunLoop:
                 with user_errors():
                     ticket = self._pick(project, ticket_id)
                     if ticket is None:
-                        listing = list_tickets(project, projects_dir=self.projects_dir)
-                        idle = explain_idle(listing.tickets)
+                        idle = explain_idle(self._listing(project).tickets)
                         reason = idle.message if idle is not None else "no ticket is ready"
                         raise RunLoopError(f"nothing to run in '{project}': {reason}")
                     ensure_no_operation(settings.repo_path)

@@ -15,8 +15,9 @@ from spoolhq.services.scheduler.create import (
     create_ticket,
     create_tickets,
     deletion_warnings,
+    ticket_files_lock,
     ticket_problems,
-    tickets_lock,
+    used_ids,
 )
 from spoolhq.services.scheduler.errors import (
     PlanError,
@@ -72,7 +73,6 @@ __all__ = [
     "check_transition",
     "critical_path",
     "create_ticket",
-    "tickets_lock",
     "create_tickets",
     "deletion_warnings",
     "edit_ticket",
@@ -82,7 +82,9 @@ __all__ = [
     "parse_status",
     "remaining_hours",
     "summary",
+    "ticket_files_lock",
     "ticket_problems",
+    "used_ids",
     "validate_plan",
     "waiting_on",
 ]

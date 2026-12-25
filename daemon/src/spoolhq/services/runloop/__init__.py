@@ -54,7 +54,7 @@ from spoolhq.services.runloop.model import (
     RunContext,
     RunLoopError,
 )
-from spoolhq.services.runloop.planning import PlanJobs
+from spoolhq.services.runloop.planning import PlanJobs, PlanRun
 from spoolhq.services.runloop.policy import (
     DeliveryMode,
     PolicyDecision,
@@ -134,6 +134,7 @@ __all__ = [
     "NotBlockedError",
     "NotFoundError",
     "PlanJobs",
+    "PlanRun",
     "PolicyDecision",
     "Resolution",
     "ResumeTimer",

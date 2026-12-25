@@ -13,9 +13,9 @@ from spoolhq.services.agents import FakeRunner
 from spoolhq.services.runloop import Agents
 from spoolhq.services.runloop.planning import _Job
 from spoolhq.services.runs import RunKind, RunLog, RunStatus
-from tests.conftest import DASHBOARD_PLAN, REVIEW_FIXTURES
+from tests.conftest import DASHBOARD_PLAN, REVIEW_FIXTURES, UI_SPEC
 
-ROUTES = ["/api/projects/demo/plan/generate", "/api/projects/demo/plan/approve"]
+ROUTES = [f"/api/projects/demo/plan/{action}" for action in ("generate", "cancel", "approve")]
 
 
 def auth(token: str) -> dict[str, str]:
@@ -121,6 +121,7 @@ def test_plan_summary_none_draft_and_approved(
         "total_h": 0.0,
         "problems": [],
         "warnings": [],
+        "run": None,
     }
     response = plan_client.post("/api/projects/demo/plan/generate", headers=auth(token))
     assert response.status_code == 202
@@ -143,6 +144,116 @@ def test_plan_summary_none_draft_and_approved(
     assert approved["generated_at"] == draft["generated_at"]
     missing = plan_client.get("/api/projects/nope/plan", headers=auth(token))
     assert missing.status_code == 404
+
+
+def test_the_plan_has_its_latest_run(
+    plan_client: TestClient, token: str, plan_project: Path
+) -> None:
+    started = plan_client.post("/api/projects/demo/plan/generate", headers=auth(token)).json()
+    plan_client.app.state.plans.wait("demo", 30)  # type: ignore[attr-defined]
+    run = get_plan(plan_client, token)["run"]
+    assert isinstance(run, dict)
+    assert run["started_at"] <= run["ended_at"]
+    assert {k: v for k, v in run.items() if not k.endswith("_at")} == {
+        "id": started["run_id"],
+        "attempt": 1,
+        "status": "done",
+        "reason": "18 draft tickets written",
+    }
+
+
+def test_cancel_stops_the_planner_and_is_409_without_one(
+    plan_client: TestClient, token: str
+) -> None:
+    def cancel(project: str = "demo") -> tuple[int, dict[str, object]]:
+        answer = plan_client.post(f"/api/projects/{project}/plan/cancel", headers=auth(token))
+        return answer.status_code, answer.json()
+
+    refused = {"error": {"code": "conflict", "message": "no plan is being generated for 'demo'"}}
+    assert cancel() == (409, refused)
+    assert cancel("nope")[0] == 404
+    plans = plan_client.app.state.plans  # type: ignore[attr-defined]
+    started = plan_client.post("/api/projects/demo/plan/generate", headers=auth(token)).json()
+    plans.wait("demo", 30)
+    release = threading.Event()
+    worker = threading.Thread(target=release.wait, daemon=True)
+    worker.start()
+    job = plans._jobs["demo"] = _Job(started["run_id"], worker, threading.Event())
+    status, body = cancel()
+    release.set()
+    worker.join()
+    assert (status, body["id"], body["kind"]) == (200, started["run_id"], "plan")
+    assert job.cancel.is_set()
+
+
+def get_ui_spec(client: TestClient, token: str) -> dict[str, object]:
+    response = client.get("/api/projects/demo/plan/ui-spec", headers=auth(token))
+    assert response.status_code == 200, response.text
+    body: dict[str, object] = response.json()
+    return body
+
+
+def test_the_ui_spec_in_parts(ui_project: Path, plan_client: TestClient, token: str) -> None:
+    path = "/api/projects/{}/plan/ui-spec"
+    assert plan_client.get(path.format("demo")).status_code == 401
+    assert plan_client.get(path.format("nope"), headers=auth(token)).status_code == 404
+    missing = plan_client.get(path.format("demo"), headers=auth(token))
+    assert (missing.status_code, missing.json()) == (
+        404,
+        {"error": {"code": "not_found", "message": "'demo' has no UI spec yet"}},
+    )
+
+    file = ui_project / "UI.md"
+    file.write_text(UI_SPEC, encoding="utf-8")
+    assert get_ui_spec(plan_client, token) == {
+        "path": str(file),
+        "summary": "UI spec: 1 screen (1 new), 1 without an image, 1 assumption",
+        "no_ui": None,
+        "sections": [
+            {"name": "Shell", "text": "status: new\n\nHeader with the app name."},
+            {"name": "Assumptions", "text": "- Sorting was open: newest first."},
+        ],
+        "screens": [
+            {
+                "id": "home",
+                "status": "new",
+                "route": "/",
+                "references": [],
+                "text": "A table of parts.",
+            }
+        ],
+        "raw": None,
+        "problems": [],
+    }
+
+    file.write_text(UI_SPEC.replace("reference: none", "reference: gone.png"), encoding="utf-8")
+    gone = get_ui_spec(plan_client, token)  # still readable in parts
+    assert gone["problems"] == [
+        {"line": 14, "message": "screen 'home', line 14: the reference 'gone.png' doesn't exist"}
+    ]
+    assert gone["raw"] is None and gone["screens"]
+
+    file.write_text("# UI spec\n\n## No UI\nA command-line tool.\n", encoding="utf-8")
+    no_ui = get_ui_spec(plan_client, token)
+    assert (no_ui["no_ui"], no_ui["screens"]) == ("A command-line tool.", [])
+
+    broken = UI_SPEC.replace("status: new\nreference", "status: odd\nreference")
+    file.write_text(broken, encoding="utf-8")
+    raw = get_ui_spec(plan_client, token)
+    assert (raw["raw"], raw["summary"], raw["screens"]) == (broken, None, [])
+    problems = raw["problems"]
+    assert isinstance(problems, list)
+    assert [p["line"] for p in problems] == [13]
+    assert "status must be existing, changed or new" in problems[0]["message"]
+
+
+def test_no_ui_spec_when_it_is_turned_off(
+    plan_client: TestClient, token: str, plan_project: Path
+) -> None:
+    (plan_project / "UI.md").write_text(UI_SPEC, encoding="utf-8")
+    off = plan_client.get("/api/projects/demo/plan/ui-spec", headers=auth(token))
+    assert off.status_code == 404
+    assert off.json()["error"]["message"] == "the UI spec is turned off for 'demo'"
 
 
 def test_planning_while_the_planner_runs(plan_client: TestClient, token: str) -> None:

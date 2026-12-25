@@ -50,6 +50,7 @@ from spoolhq.services.runs.history import (
     RunStats,
     decode_cursor,
     encode_cursor,
+    latest_plan_run,
     page_events,
     page_runs,
     ticket_events,
@@ -101,6 +102,7 @@ from spoolhq.services.runs.totals import (
 )
 
 __all__ = [
+    "latest_plan_run",
     "REJECTED_BY_USER",
     "UNBLOCKED_BY_USER",
     "Mark",

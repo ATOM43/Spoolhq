@@ -12,11 +12,11 @@ import json
 import os
 import re
 import threading
-from collections import Counter
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
-from typing import Annotated, Any, get_args
+from typing import Annotated, Any
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
@@ -36,20 +36,16 @@ from spoolhq.services.agents import (
     repo_settings_refusal,
     with_images,
 )
-from spoolhq.services.agents.runner import RawCallback
+from spoolhq.services.agents.runner import EventCallback, RawCallback
 from spoolhq.services.planner.model import PlannerError, one_line
 from spoolhq.services.planner.prompt import render_ui_spec_prompt
 from spoolhq.services.planner.ui_claims import (
     earlier_decisions,
-    recorded_changes,
     repo_files,
-    route_problems,
 )
 from spoolhq.services.planner.ui_routes import MAX_ROUTES, RouteNote, found_routes, read_routes
 from spoolhq.services.projects import Project
-from spoolhq.services.scheduler import PlanProblem
 from spoolhq.services.uispec import (
-    Status,
     UiSpec,
     check_references,
     check_sources,
@@ -62,7 +58,6 @@ UI_SPEC_MAX_TURNS = 60
 ATTEMPTS = 2
 IMAGE_ENDINGS = (".png", ".jpg", ".jpeg")
 MAX_SHOWS = 200
-MAX_REASON = 200
 MAX_LISTED = 10
 _FENCE_RE = re.compile(r"\A```[A-Za-z]*\n(.*)\n```\Z", re.DOTALL)
 
@@ -170,74 +165,8 @@ def skipped_note(settings: Project, skipped: Sequence[str]) -> str | None:
     return f"skipped in {folder}, not a PNG or JPEG: {names}{more}"
 
 
-# --- what a spec says, in one line ------------------------------------------------------
-
-
-def _plural(count: int, word: str) -> str:
+def plural(count: int, word: str) -> str:
     return f"{count} {word}{'' if count == 1 else 's'}"
-
-
-def assumption_count(spec: UiSpec) -> int:
-    """The lines under ``## Assumptions``, or its list items when it is a list."""
-    text = next((s.text for s in spec.shared if s.name == "Assumptions"), "")
-    lines = [line.rstrip() for line in text.split("\n")[1:] if line.strip()]
-    lines = [line for line in lines if line.startswith(("- ", "* "))] or lines
-    if len(lines) == 1 and lines[0].strip("-*. ").casefold() == "none":
-        return 0
-    return len(lines)
-
-
-def _to_check(spec: UiSpec, found: References, changes: int, routes: int) -> list[str]:
-    """The non-zero counts of what the user should look at."""
-    unused = [p for p in check_references(spec, found.images) if p.code == "unused-image"]
-    without = sum(not s.references for s in spec.screens if s.status != "existing")
-    counts = [
-        (without, f"{without} without an image"),
-        (n := assumption_count(spec), _plural(n, "assumption")),
-        (len(unused), _plural(len(unused), "unused image")),
-        (len(found.skipped), _plural(len(found.skipped), "skipped file")),
-        (changes, f"{_plural(changes, 'change')} since the last spec"),
-        (routes, f"{_plural(routes, 'route')} not found"),
-    ]
-    return [text for count, text in counts if count]
-
-
-def describe_ui_spec(spec: UiSpec, found: References, changes: int = 0, routes: int = 0) -> str:
-    """``UI spec: 5 screens (4 existing, 1 new), 1 without an image, 3 assumptions`` or
-    ``no UI: <reason>``. ``changes`` counts what changed since the last spec,
-    ``routes`` the routes that weren't found."""
-    if spec.no_ui is None:
-        first = f"UI spec: {_plural(len(spec.screens), 'screen')}"
-        by_status = Counter(screen.status for screen in spec.screens)
-        if by_status:
-            counts = [f"{by_status[s]} {s}" for s in get_args(Status) if by_status[s]]
-            first += f" ({', '.join(counts)})"
-    else:
-        reason = one_line(spec.no_ui)
-        cut = reason[: MAX_REASON - 1] + "…" if len(reason) > MAX_REASON else reason
-        first = f"no UI: {cut}"
-    return ", ".join([first, *_to_check(spec, found, changes, routes)])
-
-
-def ui_spec_warning(settings: Project, workspace: Path) -> list[PlanProblem]:
-    """One warning when the draft, as it is now, has something the user should look at."""
-    path = workspace / UI_SPEC_FILE
-    if not settings.context.ui_spec:
-        return []
-    try:
-        data = path.read_bytes()
-        spec = parse_ui_spec(data.decode("utf-8")).spec
-        if spec is None:
-            return []
-        found = reference_files(settings)
-        routes = len(route_problems(settings, spec, repo_files(settings)))
-    except (OSError, UnicodeDecodeError, PlannerError):
-        return []
-    changes = len(recorded_changes(workspace, data))
-    if not _to_check(spec, found, changes, routes):
-        return []
-    summary = describe_ui_spec(spec, found, changes, routes)
-    return [PlanProblem("ui_spec", (), f"{summary}. Check {path}")]
 
 
 # --- the answer -------------------------------------------------------------------------
@@ -374,6 +303,12 @@ class _Listener:
         ]
 
 
+def _hear(listener: _Listener, also: EventCallback | None, event: AgentEvent) -> None:
+    listener(event)
+    if also is not None:
+        also(event)
+
+
 # --- the run ----------------------------------------------------------------------------
 
 
@@ -388,10 +323,13 @@ def author_ui_spec(
     code_map: str | None = None,
     override_dir: Path | None = None,
     on_raw: RawCallback | None = None,
+    on_event: EventCallback | None = None,
+    on_retry: Callable[[], None] | None = None,
     previous: UiSpec | None = None,
 ) -> UiSpecResult:
     """Run the design agent on ``task``. ``previous`` is the last spec (untrusted): the agent
-    gets only its decisions, and code compares the answer with it. Raises
+    gets only its decisions, and code compares the answer with it. ``on_retry`` is called
+    before an invalid answer is asked again. Raises
     PlannerError before it starts (an image that can't be sent, repo settings the backend
     can't override) and whatever ``runner.run`` raises then; everything after that is in
     the result."""
@@ -440,6 +378,8 @@ def author_ui_spec(
         )
         if cap is not None and used >= cap:
             return finish(f"design run: budget used up: {used:,} of {cap:,} weighted tokens")
+        if attempt > 0 and on_retry is not None:
+            on_retry()
         final.clear()
         heard = _Listener()
         prompt = render_ui_spec_prompt(
@@ -461,7 +401,7 @@ def author_ui_spec(
                 prompt,
                 policy,
                 Budget(max_turns=UI_SPEC_MAX_TURNS, max_usd=None, max_tokens=left),
-                on_event=heard,
+                on_event=partial(_hear, heard, on_event),
                 on_raw=capture,
                 cancel=cancel,
             )
@@ -472,7 +412,7 @@ def author_ui_spec(
             error = f"design run ended: {result.outcome.value}"
             error += f": {result.error}" if result.error else ""
             if found.images and result.outcome is Outcome.ERROR:
-                count = _plural(len(found.images), "reference image")
+                count = plural(len(found.images), "reference image")
                 error += f" ({count} sent; the model may not support images)"
             return finish(error)
         # The full text: RunResult.summary keeps only its end, and Codex sends no result.

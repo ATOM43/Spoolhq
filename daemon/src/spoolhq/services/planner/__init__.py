@@ -52,6 +52,7 @@ from spoolhq.services.planner.prompt import (
 from spoolhq.services.planner.store import (
     PLAN_FILE,
     Existing,
+    Written,
     approve_plan,
     load_existing,
     plan_problems,
@@ -64,11 +65,21 @@ from spoolhq.services.planner.ui_spec import (
     author_ui_spec,
     design_policy,
 )
+from spoolhq.services.planner.ui_spec_view import (
+    UiSpecView,
+    read_ui_spec,
+    screen_text,
+    without_heading,
+)
 from spoolhq.services.planner.validate import CheckedPlan, check_plan, next_id, parse_plan
 
 __all__ = [
     "UI_SPEC_FILE",
     "UiSpecResult",
+    "UiSpecView",
+    "read_ui_spec",
+    "screen_text",
+    "without_heading",
     "author_ui_spec",
     "design_policy",
     "Authored",
@@ -118,5 +129,6 @@ __all__ = [
     "read_spec",
     "render_draft",
     "render_planner_prompt",
+    "Written",
     "write_plan",
 ]

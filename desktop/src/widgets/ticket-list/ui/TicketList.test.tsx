@@ -56,6 +56,7 @@ const PLAN: Plan = {
   total_h: 0,
   problems: [],
   warnings: [],
+  run: null,
 };
 
 let tickets: Ticket[];
@@ -391,6 +392,7 @@ describe("Tickets tab", () => {
         },
       ],
       warnings: [],
+      run: null,
     };
     show();
 

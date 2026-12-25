@@ -11,7 +11,7 @@ from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.planner.checks import declared_gates, unvalidated_warning
 from spoolhq.services.planner.criteria import criteria_warnings, interface_warnings
 from spoolhq.services.planner.store import PLAN_FILE, plan_problems
-from spoolhq.services.planner.ui_spec import ui_spec_warning
+from spoolhq.services.planner.ui_spec_view import ui_spec_warning
 from spoolhq.services.projects import load_project, project_dir
 from spoolhq.services.scheduler import PlanProblem
 from spoolhq.services.tickets import list_tickets

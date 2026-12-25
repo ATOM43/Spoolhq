@@ -181,6 +181,7 @@ def describe_plan(project: str, result: PlanResult, listing: TicketListing) -> l
         lines.append(f"kept: {', '.join(result.kept)}")
     if result.deleted:
         lines.append(f"deleted: {', '.join(result.deleted)}")
+    lines += result.renumbered
     if result.rejected:
         lines.append(f"{len(result.rejected)} items still fail the check rules after a re-ask;")
         lines.append("fix them in the ticket files before approving (listed under problems)")

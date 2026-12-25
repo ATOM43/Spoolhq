@@ -710,6 +710,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{name}/plan/ui-spec": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ui Spec
+         * @description The project's UI spec (``UI.md``) in parts, or its raw text when it has errors.
+         */
+        get: operations["get_ui_spec_api_projects__name__plan_ui_spec_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{name}/plan/generate": {
         parameters: {
             query?: never;
@@ -721,6 +741,26 @@ export interface paths {
         put?: never;
         /** Generate Plan */
         post: operations["generate_plan_api_projects__name__plan_generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/plan/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Plan
+         * @description Stop the planner; the run ends as ``cancelled`` and no ticket changes.
+         */
+        post: operations["cancel_plan_api_projects__name__plan_cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1996,11 +2036,55 @@ export interface components {
             /** Ticket Ids */
             ticket_ids: string[];
         };
+        /**
+         * PlanRunView
+         * @description The latest run that drafted the plan, whatever else runs.
+         */
+        PlanRunView: {
+            /** Id */
+            id: number;
+            /** Attempt */
+            attempt: number | null;
+            /** Status */
+            status: string;
+            /** Reason */
+            reason: string | null;
+            /** Started At */
+            started_at: string;
+            /** Ended At */
+            ended_at: string | null;
+        };
         /** PlanStarted */
         PlanStarted: {
             /** Run Id */
             run_id: number;
             run: components["schemas"]["RunView"];
+        };
+        /** PlanUiSpec */
+        PlanUiSpec: {
+            /** Path */
+            path: string;
+            /** Summary */
+            summary: string | null;
+            /** No Ui */
+            no_ui?: string | null;
+            /**
+             * Sections
+             * @default []
+             */
+            sections: components["schemas"]["UiSpecSection"][];
+            /**
+             * Screens
+             * @default []
+             */
+            screens: components["schemas"]["UiSpecScreen"][];
+            /** Raw */
+            raw?: string | null;
+            /**
+             * Problems
+             * @default []
+             */
+            problems: components["schemas"]["UiSpecProblem"][];
         };
         /** PlanView */
         PlanView: {
@@ -2019,6 +2103,7 @@ export interface components {
             problems: components["schemas"]["PlanProblemView"][];
             /** Warnings */
             warnings: components["schemas"]["PlanProblemView"][];
+            run: components["schemas"]["PlanRunView"] | null;
         };
         /**
          * PolicyView
@@ -2736,6 +2821,40 @@ export interface components {
             last_synced_at: string | null;
             /** Failed At */
             failed_at: string | null;
+        };
+        /** UiSpecProblem */
+        UiSpecProblem: {
+            /** Line */
+            line: number;
+            /** Message */
+            message: string;
+        };
+        /** UiSpecReference */
+        UiSpecReference: {
+            /** Path */
+            path: string;
+            /** Mark */
+            mark: string;
+        };
+        /** UiSpecScreen */
+        UiSpecScreen: {
+            /** Id */
+            id: string;
+            /** Status */
+            status: string;
+            /** Route */
+            route: string | null;
+            /** References */
+            references: components["schemas"]["UiSpecReference"][];
+            /** Text */
+            text: string;
+        };
+        /** UiSpecSection */
+        UiSpecSection: {
+            /** Name */
+            name: string;
+            /** Text */
+            text: string;
         };
         /**
          * UnverifiedView
@@ -4481,6 +4600,38 @@ export interface operations {
             };
         };
     };
+    get_ui_spec_api_projects__name__plan_ui_spec_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanUiSpec"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     generate_plan_api_projects__name__plan_generate_post: {
         parameters: {
             query?: never;
@@ -4504,6 +4655,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlanStarted"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancel_plan_api_projects__name__plan_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunView"];
                 };
             };
             /** @description An error. */

@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
-from spoolhq.services.scheduler.graph import require_valid, sort_ids, sort_tickets
+from spoolhq.services.scheduler.graph import require_runnable, require_valid, sort_ids, sort_tickets
 from spoolhq.services.tickets import Ticket, TicketStatus
 
 IdleCode = Literal[
@@ -36,21 +36,21 @@ def waiting_on(ticket: Ticket, tickets: Sequence[Ticket]) -> list[str]:
     """The ids of ``ticket``'s dependencies that are not ``done``, sorted by id.
 
     ``tickets`` is the plan; ``ticket`` is added to it for the check if its id is not
-    in it. Raises PlanError if the plan is invalid.
+    in it. Raises PlanError if what could run is invalid (``require_runnable``).
     """
     plan = list(tickets)
     if ticket.id not in {t.id for t in plan}:
         plan.append(ticket)
-    require_valid(plan)
+    require_runnable(plan)
     return _unmet(ticket, _statuses(plan))
 
 
 def next_ready(tickets: Sequence[Ticket]) -> Ticket | None:
     """The lowest-numbered ``ready`` ticket whose dependencies are all ``done``, or None.
 
-    Raises PlanError if the plan is invalid.
+    Raises PlanError if what could run is invalid (``require_runnable``).
     """
-    require_valid(tickets)
+    require_runnable(tickets)
     statuses = _statuses(tickets)
     for ticket in sort_tickets(tickets):
         if ticket.meta.status == "ready" and not _unmet(ticket, statuses):
@@ -72,6 +72,7 @@ def explain_idle(tickets: Sequence[Ticket]) -> IdleReason | None:
     """
     if next_ready(tickets) is not None:
         return None
+    require_valid(tickets)
     if all(ticket.meta.status == "done" for ticket in tickets):
         return IdleReason("all_done", (), "all tickets are done")
     if running := _ids(tickets, "running"):

@@ -129,7 +129,16 @@ def tickets_lock(workspace: Path) -> Iterator[None]:
         yield
 
 
-def _used_ids(project: str, workspace: Path, *, projects_dir: Path) -> list[str]:
+@contextmanager
+def ticket_files_lock(workspace: Path) -> Iterator[None]:
+    """Both locks a change to ticket files takes, always in this order: the project's edit
+    lock (this process), then ``tickets_lock`` (every process). Neither is reentrant. Hold
+    it only while files are read and written, never while an agent, a gate or git runs."""
+    with edit_lock(workspace), tickets_lock(workspace):
+        yield
+
+
+def used_ids(project: str, workspace: Path, *, projects_dir: Path) -> list[str]:
     """Ticket ids from the repo's ``ticket/TNN`` tags and the run log."""
     used: list[str] = []
     try:
@@ -192,12 +201,13 @@ def _create(
 ) -> list[Ticket]:
     folder = tickets_dir(project, projects_dir=projects_dir)
     workspace = project_dir(project, projects_dir)
-    with edit_lock(workspace), tickets_lock(workspace):
+    used = used_ids(project, workspace, projects_dir=projects_dir)  # runs git: not under the lock
+    with ticket_files_lock(workspace):
         listing = list_tickets(project, projects_dir=projects_dir)
         plan = listing.tickets
         names = [t.file_name for t in plan] + [t.file_name for t in listing.invalid]
         prefixes = [m["prefix"] for name in names if (m := FILE_NAME_RE.fullmatch(name))]
-        prefixes += _used_ids(project, workspace, projects_dir=projects_dir)
+        prefixes += used
         highest = max((int(p[1:]) for p in prefixes if TICKET_ID_RE.fullmatch(p)), default=0)
         ids = [f"T{highest + n:02d}" for n in range(1, len(items) + 1)]
         real = {item.ref: ids[n] for n, item in enumerate(items) if isinstance(item, DraftTicket)}

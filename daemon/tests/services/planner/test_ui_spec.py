@@ -20,13 +20,12 @@ from spoolhq.services.planner.prompt import (
 from spoolhq.services.planner.store import Existing
 from spoolhq.services.planner.ui_spec import (
     UI_SPEC_MAX_TURNS,
-    assumption_count,
     check_answer,
-    describe_ui_spec,
     design_policy,
     reference_files,
     skipped_note,
 )
+from spoolhq.services.planner.ui_spec_view import assumption_count, describe_ui_spec
 from spoolhq.services.projects import Project, load_project
 from spoolhq.services.projects.agent_settings import Budget
 from spoolhq.services.uispec import parse_ui_spec
