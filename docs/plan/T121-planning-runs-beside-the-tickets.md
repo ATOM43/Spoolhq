@@ -17,7 +17,7 @@ Done when:
 - [x] The UI spec can be read while the planner still works, assumptions first, and from the draft banner afterwards
 - [x] Cancel planning stops only the planner, changes no ticket, and keeps a finished `UI.md`
 - [x] Every new state has loading, empty and error text, and all agent text stays plain
-- [ ] Lint and tests pass, and CI is green on Linux
+- [x] Lint and tests pass, and CI is green on Linux
 
 ## Progress
 
