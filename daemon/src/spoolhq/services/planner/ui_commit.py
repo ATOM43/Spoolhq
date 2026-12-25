@@ -86,7 +86,7 @@ class UiCheck:
 
 
 @lru_cache(maxsize=8)  # the plan banner asks for it again and again
-def _committed(repo: Path, sha: str) -> Mapping[str, str | None]:
+def committed_ui(repo: Path, sha: str) -> Mapping[str, str | None]:
     """The text of each file at the spec's paths in ``sha``; None for a link or a folder."""
     commit = CommitFiles(repo, sha)
     folder, _, name = SPEC_FILE.rpartition("/")
@@ -108,7 +108,7 @@ def _files(settings: Project, spec: UiSpec) -> _Files:
     """The spec's files against the default branch. Raises UiFilesError and GitError."""
     repo, branch = settings.repo_path, settings.default_branch
     base = branch_sha(repo, branch)
-    there = _committed(repo, base) if base else {}
+    there = committed_ui(repo, base) if base else {}
     ours = {path: text for path, text in there.items() if text is not None and is_ours(text)}
     wanted = split_spec(spec, ours)
     if taken := [path for path in wanted if path in there and path not in ours]:
@@ -121,7 +121,7 @@ def _files(settings: Project, spec: UiSpec) -> _Files:
     if errors := [p.message for p in joined.problems if p.level == "error"]:
         raise UiFilesError(
             f"A description kept from {SCREENS_DIR} on {branch} doesn't fit: {errors[0]}."
-            f" Give that screen a text in {UI_SPEC_FILE}, or fix its file"
+            " Fix its file"
         )
     changes: dict[str, bytes | None] = {
         path: text.encode("utf-8") for path, text in wanted.items() if ours.get(path) != text
@@ -140,7 +140,7 @@ def _edited(settings: Project, workspace: Path, files: _Files) -> list[PlanProbl
     recorded = read_record(workspace).get("committed")
     if not isinstance(recorded, dict) or files.base is None:
         return []
-    there = _committed(settings.repo_path, files.base)
+    there = committed_ui(settings.repo_path, files.base)
     return [
         PlanProblem(
             "ui_spec_edited",
@@ -279,7 +279,7 @@ def commit_ui(
             report(f"committed the UI spec to docs/ui ({new[:7]})")
         done = f". {COMMITTED}"
         # As git stored them, which can change line endings.
-        there = _committed(settings.repo_path, at) if at else {}
+        there = committed_ui(settings.repo_path, at) if at else {}
         record = read_record(workspace)
         record["committed"] = {path: _digest(there.get(path)) for path in files.wanted}
         (workspace / RECORD_FILE).parent.mkdir(parents=True, exist_ok=True)

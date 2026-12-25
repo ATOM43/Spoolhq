@@ -82,6 +82,7 @@ from spoolhq.services.runloop.resolutions import (
 from spoolhq.services.runloop.resolver import as_judged
 from spoolhq.services.runloop.restore import restore_paused
 from spoolhq.services.runloop.resume import RESUME_DELAY, ResumeTimer
+from spoolhq.services.runloop.screens import ticket_ui
 from spoolhq.services.runloop.shutdown import cancel_all
 from spoolhq.services.runloop.ui_spec import UiSpecStep, ensure_ui_spec
 from spoolhq.services.runloop.unverified import (
@@ -175,4 +176,5 @@ __all__ = [
     "TicketRuns",
     "ticket_resolutions",
     "ticket_runs",
+    "ticket_ui",
 ]

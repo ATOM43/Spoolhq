@@ -15,6 +15,7 @@ from spoolhq.services.uispec.files import (
     SPEC_FILE,
     is_ours,
     join_spec,
+    screen_file,
     split_spec,
 )
 from spoolhq.services.uispec.model import (
@@ -65,6 +66,7 @@ __all__ = [
     "parse_ui_spec",
     "quote",
     "route_parts",
+    "screen_file",
     "select",
     "shared_text",
     "split_spec",

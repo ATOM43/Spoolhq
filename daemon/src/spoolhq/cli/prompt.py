@@ -22,7 +22,7 @@ from spoolhq.services.context import (
 )
 from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.projects import ProjectError, has_spec, load_project, project_dir
-from spoolhq.services.runloop import asked_before, left_for
+from spoolhq.services.runloop import asked_before, left_for, ticket_ui
 from spoolhq.services.tickets import TicketError, list_tickets
 
 prompt_app = typer.Typer(
@@ -76,6 +76,7 @@ def show_command(
     with _run_log(workspace) as run_log:
         left = left_for(run_log, ticket.id) if run_log else ()
         asked = asked_before(run_log, ticket.id) if run_log else ()
+    ui, missing = ticket_ui(project_settings, projects_dir, ticket)
     inputs = ContextInputs(
         ticket=TicketView(
             id=ticket.id,
@@ -97,6 +98,7 @@ def show_command(
         decision_areas=tuple(project_settings.notes.decision_areas),
         left_problems=left,
         asked_before=asked,
+        ui=ui,
     )
     try:
         prompt = build_implementer_prompt(inputs, override_dir=workspace / PROMPTS_DIR)
@@ -108,7 +110,7 @@ def show_command(
         f"template: {prompt.template} · {prompt.chars:,} of {inputs.max_chars:,} characters",
         err=True,
     )
-    for cut in prompt.cuts:
-        typer.echo(cut, err=True)
+    for line in (*prompt.cuts, *missing):
+        typer.echo(line, err=True)
     if project_settings.context.code_map_chars:
         typer.echo(CODE_MAP_NOTE, err=True)

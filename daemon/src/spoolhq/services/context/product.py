@@ -134,10 +134,11 @@ def product_blocks(product: ProductView, ticket_id: str) -> dict[str, Any]:
         "notes": product.repo_docs.home,
         "plan": _plan(product.tickets, ticket_id),
         "related_tickets": _neighbours(product.tickets, ticket_id),
+        "repo_decisions": None,  # only with SpoolHQ's notes in their own folder
     }
     sources = _slot_sources(inputs)
     for name, label, trim in _slots(inputs):
-        if name not in ("progress_log", "decisions", "code_map"):
+        if name not in ("progress_log", "decisions", "repo_decisions", "code_map"):
             continue
         prefix = f"{label}: "
         notes = [n.removeprefix(prefix) for n in product.repo_docs.notes if n.startswith(prefix)]

@@ -2,7 +2,7 @@
 
 One Markdown file that describes the UI of a whole plan. Every ticket runs in a fresh agent session, so without it each UI ticket guesses what the app looks like. With it, a UI ticket gets the shared rules plus its own screens, and nothing else.
 
-The [design run](planner.md#the-design-run) writes the file before the planner starts, as `UI.md` in the project's workspace (next to `CONTEXT.md`, not in the repository). You can edit it by hand: SpoolHQ then checks and uses it, and never overwrites it. Approving the plan commits it to the repository, as [several files](#the-committed-files). The planner gets it and names in each ticket the [screens it builds](planner.md#screens-and-the-app-shell); the implementer and the reviewer don't get the file yet. The code that reads the format is `services/uispec/`.
+The [design run](planner.md#the-design-run) writes the file before the planner starts, as `UI.md` in the project's workspace (next to `CONTEXT.md`, not in the repository). You can edit it by hand: SpoolHQ then checks and uses it, and never overwrites it. Approving the plan commits it to the repository, as [several files](#the-committed-files). The planner gets it and names in each ticket the [screens it builds](planner.md#screens-and-the-app-shell); its implementer and its reviewer get [those screens](#what-a-ticket-gets). The code that reads the format is `services/uispec/`.
 
 ## Example
 
@@ -192,11 +192,19 @@ Line endings are always LF. Each file starts with this line:
 
 A file with this first line is SpoolHQ's: a later approval replaces it, or deletes it when its screen is no longer in the spec. A file without it is yours. When yours stands where one of the spec's files goes, the plan can't be approved, and the problem names it.
 
-**A finished screen keeps its description.** An `existing` screen needs no text. When the new spec gives it none, its file gets the new heading and fields and keeps the text it has. When the new spec has a text for it, that one wins. The result has to be a valid spec again; if a kept text makes a screen too long, say, the plan can't be approved until you give the screen a text in `UI.md` or fix its file.
+**A finished screen keeps its description.** An `existing` screen needs no text. When it already has a file of SpoolHQ's, that file gets the new heading and fields and always keeps the text it has, also when the new spec has another one. Without such a file the new spec's text is used. The result has to be a valid spec again; if a kept text makes a screen too long, say, the plan can't be approved until you fix its file.
 
 `split_spec(spec, before)` makes the files from a spec and the ones SpoolHQ committed before; `join_spec(files)` puts them back together as the text of one spec, which `parse_ui_spec` reads.
 
 ## What a ticket gets
+
+| The ticket has | Its implementer and its reviewer get |
+| --- | --- |
+| `screens` | The shared sections and those screens |
+| only `ui_shell: true` | The shared sections |
+| neither | Nothing |
+
+They get it from the files on the default branch, joined and parsed again, together with a list of the other open tickets that name one of the same screens ([context](context.md#the-ui-spec), [review](review.md#the-ui-spec)). There is nothing when `docs/ui/spec.md` is missing or isn't SpoolHQ's, or with `context.ui_spec: false`.
 
 A screen's id is what tickets name in their `screens`. Rename or remove a screen after planning, and a ticket that still names it blocks the plan's approval.
 

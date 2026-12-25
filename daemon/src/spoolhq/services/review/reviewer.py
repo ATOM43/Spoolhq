@@ -27,6 +27,7 @@ from spoolhq.services.context import (
     product_vars,
     render_template,
     spec_block,
+    ui_block,
 )
 from spoolhq.services.review.diff import trim_diff
 from spoolhq.services.review.model import GateCheck, ReviewInputs, ReviewResult
@@ -81,7 +82,7 @@ def render_review_prompt(
     """The reviewer's prompt; every untrusted value is escaped for its own block.
     ``shell_reads``: the backend reads files only through shell commands (Codex)."""
     product = product_blocks(inputs.product, inputs.ticket_id) if inputs.product else None
-    names = ("plan", "related_tickets", "progress_log", "decisions", "code_map")
+    names = ("plan", "related_tickets", "progress_log", "decisions", "repo_decisions", "code_map")
     variables: dict[str, Any] = {
         "product": product,
         "product_names": [name for name in names if product and product[name]],
@@ -99,6 +100,7 @@ def render_review_prompt(
         "spoolhq_files": inputs.spoolhq_files,
         "asked_before": product_vars(inputs.asked_before, "asked_before"),
         "spec": spec_block(inputs.spec, f"{inputs.title}\n{inputs.body}"),
+        "ui_spec": ui_block(inputs.ui),
         "ticket": {
             name: escape_closing_tag(value, "ticket")
             for name, value in (

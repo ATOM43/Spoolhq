@@ -41,13 +41,13 @@ You are planning a software project: turn the spec below into a list of tickets 
 {% if ui_spec %}
 ## The UI spec
 
-The `<ui_spec>` block describes the app's shell, its shared rules and every screen. Each UI ticket is built by a separate agent, so the plan has to carry it over.
+The `<ui_spec>` block describes the app's shell, its shared rules and every screen. Each UI ticket is built by a separate agent, which gets the shared sections and the screens its ticket names. The reviewer gets the same.
 
 - The UI spec decides which screens exist: don't add a screen, and don't contradict one.
 - Every ticket gives two fields, and SpoolHQ checks the plan by them alone, never by the `scope`: `screens`, the ids of the screens it builds or changes, and `ui_shell`, `true` only on the ticket that builds or changes the app's shell. A ticket that touches no screen gives `"screens": []`.
 - Every `new` and every `changed` screen is in the `screens` of at least one ticket. An `existing` screen gets no ticket and is in no `screens`.
 - When several tickets build parts of one screen, the later ones depend on the first.
-- Every ticket that touches a screen names the screen's id in its `scope` and writes out there what it needs from the spec: its part of the shell, the layout, labels, columns, empty, loading and error states, and where each action leads. The implementer doesn't get the UI spec, so never write "see the UI spec".
+- Every ticket that touches a screen names it in `screens` and says in its `scope` which part of it the ticket builds. Don't repeat the spec's layout, labels and states there, and never contradict the spec. "Done when" items still name concrete values.
 - The shell's `status` decides who builds it. `new`: exactly one ticket has `"ui_shell": true`, and every other ticket with screens depends on it, directly or through another ticket. `changed`: exactly one ticket has `"ui_shell": true`, and the tickets that need that change depend on that one. `existing`: no ticket has it.
 {% if new_stack | default(none) and not setup_ticket | default(none) %}
 - The ticket that sets the project up has `"screens": []` and `"ui_shell": false`.

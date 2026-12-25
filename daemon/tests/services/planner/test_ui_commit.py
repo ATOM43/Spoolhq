@@ -132,6 +132,7 @@ def test_a_kept_description_that_doesnt_fit_is_refused(demo: Demo) -> None:
     [problem] = demo.overview().problems
     assert problem.code == "ui_spec_invalid"
     assert problem.message.startswith("A description kept from docs/ui/screens on main doesn't fit")
+    assert problem.message.endswith(" Fix its file")
     demo.refused("doesn't fit: section 'Mine'")
 
 

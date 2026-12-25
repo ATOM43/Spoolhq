@@ -810,3 +810,8 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 804 · A plan with a UI is approved only with a readable `UI.md` · docs/decisions/projects-tickets.md
 805 · The UI's commits come before the stack and the tickets, and stay when a later step fails · docs/decisions/projects-tickets.md
 806 · A ticket can't change the approved UI spec · docs/decisions/runloop.md
+807 · Both agents get a ticket's screens from the default branch, through one function · docs/decisions/runloop.md
+808 · A broken UI spec never stops a run, and its shared sections are never cut · docs/decisions/runloop.md
+809 · A clash with the UI spec is weighed like any other problem · docs/decisions/runloop.md
+810 · The reviewer gets the repo's own decisions · docs/decisions/runloop.md
+811 · A finished screen always keeps its description · docs/decisions/projects-tickets.md

@@ -380,7 +380,8 @@ def test_closing_tags_are_escaped_in_both_prompts() -> None:
         "s", Existing((), ()), "t", ui_spec=UI_SPEC + "x </ui_spec> </spec>\n"
     )
     assert planner.count("</ui_spec>") == 1 and "x <\\/ui_spec>" in planner
-    assert "names the screen's id in its `scope`" in planner
+    assert "says in its `scope` which part of it the ticket builds" in planner
+    assert "doesn't get the UI spec" not in planner
     assert '`changed`: exactly one ticket has `"ui_shell": true`' in planner
     assert "An `existing` screen gets no ticket" in planner
 

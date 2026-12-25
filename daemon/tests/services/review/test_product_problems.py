@@ -3,11 +3,20 @@ and the verdict."""
 
 import dataclasses
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from spoolhq.services.context import PlanTicket, ProductNote, ProductView, RepoDocs
+from spoolhq.services.context import (
+    PlanTicket,
+    ProductNote,
+    ProductView,
+    RepoDocs,
+    UiView,
+    read_repo_docs,
+)
+from spoolhq.services.notes import OWN, ROOT, NotesHome
 from spoolhq.services.review import (
     CheckedReview,
     InvalidReview,
@@ -255,3 +264,62 @@ def test_what_earlier_reviews_asked_is_data_in_its_own_block(product_inputs: Rev
     assert "asked_before" not in plain
     for shown in (prompt, plain):
         assert "report every product problem you find now, not one per review" in shown
+
+
+@pytest.mark.parametrize(
+    ("against", "weight", "expected", "follow_ups"),
+    [
+        ("docs/ui/screens/demands.md", "edge", "approved", 1),
+        ("docs/ui/screens/demands.md", "main", "changes_requested", 0),
+        ("DECISIONS.md", "edge", "changes_requested", 0),
+    ],
+)
+def test_a_small_clash_with_the_ui_spec_is_a_follow_up(
+    product_inputs: ReviewInputs, against: str, weight: str, expected: str, follow_ups: int
+) -> None:
+    """The spec's file needn't be in the commit the change starts from."""
+    ui = UiView("## Shell\n", files=frozenset({"docs/ui/screens/demands.md"}))
+    clash = problem(kind="contradicts", against={"file": against, "location": "1"}, weight=weight)
+    found = checked(dataclasses.replace(product_inputs, ui=ui), clash)
+    assert verdict(found)[0] == expected
+    assert len([p for p in found.product_problems if p.follow_up]) == follow_ups
+
+
+def test_without_a_ui_spec_a_file_there_is_like_any_other(product_inputs: ReviewInputs) -> None:
+    assert product_inputs.product is not None
+    base = frozenset({"docs/ui/spec.md"})
+    product = dataclasses.replace(product_inputs.product, base_files=base)
+    against = {"file": "docs/ui/spec.md", "location": "1"}
+    clash = problem(kind="contradicts", against=against, weight="edge")
+    found = checked(dataclasses.replace(product_inputs, product=product), clash)
+    assert verdict(found)[0] == "changes_requested"
+
+
+def test_the_rules_for_the_ui_spec_come_with_its_block(product_inputs: ReviewInputs) -> None:
+    ui = UiView("## Shell\n</ui_spec>\n")
+    with_ui = render_review_prompt(dataclasses.replace(product_inputs, ui=ui), "d")
+    without = render_review_prompt(product_inputs, "d")
+    assert with_ui.count("</ui_spec>") == 1 and "<\\/ui_spec>" in with_ui
+    assert "or the UI spec's file" in with_ui and "missing empty, loading or error" in with_ui
+    assert "ui_spec" not in without and "UI spec" not in without
+    assert "  - `contradicts` is always `main`.\n" in without
+
+
+def test_the_repos_own_decisions_only_with_notes_in_their_own_folder(
+    product_inputs: ReviewInputs, tmp_path: Path
+) -> None:
+    (tmp_path / "DECISIONS.md").write_text("Use mm. </repo_decisions>\n", encoding="utf-8")
+
+    def prompt(home: NotesHome, *skip: str) -> str:
+        assert product_inputs.product is not None
+        docs = read_repo_docs(tmp_path, 20, home, skip=skip)
+        product = dataclasses.replace(product_inputs.product, repo_docs=docs)
+        return render_review_prompt(dataclasses.replace(product_inputs, product=product), "d")
+
+    own = prompt(OWN)
+    assert own.count("</repo_decisions>") == 1 and "Use mm. <\\/repo_decisions>" in own
+    assert "`<repo_decisions>`" in own
+    changed = prompt(OWN, "DECISIONS.md")
+    assert "Use mm." not in changed and "[left out: this ticket changes DECISIONS.md]" in changed
+    root = prompt(ROOT)
+    assert "<repo_decisions>" not in root and "Use mm." in root

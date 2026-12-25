@@ -54,6 +54,7 @@ from spoolhq.services.context.model import (
     ProductNote,
     RenderedPrompt,
 )
+from spoolhq.services.context.ui import ui_block
 from spoolhq.services.notes import ROOT
 
 PACKAGE = "spoolhq.services.context"
@@ -359,6 +360,7 @@ def build_implementer_prompt(
     slots = _slots(inputs)
     variables: dict[str, Any] = {
         "ticket": _ticket_vars(inputs),
+        "ui_spec": ui_block(inputs.ui, ()),
         "previous": _previous_vars(inputs.previous),
         "left_problems": product_vars(inputs.left_problems, LEFT_TAG),
         "asked_before": product_vars(inputs.asked_before, ASKED_TAG),
@@ -423,6 +425,16 @@ def build_implementer_prompt(
             f"ticket {inputs.ticket.id} needs {current:,} characters before any context; "
             "raise context.max_chars in project.yaml"
         )
+
+    if inputs.ui is not None:  # before any other context, each screen whole or not at all
+        shown: list[str] = []
+        for file, _ in inputs.ui.screens:
+            candidate = {**variables, "ui_spec": ui_block(inputs.ui, [*shown, file])}
+            if (size := len(template.render(candidate))) <= inputs.max_chars:
+                shown.append(file)
+                variables, current = candidate, size
+        if note := variables["ui_spec"]["note"]:
+            cuts.append(f"UI spec: {note}")
 
     ticket_words = words(f"{inputs.ticket.title}\n{inputs.ticket.body}")
     sources = _slot_sources(inputs)

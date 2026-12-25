@@ -35,6 +35,19 @@ class TicketView:
 
 
 @dataclass(frozen=True)
+class UiView:
+    """What one ticket gets of the approved UI spec; untrusted."""
+
+    shared: str
+    screens: tuple[tuple[str, str], ...] = ()
+    """The repo-relative file and the text of each of the ticket's screens."""
+    others: tuple[DependencyView, ...] = ()
+    """The other open tickets that name one of the same screens."""
+    files: frozenset[str] = frozenset()
+    """Every file of the spec, also of the other screens."""
+
+
+@dataclass(frozen=True)
 class RepoDocs:
     """The repository's notes; ``None`` means the file does not exist."""
 
@@ -205,6 +218,8 @@ class ContextInputs:
     """What reviews before the last one asked this ticket to fix, newest first."""
     setup: SetupView | None = None
     """Only for the ticket that sets a new stack up."""
+    ui: UiView | None = None
+    """The ticket's part of the UI spec; None for a ticket without a UI."""
     smoke_by_spoolhq: bool = False
     """The sandbox has no network, so the smoke command is left out of ``commands`` and
     the prompt says SpoolHQ runs it after the attempt (T98)."""

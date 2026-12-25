@@ -37,6 +37,7 @@ from spoolhq.services.context.model import (
     ReviewNote,
     SetupView,
     TicketView,
+    UiView,
 )
 from spoolhq.services.context.product import PlanTicket, ProductView, product_blocks
 from spoolhq.services.context.render import (
@@ -47,6 +48,7 @@ from spoolhq.services.context.render import (
     spec_block,
     template_text,
 )
+from spoolhq.services.context.ui import ui_block
 
 __all__ = [
     "cap_command_output",
@@ -73,6 +75,7 @@ __all__ = [
     "SetupView",
     "TicketView",
     "Trimmed",
+    "UiView",
     "build_implementer_prompt",
     "escape_closing_tag",
     "keep_connected",
@@ -83,4 +86,5 @@ __all__ = [
     "render_template",
     "spec_block",
     "template_text",
+    "ui_block",
 ]

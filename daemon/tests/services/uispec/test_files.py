@@ -80,8 +80,11 @@ def test_a_finished_screen_keeps_its_description() -> None:
     assert not [p for p in parse_ui_spec(join_spec(kept)).problems if p.level == "error"]
 
 
-def test_the_new_specs_text_wins() -> None:
+def test_a_new_text_never_replaces_the_committed_description() -> None:
     first = split_spec(parsed(BUILT), {})
-    new = re.sub(r"(ComparePage\.tsx\nreference: none\n)", r"\1\nThree tables.\n", EXAMPLE)
+    three = "\nThree tables.\nSide by side.\nNo scrolling.\n"
+    new = re.sub(r"(ComparePage\.tsx\nreference: none\n)", rf"\1{three}", EXAMPLE)
     files = split_spec(parsed(new), first)
-    assert "Three tables." in files[COMPARE] and "Two tables." not in files[COMPARE]
+    assert "They scroll together." in files[COMPARE] and "Three tables." not in files[COMPARE]
+    assert "status: existing" in files[COMPARE]
+    assert "Three tables.\nSide by side." in split_spec(parsed(new), {})[COMPARE]

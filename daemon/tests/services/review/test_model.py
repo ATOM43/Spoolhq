@@ -25,6 +25,7 @@ def test_inputs_have_no_field_for_the_implementers_own_account() -> None:
         "spec",
         "spoolhq_files",
         "product",
+        "ui",
         "asked_before",
     }
     assert not names & {"transcript", "summary", "progress_note", "implementer_summary"}

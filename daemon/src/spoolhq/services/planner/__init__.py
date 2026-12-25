@@ -63,7 +63,7 @@ from spoolhq.services.planner.store import (
     write_plan,
 )
 from spoolhq.services.planner.ui_claims import UI_SPEC_FILE
-from spoolhq.services.planner.ui_commit import UiCommit, check_ui
+from spoolhq.services.planner.ui_commit import UiCommit, check_ui, committed_ui
 from spoolhq.services.planner.ui_spec import (
     UiSpecResult,
     author_ui_spec,
@@ -82,6 +82,7 @@ __all__ = [
     "UiCommit",
     "UiSpecResult",
     "check_ui",
+    "committed_ui",
     "UiSpecView",
     "read_ui_spec",
     "screen_text",

@@ -35,7 +35,13 @@ from spoolhq.services.review import (
     plan_problem,
     review,
 )
-from spoolhq.services.runloop import as_judged, folder_code_map, product_view, review_cases
+from spoolhq.services.runloop import (
+    as_judged,
+    folder_code_map,
+    product_view,
+    review_cases,
+    ticket_ui,
+)
 from spoolhq.services.tickets import Ticket, TicketError, TicketValidationError, load_ticket
 
 PROMPTS_DIR = "prompts"
@@ -130,6 +136,9 @@ def review_command(
     gated = gate_checked(items, commands, GateRun(()), *found)
     for index in gated:
         typer.echo(f"not yet checked by the gates: {index}. {done_when[index - 1]}", err=True)
+    ui, missing = ticket_ui(project_settings, projects_dir, ticket)
+    for line in missing:
+        typer.echo(line, err=True)
     inputs = ReviewInputs(
         ticket_id=ticket.id,
         title=ticket.meta.title,
@@ -142,6 +151,7 @@ def review_command(
         worktree=folder,
         notes_home=home,
         spec=spec_text(project, projects_dir=projects_dir),
+        ui=ui,
         product=product_view(
             project_settings,
             projects_dir,

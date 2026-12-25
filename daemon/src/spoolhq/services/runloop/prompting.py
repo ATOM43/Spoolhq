@@ -31,6 +31,7 @@ from spoolhq.services.runloop.commands import agent_commands
 from spoolhq.services.runloop.model import RunContext
 from spoolhq.services.runloop.product import asked_before, left_for, sent_back
 from spoolhq.services.runloop.retries import max_attempts
+from spoolhq.services.runloop.screens import ticket_ui
 from spoolhq.services.runloop.setup import setup_of
 from spoolhq.services.runs import (
     ArtifactName,
@@ -225,6 +226,9 @@ def implementer_prompt(ctx: RunContext, attempt: Attempt, *, network: bool) -> s
     previous = previous_attempt(ctx, kind, attempt.number)
     shown = previous.product_problems if previous else ()  # the last review's
     asked = asked_before(ctx.run_log, ctx.ticket_id)
+    ui, missing = ticket_ui(ctx.project, ctx.projects_dir, ctx.ticket)
+    for line in missing:
+        ctx.phase("ui_spec", f"{ctx.ticket_id} · UI spec · {line}", attempt)
     inputs = ContextInputs(
         ticket=TicketView(
             id=ctx.ticket_id,
@@ -256,6 +260,7 @@ def implementer_prompt(ctx: RunContext, attempt: Attempt, *, network: bool) -> s
         withdrawn_cases=_withdrawn(ctx),
         left_problems=left_for(ctx.run_log, ctx.ticket_id),
         setup=_setup(ctx),
+        ui=ui,
         asked_before=tuple(note for note in asked if note not in shown),
     )
     return build_implementer_prompt(inputs, override_dir=ctx.workspace / PROMPTS_DIR).text

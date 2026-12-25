@@ -212,6 +212,12 @@ class CheckedReview:
     product_problems: tuple[ProductProblem, ...] = ()
 
 
+def _ui_files(inputs: ReviewInputs) -> frozenset[str]:
+    """The files of the UI spec the reviewer got; the approved ones can be newer than the
+    commit the change starts from."""
+    return inputs.ui.files if inputs.ui else frozenset()
+
+
 def _problem_flaw(
     said: ParsedProblem, here: Evidence, against: Evidence, inputs: ReviewInputs
 ) -> str | None:
@@ -227,7 +233,7 @@ def _problem_flaw(
         return f"{file} {LOCKED}"
     if not here.location:
         return f"it gave no line range or symbol in {file}"
-    if against.file not in inputs.product.base_files:
+    if against.file not in inputs.product.base_files | _ui_files(inputs):
         return f"{other or 'the file it clashes with'} did not exist before the change"
     if said.kind != "contradicts" and is_notes_path(against.file, inputs.notes_home):
         return f"{other} holds notes, not the product"
@@ -272,7 +278,8 @@ def _checked_problems(
             ignored.append(f"product problem ({said.kind}) dropped: {flaw}")
             continue
         weight, named = said.weight, f"product problem ({said.kind}) in {one_line(here.file)}"
-        if said.kind == "contradicts" and weight == "edge":
+        decision = said.kind == "contradicts" and against.file not in _ui_files(inputs)
+        if decision and weight == "edge":
             weight = "main"
             ignored.append(f"{named}: weight edge ignored: going against a decision always counts")
         ticket, why = _handed_to(said, weight, inputs)

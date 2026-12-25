@@ -11,7 +11,8 @@ from spoolhq.cli import app, review
 from spoolhq.services.agents import FakeRunner
 from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runs import EventKind, RunLog
-from tests.conftest import REVIEW_FIXTURES, commit_file, run_git, set_identity
+from spoolhq.services.uispec import parse_ui_spec, split_spec
+from tests.conftest import REVIEW_FIXTURES, UI_SPEC, commit_file, run_git, set_identity
 
 runner = CliRunner()
 EVIDENCE = [{"file": "slugs.py", "location": "1-2"}]
@@ -64,6 +65,25 @@ def test_the_reviewer_gets_the_spec(
     starter, written = (prompt for prompt, _ in agent.calls)
     assert "spec>" not in starter
     assert "<spec>" in written and "Slugs are lower case." in written
+
+
+def test_the_reviewer_gets_the_tickets_part_of_the_ui_spec(
+    repo: Path, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spec = parse_ui_spec(UI_SPEC).spec
+    assert spec is not None
+    run_git(repo, "checkout", "--quiet", "main")
+    (repo / "docs/ui/screens").mkdir(parents=True)
+    for path, text in split_spec(spec, {}).items():
+        commit_file(repo, path, text, path)
+    run_git(repo, "checkout", "--quiet", "feat/T07-parse-slug")
+    ticket = workspace / "tickets" / "T07-parse-slug.md"
+    text = ticket.read_text("utf-8")
+    ticket.write_text(text.replace("\n---\n", "\nscreens: [home, nope]\n---\n", 1), "utf-8")
+    agent = fake(monkeypatch, "approve")
+    result = runner.invoke(app, ["review", "demo", "T07"])
+    assert "the UI spec on main has no screen 'nope'\n" in result.stderr
+    assert "\n<ui_spec>\n" in agent.calls[0][0] and "A table of parts." in agent.calls[0][0]
 
 
 def test_approve_exits_0_and_defaults_to_the_repo(

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Literal, Protocol
 
 from spoolhq.services.agents import Outcome
-from spoolhq.services.context import ProductNote, ProductView
+from spoolhq.services.context import ProductNote, ProductView, UiView
 from spoolhq.services.notes import ROOT, NotesHome
 
 Verdict = Literal["approved", "changes_requested", "needs_human"]
@@ -21,7 +21,7 @@ ItemResult = Literal["met", "not_met", "not_checked"]
 """``not_checked``: the diff and the repository can't show it. Never a pass."""
 ProblemKind = Literal["breaks", "duplicates", "contradicts"]
 """``breaks``: something else in the product stops working; ``duplicates``: it builds again
-what exists; ``contradicts``: it goes against a recorded decision."""
+what exists; ``contradicts``: it goes against a recorded decision or the UI spec."""
 ProblemWeight = Literal["main", "edge"]
 """``main``: someone meets it in normal use; ``edge``: only in unusual circumstances."""
 
@@ -96,6 +96,8 @@ class ReviewInputs:
     """The project's spec, whole: what an item that refers to it means, never evidence."""
     spoolhq_files: tuple[str, ...] = ()
     """The changed lockfiles only SpoolHQ's lock step wrote: never a finding or a problem."""
+    ui: UiView | None = None
+    """The ticket's part of the UI spec, as the implementer got it."""
     product: ProductView | None = None
     """The product around the ticket (T120), and what a product problem is checked against.
     ``None``: the prompt doesn't ask for any, and one reported all the same is dropped."""

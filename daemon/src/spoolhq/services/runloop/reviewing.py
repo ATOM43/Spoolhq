@@ -15,6 +15,7 @@ from spoolhq.services.runloop.product import asked_before, product_view
 from spoolhq.services.runloop.prompting import code_map
 from spoolhq.services.runloop.quality import offered_report
 from spoolhq.services.runloop.resolutions import ALL
+from spoolhq.services.runloop.screens import ticket_ui
 from spoolhq.services.runs import EventKind, RunLogError
 
 
@@ -76,6 +77,7 @@ def review_inputs(ctx: RunContext, gate_run: GateRun) -> ReviewInputs:
         notes_home=ctx.notes_home,
         coverage_report=offered_report(ctx, files),
         spec=spec_text(ctx.project.name, projects_dir=ctx.projects_dir),
+        ui=ticket_ui(ctx.project, ctx.projects_dir, ctx.ticket)[0],
         product=product_view(
             ctx.project,
             ctx.projects_dir,

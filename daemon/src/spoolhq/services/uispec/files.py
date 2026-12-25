@@ -42,10 +42,11 @@ def _sections(text: str) -> str:
 
 
 def _screen_section(screen: Screen, before: str | None) -> str:
-    """The screen's text; an ``existing`` one that has none keeps the one in ``before``."""
-    head, rest = _head_and_rest(screen.text)
-    if screen.status != "existing" or rest.strip() or before is None:
+    """The screen's text; an ``existing`` one keeps the description in ``before``, whatever
+    the new spec says about it."""
+    if screen.status != "existing" or before is None:
         return screen.text
+    head = _head_and_rest(screen.text)[0]
     kept = _head_and_rest(_sections(before))[1]
     return f"{head}\n{kept}" if kept.strip() else screen.text
 
