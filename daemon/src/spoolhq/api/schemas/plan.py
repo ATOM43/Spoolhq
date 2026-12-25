@@ -33,8 +33,9 @@ class PlanProblemView(BaseModel):
     code: str
     """``cycle``, ``unknown_dependency``, ``duplicate_id``, ``missing_done_when``,
     ``invalid_ticket``, ``invalid_check``, ``stack_changed``, ``setup_ticket``,
-    ``unknown_screen`` or, as warnings only, ``unanchored_criteria``, ``undeclared_interface``,
-    ``unvalidated_checks``, ``ui_spec``, ``uncovered_screens`` and ``ui_shell``."""
+    ``unknown_screen``, ``ui_spec_invalid`` or, as warnings only, ``unanchored_criteria``,
+    ``undeclared_interface``, ``unvalidated_checks``, ``ui_spec``, ``uncovered_screens``,
+    ``ui_shell`` and ``ui_spec_edited``."""
     message: str
     ticket_ids: list[str]
     """The tickets it is about; a cycle's members in work order."""
@@ -102,6 +103,17 @@ class PlanStackView(BaseModel):
         )
 
 
+class PlanUiCommit(BaseModel):
+    """What approving the plan commits to the default branch for the UI."""
+
+    spec: bool
+    """Whether a file of the UI spec under ``docs/ui`` changes."""
+    images: list[str]
+    """The untracked reference images it adds, repo-relative (untrusted names)."""
+    folder: str
+    """The reference folder the images are in."""
+
+
 class PlanView(BaseModel):
     state: PlanState
     generated_at: str | None
@@ -113,10 +125,12 @@ class PlanView(BaseModel):
     warnings: list[PlanProblemView]
     """``unanchored_criteria`` and ``undeclared_interface`` per ticket, one
     ``unvalidated_checks``, ``ui_spec`` and ``uncovered_screens``, and ``ui_shell`` per ticket
-    or for the plan: shown, never blocking approval."""
+    or for the plan, and ``ui_spec_edited`` per file: shown, never blocking approval."""
 
     stack: PlanStackView | None
     """Set while a draft made for a chosen template or a new stack waits for approval."""
+    ui_commit: PlanUiCommit | None
+    """Null when approving commits nothing for the UI."""
     run: PlanRunView | None
 
     @classmethod
@@ -130,6 +144,13 @@ class PlanView(BaseModel):
             warnings=[_view(p) for p in plan.warnings],
             stack=PlanStackView.of(plan.stack, plan.setup_ticket)
             if plan.stack is not None
+            else None,
+            ui_commit=PlanUiCommit(
+                spec=plan.ui_commit.spec,
+                images=list(plan.ui_commit.images),
+                folder=plan.ui_commit.folder,
+            )
+            if plan.ui_commit is not None
             else None,
             run=PlanRunView.of(run) if run is not None else None,
         )

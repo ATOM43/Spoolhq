@@ -2,7 +2,7 @@
 
 One Markdown file that describes the UI of a whole plan. Every ticket runs in a fresh agent session, so without it each UI ticket guesses what the app looks like. With it, a UI ticket gets the shared rules plus its own screens, and nothing else.
 
-The [design run](planner.md#the-design-run) writes the file before the planner starts, as `UI.md` in the project's workspace (next to `CONTEXT.md`, not in the repository). You can edit it by hand: SpoolHQ then checks and uses it, and never overwrites it. The planner gets it and names in each ticket the [screens it builds](planner.md#screens-and-the-app-shell); the implementer and the reviewer don't get the file yet. The code that reads the format is `services/uispec/`.
+The [design run](planner.md#the-design-run) writes the file before the planner starts, as `UI.md` in the project's workspace (next to `CONTEXT.md`, not in the repository). You can edit it by hand: SpoolHQ then checks and uses it, and never overwrites it. Approving the plan commits it to the repository, as [several files](#the-committed-files). The planner gets it and names in each ticket the [screens it builds](planner.md#screens-and-the-app-shell); the implementer and the reviewer don't get the file yet. The code that reads the format is `services/uispec/`.
 
 ## Example
 
@@ -123,7 +123,7 @@ If the file has an `existing` or `changed` screen, every `new` screen must be re
 Counted in characters, with the headings; a Windows line ending counts as one.
 
 - All shared sections together (or `No UI`): 6,000
-- Each screen: 3,000
+- Each screen: 5,000
 - Screens: 60
 
 In a field block longer than its section may be, unknown fields and lines that aren't fields are listed only up to that limit; the section is too long anyway.
@@ -176,6 +176,25 @@ screen 'demands', line 41: status must be existing, changed or new, not 'planned
 `missing-image`, `no-reference` and `unused-image` come from `check_references(spec, images)`, which compares a parsed spec with the images that exist. `missing-source-file` comes from `check_sources(spec, files)`, with the repository's tracked files. `route-not-found` comes from `check_routes(spec, found)`: `route_parts(spec)` gives the part to look for (`runs` for `/projects/:id/runs`; none for `/` and a route of parameters only), and the caller searches. The rest come from `parse_ui_spec(text)`.
 
 `compare_specs(last, new, files, explained)` lists what changed from one spec to the next ([the design run](planner.md#the-design-run) shows it). These are changes, not problems, and they have no code.
+
+## The committed files
+
+[Approving a plan](planner.md#approving-a-plan-with-a-ui) commits the spec to the default branch, always as several files:
+
+- `docs/ui/spec.md`: the shared sections, exactly as in `UI.md`, then `## Screens` with one line per screen: its id with a link, its route and its status.
+- `docs/ui/screens/<id>.md`: that screen's section, exactly as in `UI.md`.
+
+Line endings are always LF. Each file starts with this line:
+
+```markdown
+<!-- SpoolHQ writes this file. To change it, generate and approve a new plan. -->
+```
+
+A file with this first line is SpoolHQ's: a later approval replaces it, or deletes it when its screen is no longer in the spec. A file without it is yours. When yours stands where one of the spec's files goes, the plan can't be approved, and the problem names it.
+
+**A finished screen keeps its description.** An `existing` screen needs no text. When the new spec gives it none, its file gets the new heading and fields and keeps the text it has. When the new spec has a text for it, that one wins. The result has to be a valid spec again; if a kept text makes a screen too long, say, the plan can't be approved until you give the screen a text in `UI.md` or fix its file.
+
+`split_spec(spec, before)` makes the files from a spec and the ones SpoolHQ committed before; `join_spec(files)` puts them back together as the text of one spec, which `parse_ui_spec` reads.
 
 ## What a ticket gets
 

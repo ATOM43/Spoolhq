@@ -483,9 +483,9 @@ def test_the_shared_limit(newline: str) -> None:
 
 def test_the_screen_limit() -> None:
     size = len(spec_of(parse_ui_spec(EXAMPLE)).screens[2].text)
-    assert found(EXAMPLE + "x" * (3_000 - size)) == []
-    message = "screen 'demands', line 44: has 3001 characters, at most 3000"
-    assert found(EXAMPLE + "x" * (3_001 - size)) == [("screen-too-long", 44, message)]
+    assert found(EXAMPLE + "x" * (5_000 - size)) == []
+    message = "screen 'demands', line 44: has 5001 characters, at most 5000"
+    assert found(EXAMPLE + "x" * (5_001 - size)) == [("screen-too-long", 44, message)]
 
 
 def test_the_number_of_screens() -> None:
@@ -508,10 +508,10 @@ def test_no_ui() -> None:
 
 
 def test_fields_are_read_past_the_screen_limit_but_stray_lines_are_not_listed() -> None:
-    stray = "a: \n" * 1_000
+    stray = "a: \n" * 2_000
     text = EXAMPLE.replace("route: /demands\n", stray + "route: demands\n")
     codes = [code for code, _, _ in found(text)]
-    assert codes == ["screen-too-long", *["unknown-field"] * 750, "bad-route"]
+    assert codes == ["screen-too-long", *["unknown-field"] * 1_250, "bad-route"]
 
 
 ONE_MB = 1_000_000

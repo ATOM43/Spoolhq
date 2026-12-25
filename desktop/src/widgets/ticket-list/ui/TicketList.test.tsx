@@ -59,6 +59,7 @@ const PLAN: Plan = {
   problems: [],
   warnings: [],
   stack: null,
+  ui_commit: null,
   run: null,
 };
 
@@ -395,6 +396,7 @@ describe("Tickets tab", () => {
       ],
       warnings: [],
       stack: null,
+      ui_commit: null,
       run: null,
     };
     show();
@@ -664,6 +666,64 @@ describe("Tickets tab", () => {
         "Couldn't approve the plan: justfile is in the way",
       ),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      true,
+      ["a.png", "b.png", "c.jpg"],
+      "SpoolHQ commits the UI spec to docs/ui. It also commits 3 screenshots from docs/ui/references. They become part of the repository. The tickets become Ready.",
+    ],
+    [
+      true,
+      [],
+      "SpoolHQ commits the UI spec to docs/ui. The tickets become Ready.",
+    ],
+    [
+      false,
+      ["a.png"],
+      "SpoolHQ commits 1 screenshot from docs/ui/references. It becomes part of the repository. The tickets become Ready.",
+    ],
+  ])(
+    "says what approving commits for the UI (spec %s, images %j)",
+    async (spec, images, text) => {
+      tickets = [ticket("T01", "draft")];
+      plan = {
+        ...PLAN,
+        state: "draft",
+        ticket_count: 1,
+        total_h: 2,
+        ui_commit: { spec, images, folder: "docs/ui/references" },
+      };
+      show();
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Approve plan" }),
+      );
+      expect(
+        screen.getByRole("dialog", { name: "Approve 1 ticket?" }),
+      ).toHaveTextContent(text);
+    },
+  );
+
+  it("shows a broken UI spec as a problem and an edited file as a warning", async () => {
+    const problem =
+      "UI.md has errors: the file is missing or empty. Fix it, or generate the plan again";
+    const edited =
+      "docs/ui/screens/demands.md was changed after SpoolHQ wrote it. Approving replaces it";
+    tickets = [ticket("T01", "draft")];
+    plan = {
+      ...PLAN,
+      state: "draft",
+      ticket_count: 1,
+      total_h: 2,
+      problems: [{ code: "ui_spec_invalid", message: problem, ticket_ids: [] }],
+      warnings: [{ code: "ui_spec_edited", message: edited, ticket_ids: [] }],
+    };
+    show();
+    const banner = await screen.findByRole("region", { name: "Draft plan" });
+    expect(within(banner).getByText(problem)).toBeInTheDocument();
+    expect(within(banner).getByText(edited)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approve plan" })).toBeDisabled();
   });
 
   it("shows a new stack and its dependencies in the banner and the dialog", async () => {

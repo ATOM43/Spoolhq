@@ -64,7 +64,7 @@ A project is one workspace folder plus the git repository it works on. Workspace
 ~/spoolhq-projects/<name>/
   project.yaml   # settings: repo, branch, stack commands, agents, limits, merge policy, remote, tracker
   CONTEXT.md     # the spec the planner reads
-  UI.md          # the plan's UI spec, written before the planner runs
+  UI.md          # the plan's UI spec, written before the planner runs; approval commits it to docs/ui
   TEMPLATE.md    # the applied template's description (spool init --template only)
   tickets/       # one markdown file per ticket: <id>-<slug>.md
   runs/          # one folder per attempt: runs/<ticket>/<NNN>/ (transcript, gates, diff, review)
@@ -138,7 +138,7 @@ The planner turns the workspace's `CONTEXT.md` into draft tickets. `generate_pla
 
 The code is `services/planner/`: the plan schema in `model.py`, parsing and checking in `validate.py`, the prompt in `prompt.py` (template `services/context/prompts/planner.md.j2`, overridable in `<workspace>/prompts/`), draft files, hashes and approval in `store.py`, `generate_plan` in `planner.py` and `draft_tickets` (drafting tickets from a request, no files written) in `draft.py`. It may import `services.agents`, `services.context`, `services.projects`, `services.scheduler` and `services.tickets` (an import-linter contract forbids review, runs and tracker). `spool plan generate|show|approve` (in `cli/plan.py`) call it directly; for the API, `PlanJobs` (`services/runloop/planning.py`) runs it on a daemon worker thread and records a run of kind `plan` in the run log, and `api/routers/plan.py` exposes generate (202) and approve; `DraftJobs` (`services/runloop/drafting.py`) runs `draft_tickets` as a job recorded as a `draft` run, `api/routers/drafts.py` exposes it, and the batch save is `create_tickets` in `services/scheduler/create.py`. `slugify` lives in `core/ids.py`, since both branch names and draft file names use it.
 
-The UI spec is `services/uispec/`: the parsed spec, the limits and the problem codes in `model.py`, cutting the text into sections in `scan.py`, `parse_ui_spec` in `parse.py`, `select`, `shared_text` and `check_references` in `select.py`, `check_sources` and `check_routes` in `claims.py`, and `compare_specs` in `compare.py`. It is pure text in, text out, and imports no other service package (an import-linter contract checks this). The design run (`services/planner/ui_spec.py`) and `ensure_ui_spec` (`services/runloop/ui_spec.py`), which keeps the draft `UI.md`, call it, and both planning paths call `ensure_ui_spec` before `generate_plan`. The format is in [ui-spec.md](ui-spec.md).
+The UI spec is `services/uispec/`: the parsed spec, the limits and the problem codes in `model.py`, cutting the text into sections in `scan.py`, `parse_ui_spec` in `parse.py`, `select`, `shared_text` and `check_references` in `select.py`, `check_sources` and `check_routes` in `claims.py`, `compare_specs` in `compare.py`, and `split_spec` and `join_spec` in `files.py`. It is pure text in, text out, and imports no other service package (an import-linter contract checks this). The design run (`services/planner/ui_spec.py`) and `ensure_ui_spec` (`services/runloop/ui_spec.py`), which keeps the draft `UI.md`, call it, and both planning paths call `ensure_ui_spec` before `generate_plan`. Approval (`services/planner/approval.py`) commits it through `services/planner/ui_commit.py`. The format is in [ui-spec.md](ui-spec.md).
 
 ## Templates
 

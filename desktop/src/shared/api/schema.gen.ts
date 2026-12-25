@@ -2210,6 +2210,18 @@ export interface components {
             run_id: number;
             run: components["schemas"]["RunView"];
         };
+        /**
+         * PlanUiCommit
+         * @description What approving the plan commits to the default branch for the UI.
+         */
+        PlanUiCommit: {
+            /** Spec */
+            spec: boolean;
+            /** Images */
+            images: string[];
+            /** Folder */
+            folder: string;
+        };
         /** PlanUiSpec */
         PlanUiSpec: {
             /** Path */
@@ -2254,6 +2266,7 @@ export interface components {
             /** Warnings */
             warnings: components["schemas"]["PlanProblemView"][];
             stack: components["schemas"]["PlanStackView"] | null;
+            ui_commit: components["schemas"]["PlanUiCommit"] | null;
             run: components["schemas"]["PlanRunView"] | null;
         };
         /**

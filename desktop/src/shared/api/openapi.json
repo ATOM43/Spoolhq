@@ -6684,6 +6684,33 @@
         ],
         "title": "PlanStarted"
       },
+      "PlanUiCommit": {
+        "properties": {
+          "spec": {
+            "type": "boolean",
+            "title": "Spec"
+          },
+          "images": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Images"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder"
+          }
+        },
+        "type": "object",
+        "required": [
+          "spec",
+          "images",
+          "folder"
+        ],
+        "title": "PlanUiCommit",
+        "description": "What approving the plan commits to the default branch for the UI."
+      },
       "PlanUiSpec": {
         "properties": {
           "path": {
@@ -6810,6 +6837,16 @@
               }
             ]
           },
+          "ui_commit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanUiCommit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "run": {
             "anyOf": [
               {
@@ -6830,6 +6867,7 @@
           "problems",
           "warnings",
           "stack",
+          "ui_commit",
           "run"
         ],
         "title": "PlanView"

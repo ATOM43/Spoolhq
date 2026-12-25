@@ -1,12 +1,14 @@
 """SpoolHQ's own commits to the default branch, made by code and not by an agent.
 
-The file is written and committed in a throwaway detached worktree, then the branch is
+The files are written and committed in a throwaway detached worktree, then the branch is
 moved with ``advance`` (``merge --ff-only`` when it is checked out, so the user's
 checkout follows; ``update-ref`` otherwise). The main checkout is never written to.
 """
 
+import os
 import tempfile
-from pathlib import Path
+from collections.abc import Mapping
+from pathlib import Path, PurePosixPath
 
 from spoolhq.services.git.integrate import advance, ensure_main_ready
 from spoolhq.services.git.integrate import commit as commit_staged
@@ -14,35 +16,66 @@ from spoolhq.services.git.repo import branch_sha
 from spoolhq.services.git.runner import GitError, run_git
 
 
-def commit_file(repo: Path, branch: str, path: str, data: bytes, message: str) -> str | None:
-    """Commit ``data`` at the repo-relative POSIX ``path`` on ``branch``; the new commit,
-    or ``None`` when the file already holds exactly ``data``.
+class BranchMovedError(GitError):
+    """The branch got another commit in the meantime; nothing was committed."""
 
-    Raises GitError (a RepoNotReadyError for a dirty checkout of ``branch``) and refuses a
+
+def commit_file(repo: Path, branch: str, path: str, data: bytes, message: str) -> str | None:
+    """``commit_files`` for one file."""
+    return commit_files(repo, branch, {path: data}, message)
+
+
+def commit_files(
+    repo: Path,
+    branch: str,
+    files: Mapping[str, bytes | None],
+    message: str,
+    *,
+    base: str | None = None,
+) -> str | None:
+    """Commit ``files`` (repo-relative POSIX path → content, None to delete a tracked file)
+    on ``branch``; the new commit, or ``None`` when that changes nothing.
+
+    Raises GitError (a RepoNotReadyError for a dirty checkout of ``branch``, a
+    BranchMovedError when it isn't at ``base`` any more or moves meanwhile) and refuses a
     path that leaves the repository through a symlink.
     """
     old = branch_sha(repo, branch)
     if old is None:
         raise GitError(f"no branch {branch!r} in {repo}")
+    moved = f"{branch} moved while SpoolHQ was committing {', '.join(files)}; try again"
+    if base is not None and old != base:
+        raise BranchMovedError(moved)
     ensure_main_ready(repo, branch)
     with tempfile.TemporaryDirectory(prefix="spoolhq-commit-", ignore_cleanup_errors=True) as tmp:
         worktree = Path(tmp) / "wt"
         run_git(["worktree", "add", "--detach", "--quiet", str(worktree), old], repo).check()
         try:
-            target = worktree / path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            root = worktree.resolve()
-            if root not in target.parent.resolve().parents and target.parent.resolve() != root:
-                raise GitError(f"{path} leaves the repository through a symlink")
-            if target.is_symlink():
-                raise GitError(f"{path} is a symlink")
-            target.write_bytes(data)
-            run_git(["add", "--", path], worktree).check()
+            for path, data in files.items():
+                target = worktree / path
+                _check_links(worktree, path)
+                if data is None:
+                    target.unlink()
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(data)
+            run_git(["add", "--", *files], worktree).check()
             if run_git(["diff", "--cached", "--quiet"], worktree).returncode == 0:
                 return None
             sha = commit_staged(worktree, message)
             if not advance(repo, branch, sha, old):
-                raise GitError(f"{branch} moved while SpoolHQ was committing {path}; try again")
+                raise BranchMovedError(moved)
             return sha
         finally:
             run_git(["worktree", "remove", "--force", str(worktree)], repo)
+
+
+def _check_links(worktree: Path, path: str) -> None:
+    """Refuse a ``path`` with a link anywhere in it, before a folder is made behind it."""
+    target = worktree / path
+    for part in [*reversed(PurePosixPath(path).parents[:-1]), PurePosixPath(path)]:
+        found = worktree / part
+        if found.is_symlink() or os.path.isjunction(found):
+            if found != target:
+                raise GitError(f"{path} leaves the repository through a symlink")
+            raise GitError(f"{path} is a symlink")

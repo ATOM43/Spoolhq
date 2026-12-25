@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 MAX_SHARED_CHARS = 6_000
-MAX_SCREEN_CHARS = 3_000
+MAX_SCREEN_CHARS = 5_000
 MAX_SCREENS = 60
 MAX_QUOTE_CHARS = 80
 

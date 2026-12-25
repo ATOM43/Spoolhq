@@ -23,10 +23,10 @@ from spoolhq.services.planner import (
     PlanResult,
     approve_plan,
     check_problems,
+    check_ui,
     declared_gates,
     generate_plan,
     one_line,
-    screen_findings,
     unvalidated_warning,
     waiting_stack,
 )
@@ -176,7 +176,7 @@ def make_runner(project: str) -> AgentRunner:
 
 def _problem_lines(project: str, listing: TicketListing) -> list[str]:
     """The plan's problems, then, unindented, a note on items with no check and one for each
-    warning about the screens."""
+    warning about the UI."""
     projects_dir = settings().projects_dir
     try:
         loaded = load_project(project, projects_dir=projects_dir)
@@ -191,9 +191,9 @@ def _problem_lines(project: str, listing: TicketListing) -> list[str]:
     if waiting is not None and waiting.problem:
         problems.append(waiting.problem)
     workspace = project_dir(project, projects_dir)
-    unknown, warnings = screen_findings(loaded, workspace, listing.tickets)
-    problems += [problem.message for problem in unknown]
-    notes = [f"note: {w.message}" for w in (*unvalidated_warning(listing.tickets), *warnings)]
+    ui = check_ui(loaded, workspace, listing.tickets)
+    problems += [problem.message for problem in ui.problems]
+    notes = [f"note: {w.message}" for w in (*unvalidated_warning(listing.tickets), *ui.warnings)]
     return ([f"  {problem}" for problem in problems] or ["  none"]) + notes
 
 
@@ -337,15 +337,16 @@ def show_command(project: ProjectArg) -> None:
 
 @plan_app.command("approve")
 def approve_command(project: ProjectArg) -> None:
-    """Check the whole plan, put the template it was made for into the repository, move
-    every draft to ready, then write and commit the approved tickets' acceptance cases (the
-    planner's backend, as approval in the app does)."""
+    """Check the whole plan, commit its UI spec and new reference images, put the template
+    it was made for into the repository, move every draft to ready, then write and commit
+    the approved tickets' acceptance cases (the planner's backend, as approval in the app
+    does)."""
     projects_dir = settings().projects_dir
     try:
         loaded = load_project(project, projects_dir=projects_dir)
         waiting = waiting_stack(loaded, project_dir(project, projects_dir))
         setup_lines = _setup_lines(project, "approved")
-        approved = approve_plan(project, projects_dir=projects_dir)
+        approved = approve_plan(project, projects_dir=projects_dir, report=typer.echo)
     except (PlannerError, ProjectError) as exc:
         fail(f"error: {exc}")
     if waiting is not None:

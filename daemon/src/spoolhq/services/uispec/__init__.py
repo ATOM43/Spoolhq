@@ -3,12 +3,20 @@
 ``parse_ui_spec`` reads and checks it, ``check_references`` compares it with the images
 that exist, ``check_sources`` and ``check_routes`` compare its claims about the code with
 what the caller found there, ``compare_specs`` lists what changed since the last one, and
-``select`` cuts out what one ticket needs. Pure text in, text out: no files, no git, no
+``select`` cuts out what one ticket needs, and ``split_spec`` and ``join_spec`` turn a spec
+into the files that approval commits and back. Pure text in, text out: no files, no git, no
 agent, and no other service package. See ``docs/ui-spec.md``.
 """
 
 from spoolhq.services.uispec.claims import check_routes, check_sources, fixed_part, route_parts
 from spoolhq.services.uispec.compare import Change, compare_specs
+from spoolhq.services.uispec.files import (
+    SCREENS_DIR,
+    SPEC_FILE,
+    is_ours,
+    join_spec,
+    split_spec,
+)
 from spoolhq.services.uispec.model import (
     CODES,
     MAX_SCREEN_CHARS,
@@ -38,6 +46,8 @@ __all__ = [
     "ParsedUiSpec",
     "Problem",
     "Reference",
+    "SCREENS_DIR",
+    "SPEC_FILE",
     "Screen",
     "Section",
     "Shell",
@@ -50,9 +60,12 @@ __all__ = [
     "check_sources",
     "compare_specs",
     "fixed_part",
+    "is_ours",
+    "join_spec",
     "parse_ui_spec",
     "quote",
     "route_parts",
     "select",
     "shared_text",
+    "split_spec",
 ]

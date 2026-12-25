@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
-# The planner adds the last twelve when it reviews a plan (``services.planner.overview``).
+# The planner adds the last fourteen when it reviews a plan (``services.planner.overview``).
 ProblemCode = Literal[
     "unknown_dependency",
     "cycle",
@@ -20,6 +20,8 @@ ProblemCode = Literal[
     "unknown_screen",
     "uncovered_screens",
     "ui_shell",
+    "ui_spec_invalid",
+    "ui_spec_edited",
 ]
 
 

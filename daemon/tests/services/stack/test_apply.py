@@ -18,10 +18,18 @@ from spoolhq.services.planner import (
     generate_plan,
     plan_overview,
 )
-from spoolhq.services.projects import ProjectError, load_project
+from spoolhq.services.projects import ProjectError, load_project, save_project
 from spoolhq.services.stack import STACK_FILE, apply, ensure_stack
 from spoolhq.services.tickets import list_tickets
-from tests.conftest import DASHBOARD_PLAN, commit_file, run_git, stack_transcript
+from tests.conftest import (
+    DASHBOARD_PLAN,
+    PNG,
+    REFERENCES,
+    UI_SPEC,
+    commit_file,
+    run_git,
+    stack_transcript,
+)
 
 CHANGED = "changed since the plan was made. Generate the plan again"
 
@@ -132,21 +140,82 @@ def test_approval_makes_the_project_the_creation_job_makes(
 def test_the_users_files_stay(plan: Callable[[], None], git_repo: Path, projects_dir: Path) -> None:
     commit_file(git_repo, "README.md", "Mine\n", "readme")
     commit_file(git_repo, ".gitignore", "secret.txt\n*.log", "ignore")
-    references = git_repo / "docs" / "ui" / "references"
-    references.mkdir(parents=True)
-    (references / "staged.png").write_bytes(b"1")
+    docs = git_repo / "docs"
+    docs.mkdir()
+    (docs / "staged.txt").write_bytes(b"1")
     run_git(git_repo, "add", "docs")
-    (references / "new.png").write_bytes(b"2")
+    (docs / "new.txt").write_bytes(b"2")
     plan()
     approve_plan("demo", projects_dir=projects_dir)
     assert (git_repo / "README.md").read_text(encoding="utf-8") == "Mine\n"
     ignore = (git_repo / ".gitignore").read_text(encoding="utf-8")
     assert ignore == "secret.txt\n*.log\n.venv/\n"
     status = run_git(git_repo, "status", "--porcelain", "--untracked-files=all").splitlines()
-    assert status == ["A  docs/ui/references/staged.png", "?? docs/ui/references/new.png"]
-    assert (references / "staged.png").read_bytes() == b"1"
+    assert status == ["A  docs/staged.txt", "?? docs/new.txt"]
+    assert (docs / "staged.txt").read_bytes() == b"1"
     changed = run_git(git_repo, "show", "--format=", "--name-only", "main").split()
     assert changed == [".copier-answers.yml", ".gitignore", "app/core/main.py"]
+
+
+@pytest.fixture
+def with_ui(empty_project: Path, git_repo: Path, projects_dir: Path) -> Callable[[], None]:
+    """Gives the drafts of ``demo`` a UI spec, and the repository an uncommitted screenshot."""
+
+    def add() -> None:
+        settings = load_project("demo", projects_dir=projects_dir)
+        settings.context.ui_spec = True
+        save_project(settings, projects_dir=projects_dir)
+        (empty_project / "UI.md").write_text(UI_SPEC, encoding="utf-8")
+        record = empty_project / ".spoolhq" / "plan.json"
+        data = json.loads(record.read_text(encoding="utf-8"))
+        record.write_text(json.dumps({**data, "ui_spec": {"done": []}}), encoding="utf-8")
+        image = git_repo / REFERENCES / "new.png"
+        image.parent.mkdir(parents=True)
+        image.write_bytes(PNG)
+
+    return add
+
+
+@pytest.mark.usefixtures("git_identity")
+def test_screenshots_then_the_ui_spec_come_before_the_template(
+    plan: Callable[[], None], with_ui: Callable[[], None], git_repo: Path, projects_dir: Path
+) -> None:
+    plan()
+    with_ui()
+    approve_plan("demo", projects_dir=projects_dir)
+    assert run_git(git_repo, "log", "--format=%s", "main").splitlines() == [
+        f"chore: generate from fixture {spoolhq.__version__}",
+        "docs: UI spec for the approved plan",
+        "docs: add UI reference images",
+        "initial commit",
+    ]
+    assert run_git(git_repo, "status", "--porcelain") == ""
+    assert statuses(projects_dir) == {"ready"}
+
+
+@pytest.mark.usefixtures("git_identity")
+def test_a_template_that_fails_leaves_the_ui_spec_committed(
+    plan: Callable[[], None],
+    with_ui: Callable[[], None],
+    git_repo: Path,
+    projects_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    plan()
+    with_ui()
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise ProjectError("disk full")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(apply, "save_project", fail)
+        message = "cannot apply fixture; nothing changed: disk full. The UI spec is already commit"
+        with pytest.raises(PlannerError, match=message):
+            approve_plan("demo", projects_dir=projects_dir)
+    assert run_git(git_repo, "rev-list", "--count", "main").strip() == "3"
+    assert statuses(projects_dir) == {"draft"}
+    approve_plan("demo", projects_dir=projects_dir)
+    assert run_git(git_repo, "rev-list", "--count", "main").strip() == "4"
 
 
 @pytest.mark.usefixtures("git_identity")
@@ -243,7 +312,7 @@ def test_a_late_failure_puts_everything_back(
         raise ProjectError("disk full") if step == "save_project" else OSError("disk full")
 
     if step == "tickets":
-        monkeypatch.setattr("spoolhq.services.planner.store._replace_all", fail)
+        monkeypatch.setattr("spoolhq.services.planner.approval.replace_all", fail)
     else:
         monkeypatch.setattr(apply, step, fail)
     with pytest.raises(PlannerError, match="cannot apply fixture; nothing changed: disk full"):

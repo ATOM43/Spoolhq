@@ -23,7 +23,7 @@ from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.projects.agent_settings import Budget
 from spoolhq.services.tickets import Ticket, list_tickets, parse_ticket
 from spoolhq.services.uispec import parse_ui_spec
-from tests.conftest import REVIEW_FIXTURES, plan_transcript
+from tests.conftest import REVIEW_FIXTURES, commit_file, plan_transcript, run_git
 
 
 def spec(shell: str = "new") -> str:
@@ -96,10 +96,20 @@ Plan = Callable[..., tuple[PlanResult, FakeRunner]]
 
 
 @pytest.fixture
-def plan(ui_project: Path, projects_dir: Path, home: Path, tmp_path: Path) -> Plan:
+def plan(
+    ui_project: Path,
+    git_repo: Path,
+    projects_dir: Path,
+    home: Path,
+    tmp_path: Path,
+    git_identity: None,
+) -> Plan:
     """Plans ``demo`` with a UI spec, the planner answering with each of ``answers``: tickets,
     a text or a transcript."""
     count = 0
+    (git_repo / "app").mkdir()
+    for source in ("app/Shell.tsx", "app/Compare.tsx"):
+        commit_file(git_repo, source, "x\n", "today's app")
 
     def run(
         *answers: list[dict[str, Any]] | str | Path,
@@ -430,9 +440,19 @@ def test_a_ticket_added_after_the_plan_was_built_gives_no_warning(
     assert warnings(projects_dir) == []
 
 
-@pytest.mark.parametrize("why", ["old draft", "no file", "errors", "switched off"])
-def test_a_draft_without_a_usable_spec_gives_nothing(
-    plan: Plan, ui_project: Path, projects_dir: Path, why: str
+@pytest.mark.parametrize(
+    ("why", "error"),
+    [
+        ("old draft", None),
+        ("switched off", None),
+        ("no file", "the file is missing or empty"),
+        ("not text", "cannot read"),
+        ("errors", "Shell, line 1: must not be empty"),
+        ("no image", "the reference 'docs/gone.png' doesn't exist"),
+    ],
+)
+def test_a_draft_without_a_usable_spec(
+    plan: Plan, ui_project: Path, git_repo: Path, projects_dir: Path, why: str, error: str | None
 ) -> None:
     plan(partial(), partial())
     ui = ui_project / "UI.md"
@@ -444,14 +464,31 @@ def test_a_draft_without_a_usable_spec_gives_nothing(
         (ui_project / PLAN_FILE).write_text(json.dumps(record), encoding="utf-8")
     elif why == "no file":
         ui.unlink()
+    elif why == "not text":
+        ui.write_bytes(b"\xff\xfe")
+    elif why == "no image":
+        ui.write_text(spec().replace("reference: none", "reference: docs/gone.png (current)", 1))
     elif why == "errors":
         ui.write_text("## Shell\n", encoding="utf-8")
     else:
         settings = load_project("demo", projects_dir=projects_dir)
         settings.context.ui_spec = False
         save_project(settings, projects_dir=projects_dir)
-    assert warnings(projects_dir) == []
-    assert plan_overview("demo", projects_dir=projects_dir).problems == ()
+    problems = plan_overview("demo", projects_dir=projects_dir).problems
+    head = run_git(git_repo, "rev-parse", "main")
+    if error is None:
+        assert warnings(projects_dir) == [] and problems == ()
+        assert approve_plan("demo", projects_dir=projects_dir) == ("T01", "T02")
+    else:
+        [problem] = problems
+        assert problem.code == "ui_spec_invalid" and error in problem.message
+        assert problem.message.startswith("UI.md has errors: ")
+        assert problem.message.endswith(". Fix it, or generate the plan again")
+        with pytest.raises(PlanInvalid):
+            approve_plan("demo", projects_dir=projects_dir)
+        listed = list_tickets("demo", projects_dir=projects_dir).tickets
+        assert {ticket.meta.status for ticket in listed} == {"draft"}
+    assert run_git(git_repo, "rev-parse", "main") == head
 
 
 def test_without_a_ui_spec_the_fields_are_cleared(

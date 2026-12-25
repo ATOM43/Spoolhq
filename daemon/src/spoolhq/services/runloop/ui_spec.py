@@ -131,6 +131,8 @@ def _write(
         "routes_without_a_screen": {r.route: r.reason for r in result.routes if r.reason},
         "routes_not_found": list(routes),
     }
+    if committed := read_record(workspace).get("committed"):  # what approval wrote last
+        record["committed"] = committed
     target = workspace / RECORD_FILE
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -222,7 +224,7 @@ def ensure_ui_spec(
                 "the task, the images, the UI files or the prompt changed since "
                 f"{UI_SPEC_FILE} was written; delete it to have a new one written"
             )
-            step = use(before, None, *((why,) if record and changed else ()))
+            step = use(before, None, *((why,) if "inputs" in record and changed else ()))
             return dataclasses.replace(step, reused="edited by you, used as it is")
         if digest == record.get("draft") and not changed:
             step = use(before)

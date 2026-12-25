@@ -1,4 +1,5 @@
-"""Draft ticket files, the hashes that tell which drafts the user edited, and approval.
+"""Draft ticket files, the hashes that tell which drafts the user edited, and what stops a
+draft plan from being approved (``approval.py`` approves it).
 
 ``<workspace>/.spoolhq/plan.json`` records the SHA-256 of every draft the planner wrote.
 On a re-plan a draft whose file still has that hash is the planner's to replace; every
@@ -14,35 +15,28 @@ import logging
 import re
 import threading
 from collections.abc import Collection, Mapping, Sequence
-from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from spoolhq.core.ids import TICKET_ID_RE, id_key, slugify
-from spoolhq.services.notes import ROOT, FolderFiles, NotesHome, notes_home
-from spoolhq.services.planner.checks import GATE, check_problems, declared_gates, marker
-from spoolhq.services.planner.criteria import NO_INTERFACE, ticket_unanchored, unanchored
-from spoolhq.services.planner.model import PlanInvalid, PlannedTicket, PlannerError
-from spoolhq.services.planner.screens import screen_warnings, unknown_screens
+from spoolhq.services.notes import ROOT, NotesHome
+from spoolhq.services.planner.checks import GATE, check_problems, marker
+from spoolhq.services.planner.criteria import NO_INTERFACE, unanchored
+from spoolhq.services.planner.model import PlannedTicket, PlannerError
 from spoolhq.services.planner.setup import setup_problems
-from spoolhq.services.planner.ui_claims import UI_SPEC_FILE
-from spoolhq.services.projects import Project, ProjectError, load_project, project_dir
+from spoolhq.services.projects import Project, project_dir
 from spoolhq.services.projects.yaml_io import dump, to_node
 from spoolhq.services.scheduler import (
     PlanProblem,
     SchedulerError,
-    TicketLockedError,
-    check_transition,
     ticket_files_lock,
     used_ids,
     validate_plan,
 )
 from spoolhq.services.stack import (
-    STACK_FILE,
     Choice,
     PlannedStack,
-    apply_stack,
     can_choose,
     planned_stack,
     read_choice,
@@ -54,12 +48,9 @@ from spoolhq.services.tickets import (
     TicketError,
     TicketListing,
     list_tickets,
-    render_ticket,
     tickets_dir,
 )
-from spoolhq.services.tickets.errors import source_name
 from spoolhq.services.tickets.store import FILE_NAME_RE
-from spoolhq.services.uispec import parse_ui_spec
 
 logger = logging.getLogger(__name__)
 
@@ -183,7 +174,7 @@ def load_existing(project: str, *, projects_dir: Path) -> Existing:
 # --- writing ------------------------------------------------------------------------------
 
 
-def _replace_all(writes: Mapping[Path, str], deletes: Sequence[Path]) -> None:
+def replace_all(writes: Mapping[Path, str], deletes: Sequence[Path]) -> None:
     """Write and delete every file, or change nothing.
 
     Each new text is staged as a hidden temp file next to its target (the tickets store
@@ -322,7 +313,7 @@ def _write_plan(
         record["ui_spec"] = {"done": done}
     writes = {folder / name: text for name, text in files.items()}
     writes[workspace / PLAN_FILE] = json.dumps(record, indent=2) + "\n"
-    _replace_all(writes, [folder / ticket.file_name for ticket in gone])
+    replace_all(writes, [folder / ticket.file_name for ticket in gone])
     return Written(
         ids=tuple(sorted(ids, key=id_key)),
         deleted=tuple(ticket.id for ticket in gone if ticket.id not in ids),
@@ -391,93 +382,3 @@ def waiting_stack(settings: Project, workspace: Path) -> WaitingStack | None:
     if not same or (chosen is not None and not isinstance(setup, str)):
         return WaitingStack(planned_stack(settings, choice), STACK_CHANGED)
     return WaitingStack(planned_stack(settings, choice), None, setup if chosen else None)
-
-
-def screen_findings(
-    settings: Project, workspace: Path, tickets: Sequence[Ticket]
-) -> tuple[list[PlanProblem], list[PlanProblem]]:
-    """The screens of a draft made with a UI spec against ``UI.md`` as it is now: what blocks
-    approval, then the warnings. Both empty for any other plan, and when ``UI.md`` is
-    missing, has errors or is turned off."""
-    if not settings.context.ui_spec or all(t.meta.status != "draft" for t in tickets):
-        return [], []
-    try:
-        plan = json.loads((workspace / PLAN_FILE).read_text(encoding="utf-8"))
-        done = plan["ui_spec"]["done"]
-        spec = parse_ui_spec((workspace / UI_SPEC_FILE).read_text(encoding="utf-8")).spec
-    except (OSError, ValueError, KeyError, TypeError):
-        return [], []
-    if spec is None or not isinstance(done, list):
-        return [], []
-    return unknown_screens(tickets, spec), screen_warnings(tickets, spec, done)
-
-
-def approve_plan(project: str, *, projects_dir: Path) -> tuple[str, ...]:
-    """Move every draft to ``ready`` in one step, after checking the whole plan. A plan
-    made for a chosen template first puts it into the repository, and one for a new stack
-    sets its commands (``apply_stack``).
-
-    ``unanchored_criteria`` never blocks; the flag is stored on each approved ticket.
-    Raises PlanInvalid listing every ``plan_problems`` problem, else PlannerError for
-    refused transitions, a template that can't be applied or ``nothing to approve`` when
-    there are no drafts; then nothing changes. Returns the approved ids. Holds
-    ``ticket_files_lock``.
-    """
-    try:
-        with ticket_files_lock(tickets_dir(project, projects_dir=projects_dir).parent):
-            # Read under the lock: applying a template writes the settings back.
-            settings = load_project(project, projects_dir=projects_dir)
-            return _approve(project, settings, projects_dir)
-    except (TicketError, ProjectError, TicketLockedError) as exc:
-        raise PlannerError(str(exc)) from exc
-
-
-def _approve(project: str, settings: Project, projects_dir: Path) -> tuple[str, ...]:
-    workspace = project_dir(project, projects_dir)
-    waiting = waiting_stack(settings, workspace)
-    if waiting is not None:
-        settings = waiting.stack.settings
-    listing = list_tickets(project, projects_dir=projects_dir)
-    gates, home = declared_gates(settings), notes_home(FolderFiles(settings.repo_path))
-    problems = plan_problems(listing.tickets, listing.invalid, gates=gates, home=home)
-    problems += waiting.setup_problems(listing.tickets) if waiting else []
-    problems += screen_findings(settings, workspace, listing.tickets)[0]
-    if problems:
-        raise PlanInvalid(problems)
-    drafts = [ticket for ticket in listing.tickets if ticket.meta.status == "draft"]
-    if not drafts:
-        raise PlannerError("nothing to approve")
-    refused = []
-    for ticket in drafts:
-        try:
-            check_transition(ticket, "ready", listing.tickets)
-        except SchedulerError as exc:
-            refused.append(str(exc))
-    if refused:
-        raise PlannerError("cannot approve the plan: " + "; ".join(refused))
-    if waiting is not None and waiting.problem:
-        raise PlannerError(waiting.problem)
-    folder = tickets_dir(project, projects_dir=projects_dir)
-    writes: dict[Path, str] = {}
-    for ticket in drafts:
-        ticket.meta.status = "ready"
-        # Recomputed so the flag on the approved ticket reflects the user's edits.
-        ticket.meta.unanchored_criteria = ticket_unanchored(ticket)
-        writes[folder / ticket.file_name] = render_ticket(ticket)
-    applied = (
-        apply_stack(waiting.stack, setup_ticket=waiting.setup, projects_dir=projects_dir)
-        if waiting
-        else nullcontext()
-    )
-    try:
-        with applied:
-            _replace_all(writes, [])
-    except OSError as exc:
-        names = ", ".join(source_name(ticket.file_name) for ticket in drafts)
-        raise PlannerError(f"cannot approve; nothing changed ({names}): {exc}") from exc
-    if waiting is not None:
-        try:
-            (workspace / STACK_FILE).unlink(missing_ok=True)
-        except OSError:  # approved all the same; the next plan ignores the file
-            logger.warning("cannot delete the stored stack", extra={"project": project})
-    return tuple(ticket.id for ticket in drafts)

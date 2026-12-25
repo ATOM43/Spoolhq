@@ -3,7 +3,8 @@
 ``generate_plan()`` runs a read-only agent (Read, Glob, Grep) in the project's
 repository with ``CONTEXT.md``, an optional template description and the tickets that
 must be kept; its ``<plan>`` block is validated in code and written as ``draft`` ticket
-files. ``approve_plan()`` moves every draft to ``ready``; nothing runs before that.
+files. ``approve_plan()`` commits the UI spec and moves every draft to ``ready``; nothing
+runs before that.
 ``plan_overview()`` is the plan's state, size and problems for the Tickets tab.
 ``collect_evidence()`` gathers the concrete values criteria can be anchored to.
 ``draft_tickets()`` drafts 1 to 3 tickets from a short request and writes nothing.
@@ -16,6 +17,7 @@ This package may import ``services.agents``, ``services.context``, ``services.ga
 """
 
 from spoolhq.services.planner.acceptance import Authored, author_cases, check_answer
+from spoolhq.services.planner.approval import approve_plan
 from spoolhq.services.planner.case_rules import Refusal, case_refusal
 from spoolhq.services.planner.checks import check_problems, declared_gates, unvalidated_warning
 from spoolhq.services.planner.draft import (
@@ -54,15 +56,14 @@ from spoolhq.services.planner.store import (
     Existing,
     WaitingStack,
     Written,
-    approve_plan,
     load_existing,
     plan_problems,
     render_draft,
-    screen_findings,
     waiting_stack,
     write_plan,
 )
 from spoolhq.services.planner.ui_claims import UI_SPEC_FILE
+from spoolhq.services.planner.ui_commit import UiCommit, check_ui
 from spoolhq.services.planner.ui_spec import (
     UiSpecResult,
     author_ui_spec,
@@ -78,7 +79,9 @@ from spoolhq.services.planner.validate import CheckedPlan, check_plan, next_id, 
 
 __all__ = [
     "UI_SPEC_FILE",
+    "UiCommit",
     "UiSpecResult",
+    "check_ui",
     "UiSpecView",
     "read_ui_spec",
     "screen_text",
@@ -132,7 +135,6 @@ __all__ = [
     "read_spec",
     "render_draft",
     "render_planner_prompt",
-    "screen_findings",
     "WaitingStack",
     "waiting_stack",
     "Written",

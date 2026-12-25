@@ -61,6 +61,7 @@ const PLANNING: Plan = {
   problems: [],
   warnings: [],
   stack: null,
+  ui_commit: null,
   run: PLAN_RUN,
 };
 const SPEC: UiSpec = {

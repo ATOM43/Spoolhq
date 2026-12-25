@@ -1,16 +1,17 @@
-"""Checks on what an attempt may touch: agent settings (blocked, a security issue) and
-the notes files only SpoolHQ writes (sent back to the agent), and the ticket's changes
-the built-in gates check. All look at the whole branch against a merge base, so main
-moving meanwhile never counts.
+"""Checks on what an attempt may touch: agent settings (blocked, a security issue), the
+notes files, acceptance cases and UI spec only SpoolHQ writes (sent back to the agent), and
+the ticket's changes the built-in gates check. All look at the whole branch against a merge
+base, so main moving meanwhile never counts.
 """
 
 from spoolhq.services.agents import changed_settings, repo_settings_refusal
 from spoolhq.services.gates import FileChange, case_path
-from spoolhq.services.git import changed_paths, run_git
+from spoolhq.services.git import CommitFiles, changed_paths, run_git
 from spoolhq.services.notes import is_notes_path
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.resolutions import resolver_commits
 from spoolhq.services.runs import Attempt, AttemptStatus
+from spoolhq.services.uispec import SCREENS_DIR, SPEC_FILE, is_ours
 
 # Agent settings at any depth (repo_settings.is_settings_path), so git never lists
 # big ignored trees such as node_modules.
@@ -116,9 +117,20 @@ def edited_cases(ctx: RunContext) -> list[str]:
     return sorted(path for path in changed.split("\0") if path and path != own)
 
 
+def edited_ui_spec(ctx: RunContext) -> list[str]:
+    """The committed UI spec's files that the branch adds, changes or deletes, measured like
+    ``edited_cases``; empty when the spec there isn't SpoolHQ's."""
+    base = merge_base(ctx)
+    if not is_ours(CommitFiles(ctx.worktree.path, base).read(SPEC_FILE) or ""):
+        return []
+    args = ("diff", "--name-only", "--no-renames", "-z", f"{base}...HEAD")
+    changed = _git(ctx, *args, "--", SPEC_FILE, SCREENS_DIR)
+    return sorted(path for path in changed.split("\0") if path)
+
+
 def protected_edit(ctx: RunContext) -> str | None:
     """Why the attempt goes back to the agent for touching what only SpoolHQ or the user
-    writes (notes files, acceptance cases), or ``None``."""
+    writes (notes files, acceptance cases, the approved UI spec), or ``None``."""
     if files := edited_notes(ctx):
         edited = f"The agent edited notes files: {', '.join(files)}"
         return f"{edited}; put progress and decisions in the run note instead"
@@ -126,6 +138,11 @@ def protected_edit(ctx: RunContext) -> str | None:
         return (
             f"The agent changed its acceptance cases: {', '.join(files)}; make them pass "
             "without editing anything under " + ctx.project.gates.acceptance_dir
+        )
+    if files := edited_ui_spec(ctx):
+        return (
+            f"The agent changed the approved UI spec: {', '.join(files)}; put them back and "
+            "build what the spec says"
         )
     return None
 

@@ -135,6 +135,7 @@ const PLAN: Plan = {
   problems: [],
   warnings: [],
   stack: null,
+  ui_commit: null,
   run: null,
 };
 

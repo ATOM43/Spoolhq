@@ -12,10 +12,10 @@ from spoolhq.services.agents import FakeRunner
 from spoolhq.services.planner import (
     PlannerError,
     PlanResult,
+    approval,
     approve_plan,
     generate_plan,
     plan_overview,
-    store,
 )
 from spoolhq.services.projects import ProjectError, load_project
 from spoolhq.services.scheduler.create import used_ids
@@ -208,7 +208,7 @@ def test_a_failure_in_approval_leaves_everything(
         raise ProjectError("disk full") if step == "save_project" else OSError("disk full")
 
     before = state()
-    owner, name = (store, "_replace_all") if step == "tickets" else (apply, step)
+    owner, name = (approval, "replace_all") if step == "tickets" else (apply, step)
     monkeypatch.setattr(owner, name, fail)
     with pytest.raises(PlannerError, match="cannot apply the new stack; nothing changed: disk"):
         approve_plan("demo", projects_dir=projects_dir)

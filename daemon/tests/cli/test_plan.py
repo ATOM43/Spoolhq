@@ -10,6 +10,8 @@ from spoolhq.services.projects import RoleSettings, load_project, save_project
 from tests.conftest import (
     DASHBOARD_PLAN,
     FIXTURES_DIR,
+    PNG,
+    REFERENCES,
     FakeBackend,
     dashboard_plan,
     design_answer,
@@ -473,7 +475,11 @@ def test_a_new_stack_is_printed_with_the_plan_and_at_approval(
 
 
 def test_a_plan_with_a_ui_shows_its_screens(
-    ui_project: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ui_project: Path,
+    git_repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    git_identity: None,
 ) -> None:
     design = plan_transcript(tmp_path / "design.jsonl", design_answer())
     use_planner(monkeypatch, design, DASHBOARD_PLAN)
@@ -483,10 +489,21 @@ def test_a_plan_with_a_ui_shows_its_screens(
     assert "app shell, home  Repository and tooling" in lines[1]
     assert lines[-2:] == ["problems:", "  none"]
 
-    ui = ui_project / "UI.md"
+    ui, spec = ui_project / "UI.md", (ui_project / "UI.md").read_text("utf-8")
     ui.write_text(ui.read_text("utf-8").replace("Screen: home", "Screen: parts"), "utf-8")
     shown = runner.invoke(app, ["plan", "show", "demo"]).stdout
     assert "  T01 names the screen 'home', which UI.md doesn't have." in shown
     assert shown.endswith("note: No ticket builds: parts\n")
     refused = runner.invoke(app, ["plan", "approve", "demo"])
     assert refused.exit_code == 1 and "names the screen 'home'" in refused.output
+
+    ui.write_text(spec, "utf-8")
+    image = git_repo / REFERENCES / "a.png"
+    image.parent.mkdir(parents=True)
+    image.write_bytes(PNG)
+    approved = runner.invoke(app, ["plan", "approve", "demo"])
+    assert approved.exit_code == 0, approved.output
+    lines = approved.stdout.splitlines()
+    assert lines[0].startswith("committed 1 image from docs/ui/references (")
+    assert lines[1].startswith("committed the UI spec to docs/ui (")
+    assert lines[2].startswith("approved 18 tickets")

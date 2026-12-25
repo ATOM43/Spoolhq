@@ -91,7 +91,7 @@ A wrong answer is asked again once, with all errors. After a second one planning
 
 **The changes since the last spec** are found by plain code (`compare_specs` in `services/uispec/compare.py`), which matches the screens by id: a screen that is gone or there for the first time, another route, another status (`new` to `existing` reads as "built since"), other source files, and the shell's status and source files. Labels and text are not compared: the new spec is written from the code, so it is the one that counts. A change is one between two specs, so it can also come from the task or from the agent naming another file of the same page.
 
-**The draft** is `<workspace>/UI.md`. `<workspace>/.spoolhq/ui-spec.json` records its hash, the hash of its inputs, the time, what each image shows, why an image is unused, the skipped files, the changes since the last spec, the reasons given for routes without a screen and the routes that weren't found. The inputs are the task's text, each image's path and content, the prompt template's text, the template description, the path and git object id of each UI file, from the index, and the routes found by code with their files, since a route can live in a `.ts` file. So a merged UI ticket causes a new run at the next plan, and a backend change doesn't.
+**The draft** is `<workspace>/UI.md`. `<workspace>/.spoolhq/ui-spec.json` records its hash, the hash of its inputs, the time, what each image shows, why an image is unused, the skipped files, the changes since the last spec, the reasons given for routes without a screen, the routes that weren't found and, once a plan was approved, the hashes of the committed files. The inputs are the task's text, each image's path and content, the prompt template's text, the template description, the path and git object id of each UI file, from the index, and the routes found by code with their files, since a route can live in a `.ts` file. So a merged UI ticket causes a new run at the next plan, and a backend change doesn't.
 
 | `UI.md` | Inputs | What happens |
 | --- | --- | --- |
@@ -218,11 +218,13 @@ A missing screen never costs a plan that is fine otherwise. If the second answer
 
 | Code | Blocks | Meaning |
 | --- | --- | --- |
+| `ui_spec_invalid` | yes, in approval too | `UI.md` is missing, can't be read or has an error (a missing image or source file included), or its files can't go [into the repository](#approving-a-plan-with-a-ui) |
 | `unknown_screen` | yes, in approval too | An open ticket names a screen that `UI.md` doesn't have |
 | `uncovered_screens` | no | One warning that names every `new` or `changed` screen no ticket builds |
 | `ui_shell` | no | A `new` or `changed` shell isn't built by exactly one ticket, or a ticket with screens doesn't depend on the ticket of a `new` one |
+| `ui_spec_edited` | no | A committed file of the UI spec isn't as SpoolHQ wrote it, and approving replaces or deletes it; one warning per file |
 
-A ticket that gets `done` while the draft waits still counts; one that was done before doesn't. A draft from before T104, a missing `UI.md`, one with errors and `context.ui_spec: false` give none of these.
+A ticket that gets `done` while the draft waits still counts; one that was done before doesn't. A draft from before T104 and `context.ui_spec: false` give none of these.
 
 A prompt of your own (`prompts/planner.md.j2`) has to ask for both fields when the project has a UI, or a plan with a `new` or `changed` shell is refused.
 
@@ -292,7 +294,20 @@ What that pass writes is kept as written, emoji and accents included. A characte
 
 **`undeclared_interface` never blocks either** (T83). The planner gives every ticket an `interface`: the routes and commands it adds or changes, with paths and field names it chooses where the spec doesn't fix them, or `[]` for none. The draft carries it as an `## Interface` section ([ticket format](ticket-format.md#interface)), `No external interface.` for `[]`. A generated ticket (with a `needs_examples` key) whose body has no non-empty `## Interface` section is listed in the plan overview's `warnings` as `undeclared_interface`, named by its id and title, and the banner lists it apart from the unanchored ones. Nothing guesses from the scope which tickets have external behaviour, as for `unanchored_criteria`: the declaration is the signal, and a planner that leaves `interface` out gets the warning instead of a retry. A hand-written ticket is exempt. An interface you edit in a draft survives a re-plan (the edited draft is kept) and approval (only `status` changes).
 
-**A plan made with a chosen template** applies it first, in the app and in the CLI alike (`apply_stack`):
+### Approving a plan with a UI
+
+**A plan made with a UI spec** commits it, in the app and in the CLI alike (`services/planner/ui_commit.py`). After all checks, and before the stack and the tickets:
+
+1. **New reference images.** While the default branch is checked out, the untracked PNG and JPEG files in `context.ui_references_dir` that git doesn't ignore are committed on their own, as `docs: add UI reference images`. No other file is ever added: anything else that is uncommitted, a staged image included, stops the approval with `repo … has uncommitted changes; commit or stash them first`, before the first commit. With another branch checked out the images stay as they are.
+2. **The spec's [files](ui-spec.md#the-committed-files)** go to the default branch in one commit, `docs: UI spec for the approved plan`. `commit_files` writes it in a temporary worktree, never through a link, and only fast-forwards the branch. If a ticket merged meanwhile, the files are compared with the new state and tried again, at most 3 times. Without a change there is no commit, and the checkout may then have uncommitted changes.
+
+If a commit fails, no ticket changes and the message says why. If a later step fails, the commits stay, the message ends with `The UI spec is already committed`, and approving again makes no second commit. `ui-spec.json` records the SHA-256 of each committed file under `committed`; that is how the next draft knows that you changed one on the default branch (`docs/ui/screens/demands.md was changed after SpoolHQ wrote it. Approving replaces it`). A plan with `No UI` commits nothing and leaves committed files as they are. The approve dialog says beforehand what is committed, and `spool plan approve` prints each commit.
+
+Tickets [can't change the files](run-loop.md#the-approved-ui-spec).
+
+### Approving a plan with a stack
+
+**A plan made with a chosen template** applies it first (after the UI spec), in the app and in the CLI alike (`apply_stack`):
 
 1. The plan and the [conditions](#choosing-the-stack) are checked again. If the project changed: `The repository or project.yaml changed since the plan was made. Generate the plan again` (`stack_changed` in the plan's problems).
 2. The template is rendered into a temp folder, and every file is checked before one is written. A file that is already tracked stays as it is; only `.gitignore` gets the lines it lacks. An untracked file in the way, a `.gitignore` with uncommitted changes and a path through a link are refused by name.
@@ -302,7 +317,7 @@ What that pass writes is kept as written, emoji and accents included. A characte
 
 **A plan made for a new stack** leaves the repository as it is. After the same checks, `project.yaml` gets the commands, and `<workspace>/.spoolhq/setup.json` the setup ticket's id, the languages and the dependencies: approving the plan approves those for that ticket. Then the drafts become `ready`. `setup.json` is the only source of the [setup ticket's rules](run-loop.md#the-setup-ticket), and no later ticket gets its id.
 
-If a step fails, the repository, `project.yaml`, `TEMPLATE.md`, `setup.json` and the tickets are put back, and the error says what failed: `cannot apply fastapi-react; nothing changed: …`. The template's commands don't run here; the first ticket's gates run them.
+If a step fails, the repository, `project.yaml`, `TEMPLATE.md`, `setup.json` and the tickets are put back, and the error says what failed: `cannot apply fastapi-react; nothing changed: …`. The UI spec's commits stay. The template's commands don't run here; the first ticket's gates run them.
 
 ## Each item says how it is checked
 
@@ -323,7 +338,7 @@ Tickets drafted from a request (Add ticket) don't ask for checks yet; their item
 | --- | --- |
 | `spool plan generate <project> [--template-description FILE]` | [Chooses the stack](#choosing-the-stack) of an empty project and prints it with its reason, a new stack with its dependencies. Runs the [design run](#the-design-run) when one is needed, then the planner (with the stored `TEMPLATE.md` when no file is given) and prints the number of drafts written with their hours, the kept and deleted tickets, the critical path and any plan problems. Exits 1 with the error if the plan fails. |
 | `spool plan show <project>` | The drafts with their estimates, dependencies and, with a UI, their screens, the total, and the plan problems (or `none`). |
-| `spool plan approve <project>` | Puts a chosen template into the repository, or approves a new stack's dependencies for its setup ticket, and prints what it set. Moves every draft to `ready` and writes the generated tickets' acceptance cases, or exits 1 naming every problem. |
+| `spool plan approve <project>` | Commits the plan's [UI spec](#approving-a-plan-with-a-ui) and new reference images and prints both commits. Puts a chosen template into the repository, or approves a new stack's dependencies for its setup ticket, and prints what it set. Moves every draft to `ready` and writes the generated tickets' acceptance cases, or exits 1 naming every problem. |
 
 They run locally; the daemon is not needed. `generate` uses your logged-in `claude`, like `spool review`.
 

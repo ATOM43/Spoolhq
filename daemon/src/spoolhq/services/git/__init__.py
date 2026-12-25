@@ -16,7 +16,7 @@ from spoolhq.services.git.diffstat import (
     parse_numstat,
     staged_changes,
 )
-from spoolhq.services.git.direct import commit_file
+from spoolhq.services.git.direct import BranchMovedError, commit_file, commit_files
 from spoolhq.services.git.integrate import (
     MergeIn,
     advance,
@@ -101,7 +101,9 @@ from spoolhq.services.git.worktrees import (
 )
 
 __all__ = [
+    "BranchMovedError",
     "commit_file",
+    "commit_files",
     "ChangedFile",
     "CommitFiles",
     "MergeIn",

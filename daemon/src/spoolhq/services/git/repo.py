@@ -5,6 +5,7 @@ None of these changes the repository. ``ensure_clean`` and
 from a repository with nothing uncommitted and no rebase or merge half done.
 """
 
+from collections.abc import Collection
 from pathlib import Path
 
 from spoolhq.services.git.diffstat import parse_numstat
@@ -83,10 +84,13 @@ def default_branch_sha(repo: Path, branch: str) -> str:
     return sha
 
 
-def status_entries(repo: Path) -> list[str]:
-    """``git status`` entries (``" M src/a.py"``, ``"?? notes.txt"``); ignored files excluded."""
+def status_entries(repo: Path, *, untracked: str = "normal") -> list[str]:
+    """``git status`` entries (``" M src/a.py"``, ``"?? notes.txt"``); ignored files excluded.
+    ``untracked="all"`` lists each file of an untracked folder."""
     output = (
-        run_git(["status", "--porcelain=v1", "-z", "--untracked-files=normal"], repo).check().stdout
+        run_git(["status", "--porcelain=v1", "-z", f"--untracked-files={untracked}"], repo)
+        .check()
+        .stdout
     )
     fields = output.split("\0")
     entries: list[str] = []
@@ -105,9 +109,11 @@ def status_entries(repo: Path) -> list[str]:
     return entries
 
 
-def ensure_clean(repo: Path) -> None:
-    """Raise DirtyRepoError if ``repo`` has tracked, staged or untracked (not ignored) changes."""
-    entries = status_entries(repo)
+def ensure_clean(repo: Path, *, besides: Collection[str] = ()) -> None:
+    """Raise DirtyRepoError if ``repo`` has tracked, staged or untracked (not ignored) changes.
+    The untracked files ``besides`` don't count."""
+    entries = status_entries(repo, untracked="all" if besides else "normal")
+    entries = [entry for entry in entries if entry not in {f"?? {path}" for path in besides}]
     if not entries:
         return
     lines = [f"  {entry}" for entry in entries[:MAX_LISTED_CHANGES]]

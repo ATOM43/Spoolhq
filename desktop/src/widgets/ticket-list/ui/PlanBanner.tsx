@@ -86,6 +86,18 @@ function StackDependencies({ stack }: { stack: NonNullable<Plan["stack"]> }) {
   );
 }
 
+/** What approving commits for the UI, before the tickets become Ready. */
+function uiCommitText(commit: Plan["ui_commit"]): string {
+  if (!commit) {
+    return "";
+  }
+  const images = commit.images.length;
+  const spec = commit.spec ? "SpoolHQ commits the UI spec to docs/ui. " : "";
+  return images === 0
+    ? spec
+    : `${spec}${spec ? "It also" : "SpoolHQ"} commits ${plural(images, "screenshot")} from ${commit.folder}. ${images === 1 ? "It becomes" : "They become"} part of the repository. `;
+}
+
 /** The draft banner: size, problems and never-blocking warnings as links,
  * Approve plan (D4) and Re-plan. */
 export function PlanBanner({
@@ -124,8 +136,9 @@ export function PlanBanner({
   // About the whole plan, so there is no ticket to open.
   const wholePlan = plan.warnings.filter(
     (w) =>
-      ["ui_spec", "uncovered_screens", "ui_shell"].includes(w.code) &&
-      w.ticket_ids.length === 0,
+      ["ui_spec", "uncovered_screens", "ui_shell", "ui_spec_edited"].includes(
+        w.code,
+      ) && w.ticket_ids.length === 0,
   );
   const count = plural(plan.ticket_count, "ticket");
   const summary = approvalSummary(tickets);
@@ -283,7 +296,7 @@ export function PlanBanner({
       <ConfirmDialog
         open={confirm === "approve"}
         title={`Approve ${count}?`}
-        consequence={`${applies}The tickets become Ready. Nothing runs until you press Run next or Run all, and you can still edit a Ready ticket before it starts.`}
+        consequence={`${uiCommitText(plan.ui_commit)}${applies}The tickets become Ready. Nothing runs until you press Run next or Run all, and you can still edit a Ready ticket before it starts.`}
         action={`Approve ${count}`}
         onCancel={() => {
           setConfirm(null);

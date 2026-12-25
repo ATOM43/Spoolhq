@@ -90,7 +90,8 @@ def test_from_an_empty_project_to_ready_tickets(
     assert len(plans.approve("demo")) == 18
     tickets = list_tickets("demo", projects_dir=projects_dir).tickets
     assert {ticket.meta.status for ticket in tickets} == {"ready"}
-    assert run_git(git_repo, "rev-list", "--count", "main").strip() == "2"
+    # The UI spec, then the template.
+    assert run_git(git_repo, "rev-list", "--count", "main").strip() == "3"
     assert load_project("demo", projects_dir=projects_dir).commands.test is not None
     plans.close()
 

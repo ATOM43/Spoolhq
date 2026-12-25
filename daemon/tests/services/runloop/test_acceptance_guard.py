@@ -10,7 +10,8 @@ import pytest
 from spoolhq.services.notes import ROOT
 from spoolhq.services.runloop.guards import attempt_message, edited_cases, protected_edit
 from spoolhq.services.runloop.model import RunContext
-from tests.conftest import commit_file, run_git
+from spoolhq.services.uispec import UiSpec, parse_ui_spec, split_spec
+from tests.conftest import UI_SPEC, commit_file, run_git
 
 pytestmark = pytest.mark.usefixtures("git_identity")
 
@@ -107,6 +108,60 @@ def test_adding_a_case_file_is_refused_too(git_repo: Path) -> None:
     base = branch(git_repo)
     commit_file(git_repo, "tests/acceptance/T09.yaml", "ticket: T09\n", attempt_message("T01", 1))
     assert edited_cases(ctx(git_repo, base)) == ["tests/acceptance/T09.yaml"]
+
+
+SPEC = split_spec(parse_ui_spec(UI_SPEC).spec or UiSpec(), {})
+HOME = "docs/ui/screens/home.md"
+
+
+def ui_branch(repo: Path, spec: dict[str, str] = SPEC) -> str:
+    """``main`` with the approved UI spec, then the ticket's branch."""
+    (repo / "docs" / "ui" / "screens").mkdir(parents=True)
+    for path, text in spec.items():
+        base = commit_file(repo, path, text, "docs: UI spec for the approved plan")
+    run_git(repo, "checkout", "--quiet", "-b", "feat")
+    return base
+
+
+@pytest.mark.parametrize("change", ["edit", "add", "delete"])
+def test_changing_the_approved_ui_spec_is_refused(git_repo: Path, change: str) -> None:
+    base, path = ui_branch(git_repo), HOME
+    if change == "delete":
+        run_git(git_repo, "rm", "--quiet", path)
+        run_git(git_repo, "commit", "--quiet", "--no-verify", "-m", attempt_message("T01", 1))
+    else:
+        path = path if change == "edit" else "docs/ui/screens/more.md"
+        commit_file(git_repo, path, "mine\n", attempt_message("T01", 1))
+    assert protected_edit(ctx(git_repo, base)) == (
+        f"The agent changed the approved UI spec: {path}; put them back and build what the spec"
+        " says"
+    )
+
+
+def test_a_ui_spec_that_isnt_spoolhqs_may_be_changed(git_repo: Path) -> None:
+    base = ui_branch(git_repo, {"docs/ui/spec.md": "# Our UI\n", HOME: SPEC[HOME]})
+    commit_file(git_repo, HOME, "mine\n", attempt_message("T01", 1))
+    commit_file(git_repo, "docs/ui/spec.md", "mine\n", attempt_message("T01", 1))
+    assert protected_edit(ctx(git_repo, base)) is None
+
+
+def test_reference_images_may_be_changed(git_repo: Path) -> None:
+    base = ui_branch(git_repo)
+    (git_repo / "docs/ui/references").mkdir()
+    commit_file(git_repo, "docs/ui/references/a.png", "x", attempt_message("T01", 1))
+    assert protected_edit(ctx(git_repo, base)) is None
+
+
+def test_a_branch_from_before_the_approval_isnt_blamed_for_the_spec(git_repo: Path) -> None:
+    base = run_git(git_repo, "rev-parse", "main").strip()
+    run_git(git_repo, "branch", "early")
+    ui_branch(git_repo)
+    run_git(git_repo, "checkout", "--quiet", "early")
+    commit_file(git_repo, "hello.py", "x = 1\n", attempt_message("T01", 1))
+    assert protected_edit(ctx(git_repo, base)) is None
+    run_git(git_repo, "merge", "--quiet", "--no-edit", "-m", "spool: merge main", "feat")
+    run_git(git_repo, "branch", "--force", "main", "feat")
+    assert protected_edit(ctx(git_repo, base)) is None
 
 
 def test_main_changing_the_cases_meanwhile_does_not_count(git_repo: Path) -> None:

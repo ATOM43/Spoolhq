@@ -485,3 +485,19 @@ def test_a_draft_of_an_older_format_is_replaced_without_being_sent(
     (ui_project / RECORD_FILE).write_text(json.dumps(record), "utf-8")
     runner, _ = plan(design_answer(EXISTING, None, ROUTES))
     assert len(runner.calls) == 2 and "earlier_decisions" not in runner.calls[0][0]
+
+
+def test_a_design_run_keeps_the_hashes_of_the_committed_files(
+    plan: Plan, ui_project: Path, registry: RunRegistry
+) -> None:
+    record = ui_project / RECORD_FILE
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text(json.dumps({"committed": {"docs/ui/spec.md": "1"}}), "utf-8")
+    # Such a record has no inputs, so a draft of the user's is not called outdated.
+    (ui_project / "UI.md").write_text(NO_UI, "utf-8")
+    _, run = plan()
+    assert "changed since" not in "".join(phases(registry, run))
+    (ui_project / "UI.md").unlink()
+    plan(design_answer())
+    data = json.loads(record.read_text("utf-8"))
+    assert data["committed"] == {"docs/ui/spec.md": "1"} and data["draft"]

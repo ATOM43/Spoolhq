@@ -4,7 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from spoolhq.services.git import GitError, RepoNotReadyError, commit_file
+from spoolhq.services.git import (
+    BranchMovedError,
+    GitError,
+    RepoNotReadyError,
+    commit_file,
+    commit_files,
+)
 from tests.conftest import run_git
 
 pytestmark = pytest.mark.usefixtures("git_identity")
@@ -35,6 +41,19 @@ def test_a_branch_not_checked_out_moves_by_update_ref(git_repo: Path) -> None:
     assert not (git_repo / "a.yaml").exists()
 
 
+def test_several_files_and_a_deletion_are_one_commit(git_repo: Path) -> None:
+    commit_file(git_repo, "main", "docs/old.md", b"x\n", "spool: x")
+    base = run_git(git_repo, "rev-parse", "main").strip()
+    files = {"docs/a.md": b"a\n", "b.md": b"b\n", "docs/old.md": None}
+    sha = commit_files(git_repo, "main", files, "spool: y", base=base)
+    changed = run_git(git_repo, "show", "--format=%P", "--name-status", "main").split()
+    assert changed == [base, "A", "b.md", "A", "docs/a.md", "D", "docs/old.md"]
+    assert sha is not None and not (git_repo / "docs" / "old.md").exists()
+    with pytest.raises(BranchMovedError, match="main moved while SpoolHQ was committing c.md"):
+        commit_files(git_repo, "main", {"c.md": b"c\n"}, "spool: z", base=base)
+    assert run_git(git_repo, "rev-parse", "main").strip() == sha
+
+
 def test_a_dirty_main_checkout_or_a_missing_branch_is_refused(git_repo: Path) -> None:
     (git_repo / "dirty.txt").write_text("x", encoding="utf-8")
     with pytest.raises(RepoNotReadyError):
@@ -55,5 +74,5 @@ def test_a_path_through_a_symlink_out_of_the_repo_is_refused(
     run_git(git_repo, "add", "tests")
     run_git(git_repo, "commit", "--quiet", "--no-verify", "-m", "link")
     with pytest.raises(GitError, match="leaves the repository through a symlink"):
-        commit_file(git_repo, "main", "tests/T01.yaml", b"x\n", "spool: x")
+        commit_file(git_repo, "main", "tests/new/T01.yaml", b"x\n", "spool: x")
     assert list(outside.iterdir()) == []

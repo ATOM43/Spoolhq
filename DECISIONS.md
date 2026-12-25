@@ -805,3 +805,8 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 799 · Resume takes a run id, and a timer only resumes the run it was set for · docs/decisions/runloop.md
 800 · Quitting the app cancels only working runs · docs/decisions/runloop.md
 801 · An interrupted run has its own state in the project header · docs/decisions/desktop.md
+802 · Approval commits the UI spec as SpoolHQ's own files, one per screen · docs/decisions/projects-tickets.md
+803 · A finished screen keeps its description unless the new spec has one · docs/decisions/projects-tickets.md
+804 · A plan with a UI is approved only with a readable `UI.md` · docs/decisions/projects-tickets.md
+805 · The UI's commits come before the stack and the tickets, and stay when a later step fails · docs/decisions/projects-tickets.md
+806 · A ticket can't change the approved UI spec · docs/decisions/runloop.md

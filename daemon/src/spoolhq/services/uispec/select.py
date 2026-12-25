@@ -36,7 +36,7 @@ def check_references(spec: UiSpec, images: Collection[str]) -> list[Problem]:
 
 def shared_text(spec: UiSpec) -> str:
     """The shared sections in the file's order, exactly as written."""
-    return _joined([section.text for section in spec.shared])
+    return joined([section.text for section in spec.shared])
 
 
 def select(spec: UiSpec, screen_ids: Collection[str]) -> str:
@@ -51,10 +51,10 @@ def select(spec: UiSpec, screen_ids: Collection[str]) -> str:
             f"unknown screen {', '.join(unknown)}; the spec has: {', '.join(known) or 'no screens'}"
         )
     screens = [screen.text for screen in spec.screens if screen.id in screen_ids]
-    return _joined([section.text for section in spec.shared] + screens)
+    return joined([section.text for section in spec.shared] + screens)
 
 
-def _joined(texts: list[str]) -> str:
+def joined(texts: list[str]) -> str:
     """The sections in a row. The file's last one may lack its line ending, which it
     needs when another follows, or that one's heading would end up on its last line."""
     ended = [

@@ -242,7 +242,7 @@ def test_a_plan_being_written_is_never_seen_half_done(
             seen.append(jobs.approve("demo"))
 
     thread = threading.Thread(target=act)
-    real = store._replace_all
+    real = store.replace_all
 
     def slow(writes: dict[Path, str], deletes: list[Path]) -> None:
         if not thread.ident:
@@ -251,7 +251,7 @@ def test_a_plan_being_written_is_never_seen_half_done(
             assert seen == []
         real(writes, deletes)
 
-    monkeypatch.setattr(store, "_replace_all", slow)
+    monkeypatch.setattr(store, "replace_all", slow)
     assert go(jobs, registry).status is RunStatus.DONE
     thread.join(20)
     assert not thread.is_alive()
