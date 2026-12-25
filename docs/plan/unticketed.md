@@ -372,3 +372,4 @@ A follow-up to [T95](T95-the-automatic-block-resolver.md).
 
 - **`scripts/ci_wait.py`:** one failed `gh run list` or `gh run view` ended the wait with a traceback that hid gh's reason. A failed poll is now repeated at the next one, and five in a row end the wait with exit code 2 and gh's own text. Every other failed call ends the same way at once; `gh workflow run` is never repeated, since it would start a second run.
 - **`project.yaml: project.yaml: …`:** for a problem with the whole file, such as a YAML syntax error, the daemon's `settings_error.message` kept the prefix the app adds. It no longer does, as for a problem with one field. The Settings tab had the same doubling and now says "Couldn't load the settings: project.yaml: …".
+- **Found by CI on the way (T122):** a run started at the very moment its project was deleted got a 500, since the run log could no longer be opened. The API now answers 409 whenever a run log can't be opened.

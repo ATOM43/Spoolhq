@@ -19,6 +19,7 @@ from starlette.responses import JSONResponse
 from spoolhq.services.planner import PlanInvalid
 from spoolhq.services.projects import ProjectError, ProjectValidationError, split_error
 from spoolhq.services.runloop import RunLoopError
+from spoolhq.services.runs import RunLogError
 from spoolhq.services.scheduler import (
     PlanProblem,
     SchedulerError,
@@ -128,7 +129,13 @@ async def _validation_error(request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse(body.model_dump(exclude_none=True), 422)
 
 
+async def _run_log_error(request: Request, exc: Exception) -> JSONResponse:
+    """A run log that can't be opened: broken, or its project was deleted meanwhile."""
+    return error_response(409, "conflict", str(exc))
+
+
 def install(app: FastAPI) -> None:
     app.add_exception_handler(ApiError, _api_error)
+    app.add_exception_handler(RunLogError, _run_log_error)
     app.add_exception_handler(HTTPException, _http_error)
     app.add_exception_handler(RequestValidationError, _validation_error)

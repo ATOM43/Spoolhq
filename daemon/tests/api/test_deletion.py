@@ -235,6 +235,23 @@ def test_a_run_that_was_about_to_start_finds_nothing_and_brings_nothing_back(
     assert not state(app_client).runloop.active("demo")
 
 
+def test_a_run_whose_project_goes_before_its_run_log_is_opened_is_refused(
+    app_client: TestClient, token: str, run_project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs, answers = state(app_client).runs, []
+
+    def open_late(workspace: Path) -> Any:
+        monkeypatch.undo()
+        answers.append(delete(app_client, token).status_code)
+        return runs.open(workspace)
+
+    monkeypatch.setattr(runs, "open", open_late)
+    refused = app_client.post(f"{URL}/run/next", headers=auth(token))
+    assert (answers, refused.status_code) == ([200], 409)
+    assert "run log" in refused.json()["error"]["message"]
+    assert not run_project.exists()
+
+
 def test_a_run_and_a_deletion_at_once_never_both_win(
     app_client: TestClient, token: str, run_project: Path
 ) -> None:
