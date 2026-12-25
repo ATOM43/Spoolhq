@@ -2,9 +2,9 @@
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Any, Self
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 
 from spoolhq.services.git import GitError, branch_sha, checked_out, run_git
 from spoolhq.services.projects import (
@@ -16,6 +16,7 @@ from spoolhq.services.projects import (
     parse_project,
 )
 from spoolhq.services.projects.yaml_io import write_atomic
+from spoolhq.services.stack.new_stack import NEW_STACK_COMMANDS, Line, NewStack
 from spoolhq.services.templates import (
     TemplateContract,
     TemplateError,
@@ -26,11 +27,14 @@ from spoolhq.services.templates import (
 )
 
 STACK_FILE = ".spoolhq/stack.json"
-MAX_REASON = 300
 PLAN_FIRST = "Generate a plan first; it chooses the stack"
 NOT_THERE_YET = (
     "This template isn't in the repository yet: SpoolHQ puts it there before the first"
     " ticket, so none of its files can be read or named as a source.\n\n"
+)
+NO_CODE_YET = (
+    "No template: the project is built from nothing on the stack below, so there are no files"
+    " to read or to name as a source.\n\n"
 )
 
 
@@ -85,30 +89,26 @@ def check_choosable(settings: Project, *, projects_dir: Path) -> None:
 # --- the choice -------------------------------------------------------------------------
 
 
-def _reason(value: str) -> str:
-    value = value.strip()
-    if not value or not all(char.isprintable() or char == "\u00a0" for char in value):
-        raise ValueError("must be one non-empty line")
-    if len(value) > MAX_REASON:
-        raise ValueError(f"has {len(value)} characters, at most {MAX_REASON}")
-    return value
-
-
-Reason = Annotated[str, AfterValidator(_reason)]
-
-
 class Choice(BaseModel):
-    """``stack.json``."""
+    """``stack.json``: exactly one of ``template`` and ``stack``."""
 
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
-    template: str
+    template: str | None
+    stack: NewStack | None = None
+    """What the project is set up with when no template fits."""
     version: str
-    """SpoolHQ's, when the template was chosen."""
-    reason: Reason
+    """SpoolHQ's, when the choice was made."""
+    reason: Line
     """The agent's (untrusted)."""
     inputs: str
     """The hash of the spec, the prompt and the templates' contracts."""
+
+    @model_validator(mode="after")
+    def _one(self) -> Self:
+        if (self.template is None) == (self.stack is None):
+            raise ValueError("needs a template or a stack")
+        return self
 
 
 def read_choice(workspace: Path) -> Choice | None:
@@ -117,7 +117,7 @@ def read_choice(workspace: Path) -> Choice | None:
         choice = Choice.model_validate_json((workspace / STACK_FILE).read_bytes())
     except (OSError, ValidationError):
         return None
-    return choice if choice.template in builtin_names() else None
+    return choice if choice.stack or choice.template in builtin_names() else None
 
 
 def write_choice(workspace: Path, choice: Choice) -> None:
@@ -134,29 +134,52 @@ def write_choice(workspace: Path, choice: Choice) -> None:
 
 @dataclass(frozen=True)
 class PlannedStack:
-    """A chosen template that isn't applied yet."""
+    """A chosen template or a new stack that isn't applied yet."""
 
     choice: Choice
-    contract: TemplateContract
+    contract: TemplateContract | None
+    """The template's; None for a new stack."""
     settings: Project
     """The project's settings as approval will write them; until then only in memory."""
 
     @property
+    def label(self) -> str:
+        return self.choice.template or "the new stack"
+
+    @property
+    def summary(self) -> str | None:
+        """The template's, or the agent's (untrusted) for a new stack."""
+        if self.choice.stack is not None:
+            return self.choice.stack.summary
+        return self.contract.summary if self.contract else None
+
+    @property
+    def description(self) -> str | None:
+        """The template's, for the planner."""
+        return self.contract.description if self.contract else None
+
+    @property
     def design_description(self) -> str:
-        """The template for the design run, which may only name files that are there."""
-        return NOT_THERE_YET + self.contract.description
+        """The stack for the design run, which may only name files that are there."""
+        if self.choice.stack is not None:
+            return NO_CODE_YET + "\n".join([self.choice.stack.summary, *self.choice.stack.listed()])
+        return NOT_THERE_YET + (self.description or "")
 
 
 def planned_stack(settings: Project, choice: Choice) -> PlannedStack:
     """``settings`` with everything the creation job takes from a template
-    (``contract_settings``). What the user already set stays."""
+    (``contract_settings``), or with a new stack's fixed commands. What the user already
+    set stays."""
+    data: dict[str, Any] = settings.model_dump(mode="json", exclude_unset=True)
+    if choice.template is None:
+        data["commands"] = NEW_STACK_COMMANDS.model_dump(exclude_none=True)
+        return PlannedStack(choice, None, parse_project(settings.name, data))
     try:
         with open_template(choice.template) as found:
             contract = load_contract(found.root, found.label)
             info = {"name": contract.name, "source": found.source, "ref": found.ref}
     except TemplateError as exc:
         raise StackError(str(exc)) from exc
-    data: dict[str, Any] = settings.model_dump(mode="json", exclude_unset=True)
     if data.get("template") is None:
         data["template"] = info
     commands = data.setdefault("commands", {})

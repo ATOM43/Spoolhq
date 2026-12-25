@@ -28,6 +28,15 @@ _PINNED_PYTHON = re.compile(
 )
 
 
+Change = dict[str, Any]
+"""``manifest``, ``name``, ``before`` and ``after`` (a spec, ``None`` when absent)."""
+ChangeKey = tuple[str, str, str | None]
+
+
+def change_key(change: Change) -> ChangeKey:
+    return change["manifest"], change["name"], change["after"]
+
+
 def is_manifest(path: str) -> bool:
     name = path.rsplit("/", 1)[-1]
     return any(fnmatchcase(name, pattern) for pattern in MANIFESTS)
@@ -38,44 +47,46 @@ def _python_name(requirement: Any) -> str | None:
     return re.sub(r"[-_.]+", "-", match.group(1)).lower() if match else None
 
 
-def _table(*tables: Any) -> dict[str, str]:
-    """Key to spec: a string as it is; a Cargo table as its ``version``, then the rest of
-    the table as JSON (no version: all of it as JSON)."""
-    found: dict[str, str] = {}
+def table_specs(*tables: Any) -> list[tuple[str, str]]:
+    """Each key and its spec: a string as it is; a Cargo table as its ``version``, then the
+    rest of the table as JSON (no version: all of it as JSON)."""
+    found: list[tuple[str, str]] = []
     for table in tables:
         for key, value in (table if isinstance(table, dict) else {}).items():
             if isinstance(value, dict) and isinstance(value.get("version"), str):
                 rest = {k: v for k, v in value.items() if k != "version"}
                 value = value["version"] + (f" {json.dumps(rest, sort_keys=True)}" if rest else "")
-            found[key] = value if isinstance(value, str) else json.dumps(value, sort_keys=True)
+            spec = value if isinstance(value, str) else json.dumps(value, sort_keys=True)
+            found.append((key, spec))
     return found
 
 
-def _requirements(*lists: Any) -> dict[str, str]:
-    found: dict[str, str] = {}
+def requirement_specs(*lists: Any) -> list[tuple[str, str]]:
+    found: list[tuple[str, str]] = []
     for items in lists:
         for item in items if isinstance(items, list) else ():
             if name := _python_name(item):
-                found[name] = item.strip()
+                found.append((name, item.strip()))
     return found
 
 
-def manifest_specs(name: str, text: str) -> dict[str, str]:
+def declared_specs(name: str, text: str) -> list[tuple[str, str]]:
     """Each dependency declared in the manifest file ``name`` (its base name), with its
-    version spec as written (a requirement string for Python)."""
+    version spec as written (a requirement string for Python); one declared in two tables
+    is there twice."""
     try:
         if name == "package.json":
             data = json.loads(text)
-            return _table(data.get("dependencies"), data.get("devDependencies"))
+            return table_specs(data.get("dependencies"), data.get("devDependencies"))
         if name.endswith(".txt"):
             lines = (line.split("#", 1)[0] for line in text.splitlines())
-            return _requirements([line for line in lines if not line.lstrip().startswith("-")])
+            return requirement_specs([ln for ln in lines if not ln.lstrip().startswith("-")])
         data = tomllib.loads(text)
     except (ValueError, AttributeError):
-        return {}
+        return []
     if name == "Cargo.toml":
         workspace = data.get("workspace")
-        return _table(
+        return table_specs(
             data.get("dependencies"),
             data.get("dev-dependencies"),
             data.get("build-dependencies"),
@@ -85,11 +96,16 @@ def manifest_specs(name: str, text: str) -> dict[str, str]:
     project = project if isinstance(project, dict) else {}
     optional = project.get("optional-dependencies")
     groups = data.get("dependency-groups")
-    return _requirements(
+    return requirement_specs(
         project.get("dependencies"),
         *(optional.values() if isinstance(optional, dict) else ()),
         *(groups.values() if isinstance(groups, dict) else ()),
     )
+
+
+def manifest_specs(name: str, text: str) -> dict[str, str]:
+    """``declared_specs`` by name, the last one of a name."""
+    return dict(declared_specs(name, text))
 
 
 def manifest_names(name: str, text: str) -> set[str]:
@@ -126,12 +142,12 @@ def added_dependencies(worktree: Path, base: str, changes: Iterable[ChangedFile]
     return sorted(added)
 
 
-def dependency_changes(worktree: Path, base: str, head: str = "HEAD") -> list[dict[str, Any]]:
+def dependency_changes(worktree: Path, base: str, head: str = "HEAD") -> list[Change]:
     """Every dependency the manifests change between ``base`` and ``head``: ``manifest``,
     ``name``, ``before`` and ``after`` (a spec, ``None`` when absent), sorted. A renamed
     manifest counts as removed and added."""
     listed = run_git(("diff", "--name-only", "--no-renames", "-z", base, head), worktree)
-    found: list[dict[str, Any]] = []
+    found: list[Change] = []
     for path in sorted(p for p in listed.check().stdout.split("\0") if p and is_manifest(p)):
         name = path.rsplit("/", 1)[-1]
         before = manifest_specs(name, _show(worktree, f"{base}:{path}"))

@@ -89,7 +89,7 @@ dev: daemon desktop
 
 # No model: SPOOLHQ_DEV_FAKE_RUNNER (docs/testing.md) replays one scenario for every role.
 # `just dev` with the fake runner: happy, gate-retry, review-changes, blocked, plan,
-# ticket-draft, ui-spec or stack.
+# ticket-draft, ui-spec, stack or new-stack.
 dev-fake scenario="happy":
     just _dev-with-fake-runner {{ trim_start_match(scenario, "scenario=") }}
 

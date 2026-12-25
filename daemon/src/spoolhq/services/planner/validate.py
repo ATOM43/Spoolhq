@@ -18,6 +18,7 @@ from spoolhq.core.ids import TICKET_ID_RE, id_key
 from spoolhq.services.notes import ROOT, NotesHome
 from spoolhq.services.planner.checks import item_problems
 from spoolhq.services.planner.model import InvalidPlan, PlanOutput
+from spoolhq.services.planner.setup import setup_errors
 from spoolhq.services.planner.store import (
     Existing,
     done_when_items,
@@ -25,6 +26,7 @@ from spoolhq.services.planner.store import (
     render_draft,
 )
 from spoolhq.services.scheduler import validate_plan
+from spoolhq.services.stack import NewStack, setup_scope
 from spoolhq.services.tickets import Ticket, TicketValidationError, parse_ticket
 
 _BLOCK_RE = re.compile(r"<plan>(.*?)</plan>", re.DOTALL | re.IGNORECASE)
@@ -82,6 +84,8 @@ class CheckedPlan:
     rejected: tuple[str, ...] = ()
     """``T05: item 2 "…": why`` for each item whose check is missing or wrong, or whose
     text names what no change can show (``checks.item_problems``)."""
+    setup: str | None = None
+    """The ticket that sets a new stack up."""
 
 
 def _id_errors(output: PlanOutput, existing: Existing) -> list[str]:
@@ -109,15 +113,24 @@ def check_plan(
     *,
     gates: Collection[str],
     home: NotesHome = ROOT,
+    new_stack: NewStack | None = None,
+    kept_setup: str | None = None,
 ) -> CheckedPlan:
     """Check ``output`` against the tickets that exist; raises InvalidPlan listing every
     problem but the items' checks, which ``rejected`` lists for a project with ``gates``.
     New ids may reuse the ids of the drafts being replaced; any other id must come after
-    the highest existing one."""
+    the highest existing one. With a ``new_stack`` the first ticket sets it up: it gets
+    SpoolHQ's fixed scope, and every other one must depend on it. ``kept_setup`` is a kept
+    ticket that does it already."""
     errors = _id_errors(output, existing)
     drafts: dict[str, str] = {}
     tickets: list[Ticket] = []
-    for planned in sorted(output.tickets, key=lambda planned: id_key(planned.id)):
+    ordered = sorted(output.tickets, key=lambda planned: id_key(planned.id))
+    setup = (kept_setup or ordered[0].id) if new_stack else None
+    if new_stack and kept_setup is None:
+        scope = (*ordered[0].scope, *setup_scope(new_stack))
+        ordered[0] = ordered[0].model_copy(update={"scope": scope})
+    for planned in ordered:
         name, text = draft_file_name(planned), render_draft(planned, test_command)
         try:
             tickets.append(parse_ticket(text, name))
@@ -139,11 +152,13 @@ def check_plan(
     for problem in validate_plan([*existing.kept, *tickets]):
         if problem.ticket_ids not in reported:
             errors.append(problem.message)
+    if setup is not None:
+        errors += setup_errors(tickets, existing.kept, setup)
     if errors:
         raise InvalidPlan(errors)
     rejected = [
         f"{planned.id}: {problem}"
-        for planned in sorted(output.tickets, key=lambda planned: id_key(planned.id))
+        for planned in ordered
         for problem in item_problems(done_when_items(planned, test_command), gates, home)
     ]
-    return CheckedPlan(drafts, tuple(tickets), tuple(rejected))
+    return CheckedPlan(drafts, tuple(tickets), tuple(rejected), setup)

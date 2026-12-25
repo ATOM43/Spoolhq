@@ -6,9 +6,9 @@ import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 
 import spoolhq
 from spoolhq.core.tokens import weighted_tokens
@@ -32,13 +32,13 @@ from spoolhq.services.projects import Project, project_dir, spec_text
 from spoolhq.services.stack.choice import (
     Choice,
     PlannedStack,
-    Reason,
     StackError,
     check_choosable,
     planned_stack,
     read_choice,
     write_choice,
 )
+from spoolhq.services.stack.new_stack import Line, NewStack, missing_programs
 from spoolhq.services.templates import TemplateContract, TemplateError, builtin_contracts
 
 STACK_TEMPLATE = "stack.md.j2"
@@ -52,7 +52,14 @@ class _Answer(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     template: str | None
-    reason: Reason
+    reason: Line
+    stack: NewStack | None = None
+
+    @model_validator(mode="after")
+    def _one(self) -> Self:
+        if self.template is not None and self.stack is not None:
+            raise ValueError("give a template or a stack, not both")
+        return self
 
 
 @dataclass(frozen=True)
@@ -101,7 +108,7 @@ def check_answer(text: str, names: Sequence[str]) -> tuple[_Answer | None, list[
     return answer, []
 
 
-def _prompt(spec: str, contracts: Contracts, errors: Sequence[str], override_dir: Path) -> str:
+def _prompt(spec: str, contracts: Contracts, errors: Sequence[str]) -> str:
     def esc(text: str) -> str:
         return escape_closing_tag(text, "templates")
 
@@ -117,7 +124,7 @@ def _prompt(spec: str, contracts: Contracts, errors: Sequence[str], override_dir
         ],
         "previous_errors": list(errors) or None,
     }
-    return render_template(STACK_TEMPLATE, variables, override_dir=override_dir)[0]
+    return render_template(STACK_TEMPLATE, variables)[0]
 
 
 def _choose(
@@ -189,6 +196,17 @@ def _choose(
     return finish("stack choice invalid: " + "; ".join(errors))
 
 
+def _programs_error(stack: PlannedStack) -> str | None:
+    """Why the new stack can't be set up on this computer."""
+    if stack.choice.stack is None:
+        return None
+    missing = missing_programs(stack.choice.stack, stack.settings.repo_path)
+    if not missing:
+        return None
+    are = "which isn't" if len(missing) == 1 else "which aren't"
+    return f"This stack needs {' and '.join(missing)}, {are} installed"
+
+
 def ensure_stack(
     settings: Project,
     runner: AgentRunner,
@@ -200,28 +218,29 @@ def ensure_stack(
     on_event: EventCallback = _ignore,
     on_retry: Callable[[], None] | None = None,
 ) -> StackStep:
-    """The template for a project without commands: the stored one while the spec, the
+    """The stack for a project without commands: the stored one while the spec, the
     prompt and the templates are the same, else the agent's choice, which is stored.
     Raises StackError when none can be chosen, before an agent starts."""
     check_choosable(settings, projects_dir=projects_dir)
     workspace = project_dir(settings.name, projects_dir)
     spec = spec_text(settings.name, projects_dir=projects_dir) or ""
-    prompts = workspace / "prompts"
     try:
         contracts = builtin_contracts()
-        source = template_text(STACK_TEMPLATE, override_dir=prompts)
-        _prompt(spec, contracts, (), prompts)  # a broken override stops here
+        source = template_text(STACK_TEMPLATE)
     except (TemplateError, ContextError, OSError, UnicodeDecodeError) as exc:
         raise StackError(str(exc)) from exc
     listed = [[name, contract.model_dump(mode="json")] for name, contract in contracts]
     inputs = hashlib.sha256(json.dumps([spec, source, listed]).encode("utf-8")).hexdigest()
     stored = read_choice(workspace)
     if stored is not None and stored.inputs == inputs:
-        return StackStep(stack=planned_stack(settings, stored), reused="unchanged, reused")
+        stack = planned_stack(settings, stored)
+        if error := _programs_error(stack):
+            return StackStep(error=error)
+        return StackStep(stack=stack, reused="unchanged, reused")
     result = _choose(
         settings,
         runner,
-        lambda errors: _prompt(spec, contracts, errors, prompts),
+        lambda errors: _prompt(spec, contracts, errors),
         [name for name, _ in contracts],
         home=home,
         cancel=cancel,
@@ -232,18 +251,22 @@ def ensure_stack(
     if result.answer is None:
         return StackStep(error=result.error, run=result)
     reason = result.answer.reason
-    if result.answer.template is None:
+    if result.answer.template is None and result.answer.stack is None:
         error = (
             f"No built-in template fits this spec: {reason.rstrip('.')}. "
-            "Name one in the spec, or set the commands in project.yaml"
+            "SpoolHQ can set up Python, Node and Rust projects itself; "
+            "for anything else, set the commands in project.yaml"
         )
         return StackStep(error=error, run=result)
     choice = Choice(
         template=result.answer.template,
+        stack=result.answer.stack,
         version=spoolhq.__version__,
         reason=reason,
         inputs=inputs,
     )
     stack = planned_stack(settings, choice)
+    if error := _programs_error(stack):
+        return StackStep(error=error, run=result)
     write_choice(workspace, choice)
     return StackStep(stack=stack, run=result)

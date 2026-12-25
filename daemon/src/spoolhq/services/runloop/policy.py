@@ -7,7 +7,7 @@ the wiring is ``Delivery`` (``delivery.py``). See ``docs/merge-policy.md``.
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Literal
@@ -57,7 +57,7 @@ def path_matches(pattern: str, path: str) -> bool:
     return _compile(pattern).fullmatch(path) is not None
 
 
-def _listed(paths: Sequence[str]) -> str:
+def listed(paths: Sequence[str]) -> str:
     text = ", ".join(paths[:LISTED_PATHS])
     more = len(paths) - LISTED_PATHS
     return text + (f" and {more} more" if more > 0 else "")
@@ -75,6 +75,7 @@ def evaluate(
     unanchored: bool = False,
     resolver: str | None = None,
     unverified: Sequence[int] = (),
+    exempt: Collection[str] = (),
 ) -> PolicyDecision:
     """Apply every rule. ``reviewer_summary`` is set when the reviewer said
     ``needs_human`` (listed first, so a person reads it first); ``hold`` is
@@ -82,7 +83,8 @@ def evaluate(
     manifests (empty when ``merge_policy.new_dependencies`` is ``allow``); ``unanchored``
     a ticket with ``unanchored_criteria`` in unattended mode; ``resolver`` what the block
     resolver changed on the ticket (T95); ``unverified`` the "Done when" items its review
-    could not verify, passed on by ``unverified.waivable`` (T114)."""
+    could not verify, passed on by ``unverified.waivable`` (T114);
+    ``exempt`` the paths ``protected`` doesn't count for (``setup.exempt_paths``)."""
     hits: list[RuleHit] = []
     if reviewer_summary is not None:
         summary = " ".join(reviewer_summary.split())[:SUMMARY_CHARS]
@@ -100,12 +102,12 @@ def evaluate(
     matched = [
         name
         for name in dict.fromkeys(names)
-        if any(path_matches(pattern, name) for pattern in protected)
+        if name not in exempt and any(path_matches(pattern, name) for pattern in protected)
     ]
     if matched:
-        hits.append(RuleHit("protected_paths", _listed(matched)))
+        hits.append(RuleHit("protected_paths", listed(matched)))
     if new_dependencies:
-        hits.append(RuleHit("new_dependencies", _listed(new_dependencies)))
+        hits.append(RuleHit("new_dependencies", listed(new_dependencies)))
     if unanchored:
         hits.append(RuleHit("unanchored_criteria", "no gate checks its criteria beyond smoke"))
     if resolver is not None:

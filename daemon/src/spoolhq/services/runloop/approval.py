@@ -17,7 +17,7 @@ from spoolhq.services.runloop import roles
 from spoolhq.services.runloop.acceptance import release_held
 from spoolhq.services.runloop.dependencies import added_dependencies
 from spoolhq.services.runloop.lock import refuse_deleted
-from spoolhq.services.runloop.locking import approved_names
+from spoolhq.services.runloop.locking import approved_names, unapproved_names
 from spoolhq.services.runloop.model import (
     NotBlockedError,
     RunActiveError,
@@ -31,10 +31,12 @@ from spoolhq.services.runloop.policy import (
     as_record,
     delivery_mode,
     evaluate,
+    listed,
     waive,
 )
 from spoolhq.services.runloop.resolutions import resolver_changes
 from spoolhq.services.runloop.retries import record_unblock
+from spoolhq.services.runloop.setup import PLAN, exempt_paths
 from spoolhq.services.runloop.unverified import unverified_items
 from spoolhq.services.runs import (
     REJECTED_BY_USER,
@@ -83,11 +85,15 @@ def decide(ctx: RunContext, main_sha: str) -> DeliveryMode:
     if attempt.status is AttemptStatus.NEEDS_HUMAN:
         summary = str(read_artifact(ctx, attempt, ArtifactName.REVIEW).get("summary") or "")
     changes = staged_changes(ctx.worktree.path, main_sha)
-    added = []
+    added: list[str] = []
     if project.merge_policy.new_dependencies == "approve":
-        approved_before = approved_names(ctx)  # asked before locking (T97): not twice
-        added = added_dependencies(ctx.worktree.path, main_sha, changes)
-        added = [name for name in added if name not in approved_before]
+        left = unapproved_names(ctx)  # only a new stack's setup ticket has a plan to ask
+        if left is None:
+            approved_before = approved_names(ctx)  # asked before locking (T97): not twice
+            left = added_dependencies(ctx.worktree.path, main_sha, changes)
+            left = [name for name in left if name not in approved_before]
+        added = left
+    exempt = exempt_paths(ctx, main_sha, changes)
     decision = evaluate(
         review_required=ctx.ticket.meta.review_required,
         changes=changes,
@@ -99,8 +105,13 @@ def decide(ctx: RunContext, main_sha: str) -> DeliveryMode:
         unanchored=project.run.unattended and ctx.ticket.meta.unanchored_criteria,
         resolver=resolver_changes(ctx.run_log, ctx.ticket_id),
         unverified=[item.index for item in unverified_items([attempt])],
+        exempt=exempt,
     )
     extra: dict[str, Any] = {}
+    if exempt:
+        extra["waived"] = [{"rule": "protected_paths", "detail": listed(exempt), "by": PLAN}]
+        text = f"protected_paths ({listed(exempt)}) granted by the approved plan"
+        ctx.phase("policy", f"{ctx.ticket_id} · {text}")
     if project.run.unattended:
         decision, waived = waive(decision, project.run.unattended_allow)
         for hit in waived:

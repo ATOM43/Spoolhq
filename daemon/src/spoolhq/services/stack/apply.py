@@ -1,5 +1,5 @@
 """``apply_stack()``: the chosen template goes into the repository and ``project.yaml``, all
-of it or nothing.
+of it or nothing. A new stack only gets its commands and ``setup.json``.
 
 It works in the user's checkout, on the default branch. Every refusal comes before the
 first write, and every change records how to take it back before the next one starts.
@@ -15,11 +15,12 @@ from pathlib import Path, PurePosixPath
 
 import spoolhq
 from spoolhq.services.git import GitError, branch_sha, commit_paths, run_git, unstage
-from spoolhq.services.projects import ProjectError, project_dir, save_project
+from spoolhq.services.projects import Project, ProjectError, project_dir, save_project
 from spoolhq.services.projects.errors import FILE_NAME
 from spoolhq.services.projects.workspace import TEMPLATE_FILE
 from spoolhq.services.projects.yaml_io import write_atomic
 from spoolhq.services.stack.choice import PlannedStack, StackError, tracked_files
+from spoolhq.services.stack.setup import SETUP_FILE, Setup
 from spoolhq.services.templates import TemplateError, check_safe, open_template, render
 
 logger = logging.getLogger(__name__)
@@ -101,9 +102,8 @@ def _restore(path: Path) -> tuple[str, Callable[[], object]]:
     return path.name, lambda: path.write_bytes(before)
 
 
-def _apply(stack: PlannedStack, projects_dir: Path, undo: Undo) -> None:
-    settings = stack.settings
-    repo, branch, name = settings.repo_path, settings.default_branch, stack.choice.template
+def _add_template(settings: Project, name: str, undo: Undo) -> None:
+    repo, branch = settings.repo_path, settings.default_branch
     with tempfile.TemporaryDirectory(prefix="spoolhq-stack-", ignore_cleanup_errors=True) as tmp:
         rendered = Path(tmp) / "project"
         with open_template(name) as template:
@@ -125,11 +125,20 @@ def _apply(stack: PlannedStack, projects_dir: Path, undo: Undo) -> None:
         commit = commit_paths(repo, paths, message)
         back = ["update-ref", f"refs/heads/{branch}", old, commit]
         undo.append((branch, lambda: run_git(back, repo).check()))
-    workspace = project_dir(settings.name, projects_dir)
+
+
+def _apply(stack: PlannedStack, setup: Setup | None, projects_dir: Path, undo: Undo) -> None:
+    if stack.choice.template is not None:
+        _add_template(stack.settings, stack.choice.template, undo)
+    workspace = project_dir(stack.settings.name, projects_dir)
     undo.append(_restore(workspace / FILE_NAME))
-    save_project(settings, projects_dir=projects_dir)
-    undo.append(_restore(workspace / TEMPLATE_FILE))
-    write_atomic(workspace / TEMPLATE_FILE, stack.contract.description)
+    save_project(stack.settings, projects_dir=projects_dir)
+    if stack.description is not None:
+        undo.append(_restore(workspace / TEMPLATE_FILE))
+        write_atomic(workspace / TEMPLATE_FILE, stack.description)
+    if setup is not None:
+        undo.append(_restore(workspace / SETUP_FILE))
+        write_atomic(workspace / SETUP_FILE, setup.model_dump_json(indent=2) + "\n")
 
 
 def _take_back(undo: Undo) -> list[str]:
@@ -145,17 +154,22 @@ def _take_back(undo: Undo) -> list[str]:
 
 
 @contextmanager
-def apply_stack(stack: PlannedStack, *, projects_dir: Path) -> Iterator[None]:
+def apply_stack(
+    stack: PlannedStack, *, setup_ticket: str | None = None, projects_dir: Path
+) -> Iterator[None]:
     """Apply ``stack``, then run the block. When either fails, the repository,
-    ``project.yaml`` and ``TEMPLATE.md`` are put back. The caller holds the project's edit
+    ``project.yaml``, ``TEMPLATE.md`` and ``setup.json`` are put back. ``setup_ticket`` is
+    the ticket that sets a new stack up. The caller holds the project's edit
     lock and has checked ``can_choose``. Raises StackError saying what failed."""
     undo: Undo = []
+    new = stack.choice.stack
+    setup = Setup.of(new, setup_ticket) if new and setup_ticket else None
     try:
-        _apply(stack, projects_dir, undo)
+        _apply(stack, setup, projects_dir, undo)
         yield
     except BaseException as exc:
         left = _take_back(undo)
         if left or isinstance(exc, (GitError, TemplateError, ProjectError, OSError)):
             state = f"couldn't put back {', '.join(left)}" if left else "nothing changed"
-            raise StackError(f"cannot apply {stack.choice.template}; {state}: {exc}") from exc
+            raise StackError(f"cannot apply {stack.label}; {state}: {exc}") from exc
         raise

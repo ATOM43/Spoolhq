@@ -791,3 +791,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 785 · A template goes into an existing repository only while that holds no code · docs/decisions/projects-tickets.md
 786 · Approving a plan applies its template in one step, or changes nothing · docs/decisions/projects-tickets.md
 787 · `plan.json` names the template its drafts were made for · docs/decisions/projects-tickets.md
+788 · When no template fits, the agent names languages and packages, never a command or a program · docs/decisions/agents.md
+789 · A new stack is built by an ordinary ticket, which only `setup.json` marks · docs/decisions/projects-tickets.md
+790 · What the plan approved is decided anew in every attempt, on everything a manifest can fetch · docs/decisions/runloop.md
+791 · The setup ticket may add a justfile, manifests and lockfiles without a person · docs/decisions/runloop.md

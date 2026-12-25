@@ -15,9 +15,10 @@ from spoolhq.services.gates import GateResult, GateStatus, Sandbox, run_gates
 from spoolhq.services.git import run_git
 from spoolhq.services.projects import LOCKFILES
 from spoolhq.services.runloop.dependencies import is_manifest
-from spoolhq.services.runloop.locking import recover_install
+from spoolhq.services.runloop.locking import is_lockfile, recover_install, restore, uncommitted
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.retries import Step
+from spoolhq.services.runloop.setup import JUSTFILE, setup_of
 from spoolhq.services.runs import Attempt, AttemptStatus, attempt_dir
 
 STAMP = "spoolhq-installed"
@@ -64,6 +65,9 @@ def install_worktree(ctx: RunContext, attempt: Attempt, label: str) -> Step | No
     """Run ``commands.install`` unless the stamp says this command already passed here
     with the same lockfiles.
 
+    A new stack's setup ticket never blocks here: it writes what install runs, so install
+    waits for the justfile and a failure goes into the implementer's prompt.
+
     On a failure, lockfiles that differ from main are restored from main and locked again
     (``locking.recover_install``), and install runs once more. If it still fails, or
     nothing could be restored, the attempt finishes and the ticket blocks: no agent edit
@@ -72,12 +76,27 @@ def install_worktree(ctx: RunContext, attempt: Attempt, label: str) -> Step | No
     command = ctx.project.commands.install
     if not command:
         return None
+    setup = setup_of(ctx) is not None
+    if setup and not (ctx.worktree.path / JUSTFILE).is_file():
+        ctx.phase("install", f"{label} · install · skipped, there is no justfile yet", attempt)
+        ctx.not_installed = ""
+        return None
+    ctx.not_installed = None
     stamp = stamp_path(ctx.worktree.path)
     expected = stamp_text(ctx.worktree.path, command, ctx.sandbox)
     if stamp.is_file() and stamp.read_text(encoding="utf-8") == expected:
         return None
     ctx.phase("install", f"{label} · install · {command}", attempt)
+    before = uncommitted(ctx) if setup else []
     result, restored = _install(ctx, attempt, command), list[str]()
+    if setup and result.status is not GateStatus.PASSED:
+        ctx.phase("install", f"{label} · install · failed; the agent gets its output", attempt)
+        ctx.not_installed = result.excerpt or f"no output ({result.status})"
+    if setup:  # one that writes a lockfile, which would count as the agent's edit
+        written = [p for p in uncommitted(ctx) if is_lockfile(p) and p not in before]
+        restore(ctx, "HEAD", written)
+    if ctx.not_installed is not None:
+        return None
     if result.status is not GateStatus.PASSED:
         restored, step = recover_install(ctx, attempt)
         if step is not None:

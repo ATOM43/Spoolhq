@@ -24,7 +24,7 @@ The UI spec is one more input, in `<ui_spec>`, when the project has a UI: see th
 
 ## Choosing the stack
 
-A project whose repository is still empty needs no commands to be planned: planning first chooses one of the [built-in templates](templates.md#sources) from the spec, and [approval](#approval) puts it into the repository. The code is `services/stack/`: when a template is chosen in `choice.py`, the agent in `choose.py`, applying it in `apply.py`.
+A project whose repository is still empty needs no commands to be planned: planning first chooses one of the [built-in templates](templates.md#sources) from the spec, and [approval](#approval) puts it into the repository. When none fits, it names [a new stack](#a-new-stack) instead. The code is `services/stack/`: when a stack is chosen in `choice.py`, the agent in `choose.py`, a new stack in `new_stack.py`, applying either in `apply.py`.
 
 **When.** All of this must hold (`can_choose`); otherwise nothing changes, and a project without a `test` command says "Set the stack commands in project.yaml first":
 
@@ -38,11 +38,27 @@ A project whose repository is still empty needs no commands to be planned: plann
 <stack>{"template": "fastapi-react", "reason": "…"}</stack>
 ```
 
-Only a built-in's name counts, or `null` when none fits; the reason is one line of at most 300 characters, and any other key is refused. An invalid answer is asked again once with the errors. **No command ever comes from the agent**: they are read from the built-in's contract. When none fits, the plan ends with `No built-in template fits this spec: <reason>. Name one in the spec, or set the commands in project.yaml`. To get another template, name it in the spec and plan again.
+Only a built-in's name counts, or `null` when none fits; the reason is one line of at most 300 characters, and any other key is refused. An invalid answer is asked again once with the errors. **No command ever comes from the agent**: they are read from the built-in's contract, or fixed for a new stack. With `null` and no stack, the plan ends with `No built-in template fits this spec: <reason>. SpoolHQ can set up Python, Node and Rust projects itself; for anything else, set the commands in project.yaml`. To get another template, name it in the spec and plan again.
 
-**The choice** is `<workspace>/.spoolhq/stack.json`: `template`, `version` (SpoolHQ's), `reason`, and `inputs`, a hash of the spec, the prompt and the built-ins' contracts. While the hash is the same, a re-plan uses it again without an agent.
+**The choice** is `<workspace>/.spoolhq/stack.json`: `template` or `stack`, `version` (SpoolHQ's), `reason`, and `inputs`, a hash of the spec, the prompt and the built-ins' contracts. While the hash is the same, a re-plan uses it again without an agent.
 
 **Nothing in the repository or `project.yaml` changes while planning.** The design run, the planner and the plan checks work with the settings the project will have (commands, coverage, acceptance folder), held in memory. Both agents get the template's description and are told that its files aren't there yet.
+
+### A new stack
+
+When no template fits, the agent names the stack itself:
+
+```text
+<stack>{"template": null, "reason": "…", "stack": {"summary": "…", "languages": ["python"], "dependencies": {"python": ["typer", "pytest", "ruff"]}}}</stack>
+```
+
+- `languages`: one to three of `python`, `node` and `rust`, each once. `dependencies` has exactly these keys, each with at most 40 direct dependencies by name; a name must be one its registry (PyPI, npm, crates.io) allows. `summary` is one line of at most 300 characters. A template together with a stack is refused.
+- **The programs come from code**: `just` always, `uv` for Python, `node` and `pnpm` for Node, `cargo` for Rust, looked up on the gates' `PATH`. A missing one ends planning with `This stack needs uv, which isn't installed`, also when a stored choice is used again.
+- **The commands are the same for every stack**: `just install`, `just lint`, `just test`, `just format`, `just format-check` (`format_check`) and `just lock`; no `smoke` and no `start`. The planned project has no template and no `TEMPLATE.md`.
+
+**The setup ticket.** The planner gets the summary, the dependencies and the commands in `<new_stack>`. Its first ticket sets the project up: no `depends_on`, only the skeleton and one test per language, and every other ticket depends on it, directly or not. Code checks the dependencies on the answer (asked again once, like any other error) and adds to the ticket's scope what the justfile, the manifests and `.gitignore` must hold, with the approved dependencies. `plan.json` records the stack and the ticket's id, after renumbering.
+
+You can edit that ticket. If you re-plan after that, it stays the setup ticket and the planner is told to plan no second one. The plan can't be approved (`setup_ticket` in its problems) when the ticket is gone or an open ticket no longer depends on it.
 
 ## The design run
 
@@ -134,6 +150,7 @@ A project can override the prompt with `<workspace>/prompts/planner.md.j2`, rend
 | `previous_errors` | `None`, or the list of validation errors on a retry |
 | `evidence` | `None`, or `text` (the inventory) and `note` (what was trimmed, or `None`) |
 | `shell_reads` | `True` when the planner's backend reads only through shell commands (Codex): the prompt then says to read with `cat`, `sed -n`, `rg` and `ls` and not to run the project's commands, instead of naming `Read`, `Glob` and `Grep`. Missing counts as `False` (decision 693) |
+| `new_stack`, `setup_ticket` | `None`, or the [new stack](#a-new-stack) the first ticket sets up, and the id of a kept ticket that does it already |
 | `ui_spec` | `None`, or `text` (the [UI spec](#the-design-run)) and `note` (why it was cut, or `None`) |
 | `gates` | The gates the project declares, in run order (`install`, `format`, `lint`, `test`, `smoke`, `acceptance`, `file_size`, `test_guard`, `secret_scan`, as configured) |
 
@@ -250,7 +267,9 @@ What that pass writes is kept as written, emoji and accents included. A characte
 4. `project.yaml` gets the commands, `template`, the coverage settings and the acceptance folder, as when a project is [created from the template](templates.md#what-spool-init---template-does), and the description becomes `TEMPLATE.md`. What you set yourself stays.
 5. The drafts become `ready` and `stack.json` goes. Only then are the acceptance cases written.
 
-If a step fails, the repository, `project.yaml`, `TEMPLATE.md` and the tickets are put back, and the error says what failed: `cannot apply fastapi-react; nothing changed: …`. The template's commands don't run here; the first ticket's gates run them.
+**A plan made for a new stack** leaves the repository as it is. After the same checks, `project.yaml` gets the commands, and `<workspace>/.spoolhq/setup.json` the setup ticket's id, the languages and the dependencies: approving the plan approves those for that ticket. Then the drafts become `ready`. `setup.json` is the only source of the [setup ticket's rules](run-loop.md#the-setup-ticket), and no later ticket gets its id.
+
+If a step fails, the repository, `project.yaml`, `TEMPLATE.md`, `setup.json` and the tickets are put back, and the error says what failed: `cannot apply fastapi-react; nothing changed: …`. The template's commands don't run here; the first ticket's gates run them.
 
 ## Each item says how it is checked
 
@@ -269,9 +288,9 @@ Tickets drafted from a request (Add ticket) don't ask for checks yet; their item
 
 | Command | What it does |
 | --- | --- |
-| `spool plan generate <project> [--template-description FILE]` | [Chooses the template](#choosing-the-stack) of an empty project and prints it with its reason. Runs the [design run](#the-design-run) when one is needed, then the planner (with the stored `TEMPLATE.md` when no file is given) and prints the number of drafts written with their hours, the kept and deleted tickets, the critical path and any plan problems. Exits 1 with the error if the plan fails. |
+| `spool plan generate <project> [--template-description FILE]` | [Chooses the stack](#choosing-the-stack) of an empty project and prints it with its reason, a new stack with its dependencies. Runs the [design run](#the-design-run) when one is needed, then the planner (with the stored `TEMPLATE.md` when no file is given) and prints the number of drafts written with their hours, the kept and deleted tickets, the critical path and any plan problems. Exits 1 with the error if the plan fails. |
 | `spool plan show <project>` | The drafts with their estimates and dependencies, the total, and the plan problems (or `none`). |
-| `spool plan approve <project>` | Puts a chosen template into the repository and prints what it set. Moves every draft to `ready` and writes the generated tickets' acceptance cases, or exits 1 naming every problem. |
+| `spool plan approve <project>` | Puts a chosen template into the repository, or approves a new stack's dependencies for its setup ticket, and prints what it set. Moves every draft to `ready` and writes the generated tickets' acceptance cases, or exits 1 naming every problem. |
 
 They run locally; the daemon is not needed. `generate` uses your logged-in `claude`, like `spool review`.
 
@@ -289,7 +308,7 @@ Both need the token; errors use the [API's error format](api.md#errors).
 
 The planner's work is recorded in the [run log](runs.md) as a run of kind `plan` (ticket id `plan`) with one attempt of kind `plan` in `runs/plan/<NNN>/` (its transcript) and the attempt's usage (input, output and cache-read tokens, so `spool runs show` gives the weighted total the budget counts). The run ends `done` (`18 draft tickets written`), `blocked` with the error, or `cancelled` when you cancel it or the daemon stops.
 
-**Its steps** are `step` events like a ticket run's: `stack` (only when a template is [chosen](#choosing-the-stack) or used again), `code_map`, `ui_spec`, `plan`, each `running`, then `passed`, `failed` or `skipped`. `attempt` counts how often the step's agent was asked (2 after an invalid answer), and a stack or UI spec that needed no new run is `skipped` with `reused` saying why. The step that a cancel cut off ends as `skipped`. The agent's own events (`agent.tool_call` and the rest) are recorded as they come, so the app shows what it is doing.
+**Its steps** are `step` events like a ticket run's: `stack` (only when a stack is [chosen](#choosing-the-stack) or used again), `code_map`, `ui_spec`, `plan`, each `running`, then `passed`, `failed` or `skipped`. `attempt` counts how often the step's agent was asked (2 after an invalid answer), and a stack or UI spec that needed no new run is `skipped` with `reused` saying why. The step that a cancel cut off ends as `skipped`. The agent's own events (`agent.tool_call` and the rest) are recorded as they come, so the app shows what it is doing.
 
 **Cancelling** stops only the planner. No ticket changes: the cancel is looked at again under the ticket lock, just before writing, and once the files are being written the plan finishes. A `UI.md` that was already written stays and is used again by the next plan. A code map that is being built finishes first (at most two minutes).
 

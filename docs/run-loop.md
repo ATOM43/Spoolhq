@@ -85,6 +85,20 @@ The implementer has no network and can't write the package store, and install ru
 
 Each step is the attempt's `lock` record (`status`: `lockfile_edited`, `unpinned`, `no_lock_command`, `awaiting_approval`, `approved`, `declined`, `lock_failed`, `locked`, `restored`), an `attempt.lock` event, and in the API `attempts[].lock` with a one-line `summary`. The Run tab shows it under the attempt with an icon and label (*Locked by SpoolHQ · … · SpoolHQ commit 1a2b3c4*, *Dependencies wait for you · …*), and `spool runs show` in a **Dependencies** section and `+lock` in the FAILURE column.
 
+## The setup ticket
+
+A plan for a [new stack](planner.md#a-new-stack) starts with a ticket that builds the skeleton in an empty repository. Everywhere else a repository that can't be installed is a fault; for this one ticket it is the starting point, so it has its own rules (`runloop/setup.py`). Which ticket it is comes only from `<workspace>/.spoolhq/setup.json`, written when the plan was approved, never from a ticket's text, and the rules end when the ticket is merged (its `ticket/T01` tag exists).
+
+- **Install before implementing** is skipped while the worktree has no `justfile` (`T01 attempt 1 · install · skipped, there is no justfile yet`). Once there is one, a failure doesn't block the ticket and restores no lockfile: implementing goes on, and the prompt gets the trimmed output. A lockfile the failed install wrote is put back, so it doesn't count as the agent's edit.
+- **Locking** runs whenever there is a manifest, also one without dependencies. A missing `lock` recipe and a `lock` that changes other files go back to the agent (`install`) instead of blocking. So does a manifest that can't be read.
+- **Dependencies** on the approved list ask no one: the name is listed for that manifest's language, the version is exact, and it is a plain registry version (a Cargo entry may add only `features`, `default-features` and `optional`). The attempt's `lock` record says `approved_by: plan`. Every other one waits for a person as above, and only that one is asked about.
+- **More is read than for other tickets**, because [protected paths](merge-policy.md#the-setup-ticket) don't send this ticket's manifests to a person: `optionalDependencies` and `peerDependencies`, Cargo's `target` tables, `build-system.requires`, and a name declared in two tables both times.
+- **The plan approves nothing** while a file says where packages come from or which version they get: `.npmrc`, `uv.toml`, `.cargo/config*`, `.pnpmfile.*`, a `pnpm-workspace.yaml` with more than `packages`, npm `overrides`, `resolutions` or `pnpm`, Cargo `patch` or `replace`, a `requirements*.txt` line that is no plain requirement, and any `[tool.uv]` key that isn't known to be harmless (sources and indexes are not). Ignored files count too. All dependencies then ask, with the file named as `package settings 1a2b3c4 in .npmrc`; the hash is what a person approves, so a later edit asks again. This is decided anew in every attempt.
+- **Declined** dependencies take their manifests off the branch as a whole; the agent writes them again.
+- **No acceptance cases** are written for it, and its prompt has a section saying that nothing is installed yet, what SpoolHQ does after the attempt, and which dependencies are approved.
+
+The gates, the test guard, the secret scan, the review, the retry limits and the sandbox are the same as for every ticket.
+
 ## Counting retries
 
 - `limits.gate_retries` (default 3) counts gate rounds only, `limits.review_retries` (default 2) review rounds only. A gate retry doesn't reset the review counter, nor the other way round.

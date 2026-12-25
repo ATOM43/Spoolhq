@@ -13,6 +13,8 @@ from tests.conftest import (
     FakeBackend,
     dashboard_plan,
     design_answer,
+    new_stack_plan,
+    new_stack_transcript,
     plan_transcript,
     stack_transcript,
 )
@@ -426,7 +428,7 @@ def test_an_empty_project_gets_its_stack(
     use_planner(monkeypatch, none)
     failed = runner.invoke(app, ["plan", "generate", "demo"])
     assert failed.exit_code == 1
-    assert "error: No built-in template fits this spec: It needs Go. Name one" in failed.stderr
+    assert "error: No built-in template fits this spec: It needs Go. SpoolHQ can" in failed.stderr
 
     use_planner(monkeypatch, stack_transcript(tmp_path / "stack.jsonl"), DASHBOARD_PLAN)
     result = runner.invoke(app, ["plan", "generate", "demo"])
@@ -439,4 +441,31 @@ def test_an_empty_project_gets_its_stack(
     assert approved.stdout.splitlines()[:2] == [
         "put fixture into the repository",
         "set in project.yaml: install, lint, test",
+    ]
+
+
+@pytest.mark.usefixtures("git_identity", "fake_programs")
+def test_a_new_stack_is_printed_with_the_plan_and_at_approval(
+    empty_project: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    plan = plan_transcript(tmp_path / "plan.jsonl", new_stack_plan())
+    use_planner(monkeypatch, new_stack_transcript(tmp_path / "stack.jsonl"), plan)
+    result = runner.invoke(app, ["plan", "generate", "demo"])
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines()[:2] == ["stack: new stack", "  It asks for a CLI"]
+    assert (
+        "new stack: A command line tool on Typer\n  It asks for a CLI\n"
+        "approving also approves these dependencies for the setup ticket T01:\n"
+        "  Python (pyproject.toml): typer, pytest\n"
+    ) in result.stdout
+
+    approved = runner.invoke(app, ["plan", "approve", "demo"])
+    assert approved.exit_code == 0, approved.output
+    assert approved.stdout.splitlines() == [
+        "new stack: A command line tool on Typer",
+        "  It asks for a CLI",
+        "approved these dependencies for the setup ticket T01:",
+        "  Python (pyproject.toml): typer, pytest",
+        "set in project.yaml: install, lint, test, format, format_check, lock",
+        "approved 3 tickets: T01, T02, T03",
     ]

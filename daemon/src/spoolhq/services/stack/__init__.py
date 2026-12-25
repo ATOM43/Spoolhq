@@ -1,12 +1,13 @@
-"""The stack of a project that has none: which built-in template it is built on.
+"""The stack of a project that has none: a built-in template, or a new stack.
 
 ``can_choose`` says whether a project is empty enough. ``ensure_stack`` has a read-only
-agent choose a template from the spec and keeps the choice in ``.spoolhq/stack.json``;
-planning then works with ``PlannedStack.settings``, the settings as they will be after
-approval. ``apply_stack`` puts the template into the repository, or changes nothing. The
-only thing used from the agent's answer is a built-in template's name. This package may
-import ``services.agents``, ``services.context``, ``services.git``, ``services.projects``
-and ``services.templates``. See ``docs/planner.md``.
+agent choose from the spec and keeps the choice in ``.spoolhq/stack.json``; planning then
+works with ``PlannedStack.settings``, the settings as they will be after approval.
+``apply_stack`` puts the template into the repository, or sets a new stack's commands and
+writes ``.spoolhq/setup.json``, or changes nothing. From the agent's answer only a built-in
+template's name, or languages and package names, are used; never a command or a program.
+This package may import ``services.agents``, ``services.context``, ``services.gates``,
+``services.git``, ``services.projects`` and ``services.templates``. See ``docs/planner.md``.
 """
 
 from spoolhq.services.stack.apply import apply_stack
@@ -22,14 +23,28 @@ from spoolhq.services.stack.choice import (
     read_choice,
 )
 from spoolhq.services.stack.choose import STACK_MAX_TURNS, StackResult, StackStep, ensure_stack
+from spoolhq.services.stack.new_stack import (
+    LABELS,
+    MANIFEST_NAMES,
+    Language,
+    NewStack,
+    setup_scope,
+)
+from spoolhq.services.stack.setup import SETUP_FILE, Setup, read_setup
 
 __all__ = [
+    "LABELS",
+    "MANIFEST_NAMES",
+    "SETUP_FILE",
     "STACK_FILE",
     "STACK_MAX_TURNS",
     "Choice",
+    "Language",
+    "NewStack",
     "PlannedStack",
     "StackError",
     "StackResult",
+    "Setup",
     "StackStep",
     "apply_stack",
     "can_choose",
@@ -38,4 +53,6 @@ __all__ = [
     "no_commands_reason",
     "planned_stack",
     "read_choice",
+    "read_setup",
+    "setup_scope",
 ]

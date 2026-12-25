@@ -34,7 +34,9 @@ class PlanOverview:
     ``unvalidated_checks`` for items with no check, and one ``ui_spec`` for what to look
     at in a draft's UI spec: shown in the banner, never blocking approval."""
     stack: PlannedStack | None = None
-    """What approving the drafts puts into the repository."""
+    """What approving the drafts applies: a template, or a new stack."""
+    setup_ticket: str | None = None
+    """The ticket that sets a new stack up."""
 
 
 def _generated_at(workspace: Path) -> str | None:
@@ -62,6 +64,7 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
     counted = drafts or listing.tickets
     hours = sum((Decimal(str(ticket.meta.estimate_h)) for ticket in counted), Decimal(0))
     problems = plan_problems(listing.tickets, listing.invalid, gates=gates, home=home)
+    problems += waiting.setup_problems(listing.tickets) if waiting else []
     if waiting is not None and waiting.problem:
         problems.append(PlanProblem("stack_changed", (), waiting.problem))
     return PlanOverview(
@@ -77,4 +80,5 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
             *(ui_spec_warning(settings, workspace) if drafts else ()),
         ),
         stack=waiting.stack if waiting else None,
+        setup_ticket=waiting.setup if waiting else None,
     )

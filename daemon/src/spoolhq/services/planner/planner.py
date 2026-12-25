@@ -30,7 +30,15 @@ from spoolhq.services.planner.checks import declared_gates
 from spoolhq.services.planner.evidence import collect_evidence
 from spoolhq.services.planner.model import InvalidPlan, PlannerError, PlanResult
 from spoolhq.services.planner.prompt import render_planner_prompt, ui_spec_block
-from spoolhq.services.planner.store import Written, load_existing, rename_ids, write_plan
+from spoolhq.services.planner.setup import describe_new_stack
+from spoolhq.services.planner.store import (
+    Existing,
+    Written,
+    load_existing,
+    rename_ids,
+    waiting_stack,
+    write_plan,
+)
 from spoolhq.services.planner.validate import check_plan, parse_plan
 from spoolhq.services.projects import (
     NO_TEST_COMMAND,
@@ -63,6 +71,15 @@ def read_spec(workspace: Path) -> str:
         raise PlannerError(f"cannot read {SPEC_FILE}: {exc}") from exc
 
 
+def _kept_setup(project: str, projects_dir: Path, existing: Existing) -> str | None:
+    """The last plan's setup ticket for the same new stack, if the user edited it: it stays,
+    so the new plan gets no second one."""
+    settings = load_project(project, projects_dir=projects_dir)
+    waiting = waiting_stack(settings, project_dir(project, projects_dir))
+    kept = {ticket.id for ticket in existing.kept}
+    return waiting.setup if waiting and waiting.setup in kept else None
+
+
 def generate_plan(
     project: str,
     runner: AgentRunner,
@@ -86,7 +103,8 @@ def generate_plan(
     graph's summary, cut to ``context.code_map_chars``; the evidence inventory
     (``collect_evidence``) is cut to ``context.evidence_chars``. ``ui_spec`` is the checked
     UI spec the plan must follow, None without a UI. With a ``stack`` that approval will
-    apply, its settings and description count instead of the project's. ``on_retry`` is
+    apply, its settings and description count instead of the project's; a new stack's first
+    ticket must set the project up. ``on_retry`` is
     called before an invalid answer is asked again. The tickets are written against what is
     there then (``write_plan``); a ``cancel`` set by then writes nothing. Raises PlannerError
     before the agent starts (bad project, invalid ticket files, no spec) and whatever
@@ -95,7 +113,7 @@ def generate_plan(
     try:
         settings = stack.settings if stack else load_project(project, projects_dir=projects_dir)
         if template_description is None and stack is not None:
-            template_description = stack.contract.description
+            template_description = stack.description
         if template_description is None:
             # The description saved by `spool init --template` (TEMPLATE.md).
             template_description = stored_description(project, projects_dir=projects_dir)
@@ -153,6 +171,8 @@ def generate_plan(
         if on_raw is not None:
             on_raw(message)
 
+    new_stack = stack.choice.stack if stack else None
+    kept_setup = _kept_setup(project, projects_dir, existing) if new_stack else None
     gates, notes = declared_gates(settings), notes_home(FolderFiles(settings.repo_path))
     for attempt in range(2):
         left = None
@@ -183,6 +203,8 @@ def generate_plan(
             home=notes,
             ui_spec=ui_spec,
             template_pending=stack is not None,
+            new_stack=describe_new_stack(new_stack, settings.commands) if new_stack else None,
+            setup_ticket=kept_setup,
         )
         result = runner.run(
             prompt,
@@ -204,6 +226,8 @@ def generate_plan(
                 test_command,
                 gates=gates,
                 home=notes,
+                new_stack=new_stack,
+                kept_setup=kept_setup,
             )
         except InvalidPlan as exc:
             errors = exc.errors
@@ -216,7 +240,8 @@ def generate_plan(
             checked.drafts,
             projects_dir=projects_dir,
             cancel=cancel,
-            template=stack.choice.template if stack else None,
+            choice=stack.choice if stack else None,
+            setup=checked.setup,
         )
         if written is None:
             cancelled = finish("planner run ended: cancelled")

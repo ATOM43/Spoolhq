@@ -32,7 +32,7 @@ class PlanApproved(BaseModel):
 class PlanProblemView(BaseModel):
     code: str
     """``cycle``, ``unknown_dependency``, ``duplicate_id``, ``missing_done_when``,
-    ``invalid_ticket``, ``invalid_check``, ``stack_changed`` or, as warnings only,
+    ``invalid_ticket``, ``invalid_check``, ``stack_changed``, ``setup_ticket`` or, as warnings only,
     ``unanchored_criteria``, ``undeclared_interface``, ``unvalidated_checks`` and ``ui_spec``."""
     message: str
     ticket_ids: list[str]
@@ -70,22 +70,34 @@ class PlanRunView(BaseModel):
 
 
 class PlanStackView(BaseModel):
-    """The template that approving the plan puts into the repository."""
+    """What approving the plan applies: a template goes into the repository, or a new stack
+    gets its commands and the setup ticket its approved dependencies."""
 
-    template: str
+    template: str | None
+    """Null for a new stack."""
     summary: str | None
     reason: str
     """The agent's, one line (untrusted)."""
     commands: dict[str, str]
     """What ``project.yaml`` gets as ``commands``."""
+    languages: list[str]
+    """A new stack's: ``python``, ``node``, ``rust``. Empty with a template."""
+    dependencies: dict[str, list[str]]
+    """A new stack's direct dependencies per language (package names, from the agent)."""
+    setup_ticket: str | None
+    """The ticket that sets a new stack up, and may use ``dependencies`` without asking."""
 
     @classmethod
-    def of(cls, stack: PlannedStack) -> "PlanStackView":
+    def of(cls, stack: PlannedStack, setup_ticket: str | None) -> "PlanStackView":
+        new = stack.choice.stack
         return cls(
             template=stack.choice.template,
-            summary=stack.contract.summary,
+            summary=stack.summary,
             reason=stack.choice.reason,
             commands=stack.settings.commands.model_dump(exclude_none=True),
+            languages=list(new.languages) if new else [],
+            dependencies={k: list(v) for k, v in new.dependencies.items()} if new else {},
+            setup_ticket=setup_ticket,
         )
 
 
@@ -102,7 +114,7 @@ class PlanView(BaseModel):
     ``unvalidated_checks`` and one ``ui_spec``: shown, never blocking approval."""
 
     stack: PlanStackView | None
-    """Set while a draft made for a chosen template waits for approval."""
+    """Set while a draft made for a chosen template or a new stack waits for approval."""
     run: PlanRunView | None
 
     @classmethod
@@ -114,7 +126,9 @@ class PlanView(BaseModel):
             total_h=plan.total_h,
             problems=[_view(p) for p in plan.problems],
             warnings=[_view(p) for p in plan.warnings],
-            stack=PlanStackView.of(plan.stack) if plan.stack is not None else None,
+            stack=PlanStackView.of(plan.stack, plan.setup_ticket)
+            if plan.stack is not None
+            else None,
             run=PlanRunView.of(run) if run is not None else None,
         )
 

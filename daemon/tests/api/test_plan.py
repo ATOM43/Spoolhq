@@ -402,6 +402,7 @@ def test_the_draft_shows_its_stack_until_it_is_approved(
             "It fits",
         )
         assert set(stack["commands"]) == {"install", "lint", "test"}
+        assert (stack["languages"], stack["dependencies"], stack["setup_ticket"]) == ([], {}, None)
         detail = client.get("/api/projects/demo", headers=auth(token)).json()
         assert detail["next_ticket"] is None
         assert detail["idle"]["code"] == "plan_not_approved"

@@ -174,6 +174,8 @@ def render_planner_prompt(
     home: NotesHome = ROOT,
     ui_spec: str | None = None,
     template_pending: bool = False,
+    new_stack: str | None = None,
+    setup_ticket: str | None = None,
 ) -> str:
     """The planner's prompt; ``override_dir`` is the workspace's ``prompts/`` folder.
     ``gates`` are the project's declared gates (``checks.declared_gates``).
@@ -182,13 +184,17 @@ def render_planner_prompt(
     ``shell_reads``: the backend reads only through shell commands (Codex).
     ``home``: where SpoolHQ writes its notes, which no item may rest on.
     ``ui_spec`` (untrusted): the plan's UI spec, or None without a UI.
-    ``template_pending``: the template is chosen, and applied when the plan is approved."""
+    ``template_pending``: the template is chosen, and applied when the plan is approved.
+    ``new_stack`` (untrusted): the stack the plan's first ticket sets up, when no template
+    fits; ``setup_ticket`` a kept ticket that does it already."""
     variables: dict[str, Any] = {
         "spec": escape_closing_tag(spec, "spec"),
         "template": (
             escape_closing_tag(template_description, "template") if template_description else None
         ),
         "template_pending": template_pending,
+        "new_stack": escape_closing_tag(new_stack, "new_stack") if new_stack else None,
+        "setup_ticket": setup_ticket,
         "kept": _kept(existing.kept),
         "reusable": [ticket.id for ticket in existing.replaceable],
         "next_id": next_id(existing),

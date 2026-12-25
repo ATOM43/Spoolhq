@@ -50,12 +50,13 @@ from spoolhq.services.gates import (
 from spoolhq.services.git import GitError, commit_file, run_git
 from spoolhq.services.planner import Authored, author_cases, case_refusal
 from spoolhq.services.planner.criteria import interface_commands, is_test_item
-from spoolhq.services.projects import CONTEXT_FILE, Project
+from spoolhq.services.projects import CONTEXT_FILE, Project, project_dir
 from spoolhq.services.runloop.model import Agents, RunContext, record_phase
 from spoolhq.services.runloop.resolver_answer import apply_resolved
 from spoolhq.services.runloop.withdrawals import Withdrawn, record_withdrawn
 from spoolhq.services.runs import EventKind, Run, RunLog, RunStatus, attempt_dir
 from spoolhq.services.scheduler import apply_transition
+from spoolhq.services.stack import read_setup
 from spoolhq.services.tickets import Ticket, TicketError, list_tickets
 
 logger = logging.getLogger(__name__)
@@ -194,9 +195,16 @@ def wants_cases(ticket: Ticket) -> bool:
     )
 
 
-def needs_authoring(settings: Project, ticket: Ticket) -> bool:
+def _wanted(workspace: Path, ticket: Ticket) -> bool:
+    """``wants_cases``, but none for the ticket that sets a new stack up: before it there is
+    nothing a case could run."""
+    setup = read_setup(workspace)
+    return wants_cases(ticket) and (setup is None or setup.ticket != ticket.id)
+
+
+def needs_authoring(settings: Project, workspace: Path, ticket: Ticket) -> bool:
     """Whether starting ``ticket`` runs the authoring pass first (an agent: not quick)."""
-    return wants_cases(ticket) and main_cases(settings, ticket.id) is None
+    return _wanted(workspace, ticket) and main_cases(settings, ticket.id) is None
 
 
 def _hold(settings: Project, run_log: RunLog, run: Run, ticket: Ticket, why: str) -> str:
@@ -303,7 +311,7 @@ def prepare_cases(
     if found is not None:
         record_withdrawn(run_log, run.id, tid, main_withdrawn(settings, ticket, found))
         return None
-    if not wants_cases(ticket):
+    if not _wanted(workspace, ticket):
         return None
     record_phase(run_log, run.id, "acceptance", f"{tid} · acceptance · writing cases")
     runner = (agents.planner or agents.implementer) if agents else None
@@ -354,7 +362,8 @@ def cases_to_write(project: str, approved: Collection[str], *, projects_dir: Pat
         listing = list_tickets(project, projects_dir=projects_dir)
     except TicketError:
         return []
-    return [t for t in listing.tickets if t.id in approved and wants_cases(t)]
+    workspace = project_dir(project, projects_dir)
+    return [t for t in listing.tickets if t.id in approved and _wanted(workspace, t)]
 
 
 def author_plan(
@@ -376,7 +385,7 @@ def author_plan(
         if cancel.is_set():
             report("acceptance · cancelled")
             break
-        if not wants_cases(ticket):
+        if not _wanted(workspace, ticket):
             continue
         found = main_cases(settings, ticket.id)
         if found is not None and not found.written:

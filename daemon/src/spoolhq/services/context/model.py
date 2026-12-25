@@ -162,6 +162,17 @@ class PreviousAttempt:
 
 
 @dataclass(frozen=True)
+class SetupView:
+    """What the ticket that sets a new stack up needs to know."""
+
+    dependencies: tuple[str, ...]
+    """The approved ones, a line per language."""
+    not_installed: str | None
+    """None when the packages are installed; else install's output (untrusted), empty when
+    it didn't run yet."""
+
+
+@dataclass(frozen=True)
 class ContextInputs:
     ticket: TicketView
     spec: str | None
@@ -190,6 +201,8 @@ class ContextInputs:
     """What the reviews of merged tickets left for this one, newest first."""
     asked_before: tuple[ProductNote, ...] = ()
     """What reviews before the last one asked this ticket to fix, newest first."""
+    setup: SetupView | None = None
+    """Only for the ticket that sets a new stack up."""
     smoke_by_spoolhq: bool = False
     """The sandbox has no network, so the smoke command is left out of ``commands`` and
     the prompt says SpoolHQ runs it after the attempt (T98)."""

@@ -545,6 +545,66 @@ def stack_transcript(path: Path, template: str | None = "fixture", reason: str =
     return plan_transcript(path, f"Chosen.\n<stack>{answer}</stack>")
 
 
+NEW_STACK: dict[str, Any] = {
+    "summary": "A command line tool on Typer",
+    "languages": ["python"],
+    "dependencies": {"python": ["typer", "pytest"]},
+}
+
+
+def new_stack_transcript(path: Path, stack: dict[str, Any] | None = None) -> Path:
+    """A planner run that answers that no template fits and names a stack."""
+    answer = {"template": None, "reason": "It asks for a CLI", "stack": stack or NEW_STACK}
+    return plan_transcript(path, f"Chosen.\n<stack>{json.dumps(answer)}</stack>")
+
+
+def new_stack_plan(first: str = "T01", **changes: dict[str, Any]) -> dict[str, Any]:
+    """A setup ticket ``first`` with a value to check, then one ticket that depends on it and
+    one that does through the other. ``changes``: fields per position (``a``, ``b``, ``c``)."""
+    start = int(first[1:])
+    ids = {name: f"T{start + n:02d}" for n, name in enumerate("abc")}
+    depends = {"a": [], "b": [ids["a"]], "c": [ids["b"]]}
+    return {
+        "tickets": [
+            {
+                "id": ids[name],
+                "title": f"Step {name}",
+                "phase": 0,
+                "purpose": f"Do {name}.",
+                "depends_on": depends[name],
+                "estimate_h": 2,
+                "scope": [f"Write {name}"],
+                "done_when": [{"text": "`app.py` has 1 function", "check": "diff"}]
+                if name == "a"
+                else [{"text": "`just test` passes", "check": "gate:test"}],
+                "needs_examples": None if name == "a" else "No data",
+                "interface": [],
+                **changes.get(name, {}),
+            }
+            for name in ids
+        ]
+    }
+
+
+@pytest.fixture
+def fake_programs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A folder first on ``PATH`` with a working ``just`` (``fake_just.py``) and a ``uv``
+    that only has to be found."""
+    folder = tmp_path / "programs"
+    folder.mkdir()
+    script = TESTS_DIR / "services" / "gates" / "fake_just.py"
+    for name in ("just", "uv"):
+        if sys.platform == "win32":
+            text = f'@"{sys.executable}" "{script}" %*\n'
+            (folder / f"{name}.cmd").write_text(text, encoding="utf-8")
+        else:
+            text = f'#!/bin/sh\nexec "{sys.executable}" "{script}" "$@"\n'
+            (folder / name).write_text(text, encoding="utf-8")
+            (folder / name).chmod(0o755)
+    monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{os.environ['PATH']}")
+    return folder
+
+
 @pytest.fixture
 def ui_project(plan_project: Path) -> Path:
     """``plan_project`` with the design run on, as by default."""

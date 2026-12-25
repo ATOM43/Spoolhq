@@ -17,6 +17,7 @@ from spoolhq.services.runloop.artifacts import (
     review_report,
 )
 from spoolhq.services.runloop.resolutions import ALL, NOTE, Resolution, read_resolution
+from spoolhq.services.runloop.setup import PLAN
 from spoolhq.services.runloop.unverified import RULE as UNVERIFIED
 from spoolhq.services.runloop.unverified import unverified_items
 from spoolhq.services.runloop.withdrawals import one_line
@@ -201,9 +202,9 @@ def _waived(payload: dict[str, Any], attempt: Attempt | None) -> list[Found]:
     """The rules a merge-policy decision skipped. ``unverified_items`` counts when a person
     still has to decide, too: the setting already let those items past the review."""
     allow = "run.unattended_allow: "
+    known = {"unattended": "run.unattended", PLAN: "the approved plan"}
     skipped = [
-        (hit, "run.unattended" if hit["by"] == "unattended" else allow + hit["rule"])
-        for hit in payload.get("waived", [])
+        (hit, known.get(hit["by"], allow + hit["rule"])) for hit in payload.get("waived", [])
     ]
     skipped += [
         (hit, f"{allow}{UNVERIFIED}, at the review; a person decides the merge")

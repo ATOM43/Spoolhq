@@ -368,6 +368,15 @@ def build_implementer_prompt(
         ],
         "read_only_git": list(READ_ONLY_GIT),
         "smoke_by_spoolhq": inputs.smoke_by_spoolhq,
+        "setup": (
+            {
+                "dependencies": inputs.setup.dependencies,
+                "installed": inputs.setup.not_installed is None,
+                "output": _clean(inputs.setup.not_installed or "", "install_output"),
+            }
+            if inputs.setup
+            else None
+        ),
         "decision_areas": list(inputs.decision_areas),
         "acceptance": (
             {

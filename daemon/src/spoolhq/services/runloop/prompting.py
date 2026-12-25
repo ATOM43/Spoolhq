@@ -17,6 +17,7 @@ from spoolhq.services.context import (
     InterruptedCommand,
     PreviousAttempt,
     ReviewNote,
+    SetupView,
     TicketView,
     build_implementer_prompt,
     read_repo_docs,
@@ -30,6 +31,7 @@ from spoolhq.services.runloop.commands import agent_commands
 from spoolhq.services.runloop.model import RunContext
 from spoolhq.services.runloop.product import asked_before, left_for, sent_back
 from spoolhq.services.runloop.retries import max_attempts
+from spoolhq.services.runloop.setup import setup_of
 from spoolhq.services.runs import (
     ArtifactName,
     Attempt,
@@ -205,6 +207,11 @@ def _withdrawn(ctx: RunContext) -> tuple[tuple[str, str], ...]:
     return tuple((w["case"], w["reason"]) for w in briefs)
 
 
+def _setup(ctx: RunContext) -> SetupView | None:
+    setup = setup_of(ctx)
+    return SetupView(tuple(setup.listed()), ctx.not_installed) if setup else None
+
+
 def implementer_prompt(ctx: RunContext, attempt: Attempt, *, network: bool) -> str:
     """``network``: the agent's sandbox setting (``AgentPolicy.has_network``). Without it
     the commands that start the app can't run there, so the prompt leaves them out and
@@ -248,6 +255,7 @@ def implementer_prompt(ctx: RunContext, attempt: Attempt, *, network: bool) -> s
         acceptance=_acceptance(ctx),
         withdrawn_cases=_withdrawn(ctx),
         left_problems=left_for(ctx.run_log, ctx.ticket_id),
+        setup=_setup(ctx),
         asked_before=tuple(note for note in asked if note not in shown),
     )
     return build_implementer_prompt(inputs, override_dir=ctx.workspace / PROMPTS_DIR).text

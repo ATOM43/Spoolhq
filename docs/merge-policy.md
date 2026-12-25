@@ -46,6 +46,12 @@ The default list:
 
 Patterns match repo-relative POSIX paths, case-sensitively, the same on every OS. `*` and `?` stay within one folder; `**` matches any number of folders, including none. So `**/migrations/**` matches `migrations/0001.py` and `a/b/migrations/c/d.py` but not `migrationsx/a.py`, `justfile` matches only at the root, and `**/CLAUDE.md` matches `CLAUDE.md` and `backend/CLAUDE.md`.
 
+### The setup ticket
+
+The ticket that sets up a [new stack](run-loop.md#the-setup-ticket) always writes a justfile, manifests and lockfiles, and the user approved it with the plan. So `protected_paths` doesn't count for those files when main doesn't have them yet. It is recorded in `waived` with `by: plan`, attended or not. A path that another protected pattern matches too (`.github/**`, `**/auth/**`) still counts, and so does every match of `protected_paths_extra`. `new_dependencies` lists only what neither the plan nor a person approved.
+
+The justfile's commands are then read by the reviewer only. To see them yourself, put `justfile` into `protected_paths_extra` before you run the ticket.
+
 ## Changing it
 
 In `project.yaml` ([reference](project-yaml.md)):

@@ -28,11 +28,18 @@ from typing import Any
 from spoolhq.services.gates import GateResult, GateStatus, exact_command, try_command
 from spoolhq.services.git import run_git
 from spoolhq.services.projects import LOCKFILES, MANIFESTS
-from spoolhq.services.runloop.dependencies import dependency_changes, is_pinned
+from spoolhq.services.runloop.dependencies import (
+    Change,
+    ChangeKey,
+    change_key,
+    dependency_changes,
+    is_pinned,
+)
 from spoolhq.services.runloop.failures import Failure, FailureClass, send_back
 from spoolhq.services.runloop.guards import attempt_message, merge_base
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.retries import Step
+from spoolhq.services.runloop.setup import PLAN, SETTINGS, setup_of, setup_plan
 from spoolhq.services.runs import Attempt, AttemptKind, AttemptStatus, record_lock
 
 SPOOLHQ_AUTHOR = "SpoolHQ <spoolhq@localhost>"
@@ -112,11 +119,12 @@ def uncommitted(ctx: RunContext) -> list[str]:
     return sorted({entry[3:] for entry in out.split("\0") if len(entry) > 3})
 
 
-def _listed(changes: list[dict[str, Any]]) -> str:
-    def one(change: dict[str, Any]) -> str:
+def _listed(changes: list[Change]) -> str:
+    def one(change: Change) -> str:
         if change["after"] is None:
             return f"{change['name']} removed from {change['manifest']}"
         python = not change["manifest"].endswith(("package.json", "Cargo.toml"))
+        python = python and change["name"] != SETTINGS
         spec = change["after"] if python else f"{change['name']} {change['after']}"
         was = f" (was {change['before']})" if change["before"] is not None else ""
         return f"{spec}{was} in {change['manifest']}"
@@ -160,19 +168,17 @@ def refuse_lockfiles(ctx: RunContext, attempt: Attempt, start: str) -> Step | No
 # --- approval and locking -------------------------------------------------------------
 
 
-def _key(change: dict[str, Any]) -> tuple[str, str, str | None]:
-    return change["manifest"], change["name"], change["after"]
-
-
-def approvals(ctx: RunContext) -> dict[tuple[str, str, str | None], str]:
+def approvals(ctx: RunContext) -> dict[ChangeKey, str]:
     """Each dependency change approved in this run (``approved`` or ``locked`` records),
-    with who approved it: ``user``, ``merge_policy`` or ``unattended_allow``."""
-    found: dict[tuple[str, str, str | None], str] = {}
+    with who approved it: ``user``, ``merge_policy`` or ``unattended_allow``. What the plan
+    approved is decided again each time (``setup_plan``)."""
+    found: dict[ChangeKey, str] = {}
     for earlier in ctx.run_log.list_attempts(ctx.run.id):
         lock = earlier.lock or {}
-        if lock.get("status") in ("approved", "locked") and lock.get("approved_by"):
+        by = lock.get("approved_by")
+        if lock.get("status") in ("approved", "locked") and by and by != PLAN:
             for change in lock.get("dependencies", ()):
-                found[_key(change)] = lock["approved_by"]
+                found[change_key(change)] = by
     return found
 
 
@@ -180,6 +186,19 @@ def approved_names(ctx: RunContext) -> set[str]:
     """The dependency names approved before locking in this run, which the merge policy
     doesn't ask about a second time."""
     return {name for _, name, after in approvals(ctx) if after is not None}
+
+
+def unapproved_names(ctx: RunContext) -> list[str] | None:
+    """What the setup ticket declares that neither the plan nor a person approved; None for
+    every other ticket."""
+    plan = setup_plan(ctx)
+    if plan is None:
+        return None
+    approved = plan.approved | approvals(ctx).keys()
+    left = [change for change in plan.changes if change_key(change) not in approved]
+    return sorted(
+        {f"{SETTINGS} in {c['manifest']}" if c["name"] == SETTINGS else c["name"] for c in left}
+    )
 
 
 def _granted(ctx: RunContext) -> str | None:
@@ -197,8 +216,8 @@ def _hold(
     ctx: RunContext,
     attempt: Attempt,
     base: str,
-    changes: list[dict[str, Any]],
-    pending: list[dict[str, Any]],
+    changes: list[Change],
+    pending: list[Change],
 ) -> Ending:
     """Wait for a person before anything is resolved: the attempt is ``interrupted`` (it
     never counts) and its record ``awaiting_approval``; ``spool run approve`` starts a
@@ -225,13 +244,23 @@ def lock_dependencies(ctx: RunContext, attempt: Attempt, base: str) -> Step | No
     """When the manifests' dependencies differ between ``base`` and HEAD: check each new
     version is pinned, approve, run ``commands.lock`` with the network and commit the
     lockfiles as SpoolHQ. None when there is nothing to lock or it was locked; otherwise
-    the run's next step (held for approval, sent back, or blocked)."""
-    changes = dependency_changes(ctx.worktree.path, base)
-    if not changes:
+    the run's next step (held for approval, sent back, or blocked).
+
+    A new stack's setup ticket locks whenever it has a manifest, and what the plan approved
+    asks no one (``setup_plan``)."""
+    plan = setup_plan(ctx)
+    changes = plan.changes if plan else dependency_changes(ctx.worktree.path, base)
+    if not changes and not (plan and plan.manifests):
         return None
+    if plan and plan.unreadable:
+        message = f"SpoolHQ can't read {', '.join(plan.unreadable)}; fix its syntax"
+        failed = tuple(f"unreadable {path}" for path in plan.unreadable)
+        return send_back(ctx, attempt, message, Failure(FailureClass.POLICY_DENIED, failed))
     log, label = ctx.run_log, f"{ctx.ticket_id} attempt {attempt.number}"
     fetched = [change for change in changes if change["after"] is not None]
-    unpinned = [c for c in fetched if not is_pinned(c["manifest"], c["after"])]
+    unpinned = [
+        c for c in fetched if c["name"] != SETTINGS and not is_pinned(c["manifest"], c["after"])
+    ]
     if unpinned:
         record_lock(log, attempt, {"status": "unpinned", "dependencies": unpinned})
         message = (
@@ -250,13 +279,15 @@ def lock_dependencies(ctx: RunContext, attempt: Attempt, base: str) -> Step | No
             f"commands.lock, so nothing may write the lockfiles; declare commands.lock (e.g. "
             f"{LOCK_EXAMPLE}), then unblock the ticket",
         )
-    approved = approvals(ctx)
-    pending = [change for change in fetched if _key(change) not in approved]
-    by: str | None = approved.get(_key(fetched[0]), "") if fetched else ""  # removals fetch nothing
+    approved = dict.fromkeys(plan.approved if plan else (), PLAN) | approvals(ctx)
+    pending = [change for change in fetched if change_key(change) not in approved]
+    who = [approved.get(change_key(change), "") for change in fetched]  # removals fetch nothing
+    by: str | None = PLAN if PLAN in who else who[0] if who else ""
     if pending:
         by = _granted(ctx)
         if by is None:
-            return _hold(ctx, attempt, base, changes, pending)
+            # What the plan approved must not become a person's approval with the rest.
+            return _hold(ctx, attempt, base, pending if plan else changes, pending)
         how = "merge_policy.new_dependencies: allow" if by == "merge_policy" else ""
         how = how or "run.unattended_allow, without a person"
         text = f"{label} · dependencies · {_listed(pending)} approved by {how}"
@@ -269,7 +300,9 @@ def _run_lock(
 ) -> Step | None:
     """Run the declared lock command like a gate (argument list, no shell, the gates'
     scrubbed environment and sandbox, the install gate's timeout, with the network) and commit the
-    lockfiles it rewrote. It may write nothing but lockfiles."""
+    lockfiles it rewrote. It may write nothing but lockfiles; the setup ticket wrote the
+    recipe itself, so its agent gets the chance to fix it."""
+    setup = setup_of(ctx) is not None
     log, label = ctx.run_log, f"{ctx.ticket_id} attempt {attempt.number}"
     argv = exact_command(command, {"lock": ctx.project.commands.lock})
     if isinstance(argv, str):  # project.yaml validates it, so only a changed setting
@@ -287,8 +320,15 @@ def _run_lock(
     if result.status is not GateStatus.PASSED:
         restore(ctx, "HEAD", changed)
         if recipe := missing_recipe(ctx, argv, result):
-            log.finish_attempt(attempt.id, AttemptStatus.ERROR)
             record_lock(log, attempt, record | {"status": "lock_failed", "missing": recipe})
+            if setup:
+                message = (
+                    f"SpoolHQ's lock command `{command}` can't run: there is no justfile with a "
+                    f"recipe `{recipe}`; add one that writes only lockfiles"
+                )
+                failure = Failure(FailureClass.INSTALL, (f"no recipe {recipe}",))
+                return send_back(ctx, attempt, message, failure)
+            log.finish_attempt(attempt.id, AttemptStatus.ERROR)
             return Ending(
                 EndKind.BLOCKED,
                 f"SpoolHQ's lock command `{command}` can't run: the justfile has no recipe "
@@ -298,21 +338,24 @@ def _run_lock(
             )
         how = "timed out" if result.status is GateStatus.TIMED_OUT else "failed"
         record_lock(log, attempt, record | {"status": "lock_failed", "excerpt": result.excerpt})
+        listed = _listed(record["dependencies"]) or "none declared"
         message = (
             f"SpoolHQ's lock command `{command}` {how} resolving the dependencies "
-            f"({_listed(record['dependencies'])}); check each name and exact version exists:\n"
-            f"{result.excerpt}"
+            f"({listed}); check each name and exact version exists:\n{result.excerpt}"
         )
         return send_back(ctx, attempt, message, Failure(FailureClass.INSTALL, ("lock",)))
     if others:
         restore(ctx, "HEAD", changed)
-        log.finish_attempt(attempt.id, AttemptStatus.ERROR)
         record_lock(log, attempt, record | {"status": "lock_failed", "files": others})
-        return Ending(
-            EndKind.BLOCKED,
+        message = (
             f"the lock command `{command}` changed files that aren't lockfiles "
-            f"({', '.join(others)}); it may only rewrite lockfiles",
+            f"({', '.join(others)}); it may only rewrite lockfiles"
         )
+        if setup:
+            failure = Failure(FailureClass.INSTALL, ("lock writes other files",))
+            return send_back(ctx, attempt, message, failure)
+        log.finish_attempt(attempt.id, AttemptStatus.ERROR)
+        return Ending(EndKind.BLOCKED, message)
     sha = spoolhq_commit(ctx, attempt, changed, "lockfiles")
     record_lock(log, attempt, record | {"status": "locked", "files": changed, "commit": sha})
     done = f"{sha[:7]} ({', '.join(changed)})" if sha else "lockfiles already current"
@@ -366,7 +409,7 @@ def _kept(ctx: RunContext, base: str, manifest: str, approved: set[Any]) -> str:
     for sha in _git(ctx, "rev-list", "--first-parent", f"{base}..HEAD").split():
         changes = dependency_changes(ctx.worktree.path, base, sha)
         mine = [c for c in changes if c["manifest"] == manifest and c["after"] is not None]
-        if all(_key(change) in approved for change in mine):
+        if all(change_key(change) in approved for change in mine):
             return sha
     return base
 
@@ -388,11 +431,12 @@ def settle_declined(ctx: RunContext, attempt: Attempt) -> None:
     declined = [
         change
         for change in lock.get("dependencies", ())
-        if change["after"] is not None and _key(change) not in approved
+        if change["after"] is not None and change_key(change) not in approved
     ]
     manifests = sorted({change["manifest"] for change in declined})
+    setup, base = setup_of(ctx), str(lock["base"])  # the setup ticket writes them all again
     for manifest in manifests:
-        restore(ctx, _kept(ctx, str(lock["base"]), manifest, approved), [manifest])
+        restore(ctx, base if setup else _kept(ctx, base, manifest, approved), [manifest])
     sha = spoolhq_commit(ctx, attempt, manifests, "declined dependencies removed")
     record_lock(ctx.run_log, held, {**lock, "status": "declined", "commit": sha})
     text = f"{ctx.ticket_id} · dependencies · declined {_listed(declined)}; put back"

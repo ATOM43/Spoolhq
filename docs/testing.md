@@ -114,7 +114,8 @@ Four tests use the real `claude` CLI and a real model, all marked `real_agent`: 
 | `plan` | The design run finds no UI and the planner returns a valid 3-ticket draft plan (every scenario but `ui-spec` plans this way). A project with reference images can't plan with the fake runner. |
 | `ticket-draft` | Like `happy`; asked to draft tickets, the planner returns one draft built from the request, or two (D2 depending on D1) when the request contains the word "split" (every scenario drafts this way). |
 | `ui-spec` | Like `happy`, but the design run writes a UI spec with two new screens, and the planner's messages are 1.5 s apart: time to watch the planning panel, cancel it, or plan beside a running ticket. |
-| `stack` | Like `happy`, with the planner's messages 1.5 s apart. Plan an empty project without commands to watch the choice of its stack; every scenario chooses the first built-in template there. |
+| `stack` | Like `happy`, with the planner's messages 1.5 s apart. Plan an empty project without commands to watch the choice of its stack; every scenario but `new-stack` chooses the first built-in template there. |
+| `new-stack` | In an empty project without commands, answers that no template fits and names a small Python stack; the first ticket writes its justfile, manifest and test, which `uv` then locks and installs for real. |
 
 The transcripts are in `daemon/src/spoolhq/devtools/scenarios/`. Implementers write `backend/tests/test_spoolhq_fake.py` (the built-in `fastapi-react` layout) through the fake runner's worktree check, so the project's real gates run on a real change; on another stack the test gate won't fail as `gate-retry` and `blocked` expect. The reviewer's answer gets one result per "Done when" item from its prompt. Each role's transcripts cycle across tickets for as long as the daemon runs.
 

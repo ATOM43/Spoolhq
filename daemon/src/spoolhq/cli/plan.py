@@ -137,6 +137,22 @@ def summary_command(project: ProjectArg) -> None:
 # generate, show, approve ------------------------------------------------------------------
 
 
+def _setup_lines(project: str, verb: str) -> list[str]:
+    """What the draft plan sets a new stack up with, and the ticket that does it."""
+    projects_dir = settings().projects_dir
+    loaded = load_project(project, projects_dir=projects_dir)
+    waiting = waiting_stack(loaded, project_dir(project, projects_dir))
+    if waiting is None or waiting.setup is None or waiting.stack.choice.stack is None:
+        return []
+    new = waiting.stack.choice.stack
+    return [
+        f"new stack: {new.summary}",
+        f"  {waiting.stack.choice.reason}",
+        f"{verb} these dependencies for the setup ticket {waiting.setup}:",
+        *(f"  {line}" for line in new.listed()),
+    ]
+
+
 def make_runner(project: str) -> AgentRunner:
     """The project's ``agents.planner`` backend, or one that only says why it can't run;
     tests replace it with a fake."""
@@ -208,7 +224,8 @@ def generate_command(
 ) -> None:
     """Run the planner on the project's CONTEXT.md and write draft tickets. A design run
     writes the UI spec (UI.md) first, unless context.ui_spec is false. In a project with
-    no code and no commands, a template is chosen before that; approving applies it."""
+    no code and no commands, a template or a new stack is chosen before that; approving
+    applies it."""
     projects_dir = settings().projects_dir
     description = None
     if template_description is not None:
@@ -230,7 +247,7 @@ def generate_command(
             )
             if (stack := chosen.stack) is None:
                 fail(f"error: {chosen.error}")
-            typer.echo(f"stack: {stack.choice.template}")
+            typer.echo(f"stack: {stack.choice.template or 'new stack'}")
             typer.echo(f"  {stack.choice.reason}")
         step = ensure_ui_spec(
             loaded,
@@ -264,6 +281,8 @@ def generate_command(
     if result.error is not None:
         fail(f"error: {result.error}")
     for line in describe_plan(project, result, _listing(project)):
+        typer.echo(line)
+    for line in _setup_lines(project, "approving also approves"):
         typer.echo(line)
     typer.echo(f"review the drafts (spool plan show {project}), then: spool plan approve {project}")
 
@@ -304,12 +323,16 @@ def approve_command(project: ProjectArg) -> None:
     try:
         loaded = load_project(project, projects_dir=projects_dir)
         waiting = waiting_stack(loaded, project_dir(project, projects_dir))
+        setup_lines = _setup_lines(project, "approved")
         approved = approve_plan(project, projects_dir=projects_dir)
     except (PlannerError, ProjectError) as exc:
         fail(f"error: {exc}")
     if waiting is not None:
         commands = waiting.stack.settings.commands.model_dump(exclude_none=True)
-        typer.echo(f"put {waiting.stack.choice.template} into the repository")
+        if waiting.stack.choice.template is not None:
+            typer.echo(f"put {waiting.stack.choice.template} into the repository")
+        for line in setup_lines:
+            typer.echo(line)
         typer.echo(f"set in project.yaml: {', '.join(commands)}")
     typer.echo(f"approved {len(approved)} tickets: {', '.join(approved)}")
     tickets = cases_to_write(project, approved, projects_dir=projects_dir)

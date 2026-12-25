@@ -2131,11 +2131,12 @@ export interface components {
         };
         /**
          * PlanStackView
-         * @description The template that approving the plan puts into the repository.
+         * @description What approving the plan applies: a template goes into the repository, or a new stack
+         *     gets its commands and the setup ticket its approved dependencies.
          */
         PlanStackView: {
             /** Template */
-            template: string;
+            template: string | null;
             /** Summary */
             summary: string | null;
             /** Reason */
@@ -2144,6 +2145,14 @@ export interface components {
             commands: {
                 [key: string]: string;
             };
+            /** Languages */
+            languages: string[];
+            /** Dependencies */
+            dependencies: {
+                [key: string]: string[];
+            };
+            /** Setup Ticket */
+            setup_ticket: string | null;
         };
         /** PlanStarted */
         PlanStarted: {

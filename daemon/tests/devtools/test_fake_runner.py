@@ -20,6 +20,7 @@ from spoolhq.devtools.fake_runner import SCENARIOS_DIR, fill_review
 from spoolhq.services.notes import parse_run_note
 from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runloop import DiffReport, GatesReport, ReviewReport
+from spoolhq.services.runloop.dependencies import is_pinned, manifest_specs
 
 ClientFactory = Callable[[str], TestClient]
 
@@ -222,6 +223,7 @@ def test_every_scenario_has_its_transcripts() -> None:
         "ticket-draft",
         "ui-spec",
         "stack",
+        "new-stack",
     ]
     for implementer, reviewer in SCENARIOS.values():
         for name in (*implementer, *reviewer, "plan.jsonl", "ticket-draft.jsonl", "design.jsonl"):
@@ -284,3 +286,37 @@ def test_stack_plans_an_empty_project(empty_project: Path, token: str) -> None:
         plan = client.get(base, headers=auth(token)).json()
         assert (plan["stack"]["template"], plan["ticket_count"]) == ("fixture", 3)
         client.post(f"{base}/approve", headers=auth(token)).raise_for_status()
+
+
+@pytest.mark.usefixtures("git_identity", "fake_programs")
+def test_new_stack_plans_a_project_that_its_setup_transcript_fits(
+    empty_project: Path, token: str
+) -> None:
+    settings = load_settings()
+    app = create_app(settings, token=token, agents=dev_agents("new-stack", delay_s=0))
+    base = "/api/projects/demo/plan"
+    with TestClient(app, base_url=f"http://127.0.0.1:{settings.port}") as client:
+        client.post(f"{base}/generate", headers=auth(token)).raise_for_status()
+        app.state.plans.wait("demo", 30)
+        plan = client.get(base, headers=auth(token)).json()
+        assert plan["problems"] == [] and plan["ticket_count"] == 3
+        assert plan["stack"] == {
+            "template": None,
+            "summary": "A small Python project, tested with pytest and checked with ruff",
+            "reason": "The fake runner says that no template fits.",
+            "commands": plan["stack"]["commands"],
+            "languages": ["python"],
+            "dependencies": {"python": ["pytest", "ruff"]},
+            "setup_ticket": "T01",
+        }
+        client.post(f"{base}/approve", headers=auth(token)).raise_for_status()
+        assert client.get(base, headers=auth(token)).json()["stack"] is None
+
+    lines = (SCENARIOS_DIR / "implement-setup.jsonl").read_text(encoding="utf-8").splitlines()
+    blocks = [b for m in map(json.loads, lines[1:-1]) for b in m["message"]["content"]]
+    written = {
+        b["input"]["file_path"]: b["input"]["content"] for b in blocks if b["type"] == "tool_use"
+    }
+    specs = manifest_specs("pyproject.toml", written["pyproject.toml"])
+    assert set(specs) == {"pytest", "ruff"}
+    assert all(is_pinned("pyproject.toml", spec) for spec in specs.values())

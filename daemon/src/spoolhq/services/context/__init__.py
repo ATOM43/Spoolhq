@@ -35,6 +35,7 @@ from spoolhq.services.context.model import (
     RenderedPrompt,
     RepoDocs,
     ReviewNote,
+    SetupView,
     TicketView,
 )
 from spoolhq.services.context.product import PlanTicket, ProductView, product_blocks
@@ -69,6 +70,7 @@ __all__ = [
     "RenderedPrompt",
     "RepoDocs",
     "ReviewNote",
+    "SetupView",
     "TicketView",
     "Trimmed",
     "build_implementer_prompt",

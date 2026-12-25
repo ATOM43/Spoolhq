@@ -264,7 +264,7 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "services.stack imports only agents, context, git, projects and templates"
+name = "services.stack imports only agents, context, gates, git, projects and templates"
 type = "forbidden"
 source_modules = ["spoolhq.services.stack"]
 forbidden_modules = [

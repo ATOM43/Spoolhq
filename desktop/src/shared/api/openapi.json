@@ -6469,7 +6469,14 @@
       "PlanStackView": {
         "properties": {
           "template": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Template"
           },
           "summary": {
@@ -6493,6 +6500,34 @@
             },
             "type": "object",
             "title": "Commands"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Languages"
+          },
+          "dependencies": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Dependencies"
+          },
+          "setup_ticket": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setup Ticket"
           }
         },
         "type": "object",
@@ -6500,10 +6535,13 @@
           "template",
           "summary",
           "reason",
-          "commands"
+          "commands",
+          "languages",
+          "dependencies",
+          "setup_ticket"
         ],
         "title": "PlanStackView",
-        "description": "The template that approving the plan puts into the repository."
+        "description": "What approving the plan applies: a template goes into the repository, or a new stack\ngets its commands and the setup ticket its approved dependencies."
       },
       "PlanStarted": {
         "properties": {

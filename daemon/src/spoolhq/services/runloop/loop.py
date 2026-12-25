@@ -323,7 +323,7 @@ class RunLoop:
                     ensure_no_operation(settings.repo_path)
                     ensure_clean(settings.repo_path)
                     begin: Begin
-                    if needs_authoring(settings, ticket):  # in the worker: it takes an agent
+                    if needs_authoring(settings, workspace, ticket):  # an agent: in the worker
                         run = self._open(settings, run_log, ticket)
                         begin = partial(self._begin, settings, workspace, run_log, ticket, run)
                     else:

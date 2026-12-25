@@ -226,7 +226,7 @@ class PlanJobs:
                     self._add_usage(run_log, attempt, chosen.run)
                 stack, error = chosen.stack, chosen.error
                 if stack is not None:
-                    line = f"stack: {stack.choice.template}: {stack.choice.reason}"
+                    line = f"stack: {stack.choice.template or 'new stack'}: {stack.choice.reason}"
                     record_phase(run_log, attempt.run_id, "stack", line, attempt)
                     steps.end("skipped" if chosen.reused else "passed", chosen.reused)
             if error is None:

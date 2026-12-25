@@ -93,7 +93,8 @@ def test_no_template_fits(
     step = choose(runner, projects_dir, home)
     assert step.error == (
         "No built-in template fits this spec: The spec asks for Go. "
-        "Name one in the spec, or set the commands in project.yaml"
+        "SpoolHQ can set up Python, Node and Rust projects itself; "
+        "for anything else, set the commands in project.yaml"
     )
     assert not (empty_project / STACK_FILE).exists()
 

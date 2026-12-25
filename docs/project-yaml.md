@@ -159,7 +159,7 @@ run:
 | `tracker.status_map.<status>` | no | `to do` for `draft` and `ready`, `in progress` for `running`, `awaiting_approval` and `blocked`, `complete` for `done` | The tracker status each ticket status shows as, compared case-insensitively; the list must have it ([status map](tracker.md#status-map)). |
 | `tracker.comment_on_runs` | no | `true` | Comment on the ticket's task when a run ends: outcome, attempts, usage and the PR or commit. |
 
-`spool init` and the app's New project write the commands you give, after running each once ([creation job](api.md#creating-a-project)); an empty repo may start with none; approving its first plan then writes the commands, `template`, coverage settings and acceptance folder of the [template it chose](planner.md#choosing-the-stack), and leaves what you set. With `--template`, they default to the template's `spoolhq-template.yaml`, and the template's description is saved next to `project.yaml` as `TEMPLATE.md`, which the [planner](planner.md) reads.
+`spool init` and the app's New project write the commands you give, after running each once ([creation job](api.md#creating-a-project)); an empty repo may start with none; approving its first plan then writes the commands, `template`, coverage settings and acceptance folder of the [template it chose](planner.md#choosing-the-stack), and leaves what you set, or the six fixed `just` commands of [a new stack](planner.md#a-new-stack). With `--template`, they default to the template's `spoolhq-template.yaml`, and the template's description is saved next to `project.yaml` as `TEMPLATE.md`, which the [planner](planner.md) reads.
 
 ## Errors
 

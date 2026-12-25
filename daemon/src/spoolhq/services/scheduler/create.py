@@ -17,6 +17,7 @@ from spoolhq.services.projects.yaml_io import dump, to_node, write_atomic
 from spoolhq.services.runs import RunLog, ticket_ids
 from spoolhq.services.scheduler.errors import TicketEditError, TicketLockedError
 from spoolhq.services.scheduler.graph import find_cycles
+from spoolhq.services.stack import read_setup
 from spoolhq.services.tickets import (
     MAX_ESTIMATE_H,
     Ticket,
@@ -140,8 +141,10 @@ def ticket_files_lock(workspace: Path) -> Iterator[None]:
 
 
 def used_ids(project: str, workspace: Path, *, projects_dir: Path) -> list[str]:
-    """Ticket ids from the repo's ``ticket/TNN`` tags and the run log."""
-    used: list[str] = []
+    """Ticket ids from the repo's ``ticket/TNN`` tags and the run log, and the setup ticket's,
+    whose rules no other ticket may inherit."""
+    setup = read_setup(workspace)
+    used = [setup.ticket] if setup else []
     try:
         repo = load_project(project, projects_dir=projects_dir).repo_path
         tags = run_git(["tag", "--list", f"{TAG_PREFIX}*"], repo).check().stdout
