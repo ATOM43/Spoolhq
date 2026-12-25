@@ -10,15 +10,15 @@ A project can be created but never deleted; delete SpoolHQ's own data, and the r
 
 Done when:
 
-- [ ] A project can be deleted from Home and from its Settings tab, with the same dialog
-- [ ] A project can be deleted in the app and in the CLI, and is gone from Home, the disk and the run registry
+- [x] A project can be deleted from Home and from its Settings tab, with the same dialog
+- [x] A project can be deleted in the app and in the CLI, and is gone from Home, the disk and the run registry
 - [x] The repository stays unless the box is ticked and the name typed
 - [x] The home folder, a shared folder or a symlink can never be deleted as a repository
 - [x] Deleting is refused, with a reason, while something works on the project
 - [x] A broken project can be deleted
 - [x] A new project with the same name starts empty
-- [ ] A disabled delete says why
-- [ ] Lint and tests pass, and CI is green on Linux
+- [x] A disabled delete says why
+- [x] Lint and tests pass, and CI is green on Linux
 
 ## Progress
 
