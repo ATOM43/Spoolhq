@@ -50,6 +50,7 @@ from spoolhq.services.projects import Project
 from spoolhq.services.runloop import roles
 from spoolhq.services.runloop.delivery import GitHubFactory
 from spoolhq.services.runloop.integration import publish_tag, tag_name
+from spoolhq.services.runloop.lock import refuse_deleted
 from spoolhq.services.runloop.loop import RunLoop
 from spoolhq.services.runloop.model import RunLoopError, record_phase, user_errors
 from spoolhq.services.runloop.quality import record_merge
@@ -151,6 +152,7 @@ class GitHubPoller:
             return [f"GitHub asked to wait until {self.wait_until:%H:%M:%S} UTC; nothing checked"]
         lines = []
         with self._sync_lock, self.github(token) as client:
+            refuse_deleted(self.registry, project, self.loop.projects_dir)
             for run in runs:
                 try:
                     lines.append(self._check(settings, run_log, run, client))
@@ -171,6 +173,11 @@ class GitHubPoller:
                     lines.append(f"{run.ticket_id}: {exc}")
         self.checked_at[project] = format_ts(self.clock())
         return lines
+
+    def forget(self, project: str) -> None:
+        """Wait for a check that is going, then drop what is kept about ``project``."""
+        with self._sync_lock:
+            self.checked_at.pop(project, None)
 
     def _check(self, settings: Project, run_log: RunLog, run: Run, client: GitHubClient) -> str:
         assert settings.git.remote is not None and run.pr_number is not None  # noqa: S101

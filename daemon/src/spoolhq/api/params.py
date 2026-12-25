@@ -24,9 +24,11 @@ def settings(request: Request) -> Settings:
 
 
 def workspace(request: Request, name: str) -> PathLike:
-    """The project's folder; 404 unless it is a workspace (it has a ``project.yaml``)."""
+    """The project's folder; 404 unless it is a workspace (it has a ``project.yaml``)
+    that isn't being deleted."""
     folder = project_dir(name, settings(request).projects_dir)
-    if not (folder / "project.yaml").is_file():
+    registry: RunRegistry = request.app.state.runs
+    if registry.gone(name) or not (folder / "project.yaml").is_file():
         raise ApiError(404, "not_found", f"no project {name!r}")
     return folder
 

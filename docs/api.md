@@ -15,6 +15,8 @@ The OpenAPI schema is at `/openapi.json` and `/docs` while the daemon runs. The 
 | `GET /api/projects` | each project: `name`, `done`/`total`/`draft` tickets, `remaining_h`, `run_state` (`running`, `paused`, `creating`, `cleanup_failed` or `idle`; see [A project being created](#a-project-being-created) and [Rollback](#rollback)), `needs_you` (tickets `awaiting_approval` or `blocked`), `latest_seq` (see [Starting from REST](#event-websocket)), `has_spec` (`CONTEXT.md` isn't blank or init's starter), `template` (null for an existing repo), `run` (the active, else latest run) and `run_step` (its latest phase), `last_activity` (the latest event's time), `usage` (`tokens` of attempts without a cost, `cost_usd` summed over those with one), and `settings_error` (`{file, field, message}`, the first problem of a `project.yaml` that doesn't load; the project is listed anyway) |
 | `POST /api/projects` | start a [creation job](#creating-a-project), like `spool init`: 202 `{"job_id"}`, or 422 with the field before any job starts |
 | `POST /api/repos/inspect` | `{path}`: what an [existing repo](#inspecting-an-existing-repo) already has, read without running anything; 422 with `field: "path"` for a path a creation would refuse |
+| `GET /api/projects/{name}/deletion` | what deleting the project would remove, and whether its repository may go; see [Deleting a project](#deleting-a-project) |
+| `POST /api/projects/{name}/delete` | `{delete_repo, confirm_name}`: delete the project; answers what was `deleted` and what is `left` |
 | `GET /api/jobs/{job_id}` | the creation job: `state` and its `steps`, plus `rollback` after a failure or cancel |
 | `POST /api/jobs/{job_id}/cancel` | stop the job and roll back; answers when the rollback is done (at most 15 s) |
 | `POST /api/jobs/{job_id}/dismiss` | 204: forget a job that ended, so the list stops showing what its rollback [left behind](#rollback); a running job stays |
@@ -99,6 +101,31 @@ While a running job holds a project, `GET /api/projects` and `GET /api/projects/
 On a failure or cancel the job deletes exactly the paths it created, newest first, and records the result in `rollback`: `removed` (each deleted path) and `left` (any it couldn't delete; empty when the rollback is complete). It never deletes or changes anything that existed before: a folder that existed empty stays, emptied of what the job wrote, and an existing repository is never touched. Deleting never follows a symlink. The projects folder is removed only if the job created it and it is still empty.
 
 While an ended job is kept (an hour) and its `left` isn't empty, `GET /api/projects` lists that project with `run_state: "cleanup_failed"`, the `job_id` and `left`, and nothing else (in place of its workspace, if that was left behind too). Home shows it as a Needs-you card, "Couldn't clean up <name>", with **Dismiss** (`POST /api/jobs/{job_id}/dismiss`); the app also shows a toast when a Cancel's rollback leaves something behind.
+
+### Deleting a project
+
+`GET /api/projects/{name}/deletion` says what would go: `workspace`, `repo` (null when `project.yaml` can't be read), the number of `tickets` and of `worktrees` with unmerged work, `repo_problem` (why the repository can't go too, or null), `uncommitted` files, `has_remote`, and `unpushed`, the commits no remote has (null without a remote, or when git can't tell).
+
+`POST /api/projects/{name}/delete` takes `delete_repo` (default `false`) and `confirm_name`, needed only with `delete_repo`. It never takes a path. The answer lists what was `deleted` and what is `left` because it couldn't be. In this order it deletes:
+
+1. The project's worktrees, those of checks included, and the branches that carry [SpoolHQ's marker](git.md#the-ownership-marker) and a name SpoolHQ gives. When another project uses the same repository, only the branches of this project's worktrees go.
+2. The run log is closed, and the project's event streams end with 4404.
+3. The workspace, renamed to a hidden name first. The daemon's next start deletes a leftover one.
+4. The gate cache and the empty worktrees folder.
+5. With `delete_repo`, the repository's folder.
+
+Symlinks are removed, never followed. Merged commits, tags, ClickUp tasks and pull requests stay. A project whose `project.yaml` or run log can't be read can be deleted, without its repository; the `feat/…` branches stay when the settings don't say which repository it is.
+
+It answers 409 and changes nothing while a run runs or is paused ("Cancel the run first"), a plan is generated ("Cancel planning first"), or acceptance cases, a ticket draft or the project itself are being written ("Wait until … is finished"). Nothing starts in a project while it is being deleted.
+
+With `delete_repo` it also answers 409, before anything is deleted, unless all of this holds (`field` is `delete_repo` or `confirm_name`):
+
+- `repo` in `project.yaml` is a real folder, not a symlink, the top level of its repository, with its git data inside.
+- It isn't, and doesn't contain, the home folder, SpoolHQ's home, the projects or worktrees folder, or the checkout SpoolHQ runs from, and isn't inside SpoolHQ's folders.
+- No other project uses it, a folder inside it or one around it. A project whose settings can't be read counts as one that may.
+- `confirm_name` is exactly the project's name.
+
+`spool project delete <name> [--delete-repo]` does the same without the daemon, and refuses while the daemon runs. It shows the list and asks for the name; `--yes` skips the question, but not with `--delete-repo`.
 
 ### Merge presets
 
@@ -380,7 +407,7 @@ The `agent.*` events are the implementer's, recorded on its attempt; the reviewe
 | Code | Why | Client |
 | --- | --- | --- |
 | 4401 | bad, missing or late auth | stop; check the token |
-| 4404 | unknown project | stop |
+| 4404 | unknown project, or one that was just deleted | stop |
 | 4408 `too_slow` | the client's queue (1,000 events) filled up | reconnect with `since` |
 | 1001 | the daemon is shutting down | reconnect with backoff |
 | 1008 / 403 | origin refused | stop |

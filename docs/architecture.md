@@ -74,6 +74,8 @@ A project is one workspace folder plus the git repository it works on. Workspace
 
 `spool init <name> --repo <path>` creates it; `spool project validate <name>` checks it. The `project.yaml` format and its error messages are in [project-yaml.md](project-yaml.md).
 
+`spool project delete <name>` deletes a project, as `POST /api/projects/{name}/delete` does: its worktrees and the branches marked as SpoolHQ's, its run log, its workspace and its gate cache. The repository stays unless the user asks for it too. The workspace is renamed to `.<name>.<8 hex>.deleted` first, so a deletion cut short is no longer a project, and the daemon's next start finishes it. The rules are in [api.md](api.md#deleting-a-project); the code is `services/deletion/`, and `services/runloop/deleting.py` keeps work from starting meanwhile.
+
 **Code-facing notes live in the repository, not the workspace.** `PROGRESS.md`, `DECISIONS.md` and `CLAUDE.md` sit next to the code because agents read them with the code, and they travel with the repo. In a repo that already has notes files of its own, SpoolHQ keeps its notes in `docs/spoolhq/` instead ([notes files](integration.md#notes-files)). `spool init` never writes into the repository; it only says which of these files are missing.
 
 The code is `services/projects/` (the model in `model.py`, YAML handling in `yaml_io.py`, the workspace in `workspace.py`), with read-only repository checks in `services/git/`. Nothing outside `services/projects/` reads or writes YAML: callers use `load_project`, `save_project` and `init_project`. Because these are local file operations, the `spool init` and `spool project validate` commands call the service directly instead of going through the daemon.

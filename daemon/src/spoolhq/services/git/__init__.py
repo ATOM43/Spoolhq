@@ -47,6 +47,7 @@ from spoolhq.services.git.recovery import (
     RecoveryAction,
     RecoveryEntry,
     RecoveryReport,
+    delete_worktrees,
     recover_worktrees,
 )
 from spoolhq.services.git.remote import (
@@ -62,6 +63,7 @@ from spoolhq.services.git.remote import (
     remote_ref,
     unpushed,
 )
+from spoolhq.services.git.remove import delete_tree, remove_path
 from spoolhq.services.git.repo import (
     DirtyRepoError,
     MissingBranchError,
@@ -94,7 +96,6 @@ from spoolhq.services.git.worktrees import (
     WorktreeManager,
     WorktreeSession,
     WorktreeState,
-    remove_path,
 )
 
 __all__ = [
@@ -170,6 +171,8 @@ __all__ = [
     "ensure_no_operation_in_progress",
     "is_work_tree",
     "recover_worktrees",
+    "delete_tree",
+    "delete_worktrees",
     "remove_path",
     "run_git",
     "slugify",

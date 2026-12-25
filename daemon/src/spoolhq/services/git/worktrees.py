@@ -10,9 +10,7 @@ deleted or recreated. See ``docs/git.md``.
 import logging
 import os
 import re
-import shutil
-import stat
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -20,6 +18,7 @@ from pathlib import Path
 
 from spoolhq.core.ids import TICKET_ID_RE, check_ticket_id, id_key
 from spoolhq.services.git.naming import branch_name
+from spoolhq.services.git.remove import remove_path
 from spoolhq.services.git.repo import (
     branch_sha,
     default_branch_sha,
@@ -159,33 +158,6 @@ def same_path(a: Path, b: Path) -> bool:
 
 def _norm(path: Path) -> str:
     return os.path.normcase(os.path.realpath(path))
-
-
-def _clear_read_only_and_retry(func: Callable[..., object], path: str, exc: BaseException) -> None:
-    """``shutil.rmtree`` error handler: make the path (and its folder) writable, retry once.
-
-    Windows refuses to delete read-only files, and POSIX refuses to empty a read-only
-    folder. A second failure propagates.
-    """
-    for target in (path, os.path.dirname(path)):
-        try:
-            mode = os.lstat(target).st_mode
-            os.chmod(target, mode | stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
-        except OSError:
-            pass
-    func(path)
-
-
-def remove_path(path: Path) -> None:
-    """Delete a folder tree, file or symlink (never following a symlink)."""
-    if path.is_symlink() or path.is_file():
-        try:
-            path.unlink()
-        except PermissionError:
-            os.chmod(path, stat.S_IWRITE)
-            path.unlink()
-    elif path.exists():
-        shutil.rmtree(path, onexc=_clear_read_only_and_retry)
 
 
 class WorktreeManager:
@@ -426,9 +398,9 @@ class WorktreeManager:
         self.prune()
         self._log("pruned worktrees", ticket_id)
         if delete_branch and branch is not None:
-            self._delete_marked_branch(ticket_id, branch)
+            self.delete_marked_branch(ticket_id, branch)
 
-    def _delete_marked_branch(self, ticket_id: str, branch: str) -> None:
+    def delete_marked_branch(self, ticket_id: str, branch: str) -> None:
         if branch == self.default_branch or branch_sha(self.repo, branch) is None:
             return
         if self.marker(branch) is None:

@@ -125,7 +125,8 @@ def acquire_lock(path: Path) -> DaemonLock:
     or another ``acquire_lock`` in this one holds it. The run loop's per-project
     ``run.lock`` uses this too.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
+    # Not its parents: a late caller would bring a deleted project's folder back.
+    path.parent.mkdir(exist_ok=True)
     # O_BINARY: no newline translation on Windows.
     fd = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o600)
     try:

@@ -151,6 +151,18 @@ def load_project(name: str, *, projects_dir: Path) -> Project:
     return _validate(data, folder_name=name, prefix=FILE_NAME)
 
 
+def project_repo(name: str, *, projects_dir: Path) -> Path | None:
+    """The repository folder ``project.yaml`` names, whatever is wrong with its other
+    settings or with the folder; None if the file doesn't say."""
+    try:
+        data = yaml_io.read(project_dir(name, projects_dir) / FILE_NAME)
+        repo = data.get("repo") if isinstance(data, Mapping) else None
+        path = Path(repo).expanduser() if isinstance(repo, str) and "\0" not in repo else None
+    except (ProjectError, RuntimeError):  # RuntimeError: no such user in ~user
+        return None
+    return path if path is not None and path.is_absolute() else None
+
+
 def save_project(project: Project, *, projects_dir: Path) -> Path:
     """Write ``project`` to its ``project.yaml``, keeping the user's comments.
 

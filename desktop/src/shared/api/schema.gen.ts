@@ -137,6 +137,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{name}/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Deletion
+         * @description What deleting the project would remove, and whether its repository may go too.
+         */
+        get: operations["get_deletion_api_projects__name__deletion_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete Project
+         * @description Delete the project, and its repository only with ``delete_repo``; 409 with the
+         *     reason, and nothing changed, while something works on it or the repository may not go.
+         */
+        post: operations["delete_project_api_projects__name__delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/repos/inspect": {
         parameters: {
             query?: never;
@@ -1474,6 +1515,40 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** DeleteProject */
+        DeleteProject: {
+            /**
+             * Delete Repo
+             * @default false
+             */
+            delete_repo: boolean;
+            /** Confirm Name */
+            confirm_name?: string | null;
+        };
+        /**
+         * DeletionView
+         * @description What deleting the project would remove.
+         */
+        DeletionView: {
+            /** Name */
+            name: string;
+            /** Workspace */
+            workspace: string;
+            /** Repo */
+            repo: string | null;
+            /** Tickets */
+            tickets: number;
+            /** Worktrees */
+            worktrees: number;
+            /** Repo Problem */
+            repo_problem: string | null;
+            /** Uncommitted */
+            uncommitted: number | null;
+            /** Has Remote */
+            has_remote: boolean;
+            /** Unpushed */
+            unpushed: number | null;
+        };
         /**
          * DesktopSettings
          * @description ``[desktop]`` in ``config.toml``: read by the desktop app, saved through the API.
@@ -2158,6 +2233,13 @@ export interface components {
             fix: string;
             /** Covered By */
             covered_by?: string | null;
+        };
+        /** ProjectDeleted */
+        ProjectDeleted: {
+            /** Deleted */
+            deleted: string[];
+            /** Left */
+            left: string[];
         };
         /** ProjectDetail */
         ProjectDetail: {
@@ -3486,6 +3568,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CommandTestResult"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_deletion_api_projects__name__deletion_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletionView"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_project_api_projects__name__delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteProject"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDeleted"];
                 };
             };
             /** @description An error. */

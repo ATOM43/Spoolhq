@@ -236,7 +236,7 @@ class TrackerSync:
         run_log = self._run_log(project)
         sent = 0
         with self._lock:
-            while not self._stop.is_set():
+            while not self._stop.is_set() and not self.registry.held(project):
                 now = self.clock()
                 if project in self.wait_until and now < self.wait_until[project]:
                     break
@@ -256,6 +256,14 @@ class TrackerSync:
                 outbox.mark_sent(run_log, action.id, self.clock())
                 sent += 1
         return sent
+
+    def forget(self, project: str) -> None:
+        """Wait for an action that is going out, then drop what is kept about ``project``."""
+        with self._lock:
+            self.wait_until.pop(project, None)
+            _, adapter = self._adapters.pop(project, (None, None))
+        if adapter is not None:
+            adapter.close()
 
     def _failed(
         self, project: str, run_log: RunLog, action: outbox.OutboxAction, error: str, now: datetime

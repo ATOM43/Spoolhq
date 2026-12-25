@@ -285,6 +285,7 @@ source_modules = [
     "spoolhq.services.agents",
     "spoolhq.services.context",
     "spoolhq.services.creation",
+    "spoolhq.services.deletion",
     "spoolhq.services.gates",
     "spoolhq.services.git",
     "spoolhq.services.github",

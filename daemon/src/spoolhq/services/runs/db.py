@@ -289,7 +289,8 @@ def connect(workspace: Path, *, read_only: bool = False) -> sqlite3.Connection:
             check_same_thread=False,
         )
     else:
-        path.parent.mkdir(parents=True, exist_ok=True)
+        # Not its parents: a late caller would bring a deleted project's folder back.
+        path.parent.mkdir(exist_ok=True)
         conn = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
     try:
         try:

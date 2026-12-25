@@ -781,3 +781,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 775 · A mistake in a draft doesn't stop the tickets that are going · docs/decisions/runloop.md
 776 · A plan's run is marked, and the app follows that run · docs/decisions/runloop.md
 777 · The planning panel sits above the list and shows actions, not a transcript · docs/decisions/desktop.md
+778 · Deleting a project keeps its repository unless the user asks for it too · docs/decisions/projects-tickets.md
+779 · A repository's folder is deleted only when it is provably the project's alone · docs/decisions/projects-tickets.md

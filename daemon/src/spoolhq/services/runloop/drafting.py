@@ -20,6 +20,7 @@ from spoolhq.services.agents import AgentRunner, Outcome
 from spoolhq.services.endpoints.resolve import role_problem
 from spoolhq.services.planner import Draft, DraftResult, PlannerError, draft_tickets
 from spoolhq.services.projects import NO_TEST_COMMAND, Project, load_project, project_dir
+from spoolhq.services.runloop.lock import refuse_deleted
 from spoolhq.services.runloop.loop import RunLoop
 from spoolhq.services.runloop.model import NotFoundError, RunActiveError, RunLoopError, user_errors
 from spoolhq.services.runloop.planning import PlanJobs
@@ -103,6 +104,7 @@ class DraftJobs:
         if self._plans.planning(project):
             raise RunActiveError(f"a plan is being generated for '{project}'")
         with self._lock:
+            refuse_deleted(self._registry, project, self.projects_dir)
             self._prune()
             run_log = self._registry.open(workspace).run_log
             run = run_log.start_plan_run(RunKind.DRAFT)
@@ -183,6 +185,14 @@ class DraftJobs:
             reason, statuses = job.error, (AttemptStatus.ERROR, RunStatus.BLOCKED)
         run_log.finish_attempt(attempt.id, statuses[0])
         run_log.set_run_status(attempt.run_id, statuses[1], reason)
+
+    def drafting(self, project: str) -> bool:
+        """Whether tickets are being drafted for ``project`` now."""
+        with self._lock:
+            return any(
+                job.project == project and thread.is_alive()
+                for job, _, thread in self._jobs.values()
+            )
 
     def _prune(self) -> None:
         now = self._clock()

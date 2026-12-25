@@ -309,13 +309,13 @@ def test_a_running_job_is_not_dismissed(client: TestClient, token: str) -> None:
 def test_a_read_only_path_the_rollback_cant_delete_is_listed(
     client: TestClient, token: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from spoolhq.services.git import worktrees
+    from spoolhq.services.git import remove
 
-    def give_up(func: Any, path: str, exc: BaseException) -> None:
+    def give_up(func: Any, path: str, exc: BaseException, root: str) -> None:
         raise exc
 
     # remove_path would make the folder writable and retry: as if that chmod failed.
-    monkeypatch.setattr(worktrees, "_clear_read_only_and_retry", give_up)
+    monkeypatch.setattr(remove, "_clear_read_only_and_retry", give_up)
     holder = tmp_path / "holder"
     holder.mkdir()
     repo = holder / "new"

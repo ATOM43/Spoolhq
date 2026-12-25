@@ -30,6 +30,8 @@ class RunRegistry:
         self._clock = clock
         self._workspaces: dict[str, WorkspaceRuns] = {}
         self._lock = threading.Lock()
+        self._deleting: dict[str, bool] = {}
+        """The projects being deleted; True once their run log is gone."""
 
     @classmethod
     def start(
@@ -94,6 +96,8 @@ class RunRegistry:
         """The workspace's run log, opened (and recovered) now if the project was created
         after the daemon started. Raises RunLogError if it can't be opened."""
         with self._lock:
+            if self._deleting.get(workspace.name):
+                raise RunLogError(f"{workspace.name!r} is being deleted")
             if workspace.name not in self._workspaces:
                 self._open(workspace, self._clock)
             try:
@@ -110,6 +114,36 @@ class RunRegistry:
             return self._workspaces[project]
         except KeyError:
             raise KeyError(f"no run log for project {project!r}") from None
+
+    # Deleting a project: ``hold`` it, so nothing new starts, ``drop`` its run log, ``release``.
+
+    def hold(self, project: str) -> bool:
+        """Mark ``project`` as being deleted; False if it is already."""
+        with self._lock:
+            if project in self._deleting:
+                return False
+            self._deleting[project] = False
+            return True
+
+    def held(self, project: str) -> bool:
+        """``project`` is being deleted: start nothing in it."""
+        return project in self._deleting
+
+    def gone(self, project: str) -> bool:
+        """``project`` is being deleted and has no run log any more: act as if it's gone."""
+        return self._deleting.get(project, False)
+
+    def drop(self, project: str) -> None:
+        """Close a held project's run log; ``open`` refuses it until ``release``."""
+        with self._lock:
+            self._deleting[project] = True
+            entry = self._workspaces.pop(project, None)
+        if entry is not None:
+            entry.run_log.close()
+
+    def release(self, project: str) -> None:
+        with self._lock:
+            self._deleting.pop(project, None)
 
     def close(self) -> None:
         workspaces, self._workspaces = self._workspaces, {}

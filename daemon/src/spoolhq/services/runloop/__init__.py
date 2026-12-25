@@ -26,6 +26,7 @@ from spoolhq.services.runloop.artifacts import (
     gates_report,
     review_report,
 )
+from spoolhq.services.runloop.deleting import ProjectDeletions
 from spoolhq.services.runloop.delivery import Delivery
 from spoolhq.services.runloop.details import TicketGit, TicketRuns, ticket_runs
 from spoolhq.services.runloop.drafting import AgentNotReadyError, DraftJob, DraftJobs
@@ -136,6 +137,7 @@ __all__ = [
     "PlanJobs",
     "PlanRun",
     "PolicyDecision",
+    "ProjectDeletions",
     "Resolution",
     "ResumeTimer",
     "RunActiveError",

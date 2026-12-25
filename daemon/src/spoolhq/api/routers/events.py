@@ -42,21 +42,28 @@ CLOSE_GOING_AWAY = 1001
 
 
 class EventStreams:
-    """The open streams, so the daemon can close them all with 1001 on shutdown."""
+    """The open streams, so the daemon can close them all with 1001 on shutdown, and a
+    deleted project's with 4404."""
 
     def __init__(self) -> None:
-        self._stops: set[Callable[[], None]] = set()
+        self._stops: dict[Callable[[int], None], str] = {}
 
     def close_all(self) -> None:
         """Thread-safe; each stream closes itself on its own event loop."""
         for stop in list(self._stops):
-            stop()
+            stop(CLOSE_GOING_AWAY)
 
-    def add(self, stop: Callable[[], None]) -> None:
-        self._stops.add(stop)
+    def close_project(self, project: str) -> None:
+        """Thread-safe, like ``close_all``."""
+        for stop, name in list(self._stops.items()):
+            if name == project:
+                stop(CLOSE_NOT_FOUND)
 
-    def discard(self, stop: Callable[[], None]) -> None:
-        self._stops.discard(stop)
+    def add(self, stop: Callable[[int], None], project: str) -> None:
+        self._stops[stop] = project
+
+    def discard(self, stop: Callable[[int], None]) -> None:
+        self._stops.pop(stop, None)
 
     @property
     def count(self) -> int:
@@ -140,16 +147,18 @@ async def events(websocket: WebSocket, name: str, since: int = 0) -> None:
     if runs is None:
         await _close(websocket, CLOSE_NOT_FOUND, "unknown project")
         return
-    await _stream(websocket, state.streams, runs.run_log, runs.bus.subscribe, since)
+    await _stream(websocket, name, runs.run_log, runs.bus.subscribe, since)
 
 
 async def _stream(
     websocket: WebSocket,
-    streams: EventStreams,
+    project: str,
     run_log: RunLog,
     subscribe: Callable[..., Subscription],
     since: int,
 ) -> None:
+    streams: EventStreams = websocket.app.state.streams
+    registry: RunRegistry = websocket.app.state.runs
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue[Event] = asyncio.Queue(QUEUE_SIZE)
     too_slow, stop = asyncio.Event(), asyncio.Event()
@@ -166,11 +175,17 @@ async def _stream(
         if subscription.lagged:
             loop.call_soon_threadsafe(too_slow.set)
 
-    def request_stop() -> None:
+    stop_code = CLOSE_GOING_AWAY
+
+    def request_stop(code: int) -> None:
+        nonlocal stop_code
+        stop_code = code
         loop.call_soon_threadsafe(stop.set)
 
     envelopes = _Envelopes(run_log)
-    streams.add(request_stop)
+    streams.add(request_stop, project)
+    if registry.gone(project):  # deleted before this stream was in the list
+        request_stop(CLOSE_NOT_FOUND)
     subscription = subscribe(notify=listener)
     sender = asyncio.create_task(_send(websocket, run_log, envelopes, queue, since))
     closed = asyncio.create_task(_until_disconnect(websocket))
@@ -187,7 +202,7 @@ async def _stream(
         streams.discard(request_stop)  # last: nothing is left to wait on after it
     if sender.done() and not sender.cancelled() and sender.exception() is not None:
         logger.warning("event stream failed", extra={"error": type(sender.exception()).__name__})
-    code = CLOSE_TOO_SLOW if too_slow.is_set() else CLOSE_GOING_AWAY if stop.is_set() else None
+    code = CLOSE_TOO_SLOW if too_slow.is_set() else stop_code if stop.is_set() else None
     if code is not None and not gone:
         await _close(websocket, code, "too_slow" if code == CLOSE_TOO_SLOW else "")
 

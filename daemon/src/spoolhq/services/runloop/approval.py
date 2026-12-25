@@ -16,6 +16,7 @@ from spoolhq.services.git import staged_changes
 from spoolhq.services.runloop import roles
 from spoolhq.services.runloop.acceptance import release_held
 from spoolhq.services.runloop.dependencies import added_dependencies
+from spoolhq.services.runloop.lock import refuse_deleted
 from spoolhq.services.runloop.locking import approved_names
 from spoolhq.services.runloop.model import (
     NotBlockedError,
@@ -208,6 +209,7 @@ def discard(loop: "RunLoop", project: str, ticket_id: str) -> None:
     """Remove the worktree of an interrupted or blocked ticket; ticket back to ``ready``."""
     settings, _, run_log = loop._project(project)
     with loop._mutex:
+        refuse_deleted(loop._registry, project, loop.projects_dir)
         active = loop._active.get(project)
         if active is not None and active.ticket_id == ticket_id:
             raise RunActiveError(

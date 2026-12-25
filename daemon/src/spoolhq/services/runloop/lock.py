@@ -8,13 +8,24 @@ runs, which names the ticket and run, and covers a paused run that holds no thre
 from pathlib import Path
 
 from spoolhq.core.daemon_lock import DaemonLock, LockHeld, acquire_lock, holder
-from spoolhq.services.runloop.model import RunActiveError
+from spoolhq.services.projects import project_dir
+from spoolhq.services.runloop.model import NotFoundError, RunActiveError, RunLoopError
+from spoolhq.services.runs import RunRegistry
 
 RUN_LOCK = ".spoolhq/run.lock"
 
 
 def active_message(project: str, detail: str) -> str:
     return f"a run is already active in '{project}' ({detail})"
+
+
+def refuse_deleted(registry: RunRegistry, project: str, projects_dir: Path) -> None:
+    """RunLoopError once ``project`` is being deleted, or is gone. Whatever starts work calls
+    it under the lock it records that work with, which the deletion takes to look for it."""
+    if registry.held(project):
+        raise RunLoopError(f"'{project}' is being deleted")
+    if not project_dir(project, projects_dir).is_dir():
+        raise NotFoundError(f"no project '{project}'")
 
 
 def take_run_lock(workspace: Path, project: str) -> DaemonLock:

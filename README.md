@@ -21,6 +21,7 @@ uv run --directory daemon spool init my-app --repo ~/code/my-app \
   --install "just install" --lint "just lint" --test "just test"   # creates ~/spoolhq-projects/my-app/
 uv run --directory daemon spool init scratch --repo ~/code/scratch --source empty   # a new empty repo
 uv run --directory daemon spool project validate my-app
+uv run --directory daemon spool project delete my-app       # asks first; the repository stays
 ```
 
 Or generate a new repository from a template that already passes its own gates, so the plan starts at the real work ([templates](docs/templates.md)):

@@ -7,7 +7,7 @@ from typer.testing import CliRunner
 from spoolhq.cli import app
 from spoolhq.core.config import load_settings
 from spoolhq.services.git import WorktreeManager
-from spoolhq.services.git.worktrees import remove_path
+from spoolhq.services.git.remove import remove_path
 
 runner = CliRunner()
 

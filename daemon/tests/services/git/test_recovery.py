@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 
 from spoolhq.services.git import RecoveryAction, WorktreeManager, recover_worktrees
-from spoolhq.services.git.worktrees import parse_worktree_list, remove_path
+from spoolhq.services.git.remove import remove_path
+from spoolhq.services.git.worktrees import parse_worktree_list
 from tests.conftest import run_git
 
 

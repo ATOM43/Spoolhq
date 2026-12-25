@@ -14,6 +14,7 @@ import spoolhq
 from spoolhq.api import errors
 from spoolhq.api.routers import agents as agents_router
 from spoolhq.api.routers import (
+    deletion,
     drafts,
     endpoints,
     events,
@@ -37,12 +38,14 @@ from spoolhq.api.worktrees import check_git, recover_all_integrations, recover_a
 from spoolhq.core.auth import load_or_create_token
 from spoolhq.core.config import Settings, ensure_home, home_dir
 from spoolhq.services.creation import CreationJobs
+from spoolhq.services.deletion import Folders, delete_leftovers
 from spoolhq.services.runloop import (
     Agents,
     DraftJobs,
     GitHubPoller,
     Integrator,
     PlanJobs,
+    ProjectDeletions,
     RunLoop,
 )
 from spoolhq.services.runs import RunRegistry
@@ -63,7 +66,8 @@ def create_app(
 ) -> FastAPI:
     """Build the app. Without ``token``, the one in the home folder is used (or created).
 
-    On startup the app opens every workspace's run log and recovers the runs a previous
+    On startup the app finishes deletions a stopped daemon left behind, opens every
+    workspace's run log and recovers the runs a previous
     daemon left active (``app.state.runs``), under a fresh ``daemon_instance`` unless
     one is given; then it checks git, finishes or undoes interrupted integrations
     (``app.state.integration_recovery``), removes the worktrees those runs left behind
@@ -85,6 +89,8 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         instance = daemon_instance or uuid4().hex
+        folders = Folders(settings.projects_dir, settings.worktrees_dir, home_dir())
+        delete_leftovers(folders)
         registry = RunRegistry.start(settings.projects_dir, daemon_instance=instance)
         logger.info(
             "run logs open",
@@ -132,6 +138,18 @@ def create_app(
                 projects_dir=settings.projects_dir,
                 worktrees_dir=settings.worktrees_dir,
                 home=home_dir(),
+                deleting=registry.held,
+            )
+            app.state.deletions = ProjectDeletions(
+                registry,
+                folders,
+                loop=app.state.runloop,
+                plans=app.state.plans,
+                drafts=app.state.drafts,
+                creation=app.state.creation,
+                github=app.state.github,
+                tracker=app.state.tracker,
+                close_streams=app.state.streams.close_project,
             )
             try:
                 yield
@@ -163,6 +181,7 @@ def create_app(
         health,
         version,
         projects,
+        deletion,
         repos,
         jobs,
         drafts,

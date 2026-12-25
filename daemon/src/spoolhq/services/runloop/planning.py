@@ -38,6 +38,7 @@ from spoolhq.services.planner import (
 )
 from spoolhq.services.projects import NO_TEST_COMMAND, Project, load_project, project_dir
 from spoolhq.services.runloop.acceptance import author_plan, cases_to_write
+from spoolhq.services.runloop.lock import refuse_deleted
 from spoolhq.services.runloop.model import (
     NotFoundError,
     RunActiveError,
@@ -157,6 +158,7 @@ class PlanJobs:
         except PlannerError as exc:
             raise RunLoopError(str(exc)) from exc
         with self._mutex:
+            refuse_deleted(self._registry, project, self.projects_dir)
             job = self._jobs.get(project)
             if job is not None and job.thread.is_alive():
                 raise RunActiveError(
@@ -315,17 +317,18 @@ class PlanJobs:
             return
         settings = load_project(project, projects_dir=self.projects_dir)
         runner = self.runner or settings.agents.runner_for("planner")
-        run_log = self._registry.open(workspace).run_log
-        run = run_log.start_plan_run()
-        attempt = run_log.start_attempt(run.id, AttemptKind.PLAN, backend=runner.name)
-        cancel = threading.Event()
-        thread = threading.Thread(
-            target=self._cases_work,
-            args=(settings, workspace, tickets, runner, run_log, attempt, cancel),
-            name=f"plan-cases-{project}",
-            daemon=True,
-        )
         with self._mutex:
+            refuse_deleted(self._registry, project, self.projects_dir)
+            run_log = self._registry.open(workspace).run_log
+            run = run_log.start_plan_run()
+            attempt = run_log.start_attempt(run.id, AttemptKind.PLAN, backend=runner.name)
+            cancel = threading.Event()
+            thread = threading.Thread(
+                target=self._cases_work,
+                args=(settings, workspace, tickets, runner, run_log, attempt, cancel),
+                name=f"plan-cases-{project}",
+                daemon=True,
+            )
             jobs = [job for job in self._cases.get(project, []) if job.thread.is_alive()]
             self._cases[project] = [*jobs, _Job(run.id, thread, cancel)]
             thread.start()
@@ -407,6 +410,11 @@ class PlanJobs:
         with self._mutex:
             job = self._jobs.get(project)
             return job is not None and job.thread.is_alive()
+
+    def writing_cases(self, project: str) -> bool:
+        """Whether an approved plan's acceptance cases are being written here now."""
+        with self._mutex:
+            return any(job.thread.is_alive() for job in self._cases.get(project, []))
 
     def overview(self, project: str) -> PlanOverview:
         """The project's plan, ``planning`` while its planner runs here."""

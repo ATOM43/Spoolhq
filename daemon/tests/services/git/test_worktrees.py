@@ -22,9 +22,11 @@ from spoolhq.services.git import (
     WorktreeManager,
     WorktreeState,
 )
+from spoolhq.services.git import remove as remove_module
 from spoolhq.services.git import worktrees as worktrees_module
+from spoolhq.services.git.remove import remove_path
 from spoolhq.services.git.runner import git_executable
-from spoolhq.services.git.worktrees import parse_worktree_list, remove_path
+from spoolhq.services.git.worktrees import parse_worktree_list
 from tests.conftest import commit_file, run_git
 
 TITLE = 'Say "hi"; echo bad'
@@ -397,10 +399,10 @@ def test_read_only_handler_retries_once(tmp_path: Path) -> None:
     target = tmp_path / "read-only.txt"
     target.write_text("x\n", encoding="utf-8")
     target.chmod(stat.S_IREAD)
-    worktrees_module._clear_read_only_and_retry(os.remove, str(target), PermissionError())
+    remove_module._clear_read_only_and_retry(os.remove, str(target), PermissionError(), "")
     assert not target.exists()
     with pytest.raises(FileNotFoundError):
-        worktrees_module._clear_read_only_and_retry(os.remove, str(target), PermissionError())
+        remove_module._clear_read_only_and_retry(os.remove, str(target), PermissionError(), "")
 
 
 def test_remove_path_handles_files_and_symlinks(tmp_path: Path) -> None:

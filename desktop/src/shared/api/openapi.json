@@ -491,6 +491,112 @@
         }
       }
     },
+    "/api/projects/{name}/deletion": {
+      "get": {
+        "summary": "Get Deletion",
+        "description": "What deleting the project would remove, and whether its repository may go too.",
+        "operationId": "get_deletion_api_projects__name__deletion_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{name}/delete": {
+      "post": {
+        "summary": "Delete Project",
+        "description": "Delete the project, and its repository only with ``delete_repo``; 409 with the\nreason, and nothing changed, while something works on it or the repository may not go.",
+        "operationId": "delete_project_api_projects__name__delete_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteProject"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDeleted"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/repos/inspect": {
       "post": {
         "summary": "Inspect",
@@ -4670,6 +4776,112 @@
         ],
         "title": "DeclinedView"
       },
+      "DeleteProject": {
+        "properties": {
+          "delete_repo": {
+            "type": "boolean",
+            "title": "Delete Repo",
+            "default": false
+          },
+          "confirm_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DeleteProject"
+      },
+      "DeletionView": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "workspace": {
+            "type": "string",
+            "title": "Workspace"
+          },
+          "repo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repo"
+          },
+          "tickets": {
+            "type": "integer",
+            "title": "Tickets"
+          },
+          "worktrees": {
+            "type": "integer",
+            "title": "Worktrees"
+          },
+          "repo_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repo Problem"
+          },
+          "uncommitted": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uncommitted"
+          },
+          "has_remote": {
+            "type": "boolean",
+            "title": "Has Remote"
+          },
+          "unpushed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unpushed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "workspace",
+          "repo",
+          "tickets",
+          "worktrees",
+          "repo_problem",
+          "uncommitted",
+          "has_remote",
+          "unpushed"
+        ],
+        "title": "DeletionView",
+        "description": "What deleting the project would remove."
+      },
       "DesktopSettings": {
         "properties": {
           "keep_running": {
@@ -6538,6 +6750,30 @@
         ],
         "title": "ProductProblem",
         "description": "A clash between the change and the rest of the product; code confirmed that both\nplaces are where they have to be, not that the reviewer is right about them."
+      },
+      "ProjectDeleted": {
+        "properties": {
+          "deleted": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Deleted"
+          },
+          "left": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Left"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deleted",
+          "left"
+        ],
+        "title": "ProjectDeleted"
       },
       "ProjectDetail": {
         "properties": {

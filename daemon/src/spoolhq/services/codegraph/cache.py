@@ -61,6 +61,7 @@ def refresh(source: Path, workspace: Path) -> CodeMap | None:
         )
     folder = cache_dir(workspace)
     try:
+        folder.mkdir(parents=True, exist_ok=True)
         lock = acquire_lock(folder / LOCK)
     except LockHeld:
         logger.info("no code map: the code graph cache is in use by another run")

@@ -27,7 +27,10 @@ class CreationJobs:
         worktrees_dir: Path,
         home: Path,
         clock: Callable[[], float] = time.monotonic,
+        deleting: Callable[[str], bool] = lambda project: False,
     ) -> None:
+        """``deleting`` says whether an old project of that name is still being deleted."""
+        self._deleting = deleting
         self.projects_dir, self.worktrees_dir, self.home = projects_dir, worktrees_dir, home
         self._clock = clock
         self._lock = threading.Lock()
@@ -47,6 +50,8 @@ class CreationJobs:
             worktrees_dir=self.worktrees_dir,
             home=self.home,
         )
+        if self._deleting(request.name):  # its folder is gone, so check_request passed
+            raise CreationError("name", "The project with this name is still being deleted")
         with self._lock:
             self._prune()
             if any(

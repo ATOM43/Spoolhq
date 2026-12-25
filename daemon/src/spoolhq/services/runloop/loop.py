@@ -23,7 +23,7 @@ from spoolhq.services.runloop import approval, details, roles, sandbox
 from spoolhq.services.runloop.acceptance import needs_authoring, prepare_cases
 from spoolhq.services.runloop.delivery import Delivery
 from spoolhq.services.runloop.integrator import Integrator
-from spoolhq.services.runloop.lock import active_message, take_run_lock
+from spoolhq.services.runloop.lock import active_message, refuse_deleted, take_run_lock
 from spoolhq.services.runloop.model import (
     Active,
     Agents,
@@ -114,7 +114,13 @@ class RunLoop:
     def _ticket_status(self, project: str, ticket_id: str, status: str) -> None:
         apply_transition(project, ticket_id, status, projects_dir=self.projects_dir)
 
+    def active(self, project: str) -> bool:
+        """Whether ``project`` has a running or paused run here."""
+        with self._mutex:
+            return project in self._active
+
     def _check_free(self, project: str) -> None:
+        refuse_deleted(self._registry, project, self.projects_dir)
         active = self._active.get(project)
         if active is not None:
             detail = f"{active.ticket_id}, run {active.run_id}"
@@ -406,6 +412,7 @@ class RunLoop:
         (or with a ``kind`` attempt)."""
         project = settings.name
         with self._mutex:
+            refuse_deleted(self._registry, project, self.projects_dir)
             lock = take_run_lock(workspace, project)
             try:
                 with user_errors():

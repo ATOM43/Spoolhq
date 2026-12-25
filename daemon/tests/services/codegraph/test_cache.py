@@ -221,6 +221,7 @@ def test_a_hanging_graphify_is_stopped_at_the_timeout(
 def test_a_busy_cache_gives_no_map(
     fake_graphify: FakeGraphify, source: Path, workspace: Path
 ) -> None:
+    cache_dir(workspace).mkdir(parents=True)
     with acquire_lock(cache_dir(workspace) / "lock"):
         assert refresh(source, workspace) is None
     assert fake_graphify.commands() == []

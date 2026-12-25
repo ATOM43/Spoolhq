@@ -20,6 +20,7 @@ from spoolhq.api import create_app
 from spoolhq.core.config import load_settings
 from spoolhq.services.agents import AgentRunner, backends
 from spoolhq.services.codegraph import tool as graphify_tool
+from spoolhq.services.deletion import delete as deletion
 from spoolhq.services.gates import Unsandboxed
 from spoolhq.services.projects import init_project
 from spoolhq.services.runloop import sandbox as gate_sandboxes
@@ -84,6 +85,14 @@ def projects_dir(home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
 def no_graphify(monkeypatch: pytest.MonkeyPatch) -> None:
     """Graphify is not found unless a test installs ``fake_graphify``."""
     monkeypatch.setattr(graphify_tool, "find_command", lambda which=None: None)
+
+
+@pytest.fixture(autouse=True)
+def gate_caches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Where a test's deletion looks for gate caches: never in the real user's."""
+    root = tmp_path / "gate-caches"
+    monkeypatch.setattr(deletion, "gate_cache", lambda project: root / project)
+    return root
 
 
 UNSANDBOXED = Unsandboxed("test")

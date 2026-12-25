@@ -51,7 +51,7 @@ from spoolhq.services.projects import (
 )
 from spoolhq.services.projects.yaml_io import write_atomic
 from spoolhq.services.runloop import RunLoop, RunLoopError
-from spoolhq.services.runs import RunLogError, latest_phase, project_totals
+from spoolhq.services.runs import RunLogError, RunRegistry, latest_phase, project_totals
 from spoolhq.services.scheduler import PlanError, explain_idle, next_ready, remaining_hours
 from spoolhq.services.tickets import TicketListing, list_tickets
 
@@ -160,12 +160,18 @@ def list_projects(request: Request) -> list[ProjectSummary]:
     """Every workspace; a project whose creation left paths behind is listed as
     ``cleanup_failed`` instead (also when its workspace is gone)."""
     left = _left_behind(request)
-    listed = [
-        _creating(request, path.name)
-        or left.pop(path.name, None)
-        or _summary(request, path.name)[0]
-        for path in list_workspaces(settings(request).projects_dir)
-    ]
+    listed = []
+    for path in list_workspaces(settings(request).projects_dir):
+        try:
+            listed.append(
+                _creating(request, path.name)
+                or left.pop(path.name, None)
+                or _summary(request, path.name)[0]
+            )
+        except Exception:  # deleted while it was read: the others are still listed
+            registry: RunRegistry = request.app.state.runs
+            if not registry.gone(path.name) and path.is_dir():
+                raise
     return listed + list(left.values())
 
 

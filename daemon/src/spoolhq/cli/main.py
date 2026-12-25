@@ -25,6 +25,7 @@ from spoolhq.cli.endpoints import endpoints_app
 from spoolhq.cli.gates import gates_app
 from spoolhq.cli.github import github_app, secrets_app
 from spoolhq.cli.plan import plan_app
+from spoolhq.cli.project import project_app
 from spoolhq.cli.prompt import prompt_app
 from spoolhq.cli.review import review_command
 from spoolhq.cli.run import run_app
@@ -51,7 +52,6 @@ from spoolhq.services.creation.inspect import branch_notice, committed_notes_hom
 from spoolhq.services.creation.request import MergePreset, Source
 from spoolhq.services.github import github_token
 from spoolhq.services.notes import KEPT_IN_OWN_DIR, ROOT
-from spoolhq.services.projects import ProjectError, load_project
 from spoolhq.services.projects.workspace import REPO_NOTES
 from spoolhq.services.runloop import Agents
 from spoolhq.services.templates import TemplateError, load_contract, open_template
@@ -63,11 +63,6 @@ app = typer.Typer(
     add_completion=False,
 )
 
-project_app = typer.Typer(
-    name="project",
-    help="Check and manage projects.",
-    no_args_is_help=True,
-)
 app.add_typer(project_app)
 app.add_typer(tickets_app)
 app.add_typer(plan_app)
@@ -313,19 +308,6 @@ def init(
     if missing:
         typer.echo(f"note: {checked.repo} has no {', '.join(missing)} (agents read them there)")
     typer.echo(f"Next: write your spec in {workspace / 'CONTEXT.md'}.")
-
-
-@project_app.command("validate")
-def validate_project(
-    name: Annotated[str, typer.Argument(help="Project to check.")],
-) -> None:
-    """Check a project's project.yaml and print every problem."""
-    settings = _settings()
-    try:
-        load_project(name, projects_dir=settings.projects_dir)
-    except ProjectError as exc:
-        _fail(str(exc))
-    typer.echo("valid")
 
 
 def _force_utf8_streams() -> None:
