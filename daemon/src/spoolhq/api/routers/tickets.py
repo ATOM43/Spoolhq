@@ -26,6 +26,7 @@ from spoolhq.api.schemas.tickets import (
     TicketView,
 )
 from spoolhq.api.security import bearer_scheme
+from spoolhq.services.planner import screens_for
 from spoolhq.services.projects import EditConflict, load_project, read_with_etag, write_if_match
 from spoolhq.services.runloop import (
     GitHubPoller,
@@ -76,8 +77,10 @@ def post_ticket(
 ) -> TicketView:
     """Add a ticket by hand; the daemon assigns the id. The ETag is in the header."""
     workspace(request, name)
+    projects_dir = settings(request).projects_dir
     with service_errors():
-        ticket = create_ticket(name, body, projects_dir=settings(request).projects_dir)
+        known = screens_for(name, [body], projects_dir=projects_dir)
+        ticket = create_ticket(name, body, projects_dir=projects_dir, known=known)
     ticket, response.headers["ETag"] = _read(name, ticket.id, request)
     return _warned(name, TicketView.of(ticket), request)
 
@@ -127,13 +130,14 @@ def put_ticket(
     projects_dir = settings(request).projects_dir
     with service_errors():
         path = find_ticket_file(name, ticket_id, projects_dir=projects_dir)
+        known = screens_for(name, [body.meta], projects_dir=projects_dir)
         try:
             response.headers["ETag"] = write_if_match(
                 folder,
                 path,
                 expected,
                 lambda: edit_ticket(
-                    name, ticket_id, body.meta, body.body, projects_dir=projects_dir
+                    name, ticket_id, body.meta, body.body, projects_dir=projects_dir, known=known
                 ),
             )
         except EditConflict as exc:

@@ -12,6 +12,7 @@ export const queryKeys = {
   uiText: (project: string) => ["tickets", project, "ui-text"] as const,
   uiReferences: (project: string) =>
     ["tickets", project, "ui-references"] as const,
+  uiScreens: (project: string) => ["tickets", project, "ui-screens"] as const,
   followUps: (project: string) => ["tickets", project, "follow-ups"] as const,
   ticket: (project: string, id: string) =>
     ["tickets", project, "detail", id] as const,

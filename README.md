@@ -42,7 +42,7 @@ uv run --directory daemon spool tickets new my-app --title "Export as CSV" \
   --done-when "The file opens in a spreadsheet" --depends-on T02 --estimate 2 < scope.md
 ```
 
-`spool tickets new` options: `--title`, `--done-when` (repeat it, one checklist item each), `--depends-on T02,T03`, `--estimate` (hours, default 1), `--phase`, `--review-required`, `--scope-file` (default: stdin).
+`spool tickets new` options: `--title`, `--done-when` (repeat it, one checklist item each), `--depends-on T02,T03`, `--estimate` (hours, default 1), `--phase`, `--review-required`, `--screen` (a screen of the UI spec it builds or changes; repeat it), `--ui-shell`, `--scope-file` (default: stdin).
 
 Write the spec in the workspace's `CONTEXT.md`, then let the planner draft the tickets, review them and approve ([planner](docs/planner.md)). Nothing runs until you approve:
 

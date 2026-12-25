@@ -30,6 +30,7 @@ from spoolhq.api.routers import (
     tickets,
     tracker,
     ui_references,
+    ui_screens,
     version,
 )
 from spoolhq.api.routers import settings as settings_router
@@ -193,6 +194,7 @@ def create_app(
         runs,
         plan,
         ui_references,
+        ui_screens,
         github,
         tracker,
         agents_router,

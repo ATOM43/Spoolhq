@@ -370,14 +370,16 @@ The planner's work is recorded in the [run log](runs.md) as a run of kind `plan`
 | --- | --- |
 | `request` | The request (untrusted) |
 | `spec` | `None` when `CONTEXT.md` is blank or init's starter; else `text` (at most half of `context.max_chars`, cut at a line) and `note` |
-| `tickets` | `id`, `title`, `status`, `phase` of every existing ticket |
+| `tickets` | `id`, `title`, `status`, `phase` and `screens` of every existing ticket; the default prompt shows the screens only with a UI spec |
+| `has_ui` | Whether the project has a readable UI spec. Without one, nothing in the prompt is about screens |
+| `ui_screens` | `None`, or `text` (untrusted; one line per [screen a ticket may name](ui-spec.md#what-a-ticket-gets): id, route, status and, when it comes from the committed spec, its file; whole lines up to an eighth of `context.max_chars`) and `note` (how many were left out) |
 | `phase` | The highest phase in use (0 without tickets), for the example |
 | `test_item` | `` `just test` passes `` |
 | `previous_error` | `None`, or why the last answer couldn't be read |
 | `shell_reads` | As for the planner: `True` for a Codex backend (decision 693) |
 | `code_map` | As for planning, capped at a quarter of `context.max_chars` |
 
-The answer is a `<drafts>` block with `{"drafts": [...]}`. If its shape can't be read (no block, not JSON, not 1 to 3 objects with refs `D1`, `D2`, `D3` in order), it is retried once with the reason, then fails with "The planner's answer couldn't be read". Everything else is checked per draft and reported as problems (`schema`, `unknown_dependency`, `cycle`, `missing_done_when`, `estimate_too_high`) with the field to fix; a missing test item is appended, as for a plan. The daemon runs it as a draft job (`services/runloop/drafting.py`, `DraftJobs`), recorded as a run of kind `draft` (ticket id `draft`, attempts in `runs/draft/<NNN>/`); see the [API](api.md#drafting-tickets).
+The answer is a `<drafts>` block with `{"drafts": [...]}`. If its shape can't be read (no block, not JSON, not 1 to 3 objects with refs `D1`, `D2`, `D3` in order), it is retried once with the reason, then fails with "The planner's answer couldn't be read". Everything else is checked per draft and reported as problems (`schema`, `unknown_dependency`, `cycle`, `missing_done_when`, `estimate_too_high`, `unknown_screen`) with the field to fix; a missing test item is appended, as for a plan. With a UI spec a draft names its `screens` and `ui_shell`, as a planned ticket does, but `existing` screens stay and an unknown one doesn't ask the planner again. Without one both are cleared. The daemon runs it as a draft job (`services/runloop/drafting.py`, `DraftJobs`), recorded as a run of kind `draft` (ticket id `draft`, attempts in `runs/draft/<NNN>/`); see the [API](api.md#drafting-tickets).
 
 ## Real run
 

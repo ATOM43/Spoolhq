@@ -6,6 +6,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -29,6 +30,7 @@ from spoolhq.services.tickets import (
     unmatched_globs,
 )
 from spoolhq.services.tickets.store import FILE_NAME_RE
+from spoolhq.services.uispec import Screen, quote
 
 LOCK_FILE = ".spoolhq/tickets.lock"
 LOCK_WAIT_S = 10.0
@@ -54,6 +56,11 @@ class NewTicket(BaseModel):
     """Defaults to the highest phase the project has (0 without tickets)."""
     allow_deletions: list[str] = Field(default_factory=list)
     """Test files the ticket may delete (anchored globs); written only when not empty."""
+    screens: list[str] = Field(default_factory=list)
+    """Ids of the UI spec's screens it builds or changes (untrusted); written only when not
+    empty."""
+    ui_shell: bool = False
+    """It changes the app's shell; written only when true."""
 
     @field_validator("allow_deletions")
     @classmethod
@@ -78,6 +85,45 @@ class TicketProblem:
     """``unknown_dependency``, ``cycle`` or ``missing_done_when`` (drafts add more)."""
     message: str
     field: str
+
+
+@dataclass(frozen=True)
+class UiScreens:
+    """What a ticket may name of the UI spec (``planner.ui_screens``); by default there is
+    no spec."""
+
+    screens: tuple[Screen, ...] = ()
+    code: Literal["off", "none", "unreadable"] | None = "none"
+    """Why there is no spec to name screens of; None with one, even without screens."""
+    reason: str | None = "This project has no UI spec"
+    """The same for the user, without a full stop."""
+    committed: bool = False
+    """The spec is the committed one, so each screen has a file in the repository."""
+
+
+NO_UI = UiScreens()
+
+
+def screen_problems(
+    screens: Sequence[str], ui_shell: bool, known: UiScreens
+) -> list[TicketProblem]:
+    """Why a ticket can't have these ``screens`` (untrusted) and this ``ui_shell``."""
+    problems: list[TicketProblem] = []
+    ids = [screen.id for screen in known.screens]
+    if screens and known.reason:
+        message = f"{known.reason}, so a ticket can't name screens"
+        problems.append(TicketProblem("unknown_screen", message, "screens"))
+    elif unknown := [quote(screen) for screen in screens if screen not in ids]:
+        what = "is not a screen" if len(unknown) == 1 else "are not screens"
+        message = (
+            f"{', '.join(unknown)} {what} of the UI spec, which has:"
+            f" {', '.join(ids) or 'no screens'}"
+        )
+        problems.append(TicketProblem("unknown_screen", message, "screens"))
+    if ui_shell and known.reason:
+        message = f"{known.reason}, so a ticket can't change the app shell"
+        problems.append(TicketProblem("unknown_screen", message, "ui_shell"))
+    return problems
 
 
 def ticket_problems(
@@ -172,23 +218,30 @@ def deletion_warnings(project: str, globs: Sequence[str], *, projects_dir: Path)
     return unmatched_globs(globs, files)
 
 
-def create_ticket(project: str, new: NewTicket, *, projects_dir: Path) -> Ticket:
+def create_ticket(
+    project: str, new: NewTicket, *, projects_dir: Path, known: UiScreens = NO_UI
+) -> Ticket:
     """Write a new ticket file with the number after the highest one in ``tickets/``
     (invalid files count too), the repo's ``ticket/TNN`` tags and the run log, so an id
     is never shared or reused, even after a ticket is deleted; a gap is never filled.
 
     ``ready``, or ``draft`` while a draft plan waits for approval, so it is approved
     with that plan. Refused before anything is written (TicketEditError naming the
-    field) for an unknown dependency, a dependency that sits in a cycle, or no "Done
-    when" items. The id is taken and the file written under the project's edit lock and
-    the OS lock ``.spoolhq/tickets.lock`` (TicketLockedError if another process holds
-    it for ``LOCK_WAIT_S``).
+    field) for an unknown dependency, a dependency that sits in a cycle, no "Done
+    when" items, or a screen that isn't in ``known``. The id is
+    taken and the file written under the project's edit lock and the OS lock
+    ``.spoolhq/tickets.lock`` (TicketLockedError if another process holds it for
+    ``LOCK_WAIT_S``).
     """
-    return _create(project, [new], projects_dir=projects_dir, batch=False)[0]
+    return _create(project, [new], projects_dir=projects_dir, known=known, batch=False)[0]
 
 
 def create_tickets(
-    project: str, drafts: Sequence[DraftTicket], *, projects_dir: Path
+    project: str,
+    drafts: Sequence[DraftTicket],
+    *,
+    projects_dir: Path,
+    known: UiScreens = NO_UI,
 ) -> list[Ticket]:
     """Write several drafts at once, like ``create_ticket``: ids in draft order, each
     ref in ``depends_on`` rewritten to its draft's id, the whole set checked, and every
@@ -197,11 +250,16 @@ def create_tickets(
     for index, ref in enumerate(refs):
         if ref in refs[:index]:
             raise TicketEditError(f"{ref} appears more than once", f"tickets.{index}.ref")
-    return _create(project, drafts, projects_dir=projects_dir, batch=True)
+    return _create(project, drafts, projects_dir=projects_dir, known=known, batch=True)
 
 
 def _create(
-    project: str, items: Sequence[NewTicket], *, projects_dir: Path, batch: bool
+    project: str,
+    items: Sequence[NewTicket],
+    *,
+    projects_dir: Path,
+    known: UiScreens,
+    batch: bool,
 ) -> list[Ticket]:
     folder = tickets_dir(project, projects_dir=projects_dir)
     workspace = project_dir(project, projects_dir)
@@ -220,9 +278,13 @@ def _create(
         found = ticket_problems(
             {ids[n]: (depends[n], _body(item)) for n, item in enumerate(items)}, plan
         )
-        for n, ticket_id in enumerate(ids):
-            if found[ticket_id]:
-                first = found[ticket_id][0]
+        for n, (ticket_id, item) in enumerate(zip(ids, items, strict=True)):
+            problems = [
+                *found[ticket_id],
+                *screen_problems(item.screens, item.ui_shell, known),
+            ]
+            if problems:
+                first = problems[0]
                 field = f"tickets.{n}.{first.field}" if batch else first.field
                 raise TicketEditError(first.message, field)
 
@@ -243,6 +305,10 @@ def _create(
             }
             if item.allow_deletions:
                 frontmatter["allow_deletions"] = item.allow_deletions
+            if item.screens:
+                frontmatter["screens"] = item.screens
+            if item.ui_shell:
+                frontmatter["ui_shell"] = True
             text = f"---\n{dump(to_node(frontmatter))}---\n\n{_body(item)}"
             file_name = f"{ids[n]}-{slugify(item.title)}.md"
             tickets.append(parse_ticket(text, file_name))  # every TicketMeta rule, first

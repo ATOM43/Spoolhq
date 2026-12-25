@@ -25,8 +25,9 @@ from spoolhq.services.planner.model import one_line
 from spoolhq.services.planner.store import Existing
 from spoolhq.services.planner.ui_routes import MAX_ROUTES
 from spoolhq.services.planner.validate import next_id
+from spoolhq.services.scheduler import UiScreens
 from spoolhq.services.tickets import Ticket
-from spoolhq.services.uispec import parse_ui_spec, shared_text
+from spoolhq.services.uispec import parse_ui_spec, screen_file, shared_text
 
 PLANNER_TEMPLATE = "planner.md.j2"
 DRAFT_TEMPLATE = "ticket-draft.md.j2"
@@ -105,17 +106,19 @@ def ui_spec_block(ui_spec: str) -> dict[str, str | None]:
     return {"text": escape_closing_tag(ui_spec, "ui_spec"), "note": note}
 
 
-def _ui_files(paths: Sequence[str]) -> dict[str, Any] | None:
-    """The paths (untrusted), one per line, that fit in ``MAX_UI_FILES_CHARS``."""
-    lines = [escape_closing_tag(one_line(path), "ui_files") for path in paths]
+def _whole_lines(
+    items: Sequence[str], tag: str, chars: int, what: str = "files"
+) -> dict[str, Any] | None:
+    """The items (untrusted), one per line, that fit in ``chars``."""
+    lines = [escape_closing_tag(one_line(item), tag) for item in items]
     size, kept = 0, 0
     for line in lines:
         size += len(line) + 1
-        if size > MAX_UI_FILES_CHARS:
+        if size > chars:
             break
         kept += 1
     left = len(lines) - kept
-    note = f"[trimmed: {left:,} of {len(lines):,} files left out]" if left else None
+    note = f"[trimmed: {left:,} of {len(lines):,} {what} left out]" if left else None
     return {"text": "\n".join(lines[:kept]), "note": note} if lines else None
 
 
@@ -165,7 +168,7 @@ def render_ui_spec_prompt(
             escape_closing_tag(template_description, "template") if template_description else None
         ),
         "code_map": _code_map(code_map, code_map_chars),
-        "ui_files": _ui_files(ui_files),
+        "ui_files": _whole_lines(ui_files, "ui_files", MAX_UI_FILES_CHARS),
         "routes_found": _routes_found(routes_found),
         "earlier_decisions": _earlier_decisions(earlier_decisions),
         "has_images": has_images,
@@ -245,10 +248,21 @@ def render_draft_prompt(
     code_map: str | None = None,
     code_map_chars: int = 0,
     shell_reads: bool = False,
+    ui: UiScreens | None = None,
 ) -> str:
     """The prompt that drafts tickets from ``request``: the spec (None when there is no
-    real one) gets at most half of ``max_chars``, the code map a quarter; the existing
-    tickets are listed by id, title, status and phase."""
+    real one) gets at most half of ``max_chars``, the code map a quarter, the screens of the
+    UI spec (``ui``, untrusted, None without one) an eighth; the existing tickets are listed
+    by id, title, status and phase, and with a UI spec by their screens."""
+    listed = (
+        [
+            f"- {screen.id} · {screen.route or 'none'} · {screen.status}"
+            + (f" · {screen_file(screen.id)}" if ui.committed else "")
+            for screen in ui.screens
+        ]
+        if ui
+        else []
+    )
     trimmed = keep_head(escape_closing_tag(spec, "spec"), max_chars // 2) if spec else None
     variables: dict[str, Any] = {
         "request": escape_closing_tag(request, "request"),
@@ -263,6 +277,9 @@ def render_draft_prompt(
                 "title": escape_closing_tag(ticket.meta.title, "tickets"),
                 "status": ticket.meta.status,
                 "phase": ticket.meta.phase,
+                "screens": escape_closing_tag(
+                    ", ".join(map(one_line, ticket.meta.screens)), "tickets"
+                ),
             }
             for ticket in tickets
         ],
@@ -270,6 +287,8 @@ def render_draft_prompt(
         "test_item": f"`{test_command}` passes",
         "previous_error": previous_error,
         "code_map": _code_map(code_map, min(code_map_chars, max_chars // 4)),
+        "has_ui": ui is not None,
+        "ui_screens": _whole_lines(listed, "ui_screens", max_chars // 8, "screens"),
         "shell_reads": shell_reads,
     }
     text, _ = render_template(DRAFT_TEMPLATE, variables, override_dir=override_dir)

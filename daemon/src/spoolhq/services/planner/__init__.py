@@ -63,7 +63,7 @@ from spoolhq.services.planner.store import (
     write_plan,
 )
 from spoolhq.services.planner.ui_claims import UI_SPEC_FILE
-from spoolhq.services.planner.ui_commit import UiCommit, check_ui, committed_ui
+from spoolhq.services.planner.ui_commit import UiCommit, check_ui
 from spoolhq.services.planner.ui_images import (
     ImageAbout,
     UiImageError,
@@ -73,6 +73,7 @@ from spoolhq.services.planner.ui_images import (
     list_ui_images,
     remove_ui_image,
 )
+from spoolhq.services.planner.ui_screens import committed_spec, screens_for, ui_screens
 from spoolhq.services.planner.ui_spec import (
     UiSpecResult,
     author_ui_spec,
@@ -99,7 +100,9 @@ __all__ = [
     "generated_at",
     "UiSpecResult",
     "check_ui",
-    "committed_ui",
+    "committed_spec",
+    "screens_for",
+    "ui_screens",
     "UiSpecView",
     "read_ui_spec",
     "screen_text",

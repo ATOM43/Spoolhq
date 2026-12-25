@@ -3365,6 +3365,53 @@
         }
       }
     },
+    "/api/projects/{name}/ui-screens": {
+      "get": {
+        "summary": "Get Ui Screens",
+        "operationId": "get_ui_screens_api_projects__name__ui_screens_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UiScreensView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{name}/github/sync": {
       "post": {
         "summary": "Sync",
@@ -5863,6 +5910,18 @@
             "type": "array",
             "title": "Allow Deletions"
           },
+          "screens": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Screens"
+          },
+          "ui_shell": {
+            "type": "boolean",
+            "title": "Ui Shell",
+            "default": false
+          },
           "ref": {
             "type": "string",
             "pattern": "^D[1-3]$",
@@ -5931,6 +5990,17 @@
             "type": "array",
             "title": "Allow Deletions"
           },
+          "screens": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Screens"
+          },
+          "ui_shell": {
+            "type": "boolean",
+            "title": "Ui Shell"
+          },
           "problems": {
             "items": {
               "$ref": "#/components/schemas/ProblemView"
@@ -5950,6 +6020,8 @@
           "review_required",
           "phase",
           "allow_deletions",
+          "screens",
+          "ui_shell",
           "problems"
         ],
         "title": "DraftView"
@@ -7062,6 +7134,18 @@
             },
             "type": "array",
             "title": "Allow Deletions"
+          },
+          "screens": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Screens"
+          },
+          "ui_shell": {
+            "type": "boolean",
+            "title": "Ui Shell",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -7072,6 +7156,29 @@
         ],
         "title": "NewTicket",
         "description": "What the Add ticket form and ``spool tickets new`` send. No id: the daemon\nassigns it."
+      },
+      "NoUiScreens": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "off",
+              "none",
+              "unreadable"
+            ],
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "NoUiScreens"
       },
       "Note": {
         "properties": {
@@ -7549,7 +7656,8 @@
               "unknown_dependency",
               "cycle",
               "missing_done_when",
-              "estimate_too_high"
+              "estimate_too_high",
+              "unknown_screen"
             ],
             "title": "Code"
           },
@@ -10074,6 +10182,68 @@
           "skipped"
         ],
         "title": "UiReferences"
+      },
+      "UiScreenView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "existing",
+              "changed",
+              "new"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "route",
+          "status"
+        ],
+        "title": "UiScreenView"
+      },
+      "UiScreensView": {
+        "properties": {
+          "screens": {
+            "items": {
+              "$ref": "#/components/schemas/UiScreenView"
+            },
+            "type": "array",
+            "title": "Screens"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoUiScreens"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "screens",
+          "reason"
+        ],
+        "title": "UiScreensView"
       },
       "UiSpecProblem": {
         "properties": {

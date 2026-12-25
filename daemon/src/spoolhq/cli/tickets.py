@@ -15,6 +15,8 @@ from pydantic import ValidationError
 from spoolhq.cli.client import ApiClient, ApiError
 from spoolhq.cli.common import fail, hours, settings, table
 from spoolhq.cli.runs import _run_log, _workspace
+from spoolhq.services.planner import screens_for
+from spoolhq.services.projects import ProjectError
 from spoolhq.services.runloop import describe_history, ticket_history
 from spoolhq.services.scheduler import (
     NewTicket,
@@ -170,6 +172,16 @@ def new_command(
         int | None, typer.Option(min=0, help="Default: the project's highest phase.")
     ] = None,
     review_required: Annotated[bool, typer.Option("--review-required")] = False,
+    screens: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--screen", help="Id of a screen of the UI spec it builds or changes; repeat it."
+        ),
+    ] = None,
+    ui_shell: Annotated[
+        bool,
+        typer.Option("--ui-shell", help="It changes the app's header, navigation or layout."),
+    ] = False,
     scope_file: Annotated[
         Path | None,
         typer.Option("--scope-file", help="Markdown file with the scope; default: stdin."),
@@ -190,8 +202,12 @@ def new_command(
             estimate_h=estimate,
             review_required=review_required,
             phase=phase,
+            screens=screens or [],
+            ui_shell=ui_shell,
         )
-        ticket = create_ticket(project, new, projects_dir=settings().projects_dir)
+        projects_dir = settings().projects_dir
+        known = screens_for(project, [new], projects_dir=projects_dir)
+        ticket = create_ticket(project, new, projects_dir=projects_dir, known=known)
     except ValidationError as exc:
         first = exc.errors()[0]
         fail(f"error: {'.'.join(str(part) for part in first['loc'])}: {first['msg']}")
@@ -199,7 +215,7 @@ def new_command(
         fail("\n".join(exc.errors))
     except TicketEditError as exc:
         fail(f"error: {exc.field}: {exc}")
-    except (OSError, TicketError, SchedulerError) as exc:
+    except (OSError, ProjectError, TicketError, SchedulerError) as exc:
         fail(f"error: {exc}")
     typer.echo(f"Added {ticket.id} ({ticket.meta.status}): tickets/{ticket.file_name}")
 
@@ -277,11 +293,13 @@ def draft_markdown(draft: dict[str, Any]) -> str:
     """One draft as ``spool tickets draft`` prints it."""
     review = "yes" if draft["review_required"] else "no"
     deps = ", ".join(draft["depends_on"]) or "nothing"
+    names = [*(["app shell"] if draft["ui_shell"] else []), *draft["screens"]]
     lines = [
         f"## {draft['ref']} · {draft['title']}",
         "",
         f"Phase {draft['phase']} · {hours(draft['estimate_h'])} · review: {review}"
         f" · depends on: {deps}",
+        *([f"Screens: {', '.join(names)}"] if names else []),
         "",
         draft["scope"] or "(no scope)",
         "",
@@ -296,7 +314,7 @@ def draft_markdown(draft: dict[str, Any]) -> str:
 
 def _batch_item(draft: dict[str, Any]) -> dict[str, Any]:
     keep = ("ref", "title", "scope", "depends_on", "estimate_h", "review_required", "phase")
-    item = {key: draft[key] for key in keep}
+    item = {key: draft[key] for key in (*keep, "screens", "ui_shell")}
     item["done_when"] = "\n".join(f"- [ ] {line}" for line in draft["done_when"])
     return item
 

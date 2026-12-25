@@ -16,6 +16,7 @@ from spoolhq.api.schemas.drafts import (
 )
 from spoolhq.api.schemas.tickets import TicketView
 from spoolhq.api.security import bearer_scheme
+from spoolhq.services.planner import screens_for
 from spoolhq.services.runloop import DraftJobs, NotFoundError
 from spoolhq.services.scheduler import create_tickets, deletion_warnings
 
@@ -57,9 +58,10 @@ def cancel_draft(name: ProjectName, job_id: JobId, request: Request) -> DraftJob
 def save_batch(name: ProjectName, body: TicketBatch, request: Request) -> TicketsSaved:
     """Save edited drafts: ids in draft order, refs rewritten, all files or none."""
     workspace(request, name)
-    with service_errors():
-        tickets = create_tickets(name, body.tickets, projects_dir=settings(request).projects_dir)
     projects_dir = settings(request).projects_dir
+    with service_errors():
+        known = screens_for(name, body.tickets, projects_dir=projects_dir)
+        tickets = create_tickets(name, body.tickets, projects_dir=projects_dir, known=known)
     return TicketsSaved(
         tickets=[
             TicketView.of(

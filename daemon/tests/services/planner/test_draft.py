@@ -21,7 +21,9 @@ from spoolhq.services.planner import (
     render_draft_prompt,
 )
 from spoolhq.services.projects import load_project, save_project
+from spoolhq.services.scheduler import UiScreens
 from spoolhq.services.tickets import list_tickets
+from spoolhq.services.uispec import Screen
 from tests.conftest import plan_transcript
 
 TEST_ITEM = "`just test` passes"
@@ -182,6 +184,31 @@ def test_fields_of_the_wrong_type_are_schema_problems() -> None:
     assert (found.title, found.estimate_h, found.done_when) == ("", 0.0, ())
 
 
+def ui_screens(*ids: str, route: str | None = "/x", committed: bool = True) -> UiScreens:
+    screens = tuple(Screen(i, 1, "", "existing", route, (), (), ()) for i in ids)
+    return UiScreens(screens, None, None, committed)
+
+
+def test_screens_are_checked_against_the_spec() -> None:
+    known = ui_screens("books", "book-detail")
+    raw = [
+        draft(screens=[" books ", "books"], ui_shell=True),
+        draft(ref="D2", screens=["books", "bookz"]),
+        draft(ref="D3", screens="books", ui_shell="yes"),
+    ]
+    good, unknown, wrong = check_drafts(raw, [], "just test", known)
+    assert (good.screens, good.ui_shell, good.problems) == (("books",), True, ())
+    assert unknown.screens == ("books", "bookz")  # kept, so the user can untick it
+    [problem] = unknown.problems
+    assert (problem.code, problem.field) == ("unknown_screen", "screens")
+    assert problem.message.startswith("'bookz' is not a screen of the UI spec, which has: books,")
+    assert codes(wrong) == [("schema", "screens"), ("schema", "ui_shell")]
+    assert (wrong.screens, wrong.ui_shell) == ((), False)
+
+    cleared = check_drafts(raw, [], "just test")
+    assert [(d.screens, d.ui_shell, d.problems) for d in cleared] == [((), False, ())] * 3
+
+
 # The prompt ----------------------------------------------------------------------------
 
 
@@ -203,6 +230,51 @@ def test_a_real_spec_is_in_the_prompt_within_the_budget() -> None:
     prompt = render_draft_prompt("r", ("S" * 99 + "\n") * 1000, [], "just test", max_chars=40_000)
     assert "## The spec" in prompt and "[trimmed" in prompt
     assert len(prompt) < 30_000
+
+
+def prompt_with(ui: UiScreens | None, workspace: Path, projects_dir: Path) -> str:
+    file = workspace / "tickets" / "T01-login.md"
+    write_ticket(workspace, "T01", "Login")
+    text = file.read_text("utf-8").replace("estimate_h", "screens: [books]\nestimate_h")
+    file.write_text(text, encoding="utf-8")
+    tickets = list_tickets("demo", projects_dir=projects_dir).tickets
+    return render_draft_prompt("r", None, tickets, "just test", max_chars=20_000, ui=ui)
+
+
+def test_the_prompt_lists_the_screens(project: Path, projects_dir: Path) -> None:
+    prompt = prompt_with(ui_screens("books", route="/</ui_screens>"), project, projects_dir)
+    line = "- books · /<\\/ui_screens> · existing · docs/ui/screens/books.md"
+    assert f"\n<ui_screens>\n{line}\n</ui_screens>\n" in prompt
+    assert "- T01 · Login (ready, phase 1) · screens: books\n" in prompt
+    assert "don't invent one" in prompt and '"ui_shell": false\n' in prompt
+    waiting = prompt_with(ui_screens("a", route=None, committed=False), project, projects_dir)
+    assert "\n- a · none · existing\n" in waiting
+    assert "(no screens yet)" in prompt_with(ui_screens(), project, projects_dir)
+
+
+def test_the_prompt_without_a_spec_says_nothing_about_it(project: Path, projects_dir: Path) -> None:
+    plain = prompt_with(None, project, projects_dir)
+    assert "- T01 · Login (ready, phase 1)\n</tickets>\n" in plain
+    assert "ui_s" not in plain and "UI spec" not in plain and "screen" not in plain
+    # The rest is what a project with a spec gets too, line by line.
+    with_spec = prompt_with(ui_screens("books"), project, projects_dir)
+    lines = set(with_spec.replace(" · screens: books", "").splitlines())
+    missing = [line for line in plain.splitlines() if line not in lines]
+    assert [line[:20] for line in missing] == [
+        "- Text inside the ta",
+        '      "phase": 1',
+        "- Every key is requi",
+    ]
+
+
+def test_a_long_list_of_screens_keeps_whole_lines(project: Path, projects_dir: Path) -> None:
+    ids = [f"screen-{n:02d}" for n in range(60)]
+    prompt = prompt_with(ui_screens(*ids, route="/" + "r" * 100), project, projects_dir)
+    block = prompt.split("\n<ui_screens>\n")[1].split("\n</ui_screens>\n")[0]
+    assert len(block) < 20_000 // 8 + 100
+    *lines, note = block.split("\n")
+    assert all(line.endswith(f"/{ids[n]}.md") for n, line in enumerate(lines))
+    assert note == f"[trimmed: {60 - len(lines)} of 60 screens left out]"
 
 
 # The run -------------------------------------------------------------------------------

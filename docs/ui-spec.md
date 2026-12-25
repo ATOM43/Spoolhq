@@ -206,6 +206,10 @@ A file with this first line is SpoolHQ's: a later approval replaces it, or delet
 
 They get it from the files on the default branch, joined and parsed again, together with a list of the other open tickets that name one of the same screens ([context](context.md#the-ui-spec), [review](review.md#the-ui-spec)). There is nothing when `docs/ui/spec.md` is missing or isn't SpoolHQ's, or with `context.ui_spec: false`.
 
-A screen's id is what tickets name in their `screens`. Rename or remove a screen after planning, and a ticket that still names it blocks the plan's approval.
+A screen's id is what tickets name in their `screens`. The planner sets them for a plan; for a single ticket you do, in the app's **Screens** field or with `spool tickets new --screen <id> --ui-shell`, or the planner does when it [drafts one](planner.md#drafting-tickets).
+
+`ui_screens()` (`services/planner/ui_screens.py`) says which screens a ticket may name. While a draft plan made with a UI spec waits for approval, those of `UI.md`; otherwise those of the committed files on the default branch, never of a worktree. Every status counts, `existing` too. A screen whose file is broken is left out alone. There are none when the UI spec is turned off, missing or can't be read. Any other id is refused when a ticket is added or its screens change.
+
+Rename or remove a screen after planning, and a ticket that still names it blocks the plan's approval.
 
 `select(spec, screen_ids)` returns the shared sections and then the chosen screens, each in the file's order and character for character. (If the file's last line has no line ending and another section follows it in the selection, one is added.) Without ids it returns an empty string; an unknown id raises `UnknownScreenError`, which lists the known ones. `shared_text(spec)` returns only the shared sections.

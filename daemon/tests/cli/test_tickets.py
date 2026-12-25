@@ -11,6 +11,7 @@ from spoolhq.api import create_app
 from spoolhq.cli import app
 from spoolhq.cli import tickets as tickets_cli
 from spoolhq.cli.client import ApiClient
+from spoolhq.cli.tickets import _batch_item, draft_markdown
 from spoolhq.core.config import load_settings
 from spoolhq.devtools.fake_runner import SCENARIOS_DIR, fill_drafts
 from spoolhq.services.agents import FakeRunner
@@ -381,3 +382,15 @@ def test_draft_reports_a_failed_job_and_a_refusal(
     assert "error: The planner's answer couldn't be read" in failed.output
     assert refused.exit_code == 1
     assert "no project 'nope'" in refused.output
+
+
+def test_a_draft_is_printed_and_saved_with_its_screens() -> None:
+    draft = {
+        "ref": "D1", "title": "x", "scope": "", "done_when": ["y"], "depends_on": [],
+        "estimate_h": 2, "review_required": False, "phase": 0, "problems": [],
+        "screens": ["books"], "ui_shell": True,
+    }  # fmt: skip
+    assert "\nScreens: app shell, books\n" in draft_markdown(draft)
+    item = _batch_item(draft)
+    assert (item["screens"], item["ui_shell"]) == (["books"], True)
+    assert "Screens" not in draft_markdown({**draft, "screens": [], "ui_shell": False})

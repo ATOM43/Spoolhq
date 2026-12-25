@@ -31,6 +31,8 @@ const DRAFT = {
   dependsOn: ["T02"],
   estimate: "2.5",
   reviewRequired: true,
+  screens: [],
+  uiShell: false,
 };
 
 describe("New ticket drawer", () => {
@@ -44,6 +46,8 @@ describe("New ticket drawer", () => {
           return ok({ secrets: {} });
         case "/api/projects/{name}":
           return ok({ name: "demo", idle: null });
+        case "/api/projects/{name}/ui-screens":
+          return ok({ screens: [], reason: { code: "none", message: "x" } });
       }
       return ok({
         tickets: [{ id: "T02", meta: { id: "T02", title: "Table" } }],
@@ -92,6 +96,7 @@ describe("New ticket drawer", () => {
         depends_on: ["T02"],
         estimate_h: 2.5,
         review_required: true,
+        ui_shell: false,
       },
     });
     await vi.waitFor(() => {

@@ -21,13 +21,16 @@ import {
   problemCount,
   sameDraft,
   saveError,
+  toggled,
   useSaveDraft,
   type Draft,
   type FieldName,
   type Problems,
   type SaveError,
 } from "../model/form";
+import { CheckId, CheckList } from "./CheckList";
 import { DeletionGlobs } from "./DeletionGlobs";
+import { ScreensField } from "./ScreensField";
 
 /**
  * The drawer in edit mode: title, Scope and "Done when" as markdown, dependencies,
@@ -241,31 +244,32 @@ export function TicketEditForm({
           {choices.length === 0 ? (
             <p className="text-sm text-ink-muted">No other tickets.</p>
           ) : (
-            <ul className="flex max-h-40 flex-col gap-1 overflow-auto rounded-md border p-2">
-              {choices.map((other) => (
-                <li key={other.id}>
-                  <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={draft.dependsOn.includes(other.id)}
-                      onChange={(event) => {
-                        set(
-                          "dependsOn",
-                          event.target.checked
-                            ? [...draft.dependsOn, other.id]
-                            : draft.dependsOn.filter((dep) => dep !== other.id),
-                        );
-                      }}
-                    />
-                    <span className="font-mono text-xs">{other.id}</span>
-                    <span className="truncate">{other.title}</span>
-                  </label>
-                </li>
-              ))}
-            </ul>
+            <CheckList
+              rows={choices.map((other) => ({
+                key: other.id,
+                label: <CheckId>{other.id}</CheckId>,
+                detail: other.title,
+                checked: draft.dependsOn.includes(other.id),
+                onChange: (on) => {
+                  set("dependsOn", toggled(draft.dependsOn, other.id, on));
+                },
+              }))}
+            />
           )}
           <FieldError id={`${id}-deps`}>{fieldError("dependsOn")}</FieldError>
         </fieldset>
+        <ScreensField
+          project={project}
+          screens={draft.screens}
+          uiShell={draft.uiShell}
+          error={fieldError("screens") ?? fieldError("uiShell")}
+          onScreensChange={(screens) => {
+            set("screens", screens);
+          }}
+          onUiShellChange={(uiShell) => {
+            set("uiShell", uiShell);
+          }}
+        />
         <div className="flex flex-wrap items-start gap-6">
           <Field
             id={`${id}-estimate`}

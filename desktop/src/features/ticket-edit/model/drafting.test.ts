@@ -23,6 +23,8 @@ const job = (problems: { code: string; message: string; field: string }[]) =>
         review_required: false,
         phase: -1,
         allow_deletions: ["backend/tests/test_items*.py"],
+        screens: [],
+        ui_shell: false,
         problems,
       },
     ],

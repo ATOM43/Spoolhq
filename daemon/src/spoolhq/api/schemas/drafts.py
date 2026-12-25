@@ -20,7 +20,14 @@ class DraftStarted(BaseModel):
 
 
 class ProblemView(BaseModel):
-    code: Literal["schema", "unknown_dependency", "cycle", "missing_done_when", "estimate_too_high"]
+    code: Literal[
+        "schema",
+        "unknown_dependency",
+        "cycle",
+        "missing_done_when",
+        "estimate_too_high",
+        "unknown_screen",
+    ]
     message: str
     field: str
     """The draft's field to fix, like ``depends_on``."""
@@ -39,6 +46,10 @@ class DraftView(BaseModel):
     phase: int
     allow_deletions: list[str]
     """Test files the drafted scope removes, as anchored globs."""
+    screens: list[str]
+    """Ids of the UI spec's screens it builds or changes (untrusted)."""
+    ui_shell: bool
+    """It changes the app's shell."""
     problems: list[ProblemView]
     """Empty when the draft can be saved as it is."""
 

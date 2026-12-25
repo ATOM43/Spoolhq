@@ -27,7 +27,7 @@ The previous attempt comes before the ticket because it is what the agent most n
 
 A ticket that names `screens`, or has `ui_shell: true`, gets the shared sections of the approved [UI spec](ui-spec.md) and its own screens, always from the default branch: a copy that a ticket's branch changed never reaches a prompt. The block also lists the other tickets that aren't `done` and name one of the same screens. The rules above it say to build the screens as described with the shell, tokens and components that are there, to change only what "Change" says on a `changed` screen, to leave another ticket's part to it, that the ticket wins where the two disagree, and never to edit the spec. Any other ticket has neither the block nor the rules. `spool prompt show` prints the same block, and the [reviewer](review.md#the-ui-spec) gets it too.
 
-`ticket_ui` (`services/runloop/screens.py`) collects it for all three. A screen that the spec doesn't have, or whose file is missing or broken, is left out; when more than single screens are broken, the whole block is. The run goes on, with a `ui_spec` phase line that says what is missing; `spool prompt show` and `spool review` say it on stderr.
+`ticket_ui` (`services/runloop/screens.py`) collects it for all three, with the reader in `services/planner/ui_screens.py`. A screen that the spec doesn't have, or whose file is missing or broken, is left out; when more than single screens are broken, the whole block is. The run goes on, with a `ui_spec` phase line that says what is missing; `spool prompt show` and `spool review` say it on stderr.
 
 ## Problems with the rest of the product
 

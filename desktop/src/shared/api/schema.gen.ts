@@ -926,6 +926,23 @@ export interface paths {
         patch: operations["describe_ui_reference_api_projects__name__ui_references__file_name__patch"];
         trace?: never;
     };
+    "/api/projects/{name}/ui-screens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Ui Screens */
+        get: operations["get_ui_screens_api_projects__name__ui_screens_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{name}/github/sync": {
         parameters: {
             query?: never;
@@ -1812,6 +1829,13 @@ export interface components {
             phase?: number | null;
             /** Allow Deletions */
             allow_deletions?: string[];
+            /** Screens */
+            screens?: string[];
+            /**
+             * Ui Shell
+             * @default false
+             */
+            ui_shell: boolean;
             /** Ref */
             ref: string;
         };
@@ -1838,6 +1862,10 @@ export interface components {
             phase: number;
             /** Allow Deletions */
             allow_deletions: string[];
+            /** Screens */
+            screens: string[];
+            /** Ui Shell */
+            ui_shell: boolean;
             /** Problems */
             problems: components["schemas"]["ProblemView"][];
         };
@@ -2249,6 +2277,23 @@ export interface components {
             phase?: number | null;
             /** Allow Deletions */
             allow_deletions?: string[];
+            /** Screens */
+            screens?: string[];
+            /**
+             * Ui Shell
+             * @default false
+             */
+            ui_shell: boolean;
+        };
+        /** NoUiScreens */
+        NoUiScreens: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "off" | "none" | "unreadable";
+            /** Message */
+            message: string;
         };
         /** Note */
         Note: {
@@ -2414,7 +2459,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "schema" | "unknown_dependency" | "cycle" | "missing_done_when" | "estimate_too_high";
+            code: "schema" | "unknown_dependency" | "cycle" | "missing_done_when" | "estimate_too_high" | "unknown_screen";
             /** Message */
             message: string;
             /** Field */
@@ -3165,6 +3210,24 @@ export interface components {
             images: components["schemas"]["UiReferenceView"][];
             /** Skipped */
             skipped: components["schemas"]["SkippedFile"][];
+        };
+        /** UiScreenView */
+        UiScreenView: {
+            /** Id */
+            id: string;
+            /** Route */
+            route: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "existing" | "changed" | "new";
+        };
+        /** UiScreensView */
+        UiScreensView: {
+            /** Screens */
+            screens: components["schemas"]["UiScreenView"][];
+            reason: components["schemas"]["NoUiScreens"] | null;
         };
         /** UiSpecProblem */
         UiSpecProblem: {
@@ -5490,6 +5553,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UiReferences"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_ui_screens_api_projects__name__ui_screens_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UiScreensView"];
                 };
             };
             /** @description An error. */

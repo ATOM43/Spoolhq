@@ -39,6 +39,7 @@ The OpenAPI schema is at `/openapi.json` and `/docs` while the daemon runs. The 
 | `GET /api/projects/{name}/plan` | the [plan summary](#plan-summary): `state`, `generated_at`, `ticket_count`, `total_h`, `problems`, `stack`, `ui_commit`, `run` |
 | `GET /api/projects/{name}/plan/ui-spec` | the [plan's UI spec](#the-plans-ui-spec) in parts; 404 without one |
 | `GET`, `PUT /api/projects/{name}/plan/ui-spec/text` | its [text](#the-plans-ui-spec) as `{"content", "read_only"}`; ETag |
+| `GET /api/projects/{name}/ui-screens` | the [screens a ticket may name](ui-spec.md#what-a-ticket-gets): `{"screens": [{"id", "route", "status"}], "reason"}`; `route` is null for a dialog, `reason` null or `{"code", "message"}` when there is no spec to name screens of (`off`, `none`, `unreadable`) |
 | `GET /api/projects/{name}/ui-references` | the [reference images](#reference-images) |
 | `PUT`, `PATCH`, `DELETE /api/projects/{name}/ui-references/{file_name}` | add, describe or remove one; each answers with the new list |
 | `POST /api/projects/{name}/plan/cancel` | stops the planner and returns its run; 409 `conflict` when none is running ([planner.md](planner.md#api)) |
@@ -273,6 +274,8 @@ A ticket can be edited while it is `draft`, `ready` or `blocked`; while it is `r
 | --- | --- | --- |
 | a changed `depends_on` naming a ticket that doesn't exist | `meta.depends_on` | `T01 depends on T99, which does not exist` |
 | a changed `depends_on` that makes a cycle through this ticket | `meta.depends_on` | `cycle: T01 → T03 → T01` |
+| changed `screens` with one the UI spec doesn't have | `meta.screens` | `'bookz' is not a screen of the UI spec, which has: books, book-detail` |
+| `ui_shell` set without a UI spec | `meta.ui_shell` | `This project has no UI spec, so a ticket can't change the app shell` |
 | a changed body without "Done when" items | `done_when` | `“Done when” needs at least one checklist item` |
 
 ### Adding a ticket
@@ -289,6 +292,8 @@ A ticket can be edited while it is `draft`, `ready` or `blocked`; while it is `r
 | `review_required` | default false |
 | `phase` | default: the highest phase the project has (0 without tickets) |
 | `allow_deletions` | anchored globs of test files the ticket may delete, default none ([rules](ticket-format.md#allow_deletions)); written only when given |
+| `screens` | ids of [screens of the UI spec](ui-spec.md#what-a-ticket-gets) it builds or changes, default none; written only when given |
+| `ui_shell` | whether it changes the app's shell, default false; written only when true |
 
 There is no `id` field (sending one is 422 `id`). The daemon takes the number after the highest one in `tickets/` (`T43` after `T42`), counting files that don't load, so a gap is never filled; with `T01`, `T02` and `T05` the next is `T06`. The file is `<id>-<slug>.md`, the slug built from the title like a branch name. The id is taken and the file written under the project's edit lock, so two requests at once get different ids.
 
@@ -301,6 +306,8 @@ Refusals are 422 `validation_error` with the field, and nothing is written:
 | a dependency that doesn't exist | `depends_on` | `depends on T99, which does not exist` |
 | a dependency that sits in a cycle | `depends_on` | `cycle: T01 → T03 → T01` |
 | no "Done when" items | `done_when` | `“Done when” needs at least one checklist item` |
+| a screen the UI spec doesn't have | `screens` | `'bookz' is not a screen of the UI spec, which has: books, book-detail` |
+| screens, or the shell, without a UI spec | `screens`, `ui_shell` | `This project has no UI spec, so a ticket can't name screens` (or that it is turned off, or why it can't be read) |
 | an over-broad deletion glob | `allow_deletions` | `allow_deletions: Value error, '*.py' has no directory: …` |
 
 The answer's `warnings` (also after `PUT …/tickets/{id}` and in a batch's tickets; null when a ticket is only read) lists each `allow_deletions` glob that matches no file tracked in the repo yet, like `allow_deletions: 'backend/tests/gone/**' matches no file in the repo yet`; the ticket is saved anyway.
@@ -328,9 +335,10 @@ A project needs no spec to run such a ticket: `next_ticket` names it, and `run/n
 | `depends_on` | existing ticket ids and other drafts' refs |
 | `estimate_h`, `review_required`, `phase` | as the model gave them |
 | `allow_deletions` | anchored globs of the test files the draft's scope removes; empty by default |
+| `screens`, `ui_shell` | the UI spec's screens it builds or changes, also unknown ones; empty and false without a UI spec |
 | `problems` | `{code, message, field}` each; empty when the draft can be saved as is |
 
-Problem codes: `schema` (a field missing or of the wrong type, or an unknown key: the field is left empty), `unknown_dependency`, `cycle` (through other drafts or existing tickets), `missing_done_when`, `estimate_too_high` (over 4 h) and `broad_glob` (an `allow_deletions` glob that isn't [anchored](ticket-format.md#allow_deletions)). A problem never fails the job. Nothing is written to `tickets/`; the job's usage is recorded as a run of kind `draft`, which `GET …/runs?kind=ticket` (the past-runs table) leaves out.
+Problem codes: `schema` (a field missing or of the wrong type, or an unknown key: the field is left empty), `unknown_dependency`, `cycle` (through other drafts or existing tickets), `missing_done_when`, `estimate_too_high` (over 4 h), `unknown_screen` (one the UI spec doesn't have) and `broad_glob` (an `allow_deletions` glob that isn't [anchored](ticket-format.md#allow_deletions)). A problem never fails the job. Nothing is written to `tickets/`; the job's usage is recorded as a run of kind `draft`, which `GET …/runs?kind=ticket` (the past-runs table) leaves out.
 
 ### Saving drafts together
 

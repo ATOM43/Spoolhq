@@ -33,13 +33,14 @@ from spoolhq.services.agents.runner import RawCallback
 from spoolhq.services.planner.model import MAX_ESTIMATE_H, PlannerError, clean_title, one_line
 from spoolhq.services.planner.planner import PLANNER_MAX_TURNS, PROMPTS_DIR, read_spec
 from spoolhq.services.planner.prompt import render_draft_prompt
+from spoolhq.services.planner.ui_screens import ui_screens
 from spoolhq.services.projects import (
     ProjectError,
     has_spec,
     load_project,
     project_dir,
 )
-from spoolhq.services.scheduler import TicketProblem, ticket_problems
+from spoolhq.services.scheduler import TicketProblem, UiScreens, screen_problems, ticket_problems
 from spoolhq.services.stack import no_commands_reason
 from spoolhq.services.tickets import (
     ALLOW_DELETIONS,
@@ -66,7 +67,10 @@ _FIELDS: dict[str, tuple[Callable[[Any], Any], Any]] = {
     "review_required": (TypeAdapter(bool, config={"strict": True}).validate_python, False),
     "phase": (TypeAdapter(int, config={"strict": True}).validate_python, None),
     "allow_deletions": (_STRINGS.validate_python, []),
+    "screens": (_STRINGS.validate_python, []),
+    "ui_shell": (TypeAdapter(bool, config={"strict": True}).validate_python, False),
 }
+_UI_FIELDS = ("screens", "ui_shell")
 _EMPTY = {"title": "", "scope": "", "done_when": [], "estimate_h": 0.0, "phase": 0}
 
 
@@ -91,6 +95,9 @@ class Draft:
     phase: int
     allow_deletions: tuple[str, ...]
     """Test files the drafted scope removes, as anchored globs."""
+    screens: tuple[str, ...]
+    """Ids of the UI spec's screens it builds or changes (untrusted)."""
+    ui_shell: bool
     problems: tuple[TicketProblem, ...]
 
 
@@ -161,14 +168,20 @@ def _read_fields(raw: dict[str, Any]) -> tuple[dict[str, Any], list[TicketProble
 
 
 def check_drafts(
-    raw: Sequence[dict[str, Any]], plan: Sequence[Ticket], test_command: str
+    raw: Sequence[dict[str, Any]],
+    plan: Sequence[Ticket],
+    test_command: str,
+    ui: UiScreens | None = None,
 ) -> tuple[Draft, ...]:
     """The drafts of a readable answer, cleaned, with their problems: like a plan, plus
     an estimate outside 0 to 4 h. A missing test-command item is appended (a non-empty
-    "Done when" only), as the planner does (DECISIONS 211)."""
+    "Done when" only), as the planner does (DECISIONS 211).
+    Without a UI spec (``ui``), ``screens`` and ``ui_shell`` are cleared."""
     test_item = f"`{test_command}` passes"
     read: list[tuple[str, dict[str, Any], list[TicketProblem]]] = []
     for item in raw:
+        if ui is None:
+            item = {key: value for key, value in item.items() if key not in _UI_FIELDS}
         values, problems = _read_fields(item)
         scope = values["scope"]
         bullets = [scope] if isinstance(scope, str) else scope
@@ -194,6 +207,9 @@ def check_drafts(
             for glob in values[ALLOW_DELETIONS]
             if (problem := glob_problem(glob))
         ]
+        values["screens"] = list(dict.fromkeys(screen.strip() for screen in values["screens"]))
+        if ui is not None:
+            problems += screen_problems(values["screens"], values["ui_shell"], ui)
         read.append((item["ref"], values, problems))
 
     graph = {
@@ -215,6 +231,8 @@ def check_drafts(
             review_required=values["review_required"],
             phase=values["phase"],
             allow_deletions=tuple(values[ALLOW_DELETIONS]),
+            screens=tuple(values["screens"]),
+            ui_shell=values["ui_shell"],
             problems=(*problems, *found[ref]),
         )
         for ref, values, problems in read
@@ -242,6 +260,7 @@ def draft_tickets(
     try:
         settings = load_project(project, projects_dir=projects_dir)
         plan = list_tickets(project, projects_dir=projects_dir)
+        found = ui_screens(project, projects_dir=projects_dir)
     except (ProjectError, TicketError) as exc:
         raise PlannerError(str(exc)) from exc
     if plan.invalid:
@@ -250,6 +269,7 @@ def draft_tickets(
     test_command = settings.commands.test
     if test_command is None:
         raise PlannerError(no_commands_reason(settings))
+    ui = found if found.code is None else None
     workspace = project_dir(project, projects_dir)
     spec = read_spec(workspace) if has_spec(project, projects_dir=projects_dir) else None
     policy = AgentPolicy.read_only_for(settings.repo_path, home, role="planner")
@@ -303,6 +323,7 @@ def draft_tickets(
             code_map=code_map,
             code_map_chars=settings.context.code_map_chars,
             shell_reads=reads_with_shell(runner.name),
+            ui=ui,
         )
         result = runner.run(
             prompt,
@@ -322,5 +343,5 @@ def draft_tickets(
         except UnreadableDrafts as exc:
             error = str(exc)
             continue
-        return finish(None, check_drafts(raw, plan.tickets, test_command))
+        return finish(None, check_drafts(raw, plan.tickets, test_command, ui))
     return finish(UNREADABLE)

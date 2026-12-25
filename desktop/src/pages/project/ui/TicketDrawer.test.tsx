@@ -575,6 +575,7 @@ describe("ticket drawer", () => {
           depends_on: ["T01"],
           estimate_h: 1,
           review_required: false,
+          ui_shell: false,
         },
       });
       await vi.waitFor(() => {

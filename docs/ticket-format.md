@@ -63,8 +63,8 @@ Unknown keys are errors, so a typo never silently falls back to a default. Value
 | `allow_deletions` | no | `[]` | Test files the ticket may delete, as path globs (see [below](#allow_deletions)). Written only when not empty. |
 | `needs_examples` | no | `null` | One line from the planner: why no concrete value applies, or which values it lacked. The planner always writes this key (empty when it gave no reason). A file without it is exempt from `unanchored_criteria` ([planner](planner.md#approval)). |
 | `unanchored_criteria` | no | `false` | Set by the planner and at approval: the ticket has a `needs_examples` key that is empty, and no "Done when" item names a concrete value. Never blocks. |
-| `screens` | no | `[]` | Ids of the [UI spec](ui-spec.md)'s screens the ticket builds or changes, each once. Written by the planner, only when not empty ([planner](planner.md#screens-and-the-app-shell)). |
-| `ui_shell` | no | `false` | `true` for the ticket that builds or changes the app's shell. Written by the planner, only when true. |
+| `screens` | no | `[]` | Ids of the [UI spec](ui-spec.md)'s screens the ticket builds or changes, each once. Written only when not empty, by the planner or when you [add or edit a ticket](api.md#adding-a-ticket) ([planner](planner.md#screens-and-the-app-shell)). |
+| `ui_shell` | no | `false` | `true` for the ticket that builds or changes the app's shell. Written only when true. |
 
 ### allow_deletions
 
@@ -147,7 +147,7 @@ If a frontmatter cannot be updated line by line (it is written as one `{...}` fl
 | --- | --- |
 | `spool tickets list <project> [--status S] [--phase N]` | Table of id, status, phase, title, dependencies and estimate, sorted by id. Invalid files are listed at the end with their errors, and the command then exits 1. |
 | `spool tickets show <project> <id>` | The frontmatter fields, the Done-when checklist, [what happened to it](run-loop.md#what-happened-to-a-ticket) in one line per entry, and the body. Warnings go to stderr. |
-| `spool tickets new <project> --title … --done-when … [--done-when …] [--depends-on T02,T03] [--estimate 2] [--phase 4] [--review-required] [--scope-file FILE]` | Adds a ticket with the next id and prints its file (see [Ticket ids](#ticket-ids)). Each `--done-when` is one checklist item. The scope is read from `--scope-file` or, when piped, from stdin, never through a shell. `ready`, or `draft` while a draft plan waits. Same service and checks as the app's Add ticket ([API](api.md#adding-a-ticket)). |
+| `spool tickets new <project> --title … --done-when … [--done-when …] [--depends-on T02,T03] [--estimate 2] [--phase 4] [--review-required] [--screen ID …] [--ui-shell] [--scope-file FILE]` | Adds a ticket with the next id and prints its file (see [Ticket ids](#ticket-ids)). Each `--done-when` is one checklist item. The scope is read from `--scope-file` or, when piped, from stdin, never through a shell. `ready`, or `draft` while a draft plan waits. Same service and checks as the app's Add ticket ([API](api.md#adding-a-ticket)). |
 | `spool tickets draft <project> [REQUEST] [--save]` | Drafts one to three tickets from the request (or stdin) with the planner and prints them with their problems as markdown. `--save` saves them together with the next ids, only when no draft has a problem (else it exits 1 and says why). Needs the daemon. |
 | `spool tickets edit <project> <id>` | Opens the file in your editor, then checks it. |
 | `spool tickets set-status <project> <id> <status>` | Changes the status if the [transition table](scheduler.md#status-transitions) allows it; only the `status` line changes. |

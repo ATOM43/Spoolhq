@@ -8,49 +8,11 @@ built or reviewed against. See ``docs/ui-spec.md``.
 from pathlib import Path
 
 from spoolhq.services.context import DependencyView, UiView
-from spoolhq.services.git import GitError, branch_sha
-from spoolhq.services.planner import committed_ui
+from spoolhq.services.git import GitError
+from spoolhq.services.planner import committed_spec
 from spoolhq.services.projects import Project
 from spoolhq.services.tickets import Ticket, list_tickets
-from spoolhq.services.uispec import (
-    SPEC_FILE,
-    UiSpec,
-    is_ours,
-    join_spec,
-    parse_ui_spec,
-    quote,
-    screen_file,
-    shared_text,
-)
-
-# Stands in for a screen whose file can't be used, so that the others can still be read.
-_STUB = "## Screen: {}\nroute: none\nstatus: existing\nsource: x\nreference: none\n"
-
-
-def _read(files: dict[str, str]) -> tuple[UiSpec | None, dict[str, str]]:
-    """The spec in ``files``, and what is wrong with it by file; None when that is more than
-    single screens."""
-    wrong: dict[str, str] = {}
-    while True:
-        found: dict[str, str] = {}
-        try:
-            parsed = parse_ui_spec(join_spec(files))
-        except KeyError as exc:
-            found[str(exc.args[0])] = "it is missing"
-        else:
-            if parsed.spec is not None:
-                return parsed.spec, wrong
-            errors = [problem for problem in parsed.problems if problem.level == "error"]
-            for problem in errors:
-                # The line is the joined text's, so it isn't shown.
-                why = problem.message.removeprefix(f"{problem.section}, line {problem.line}: ")
-                name = problem.section.removeprefix("screen ").strip("'")
-                if screen_file(name) in files.keys() - wrong.keys():
-                    found.setdefault(screen_file(name), why)
-            if not found:
-                return None, {SPEC_FILE: errors[0].message}
-        wrong |= found
-        files = files | {path: _STUB.format(Path(path).stem) for path in found}
+from spoolhq.services.uispec import SPEC_FILE, quote, screen_file, shared_text
 
 
 def ticket_ui(
@@ -63,16 +25,11 @@ def ticket_ui(
         return None, ()
     branch = project.default_branch
     try:
-        sha = branch_sha(project.repo_path, branch)
-        there = committed_ui(project.repo_path, sha) if sha else {}
+        spec, wrong = committed_spec(project)
     except GitError as exc:
         return None, (f"the UI spec on {branch} can't be read: {exc}",)
-    files = {path: text for path, text in there.items() if text is not None and is_ours(text)}
-    if SPEC_FILE not in files:
-        return None, ()
-    spec, wrong = _read(files)
     if spec is None:
-        return None, (f"the UI spec on {branch} can't be used: {wrong[SPEC_FILE]}",)
+        return None, tuple(f"the UI spec on {branch} can't be used: {w}" for w in wrong.values())
     known = {screen.id: screen.text for screen in spec.screens}
     missing = [
         f"{screen_file(i)} on {branch} can't be used: {wrong[screen_file(i)]}"

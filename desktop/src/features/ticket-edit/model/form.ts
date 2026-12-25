@@ -18,6 +18,9 @@ export interface Draft {
   dependsOn: string[];
   estimate: string;
   reviewRequired: boolean;
+  /** Ids of the UI spec's screens. */
+  screens: string[];
+  uiShell: boolean;
 }
 
 export type FieldName = keyof Draft | "form";
@@ -32,6 +35,8 @@ export function draftOf(ticket: TicketDetail): Draft {
     dependsOn: [...(ticket.meta.depends_on ?? [])],
     estimate: String(ticket.meta.estimate_h),
     reviewRequired: ticket.meta.review_required,
+    screens: [...(ticket.meta.screens ?? [])],
+    uiShell: ticket.meta.ui_shell,
   };
 }
 
@@ -43,6 +48,8 @@ export const EMPTY_DRAFT: Draft = {
   dependsOn: [],
   estimate: "1",
   reviewRequired: false,
+  screens: [],
+  uiShell: false,
 };
 
 export const sameDraft = (a: Draft, b: Draft) =>
@@ -60,6 +67,10 @@ export function checkDraft(draft: Draft): Problems {
   }
   return errors;
 }
+
+/** `ids` with `id` added or taken out. */
+export const toggled = (ids: readonly string[], id: string, on: boolean) =>
+  on ? [...ids, id] : ids.filter((other) => other !== id);
 
 export type Problems = Partial<Record<FieldName, string>>;
 
@@ -104,6 +115,8 @@ export const FIELDS: Record<string, FieldName> = {
   "meta.depends_on": "dependsOn",
   "meta.estimate_h": "estimate",
   "meta.review_required": "reviewRequired",
+  "meta.screens": "screens",
+  "meta.ui_shell": "uiShell",
   done_when: "doneWhen",
   body: "scope",
   // A new ticket's fields (`POST …/tickets`).
@@ -112,6 +125,8 @@ export const FIELDS: Record<string, FieldName> = {
   depends_on: "dependsOn",
   estimate_h: "estimate",
   review_required: "reviewRequired",
+  screens: "screens",
+  ui_shell: "uiShell",
 };
 
 export type SaveError =
@@ -156,6 +171,8 @@ export function useSaveDraft(project: string, ticket: TicketDetail | null) {
           depends_on: draft.dependsOn,
           estimate_h: Number(draft.estimate),
           review_required: draft.reviewRequired,
+          ui_shell: draft.uiShell,
+          ...(draft.screens.length > 0 && { screens: draft.screens }),
           ...(allowDeletions.length > 0 && { allow_deletions: allowDeletions }),
         });
       }
@@ -165,6 +182,8 @@ export function useSaveDraft(project: string, ticket: TicketDetail | null) {
         depends_on: draft.dependsOn,
         estimate_h: Number(draft.estimate),
         review_required: draft.reviewRequired,
+        screens: draft.screens,
+        ui_shell: draft.uiShell,
       };
       const body = joinBody(
         splitBody(ticket.body),

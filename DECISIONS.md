@@ -820,3 +820,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 814 · The UI spec's text is read-only while planning runs and once the plan is approved · docs/decisions/projects-tickets.md
 815 · The image routes also take the name as a query parameter, and `POST` for `PATCH` · docs/decisions/api.md
 816 · One text editor for the task and the UI spec · docs/decisions/desktop.md
+817 · The screens a ticket may name come from one reader, whatever their status · docs/decisions/projects-tickets.md
+818 · The scheduler checks a ticket's screens against what its caller read · docs/decisions/projects-tickets.md
+819 · An unknown screen in a planner draft is the user's to fix · docs/decisions/projects-tickets.md

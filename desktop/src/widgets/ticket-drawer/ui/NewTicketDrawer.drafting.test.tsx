@@ -50,6 +50,8 @@ const draft = (ref: string, more: Record<string, unknown> = {}) => ({
   review_required: false,
   phase: 0,
   allow_deletions: [] as string[],
+  screens: [] as string[],
+  ui_shell: false,
   problems: [] as Problem[],
   ...more,
 });
@@ -85,6 +87,11 @@ beforeEach(() => {
         });
       case "/api/settings":
         return ok({ secrets: {} });
+      case "/api/projects/{name}/ui-screens":
+        return ok({
+          screens: [{ id: "books", route: "/books", status: "existing" }],
+          reason: null,
+        });
       case DRAFT_PATH: {
         const read =
           state.reads.length > 1 ? state.reads.shift() : state.reads[0];
@@ -260,6 +267,7 @@ describe("Drafting in the Add ticket form", () => {
         depends_on: [],
         estimate_h: 2,
         review_required: false,
+        ui_shell: false,
       },
     });
     await vi.waitFor(() => {
@@ -401,6 +409,45 @@ describe("Drafting in the Add ticket form", () => {
     const entry = screen.getByRole("textbox", { name: "Glob 1" });
     await userEvent.type(entry, "/test_x.py");
     expect(screen.getByRole("button", { name: "Save all" })).toBeEnabled();
+  });
+
+  it("a draft's unknown screen is unticked and then saved; Save all sends each draft's", async () => {
+    state.drafts = [
+      draft("D1", { screens: ["books"], ui_shell: true }),
+      draft("D2", {
+        screens: ["books", "bookz"],
+        problems: [
+          {
+            code: "unknown_screen",
+            message: "'bookz' is not a screen",
+            field: "screens",
+          },
+        ],
+      }),
+    ];
+    await drawUp();
+    const saveAll = await screen.findByRole("button", { name: "Save all" });
+    expect(saveAll).toHaveAccessibleDescription("Fix 1 problem first");
+    await userEvent.click(screen.getByRole("tab", { name: "D2, 1 problem" }));
+    expect(screen.getByText("'bookz' is not a screen")).toBeVisible();
+    await userEvent.click(
+      await screen.findByRole("checkbox", {
+        name: /bookz.*Not in the UI spec/,
+      }),
+    );
+    expect(screen.queryByText("'bookz' is not a screen")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Save all" }));
+    expect(POST).toHaveBeenCalledWith(
+      "/api/projects/{name}/tickets/batch",
+      expect.objectContaining({
+        body: {
+          tickets: [
+            expect.objectContaining({ screens: ["books"], ui_shell: true }),
+            expect.objectContaining({ screens: ["books"], ui_shell: false }),
+          ],
+        },
+      }),
+    );
   });
 
   it("three drafts show as tabs; removing D1 drops it from D2's dependencies", async () => {

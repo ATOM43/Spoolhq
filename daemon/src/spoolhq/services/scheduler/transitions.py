@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from spoolhq.services.scheduler.create import ticket_files_lock
+from spoolhq.services.scheduler.create import NO_UI, UiScreens, screen_problems, ticket_files_lock
 from spoolhq.services.scheduler.errors import TicketEditError, TicketLockedError, TransitionError
 from spoolhq.services.scheduler.graph import validate_plan
 from spoolhq.services.scheduler.schedule import waiting_on
@@ -123,15 +123,22 @@ LOCKED: Mapping[TicketStatus, str] = {
 
 
 def edit_ticket(
-    project: str, ticket_id: str, meta: TicketMeta, body: str, *, projects_dir: Path
+    project: str,
+    ticket_id: str,
+    meta: TicketMeta,
+    body: str,
+    *,
+    projects_dir: Path,
+    known: UiScreens = NO_UI,
 ) -> Ticket:
     """Save a whole edited ticket (frontmatter and body) through the ticket store, so
     only changed keys are rewritten; a status change must be allowed by ``TRANSITIONS``.
 
     Refused while the ticket runs or waits for approval (TicketLockedError), and when
-    changed dependencies are unknown or make a cycle, or a changed body has no "Done
-    when" items (TicketEditError naming the field); nothing is written then. Only what
-    the edit changes is checked, so an old ticket can still be fixed one part at a time."""
+    changed dependencies are unknown or make a cycle, a changed body has no "Done
+    when" items, or changed screens aren't in ``known`` (TicketEditError
+    naming the field); nothing is written then. Only what the edit changes is checked, so an
+    old ticket can still be fixed one part at a time."""
     ticket = load_ticket(project, ticket_id, projects_dir=projects_dir)
     if ticket.meta.status in LOCKED:
         raise TicketLockedError(f"{ticket_id} is locked while {LOCKED[ticket.meta.status]}")
@@ -149,6 +156,12 @@ def edit_ticket(
         )
     if body != ticket.body and not parse_done_when(body)[0]:
         raise TicketEditError("“Done when” needs at least one checklist item", "done_when")
+    for screen_problem in screen_problems(
+        meta.screens if meta.screens != ticket.meta.screens else (),
+        meta.ui_shell and not ticket.meta.ui_shell,
+        known,
+    ):
+        raise TicketEditError(screen_problem.message, f"meta.{screen_problem.field}")
     ticket.meta, ticket.body = meta, body
     for problem in validate_plan([*plan, ticket]) if deps_changed else []:
         if problem.code == "cycle" and ticket_id in problem.ticket_ids:

@@ -176,7 +176,19 @@ def _is_image(path: Path) -> bool:
 # --- the check --------------------------------------------------------------------------
 
 
-def _read(settings: Project, workspace: Path) -> tuple[UiSpec | None, list[str]]:
+def drafted_with_ui(workspace: Path, tickets: Sequence[Ticket]) -> list[str] | None:
+    """The tickets that were done when the waiting draft plan was made with a UI spec; None
+    when no such plan waits."""
+    if all(ticket.meta.status != "draft" for ticket in tickets):
+        return None
+    try:
+        done = json.loads((workspace / PLAN_FILE).read_text(encoding="utf-8"))["ui_spec"]["done"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return done if isinstance(done, list) else None
+
+
+def read_draft_spec(settings: Project, workspace: Path) -> tuple[UiSpec | None, list[str]]:
     """``UI.md`` and its errors."""
     try:
         (workspace / UI_SPEC_FILE).read_bytes().decode("utf-8")  # the view replaces bad bytes
@@ -199,15 +211,10 @@ def _invalid(message: str) -> PlanProblem:
 def check_ui(settings: Project, workspace: Path, tickets: Sequence[Ticket]) -> UiCheck:
     """The UI spec of a draft made with one, and the drafts' screens, against ``UI.md`` and
     the repository as they are now. Empty for any other plan, and when it is turned off."""
-    if not settings.context.ui_spec or all(t.meta.status != "draft" for t in tickets):
+    done = drafted_with_ui(workspace, tickets) if settings.context.ui_spec else None
+    if done is None:
         return UiCheck()
-    try:
-        done = json.loads((workspace / PLAN_FILE).read_text(encoding="utf-8"))["ui_spec"]["done"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return UiCheck()
-    if not isinstance(done, list):
-        return UiCheck()
-    spec, errors = _read(settings, workspace)
+    spec, errors = read_draft_spec(settings, workspace)
     problems: list[PlanProblem] = []
     if errors:
         more = f" (and {len(errors) - 1} more)" if len(errors) > 1 else ""

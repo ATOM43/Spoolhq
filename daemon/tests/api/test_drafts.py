@@ -71,6 +71,8 @@ def test_a_request_gives_one_draft(make_client: Factory, token: str, run_project
         "review_required": False,
         "phase": 0,
         "allow_deletions": [],
+        "screens": [],
+        "ui_shell": False,
         "problems": [],
     }
     assert [p.name for p in (run_project / "tickets").iterdir()] == ["T07-parse-slug.md"]

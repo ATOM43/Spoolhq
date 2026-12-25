@@ -66,6 +66,20 @@ export function useUiReferences(project: string) {
   });
 }
 
+/** The screens a ticket may name, or why there are none. */
+export function useUiScreens(project: string) {
+  return useQuery({
+    queryKey: queryKeys.uiScreens(project),
+    queryFn: () =>
+      body(
+        api.GET("/api/projects/{name}/ui-screens", {
+          params: { path: { name: project } },
+        }),
+      ),
+    retry: false,
+  });
+}
+
 /** The name goes into the query, with every reserved character encoded: the Rust bridge
  * passes no encoded path, and in a query only `-_.~=&%` besides letters and digits. */
 const named = (project: string, file_name: string) => ({

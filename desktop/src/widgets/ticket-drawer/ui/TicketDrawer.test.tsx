@@ -250,6 +250,8 @@ beforeEach(() => {
         });
       case "/api/settings":
         return ok({ secrets: {} });
+      case "/api/projects/{name}/ui-screens":
+        return ok({ screens: [], reason: { code: "none", message: "None" } });
     }
     throw new Error(`unexpected GET ${path}`);
   });
