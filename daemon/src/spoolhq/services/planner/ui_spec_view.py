@@ -7,8 +7,13 @@ from pathlib import Path
 from typing import get_args
 
 from spoolhq.services.planner.model import PlannerError, one_line
-from spoolhq.services.planner.ui_claims import recorded_changes, repo_files, route_problems
-from spoolhq.services.planner.ui_spec import UI_SPEC_FILE, References, plural, reference_files
+from spoolhq.services.planner.ui_claims import (
+    UI_SPEC_FILE,
+    recorded_changes,
+    repo_files,
+    route_problems,
+)
+from spoolhq.services.planner.ui_spec import References, plural, reference_files
 from spoolhq.services.projects import Project
 from spoolhq.services.scheduler import PlanProblem
 from spoolhq.services.uispec import (

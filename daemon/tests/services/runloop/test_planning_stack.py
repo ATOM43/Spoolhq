@@ -18,6 +18,7 @@ from tests.conftest import (
     plan_transcript,
     run_git,
     stack_transcript,
+    with_screens,
 )
 
 
@@ -57,7 +58,7 @@ def test_from_an_empty_project_to_ready_tickets(
     bad = plan_transcript(tmp_path / "bad.jsonl", "nothing")
     good = stack_transcript(tmp_path / "good.jsonl")
     design = plan_transcript(tmp_path / "design.jsonl", design_answer())
-    runner = FakeRunner([bad, good, design, DASHBOARD_PLAN, DASHBOARD_PLAN])
+    runner = FakeRunner([bad, good, design, DASHBOARD_PLAN, DASHBOARD_PLAN], render=with_screens)
     plans = jobs(registry, projects_dir, home, runner)
     run = plans.start("demo")
     plans.wait("demo", 30)

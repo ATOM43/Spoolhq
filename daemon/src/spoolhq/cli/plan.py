@@ -25,6 +25,8 @@ from spoolhq.services.planner import (
     check_problems,
     declared_gates,
     generate_plan,
+    one_line,
+    screen_findings,
     unvalidated_warning,
     waiting_stack,
 )
@@ -39,7 +41,13 @@ from spoolhq.services.scheduler import (
     validate_plan,
 )
 from spoolhq.services.stack import ensure_stack
-from spoolhq.services.tickets import InvalidTicket, TicketError, TicketListing, list_tickets
+from spoolhq.services.tickets import (
+    InvalidTicket,
+    TicketError,
+    TicketListing,
+    TicketMeta,
+    list_tickets,
+)
 
 plan_app = typer.Typer(
     name="plan",
@@ -167,7 +175,8 @@ def make_runner(project: str) -> AgentRunner:
 
 
 def _problem_lines(project: str, listing: TicketListing) -> list[str]:
-    """The plan's problems, then once, unindented, the note on items with no check."""
+    """The plan's problems, then, unindented, a note on items with no check and one for each
+    warning about the screens."""
     projects_dir = settings().projects_dir
     try:
         loaded = load_project(project, projects_dir=projects_dir)
@@ -181,7 +190,10 @@ def _problem_lines(project: str, listing: TicketListing) -> list[str]:
     problems += [problem.message for problem in check_problems(listing.tickets, gates, home)]
     if waiting is not None and waiting.problem:
         problems.append(waiting.problem)
-    notes = [f"note: {w.message}" for w in unvalidated_warning(listing.tickets)]
+    workspace = project_dir(project, projects_dir)
+    unknown, warnings = screen_findings(loaded, workspace, listing.tickets)
+    problems += [problem.message for problem in unknown]
+    notes = [f"note: {w.message}" for w in (*unvalidated_warning(listing.tickets), *warnings)]
     return ([f"  {problem}" for problem in problems] or ["  none"]) + notes
 
 
@@ -204,7 +216,7 @@ def describe_plan(project: str, result: PlanResult, listing: TicketListing) -> l
         lines.append(f"kept: {', '.join(result.kept)}")
     if result.deleted:
         lines.append(f"deleted: {', '.join(result.deleted)}")
-    lines += result.renumbered
+    lines += [*result.fixed, *result.renumbered]
     if result.rejected:
         lines.append(f"{len(result.rejected)} items still fail the check rules after a re-ask;")
         lines.append("fix them in the ticket files before approving (listed under problems)")
@@ -287,18 +299,27 @@ def generate_command(
     typer.echo(f"review the drafts (spool plan show {project}), then: spool plan approve {project}")
 
 
+def _screens(meta: TicketMeta) -> str:
+    """The ticket's screens (untrusted), after ``app shell`` when it builds that."""
+    parts = [*(["app shell"] if meta.ui_shell else []), *map(one_line, meta.screens)]
+    return ", ".join(parts) or "-"
+
+
 @plan_app.command("show")
 def show_command(project: ProjectArg) -> None:
     """List the draft tickets with their dependencies and estimates, and the problems."""
     listing = _listing(project)
     drafts = [ticket for ticket in listing.tickets if ticket.meta.status == "draft"]
     if drafts:
-        rows = [("ID", "ESTIMATE", "DEPENDS ON", "TITLE")]
+        # Only a plan with a UI has the column.
+        ui = any(t.meta.screens or t.meta.ui_shell for t in drafts)
+        rows = [("ID", "ESTIMATE", "DEPENDS ON", *(("SCREENS",) if ui else ()), "TITLE")]
         rows += [
             (
                 t.id,
                 hours(t.meta.estimate_h),
                 ", ".join(t.meta.depends_on) or "-",
+                *((_screens(t.meta),) if ui else ()),
                 t.meta.title,
             )
             for t in drafts

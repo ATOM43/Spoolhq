@@ -8927,6 +8927,18 @@
             "type": "boolean",
             "title": "Unanchored Criteria",
             "default": false
+          },
+          "screens": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Screens"
+          },
+          "ui_shell": {
+            "type": "boolean",
+            "title": "Ui Shell",
+            "default": false
           }
         },
         "additionalProperties": false,

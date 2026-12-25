@@ -1,7 +1,7 @@
 """The plan of a new stack: its first ticket sets the project up, and every other ticket
 waits for it. Checked on the planner's answer and again at approval."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
 from spoolhq.services.projects import Commands
 from spoolhq.services.scheduler import PlanProblem
@@ -17,13 +17,20 @@ def describe_new_stack(stack: NewStack, commands: Commands) -> str:
     return "\n".join(lines)
 
 
+def behind(needs: Mapping[str, set[str]], root: str) -> set[str]:
+    """``root`` and every ticket of ``needs`` (id → what it depends on) that depends on it,
+    directly or through another one."""
+    found = {root}
+    while more := {t for t, deps in needs.items() if t not in found and found & deps}:
+        found |= more
+    return found
+
+
 def _loose(tickets: Iterable[Ticket], setup: str) -> list[str]:
     """The open tickets that don't depend on ``setup``, directly or through another one."""
-    open_ = [t for t in tickets if t.meta.status != "done" and t.id != setup]
-    behind = {setup}
-    while more := {t.id for t in open_ if t.id not in behind and behind & set(t.meta.depends_on)}:
-        behind |= more
-    return [t.id for t in open_ if t.id not in behind]
+    needs = {t.id: set(t.meta.depends_on) for t in tickets if t.meta.status != "done"}
+    waiting = behind(needs, setup)
+    return [ticket_id for ticket_id in needs if ticket_id not in waiting]
 
 
 def setup_errors(new: Sequence[Ticket], kept: Sequence[Ticket], setup: str) -> list[str]:

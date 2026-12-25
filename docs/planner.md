@@ -2,7 +2,7 @@
 
 The planner turns a project's spec into draft tickets. A read-only agent reads `CONTEXT.md` (and the repository, to see what already exists) and answers with a `<plan>` JSON block; SpoolHQ validates it and writes one `draft` ticket file per ticket. You review and edit the drafts, then `spool plan approve` moves them all to `ready`. **Nothing runs until approval**: the scheduler only picks `ready` tickets.
 
-The code is `services/planner/`: the plan schema in `model.py`, parsing and checking in `validate.py`, the prompt in `prompt.py`, draft files, hashes, re-plan merging and approval in `store.py`, `generate_plan()` in `planner.py`, and the design run in `ui_spec.py`. The default prompt is `services/context/prompts/planner.md.j2`. It may import `services.agents`, `services.context`, `services.projects`, `services.scheduler`, `services.stack`, `services.tickets` and `services.uispec`, not `services.review`, `services.runs` or `services.tracker` (an import-linter contract checks this). `spool plan generate|show|approve` (in `cli/plan.py`) call it directly; the daemon runs it on a worker thread for the API (`services/runloop/planning.py`, `PlanJobs`).
+The code is `services/planner/`: the plan schema in `model.py`, parsing and checking in `validate.py`, the prompt in `prompt.py`, draft files, hashes, re-plan merging and approval in `store.py`, `generate_plan()` in `planner.py`, the screens' checks in `screens.py`, and the design run in `ui_spec.py`. The default prompt is `services/context/prompts/planner.md.j2`. It may import `services.agents`, `services.context`, `services.projects`, `services.scheduler`, `services.stack`, `services.tickets` and `services.uispec`, not `services.review`, `services.runs` or `services.tracker` (an import-linter contract checks this). `spool plan generate|show|approve` (in `cli/plan.py`) call it directly; the daemon runs it on a worker thread for the API (`services/runloop/planning.py`, `PlanJobs`).
 
 ## Inputs
 
@@ -104,6 +104,8 @@ An edited draft with errors, a `source` that isn't a tracked file included, stop
 
 **What the planner does with it**: the spec is in the prompt whole. Over 40,000 characters it gets the shared sections in full and only the heading and fields of each screen, with a note. It counts against `context.max_chars` before the evidence. The spec decides which screens exist; every ticket that touches one names its id in the Scope and writes out what it needs, because the implementer doesn't get the spec. A `new` shell is built by the first UI ticket, and the other UI tickets depend on it; a `changed` one is changed by one ticket, and those that need the change depend on that; an `existing` shell or screen gets no ticket. A ticket for a `changed` screen names its source files and says that everything not listed stays as it is. With `No UI` the prompt is the same as without a design run.
 
+**Who builds which screen** is in two fields of every planned ticket, `screens` and `ui_shell` (T104). See [below](#screens-and-the-app-shell).
+
 **What you see**: a phase line when the run starts and ends, one more part in the plan run's closing reason (`UI spec: 6 screens (4 existing, 1 changed, 1 new), 2 without an image, 1 assumption, 3 changes since the last spec, 1 route not found`, or `no UI: <reason>`), a phase line for each change since the last spec and each route that wasn't found (at most 10 of each; the record keeps all), and one `ui_spec` warning in the draft plan's banner when there are assumptions, changed or new screens without an image, unused images, skipped files, changes since the last spec or routes not found. Editing the draft clears the changes. It gives the counts and the path of `UI.md`, and never blocks approval. `spool plan generate` prints the same line, the path and each note.
 
 A project can replace the prompt with `<workspace>/prompts/ui-spec.md.j2`. Its variables, all already escaped:
@@ -143,7 +145,7 @@ A project can override the prompt with `<workspace>/prompts/planner.md.j2`, rend
 | --- | --- |
 | `spec` | `CONTEXT.md` |
 | `template` | `None`, or the template description |
-| `kept` | `id`, `title`, `status`, `depends_on` (a comma-separated string), `estimate_h`, `body` |
+| `kept` | `id`, `title`, `status`, `depends_on` (a comma-separated string), `estimate_h`, `body`, `screens` (a comma-separated string), `ui_shell` |
 | `reusable` | Ids of the drafts the plan replaces |
 | `next_id` | The first id after every existing ticket, like `T19` |
 | `test_item` | `` `just test` passes `` |
@@ -189,9 +191,40 @@ It is checked in this order, and every problem is reported at once:
 
 The "Done when" list gets `` `<test command>` passes `` appended when its last item isn't exactly that; that item's check is `gate:test` unless the planner gave another.
 
+With a UI spec, the [screens and the app shell](#screens-and-the-app-shell) are checked with the graph, and fixed or reported there.
+
 6. **Each item's check** ([below](#each-item-says-how-it-is-checked)): missing, not `diff` or `gate:<name>`, a gate the project doesn't declare, or an item naming what no change can show. These are listed apart from the other errors.
 
-**Invalid output is retried once.** The retry is a fresh run with the same prompt plus a "Your previous answer was invalid:" section listing the exact errors; the previous output is never included. A second invalid answer fails with `planner output invalid: <errors>` and writes nothing, unless all that is still wrong is items' checks: then the plan is written with those items as they are (a missing check as an empty `<!-- check:  -->`), `spool plan generate` and the run's reason say how many items need fixing, and approval is blocked by an `invalid_check` problem for each until you fix them in the ticket file. The planner never runs a third time. A run that doesn't complete (`usage_limited`, `max_turns`, `timed_out`, `cancelled`, `error`, `budget_exhausted`) fails with `planner run ended: <outcome>[: <error>]` and writes nothing.
+**Invalid output is retried once.** The retry is a fresh run with the same prompt plus a "Your previous answer was invalid:" section listing the exact errors; the previous output is never included. A second invalid answer fails with `planner output invalid: <errors>` and writes nothing, unless all that is still wrong is items' checks: then the plan is written with those items as they are (a missing check as an empty `<!-- check:  -->`), `spool plan generate` and the run's reason say how many items need fixing, and approval is blocked by an `invalid_check` problem for each until you fix them in the ticket file. The planner never runs a third time. A run that doesn't complete (`usage_limited`, `max_turns`, `timed_out`, `cancelled`, `error`, `budget_exhausted`) fails with `planner run ended: <outcome>[: <error>]` and writes nothing, except after a first answer in which [only screens were missing](#screens-and-the-app-shell).
+
+## Screens and the app shell
+
+With a UI spec, every ticket in the plan gives `screens`, the ids of the screens it builds or changes, and `ui_shell`, true when it builds or changes the app's shell. Code decides by these fields alone, never by a ticket's prose (`services/planner/screens.py`). The new tickets are checked together with the kept ones that aren't `done`; kept tickets are never changed. Without a UI spec both fields are cleared, and the prompt and the files are as if they didn't exist.
+
+| In the answer | What happens |
+| --- | --- |
+| A screen id the spec doesn't have | An error, which lists the known ids |
+| A `new` or `changed` shell with no shell ticket, or more than one | An error |
+| A [setup ticket](#a-new-stack) with screens or the shell | An error |
+| With a `new` shell, a ticket with screens that doesn't depend on the shell ticket, directly or not | It gets that dependency; an error if that would make a cycle |
+| An `existing` screen in `screens`, or `ui_shell` with an `existing` shell | Removed; the ticket stays |
+| A `new` or `changed` screen that no ticket names | The planner is asked again once |
+
+Errors are asked again like any other. Each fix is a phase line of the plan run, and a line of `spool plan generate`: `T03 now depends on T02, which builds the app shell`.
+
+A missing screen never costs a plan that is fine otherwise. If the second answer still leaves one out, it is written and the draft gets a warning. If the second answer is invalid or has items to fix by hand, its run doesn't complete, or the token budget is used up, the first answer is written. Cancelling still writes nothing.
+
+`plan.json` records that the plan was made with a UI spec: `"ui_spec": {"done": ["T01"]}`, with the tickets that were `done` by then. For such a draft the overview and `spool plan show` compare the tickets with `UI.md` as it is now, because you can edit both:
+
+| Code | Blocks | Meaning |
+| --- | --- | --- |
+| `unknown_screen` | yes, in approval too | An open ticket names a screen that `UI.md` doesn't have |
+| `uncovered_screens` | no | One warning that names every `new` or `changed` screen no ticket builds |
+| `ui_shell` | no | A `new` or `changed` shell isn't built by exactly one ticket, or a ticket with screens doesn't depend on the ticket of a `new` one |
+
+A ticket that gets `done` while the draft waits still counts; one that was done before doesn't. A draft from before T104, a missing `UI.md`, one with errors and `context.ui_spec: false` give none of these.
+
+A prompt of your own (`prompts/planner.md.j2`) has to ask for both fields when the project has a UI, or a plan with a `new` or `changed` shell is refused.
 
 ## Draft files
 
@@ -289,7 +322,7 @@ Tickets drafted from a request (Add ticket) don't ask for checks yet; their item
 | Command | What it does |
 | --- | --- |
 | `spool plan generate <project> [--template-description FILE]` | [Chooses the stack](#choosing-the-stack) of an empty project and prints it with its reason, a new stack with its dependencies. Runs the [design run](#the-design-run) when one is needed, then the planner (with the stored `TEMPLATE.md` when no file is given) and prints the number of drafts written with their hours, the kept and deleted tickets, the critical path and any plan problems. Exits 1 with the error if the plan fails. |
-| `spool plan show <project>` | The drafts with their estimates and dependencies, the total, and the plan problems (or `none`). |
+| `spool plan show <project>` | The drafts with their estimates, dependencies and, with a UI, their screens, the total, and the plan problems (or `none`). |
 | `spool plan approve <project>` | Puts a chosen template into the repository, or approves a new stack's dependencies for its setup ticket, and prints what it set. Moves every draft to `ready` and writes the generated tickets' acceptance cases, or exits 1 naming every problem. |
 
 They run locally; the daemon is not needed. `generate` uses your logged-in `claude`, like `spool review`.

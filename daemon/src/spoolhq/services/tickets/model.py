@@ -68,6 +68,10 @@ class TicketMeta(BaseModel):
     """What the planner says it lacked to write a criterion with a concrete value."""
     unanchored_criteria: bool = False
     """No "Done when" item names a concrete value and ``needs_examples`` is empty."""
+    screens: list[str] = Field(default_factory=list)
+    """Ids of the UI spec's screens the ticket builds or changes (untrusted)."""
+    ui_shell: bool = False
+    """The ticket builds or changes the app's shell."""
 
     @field_validator("id")
     @classmethod
@@ -109,6 +113,13 @@ class TicketMeta(BaseModel):
             seen.add(dep)
         if problems:
             raise ValueError("; ".join(dict.fromkeys(problems)))
+        return value
+
+    @field_validator("screens")
+    @classmethod
+    def _no_repeats(cls, value: list[str]) -> list[str]:
+        if repeated := [s for s in dict.fromkeys(value) if value.count(s) > 1]:
+            raise ValueError("; ".join(f"{s!r} is listed more than once" for s in repeated))
         return value
 
     @field_validator("allow_deletions")

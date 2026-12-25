@@ -42,6 +42,7 @@ function ticket(
       estimate_h: 2,
       review_required: false,
       unanchored_criteria: false,
+      ui_shell: false,
       ...extra,
     },
     body: "## Done when\n\n- [ ] works\n",
@@ -535,6 +536,51 @@ describe("Tickets tab", () => {
     const banner = await screen.findByRole("region", { name: "Draft plan" });
     expect(within(banner).getByText(message)).toBeVisible();
     expect(screen.getByRole("button", { name: "Approve plan" })).toBeEnabled();
+  });
+
+  it("shows what is wrong with the screens, and opens the ticket (T104)", async () => {
+    tickets = [ticket("T01", "draft"), ticket("T02", "draft")];
+    const warning = (code: string, message: string, ...ids: string[]) => ({
+      code,
+      message,
+      ticket_ids: ids,
+    });
+    plan = {
+      ...PLAN,
+      state: "draft",
+      ticket_count: 2,
+      total_h: 4,
+      problems: [
+        warning(
+          "unknown_screen",
+          "T01 names the screen 'demand', which UI.md doesn't have",
+          "T01",
+        ),
+      ],
+      warnings: [
+        warning("uncovered_screens", "No ticket builds: compare, demands"),
+        warning("ui_shell", "No ticket builds the app shell"),
+        warning("ui_shell", "T02 has screens but doesn't depend on T01", "T02"),
+      ],
+    };
+    show();
+
+    const banner = await screen.findByRole("region", { name: "Draft plan" });
+    for (const text of [
+      "No ticket builds: compare, demands",
+      "No ticket builds the app shell",
+    ]) {
+      expect(within(banner).getByText(text)).toBeVisible();
+      expect(within(banner).queryByRole("button", { name: text })).toBeNull();
+    }
+    const shell = within(screen.getByRole("list", { name: "App shell" }));
+    await userEvent.click(shell.getByRole("button", { name: /^T02 has/ }));
+    expect(onOpen).toHaveBeenLastCalledWith("T02");
+    await userEvent.click(
+      screen.getByRole("button", { name: /names the screen 'demand'/ }),
+    );
+    expect(onOpen).toHaveBeenLastCalledWith("T01");
+    expect(screen.getByRole("button", { name: "Approve plan" })).toBeDisabled();
   });
 
   it("approves a clean plan through the confirm", async () => {

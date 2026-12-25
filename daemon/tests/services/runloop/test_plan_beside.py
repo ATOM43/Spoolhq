@@ -25,7 +25,7 @@ from spoolhq.services.scheduler import (
     ticket_files_lock,
 )
 from spoolhq.services.tickets import Ticket, list_tickets, load_ticket
-from tests.conftest import design_answer, plan_transcript
+from tests.conftest import design_answer, plan_transcript, with_screens
 from tests.services.runloop.conftest import Hooked, LoopFactory, Transcripts, write_ticket
 
 NEW = NewTicket(title="Mine", done_when="- [ ] it works")
@@ -73,7 +73,7 @@ def plans(
             for n, answer in enumerate(answers)
         ]
         todo = list(acts)
-        inner = runner or FakeRunner(files)
+        inner = runner or FakeRunner(files, render=with_screens)
         hooked = Hooked(inner, lambda policy: todo.pop(0)(policy) if todo else None)
         jobs = PlanJobs(registry, projects_dir=projects_dir, home=home, runner=hooked)
         made.append(jobs)
@@ -493,3 +493,23 @@ def test_ids_are_whole_words() -> None:
     text = json.dumps("after T14, T140, T14x, xT14 and (T15)")
     changed = store.rename_ids(text, {"T14": "T16", "T15": "T14"})
     assert json.loads(changed) == "after T16, T140, T14x, xT14 and (T14)"
+
+
+def test_what_code_changed_in_the_plan_is_in_the_runs_events(
+    plans: Callable[..., PlanJobs], registry: RunRegistry, tmp_path: Path
+) -> None:
+    answer = {
+        "tickets": [
+            {**planned("T08"), "ui_shell": True},
+            {**planned("T09"), "screens": ["home"]},
+        ]
+    }
+    runner = FakeRunner(
+        [
+            plan_transcript(tmp_path / "design.jsonl", design_answer()),
+            plan_transcript(tmp_path / "plan.jsonl", answer),
+        ]
+    )
+    run = go(plans(ui=True, runner=runner), registry)
+    assert run.status is RunStatus.DONE, run.reason
+    assert phases(registry, run)[-1] == "T09 now depends on T08, which builds the app shell"

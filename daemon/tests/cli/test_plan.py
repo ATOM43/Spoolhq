@@ -17,6 +17,7 @@ from tests.conftest import (
     new_stack_transcript,
     plan_transcript,
     stack_transcript,
+    with_screens,
 )
 
 runner = CliRunner()
@@ -232,7 +233,7 @@ def test_set_status_on_an_invalid_file(projects_dir: Path) -> None:
 
 
 def use_planner(monkeypatch: pytest.MonkeyPatch, *transcripts: Path) -> FakeRunner:
-    planner = FakeRunner(list(transcripts))
+    planner = FakeRunner(list(transcripts), render=with_screens)
     monkeypatch.setattr(plan, "make_runner", lambda project: planner)
     return planner
 
@@ -469,3 +470,23 @@ def test_a_new_stack_is_printed_with_the_plan_and_at_approval(
         "set in project.yaml: install, lint, test, format, format_check, lock",
         "approved 3 tickets: T01, T02, T03",
     ]
+
+
+def test_a_plan_with_a_ui_shows_its_screens(
+    ui_project: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    design = plan_transcript(tmp_path / "design.jsonl", design_answer())
+    use_planner(monkeypatch, design, DASHBOARD_PLAN)
+    assert runner.invoke(app, ["plan", "generate", "demo"]).exit_code == 0
+    lines = runner.invoke(app, ["plan", "show", "demo"]).stdout.splitlines()
+    assert lines[0].split() == ["ID", "ESTIMATE", "DEPENDS", "ON", "SCREENS", "TITLE"]
+    assert "app shell, home  Repository and tooling" in lines[1]
+    assert lines[-2:] == ["problems:", "  none"]
+
+    ui = ui_project / "UI.md"
+    ui.write_text(ui.read_text("utf-8").replace("Screen: home", "Screen: parts"), "utf-8")
+    shown = runner.invoke(app, ["plan", "show", "demo"]).stdout
+    assert "  T01 names the screen 'home', which UI.md doesn't have." in shown
+    assert shown.endswith("note: No ticket builds: parts\n")
+    refused = runner.invoke(app, ["plan", "approve", "demo"])
+    assert refused.exit_code == 1 and "names the screen 'home'" in refused.output

@@ -25,6 +25,7 @@ from tests.conftest import (
     design_answer,
     plan_transcript,
     run_git,
+    with_screens,
 )
 
 IMAGE = f"{REFERENCES}/a.png"
@@ -63,7 +64,7 @@ def plan(registry: RunRegistry, projects_dir: Path, home: Path, tmp_path: Path) 
         for answer in answers:
             count += 1
             paths.append(plan_transcript(tmp_path / f"d{count}.jsonl", answer, reads=[IMAGE]))
-        runner = FakeRunner([*paths, *([DASHBOARD_PLAN] if planner else [])])
+        runner = FakeRunner([*paths, *([DASHBOARD_PLAN] if planner else [])], render=with_screens)
         jobs = PlanJobs(registry, projects_dir=projects_dir, home=home, runner=runner)
         run = jobs.start("demo")
         jobs.wait("demo", 30)
@@ -121,6 +122,7 @@ def test_the_prompt_without_a_spec_is_the_template_without_its_ui_parts(tmp_path
     old = re.sub(
         r"\{% if ui_spec %\}\n.*?\{% endif %\}\n(?=\{% if template|## Crit)", "", source, flags=re.S
     )
+    old = re.sub(r"^\{% if ui_spec %\}\n.*?\{% endif %\}\n", "", old, flags=re.S | re.M)
     old = re.sub(r"\{% if ui_spec %\}.*?\{% endif %\}", "", old).replace(
         "{% set ui_spec = ui_spec | default(none) %}\n", ""
     )
@@ -246,7 +248,8 @@ def _started(
 ) -> tuple[FakeRunner, Run, PlanJobs]:
     """A plan whose design run calls ``act`` after its last message."""
     runner = FakeRunner(
-        [plan_transcript(tmp_path / "d.jsonl", ANSWER, reads=[IMAGE]), DASHBOARD_PLAN]
+        [plan_transcript(tmp_path / "d.jsonl", ANSWER, reads=[IMAGE]), DASHBOARD_PLAN],
+        render=with_screens,
     )
     jobs = PlanJobs(registry, projects_dir=projects_dir, home=home, runner=runner)
     original, ready = runner.run, threading.Event()

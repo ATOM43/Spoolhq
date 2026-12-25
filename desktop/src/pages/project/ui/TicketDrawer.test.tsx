@@ -47,6 +47,7 @@ const T01: Ticket = {
     estimate_h: 1.5,
     review_required: false,
     unanchored_criteria: false,
+    ui_shell: false,
   },
   body: "## Scope\n\n- CI on three systems\n\n## Done when\n\n- [ ] CI is green\n",
   done_when: [{ text: "CI is green", checked: false, check: null }],
@@ -65,6 +66,7 @@ const T04: Ticket = {
     estimate_h: 2,
     review_required: true,
     unanchored_criteria: false,
+    ui_shell: false,
   },
   body: [
     "## Purpose",

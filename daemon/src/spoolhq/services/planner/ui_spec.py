@@ -53,7 +53,6 @@ from spoolhq.services.uispec import (
     parse_ui_spec,
 )
 
-UI_SPEC_FILE = "UI.md"
 UI_SPEC_MAX_TURNS = 60
 ATTEMPTS = 2
 IMAGE_ENDINGS = (".png", ".jpg", ".jpeg")

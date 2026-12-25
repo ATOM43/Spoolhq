@@ -114,6 +114,11 @@ class PlannedTicket(BaseModel):
     interface: tuple[str, ...] | None = None
     """The routes and commands the ticket adds or changes, one per item; ``[]`` declares
     no external interface. None (left out) is ``undeclared_interface``."""
+    screens: tuple[str, ...] = ()
+    """The UI spec's screens the ticket builds or changes; ``screens.assign_screens`` checks
+    them and ``ui_shell``."""
+    ui_shell: bool = False
+    """The ticket builds or changes the app's shell."""
 
     @field_validator("id")
     @classmethod
@@ -148,6 +153,11 @@ class PlannedTicket(BaseModel):
     @classmethod
     def _interface(cls, value: tuple[str, ...] | None) -> tuple[str, ...] | None:
         return None if value is None else _clean_items(value)
+
+    @field_validator("screens")
+    @classmethod
+    def _screens(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(value))
 
     @field_validator("needs_examples")
     @classmethod
@@ -190,3 +200,5 @@ class PlanResult:
     cost_micro_usd: int | None
     renumbered: tuple[str, ...] = ()
     """``T14 is now T16: the number was taken while planning``, one line per ticket."""
+    fixed: tuple[str, ...] = ()
+    """What code changed in the planner's screens and dependencies, one line each."""

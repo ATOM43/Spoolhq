@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shlex
 import shutil
 import socket
@@ -503,6 +504,35 @@ def design_answer(
     if routes is not None:
         listed += f"<routes>\n{json.dumps(routes)}\n</routes>\n"
     return f"Designed.\n{listed}<ui_spec>\n{spec}</ui_spec>"
+
+
+def with_screens(prompt: str, transcript: str) -> str:
+    """A ``FakeRunner`` render: the first ticket of the replayed plan builds the shell and
+    every new or changed screen of the prompt's UI spec, unless a kept ticket has the shell."""
+    from spoolhq.services.uispec import parse_ui_spec
+
+    block = re.search(r"\n<ui_spec>\n(`{3,})\n(.*?)\n\1\n", prompt, re.DOTALL)
+    spec = parse_ui_spec(block[2]).spec if block else None
+    if spec is None or spec.shell is None or "<plan>" not in transcript:
+        return transcript
+    shell = spec.shell.status != "existing" and "; ui_shell: true\n" not in prompt
+    screens = [s.id for s in spec.screens if s.status != "existing"]
+
+    def fill(match: re.Match[str]) -> str:
+        plan = json.loads(match[1])
+        plan["tickets"][0].update(screens=screens, ui_shell=shell)
+        return f"<plan>{json.dumps(plan)}</plan>"
+
+    def walk(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {key: walk(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [walk(item) for item in value]
+        if isinstance(value, str):
+            return re.sub(r"<plan>(.*?)</plan>", fill, value, flags=re.DOTALL)
+        return value
+
+    return "".join(json.dumps(walk(json.loads(line))) + "\n" for line in transcript.splitlines())
 
 
 @pytest.fixture

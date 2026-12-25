@@ -32,8 +32,9 @@ class PlanApproved(BaseModel):
 class PlanProblemView(BaseModel):
     code: str
     """``cycle``, ``unknown_dependency``, ``duplicate_id``, ``missing_done_when``,
-    ``invalid_ticket``, ``invalid_check``, ``stack_changed``, ``setup_ticket`` or, as warnings only,
-    ``unanchored_criteria``, ``undeclared_interface``, ``unvalidated_checks`` and ``ui_spec``."""
+    ``invalid_ticket``, ``invalid_check``, ``stack_changed``, ``setup_ticket``,
+    ``unknown_screen`` or, as warnings only, ``unanchored_criteria``, ``undeclared_interface``,
+    ``unvalidated_checks``, ``ui_spec``, ``uncovered_screens`` and ``ui_shell``."""
     message: str
     ticket_ids: list[str]
     """The tickets it is about; a cycle's members in work order."""
@@ -111,7 +112,8 @@ class PlanView(BaseModel):
     """What stops approval."""
     warnings: list[PlanProblemView]
     """``unanchored_criteria`` and ``undeclared_interface`` per ticket, one
-    ``unvalidated_checks`` and one ``ui_spec``: shown, never blocking approval."""
+    ``unvalidated_checks``, ``ui_spec`` and ``uncovered_screens``, and ``ui_shell`` per ticket
+    or for the plan: shown, never blocking approval."""
 
     stack: PlanStackView | None
     """Set while a draft made for a chosen template or a new stack waits for approval."""

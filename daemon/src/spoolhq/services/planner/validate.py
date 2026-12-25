@@ -18,6 +18,7 @@ from spoolhq.core.ids import TICKET_ID_RE, id_key
 from spoolhq.services.notes import ROOT, NotesHome
 from spoolhq.services.planner.checks import item_problems
 from spoolhq.services.planner.model import InvalidPlan, PlanOutput
+from spoolhq.services.planner.screens import assign_screens, uncovered_error
 from spoolhq.services.planner.setup import setup_errors
 from spoolhq.services.planner.store import (
     Existing,
@@ -28,6 +29,7 @@ from spoolhq.services.planner.store import (
 from spoolhq.services.scheduler import validate_plan
 from spoolhq.services.stack import NewStack, setup_scope
 from spoolhq.services.tickets import Ticket, TicketValidationError, parse_ticket
+from spoolhq.services.uispec import UiSpec
 
 _BLOCK_RE = re.compile(r"<plan>(.*?)</plan>", re.DOTALL | re.IGNORECASE)
 _FENCE_RE = re.compile(r"\A```[A-Za-z]*\n(.*)\n```\Z", re.DOTALL)
@@ -86,6 +88,10 @@ class CheckedPlan:
     text names what no change can show (``checks.item_problems``)."""
     setup: str | None = None
     """The ticket that sets a new stack up."""
+    fixed: tuple[str, ...] = ()
+    """What ``assign_screens`` changed, one line each."""
+    uncovered: str | None = None
+    """What to ask again when no ticket names a new or changed screen."""
 
 
 def _id_errors(output: PlanOutput, existing: Existing) -> list[str]:
@@ -115,18 +121,26 @@ def check_plan(
     home: NotesHome = ROOT,
     new_stack: NewStack | None = None,
     kept_setup: str | None = None,
+    ui_spec: UiSpec | None = None,
 ) -> CheckedPlan:
     """Check ``output`` against the tickets that exist; raises InvalidPlan listing every
     problem but the items' checks, which ``rejected`` lists for a project with ``gates``.
     New ids may reuse the ids of the drafts being replaced; any other id must come after
     the highest existing one. With a ``new_stack`` the first ticket sets it up: it gets
     SpoolHQ's fixed scope, and every other one must depend on it. ``kept_setup`` is a kept
-    ticket that does it already."""
+    ticket that does it already. The tickets' screens are checked against ``ui_spec``."""
     errors = _id_errors(output, existing)
     drafts: dict[str, str] = {}
     tickets: list[Ticket] = []
     ordered = sorted(output.tickets, key=lambda planned: id_key(planned.id))
     setup = (kept_setup or ordered[0].id) if new_stack else None
+    assigned = assign_screens(
+        ordered, existing.kept, ui_spec, setup if kept_setup is None else None
+    )
+    ordered = list(assigned.tickets)
+    uncovered = uncovered_error(assigned.uncovered) if assigned.uncovered else None
+    # Listed with the other errors, since only one more answer is asked for.
+    screen_errors = [*assigned.errors, *([uncovered] if uncovered else [])]
     if new_stack and kept_setup is None:
         scope = (*ordered[0].scope, *setup_scope(new_stack))
         ordered[0] = ordered[0].model_copy(update={"scope": scope})
@@ -139,7 +153,7 @@ def check_plan(
             continue
         drafts[name] = text
     if errors:
-        raise InvalidPlan(errors)
+        raise InvalidPlan(errors + screen_errors)
 
     new_ids = {ticket.id for ticket in tickets}
     dropped = {ticket.id for ticket in existing.replaceable} - new_ids
@@ -154,11 +168,11 @@ def check_plan(
             errors.append(problem.message)
     if setup is not None:
         errors += setup_errors(tickets, existing.kept, setup)
-    if errors:
-        raise InvalidPlan(errors)
+    if errors or assigned.errors:
+        raise InvalidPlan(errors + screen_errors)
     rejected = [
         f"{planned.id}: {problem}"
         for planned in ordered
         for problem in item_problems(done_when_items(planned, test_command), gates, home)
     ]
-    return CheckedPlan(drafts, tuple(tickets), tuple(rejected), setup)
+    return CheckedPlan(drafts, tuple(tickets), tuple(rejected), setup, assigned.fixed, uncovered)

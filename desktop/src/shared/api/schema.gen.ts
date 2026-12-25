@@ -2878,6 +2878,13 @@ export interface components {
              * @default false
              */
             unanchored_criteria: boolean;
+            /** Screens */
+            screens?: string[];
+            /**
+             * Ui Shell
+             * @default false
+             */
+            ui_shell: boolean;
         };
         /** TicketUpdate */
         TicketUpdate: {

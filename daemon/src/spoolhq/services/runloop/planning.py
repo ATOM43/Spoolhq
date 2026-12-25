@@ -273,7 +273,7 @@ class PlanJobs:
                     ui_spec=step.text,
                     stack=stack,
                 )
-                for line in result.renumbered:
+                for line in (*result.fixed, *result.renumbered):
                     record_phase(run_log, attempt.run_id, "plan", line, attempt)
                 error = result.error
                 if error is None:

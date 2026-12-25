@@ -63,6 +63,8 @@ Unknown keys are errors, so a typo never silently falls back to a default. Value
 | `allow_deletions` | no | `[]` | Test files the ticket may delete, as path globs (see [below](#allow_deletions)). Written only when not empty. |
 | `needs_examples` | no | `null` | One line from the planner: why no concrete value applies, or which values it lacked. The planner always writes this key (empty when it gave no reason). A file without it is exempt from `unanchored_criteria` ([planner](planner.md#approval)). |
 | `unanchored_criteria` | no | `false` | Set by the planner and at approval: the ticket has a `needs_examples` key that is empty, and no "Done when" item names a concrete value. Never blocks. |
+| `screens` | no | `[]` | Ids of the [UI spec](ui-spec.md)'s screens the ticket builds or changes, each once. Written by the planner, only when not empty ([planner](planner.md#screens-and-the-app-shell)). |
+| `ui_shell` | no | `false` | `true` for the ticket that builds or changes the app's shell. Written by the planner, only when true. |
 
 ### allow_deletions
 
@@ -116,6 +118,7 @@ Every problem is reported at once, one line each, as `tickets/<file>: <field>: <
 | Self-dependency | `tickets/T04-x.md: depends_on: T04 cannot depend on itself` |
 | Duplicate dependency | `tickets/T04-x.md: depends_on: T02 is listed more than once` |
 | Dependency not an id | `tickets/T04-x.md: depends_on: 't2' is not a ticket id (must be T followed by 2 or 3 digits, like T04)` |
+| Repeated screen | `tickets/T04-x.md: screens: 'demands' is listed more than once` |
 | Over-broad deletion glob | `tickets/T04-x.md: allow_deletions: '*.py' has no directory: name the folder, like backend/tests/*.py` |
 | Estimate out of range | `tickets/T04-x.md: estimate_h: must be greater than 0` (or `must be at most 40`) |
 | Wrong type | `tickets/T04-x.md: phase: input should be a valid integer` |

@@ -795,3 +795,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 789 · A new stack is built by an ordinary ticket, which only `setup.json` marks · docs/decisions/projects-tickets.md
 790 · What the plan approved is decided anew in every attempt, on everything a manifest can fetch · docs/decisions/runloop.md
 791 · The setup ticket may add a justfile, manifests and lockfiles without a person · docs/decisions/runloop.md
+792 · Which ticket builds which screen is a field, and code acts on the field only · docs/decisions/projects-tickets.md
+793 · A screen without a ticket never costs the plan · docs/decisions/projects-tickets.md
+794 · A draft's screens are checked against `UI.md` as it is now, by who was done when it was made · docs/decisions/projects-tickets.md

@@ -58,11 +58,12 @@ from spoolhq.services.planner.store import (
     load_existing,
     plan_problems,
     render_draft,
+    screen_findings,
     waiting_stack,
     write_plan,
 )
+from spoolhq.services.planner.ui_claims import UI_SPEC_FILE
 from spoolhq.services.planner.ui_spec import (
-    UI_SPEC_FILE,
     UiSpecResult,
     author_ui_spec,
     design_policy,
@@ -131,6 +132,7 @@ __all__ = [
     "read_spec",
     "render_draft",
     "render_planner_prompt",
+    "screen_findings",
     "WaitingStack",
     "waiting_stack",
     "Written",

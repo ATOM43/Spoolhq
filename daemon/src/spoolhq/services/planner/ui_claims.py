@@ -19,6 +19,7 @@ from spoolhq.services.planner.model import PlannerError, one_line
 from spoolhq.services.projects import Project
 from spoolhq.services.uispec import Problem, UiSpec, check_routes, fixed_part, route_parts
 
+UI_SPEC_FILE = "UI.md"
 RECORD_FILE = ".spoolhq/ui-spec.json"
 UI_ENDINGS = (
     ".tsx",

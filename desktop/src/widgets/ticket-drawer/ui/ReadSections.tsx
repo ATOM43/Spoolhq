@@ -96,6 +96,7 @@ export function ReadSections({
   const statusOf = new Map(all.map((t) => [t.id, t.meta.status]));
   const dependsOn = ticket.meta.depends_on ?? [];
   const deletions = ticket.meta.allow_deletions ?? [];
+  const screens = ticket.meta.screens ?? [];
   const blocks = all.filter((t) =>
     (t.meta.depends_on ?? []).includes(ticket.id),
   );
@@ -142,6 +143,12 @@ export function ReadSections({
               ))}
             </ul>
           </>
+        ) : null}
+        {screens.length > 0 ? (
+          <p className="text-sm break-words">Screens: {screens.join(", ")}</p>
+        ) : null}
+        {ticket.meta.ui_shell ? (
+          <p className="text-sm">Builds the app shell</p>
         ) : null}
       </Section>
       <Section title="Done when">

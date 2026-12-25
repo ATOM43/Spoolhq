@@ -194,6 +194,17 @@ def test_ui_spec_writes_a_spec_and_plans_again_after_it(ui_project: Path, token:
             client.app.state.plans.wait("demo", 30)  # type: ignore[attr-defined]
             listed = client.get("/api/projects/demo/tickets", headers=auth(token)).json()
             assert [ticket["id"] for ticket in listed["tickets"]] == tickets
+            assert client.get(base, headers=auth(token)).json()["problems"] == []
+            fields = [
+                (t["meta"]["screens"], t["meta"]["ui_shell"], t["meta"]["depends_on"])
+                for t in listed["tickets"][-3:]
+            ]
+            first = len(tickets) == 3
+            assert fields == [
+                ([], False, []),
+                (["greeting"], first, [tickets[-3]] if first else ["T04", "T02"]),
+                (["greeting-history"], False, [tickets[-3], "T02"]),
+            ]
             client.post(f"{base}/approve", headers=auth(token)).raise_for_status()
         spec = client.get(f"{base}/ui-spec", headers=auth(token)).json()
     assert [screen["id"] for screen in spec["screens"]] == ["greeting", "greeting-history"]
@@ -213,6 +224,9 @@ def test_ticket_draft_drafts_one_or_two_linked_tickets(run_project: Path, token:
     assert found == [[("D1", (), ())], [("D1", (), ()), ("D2", ("D1",), ())]]
 
 
+PLANNER = ("plan.jsonl", "plan-ui.jsonl", "ticket-draft.jsonl", "design.jsonl")
+
+
 def test_every_scenario_has_its_transcripts() -> None:
     assert list(SCENARIOS) == [
         "happy",
@@ -226,7 +240,7 @@ def test_every_scenario_has_its_transcripts() -> None:
         "new-stack",
     ]
     for implementer, reviewer in SCENARIOS.values():
-        for name in (*implementer, *reviewer, "plan.jsonl", "ticket-draft.jsonl", "design.jsonl"):
+        for name in (*implementer, *reviewer, *PLANNER):
             assert (fake_runner.SCENARIOS_DIR / name).is_file()
 
 

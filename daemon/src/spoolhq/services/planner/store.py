@@ -24,7 +24,9 @@ from spoolhq.services.notes import ROOT, FolderFiles, NotesHome, notes_home
 from spoolhq.services.planner.checks import GATE, check_problems, declared_gates, marker
 from spoolhq.services.planner.criteria import NO_INTERFACE, ticket_unanchored, unanchored
 from spoolhq.services.planner.model import PlanInvalid, PlannedTicket, PlannerError
+from spoolhq.services.planner.screens import screen_warnings, unknown_screens
 from spoolhq.services.planner.setup import setup_problems
+from spoolhq.services.planner.ui_claims import UI_SPEC_FILE
 from spoolhq.services.projects import Project, ProjectError, load_project, project_dir
 from spoolhq.services.projects.yaml_io import dump, to_node
 from spoolhq.services.scheduler import (
@@ -57,6 +59,7 @@ from spoolhq.services.tickets import (
 )
 from spoolhq.services.tickets.errors import source_name
 from spoolhq.services.tickets.store import FILE_NAME_RE
+from spoolhq.services.uispec import parse_ui_spec
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +110,10 @@ def render_draft(planned: PlannedTicket, test_command: str) -> str:
     items = done_when_items(planned, test_command)
     if unanchored([text for text, _ in items], planned.needs_examples):
         frontmatter["unanchored_criteria"] = True
+    if planned.screens:
+        frontmatter["screens"] = list(planned.screens)
+    if planned.ui_shell:
+        frontmatter["ui_shell"] = True
     lines = ["## Purpose", planned.purpose, "", "## Scope"]
     lines += [f"- {item}" for item in planned.scope]
     if planned.interface is not None:
@@ -250,13 +257,14 @@ def write_plan(
     now: datetime | None = None,
     choice: Choice | None = None,
     setup: str | None = None,
+    ui_spec: bool = False,
 ) -> Written | None:
     """Write ``drafts`` (file name → text) against the tickets there are now, read again under
     ``ticket_files_lock``: the drafts the planner wrote and nobody edited since are replaced,
     everything else is kept, and a new ticket whose number was taken gets the next free one.
     The new hashes go to ``plan.json``, with the stack the plan waits for (``choice``) and
-    the ticket that sets a new one up (``setup``). None, with nothing changed, if ``cancel``
-    is set."""
+    the ticket that sets a new one up (``setup``), and that the plan has a UI spec
+    (``ui_spec``). None, with nothing changed, if ``cancel`` is set."""
     workspace = project_dir(project, projects_dir)
     try:
         used = used_ids(project, workspace, projects_dir=projects_dir)  # runs git, so before
@@ -264,7 +272,7 @@ def write_plan(
             if cancel is not None and cancel.is_set():
                 return None
             at = now or datetime.now(UTC)
-            return _write_plan(project, drafts, used, projects_dir, at, choice, setup)
+            return _write_plan(project, drafts, used, projects_dir, at, choice, setup, ui_spec)
     except (OSError, TicketError, SchedulerError) as exc:
         raise PlannerError(f"cannot write the plan; nothing changed: {exc}") from exc
 
@@ -277,6 +285,7 @@ def _write_plan(
     now: datetime,
     choice: Choice | None,
     setup: str | None,
+    ui_spec: bool,
 ) -> Written:
     workspace = project_dir(project, projects_dir)
     folder = tickets_dir(project, projects_dir=projects_dir)
@@ -308,6 +317,9 @@ def _write_plan(
     elif choice is not None and choice.stack is not None and setup is not None:
         record["stack"] = choice.stack.model_dump(mode="json")
         record["setup"] = renamed.get(setup, setup)
+    if ui_spec:  # a ticket that is done by now builds none of its screens
+        done = [ticket.id for ticket in existing.kept if ticket.meta.status == "done"]
+        record["ui_spec"] = {"done": done}
     writes = {folder / name: text for name, text in files.items()}
     writes[workspace / PLAN_FILE] = json.dumps(record, indent=2) + "\n"
     _replace_all(writes, [folder / ticket.file_name for ticket in gone])
@@ -381,6 +393,25 @@ def waiting_stack(settings: Project, workspace: Path) -> WaitingStack | None:
     return WaitingStack(planned_stack(settings, choice), None, setup if chosen else None)
 
 
+def screen_findings(
+    settings: Project, workspace: Path, tickets: Sequence[Ticket]
+) -> tuple[list[PlanProblem], list[PlanProblem]]:
+    """The screens of a draft made with a UI spec against ``UI.md`` as it is now: what blocks
+    approval, then the warnings. Both empty for any other plan, and when ``UI.md`` is
+    missing, has errors or is turned off."""
+    if not settings.context.ui_spec or all(t.meta.status != "draft" for t in tickets):
+        return [], []
+    try:
+        plan = json.loads((workspace / PLAN_FILE).read_text(encoding="utf-8"))
+        done = plan["ui_spec"]["done"]
+        spec = parse_ui_spec((workspace / UI_SPEC_FILE).read_text(encoding="utf-8")).spec
+    except (OSError, ValueError, KeyError, TypeError):
+        return [], []
+    if spec is None or not isinstance(done, list):
+        return [], []
+    return unknown_screens(tickets, spec), screen_warnings(tickets, spec, done)
+
+
 def approve_plan(project: str, *, projects_dir: Path) -> tuple[str, ...]:
     """Move every draft to ``ready`` in one step, after checking the whole plan. A plan
     made for a chosen template first puts it into the repository, and one for a new stack
@@ -410,6 +441,7 @@ def _approve(project: str, settings: Project, projects_dir: Path) -> tuple[str, 
     gates, home = declared_gates(settings), notes_home(FolderFiles(settings.repo_path))
     problems = plan_problems(listing.tickets, listing.invalid, gates=gates, home=home)
     problems += waiting.setup_problems(listing.tickets) if waiting else []
+    problems += screen_findings(settings, workspace, listing.tickets)[0]
     if problems:
         raise PlanInvalid(problems)
     drafts = [ticket for ticket in listing.tickets if ticket.meta.status == "draft"]

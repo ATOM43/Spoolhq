@@ -10,7 +10,12 @@ from typing import Literal
 from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.planner.checks import declared_gates, unvalidated_warning
 from spoolhq.services.planner.criteria import criteria_warnings, interface_warnings
-from spoolhq.services.planner.store import PLAN_FILE, plan_problems, waiting_stack
+from spoolhq.services.planner.store import (
+    PLAN_FILE,
+    plan_problems,
+    screen_findings,
+    waiting_stack,
+)
 from spoolhq.services.planner.ui_spec_view import ui_spec_warning
 from spoolhq.services.projects import load_project, project_dir
 from spoolhq.services.scheduler import PlanProblem
@@ -31,8 +36,9 @@ class PlanOverview:
     problems: tuple[PlanProblem, ...]
     warnings: tuple[PlanProblem, ...] = ()
     """``unanchored_criteria`` and ``undeclared_interface`` per ticket, one
-    ``unvalidated_checks`` for items with no check, and one ``ui_spec`` for what to look
-    at in a draft's UI spec: shown in the banner, never blocking approval."""
+    ``unvalidated_checks`` for items with no check, one ``ui_spec`` for what to look at in
+    a draft's UI spec, one ``uncovered_screens``, and ``ui_shell`` for who builds the app's
+    shell: shown in the banner, never blocking approval."""
     stack: PlannedStack | None = None
     """What approving the drafts applies: a template, or a new stack."""
     setup_ticket: str | None = None
@@ -65,6 +71,8 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
     hours = sum((Decimal(str(ticket.meta.estimate_h)) for ticket in counted), Decimal(0))
     problems = plan_problems(listing.tickets, listing.invalid, gates=gates, home=home)
     problems += waiting.setup_problems(listing.tickets) if waiting else []
+    unknown, screen_warnings = screen_findings(settings, workspace, listing.tickets)
+    problems += unknown
     if waiting is not None and waiting.problem:
         problems.append(PlanProblem("stack_changed", (), waiting.problem))
     return PlanOverview(
@@ -78,6 +86,7 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
             *interface_warnings(listing.tickets),
             *unvalidated_warning(listing.tickets),
             *(ui_spec_warning(settings, workspace) if drafts else ()),
+            *screen_warnings,
         ),
         stack=waiting.stack if waiting else None,
         setup_ticket=waiting.setup if waiting else None,

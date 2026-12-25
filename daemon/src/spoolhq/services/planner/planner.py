@@ -4,7 +4,8 @@ The agent runs in the project's repository with Read, Glob and Grep only. Its
 ``<plan>`` block is validated in code; invalid output is retried once with the errors
 (never the previous output), and a second invalid answer fails with nothing written,
 unless all that is wrong is items' checks: then the plan is written with those items as
-they are, and approval stays blocked until the user fixes them.
+they are, and approval stays blocked until the user fixes them. A screen of the UI spec
+that no ticket builds is asked about once too, but never costs a plan that is fine otherwise.
 """
 
 import dataclasses
@@ -39,7 +40,7 @@ from spoolhq.services.planner.store import (
     waiting_stack,
     write_plan,
 )
-from spoolhq.services.planner.validate import check_plan, parse_plan
+from spoolhq.services.planner.validate import CheckedPlan, check_plan, parse_plan
 from spoolhq.services.projects import (
     NO_TEST_COMMAND,
     ProjectError,
@@ -48,6 +49,7 @@ from spoolhq.services.projects import (
 )
 from spoolhq.services.projects import template_description as stored_description
 from spoolhq.services.stack import PlannedStack
+from spoolhq.services.uispec import parse_ui_spec
 
 PLANNER_MAX_TURNS = 30
 SPEC_FILE = "CONTEXT.md"
@@ -142,10 +144,12 @@ def generate_plan(
         error: str | None,
         written: Written | None = None,
         rejected: tuple[str, ...] = (),
+        fixed: tuple[str, ...] = (),
     ) -> PlanResult:
         costs = [r.cost_micro_usd for r in results if r.cost_micro_usd is not None]
         return PlanResult(
-            outcome=results[-1].outcome,
+            # A plan can be written although the run that asked for its screens didn't end well.
+            outcome=Outcome.COMPLETED if written else results[-1].outcome,
             error=error,
             written=written.ids if written else (),
             deleted=written.deleted if written else (),
@@ -160,7 +164,27 @@ def generate_plan(
                 f"{old} is now {new}: the number was taken while planning"
                 for old, new in (written.renamed.items() if written else ())
             ),
+            fixed=fixed,
         )
+
+    def write(checked: CheckedPlan) -> PlanResult:
+        written = write_plan(
+            project,
+            checked.drafts,
+            projects_dir=projects_dir,
+            cancel=cancel,
+            choice=stack.choice if stack else None,
+            setup=checked.setup,
+            ui_spec=spec_parts is not None,
+        )
+        if written is None:
+            cancelled = finish("planner run ended: cancelled")
+            return dataclasses.replace(cancelled, outcome=Outcome.CANCELLED)
+        rejected, fixed = (
+            tuple(rename_ids(line, written.renamed) for line in lines)
+            for lines in (checked.rejected, checked.fixed)
+        )
+        return finish(None, written, rejected, fixed)
 
     final: list[str] = []
 
@@ -174,6 +198,8 @@ def generate_plan(
     new_stack = stack.choice.stack if stack else None
     kept_setup = _kept_setup(project, projects_dir, existing) if new_stack else None
     gates, notes = declared_gates(settings), notes_home(FolderFiles(settings.repo_path))
+    spec_parts = parse_ui_spec(ui_spec).spec if ui_spec else None
+    usable: CheckedPlan | None = None  # the first answer, when only screens are missing in it
     for attempt in range(2):
         left = None
         if limit is not None and limit.tokens is not None:
@@ -182,6 +208,8 @@ def generate_plan(
                 for r in results
             )
             if used >= limit.tokens:
+                if usable:
+                    return write(usable)
                 return finish(f"budget used up: {used:,} of {limit.tokens:,} weighted tokens")
             left = limit.tokens - used
         if attempt > 0:
@@ -217,6 +245,8 @@ def generate_plan(
         )
         results.append(result)
         if result.outcome is not Outcome.COMPLETED:
+            if usable and result.outcome is not Outcome.CANCELLED:
+                return write(usable)
             detail = f": {result.error}" if result.error else ""
             return finish(f"planner run ended: {result.outcome.value}{detail}")
         try:
@@ -228,25 +258,18 @@ def generate_plan(
                 home=notes,
                 new_stack=new_stack,
                 kept_setup=kept_setup,
+                ui_spec=spec_parts,
             )
         except InvalidPlan as exc:
+            if usable:
+                return write(usable)
             errors = exc.errors
             continue
-        if checked.rejected and attempt == 0:
-            errors = list(checked.rejected)
+        if attempt == 0 and (checked.rejected or checked.uncovered):
+            errors = [*checked.rejected, *([checked.uncovered] if checked.uncovered else [])]
+            usable = None if checked.rejected else checked
             continue
-        written = write_plan(
-            project,
-            checked.drafts,
-            projects_dir=projects_dir,
-            cancel=cancel,
-            choice=stack.choice if stack else None,
-            setup=checked.setup,
-        )
-        if written is None:
-            cancelled = finish("planner run ended: cancelled")
-            return dataclasses.replace(cancelled, outcome=Outcome.CANCELLED)
-        rejected = tuple(rename_ids(line, written.renamed) for line in checked.rejected)
-        return finish(None, written, rejected)
+        # Items to fix by hand are worse than a warning about a screen.
+        return write(usable if usable and checked.rejected else checked)
 
     return finish("planner output invalid: " + "; ".join(errors))

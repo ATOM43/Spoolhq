@@ -617,6 +617,8 @@ def test_parse_ticket_parts() -> None:
         "allow_deletions": [],
         "needs_examples": None,
         "unanchored_criteria": False,
+        "screens": [],
+        "ui_shell": False,
     }
     assert ticket.done_when == [DoneItem(text="It works", checked=False)]
 

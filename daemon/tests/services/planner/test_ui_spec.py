@@ -381,8 +381,8 @@ def test_closing_tags_are_escaped_in_both_prompts() -> None:
     )
     assert planner.count("</ui_spec>") == 1 and "x <\\/ui_spec>" in planner
     assert "names the screen's id in its `scope`" in planner
-    assert "`changed`: exactly one ticket changes it" in planner
-    assert "An `existing` screen gets no ticket." in planner
+    assert '`changed`: exactly one ticket has `"ui_shell": true`' in planner
+    assert "An `existing` screen gets no ticket" in planner
 
 
 def test_a_long_spec_keeps_the_shared_sections_and_the_fields() -> None:

@@ -23,6 +23,7 @@ from spoolhq.services.planner.planner import PROMPTS_DIR
 from spoolhq.services.planner.prompt import UI_SPEC_TEMPLATE
 from spoolhq.services.planner.ui_claims import (
     RECORD_FILE,
+    UI_SPEC_FILE,
     RepoFiles,
     read_record,
     recorded_changes,
@@ -32,7 +33,6 @@ from spoolhq.services.planner.ui_claims import (
 from spoolhq.services.planner.ui_routes import FoundRoute, found_routes
 from spoolhq.services.planner.ui_spec import (
     MAX_LISTED,
-    UI_SPEC_FILE,
     References,
     UiSpecResult,
     author_ui_spec,

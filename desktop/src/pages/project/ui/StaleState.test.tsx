@@ -85,6 +85,7 @@ function ticket(id: string, status: string): Ticket {
       estimate_h: 2,
       review_required: false,
       unanchored_criteria: false,
+      ui_shell: false,
     },
     body: "## Done when\n\n- [ ] works\n",
     done_when: [{ text: "works", checked: false, check: null }],

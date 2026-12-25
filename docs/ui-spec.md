@@ -2,7 +2,7 @@
 
 One Markdown file that describes the UI of a whole plan. Every ticket runs in a fresh agent session, so without it each UI ticket guesses what the app looks like. With it, a UI ticket gets the shared rules plus its own screens, and nothing else.
 
-The [design run](planner.md#the-design-run) writes the file before the planner starts, as `UI.md` in the project's workspace (next to `CONTEXT.md`, not in the repository). You can edit it by hand: SpoolHQ then checks and uses it, and never overwrites it. The planner gets it; the implementer and the reviewer don't yet. The code that reads the format is `services/uispec/`.
+The [design run](planner.md#the-design-run) writes the file before the planner starts, as `UI.md` in the project's workspace (next to `CONTEXT.md`, not in the repository). You can edit it by hand: SpoolHQ then checks and uses it, and never overwrites it. The planner gets it and names in each ticket the [screens it builds](planner.md#screens-and-the-app-shell); the implementer and the reviewer don't get the file yet. The code that reads the format is `services/uispec/`.
 
 ## Example
 
@@ -178,5 +178,7 @@ screen 'demands', line 41: status must be existing, changed or new, not 'planned
 `compare_specs(last, new, files, explained)` lists what changed from one spec to the next ([the design run](planner.md#the-design-run) shows it). These are changes, not problems, and they have no code.
 
 ## What a ticket gets
+
+A screen's id is what tickets name in their `screens`. Rename or remove a screen after planning, and a ticket that still names it blocks the plan's approval.
 
 `select(spec, screen_ids)` returns the shared sections and then the chosen screens, each in the file's order and character for character. (If the file's last line has no line ending and another section follows it in the selection, one is added.) Without ids it returns an empty string; an unknown id raises `UnknownScreenError`, which lists the known ones. `shared_text(spec)` returns only the shared sections.

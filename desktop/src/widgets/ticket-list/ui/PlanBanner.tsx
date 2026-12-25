@@ -118,7 +118,15 @@ export function PlanBanner({
   const undeclared = plan.warnings.filter(
     (w) => w.code === "undeclared_interface",
   );
-  const uiSpec = plan.warnings.filter((w) => w.code === "ui_spec");
+  const shell = plan.warnings.filter(
+    (w) => w.code === "ui_shell" && w.ticket_ids.length > 0,
+  );
+  // About the whole plan, so there is no ticket to open.
+  const wholePlan = plan.warnings.filter(
+    (w) =>
+      ["ui_spec", "uncovered_screens", "ui_shell"].includes(w.code) &&
+      w.ticket_ids.length === 0,
+  );
   const count = plural(plan.ticket_count, "ticket");
   const summary = approvalSummary(tickets);
   const stack = plan.stack;
@@ -223,8 +231,13 @@ export function PlanBanner({
           warnings={unvalidated}
           onOpen={onOpen}
         />
-        {/* About the whole plan, so there is no ticket to open. */}
-        {uiSpec.map((warning) => (
+        <WarningList
+          label="App shell"
+          intro="One ticket builds the app shell, and a new one comes before the screens. You can still approve; fix ui_shell or depends_on in the ticket files:"
+          warnings={shell}
+          onOpen={onOpen}
+        />
+        {wholePlan.map((warning) => (
           <p key={warning.message} className="mt-2 break-words">
             {warning.message}
           </p>

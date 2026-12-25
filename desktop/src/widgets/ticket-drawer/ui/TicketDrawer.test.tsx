@@ -58,6 +58,7 @@ const ticket = (
     estimate_h: 2,
     review_required: false,
     unanchored_criteria: false,
+    ui_shell: false,
   },
   body: "## Scope\n\n- do it\n\n## Done when\n\n- [ ] works\n",
   done_when: [{ text: "works", checked: false, check: null }],
@@ -344,6 +345,25 @@ describe("primary action by status", () => {
     expect(
       drawer.getByText("GET /api/revisions/{id} → 200 {id, threshold_mm}"),
     ).toBeVisible();
+  });
+
+  it("shows the ticket's screens and the app shell, only when set (T104)", async () => {
+    const [first] = state.tickets;
+    if (first) {
+      first.meta.screens = ["demands", "<b>revisions</b>"];
+      first.meta.ui_shell = true;
+    }
+    const { drawer, unmount } = show("T01");
+    expect(
+      await drawer.findByText("Screens: demands, <b>revisions</b>"),
+    ).toBeVisible();
+    expect(drawer.getByText("Builds the app shell")).toBeVisible();
+    unmount();
+
+    const other = show("T02").drawer;
+    await other.findByRole("button", { name: "Run this ticket" });
+    expect(other.queryByText(/^Screens:/)).toBeNull();
+    expect(other.queryByText("Builds the app shell")).toBeNull();
   });
 
   it("shows no deletions list for a ticket without any", async () => {
@@ -720,6 +740,21 @@ describe("editing", () => {
         within(drawer.getByRole("banner")).getAllByText(note),
       ).not.toHaveLength(0);
     }
+  });
+
+  it("keeps the screens and the app shell when a ticket is saved (T104)", async () => {
+    const second = state.tickets.find((t) => t.id === "T02");
+    if (second) {
+      Object.assign(second.meta, { screens: ["demands"], ui_shell: true });
+    }
+    const { form } = await edit("T02");
+    await userEvent.type(form.getByRole("textbox", { name: "Title" }), "!");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    expect((PUT.mock.calls[0]?.[1].body as Ticket).meta).toMatchObject({
+      title: "Ticket T02!",
+      screens: ["demands"],
+      ui_shell: true,
+    });
   });
 
   it("saves through PUT with If-Match, and the edit survives a reload", async () => {

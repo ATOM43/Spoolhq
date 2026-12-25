@@ -24,6 +24,7 @@ from spoolhq.services.uispec.model import (
     Status,
     UiSpec,
     UnknownScreenError,
+    quote,
 )
 from spoolhq.services.uispec.parse import parse_ui_spec
 from spoolhq.services.uispec.select import check_references, select, shared_text
@@ -50,6 +51,7 @@ __all__ = [
     "compare_specs",
     "fixed_part",
     "parse_ui_spec",
+    "quote",
     "route_parts",
     "select",
     "shared_text",

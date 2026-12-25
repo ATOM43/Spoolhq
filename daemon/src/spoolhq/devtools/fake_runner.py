@@ -9,7 +9,8 @@ planner always returns the same three-ticket plan, after a design run that finds
 draft built from the request, or two linked drafts when the request says "split". An empty
 project gets the first built-in template; ``stack`` does that slowly enough to watch, and
 ``new-stack`` answers that none fits and sets up a small Python project. Only
-``ui-spec`` gets a real UI spec, slowly enough to watch the planning panel.
+``ui-spec`` gets a real UI spec and a plan with screens, slowly enough to watch the planning
+panel; its history page doesn't wait for the app's shell, so code adds that.
 """
 
 import json
@@ -133,17 +134,21 @@ def fill_drafts(prompt: str, transcript: str, choice: dict[str, Any] | None = No
 
 
 _NEXT_ID = re.compile(r"^New tickets take ids from T(\d+) upward", re.MULTILINE)
+_KEPT_SHELL = re.compile(r"^status: (?!done;).*; ui_shell: true$", re.MULTILINE)
 _TICKET_ID = re.compile(r"\bT(\d+)\b")
 
 
 def fill_ui_spec(prompt: str, transcript: str) -> str:
-    """Like ``fill_drafts``, but the design run answers with a UI spec of two new screens,
-    and the plan's ids start at the next free one, so a second plan works too."""
+    """Like ``fill_drafts``, but the design run answers with a UI spec of two new screens, and
+    the plan builds them. Its ids start at the next free one, and it leaves the app's shell
+    to a kept ticket that builds it, so a second plan works too."""
     if "\n<task>\n" in prompt and _REQUEST.search(prompt) is None:
         return (SCENARIOS_DIR / "design.jsonl").read_text(encoding="utf-8")
     if (first := _NEXT_ID.search(prompt)) is None:
         return fill_drafts(prompt, transcript)
-    return _TICKET_ID.sub(lambda i: f"T{int(i[1]) + int(first[1]) - 1:02}", transcript)
+    text = (SCENARIOS_DIR / "plan-ui.jsonl").read_text(encoding="utf-8")
+    text = text.replace("@@UI_SHELL@@", "false" if _KEPT_SHELL.search(prompt) else "true")
+    return _TICKET_ID.sub(lambda i: f"T{int(i[1]) + int(first[1]) - 1:02}", text)
 
 
 def dev_agents(scenario: str, *, delay_s: float = DELAY_S) -> Agents:
