@@ -72,12 +72,15 @@ export function TicketList({
   onOpen,
   onAdd,
   onOpenSpec,
+  onOpenUiSpec,
 }: {
   project: ProjectDetail;
   onOpen: (id: string) => void;
   /** Open the drawer on a new, empty ticket. */
   onAdd: () => void;
   onOpenSpec: () => void;
+  /** The UI part of the Spec tab. */
+  onOpenUiSpec: () => void;
 }) {
   const tickets = useTickets(project.name);
   const plan = usePlan(project.name);
@@ -128,7 +131,12 @@ export function TicketList({
     tickets.data.tickets.length === 0 && plan.data.problems.length === 0;
   return (
     <div className="flex flex-col gap-4">
-      <PlanningPanel project={project} plan={plan.data} hasTickets={!empty} />
+      <PlanningPanel
+        project={project}
+        plan={plan.data}
+        hasTickets={!empty}
+        onOpenUiSpec={onOpenUiSpec}
+      />
       {!empty ? (
         <>
           <Board
@@ -138,6 +146,7 @@ export function TicketList({
             tickets={tickets.data.tickets}
             add={add}
             onOpen={onOpen}
+            onOpenUiSpec={onOpenUiSpec}
           />
           <FollowUps project={project.name} onOpen={onOpen} />
         </>
@@ -167,6 +176,7 @@ function Board({
   tickets,
   add,
   onOpen,
+  onOpenUiSpec,
 }: {
   project: ProjectDetail;
   plan: Plan;
@@ -174,6 +184,7 @@ function Board({
   tickets: Ticket[];
   add: ReactNode;
   onOpen: (id: string) => void;
+  onOpenUiSpec: () => void;
 }) {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const allDone = tickets.every((ticket) => ticket.meta.status === "done");
@@ -198,6 +209,7 @@ function Board({
           planning={planning}
           tickets={tickets}
           onOpen={onOpen}
+          onOpenUiSpec={onOpenUiSpec}
         />
       ) : null}
       <div className="flex flex-wrap items-center gap-3">

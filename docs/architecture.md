@@ -11,7 +11,7 @@ spoolhq/
   core/         # config, auth (token), logs — shared by everything
   api/
     app.py          # create_app, middleware wiring, the OpenAPI hook
-    security.py     # Host check + token middleware, 1 MB body cap
+    security.py     # Host check + token middleware, 1 MB body cap (7 MB for a reference image)
     errors.py       # the {"error": {...}} format and service error mapping
     params.py       # path patterns (project names, ticket ids), If-Match
     routers/        # one file per resource: projects.py, tickets.py, runs.py, events.py (WebSocket), ...
@@ -138,7 +138,7 @@ The planner turns the workspace's `CONTEXT.md` into draft tickets. `generate_pla
 
 The code is `services/planner/`: the plan schema in `model.py`, parsing and checking in `validate.py`, the prompt in `prompt.py` (template `services/context/prompts/planner.md.j2`, overridable in `<workspace>/prompts/`), draft files, hashes and approval in `store.py`, `generate_plan` in `planner.py` and `draft_tickets` (drafting tickets from a request, no files written) in `draft.py`. It may import `services.agents`, `services.context`, `services.projects`, `services.scheduler` and `services.tickets` (an import-linter contract forbids review, runs and tracker). `spool plan generate|show|approve` (in `cli/plan.py`) call it directly; for the API, `PlanJobs` (`services/runloop/planning.py`) runs it on a daemon worker thread and records a run of kind `plan` in the run log, and `api/routers/plan.py` exposes generate (202) and approve; `DraftJobs` (`services/runloop/drafting.py`) runs `draft_tickets` as a job recorded as a `draft` run, `api/routers/drafts.py` exposes it, and the batch save is `create_tickets` in `services/scheduler/create.py`. `slugify` lives in `core/ids.py`, since both branch names and draft file names use it.
 
-The UI spec is `services/uispec/`: the parsed spec, the limits and the problem codes in `model.py`, cutting the text into sections in `scan.py`, `parse_ui_spec` in `parse.py`, `select`, `shared_text` and `check_references` in `select.py`, `check_sources` and `check_routes` in `claims.py`, `compare_specs` in `compare.py`, and `split_spec` and `join_spec` in `files.py`. It is pure text in, text out, and imports no other service package (an import-linter contract checks this). The design run (`services/planner/ui_spec.py`) and `ensure_ui_spec` (`services/runloop/ui_spec.py`), which keeps the draft `UI.md`, call it, and both planning paths call `ensure_ui_spec` before `generate_plan`. Approval (`services/planner/approval.py`) commits it through `services/planner/ui_commit.py`. The format is in [ui-spec.md](ui-spec.md).
+The UI spec is `services/uispec/`: the parsed spec, the limits and the problem codes in `model.py`, cutting the text into sections in `scan.py`, `parse_ui_spec` in `parse.py`, `select`, `shared_text` and `check_references` in `select.py`, `check_sources` and `check_routes` in `claims.py`, `compare_specs` in `compare.py`, and `split_spec` and `join_spec` in `files.py`. It is pure text in, text out, and imports no other service package (an import-linter contract checks this). The user's reference images are `services/planner/ui_images.py`, and the text the app edits is `services/runloop/ui_text.py`. The design run (`services/planner/ui_spec.py`) and `ensure_ui_spec` (`services/runloop/ui_spec.py`), which keeps the draft `UI.md`, call it, and both planning paths call `ensure_ui_spec` before `generate_plan`. Approval (`services/planner/approval.py`) commits it through `services/planner/ui_commit.py`. The format is in [ui-spec.md](ui-spec.md).
 
 ## Templates
 
@@ -163,7 +163,7 @@ src/
   app/        # entry (main.tsx), providers (TanStack Query), router, global styles
   pages/      # one slice per route: home/, project/ (header, run controls, tabs)
   widgets/    # self-contained screen blocks: top-bar/, daemon-down-panel/,
-              # spec-editor/ (Spec tab: autosave, conflict bar, preview, Generate plan)
+              # spec-editor/ (Spec tab: Task and UI; autosave, conflict bar, preview, Generate plan, reference images)
               # run-view/ (Run tab: header, steps, live transcript, result panel, Gates/Review/Diff, replay), run-history/ (past runs)
   features/   # user actions and behaviours: daemon-status/ (polling + retry),
               # settings/ (Settings dialog), project-create/ (New project dialog)

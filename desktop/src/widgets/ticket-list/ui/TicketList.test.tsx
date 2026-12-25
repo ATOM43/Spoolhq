@@ -90,6 +90,7 @@ function project(extra: Partial<ProjectDetail> = {}): ProjectDetail {
 
 const onOpen = vi.fn<(id: string) => void>();
 const onOpenSpec = vi.fn<() => void>();
+const onOpenUiSpec = vi.fn<() => void>();
 const onAdd = vi.fn<() => void>();
 let running: boolean;
 let followUps: () => unknown;
@@ -106,6 +107,7 @@ function show(detail: ProjectDetail = project()) {
         onOpen={onOpen}
         onAdd={onAdd}
         onOpenSpec={onOpenSpec}
+        onOpenUiSpec={onOpenUiSpec}
       />
     </QueryClientProvider>,
   );
@@ -542,6 +544,10 @@ describe("Tickets tab", () => {
     const banner = await screen.findByRole("region", { name: "Draft plan" });
     expect(within(banner).getByText(message)).toBeVisible();
     expect(screen.getByRole("button", { name: "Approve plan" })).toBeEnabled();
+    await userEvent.click(
+      within(banner).getByRole("button", { name: "Open UI spec" }),
+    );
+    expect(onOpenUiSpec).toHaveBeenCalled();
   });
 
   it("shows what is wrong with the screens, and opens the ticket (T104)", async () => {
@@ -723,6 +729,10 @@ describe("Tickets tab", () => {
     const banner = await screen.findByRole("region", { name: "Draft plan" });
     expect(within(banner).getByText(problem)).toBeInTheDocument();
     expect(within(banner).getByText(edited)).toBeInTheDocument();
+    // Only next to the problem, which names UI.md.
+    expect(
+      within(banner).getAllByRole("button", { name: "Open UI spec" }),
+    ).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Approve plan" })).toBeDisabled();
   });
 

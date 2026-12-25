@@ -1,3 +1,4 @@
-/** V2 · Spec tab: CONTEXT.md editor with autosave, preview and Generate plan. */
+/** V2 · Spec tab: the task with Generate plan, and the UI's images and spec. */
 export { AUTOSAVE_MS } from "./model/autosave";
-export { SpecEditor, STARTER_OUTLINE } from "./ui/SpecEditor";
+export { STARTER_OUTLINE } from "./ui/SpecEditor";
+export { SpecTab, type SpecPart } from "./ui/SpecTab";

@@ -819,3 +819,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 813 · What the user says about an image stays in the workspace, and code adds it to the prompt · docs/decisions/projects-tickets.md
 814 · The UI spec's text is read-only while planning runs and once the plan is approved · docs/decisions/projects-tickets.md
 815 · The image routes also take the name as a query parameter, and `POST` for `PATCH` · docs/decisions/api.md
+816 · One text editor for the task and the UI spec · docs/decisions/desktop.md

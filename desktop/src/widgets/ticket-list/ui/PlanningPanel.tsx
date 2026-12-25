@@ -33,7 +33,7 @@ import {
   type PlanStep,
   type PlanStepState,
 } from "../model/planning";
-import { UiSpecView } from "./UiSpecView";
+import { UiSpecLink, UiSpecView } from "./UiSpecView";
 
 const QUIET_MS = 60_000;
 const LOOK: Record<
@@ -80,10 +80,12 @@ export function PlanningPanel({
   project,
   plan,
   hasTickets,
+  onOpenUiSpec,
 }: {
   project: ProjectDetail;
   plan: Plan;
   hasTickets: boolean;
+  onOpenUiSpec: () => void;
 }) {
   const run = plan.run;
   const planning = isPlanning(plan);
@@ -106,6 +108,7 @@ export function PlanningPanel({
         project={project}
         run={run}
         hasTickets={hasTickets}
+        onOpenUiSpec={onOpenUiSpec}
       />
     );
   }
@@ -117,6 +120,7 @@ export function PlanningPanel({
       // With the time: a new project with a deleted one's name counts from 1 again.
       runKey={`${String(run.id)}/${run.started_at}`}
       reason={failure}
+      onOpenUiSpec={onOpenUiSpec}
     />
   ) : null;
 }
@@ -131,10 +135,12 @@ function Running({
   project,
   run,
   hasTickets,
+  onOpenUiSpec,
 }: {
   project: ProjectDetail;
   run: PlanRun;
   hasTickets: boolean;
+  onOpenUiSpec: () => void;
 }) {
   const [open, setOpen] = useState(!hasTickets);
   const { events, query } = useRunEvents({
@@ -210,6 +216,7 @@ function Running({
           steps={steps}
           events={events}
           current={current}
+          onOpenUiSpec={onOpenUiSpec}
         />
       )}
     </section>
@@ -276,11 +283,13 @@ function Details({
   steps,
   events,
   current,
+  onOpenUiSpec,
 }: {
   project: ProjectDetail;
   steps: readonly PlanStep[];
   events: readonly RunEvent[];
   current: PlanStep | undefined;
+  onOpenUiSpec: () => void;
 }) {
   const uiSpec = steps.find((step) => step.name === "ui_spec");
   const readable = uiSpec?.state === "passed" || uiSpec?.reused != null;
@@ -327,7 +336,7 @@ function Details({
       {readable ? (
         <section aria-label="UI spec">
           <h4 className="mb-1 font-semibold">UI spec</h4>
-          <UiSpecView project={project.name} />
+          <UiSpecView project={project.name} onOpenUiSpec={onOpenUiSpec} />
         </section>
       ) : null}
     </>
@@ -382,10 +391,12 @@ function PlanFailed({
   project,
   runKey,
   reason,
+  onOpenUiSpec,
 }: {
   project: string;
   runKey: string;
   reason: string;
+  onOpenUiSpec: () => void;
 }) {
   const key = `${project}/${runKey}`;
   const [hidden, setHidden] = useState(dismissed.has(key));
@@ -403,6 +414,7 @@ function PlanFailed({
       <p role="alert" className="min-w-0 flex-1 break-words">
         Planning failed: {reason}
       </p>
+      <UiSpecLink text={reason} onOpen={onOpenUiSpec} />
       <ReasonButton
         variant="outline"
         size="sm"

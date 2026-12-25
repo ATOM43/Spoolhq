@@ -23,7 +23,7 @@ import {
 } from "@/shared/ui";
 import { DaemonStatusPanel } from "@/widgets/daemon-down-panel";
 import { ProjectSettings } from "@/widgets/project-settings";
-import { SpecEditor } from "@/widgets/spec-editor";
+import { SpecTab, type SpecPart } from "@/widgets/spec-editor";
 import { NewTicketDrawer, TicketDrawer } from "@/widgets/ticket-drawer";
 import { TicketList } from "@/widgets/ticket-list";
 
@@ -192,6 +192,7 @@ function Loaded({
   );
   useDropRunEvents(project.name);
   const [chosen, setChosen] = useState<Tab | null>(asked ?? initialTab);
+  const [specPart, setSpecPart] = useState<SpecPart>("task");
   // Leaving the Settings tab with unsaved changes asks first.
   const [settingsDirty, setSettingsDirty] = useState(false);
   const [leaving, setLeaving] = useState<Tab | null>(null);
@@ -289,8 +290,10 @@ function Loaded({
             forceMount
             className="flex min-h-0 flex-col data-[state=inactive]:hidden"
           >
-            <SpecEditor
+            <SpecTab
               project={project}
+              part={specPart}
+              onPart={setSpecPart}
               onViewPlan={() => {
                 setChosen("tickets");
               }}
@@ -304,6 +307,11 @@ function Loaded({
                 openTicket(NEW_TICKET);
               }}
               onOpenSpec={() => {
+                setSpecPart("task");
+                setChosen("spec");
+              }}
+              onOpenUiSpec={() => {
+                setSpecPart("ui");
                 setChosen("spec");
               }}
             />

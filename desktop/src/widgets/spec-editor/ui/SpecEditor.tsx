@@ -1,16 +1,9 @@
-import {
-  CircleAlert,
-  CircleCheck,
-  CircleX,
-  FileUp,
-  LoaderCircle,
-  PencilLine,
-  RotateCw,
-  TriangleAlert,
-} from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { FileUp, LoaderCircle, RotateCw } from "lucide-react";
+import { useCallback, useRef, useState } from "react";
 
 import {
+  saveSpec,
   SPEC_FILE,
   useSpec,
   type ProjectDetail,
@@ -23,12 +16,13 @@ import {
   usePlan,
 } from "@/entities/plan";
 import { useAgentBlocker } from "@/features/settings";
-import { Button, ConfirmDialog, Markdown } from "@/shared/ui";
+import { queryKeys } from "@/shared/api";
+import { Button, ConfirmDialog } from "@/shared/ui";
 
-import { useSpecAutosave, type SaveState } from "../model/autosave";
-import { wordCount } from "../model/words";
+import { useAutosave } from "../model/autosave";
 import { planBlocker } from "../model/plan";
 import { PlanButton, PlanFailure } from "./PlanBar";
+import { TextEditor } from "./TextEditor";
 
 export const STARTER_OUTLINE = `# Objective
 What should exist when this project is done?
@@ -41,30 +35,6 @@ Who it is for, and what already exists.
 
 # Deliverables
 - …`;
-
-type View = "split" | "source" | "preview";
-const VIEWS: Record<View, string> = {
-  split: "Split",
-  source: "Source",
-  preview: "Preview",
-};
-
-const SAVE_LOOK: Record<SaveState, { icon: ReactNode; label: string }> = {
-  saved: { icon: <CircleCheck className="text-success" />, label: "Saved" },
-  saving: {
-    icon: <LoaderCircle className="animate-spin text-accent" />,
-    label: "Saving…",
-  },
-  unsaved: {
-    icon: <PencilLine className="text-ink-muted" />,
-    label: "Unsaved changes",
-  },
-  conflict: {
-    icon: <TriangleAlert className="text-warning" />,
-    label: "Conflict",
-  },
-  error: { icon: <CircleX className="text-danger" />, label: "Error" },
-};
 
 interface EditorProps {
   project: ProjectDetail;
@@ -104,13 +74,30 @@ function Editor({
   onViewPlan,
   loaded,
 }: EditorProps & { loaded: SpecFile }) {
-  const draft = useSpecAutosave(project.name, loaded);
+  const queryClient = useQueryClient();
+  const { name } = project;
+  const save = useCallback(
+    (content: string, etag: string) => saveSpec(name, content, etag),
+    [name],
+  );
+  const onDisk = useCallback(
+    (file: SpecFile, saved: boolean) => {
+      // So a remount starts from what is on disk now, not from the first load.
+      queryClient.setQueryData(queryKeys.spec(name), file);
+      if (saved) {
+        // has_spec (the Run next reason) may have changed.
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.project(name),
+        });
+      }
+    },
+    [name, queryClient],
+  );
+  const draft = useAutosave({ loaded, save, onDisk });
   const generate = useGeneratePlan(project.name);
-  const [view, setView] = useState<View>("split");
   const plan = usePlan(project.name).data;
   const agent = useAgentBlocker();
   const blocker = planBlocker(project, draft.text, draft.state) ?? agent;
-  const look = SAVE_LOOK[draft.state];
   const failure =
     generate.error?.message ?? (generate.isPending ? null : planFailure(plan));
   const start = () => {
@@ -137,66 +124,61 @@ function Editor({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-3 border-b px-6 py-2">
-        <code className="font-mono text-sm">{SPEC_FILE}</code>
-        <span className="flex items-center gap-1.5 text-sm [&_svg]:size-4">
-          <span aria-hidden>{look.icon}</span>
-          {look.label}
-        </span>
-        <span className="text-sm text-ink-muted">{wordCount(draft.text)}</span>
-        <div
-          role="group"
-          aria-label="View"
-          className="ml-auto inline-flex rounded-md border"
-        >
-          {(["split", "source", "preview"] as const).map((option) => (
+      <TextEditor
+        file={SPEC_FILE}
+        draft={draft}
+        placeholder={STARTER_OUTLINE}
+        actions={
+          <>
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".md,text/markdown"
+              aria-label="Markdown file to import"
+              tabIndex={-1}
+              className="sr-only"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) {
+                  importFile(file);
+                }
+                event.target.value = ""; // the same file can be picked again
+              }}
+            />
             <Button
-              key={option}
-              variant={view === option ? "secondary" : "ghost"}
+              variant="ghost"
               size="sm"
-              aria-pressed={view === option}
               onClick={() => {
-                setView(option);
+                fileInput.current?.click();
               }}
             >
-              {VIEWS[option]}
+              <FileUp aria-hidden />
+              Import .md
             </Button>
-          ))}
-        </div>
-        <input
-          ref={fileInput}
-          type="file"
-          accept=".md,text/markdown"
-          aria-label="Markdown file to import"
-          tabIndex={-1}
-          className="sr-only"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file) {
-              importFile(file);
-            }
-            event.target.value = ""; // the same file can be picked again
-          }}
-        />
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            fileInput.current?.click();
-          }}
-        >
-          <FileUp aria-hidden />
-          Import .md
-        </Button>
-        <PlanButton
-          project={project}
-          planning={isPlanning(plan)}
-          blocker={blocker}
-          pending={generate.isPending}
-          onGenerate={start}
-          onViewPlan={onViewPlan}
-        />
-      </div>
+            <PlanButton
+              project={project}
+              planning={isPlanning(plan)}
+              blocker={blocker}
+              pending={generate.isPending}
+              onGenerate={start}
+              onViewPlan={onViewPlan}
+            />
+          </>
+        }
+        notices={
+          <>
+            {failure ? (
+              <PlanFailure reason={failure} blocker={blocker} onRetry={start} />
+            ) : null}
+
+            {draft.text === "" ? (
+              <p className="text-sm text-ink-muted">
+                Paste an existing task description or start from this outline.
+              </p>
+            ) : null}
+          </>
+        }
+      />
       <ConfirmDialog
         open={importing !== null}
         title={`Replace the spec with ${importing?.name ?? "the file"}?`}
@@ -212,82 +194,6 @@ function Editor({
           setImporting(null);
         }}
       />
-      <div className="flex flex-col gap-2 px-6 py-2 empty:hidden">
-        {draft.conflict ? (
-          <div
-            role="alert"
-            className="flex items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm"
-          >
-            <TriangleAlert
-              aria-hidden
-              className="size-4 shrink-0 text-warning"
-            />
-            <span className="flex-1">{SPEC_FILE} changed on disk</span>
-            <Button variant="outline" size="sm" onClick={draft.reload}>
-              Reload
-            </Button>
-            <Button variant="outline" size="sm" onClick={draft.keepMine}>
-              Keep mine
-            </Button>
-          </div>
-        ) : null}
-        {draft.error ? (
-          <p
-            role="alert"
-            className="flex items-center gap-2 text-sm text-danger"
-          >
-            <CircleAlert aria-hidden className="size-4" />
-            Couldn't save: {draft.error}. Edit again or press Ctrl+S to retry.
-          </p>
-        ) : null}
-        {failure ? (
-          <PlanFailure reason={failure} blocker={blocker} onRetry={start} />
-        ) : null}
-
-        {draft.text === "" ? (
-          <p className="text-sm text-ink-muted">
-            Paste an existing task description or start from this outline.
-          </p>
-        ) : null}
-      </div>
-      <div
-        className={
-          view === "split"
-            ? "grid min-h-0 flex-1 grid-cols-2"
-            : "grid min-h-0 flex-1"
-        }
-      >
-        {view !== "preview" ? (
-          <textarea
-            aria-label={`${SPEC_FILE} source`}
-            value={draft.text}
-            placeholder={STARTER_OUTLINE}
-            spellCheck
-            onChange={(event) => {
-              draft.setText(event.target.value);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "s" && (event.ctrlKey || event.metaKey)) {
-                event.preventDefault();
-                draft.saveNow();
-              }
-            }}
-            className="h-full min-h-0 resize-none overflow-auto border-r bg-surface px-6 py-4 font-mono text-sm outline-none placeholder:text-ink-muted/60 focus-visible:ring-[3px] focus-visible:ring-accent/50 focus-visible:ring-inset"
-          />
-        ) : null}
-        {view !== "source" ? (
-          <section
-            aria-label="Preview"
-            className="h-full min-h-0 overflow-auto bg-surface px-8 py-4"
-          >
-            {draft.text.trim() === "" ? (
-              <p className="text-sm text-ink-muted">Nothing to preview yet.</p>
-            ) : (
-              <Markdown source={draft.text} />
-            )}
-          </section>
-        ) : null}
-      </div>
     </div>
   );
 }

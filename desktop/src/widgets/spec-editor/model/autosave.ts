@@ -1,8 +1,7 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 
-import { saveSpec, type SpecFile } from "@/entities/project";
-import { DaemonError, queryKeys } from "@/shared/api";
+import type { SpecFile } from "@/entities/project";
+import { DaemonError } from "@/shared/api";
 
 export const AUTOSAVE_MS = 1000;
 
@@ -24,19 +23,42 @@ function conflictOf(error: unknown): SpecFile | null {
   return { content, etag };
 }
 
+export type Draft = ReturnType<typeof useAutosave>;
+
 /**
- * The spec being edited, saved with `If-Match` 1 s after typing stops (or now with
+ * A text file being edited, saved with `If-Match` 1 s after typing stops (or now with
  * `saveNow`). A 412 sets `conflict` and stops saving: only `reload` or `keepMine` (an
- * explicit click) moves on, so nothing is overwritten silently.
+ * explicit click) moves on, so nothing is overwritten silently. A newer `loaded` version
+ * replaces the text only while nothing is unsaved.
  */
-export function useSpecAutosave(project: string, loaded: SpecFile) {
-  const queryClient = useQueryClient();
+export function useAutosave({
+  loaded,
+  save: put,
+  onDisk,
+  onFailed,
+}: {
+  loaded: SpecFile;
+  /** Saves the text over the version `etag`; resolves to the new ETag. */
+  save: (content: string, etag: string) => Promise<string>;
+  /** What the file holds now, after a save (`saved`) or a reload. Keep it stable. */
+  onDisk: (file: SpecFile, saved: boolean) => void;
+  /** A save was refused for another reason than a conflict. Keep it stable. */
+  onFailed?: () => void;
+}) {
   const [text, setText] = useState(loaded.content);
   const [saved, setSaved] = useState(loaded);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<SpecFile | null>(null);
+  const [seen, setSeen] = useState(loaded.etag);
   const dirty = text !== saved.content;
+  if (loaded.etag !== seen) {
+    setSeen(loaded.etag);
+    if (!dirty && !saving && conflict === null) {
+      setText(loaded.content);
+      setSaved(loaded);
+    }
+  }
 
   const save = useCallback(
     async (etag: string) => {
@@ -44,14 +66,9 @@ export function useSpecAutosave(project: string, loaded: SpecFile) {
       setSaving(true);
       setError(null);
       try {
-        const next = { content, etag: await saveSpec(project, content, etag) };
+        const next = { content, etag: await put(content, etag) };
         setSaved(next);
-        // So a remount starts from what is on disk now, not from the first load.
-        queryClient.setQueryData(queryKeys.spec(project), next);
-        // has_spec (the Run next reason) may have changed.
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.project(project),
-        });
+        onDisk(next, true);
       } catch (failure) {
         const disk = conflictOf(failure);
         if (disk) {
@@ -60,12 +77,13 @@ export function useSpecAutosave(project: string, loaded: SpecFile) {
           setError(
             failure instanceof Error ? failure.message : String(failure),
           );
+          onFailed?.();
         }
       } finally {
         setSaving(false);
       }
     },
-    [project, queryClient, text],
+    [onDisk, onFailed, put, text],
   );
 
   const idle = dirty && !saving && conflict === null && error === null;
@@ -110,7 +128,7 @@ export function useSpecAutosave(project: string, loaded: SpecFile) {
         setText(conflict.content);
         setSaved(conflict);
         setConflict(null);
-        queryClient.setQueryData(queryKeys.spec(project), conflict);
+        onDisk(conflict, false);
       }
     },
     /** Save the local text over the disk version the conflict reported. */

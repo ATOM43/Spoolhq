@@ -13,7 +13,7 @@ import { formatTime, timeAgo } from "@/shared/lib";
 import { ConfirmDialog, ReasonButton, showToast } from "@/shared/ui";
 
 import { approvalSummary, hours } from "../model/groups";
-import { ReadUiSpec } from "./UiSpecView";
+import { ReadUiSpec, UiSpecLink } from "./UiSpecView";
 
 const plural = (n: number, word: string) =>
   `${String(n)} ${word}${n === 1 ? "" : "s"}`;
@@ -106,6 +106,7 @@ export function PlanBanner({
   planning,
   tickets,
   onOpen,
+  onOpenUiSpec,
 }: {
   project: string;
   plan: Plan;
@@ -113,6 +114,7 @@ export function PlanBanner({
   planning: boolean;
   tickets: readonly Ticket[];
   onOpen: (id: string) => void;
+  onOpenUiSpec: () => void;
 }) {
   const [confirm, setConfirm] = useState<"approve" | "replan" | null>(null);
   const approve = useApprovePlan(project);
@@ -216,7 +218,8 @@ export function PlanBanner({
                     className="text-left text-accent underline disabled:text-ink disabled:no-underline"
                   >
                     {problemLabel(problem)}
-                  </button>
+                  </button>{" "}
+                  <UiSpecLink text={problem.message} onOpen={onOpenUiSpec} />
                 </li>
               ))}
             </ul>
@@ -252,12 +255,13 @@ export function PlanBanner({
         />
         {wholePlan.map((warning) => (
           <p key={warning.message} className="mt-2 break-words">
-            {warning.message}
+            {warning.message}{" "}
+            <UiSpecLink text={warning.message} onOpen={onOpenUiSpec} />
           </p>
         ))}
       </div>
       <div className="flex flex-wrap items-start gap-2">
-        <ReadUiSpec project={project} />
+        <ReadUiSpec project={project} onOpenUiSpec={onOpenUiSpec} />
         <ReasonButton
           variant="outline"
           reason={

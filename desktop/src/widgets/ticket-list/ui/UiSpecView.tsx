@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { useUiSpec, type UiSpec } from "@/entities/plan";
+import { useUiSpec, type UiSpec, uiProblemText } from "@/entities/plan";
 import { Button, Dialog, Markdown } from "@/shared/ui";
 
 const STATUS: Record<string, { icon: ReactNode; label: string }> = {
@@ -21,7 +21,13 @@ const STATUS: Record<string, { icon: ReactNode; label: string }> = {
 
 /** The plan's UI spec, read-only: the summary, the assumptions, then each screen. All of
  * it is untrusted text. */
-export function UiSpecView({ project }: { project: string }) {
+export function UiSpecView({
+  project,
+  onOpenUiSpec,
+}: {
+  project: string;
+  onOpenUiSpec: () => void;
+}) {
   const spec = useUiSpec(project);
   if (spec.isPending) {
     return (
@@ -44,10 +50,31 @@ export function UiSpecView({ project }: { project: string }) {
       </div>
     );
   }
-  return <Parts spec={spec.data} />;
+  return <Parts spec={spec.data} onOpenUiSpec={onOpenUiSpec} />;
 }
 
-function Parts({ spec }: { spec: UiSpec }) {
+/** The way to the Spec tab's UI part, next to a `text` that names `UI.md`. */
+export function UiSpecLink({
+  text,
+  onOpen,
+}: {
+  text: string;
+  onOpen: () => void;
+}) {
+  return text.includes("UI.md") ? (
+    <Button variant="link" size="sm" className="h-auto p-0" onClick={onOpen}>
+      Open UI spec
+    </Button>
+  ) : null;
+}
+
+function Parts({
+  spec,
+  onOpenUiSpec,
+}: {
+  spec: UiSpec;
+  onOpenUiSpec: () => void;
+}) {
   const { sections, screens, problems } = spec;
   const assumptions = sections.find((s) => s.name === "Assumptions");
   return (
@@ -62,11 +89,14 @@ function Parts({ spec }: { spec: UiSpec }) {
             className="mt-0.5 size-4 shrink-0 text-warning"
           />
           <div className="min-w-0">
-            <p>Problems in {spec.path}:</p>
+            <p>
+              Problems in {spec.path}:{" "}
+              <UiSpecLink text={spec.path} onOpen={onOpenUiSpec} />
+            </p>
             <ul aria-label="UI spec problems" className="mt-1">
               {problems.map((problem) => (
                 <li key={problem.message} className="break-words">
-                  Line {problem.line}: {problem.message}
+                  {uiProblemText(problem)}
                 </li>
               ))}
             </ul>
@@ -147,7 +177,13 @@ function Screen({ screen }: { screen: UiSpec["screens"][number] }) {
 }
 
 /** **Read UI spec** in the draft banner; nothing when the project has no UI spec. */
-export function ReadUiSpec({ project }: { project: string }) {
+export function ReadUiSpec({
+  project,
+  onOpenUiSpec,
+}: {
+  project: string;
+  onOpenUiSpec: () => void;
+}) {
   const spec = useUiSpec(project);
   const [open, setOpen] = useState(false);
   if (!spec.data || spec.isError) {
@@ -172,7 +208,7 @@ export function ReadUiSpec({ project }: { project: string }) {
         title="UI spec"
         className="max-w-3xl"
       >
-        <UiSpecView project={project} />
+        <UiSpecView project={project} onOpenUiSpec={onOpenUiSpec} />
         <div className="mt-6 flex justify-end">
           <Button
             variant="outline"

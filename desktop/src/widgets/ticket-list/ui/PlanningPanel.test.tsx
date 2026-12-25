@@ -85,6 +85,8 @@ const SPEC: UiSpec = {
   problems: [],
 };
 
+const onOpenUiSpec = vi.fn<() => void>();
+
 let plan: Plan;
 let tickets: Ticket[];
 let events: RunEvent[];
@@ -172,6 +174,7 @@ function show() {
         onOpen={vi.fn()}
         onAdd={vi.fn()}
         onOpenSpec={vi.fn()}
+        onOpenUiSpec={onOpenUiSpec}
       />
       <Toaster />
     </QueryClientProvider>,
@@ -564,6 +567,16 @@ describe("after planning", () => {
     ...PLANNING,
     state: "approved",
     run: { ...PLAN_RUN, id, status: "blocked", reason: `bad ${XSS}` },
+  });
+
+  it("links a failure that names UI.md to the UI spec", async () => {
+    plan = failed(20);
+    (plan.run as { reason: string }).reason = "UI.md has errors";
+    show();
+    await user().click(
+      await screen.findByRole("button", { name: "Open UI spec" }),
+    );
+    expect(onOpenUiSpec).toHaveBeenCalledOnce();
   });
 
   it("a failure stays with Retry until it is dismissed", async () => {
