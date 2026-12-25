@@ -2,6 +2,7 @@ import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { ProjectSummary } from "../model/queries";
+import { settingsErrorLine } from "../model/status";
 import { ProjectStatus } from "./ProjectStatus";
 
 type Run = NonNullable<ProjectSummary["run"]>;
@@ -93,5 +94,16 @@ describe("ProjectStatus", () => {
     expect(container).toHaveTextContent(label);
     expect(container.textContent).toBe(label);
     expect(container.querySelector(`svg.${icon}`)).not.toBeNull();
+  });
+});
+
+describe("settingsErrorLine", () => {
+  // As `GET /api/projects` answers: the message never names the file.
+  it.each([
+    [null, "line 2, column 1: bad", "project.yaml: line 2, column 1: bad"],
+    ["name", "unknown key", "project.yaml: name: unknown key"],
+  ])("names the file once (field %s)", (field, message, line) => {
+    const settings_error = { file: "/w/project.yaml", field, message };
+    expect(settingsErrorLine(project({ settings_error }))).toBe(line);
   });
 });

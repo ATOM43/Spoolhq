@@ -70,7 +70,7 @@ def _load(
     except ProjectValidationError as exc:
         field, message = split_error(exc.errors[0])
     except ProjectError as exc:
-        field, message = None, str(exc)
+        field, message = None, str(exc).removeprefix("project.yaml: ")  # the app adds it
     return None, SettingsProblem(file=str(folder / "project.yaml"), field=field, message=message)
 
 

@@ -288,6 +288,11 @@ def test_an_invalid_project_yaml_is_listed_with_its_first_problem(
     empty = run_client.get("/api/projects/zeta", headers=auth(token)).json()["settings_error"]
     assert (empty["field"], empty["message"]) == (None, "the file is empty")
 
+    (other / "project.yaml").write_text("repo: [\n", encoding="utf-8")
+    syntax = run_client.get("/api/projects/zeta", headers=auth(token)).json()["settings_error"]
+    assert syntax["field"] is None
+    assert syntax["message"].startswith("line 2, column 1: ")  # the app names the file
+
 
 def test_summary_sums_usage_and_reports_the_latest_activity(
     run_client: TestClient, token: str, run_project: Path

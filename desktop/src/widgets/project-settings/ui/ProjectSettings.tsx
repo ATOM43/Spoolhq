@@ -99,7 +99,7 @@ function Settings({ project, onDirtyChange }: Props) {
   if (settings.isError) {
     return (
       <Failure
-        text={`Couldn't load project.yaml: ${settings.error.message}`}
+        text={`Couldn't load the settings: ${settings.error.message}`}
         onRetry={() => void settings.refetch()}
       />
     );

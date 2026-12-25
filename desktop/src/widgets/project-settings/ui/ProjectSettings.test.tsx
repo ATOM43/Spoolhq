@@ -371,12 +371,15 @@ describe("Settings tab · Agents", () => {
     );
   });
 
-  it("shows loading, then an error with Retry", async () => {
-    failSettings = apiError(422, { message: "project.yaml: name: bad" });
+  it.each([
+    "project.yaml: line 2, column 1: expected the node content",
+    "project.yaml: name: bad",
+  ])("shows loading, then an error with Retry: %s", async (message) => {
+    failSettings = apiError(422, { message });
     show();
     expect(screen.getByText("Loading project.yaml…")).toBeInTheDocument();
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Couldn't load project.yaml");
+    expect(alert).toHaveTextContent(`Couldn't load the settings: ${message}`);
     failSettings = null;
     await userEvent.click(within(alert).getByRole("button", { name: "Retry" }));
     expect(await screen.findByLabelText("Default backend")).toBeInTheDocument();

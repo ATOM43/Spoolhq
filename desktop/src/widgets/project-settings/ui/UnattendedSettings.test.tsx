@@ -362,7 +362,7 @@ describe("Settings tab · Unattended mode", () => {
     expect(screen.getByText("Loading project.yaml…")).toBeInTheDocument();
     expect(screen.queryByLabelText(TOGGLE)).toBeNull();
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Couldn't load project.yaml",
+      "Couldn't load the settings",
     );
     expect(screen.queryByLabelText(TOGGLE)).toBeNull();
   });
