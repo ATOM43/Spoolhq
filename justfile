@@ -69,7 +69,12 @@ test-rust:
 t path:
     {{ if path =~ '^desktop/' { "pnpm --dir desktop exec vitest run " + trim_start_match(path, "desktop/") } else { "uv run --directory daemon pytest -q --no-cov -x " + trim_start_match(path, "daemon/") } }}
 
-# After a push: wait for this commit's push runs, print each run's and job's conclusion,
+# At the start of a session: how the last finished push runs on main ended, without waiting
+# (DECISIONS 780). Exit code 0 if green, 1 if red, 2 if it can't be read.
+ci-last:
+    uv run --no-project python scripts/ci_wait.py --last
+
+# When a person asks for it: wait for this commit's push runs, print each run's and job's conclusion,
 # and fail if any run failed (DECISIONS 560): `just ci-wait` or `just ci-wait --timeout-min 90`.
 ci-wait *args:
     uv run --no-project python scripts/ci_wait.py {{ args }}

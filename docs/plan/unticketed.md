@@ -374,3 +374,8 @@ A follow-up to [T95](T95-the-automatic-block-resolver.md).
 - **`project.yaml: project.yaml: …`:** for a problem with the whole file, such as a YAML syntax error, the daemon's `settings_error.message` kept the prefix the app adds. It no longer does, as for a problem with one field. The Settings tab had the same doubling and now says "Couldn't load the settings: project.yaml: …".
 - **Found by CI on the way (T122):** a run started at the very moment its project was deleted got a 500, since the run log could no longer be opened. The API now answers 409 whenever a run log can't be opened.
 - **T122 on Windows:** a worktrees folder that is itself a link, or a junction, is now kept and listed as left on every system; `rmdir` removed the link on Windows. The app's view of a `UI.md` with Windows line endings no longer has `\r` in its texts. Three tests compared line endings, and one couldn't delete git's read-only files.
+
+## Sessions don't wait for CI (2026-12-25)
+
+- **Rule:** a ticket is done when `just lint` and `just test` pass locally and it is pushed. A session starts with `just ci-last` and fixes a red `main` first, in its own commit (`CLAUDE.md`, `CONTRIBUTING.md`). Decision 780.
+- **`just ci-last`** (`scripts/ci_wait.py --last`) prints the last finished push run of each workflow on `main` and the "Other systems" line, and never waits. `ci-wait` and `ci-others` are unchanged.

@@ -783,3 +783,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 777 · The planning panel sits above the list and shows actions, not a transcript · docs/decisions/desktop.md
 778 · Deleting a project keeps its repository unless the user asks for it too · docs/decisions/projects-tickets.md
 779 · A repository's folder is deleted only when it is provably the project's alone · docs/decisions/projects-tickets.md
+780 · Sessions don't wait for CI; they start with `just ci-last` · docs/decisions/core.md

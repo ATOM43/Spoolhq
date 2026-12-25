@@ -24,8 +24,8 @@ Rules for coding agents (and humans) changing SpoolHQ. Details live in the linke
 
 - **While working, run only the tests for what you changed**: `just t <path>` (a daemon test file or folder, or a desktop test file). Run `just lint && just test` once, at the end.
 - **Keep output quiet**: pass `-q`, and read only the tail of long logs (`| tail -n 40`).
-- **After pushing, wait for CI with `just ci-wait`** (decision 560): it waits for this commit's push runs and prints each result. Report that and stop. Never write your own watcher or poll `gh run list`.
-- **A ticket is done when CI is green on Linux** (decision 751). macOS and Windows run every night; run `just ci-others` only when the ticket asks for it. Code still has to support all three systems: only the time of the check changes. If `ci-wait` shows a red "Other systems" run, name it in your report; don't fix it inside another ticket.
+- **At the start of a session, run `just ci-last` once** (decision 780): it prints how the last push runs on `main` ended and never waits. If it is red (exit code 1), fix that first in its own commit, then do the ticket. A red "Other systems" run you only name in your report.
+- **A ticket is done when `just lint` and `just test` pass locally and it is pushed** (decision 780). Don't wait for CI, and never write your own watcher or poll `gh run list`. `just ci-wait` and `just ci-others` are for when a person asks for them. macOS and Windows run every night; code still has to support all three systems.
 - **Reports**: changed files grouped by folder, results, decisions. No repeated sections; summarize a folder instead of listing more than 10 files.
 
 ## Layers

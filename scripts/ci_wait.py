@@ -1,17 +1,19 @@
 """Wait for the current commit's CI runs and print each one's conclusion.
 
-Run as `just ci-wait` after pushing; don't write another watcher (DECISIONS 560). It waits
-only for the push's runs, then adds one line about the last finished "Other systems" run
-(macOS and Windows, nightly), which never changes the exit code. `just ci-others`
-(`--others`) starts that workflow on `main` and waits for the run it started (DECISIONS
-752). It takes the full SHA from `git rev-parse HEAD` (`gh run list --commit` matches only
-a full SHA; a short one matches nothing, silently), lists runs only to learn their IDs,
-and asks each ID for its status with `gh run view`, so a run counts as done only when
-GitHub says it is `completed`. While it waits, a poll whose `gh` call failed is repeated at
-the next one, and MAX_FAILURES in a row end the wait; `gh workflow run` is never repeated,
-since that would start a second run. It is finished when every run it knows is completed and a
-fresh list names no new one. Exit 0 if every run succeeded, 1 if any did not, 2 if no run
-appeared, the wait timed out, `gh` failed, or `--others` refused because HEAD isn't the pushed main.
+Run as `just ci-wait` after pushing; don't write another watcher (DECISIONS 560). It waits only
+for the push's runs, then adds one line about the last finished "Other systems" run (macOS and
+Windows, nightly), which never changes the exit code. `just ci-others` (`--others`) starts that
+workflow on `main` and waits for the run it started (DECISIONS 752). `just ci-last` (`--last`)
+waits for nothing: it prints how the last finished push runs on `main` ended (DECISIONS 780).
+The wait takes the full SHA from `git rev-parse HEAD` (`gh run list --commit` matches only a
+full SHA; a short one matches nothing, silently), lists runs only to learn their IDs, and asks
+each ID for its status with `gh run view`, so a run counts as done only when GitHub says it is
+`completed`. While it waits, a poll whose `gh` call failed is repeated at the next one, and
+MAX_FAILURES in a row end the wait; `gh workflow run` is never repeated, since that would start
+a second run. It is finished when every run it knows is completed and a fresh list names no new
+one. Exit 0 if every run succeeded, 1 if any did not, 2 if no run appeared, the wait timed out,
+`gh` failed or its answer can't be read, or `--others` refused because HEAD isn't the pushed
+main.
 Standard library only; `gh` must be logged in.
 """
 
@@ -29,6 +31,7 @@ APPEAR_S = 180.0
 """How long to wait for the first run after a push before giving up."""
 PASSED = frozenset({"success", "skipped", "neutral"})
 OTHERS = "other-systems.yml"
+RUN_FIELDS = "databaseId,conclusion,headSha,createdAt,workflowName"
 MAX_FAILURES = 5
 """Polls in a row that may fail before the wait gives up."""
 
@@ -116,21 +119,45 @@ def report(views: dict[int, dict[str, Any]]) -> tuple[list[str], bool]:
     return lines, all(run["conclusion"] in PASSED for run in views.values())
 
 
+def outcome(gh: Gh, name: str, run: dict[str, Any]) -> str:
+    """One line about a finished run: its commit, its date and the jobs that failed."""
+    where = f"at {run['headSha'][:7]} on {run['createdAt'][:10]} (run {run['databaseId']})"
+    if run["conclusion"] in PASSED:
+        return f"{name}: passed {where}"
+    jobs = view(gh, run["databaseId"])["jobs"]
+    failed = [job["name"] for job in jobs if job["conclusion"] not in PASSED]
+    return f"{name}: failed {where}: {', '.join(failed)}"
+
+
+def last_push(gh: Gh) -> int:
+    """Print the last finished push run on `main` of each workflow: path filters skip
+    workflows, so the newest push alone could hide an older red one. A cancelled run was
+    replaced by a newer push and says nothing."""
+    query = ["--branch", "main", "--event", "push", "--status", "completed", "--limit", "100"]
+    try:
+        last: dict[str, dict[str, Any]] = {}
+        for run in json.loads(gh(["run", "list", *query, "--json", RUN_FIELDS])):  # newest first
+            if run["conclusion"] != "cancelled":
+                last.setdefault(run["workflowName"], run)
+        lines = [outcome(gh, name, run) for name, run in last.items()]
+    except (ValueError, LookupError, TypeError) as error:
+        print(f"ci-last: can't read gh's answer ({type(error).__name__})", file=sys.stderr)
+        return 2
+    if not last:
+        print("ci-last: no finished push run on main", file=sys.stderr)
+        return 2
+    print("\n".join([*lines, last_others(gh)]))
+    return 0 if all(run["conclusion"] in PASSED for run in last.values()) else 1
+
+
 def last_others(gh: Gh) -> str:
     """One line about the last finished "Other systems" run; never raises on a bad answer."""
-    fields = "databaseId,conclusion,headSha,createdAt"
-    query = ["--workflow", OTHERS, "--status", "completed", "--limit", "1", "--json", fields]
+    query = ["--workflow", OTHERS, "--status", "completed", "--limit", "1", "--json", RUN_FIELDS]
     try:
         runs = json.loads(gh(["run", "list", *query]))
         if not runs:
             return "Other systems: no finished run yet"
-        run = runs[0]
-        where = f"at {run['headSha'][:7]} on {run['createdAt'][:10]} (run {run['databaseId']})"
-        if run["conclusion"] in PASSED:
-            return f"Other systems: passed {where}"
-        jobs = view(gh, run["databaseId"])["jobs"]
-        failed = [job["name"] for job in jobs if job["conclusion"] not in PASSED]
-        return f"Other systems: failed {where}: {', '.join(failed)}"
+        return outcome(gh, "Other systems", runs[0])
     except GhError as error:
         return f"Other systems: the last run could not be read ({error})"
     except (OSError, ValueError, LookupError, TypeError) as error:
@@ -148,10 +175,16 @@ def main(argv: list[str] | None = None, gh: Gh = real_gh) -> int:
 def run(argv: list[str] | None, gh: Gh) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--timeout-min", type=float, default=60.0)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--others", action="store_true", help="start macOS and Windows on main and wait for them"
     )
+    mode.add_argument(
+        "--last", action="store_true", help="print the last finished push runs on main; don't wait"
+    )
     args = parser.parse_args(argv)
+    if args.last:
+        return last_push(gh)
     name = "ci-others" if args.others else "ci-wait"
     sha = head_sha()
     filters = ["--event", "push"]

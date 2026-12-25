@@ -1145,6 +1145,69 @@ def test_ci_others_never_repeats_a_failed_workflow_run(
     assert capsys.readouterr().err == "ci-wait: gh failed: HTTP 500\n"
 
 
+class FakeLast:
+    """GitHub with ``runs`` as the finished push runs on main, newest first."""
+
+    def __init__(self, *runs: tuple[int, str, str]):
+        self.runs = [
+            {"databaseId": i, "workflowName": name, "conclusion": conclusion}
+            | {"headSha": f"{i}" * 40, "createdAt": "2026-12-25T09:44:49Z"}
+            for i, name, conclusion in runs
+        ]
+
+    def __call__(self, args: list[str]) -> str:
+        if args[:2] == ["run", "view"]:
+            jobs = [("lint", "success"), ("daemon tests (ubuntu-latest)", "failure")]
+            return json.dumps({"jobs": [{"name": n, "conclusion": c} for n, c in jobs]})
+        assert args[:2] == ["run", "list"]
+        assert args[args.index("--status") + 1] == "completed"
+        if "--workflow" in args:
+            return _last("success")
+        assert args[args.index("--branch") + 1] == "main"
+        assert args[args.index("--event") + 1] == "push"
+        return json.dumps(self.runs)
+
+
+OTHERS_LINE = "Other systems: passed at c2f56aa on 2026-12-24 (run 2)"
+
+
+def test_ci_last_is_green_when_each_workflows_last_run_is(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    runs = [(9, "Lint", "success"), (8, "Daemon", "success"), (7, "Daemon", "failure")]
+    assert ci_wait.main(["--last"], gh=FakeLast(*runs)) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "Lint: passed at 9999999 on 2026-12-25 (run 9)",
+        "Daemon: passed at 8888888 on 2026-12-25 (run 8)",
+        OTHERS_LINE,
+    ]
+
+
+def test_ci_last_is_red_behind_a_newer_push_that_skipped_or_cancelled_the_workflow(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    runs = [(9, "Lint", "success"), (8, "Daemon", "cancelled"), (7, "Daemon", "failure")]
+    assert ci_wait.main(["--last"], gh=FakeLast(*runs)) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "Lint: passed at 9999999 on 2026-12-25 (run 9)",
+        "Daemon: failed at 7777777 on 2026-12-25 (run 7): daemon tests (ubuntu-latest)",
+        OTHERS_LINE,
+    ]
+
+
+def test_ci_last_that_cant_be_read_is_2(capsys: pytest.CaptureFixture[str]) -> None:
+    def down(args: list[str]) -> str:
+        raise ci_wait.GhError("HTTP 502")
+
+    for gh, error in [
+        (down, "ci-wait: gh failed: HTTP 502"),
+        (lambda args: "<html>", "ci-last: can't read gh's answer (JSONDecodeError)"),
+        (FakeLast(), "ci-last: no finished push run on main"),
+    ]:
+        assert ci_wait.main(["--last"], gh=gh) == 2
+        assert capsys.readouterr().err == error + "\n"
+
+
 # Expected skips (tests/skips.py and expected_skips.toml) and the workflows that check them.
 
 SKIPPING = """
