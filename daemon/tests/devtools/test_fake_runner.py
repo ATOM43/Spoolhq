@@ -184,6 +184,7 @@ def test_plan_gives_a_valid_three_ticket_draft(plan_project: Path, token: str) -
     assert (plan["state"], plan["ticket_count"], plan["problems"]) == ("draft", 3, [])
 
 
+@pytest.mark.usefixtures("git_identity")
 def test_ui_spec_writes_a_spec_and_plans_again_after_it(ui_project: Path, token: str) -> None:
     settings = load_settings()
     app = create_app(settings, token=token, agents=dev_agents("ui-spec", delay_s=0))
