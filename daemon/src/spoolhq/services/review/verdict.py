@@ -22,6 +22,7 @@ from spoolhq.services.review.model import (
     ItemResult,
     ItemVerdict,
     ProblemKind,
+    ProblemWeight,
     ProductProblem,
     ReviewInputs,
     ScopeFinding,
@@ -29,6 +30,7 @@ from spoolhq.services.review.model import (
 )
 
 REASON_MAX = 1000
+WHEN_MAX = 300
 SHOWN_MAX = 200
 """Untrusted text quoted in a message is cut to this many characters."""
 LOCKED = "was written by SpoolHQ's lock step"
@@ -79,6 +81,9 @@ class ParsedProblem(_Parsed):
     problem: str = Field(min_length=1, max_length=REASON_MAX, pattern=r"\S")
     fix: str = Field(min_length=1, max_length=REASON_MAX, pattern=r"\S")
     covered_by: str | None = None
+    # Both optional, so a project's own older prompt keeps working: without a weight it counts.
+    weight: ProblemWeight = "main"
+    when: str | None = Field(None, max_length=WHEN_MAX)
 
 
 class ParsedReview(_Parsed):
@@ -233,13 +238,15 @@ def _problem_flaw(
     return None
 
 
-def _handed_to(said: ParsedProblem, inputs: ReviewInputs) -> tuple[str | None, str | None]:
+def _handed_to(
+    said: ParsedProblem, weight: ProblemWeight, inputs: ReviewInputs
+) -> tuple[str | None, str | None]:
     """The open ticket the problem can be left for, or None and why it can't."""
     if said.covered_by is None or inputs.product is None:
         return None, None
     ticket = said.covered_by.strip()
     status = {t.id: t.status for t in inputs.product.tickets}.get(ticket)
-    if said.kind == "breaks":
+    if said.kind == "breaks" and weight == "main":
         why = "a change that breaks something is never left for later"
     elif ticket == inputs.ticket_id:
         why = "it is this ticket"
@@ -264,9 +271,13 @@ def _checked_problems(
         if flaw := _problem_flaw(said, here, against, inputs):
             ignored.append(f"product problem ({said.kind}) dropped: {flaw}")
             continue
-        ticket, why = _handed_to(said, inputs)
+        weight, named = said.weight, f"product problem ({said.kind}) in {one_line(here.file)}"
+        if said.kind == "contradicts" and weight == "edge":
+            weight = "main"
+            ignored.append(f"{named}: weight edge ignored: going against a decision always counts")
+        ticket, why = _handed_to(said, weight, inputs)
         if why:
-            ignored.append(f"product problem ({said.kind}) in {one_line(here.file)}: {why}")
+            ignored.append(f"{named}: {why}")
         kept.append(
             ProductProblem(
                 kind=said.kind,
@@ -276,6 +287,8 @@ def _checked_problems(
                 problem=said.problem.strip(),
                 fix=said.fix.strip(),
                 covered_by=ticket,
+                weight=weight,
+                when=" ".join((said.when or "").split()) or None,
             )
         )
     return kept, ignored
@@ -343,8 +356,7 @@ def compute_verdict(
     problems: Sequence[ProductProblem] = (),
 ) -> tuple[Verdict, str]:
     """The verdict and the rule that gave it: ``approved`` only when there are items, every
-    one is ``met``, no change is outside the scope and every product problem is left for
-    another ticket."""
+    one is ``met``, no change is outside the scope and no product problem is sent back."""
     if not items:
         return "changes_requested", 'there is no "Done when" item to check'
     why = []
@@ -355,7 +367,7 @@ def compute_verdict(
         why.append(_numbered(unchecked, "could not be checked", "could not be checked"))
     if files := list(dict.fromkeys(finding.file for finding in findings)):
         why.append(f"outside the ticket's scope: {', '.join(files)}")
-    if clashes := [f"{p.kind} in {p.file}" for p in problems if p.covered_by is None]:
+    if clashes := [f"{p.kind} in {p.file}" for p in problems if p.sent_back]:
         why.append(f"problems with the rest of the product: {', '.join(dict.fromkeys(clashes))}")
     if why:
         return "changes_requested", "; ".join(why)

@@ -12,6 +12,7 @@ from typing import Any
 from spoolhq.services.projects import Project
 from spoolhq.services.runloop.failures import overload_paused
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
+from spoolhq.services.runloop.product import follow_ups
 from spoolhq.services.runloop.unverified import unverified_items
 from spoolhq.services.runloop.withdrawals import LISTED, run_withdrawn
 from spoolhq.services.runs import (
@@ -161,7 +162,8 @@ def summary(ctx: RunContext, session: Session) -> dict[str, Any]:
     """Every ticket in the plan once with the status it is in, never translated, the
     reason (for a merged one, what the block resolver changed on it if nobody was asked),
     and the attempts and weighted tokens of its latest run; then the ceilings,
-    and whether ``run.integration: hold`` kept every ticket for a person. ``withdrawn``, only
+    whether ``run.integration: hold`` kept every ticket for a person, and how many follow-ups
+    the tickets this session worked on left. ``withdrawn``, only
     when there are any, lists the acceptance cases withdrawn in those latest runs (T94)."""
     log = ctx.run_log
     tickets = sort_tickets(list_tickets(ctx.project.name, projects_dir=ctx.projects_dir).tickets)
@@ -210,7 +212,13 @@ def summary(ctx: RunContext, session: Session) -> dict[str, Any]:
         "worked_minutes": round(session.minutes(), 1),
         "hit": session.hit,
     }
-    data = {"tickets": rows, "ceilings": ceilings, "hold": ctx.project.run.integration == "hold"}
+    worked_on = {log.get_run(run).ticket_id for run in session.runs}
+    data = {
+        "tickets": rows,
+        "ceilings": ceilings,
+        "hold": ctx.project.run.integration == "hold",
+        "follow_ups": sum(found.ticket_id in worked_on for found in follow_ups(log)),
+    }
     return {**data, "withdrawn": withdrawn} if withdrawn else data
 
 
@@ -249,6 +257,8 @@ def record_summary(ctx: RunContext, session: Session) -> None:
     )
     if data["hold"]:
         lines.append(f"  {HOLD_WARNING}")
+    if count := data["follow_ups"]:
+        lines.append(f"  follow-ups: {count} (see spool run follow-ups {ctx.project.name})")
     for listed in range(LISTED, -1, -1):
         payload = _summary_payload(data, lines, listed)
         if len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) <= MAX_PAYLOAD_BYTES:

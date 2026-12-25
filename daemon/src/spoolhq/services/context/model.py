@@ -116,6 +116,8 @@ class ProductNote:
     attempt: str = field(default="", compare=False)
     """The number of the attempt whose review asked for it, when that was an earlier one. Not
     compared: the same problem reported again is the same problem."""
+    when: str = field(default="", compare=False)
+    """What someone does to run into it; empty when the review didn't say. Not compared."""
 
 
 @dataclass(frozen=True)

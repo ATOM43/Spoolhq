@@ -40,6 +40,7 @@ import {
   phases,
   type Filters,
 } from "../model/groups";
+import { FollowUps } from "./FollowUps";
 import { PlanBanner } from "./PlanBanner";
 import { PlanningPanel } from "./PlanningPanel";
 import { TicketRow } from "./TicketRow";
@@ -129,14 +130,17 @@ export function TicketList({
     <div className="flex flex-col gap-4">
       <PlanningPanel project={project} plan={plan.data} hasTickets={!empty} />
       {!empty ? (
-        <Board
-          project={project}
-          plan={plan.data}
-          planning={planning}
-          tickets={tickets.data.tickets}
-          add={add}
-          onOpen={onOpen}
-        />
+        <>
+          <Board
+            project={project}
+            plan={plan.data}
+            planning={planning}
+            tickets={tickets.data.tickets}
+            add={add}
+            onOpen={onOpen}
+          />
+          <FollowUps project={project.name} onOpen={onOpen} />
+        </>
       ) : planning ? null : project.has_spec ? (
         <NoPlan project={project.name} add={add} />
       ) : (

@@ -632,6 +632,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{name}/follow-ups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Follow Ups
+         * @description The edge cases the reviews of merged tickets found and didn't hold them for.
+         */
+        get: operations["list_follow_ups_api_projects__name__follow_ups_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{name}/runs/{run_id}/events": {
         parameters: {
             query?: never;
@@ -1854,6 +1874,35 @@ export interface components {
             /** Exit Code */
             exit_code: number | null;
         };
+        /**
+         * FollowUp
+         * @description An edge case the review of a merged ticket found and didn't hold it for; untrusted.
+         */
+        FollowUp: {
+            /** Ticket Id */
+            ticket_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "breaks" | "duplicates" | "contradicts";
+            /** File */
+            file: string;
+            /** Location */
+            location: string;
+            against: components["schemas"]["Evidence"];
+            /** Problem */
+            problem: string;
+            /** When */
+            when: string | null;
+            /** Fix */
+            fix: string;
+        };
+        /** FollowUpList */
+        FollowUpList: {
+            /** Items */
+            items: components["schemas"]["FollowUp"][];
+        };
         /** GateReport */
         GateReport: {
             /** Name */
@@ -2259,6 +2308,14 @@ export interface components {
             fix: string;
             /** Covered By */
             covered_by?: string | null;
+            /**
+             * Weight
+             * @default main
+             * @enum {string}
+             */
+            weight: "main" | "edge";
+            /** When */
+            when?: string | null;
         };
         /** ProjectDeleted */
         ProjectDeleted: {
@@ -4565,6 +4622,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunDetail"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_follow_ups_api_projects__name__follow_ups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowUpList"];
                 };
             };
             /** @description An error. */

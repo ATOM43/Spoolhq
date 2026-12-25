@@ -54,16 +54,18 @@ const attempt = (status: string): TicketAttempt => ({
 });
 
 let gates: () => unknown;
+let review: () => unknown;
 let listener: Listener | null;
 
 beforeEach(() => {
   listener = null;
   gates = notReady;
+  review = notReady;
   GET.mockReset().mockImplementation((path: string) => {
     if (path.endsWith("/events")) {
       return ok({ items: [], total: 0, next_after: null });
     }
-    return path.endsWith("/gates") ? gates() : notReady();
+    return path.endsWith("/gates") ? gates() : review();
   });
   SUBSCRIBE.mockReset().mockImplementation((_options, onEvent) => {
     listener = onEvent;
@@ -109,5 +111,36 @@ describe("AttemptChecks", () => {
     show("error");
     expect(await screen.findByText("Gates: not run")).toBeInTheDocument();
     expect(SUBSCRIBE).not.toHaveBeenCalled();
+  });
+
+  it("lists the review's follow-ups, and not what was sent back", async () => {
+    const problem = {
+      kind: "breaks",
+      file: "form.tsx",
+      location: "Form",
+      against: { file: "list.tsx", location: "12" },
+      problem: "Misses the preset.",
+      when: "Opens **it** while loading.",
+      fix: "Wait for the query.",
+      covered_by: null,
+      weight: "edge",
+    };
+    review = () =>
+      ok({
+        verdict: "changes_requested",
+        items: [],
+        scope_findings: [],
+        product_problems: [
+          problem,
+          { ...problem, weight: "main", problem: "A dead end." },
+        ],
+      });
+    show("changes_requested");
+    const list = await screen.findByRole("list", { name: "Follow-ups" });
+    expect(list.children).toHaveLength(1);
+    for (const text of ["Follow-up", "Misses the preset.", problem.when]) {
+      expect(list).toHaveTextContent(text);
+    }
+    expect(screen.queryByText("A dead end.")).toBeNull();
   });
 });

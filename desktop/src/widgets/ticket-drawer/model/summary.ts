@@ -1,4 +1,10 @@
-import { gateLabel, type GatesReport, type ReviewReport } from "@/entities/run";
+import {
+  followUpCount,
+  gateLabel,
+  isFollowUp,
+  type GatesReport,
+  type ReviewReport,
+} from "@/entities/run";
 import type { TicketAttempt, TicketDetail } from "@/entities/ticket";
 
 /** The latest run's last attempt, which the blocked reason is about. */
@@ -76,7 +82,7 @@ const VERDICT = {
   needs_human: { tone: "waiting", label: "needs a person" },
 } as const;
 
-/** "Review: changes requested · 4 of 5 met · 1 product problem". */
+/** "Review: changes requested · 4 of 5 met · 1 product problem · 2 follow-ups". */
 export function reviewLine(
   report: ReviewReport | null,
   running: boolean,
@@ -92,7 +98,9 @@ export function reviewLine(
   if (report.verdict == null) {
     return { tone: "none", text: "Review: stopped early" };
   }
-  const problems = report.product_problems ?? [];
+  const found = report.product_problems ?? [];
+  const problems = found.filter((problem) => !isFollowUp(problem));
+  const followUps = found.length - problems.length;
   // Items nobody could verify are all that is wrong: that is no failure.
   const unverified =
     report.verdict === "changes_requested" &&
@@ -114,6 +122,7 @@ export function reviewLine(
             `${String(problems.length)} product problem${problems.length === 1 ? "" : "s"}`,
           ]
         : []),
+      ...(followUps > 0 ? [followUpCount(followUps)] : []),
     ].join(" · "),
   };
 }

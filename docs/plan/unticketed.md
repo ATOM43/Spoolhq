@@ -389,3 +389,12 @@ A follow-up to [T95](T95-the-automatic-block-resolver.md).
 - **Resolver.** When only product problems and scope findings are open, it may write a note on how to solve them together. Decision 783.
 - **Left as it is.** A finding on a new file that a fix creates still counts in code; only the prompt speaks for it. A ticket the resolver touched still waits for a person unless `resolver_touched` is allowed.
 - Tested with fakes; no real reviewer was run.
+
+## Only product problems that matter send a ticket back (2026-12-25)
+
+- **Cause.** A ticket took nine attempts and about five million tokens although every item was met and every gate passed from the first: each review found one more product problem, most of them smaller each time, and any problem went back.
+- **Weight.** The reviewer labels a product problem `main` or `edge` and says in `when` what someone does to run into it. `ProductProblem.sent_back` is the one rule: `main` and not left for another ticket. No label counts as `main`; `contradicts` always does. Decision 796.
+- **Follow-ups.** `follow_ups` (`runloop/product.py`) reads the `edge` problems from the approved review of each merged ticket. They are in `GET …/follow-ups`, `spool run follow-ups`, the review panel, the ticket drawer, a collapsed section of the Tickets tab, and counted in the summary of an unattended run. Decision 797.
+- **Block message.** A block at attempt 9 quoted the resolver's answer to attempt 3. It now names only what the resolver did since a person last acted, and says when the resolver wasn't asked because its turns are used up. Decision 795.
+- **Left as it is.** An attended run has no summary at its end, so it doesn't count follow-ups there. They can't be dismissed or turned into tickets.
+- Tested with fakes; no real reviewer was run, so how well one labels problems is not known yet.

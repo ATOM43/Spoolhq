@@ -3,14 +3,15 @@ review found there, for the implementer that has to fix them.
 
 ``product_view`` collects it for the run loop and ``spool review``. ``rejections`` reads why
 a ticket was sent back so far, and ``asked_before`` the problems among that. A problem a review left
-for another ticket (``covered_by``) is never stored again: ``left_for`` reads it from the
-approved review of each merged ticket.
+for another ticket (``covered_by``) or let through as a follow-up is never stored again:
+``left_for`` and ``follow_ups`` read them from the approved review of each merged ticket.
 """
 
 import json
 import logging
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass, replace
+from itertools import islice
 from pathlib import Path
 from typing import Any
 
@@ -18,11 +19,13 @@ from spoolhq.services.context import PlanTicket, ProductNote, ProductView, read_
 from spoolhq.services.git import CommitFiles
 from spoolhq.services.notes import NotesHome
 from spoolhq.services.projects import Project
-from spoolhq.services.runloop.artifacts import item_result
+from spoolhq.services.review import Evidence, ProblemKind, ProductProblem
+from spoolhq.services.runloop.artifacts import item_result, stored_problems
 from spoolhq.services.runs import (
     ArtifactName,
     Attempt,
     AttemptStatus,
+    Run,
     RunKind,
     RunLog,
     RunStatus,
@@ -63,23 +66,24 @@ def product_view(
     )
 
 
-def _note(problem: dict[str, Any], ticket_id: str = "") -> ProductNote:
+def _note(problem: ProductProblem, ticket_id: str = "") -> ProductNote:
     return ProductNote(
-        kind=str(problem["kind"]),
-        file=str(problem["file"]),
-        location=str(problem["location"]),
-        against_file=str(problem["against"]["file"]),
-        against_location=str(problem["against"]["location"]),
-        problem=str(problem["problem"]),
-        fix=str(problem["fix"]),
+        kind=problem.kind,
+        file=problem.file,
+        location=problem.location,
+        against_file=problem.against.file,
+        against_location=problem.against.location,
+        problem=problem.problem,
+        fix=problem.fix,
         ticket_id=ticket_id,
+        when=problem.when or "",
     )
 
 
 def sent_back(reviewed: dict[str, Any]) -> tuple[ProductNote, ...]:
-    """The problems a stored ``review.json`` sent back; those left for a ticket aren't."""
-    found = reviewed.get("product_problems") or []
-    return tuple(_note(p) for p in found if p.get("covered_by") is None)
+    """The problems a stored ``review.json`` sent back; those left for a ticket and the
+    follow-ups aren't."""
+    return tuple(_note(p) for p in stored_problems(reviewed) or [] if p.sent_back)
 
 
 @dataclass(frozen=True)
@@ -139,25 +143,58 @@ def asked_before(run_log: RunLog, ticket_id: str) -> tuple[ProductNote, ...]:
     return tuple(dict.fromkeys(notes))[:MAX_ASKED]
 
 
-def left_for(run_log: RunLog, ticket_id: str) -> tuple[ProductNote, ...]:
-    """What the reviews of merged tickets left for ``ticket_id``: the newest ``MAX_LEFT``,
-    newest first, from each merged ticket's latest run."""
-    latest: dict[str, Any] = {}
+def _merged_problems(run_log: RunLog) -> Iterator[tuple[str, list[ProductProblem]]]:
+    """Each merged ticket and the problems its approved review found, newest merge first, from
+    the ticket's latest run. A review that can't be read is skipped with a log line."""
+    latest: dict[str, Run] = {}
     for run in run_log.list_runs(limit=ALL):  # newest first
         if run.kind is RunKind.TICKET:
             latest.setdefault(run.ticket_id, run)
     merged = [run for run in latest.values() if run.status is RunStatus.DONE]
-    left: list[ProductNote] = []
     for run in sorted(merged, key=lambda run: (run.ended_at or "", run.id), reverse=True):
         attempts = run_log.list_attempts(run.id)
         if not attempts or attempts[-1].status is not AttemptStatus.APPROVED:
             continue  # no approved review
         try:
             path = attempt_files(attempts[-1].workspace, attempts[-1])[ArtifactName.REVIEW.value]
-            found = json.loads(path.read_text(encoding="utf-8")).get("product_problems") or []
-            left += [_note(p, run.ticket_id) for p in found if p.get("covered_by") == ticket_id]
+            found = stored_problems(json.loads(path.read_text(encoding="utf-8"))) or []
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             logger.warning("skipped the review of %s (run %d): %r", run.ticket_id, run.id, exc)
-        if len(left) >= MAX_LEFT:
-            break
-    return tuple(left[:MAX_LEFT])
+            continue
+        yield run.ticket_id, found
+
+
+def left_for(run_log: RunLog, ticket_id: str) -> tuple[ProductNote, ...]:
+    """What the reviews of merged tickets left for ``ticket_id``: the newest ``MAX_LEFT``,
+    newest first."""
+    left = (
+        _note(problem, merged)
+        for merged, problems in _merged_problems(run_log)
+        for problem in problems
+        if problem.covered_by == ticket_id
+    )
+    return tuple(islice(left, MAX_LEFT))
+
+
+@dataclass(frozen=True)
+class FollowUp:
+    """An edge case the review of a merged ticket found and didn't hold it for; untrusted."""
+
+    ticket_id: str
+    kind: ProblemKind
+    file: str
+    location: str
+    against: Evidence
+    problem: str
+    when: str | None
+    fix: str
+
+
+def follow_ups(run_log: RunLog) -> tuple[FollowUp, ...]:
+    """Every follow-up of the project's merged tickets, newest first."""
+    return tuple(
+        FollowUp(merged, p.kind, p.file, p.location, p.against, p.problem, p.when, p.fix)
+        for merged, problems in _merged_problems(run_log)
+        for p in problems
+        if p.follow_up
+    )

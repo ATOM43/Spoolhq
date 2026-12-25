@@ -34,6 +34,13 @@ You are reviewing the change made for one ticket in this repository. You did not
 - Report in `product_problems` where the change clashes with the rest of the product. Look for three things: callers of what the change altered, existing code that does the same job as code the change adds, and recorded decisions about the area it changes.
 - Report only a problem this change caused, and only after you have opened both places it names. A problem that was there before, a matter of taste, style or a possible improvement is not a product problem. What a later ticket will add is not missing from this one.
 - Go through the whole change before you answer, and report every product problem you find now, not one per review: the next attempt can fix them together.
+- Say in `when` what someone does to run into the problem, and label it with a `weight`:
+  - `breaks` is `main` when someone who uses the product normally, with ordinary data and a loaded page, gets a wrong result, an error or a dead end. Lost or wrong stored data and a security hole are always `main`, however rarely they happen.
+  - `breaks` is `edge` when it needs unusual timing (something still loading, or failing and recovering), a URL typed by hand, rare data, or several unlikely conditions together.
+  - `duplicates` is `main` when a whole component, hook, query, endpoint or service is built again, and `edge` for a message, a constant or a few lines.
+  - `contradicts` is always `main`.
+- Label what `when` describes, not how sure you are or how easy the fix is. Report both kinds; SpoolHQ decides what happens with each.{% if asked_before | default(none) %} An earlier problem that is still there gets the label it deserves now.{% endif %}
+
 - A product problem never changes an item's result. If it also makes an item fail, report both.
 - Most changes have no product problem. Say `[]` then.
 {% endif %}
@@ -163,6 +170,9 @@ Generated from the code by Graphify: the most connected symbols, import cycles a
 - the review of attempt {{ p.attempt }} ({{ p.kind }}): {{ p.problem }}
   - in the change: {{ p.file | code }}, {{ p.location | code }}
   - it clashes with: {{ p.against_file | code }}, {{ p.against_location | code }}
+{% if p.when | default("") %}
+  - when someone runs into it: {{ p.when | code }}
+{% endif %}
   - the fix it asked for: {{ p.fix }}
 {% endfor %}
 </asked_before>
@@ -216,6 +226,8 @@ End your final message with exactly one `<review>…</review>` block holding thi
       "location": "formatDate",
       "against": {"file": "path/to/existing/file", "location": "formatDate"},
       "problem": "…",
+      "weight": "main",
+      "when": "…",
       "fix": "…",
       "covered_by": null
     }
@@ -233,6 +245,8 @@ End your final message with exactly one `<review>…</review>` block holding thi
   - `file` and `location`: the place in the change, a path from the list of changed files with a line range or a symbol name.
   - `against`: the existing place it clashes with, a file that was there before this change, by its path from the root of the repository, with a line range or a symbol name. For `contradicts`, the file that records the decision.
   - `problem`: what is wrong, at most 1,000 characters.
+  - `weight`: `main` or `edge`, as described in the rules.
+  - `when`: what someone does to run into it, one line of at most 300 characters.
   - `fix`: what to change, where, and what to use instead, at most 1,000 characters. "Refactor this" is not a fix.
-  - `covered_by`: the id of a ticket in the plan that isn't done and whose scope already includes the fix, otherwise `null`. Always `null` for `breaks`.
+  - `covered_by`: the id of a ticket in the plan that isn't done and whose scope already includes the fix, otherwise `null`. Always `null` for `breaks` with the weight `main`.
 {% endif %}

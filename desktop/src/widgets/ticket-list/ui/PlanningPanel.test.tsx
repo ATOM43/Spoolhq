@@ -221,6 +221,8 @@ beforeEach(() => {
     switch (path) {
       case "/api/projects/{name}/tickets":
         return ok({ tickets, invalid: [] });
+      case "/api/projects/{name}/follow-ups":
+        return ok({ items: [] });
       case "/api/projects/{name}/plan":
         return ok(plan);
       case "/api/projects/{name}/plan/ui-spec":

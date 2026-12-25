@@ -1,15 +1,18 @@
 import {
-  ArrowRight,
   CircleCheck,
   CircleQuestionMark,
   CircleX,
   Eye,
   OctagonX,
-  Undo2,
   type LucideIcon,
 } from "lucide-react";
 
-import type { ReviewReport } from "@/entities/run";
+import {
+  followUpCount,
+  isFollowUp,
+  ProblemRow,
+  type ReviewReport,
+} from "@/entities/run";
 import { cn } from "@/shared/lib";
 import { Markdown } from "@/shared/ui";
 
@@ -45,15 +48,9 @@ const RESULT: Record<
 
 type Problem = NonNullable<ReviewReport["product_problems"]>[number];
 
-const KIND: Record<Problem["kind"], string> = {
-  breaks: "Breaks something that works",
-  duplicates: "Builds something again",
-  contradicts: "Goes against a decision",
-};
-
 /** The verdict SpoolHQ computed and its rule, then each "Done when" item with its result
- * and evidence, the changes outside the scope, the problems with the rest of the product, and what was ignored in the reviewer's
- * answer. Reasons go through the safe Markdown (untrusted text, never HTML). */
+ * and evidence, the changes outside the scope, the problems with the rest of the product, the
+ * follow-ups, and what was ignored in the reviewer's answer. Reasons go through the safe Markdown (untrusted text, never HTML). */
 export function ReviewPanel({
   report,
   reviewing,
@@ -85,6 +82,8 @@ export function ReviewPanel({
   }
   const { icon: Icon, tone, label } = VERDICT[report.verdict];
   const met = report.items.filter((item) => item.result === "met").length;
+  const problems = report.product_problems?.filter((p) => !isFollowUp(p));
+  const followUps = report.product_problems?.filter(isFollowUp) ?? [];
   return (
     <div className="flex flex-col gap-3">
       <p className={cn("flex items-center gap-2 font-semibold", tone)}>
@@ -92,6 +91,7 @@ export function ReviewPanel({
         {label}
         <span className="text-sm font-normal text-ink-muted">
           · {met} of {report.items.length} met
+          {followUps.length > 0 ? ` · ${followUpCount(followUps.length)}` : ""}
         </span>
       </p>
       {report.rule ? (
@@ -139,8 +139,14 @@ export function ReviewPanel({
           No change outside the ticket's scope was reported.
         </p>
       ) : null}
-      {report.product_problems ? (
-        <ProductProblems problems={report.product_problems} />
+      {problems && (problems.length > 0 || followUps.length === 0) ? (
+        <Problems
+          title="Problems with the rest of the product"
+          problems={problems}
+        />
+      ) : null}
+      {followUps.length > 0 ? (
+        <Problems title="Follow-ups" problems={followUps} />
       ) : null}
       {report.ignored.length > 0 ? (
         <section className="flex flex-col gap-1 text-sm text-ink-muted">
@@ -158,8 +164,7 @@ export function ReviewPanel({
   );
 }
 
-function ProductProblems({ problems }: { problems: Problem[] }) {
-  const title = "Problems with the rest of the product";
+function Problems({ title, problems }: { title: string; problems: Problem[] }) {
   return (
     <section className="flex flex-col gap-1">
       <h4 className="text-sm font-semibold">{title}</h4>
@@ -176,47 +181,6 @@ function ProductProblems({ problems }: { problems: Problem[] }) {
         </ul>
       )}
     </section>
-  );
-}
-
-function ProblemRow({ problem }: { problem: Problem }) {
-  const {
-    icon: Icon,
-    tone,
-    label,
-  } = problem.covered_by
-    ? {
-        icon: ArrowRight,
-        tone: "text-ink-muted",
-        label: `Left for ${problem.covered_by}`,
-      }
-    : { icon: Undo2, tone: "text-danger", label: "Sent back" };
-  return (
-    <li className="flex flex-col gap-1 px-3 py-2 text-sm">
-      <p className="flex flex-wrap items-center gap-x-2 font-medium">
-        {KIND[problem.kind]}
-        <span className={cn("flex items-center gap-1 font-normal", tone)}>
-          <Icon aria-hidden className="size-4 shrink-0" />
-          {label}
-        </span>
-      </p>
-      <ul aria-label="Places" className="flex flex-col">
-        {[problem, problem.against].map((place, index) => (
-          <li key={index}>
-            <code className="font-mono text-xs break-all">
-              {place.file} · {place.location}
-            </code>
-          </li>
-        ))}
-      </ul>
-      <div className="text-ink-muted">
-        <Markdown source={problem.problem} />
-      </div>
-      <div className="flex flex-col">
-        <span className="font-medium">Fix</span>
-        <Markdown source={problem.fix} />
-      </div>
-    </li>
   );
 }
 

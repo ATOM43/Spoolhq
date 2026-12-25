@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -91,6 +91,7 @@ const onOpen = vi.fn<(id: string) => void>();
 const onOpenSpec = vi.fn<() => void>();
 const onAdd = vi.fn<() => void>();
 let running: boolean;
+let followUps: () => unknown;
 
 function show(detail: ProjectDetail = project()) {
   render(
@@ -124,12 +125,15 @@ describe("Tickets tab", () => {
     tickets = [];
     plan = PLAN;
     running = false;
+    followUps = () => ok({ items: [] });
     GET.mockImplementation((path) => {
       switch (path) {
         case "/api/projects/{name}/tickets":
           return ok({ tickets, invalid: [] });
         case "/api/projects/{name}/plan":
           return ok(plan);
+        case "/api/projects/{name}/follow-ups":
+          return followUps();
         case "/api/projects/{name}/runs/current":
           return ok({
             active: running,
@@ -784,6 +788,9 @@ describe("Tickets tab", () => {
           new DaemonError({ kind: "not_running", port: 8765, message: "down" }),
         );
       }
+      if (path === "/api/projects/{name}/follow-ups") {
+        return followUps();
+      }
       return path === "/api/projects/{name}/plan"
         ? ok(plan)
         : ok({ tickets: [ticket("T01", "ready")], invalid: [] });
@@ -796,5 +803,62 @@ describe("Tickets tab", () => {
     fail = false;
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Title T01")).toBeInTheDocument();
+  });
+
+  it("lists the follow-ups collapsed, each opening its ticket", async () => {
+    tickets = [ticket("T01", "ready")];
+    let answer: (value: unknown) => void = vi.fn();
+    followUps = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    show();
+    expect(await screen.findByText("Loading follow-ups…")).toBeInTheDocument();
+    const when = "Opens **it** while <b>loading</b>.";
+    answer({
+      data: {
+        items: [
+          {
+            ticket_id: "T07",
+            kind: "breaks",
+            file: "form.tsx",
+            location: "Form",
+            against: { file: "list.tsx", location: "12" },
+            problem: "Misses the preset.",
+            when,
+            fix: "Wait for the query.",
+          },
+        ],
+      },
+      response: new Response(),
+    });
+    const title = await screen.findByText("Follow-ups (1)");
+    expect(title.closest("details")).not.toHaveAttribute("open");
+    await userEvent.click(title);
+    const list = within(screen.getByRole("list", { name: "Follow-ups" }));
+    expect(list.getByText(when)).toBeVisible(); // plain text
+    for (const text of ["form.tsx · Form", "list.tsx · 12", "Follow-up"]) {
+      expect(list.getByText(text)).toBeInTheDocument();
+    }
+    await userEvent.click(list.getByRole("button", { name: "Open T07" }));
+    expect(onOpen).toHaveBeenCalledWith("T07");
+  });
+
+  it("hides the follow-ups when there are none, and offers Retry on an error", async () => {
+    tickets = [ticket("T01", "ready")];
+    followUps = () =>
+      Promise.reject(
+        new DaemonError({ kind: "not_running", port: 8765, message: "down" }),
+      );
+    show();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't load the follow-ups",
+    );
+    followUps = () => ok({ items: [] });
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => {
+      expect(screen.queryByText(/follow-ups/i)).toBeNull();
+    });
+    expect(screen.getByText("Title T01")).toBeInTheDocument();
   });
 });

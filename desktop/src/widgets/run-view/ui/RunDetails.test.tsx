@@ -555,6 +555,7 @@ describe("Review panel", () => {
       problem: `A second formatMm. ${XSS}`,
       fix: "Import the shared one.",
       covered_by: null,
+      weight: "main" as const,
     };
     const review = REVIEW("changes_requested");
     reports.review = {
@@ -594,6 +595,43 @@ describe("Review panel", () => {
     await waitFor(() => {
       expect(within(details()).queryByText(title)).toBeNull();
     });
+  });
+
+  it("shows follow-ups apart from the problems sent back, and counts them", async () => {
+    const when = `Opens **it** while loading. ${XSS}`;
+    const edge = {
+      kind: "breaks" as const,
+      file: "form.tsx",
+      location: "Form",
+      against: { file: "list.tsx", location: "12" },
+      problem: "Misses the preset.",
+      when,
+      fix: "Wait for the query.",
+      covered_by: null,
+      weight: "edge" as const,
+    };
+    const review = REVIEW("approved");
+    reports.review = { ...review, product_problems: [edge] };
+    stored = [step("review", "passed")];
+    await showLive();
+    await tab(/Review/);
+    const list = await within(details()).findByRole("list", {
+      name: "Follow-ups",
+    });
+    expect(list.children).toHaveLength(1);
+    expect(list).toHaveTextContent("Follow-up");
+    expect(within(list).getByText(when)).toBeInTheDocument(); // plain text
+    expect(details().querySelector("script")).toBeNull();
+    expect(details()).toHaveTextContent(/of \d+ met · 1 follow-up/);
+    const title = "Problems with the rest of the product";
+    expect(within(details()).queryByText(title)).toBeNull();
+
+    const main = { ...edge, weight: "main" as const };
+    reports.review = { ...review, product_problems: [main, edge] };
+    await emit(step("review", "passed"));
+    const back = await within(details()).findByRole("list", { name: title });
+    expect(back.children).toHaveLength(1);
+    expect(back).toHaveTextContent("Sent back");
   });
 
   it("says when nothing is outside the scope, and when there are no items", async () => {

@@ -2166,6 +2166,54 @@
         }
       }
     },
+    "/api/projects/{name}/follow-ups": {
+      "get": {
+        "summary": "List Follow Ups",
+        "description": "The edge cases the reviews of merged tickets found and didn't hold them for.",
+        "operationId": "list_follow_ups_api_projects__name__follow_ups_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowUpList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{name}/runs/{run_id}/events": {
       "get": {
         "summary": "List Events",
@@ -5711,6 +5759,82 @@
         ],
         "title": "FailedCommandView"
       },
+      "FollowUp": {
+        "properties": {
+          "ticket_id": {
+            "type": "string",
+            "title": "Ticket Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "breaks",
+              "duplicates",
+              "contradicts"
+            ],
+            "title": "Kind"
+          },
+          "file": {
+            "type": "string",
+            "title": "File"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "against": {
+            "$ref": "#/components/schemas/Evidence"
+          },
+          "problem": {
+            "type": "string",
+            "title": "Problem"
+          },
+          "when": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "When"
+          },
+          "fix": {
+            "type": "string",
+            "title": "Fix"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ticket_id",
+          "kind",
+          "file",
+          "location",
+          "against",
+          "problem",
+          "when",
+          "fix"
+        ],
+        "title": "FollowUp",
+        "description": "An edge case the review of a merged ticket found and didn't hold it for; untrusted."
+      },
+      "FollowUpList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FollowUp"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "FollowUpList"
+      },
       "GateReport": {
         "properties": {
           "name": {
@@ -6825,6 +6949,26 @@
               }
             ],
             "title": "Covered By"
+          },
+          "weight": {
+            "type": "string",
+            "enum": [
+              "main",
+              "edge"
+            ],
+            "title": "Weight",
+            "default": "main"
+          },
+          "when": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "When"
           }
         },
         "type": "object",

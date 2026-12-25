@@ -170,10 +170,11 @@ def _review(attempt: Attempt) -> Found:
         names.append(f"scope {finding.file}")
         texts.append((f"Outside the scope: {finding.file}", finding.reason))
     for p in report.product_problems or []:
-        if p.covered_by is None:
+        if p.sent_back:
             names.append(f"{p.kind} {p.file}")
             places = f"{p.file} · {p.location}\n{p.against.file} · {p.against.location}"
-            said_so = f"{p.problem}\n\n{places}\n\nFix: {p.fix}"
+            when = f"When: {p.when}\n\n" if p.when else ""
+            said_so = f"{p.problem}\n\n{places}\n\n{when}Fix: {p.fix}"
             texts.append((f"Problem with the rest of the product, {p.kind}", said_so))
     return "review_rejected", ", ".join(names), texts
 

@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux for every push and on macOS and Windows every night, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
 
-## T122 · Delete a project
-
-A project can be deleted from its card on Home, at the end of its Settings tab, and with `spool project delete`, also when it doesn't load. Its worktrees, marked branches, run log, workspace and caches go; the repository stays unless you tick the box and type the name, and only when nothing else uses its folder. It is refused while something works on the project, and what can't be deleted is named. Decisions 778 and 779; see [T122](docs/plan/T122-delete-a-project.md).
-
 ## Reviews build on each other
 
 A review could reject as out of scope what an earlier one had asked for, and two problems between the same files counted as no progress. Reviewer and implementer now get what earlier reviews of the ticket asked for, code never counts those files as out of scope, and a product problem only ends a ticket through the review retries. The resolver may write a note when only such problems are open. Decisions 781–783; see [unticketed](docs/plan/unticketed.md).
@@ -31,3 +27,7 @@ When no template fits, the plan names Python, Node or Rust and the packages. App
 ## T104 · The planner assigns screens to tickets
 
 With a UI spec, each planned ticket says in fields which screens it builds, and one says that it builds the app shell. Code checks them, adds a missing dependency on a new shell, and asks once more for a screen nobody builds. The draft is checked again against `UI.md` as it is now: an unknown screen blocks approval, the rest are warnings. The drawer, the banner and `spool plan show` show it. Decisions 792–794; see [T104](docs/plan/T104-the-planner-assigns-screens-to-tickets.md).
+
+## Only product problems that matter send a ticket back
+
+The reviewer labels each product problem `main` or `edge` and says when someone runs into it. Code sends back only `main` ones; a missing label counts as `main`. Edge cases are kept as follow-ups of the merged ticket: `spool run follow-ups`, the API, the review panel, the drawer and the Tickets tab. A block names only what the resolver did since a person last acted. Decisions 795–797; see [unticketed](docs/plan/unticketed.md).

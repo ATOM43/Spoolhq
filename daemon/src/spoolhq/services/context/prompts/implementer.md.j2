@@ -6,6 +6,9 @@
 {{ {"breaks": "It breaks something that works today", "duplicates": "It builds again something that already exists", "contradicts": "It goes against a recorded decision"}.get(p.kind, "It clashes with the rest of the product") }} ({{ p.kind }}): {{ p.problem }}
    - Where it is: {{ p.file | code }}, {{ p.location | code }}
    - What it clashes with: {{ p.against_file | code }}, {{ p.against_location | code }}
+{% if p.when | default("") %}
+   - When someone runs into it: {{ p.when | code }}
+{% endif %}
    - How to fix it: {{ p.fix }}
 {% endmacro %}
 You are implementing one ticket in this repository. The repository is checked out in your working directory, on a branch made for this ticket.

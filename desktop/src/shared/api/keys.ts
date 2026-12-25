@@ -9,6 +9,7 @@ export const queryKeys = {
   // Under the tickets' key: invalidating a project's tickets refreshes these too.
   plan: (project: string) => ["tickets", project, "plan"] as const,
   uiSpec: (project: string) => ["tickets", project, "ui-spec"] as const,
+  followUps: (project: string) => ["tickets", project, "follow-ups"] as const,
   ticket: (project: string, id: string) =>
     ["tickets", project, "detail", id] as const,
   review: (project: string, runId: number) =>

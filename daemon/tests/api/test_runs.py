@@ -38,6 +38,7 @@ ROUTES = [
     ("POST", "/api/projects/demo/tickets/T07/reject"),
     ("POST", "/api/projects/demo/tickets/T07/discard"),
     ("GET", "/api/projects/demo/runs/current"),
+    ("GET", "/api/projects/demo/follow-ups"),
 ]
 
 
@@ -357,6 +358,36 @@ def test_a_run_and_its_ticket_name_the_unverified_items(
         for path in (f"runs/{run.id}", "tickets/T01"):
             response = client.get(f"/api/projects/demo/{path}", headers=auth(token))
             assert response.json()["unverified"] == expected
+
+
+def test_follow_ups_lists_those_of_merged_tickets(
+    client: TestClient, token: str, workspace: Path
+) -> None:
+    log = _log(client, workspace)
+    path = "/api/projects/demo/follow-ups"
+    assert client.get(path, headers=auth(token)).json() == {"items": []}
+    run = log.start_run("T01")
+    attempt = log.start_attempt(run.id, AttemptKind.INITIAL, backend="fake")
+    said = {
+        "kind": "breaks",
+        "file": "a.py",
+        "location": "1",
+        "against": {"file": "b.py", "location": "2"},
+        "problem": "Misses the preset.",
+        "when": "Opens it while loading.",
+        "fix": "Wait for the query.",
+    }
+    write_artifact(
+        attempt,
+        ArtifactName.REVIEW,
+        json.dumps({"product_problems": [{**said, "weight": "edge"}, said]}),
+    )
+    log.finish_attempt(attempt.id, AttemptStatus.APPROVED)
+    assert client.get(path, headers=auth(token)).json() == {"items": []}  # not merged yet
+    log.set_run_status(run.id, RunStatus.DONE)
+    items = client.get(path, headers=auth(token)).json()["items"]
+    assert items == [{"ticket_id": "T01", **said}]
+    assert client.get("/api/projects/nope/follow-ups", headers=auth(token)).status_code == 404
 
 
 def test_an_attempt_carries_its_failure_class_and_repair(

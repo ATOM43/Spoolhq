@@ -100,4 +100,33 @@ describe("reviewLine", () => {
       text: `Review: ${label} · 1 of 2 met · ${count}`,
     });
   });
+
+  it("counts follow-ups apart from product problems", () => {
+    const edge = { weight: "edge", covered_by: null };
+    const report = {
+      verdict: "approved",
+      items: [{ result: "met" }],
+      scope_findings: [],
+      product_problems: [edge],
+    } as unknown as ReviewReport;
+    const line = "Review: approved · 1 of 1 met";
+    expect(reviewLine(report, false).text).toBe(`${line} · 1 follow-up`);
+    const both = {
+      ...report,
+      product_problems: [edge, edge, { ...edge, covered_by: "T12" }],
+    } as unknown as ReviewReport;
+    expect(reviewLine(both, false).text).toBe(
+      `${line} · 1 product problem · 2 follow-ups`,
+    );
+  });
+
+  it("calls unverified items beside a follow-up not verified, not failed", () => {
+    const report = {
+      verdict: "changes_requested",
+      items: [{ result: "met" }, { result: "not_checked" }],
+      scope_findings: [],
+      product_problems: [{ weight: "edge", covered_by: null }],
+    } as unknown as ReviewReport;
+    expect(reviewLine(report, false).tone).toBe("waiting");
+  });
 });

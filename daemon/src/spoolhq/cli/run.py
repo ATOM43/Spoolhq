@@ -152,6 +152,21 @@ def discard_command(project: ProjectArg, ticket: TicketArg) -> None:
     typer.echo(f"{ticket} discarded; it is ready again")
 
 
+@run_app.command("follow-ups")
+def follow_ups_command(project: ProjectArg) -> None:
+    """List the edge cases the reviews of merged tickets found and let through."""
+    found = _call("GET", f"{_base(project)}/follow-ups")["items"]
+    if not found:
+        typer.echo(f"no follow-ups in '{project}'")
+    for one in found:
+        against = one["against"]
+        places = f"{one['file']}:{one['location']} and {against['file']}:{against['location']}"
+        typer.echo(f"{one['ticket_id']} · {one['kind']} [{places}]")
+        for label in ("problem", "when", "fix"):
+            if one[label]:  # untrusted text, on one line
+                typer.echo(f"  {label}: {' '.join(one[label].split())}")
+
+
 @run_app.command("status")
 def status_command(project: ProjectArg) -> None:
     """Show the project's active run, or else the last ticket merged."""

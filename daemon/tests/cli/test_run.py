@@ -12,7 +12,8 @@ from spoolhq.cli.client import ApiClient
 from spoolhq.cli.main import app
 from spoolhq.services.agents import FakeRunner
 from spoolhq.services.projects import load_project, save_project
-from spoolhq.services.runloop import Agents
+from spoolhq.services.review import Evidence
+from spoolhq.services.runloop import Agents, FollowUp
 from tests.conftest import AGENT_FIXTURES, REVIEW_FIXTURES, patch_module, run_git
 
 runner = CliRunner()
@@ -44,6 +45,30 @@ def test_status_with_no_run(daemon: TestClient) -> None:
     result = runner.invoke(app, ["run", "status", "demo"])
     assert result.exit_code == 0
     assert result.output == "no active run in 'demo'\n"
+
+
+def test_follow_ups_prints_each_one_with_its_texts_on_one_line(
+    daemon: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    none = runner.invoke(app, ["run", "follow-ups", "demo"])
+    assert (none.exit_code, none.output) == (0, "no follow-ups in 'demo'\n")
+    against = Evidence("b.py", "2")
+    found = (
+        FollowUp(
+            "T02", "breaks", "a.py", "1", against, "Misses\nthe preset.", "Too soon.", "Wait."
+        ),
+        FollowUp("T01", "duplicates", "a.py", "f", against, "Again.", None, "Import it."),
+    )
+    monkeypatch.setattr("spoolhq.api.routers.runs.follow_ups", lambda log: found)
+    assert runner.invoke(app, ["run", "follow-ups", "demo"]).output.splitlines() == [
+        "T02 · breaks [a.py:1 and b.py:2]",
+        "  problem: Misses the preset.",
+        "  when: Too soon.",
+        "  fix: Wait.",
+        "T01 · duplicates [a.py:f and b.py:2]",
+        "  problem: Again.",
+        "  fix: Import it.",
+    ]
 
 
 @pytest.mark.integration

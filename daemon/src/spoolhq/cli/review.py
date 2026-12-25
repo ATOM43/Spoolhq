@@ -56,9 +56,12 @@ def _item(item: ItemVerdict) -> str:
 
 
 def _problem(p: ProductProblem) -> str:
-    mark = f"→ left for {p.covered_by}" if p.covered_by else "✗ sent back"
+    mark = "✗ sent back" if p.sent_back else f"→ left for {p.covered_by}"
+    if p.follow_up:
+        mark = "→ follow-up"
     places = f"{p.file}:{p.location} and {p.against.file}:{p.against.location}"
-    return f"{mark}: {p.kind} [{places}] — {p.problem} Fix: {p.fix}"
+    when = f" When: {p.when}" if p.when else ""
+    return f"{mark}: {p.kind} [{places}] — {p.problem}{when} Fix: {p.fix}"
 
 
 def describe(result: ReviewResult) -> list[str]:

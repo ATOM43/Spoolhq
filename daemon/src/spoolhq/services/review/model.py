@@ -22,6 +22,8 @@ ItemResult = Literal["met", "not_met", "not_checked"]
 ProblemKind = Literal["breaks", "duplicates", "contradicts"]
 """``breaks``: something else in the product stops working; ``duplicates``: it builds again
 what exists; ``contradicts``: it goes against a recorded decision."""
+ProblemWeight = Literal["main", "edge"]
+"""``main``: someone meets it in normal use; ``edge``: only in unusual circumstances."""
 
 
 class AssertionCheck(Protocol):
@@ -146,7 +148,20 @@ class ProductProblem:
     problem: str
     fix: str
     covered_by: str | None = None
-    """The open ticket the fix is left for; ``None``: sent back to be fixed now."""
+    """The open ticket the fix is left for."""
+    weight: ProblemWeight = "main"
+    when: str | None = None
+    """What someone does to run into it, as the reviewer says; None when it didn't."""
+
+    @property
+    def sent_back(self) -> bool:
+        """The one rule for what has to be fixed before the ticket merges."""
+        return self.weight == "main" and self.covered_by is None
+
+    @property
+    def follow_up(self) -> bool:
+        """Neither sent back nor left for another ticket: recorded, and the ticket merges."""
+        return self.weight == "edge" and self.covered_by is None
 
 
 @dataclass(frozen=True)
@@ -173,12 +188,12 @@ class ReviewResult:
     ignored: tuple[str, ...] = ()
     """What code ignored in the reviewer's answer: a stated verdict, dropped findings."""
     product_problems: tuple[ProductProblem, ...] = ()
-    """Those sent back and those left for another ticket (``covered_by``)."""
+    """Those sent back, those left for another ticket (``covered_by``) and the follow-ups."""
 
     def unmet(self) -> tuple[ItemVerdict, ...]:
         """The items that are not met or could not be checked."""
         return tuple(item for item in self.items if item.result != "met")
 
     def to_fix(self) -> tuple[ProductProblem, ...]:
-        """The product problems sent back, not left for another ticket."""
-        return tuple(p for p in self.product_problems if p.covered_by is None)
+        """The product problems sent back."""
+        return tuple(p for p in self.product_problems if p.sent_back)

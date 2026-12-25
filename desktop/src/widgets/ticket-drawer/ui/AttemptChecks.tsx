@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 
 import {
+  isFollowUp,
+  ProblemRow,
   useArtifact,
   useLiveStamps,
   type ArtifactStamps,
@@ -37,7 +39,7 @@ interface Props {
   attempt: TicketAttempt;
 }
 
-/** An attempt's gate and review summary, one line each (icon + text). The running
+/** An attempt's gate and review summary, one line each (icon + text), then its follow-ups. The running
  * attempt follows its live events, so a report written later replaces "waiting". */
 export function AttemptChecks(props: Props) {
   return props.attempt.status === "running" ? (
@@ -96,23 +98,36 @@ function Checks({
       </div>
     );
   }
+  const followUps = review.data?.product_problems?.filter(isFollowUp) ?? [];
   return (
-    <ul
-      aria-label={`Attempt ${String(attempt.number)} checks`}
-      className="flex flex-col gap-0.5 text-xs"
-    >
-      {[
-        gatesLine(gates.data ?? null, running),
-        reviewLine(review.data ?? null, running),
-      ].map(({ tone, text }) => {
-        const { icon: Icon, tone: colour } = LOOK[tone];
-        return (
-          <li key={text} className="flex items-center gap-1.5">
-            <Icon aria-hidden className={cn("size-3.5 shrink-0", colour)} />
-            {text}
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <ul
+        aria-label={`Attempt ${String(attempt.number)} checks`}
+        className="flex flex-col gap-0.5 text-xs"
+      >
+        {[
+          gatesLine(gates.data ?? null, running),
+          reviewLine(review.data ?? null, running),
+        ].map(({ tone, text }) => {
+          const { icon: Icon, tone: colour } = LOOK[tone];
+          return (
+            <li key={text} className="flex items-center gap-1.5">
+              <Icon aria-hidden className={cn("size-3.5 shrink-0", colour)} />
+              {text}
+            </li>
+          );
+        })}
+      </ul>
+      {followUps.length > 0 ? (
+        <ul
+          aria-label="Follow-ups"
+          className="mt-2 flex flex-col divide-y rounded-md border"
+        >
+          {followUps.map((problem, index) => (
+            <ProblemRow key={index} problem={problem} />
+          ))}
+        </ul>
+      ) : null}
+    </>
   );
 }

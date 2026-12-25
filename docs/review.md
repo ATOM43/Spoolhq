@@ -58,6 +58,8 @@ The reviewer's final message must end with one `<review>…</review>` block hold
       "location": "formatMm",
       "against": {"file": "frontend/src/shared/lib/format.ts", "location": "formatMm"},
       "problem": "Writes a second formatMm with the same behaviour as the shared one.",
+      "weight": "edge",
+      "when": "Changes the shared format and finds the home page unchanged.",
       "fix": "Delete the local formatMm and import it from @/shared/lib/format.",
       "covered_by": null
     }
@@ -67,7 +69,7 @@ The reviewer's final message must end with one `<review>…</review>` block hold
 
 - `items`: exactly one entry per "Done when" item, indices `1..N`, each once, in any order. `result` is `met`, `not_met` or `not_checked`. `reason` is required and non-empty, at most 1,000 characters.
 - `scope_findings`: one entry per change outside the ticket's scope; `[]` when there is none. Required, so a reviewer that skipped the check isn't read as "none".
-- `product_problems`: one entry per [clash with the rest of the product](#product-problems). Optional, `[]` by default, so a project's own prompt from before T120 keeps working. `problem` and `fix` are required, at most 1,000 characters each.
+- `product_problems`: one entry per [clash with the rest of the product](#product-problems). Optional, `[]` by default, so a project's own prompt from before T120 keeps working. `problem` and `fix` are required, at most 1,000 characters each. `weight` (`main` or `edge`) and `when` (what someone does to run into it, at most 300 characters) are optional: without a `weight` the problem counts as `main`, and an unknown one is an invalid answer.
 - It asks for no verdict, summary or score. A `verdict` in the answer is ignored, and recorded in `ignored`.
 
 `parse_review(final_text, n_items)` is pure and raises `InvalidReview` with one line per problem:
@@ -129,7 +131,22 @@ A change can meet every item and still harm the product: copy a helper that exis
 
 **Code checks each one** (749). It counts only if `file` is in the change, not [always in scope](#scope-findings) and not a lockfile SpoolHQ wrote, `against.file` existed at the merge base, both have a location, and they aren't the same place. For `breaks` and `duplicates`, `against` can't be one of SpoolHQ's notes files. Anything else is dropped, with the reason in `ignored`. As with evidence, only that a location is given is checked, not that it is right.
 
-**Sent back or left for a ticket** (750). A problem goes back to the implementer, with [its fix in the next prompt](context.md#problems-with-the-rest-of-the-product), through the ordinary review retries; it never counts as [no progress](run-loop.md#failure-classes), since two problems can name the same files (782). When `covered_by` names a ticket in the plan that isn't this one and isn't done, the merge goes on and that ticket's implementer gets the problem instead. A wrong `covered_by` is ignored and the problem goes back; `breaks` can never be left for later.
+**What matters is sent back** (796). The reviewer labels each problem, and code decides from the label alone:
+
+| `weight` | Means |
+| --- | --- |
+| `main` | Someone who uses the product normally gets a wrong result, an error or a dead end; stored data is lost or wrong, or there is a security hole, however rarely; a whole component, hook, query, endpoint or service is built again; a decision is broken |
+| `edge` | It takes unusual timing, a URL typed by hand, rare data or several unlikely conditions together; or only a message, a constant or a few lines are repeated |
+
+A problem goes back when it is `main` and not left for another ticket: `ProductProblem.sent_back`, the one rule that the verdict, the failure's id, the retry and the resolver use. No label means `main`, in an answer and in a stored review alike. A `contradicts` marked `edge` counts as `main`, with a line in `ignored`. An `edge` problem that no ticket covers is a [follow-up](#follow-ups): it never changes the verdict, uses a retry or holds the merge.
+
+**Sent back or left for a ticket** (750). A problem that counts goes back to the implementer, with [its fix in the next prompt](context.md#problems-with-the-rest-of-the-product), through the ordinary review retries; it never counts as [no progress](run-loop.md#failure-classes), since two problems can name the same files (782). When `covered_by` names a ticket in the plan that isn't this one and isn't done, the merge goes on and that ticket's implementer gets the problem instead. A wrong `covered_by` is ignored and the problem is treated as if it had none; a `main` `breaks` can never be left for later, an `edge` one can.
+
+### Follow-ups
+
+A follow-up is an `edge` problem in the approved review of a merged ticket (797). `follow_ups` (`services/runloop/product.py`) reads them from those reviews each time, newest merge first, as `left_for` does; nothing is stored a second time, and a file that can't be read is skipped with a log line. A ticket that isn't merged has none, and when a review sends a ticket back for something else, the implementer isn't told about its `edge` problems.
+
+`spool run follow-ups <project>` and `GET /api/projects/{name}/follow-ups` list them with the ticket, both places, the problem, when it happens and the fix. The app shows them in the review panel and the ticket drawer, apart from what was sent back, and for the whole project under "Follow-ups" in the Tickets tab. The summary of an unattended run says how many its tickets left. They can't be dismissed or turned into tickets yet.
 
 ## The verdict
 
@@ -137,12 +154,12 @@ A change can meet every item and still harm the product: copy a helper that exis
 
 | When | Verdict |
 | --- | --- |
-| every item `met`, no scope finding, no product problem to fix | `approved` |
+| every item `met`, no scope finding, no product problem sent back | `approved` |
 | any item `not_met` | `changes_requested` |
 | any item `not_checked` | `changes_requested` |
 | any scope finding | `changes_requested` |
-| any product problem not left for another ticket | `changes_requested` |
-| a product problem left for another ticket | no effect |
+| any `main` product problem not left for another ticket | `changes_requested` |
+| a product problem left for another ticket, or a follow-up | no effect |
 | no items | `changes_requested` |
 | the answer was invalid twice | `needs_human` |
 
@@ -207,7 +224,7 @@ A project can override it with `<workspace>/prompts/reviewer.md.j2`, rendered wi
 | `spec` | `None`, or `text` and `note` (`None` unless it was cut) |
 | `product` | `None`, or `notes` (the notes files' paths) and `plan`, `related_tickets`, `progress_log`, `decisions`, `code_map`, each `None` or `text` and `note`. An override without it shows none of them |
 | `product_names` | The names of the blocks `product` has |
-| `asked_before` | A list, often empty: `attempt`, `kind`, `file`, `location`, `against_file`, `against_location`, `problem`, `fix`. An override without it leaves the reviewer untold, but code still drops findings on those files |
+| `asked_before` | A list, often empty: `attempt`, `kind`, `file`, `location`, `against_file`, `against_location`, `problem`, `when` (often empty), `fix`. An override without it leaves the reviewer untold, but code still drops findings on those files |
 | `diff` | The diff, trimmed if needed |
 
 An override from before T72 asks for the old `<verdict>` block, which is now invalid; update it to the answer above.
@@ -226,6 +243,7 @@ Reviews the committed work in `--path` (default: the project's repository) again
 ? not checked 3. `just test` passes — no gate ran
 ✗ outside the scope: backend/api.py — the ticket is frontend only
 → left for T12: duplicates [slugs.py:parse_slug and lib/text.py:slug] — It is slug again. Fix: Import slug from lib/text.
+→ follow-up: breaks [slugs.py:parse_slug and lib/url.py:12] — An empty title gives an empty link. When: Opens a draft without a title. Fix: Fall back to the id.
 verdict: changes_requested (item 2 is not met; item 3 could not be checked; outside the ticket's scope: backend/api.py)
 ```
 

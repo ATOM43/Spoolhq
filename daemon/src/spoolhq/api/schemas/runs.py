@@ -5,7 +5,14 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from spoolhq.services.runloop import Current, Merged, Resolution, describe, describe_lock
+from spoolhq.services.runloop import (
+    Current,
+    FollowUp,
+    Merged,
+    Resolution,
+    describe,
+    describe_lock,
+)
 from spoolhq.services.runs import Attempt, Run, RunPage, RunStats
 
 NOTE_MAX = 100_000
@@ -361,6 +368,11 @@ class RunList(BaseModel):
             for run in page.runs
         ]
         return cls(items=items, next_cursor=page.next_cursor)
+
+
+class FollowUpList(BaseModel):
+    items: list[FollowUp]
+    """Newest merge first."""
 
 
 class Shutdown(BaseModel):

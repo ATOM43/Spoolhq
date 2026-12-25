@@ -108,6 +108,9 @@ It says what the ticket's words refer to. It is not a list of things this ticket
 - problem with the rest of the product ({{ p.kind }}): {{ p.problem }}
   - in the change: {{ p.file | code }}, {{ p.location | code }}
   - it clashes with: {{ p.against_file | code }}, {{ p.against_location | code }}
+{% if p.when | default("") %}
+  - when someone runs into it: {{ p.when | code }}
+{% endif %}
   - the fix it asks for: {{ p.fix }}
 {% endfor %}
 </review>

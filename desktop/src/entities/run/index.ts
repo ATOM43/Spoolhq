@@ -22,6 +22,8 @@ export { useRunHistory, type RunRow } from "./model/history";
 export { runOutcome } from "./model/outcome";
 export { Outcome } from "./ui/Outcome";
 export { FailureBadge } from "./ui/Failure";
+export { ProblemRow } from "./ui/ProblemRow";
+export { followUpCount, isFollowUp, useFollowUps } from "./model/follow-ups";
 export { ResolutionChanges, Resolutions } from "./ui/Resolutions";
 export {
   artifactStamps,

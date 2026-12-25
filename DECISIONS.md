@@ -799,3 +799,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 793 · A screen without a ticket never costs the plan · docs/decisions/projects-tickets.md
 794 · A draft's screens are checked against `UI.md` as it is now, by who was done when it was made · docs/decisions/projects-tickets.md
 795 · A block names only what the resolver did since a person last acted · docs/decisions/runloop.md
+796 · Only a product problem that matters sends a ticket back; the reviewer labels it, code decides · docs/decisions/runloop.md
+797 · Follow-ups are read from the approved reviews of merged tickets, never stored again · docs/decisions/runloop.md

@@ -91,8 +91,9 @@ class ReviewReport:
     summary: str
     stopped: str | None
     product_problems: list[ProductProblem] | None = None
-    """Clashes with the rest of the product, sent back or left for another ticket
-    (``covered_by``). Null for a review from before T120."""
+    """Clashes with the rest of the product: left for another ticket (``covered_by``), else
+    sent back (``weight`` ``main``) or a follow-up (``edge``). Null for a review from before
+    T120."""
 
 
 @dataclass(frozen=True)
@@ -160,7 +161,9 @@ def item_result(item: dict[str, Any]) -> ItemResult:
     return result if result in ("met", "not_met") else "not_checked"
 
 
-def _problems(data: dict[str, Any]) -> list[ProductProblem] | None:
+def stored_problems(data: dict[str, Any]) -> list[ProductProblem] | None:
+    """The product problems of a stored ``review.json``; None for one from before T120. One
+    without a known weight counts as ``main``, so it is never let through."""
     if data.get("product_problems") is None:
         return None
     return [
@@ -172,6 +175,8 @@ def _problems(data: dict[str, Any]) -> list[ProductProblem] | None:
             problem=str(p["problem"]),
             fix=str(p["fix"]),
             covered_by=str(p["covered_by"]) if p.get("covered_by") else None,
+            weight="edge" if p.get("weight") == "edge" else "main",
+            when=str(p["when"]) if p.get("when") else None,
         )
         for p in data["product_problems"]
         if p["kind"] in get_args(ProblemKind)
@@ -215,7 +220,7 @@ def review_report(data: dict[str, Any]) -> ReviewReport:
         ignored=[str(line) for line in data.get("ignored") or []],
         summary=str(data.get("summary") or ""),
         stopped=None if verdict else str(data.get("run_outcome") or "error"),
-        product_problems=_problems(data),
+        product_problems=stored_problems(data),
     )
 
 

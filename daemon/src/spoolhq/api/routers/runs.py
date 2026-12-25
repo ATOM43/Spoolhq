@@ -20,6 +20,7 @@ from spoolhq.api.schemas.runs import (
     AttemptView,
     CurrentRun,
     Discarded,
+    FollowUpList,
     Reject,
     ResolutionView,
     RunDetail,
@@ -34,6 +35,7 @@ from spoolhq.services.runloop import (
     ReviewReport,
     RunLoop,
     diff_report,
+    follow_ups,
     gates_report,
     review_report,
     ticket_resolutions,
@@ -152,6 +154,12 @@ def get_run(name: ProjectName, run_id: int, request: Request) -> RunDetail:
         resolutions=[ResolutionView.of(r) for r in found],
         unverified=[UnverifiedView(**asdict(u)) for u in unverified_items(attempts)],
     )
+
+
+@router.get("/follow-ups")
+def list_follow_ups(name: ProjectName, request: Request) -> FollowUpList:
+    """The edge cases the reviews of merged tickets found and didn't hold them for."""
+    return FollowUpList(items=list(follow_ups(run_log(request, name))))
 
 
 EVENTS_LIMIT = 2000

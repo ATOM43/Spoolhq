@@ -281,7 +281,11 @@ def test_product_problems_are_checked_against_the_base_and_printed(
     answer = {
         "items": items,
         "scope_findings": [],
-        "product_problems": [problem, {**problem, "covered_by": "T08"}],
+        "product_problems": [
+            problem,
+            {**problem, "covered_by": "T08"},
+            {**problem, "weight": "edge", "when": "Slugs an empty title."},
+        ],
     }
     lines = (REVIEW_FIXTURES / "approve.jsonl").read_text(encoding="utf-8").splitlines()
     last = {**json.loads(lines[-1]), "result": f"<review>{json.dumps(answer)}</review>"}
@@ -295,6 +299,7 @@ def test_product_problems_are_checked_against_the_base_and_printed(
     said = "duplicates [slugs.py:parse_slug and lib.py:slug] — It is slug again. "
     assert f"✗ sent back: {said}Fix: Import slug from lib." in result.stdout
     assert f"→ left for T08: {said}" in result.stdout
+    assert f"→ follow-up: {said}When: Slugs an empty title. Fix: " in result.stdout
     assert "problems with the rest of the product: duplicates in slugs.py" in result.stdout
     assert result.exit_code == 1
     assert "\n<plan>\n" in agent.calls[0][0]
