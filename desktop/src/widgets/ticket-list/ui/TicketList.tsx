@@ -10,9 +10,14 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { usePlan, useGeneratePlan, type Plan } from "@/entities/plan";
+import {
+  isPlanning,
+  useGeneratePlan,
+  usePlan,
+  type Plan,
+} from "@/entities/plan";
 import type { ProjectDetail } from "@/entities/project";
-import { isPlannerRunning, isRunLive, useCurrentRun } from "@/entities/run";
+import { isRunLive, useCurrentRun } from "@/entities/run";
 import {
   STATUS_LOOK,
   useTickets,
@@ -36,6 +41,7 @@ import {
   type Filters,
 } from "../model/groups";
 import { PlanBanner } from "./PlanBanner";
+import { PlanningPanel } from "./PlanningPanel";
 import { TicketRow } from "./TicketRow";
 
 const PROBLEM_TAG: Record<string, string> = {
@@ -76,17 +82,11 @@ export function TicketList({
   const plan = usePlan(project.name);
   const current = useCurrentRun(project.name).data;
   const running = isRunLive(current);
-  const planning = isPlannerRunning(current, plan.data?.state);
+  const planning = isPlanning(plan.data);
   const add = (
     <ReasonButton
       variant="outline"
-      reason={
-        planning
-          ? "Wait for the planner to finish"
-          : running
-            ? "Wait for the run to finish"
-            : null
-      }
+      reason={running ? "Wait for the run to finish" : null}
       onClick={onAdd}
     >
       <Plus aria-hidden />
@@ -123,46 +123,50 @@ export function TicketList({
       </div>
     );
   }
-  if (planning) {
-    return <Planning project={project.name} />;
-  }
-  if (tickets.data.tickets.length === 0 && plan.data.problems.length === 0) {
-    return project.has_spec ? (
-      <NoPlan project={project.name} add={add} />
-    ) : (
-      <EmptyState
-        icon={<FilePen aria-hidden />}
-        title="Write a spec and generate a plan, or add a ticket yourself."
-        description="The spec (CONTEXT.md) says what the project should do; a ticket you add runs without one."
-        action={
-          <span className="flex flex-wrap items-center justify-center gap-2">
-            <Button onClick={onOpenSpec}>Open Spec</Button>
-            {add}
-          </span>
-        }
-      />
-    );
-  }
+  const empty =
+    tickets.data.tickets.length === 0 && plan.data.problems.length === 0;
   return (
-    <Board
-      project={project}
-      plan={plan.data}
-      tickets={tickets.data.tickets}
-      add={add}
-      onOpen={onOpen}
-    />
+    <div className="flex flex-col gap-4">
+      <PlanningPanel project={project} plan={plan.data} hasTickets={!empty} />
+      {!empty ? (
+        <Board
+          project={project}
+          plan={plan.data}
+          planning={planning}
+          tickets={tickets.data.tickets}
+          add={add}
+          onOpen={onOpen}
+        />
+      ) : planning ? null : project.has_spec ? (
+        <NoPlan project={project.name} add={add} />
+      ) : (
+        <EmptyState
+          icon={<FilePen aria-hidden />}
+          title="Write a spec and generate a plan, or add a ticket yourself."
+          description="The spec (CONTEXT.md) says what the project should do; a ticket you add runs without one."
+          action={
+            <span className="flex flex-wrap items-center justify-center gap-2">
+              <Button onClick={onOpenSpec}>Open Spec</Button>
+              {add}
+            </span>
+          }
+        />
+      )}
+    </div>
   );
 }
 
 function Board({
   project,
   plan,
+  planning,
   tickets,
   add,
   onOpen,
 }: {
   project: ProjectDetail;
   plan: Plan;
+  planning: boolean;
   tickets: Ticket[];
   add: ReactNode;
   onOpen: (id: string) => void;
@@ -174,14 +178,20 @@ function Board({
   const shown = tickets.filter((ticket) => matches(ticket, filters));
   const statuses = new Map(tickets.map((t) => [t.id, t.meta.status]));
   const tags = problemTags(plan);
+  // While re-planning the state is `planning`, and the drafts are still there to read.
+  const drafts =
+    plan.state === "draft" ||
+    (plan.state === "planning" &&
+      tickets.some((ticket) => ticket.meta.status === "draft"));
   const filtered = filters.search !== "" || filters.phase !== "";
 
   return (
     <div className="flex flex-col gap-4">
-      {plan.state === "draft" ? (
+      {drafts ? (
         <PlanBanner
           project={project.name}
           plan={plan}
+          planning={planning}
           tickets={tickets}
           onOpen={onOpen}
         />
@@ -352,35 +362,6 @@ function Group({
       </tr>
       {open ? children : null}
     </tbody>
-  );
-}
-
-/** The planner is drafting tickets: skeleton rows and its latest progress line. */
-function Planning({ project }: { project: string }) {
-  const current = useCurrentRun(project);
-  const progress =
-    current.data?.run?.kind === "plan"
-      ? current.data.phases.at(-1)?.text
-      : null;
-  return (
-    <div className="flex flex-col gap-4" aria-busy="true">
-      <div
-        role="status"
-        className="flex items-center gap-2 rounded-lg border border-accent/30 bg-accent/10 p-4 text-sm"
-      >
-        <LoaderCircle aria-hidden className="size-4 animate-spin text-accent" />
-        <span className="font-medium">Planner is running</span>
-        {progress ? <span className="text-ink-muted">· {progress}</span> : null}
-      </div>
-      <ul aria-hidden className="flex flex-col gap-2">
-        {[0, 1, 2, 3, 4].map((row) => (
-          <li
-            key={row}
-            className="h-9 animate-pulse rounded-md bg-surface-sunken"
-          />
-        ))}
-      </ul>
-    </div>
   );
 }
 

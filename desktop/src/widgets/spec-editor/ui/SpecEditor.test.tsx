@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ProjectDetail } from "@/entities/project";
-import type { CurrentRun } from "@/entities/run";
+import type { Plan } from "@/entities/plan";
 import { api, DaemonError } from "@/shared/api";
 
 import { AUTOSAVE_MS } from "../model/autosave";
@@ -65,12 +65,24 @@ function conflict(content: string, etag: string) {
   });
 }
 
-function show(project: ProjectDetail = PROJECT, run?: CurrentRun) {
+const PLAN_RUN: NonNullable<Plan["run"]> = {
+  id: 2,
+  attempt: 1,
+  status: "running",
+  reason: null,
+  started_at: "2026-11-01T12:00:00Z",
+  ended_at: null,
+};
+let planRun: Plan["run"];
+
+function show(project: ProjectDetail = PROJECT) {
+  const onViewPlan = vi.fn();
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <SpecEditor project={project} run={run} onViewPlan={vi.fn()} />
+      <SpecEditor project={project} onViewPlan={onViewPlan} />
     </QueryClientProvider>,
   );
+  return onViewPlan;
 }
 
 const source = () => screen.findByLabelText("CONTEXT.md source");
@@ -85,12 +97,21 @@ describe("Spec tab", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     disk = "# Objective\nShip it.";
+    planRun = null;
     GET.mockImplementation((path) =>
       path === "/api/agents"
         ? withEtag(READY_AGENTS, "")
         : path === "/api/settings"
           ? withEtag({ secrets: {} }, "")
-          : withEtag({ content: disk }, '"e1"'),
+          : path === "/api/projects/{name}/plan"
+            ? withEtag(
+                {
+                  state: planRun?.status === "running" ? "planning" : "none",
+                  run: planRun,
+                },
+                "",
+              )
+            : withEtag({ content: disk }, '"e1"'),
     );
     PUT.mockImplementation(() => withEtag({}, '"e2"'));
     POST.mockImplementation(() => withEtag({ run_id: 1 }, ""));
@@ -195,36 +216,21 @@ describe("Spec tab", () => {
   });
 
   it("shows the planner's failure with Retry", async () => {
-    show(PROJECT, {
-      project: "demo",
-      active: false,
-      working: false,
-      run: {
-        id: 2,
-        kind: "plan",
-        ticket_id: "plan",
-        status: "blocked",
-        reason: "the planner returned no tickets",
-        started_at: "2026-11-01T12:00:00Z",
-        ended_at: "2026-11-01T12:01:00Z",
-        reset_at: null,
-        progress_note: null,
-      },
-      attempts: 1,
-      input_tokens: 0,
-      output_tokens: 0,
-      cost_micro_usd: null,
-      phases: [],
-      last_merged: null,
-      latest_seq: 9,
-    });
+    planRun = { ...PLAN_RUN, status: "blocked", reason: "no tickets" };
+    show();
     expect(
-      await screen.findByText(
-        "Planning failed: the planner returned no tickets",
-      ),
+      await screen.findByText("Planning failed: no tickets"),
     ).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(POST).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers the way to the plan's own run while the planner works", async () => {
+    planRun = PLAN_RUN;
+    const onViewPlan = show();
+    await userEvent.click(await screen.findByRole("button", { name: "View" }));
+    expect(onViewPlan).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Generate plan" })).toBeNull();
   });
 
   it("becomes Re-plan once a plan exists, and is off while a draft waits", async () => {

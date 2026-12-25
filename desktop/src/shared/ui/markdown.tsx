@@ -10,12 +10,20 @@ const PLUGINS = [remarkGfm];
  * transform, which empties anything but http(s), mailto, tel and relative URLs, so
  * `javascript:` can't run. No `dangerouslySetInnerHTML` anywhere. GitHub-style markdown
  * (`remark-gfm`) adds tables and task lists, whose checkboxes are always disabled.
+ * `htmlAsText` shows raw HTML as the text it is instead of dropping it, where a reader
+ * must see all of it; without `rehype-raw` it is never parsed either way.
  */
-export function Markdown({ source }: { source: string }) {
+export function Markdown({
+  source,
+  htmlAsText = false,
+}: {
+  source: string;
+  htmlAsText?: boolean;
+}) {
   return (
     <div className="markdown text-sm">
       <ReactMarkdown
-        skipHtml
+        skipHtml={!htmlAsText}
         remarkPlugins={PLUGINS}
         urlTransform={defaultUrlTransform}
         components={{

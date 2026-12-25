@@ -44,7 +44,7 @@ The table in `services/scheduler/transitions.py` (`TRANSITIONS`) is the only pla
 
 ## Next ready ticket
 
-`next_ready(tickets)` returns the lowest-numbered ticket with status `ready` whose dependencies are all `done`, or `None`. `waiting_on(ticket, tickets)` lists the dependencies that are not done yet.
+`next_ready(tickets)` returns the lowest-numbered ticket with status `ready` whose dependencies are all `done`, or `None`. The tickets must be a valid graph, except that a mistake in a draft (an unknown dependency, or a cycle through it) doesn't stop the others: drafts can appear while tickets run. `waiting_on(ticket, tickets)` lists the dependencies that are not done yet.
 
 On the dashboard plan (every ticket `ready`) the order starts T01, then T02 once T01 is done (T05 also depends only on T01, but T02 is lower), then T03 once T01, T02 and T05 are done.
 

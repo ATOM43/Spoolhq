@@ -6,7 +6,8 @@ run on a real change: the failing version fails the test gate. Reviewer transcri
 their review's items from the prompt's "Done when" list, so they fit any ticket. The
 planner always returns the same three-ticket plan, after a design run that finds no UI
 (so a dev project with reference images can't plan); asked to draft tickets, it returns one
-draft built from the request, or two linked drafts when the request says "split".
+draft built from the request, or two linked drafts when the request says "split". Only
+``ui-spec`` gets a real UI spec, slowly enough to watch the planning panel.
 """
 
 import json
@@ -31,6 +32,7 @@ SCENARIOS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "blocked": (("implement-failing.jsonl",), ("review-approve.jsonl",)),
     "plan": (("implement.jsonl",), ("review-approve.jsonl",)),
     "ticket-draft": (("implement.jsonl",), ("review-approve.jsonl",)),
+    "ui-spec": (("implement.jsonl",), ("review-approve.jsonl",)),
 }
 
 _DONE_WHEN = re.compile(r"<done_when>(.*?)</done_when>", re.DOTALL)
@@ -102,6 +104,20 @@ def fill_drafts(prompt: str, transcript: str) -> str:
     return text.replace("@@DRAFTS@@", json.dumps(json.dumps({"drafts": drafts}))[1:-1])
 
 
+_NEXT_ID = re.compile(r"^New tickets take ids from T(\d+) upward", re.MULTILINE)
+_TICKET_ID = re.compile(r"\bT(\d+)\b")
+
+
+def fill_ui_spec(prompt: str, transcript: str) -> str:
+    """Like ``fill_drafts``, but the design run answers with a UI spec of two new screens,
+    and the plan's ids start at the next free one, so a second plan works too."""
+    if "\n<task>\n" in prompt and _REQUEST.search(prompt) is None:
+        return (SCENARIOS_DIR / "design.jsonl").read_text(encoding="utf-8")
+    if (first := _NEXT_ID.search(prompt)) is None:
+        return fill_drafts(prompt, transcript)
+    return _TICKET_ID.sub(lambda i: f"T{int(i[1]) + int(first[1]) - 1:02}", transcript)
+
+
 def dev_agents(scenario: str, *, delay_s: float = DELAY_S) -> Agents:
     """Fake runners for every role with ``scenario``'s transcripts; KeyError if unknown."""
     implementer, reviewer = SCENARIOS[scenario]
@@ -118,6 +134,10 @@ def dev_agents(scenario: str, *, delay_s: float = DELAY_S) -> Agents:
         implementer=runner(implementer),
         reviewer=runner(reviewer, review=True),
         planner=FakeRunner(
-            SCENARIOS_DIR / "plan.jsonl", delay_s=delay_s, cycle=True, render=fill_drafts
+            SCENARIOS_DIR / "plan.jsonl",
+            # Slow enough to watch the planning panel, and to cancel it.
+            delay_s=delay_s * 3 if scenario == "ui-spec" else delay_s,
+            cycle=True,
+            render=fill_ui_spec if scenario == "ui-spec" else fill_drafts,
         ),
     )

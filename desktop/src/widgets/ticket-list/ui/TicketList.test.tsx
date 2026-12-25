@@ -128,14 +128,9 @@ describe("Tickets tab", () => {
         case "/api/projects/{name}/plan":
           return ok(plan);
         case "/api/projects/{name}/runs/current":
-          // As the daemon answers: a run that is going, or the planner's run.
           return ok({
             active: running,
-            run: running
-              ? { kind: "ticket", status: "running" }
-              : plan.state === "planning"
-                ? { kind: "plan", status: "running" }
-                : null,
+            run: running ? { kind: "ticket", status: "running" } : null,
             phases: [],
           });
         case "/api/agents":
@@ -632,32 +627,6 @@ describe("Tickets tab", () => {
     expect(POST).toHaveBeenCalledWith("/api/projects/{name}/plan/generate", {
       params: { path: { name: "demo" } },
     });
-  });
-
-  it("shows skeleton rows while the planner runs", async () => {
-    plan = { ...PLAN, state: "planning" };
-    show();
-    expect(await screen.findByText("Planner is running")).toBeInTheDocument();
-    expect(screen.queryByText("Cancel planning")).toBeNull();
-  });
-
-  it("leaves the skeleton once the planner's run ended, though the plan still says planning", async () => {
-    // T85: `planning` lasts until the planner's thread exits, just after its last event.
-    plan = { ...PLAN, state: "planning" };
-    tickets = [ticket("T01", "draft")];
-    const answer = GET.getMockImplementation();
-    GET.mockImplementation((path, init) =>
-      path === "/api/projects/{name}/runs/current"
-        ? ok({
-            active: false,
-            run: { kind: "plan", status: "done" },
-            phases: [],
-          })
-        : answer?.(path, init),
-    );
-    show();
-    expect(await screen.findByText("Title T01")).toBeInTheDocument();
-    expect(screen.queryByText("Planner is running")).toBeNull();
   });
 
   it("shows loading, then an error with Retry", async () => {

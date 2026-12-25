@@ -7,3 +7,4 @@ export {
   formatUsage,
   timeAgo,
 } from "./format";
+export { useNow } from "./use-now";

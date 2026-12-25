@@ -16,14 +16,18 @@ import {
   type ProjectDetail,
   type SpecFile,
 } from "@/entities/project";
-import { useGeneratePlan, usePlan } from "@/entities/plan";
-import type { CurrentRun } from "@/entities/run";
+import {
+  isPlanning,
+  planFailure,
+  useGeneratePlan,
+  usePlan,
+} from "@/entities/plan";
 import { useAgentBlocker } from "@/features/settings";
 import { Button, ConfirmDialog, Markdown } from "@/shared/ui";
 
 import { useSpecAutosave, type SaveState } from "../model/autosave";
 import { wordCount } from "../model/words";
-import { planBlocker, planState } from "../model/plan";
+import { planBlocker } from "../model/plan";
 import { PlanButton, PlanFailure } from "./PlanBar";
 
 export const STARTER_OUTLINE = `# Objective
@@ -64,7 +68,6 @@ const SAVE_LOOK: Record<SaveState, { icon: ReactNode; label: string }> = {
 
 interface EditorProps {
   project: ProjectDetail;
-  run: CurrentRun | undefined;
   /** Planning… View: go to the Tickets tab. */
   onViewPlan: () => void;
 }
@@ -98,19 +101,18 @@ export function SpecEditor(props: EditorProps) {
 
 function Editor({
   project,
-  run,
   onViewPlan,
   loaded,
 }: EditorProps & { loaded: SpecFile }) {
   const draft = useSpecAutosave(project.name, loaded);
   const generate = useGeneratePlan(project.name);
   const [view, setView] = useState<View>("split");
-  const plan = planState(run, usePlan(project.name).data?.state);
+  const plan = usePlan(project.name).data;
   const agent = useAgentBlocker();
   const blocker = planBlocker(project, draft.text, draft.state) ?? agent;
   const look = SAVE_LOOK[draft.state];
   const failure =
-    generate.error?.message ?? (generate.isPending ? null : plan.failure);
+    generate.error?.message ?? (generate.isPending ? null : planFailure(plan));
   const start = () => {
     generate.mutate();
   };
@@ -188,7 +190,7 @@ function Editor({
         </Button>
         <PlanButton
           project={project}
-          plan={plan}
+          planning={isPlanning(plan)}
           blocker={blocker}
           pending={generate.isPending}
           onGenerate={start}
@@ -211,10 +213,6 @@ function Editor({
         }}
       />
       <div className="flex flex-col gap-2 px-6 py-2 empty:hidden">
-        {plan.planning && plan.progress ? (
-          <p className="text-sm text-ink-muted">{plan.progress}</p>
-        ) : null}
-
         {draft.conflict ? (
           <div
             role="alert"

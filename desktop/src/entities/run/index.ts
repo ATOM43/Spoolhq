@@ -16,7 +16,8 @@ export {
   type LoadProgress,
   type RunEvent,
 } from "./model/events";
-export { isPlannerRunning, isRunLive } from "./model/live";
+export { isRunLive } from "./model/live";
+export { toolTarget } from "./model/target";
 export { useRunHistory, type RunRow } from "./model/history";
 export { runOutcome } from "./model/outcome";
 export { Outcome } from "./ui/Outcome";

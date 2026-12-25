@@ -32,6 +32,18 @@ describe("Markdown", () => {
     expect(click.defaultPrevented).toBe(true); // never navigates the webview
   });
 
+  it("htmlAsText shows raw HTML as text, still inert", () => {
+    const { container } = render(
+      <Markdown
+        source={"a <img src=x onerror=pwn()> b\n\n<script>pwn()</script>"}
+        htmlAsText
+      />,
+    );
+    expect(container).toHaveTextContent("a <img src=x onerror=pwn()> b");
+    expect(container).toHaveTextContent("<script>pwn()</script>");
+    expect(container.querySelector("img, script")).toBeNull();
+  });
+
   it("drops a javascript: image source too", () => {
     const { container } = render(
       <Markdown source="![x](javascript:alert(1))" />,

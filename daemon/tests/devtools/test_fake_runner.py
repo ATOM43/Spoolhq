@@ -183,6 +183,22 @@ def test_plan_gives_a_valid_three_ticket_draft(plan_project: Path, token: str) -
     assert (plan["state"], plan["ticket_count"], plan["problems"]) == ("draft", 3, [])
 
 
+def test_ui_spec_writes_a_spec_and_plans_again_after_it(ui_project: Path, token: str) -> None:
+    settings = load_settings()
+    app = create_app(settings, token=token, agents=dev_agents("ui-spec", delay_s=0))
+    base = "/api/projects/demo/plan"
+    with TestClient(app, base_url=f"http://127.0.0.1:{settings.port}") as client:
+        for tickets in (["T01", "T02", "T03"], ["T01", "T02", "T03", "T04", "T05", "T06"]):
+            assert client.post(f"{base}/generate", headers=auth(token)).status_code == 202
+            client.app.state.plans.wait("demo", 30)  # type: ignore[attr-defined]
+            listed = client.get("/api/projects/demo/tickets", headers=auth(token)).json()
+            assert [ticket["id"] for ticket in listed["tickets"]] == tickets
+            client.post(f"{base}/approve", headers=auth(token)).raise_for_status()
+        spec = client.get(f"{base}/ui-spec", headers=auth(token)).json()
+    assert [screen["id"] for screen in spec["screens"]] == ["greeting", "greeting-history"]
+    assert spec["problems"] == []
+
+
 def test_ticket_draft_drafts_one_or_two_linked_tickets(run_project: Path, token: str) -> None:
     settings = load_settings()
     app = create_app(settings, token=token, agents=dev_agents("ticket-draft", delay_s=0))
@@ -204,9 +220,10 @@ def test_every_scenario_has_its_transcripts() -> None:
         "blocked",
         "plan",
         "ticket-draft",
+        "ui-spec",
     ]
     for implementer, reviewer in SCENARIOS.values():
-        for name in (*implementer, *reviewer, "plan.jsonl", "ticket-draft.jsonl"):
+        for name in (*implementer, *reviewer, "plan.jsonl", "ticket-draft.jsonl", "design.jsonl"):
             assert (fake_runner.SCENARIOS_DIR / name).is_file()
 
 

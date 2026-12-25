@@ -34,7 +34,9 @@ The OpenAPI schema is at `/openapi.json` and `/docs` while the daemon runs. The 
 | `PUT /api/projects/{name}/tickets/{id}` | `{"meta", "body"}` with `If-Match`; see [Editing a ticket](#editing-a-ticket) |
 | `POST /api/projects/{name}/tickets/{id}/unblock` | `{"note", "reset_retries"}`: continue a blocked ticket's run with a new attempt whose prompt has the note (`note` 1 character or more, else 422; `reset_retries` default true gives the run its full gate and review retries again; 409 `not_blocked`) |
 | `POST /api/projects/{name}/tickets/{id}/approve` (`/integrate`), `/reject`, `/discard` | see [run-loop.md](run-loop.md#api-and-cli) |
-| `GET /api/projects/{name}/plan` | the [plan summary](#plan-summary): `state`, `generated_at`, `ticket_count`, `total_h`, `problems` |
+| `GET /api/projects/{name}/plan` | the [plan summary](#plan-summary): `state`, `generated_at`, `ticket_count`, `total_h`, `problems`, `run` |
+| `GET /api/projects/{name}/plan/ui-spec` | the [plan's UI spec](#the-plans-ui-spec) in parts; 404 without one |
+| `POST /api/projects/{name}/plan/cancel` | stops the planner and returns its run; 409 `conflict` when none is running ([planner.md](planner.md#api)) |
 | `POST /api/projects/{name}/plan/generate`, `/plan/approve` | see [planner.md](planner.md#api); approve answers 409 `plan_invalid` with the problems while [any exist](#plan-summary) |
 | `POST /api/projects/{name}/run/next`, `/run/all`, `/run/ticket/{id}` | start a run (201); 409 `conflict` naming the role when [a role can't run](run-loop.md#every-role-is-checked), as for `run/resume`, unblock and reject |
 | `POST /api/projects/{name}/run/pause`, `/run/resume`, `/run/cancel` | the current run (or `?run_id=`) |
@@ -122,6 +124,7 @@ Stack commands are optional in `project.yaml`. Without a `test` command a projec
 | `generated_at` | when the planner last wrote the plan (`.spoolhq/plan.json`), or null |
 | `ticket_count`, `total_h` | the drafts and their summed estimate while the plan is a draft (what approving moves), every ticket otherwise |
 | `problems` | each `{code, message, ticket_ids}`, in this order: `invalid_ticket` (a file that doesn't load; `ticket_ids` from its file name), `unknown_dependency` (the ticket and the missing id), `cycle` (its members in work order, from the lowest id: `T07`, `T08`, `T09` for T07 → T08 → T09 → T07), `duplicate_id`, `missing_done_when` (a ticket that isn't done and has no "Done when" items) |
+| `run` | the planner's latest run, or null: `{id, attempt, status, reason, started_at, ended_at}`. `runs/current` may be a ticket's run at the same time, so follow the planner here. The acceptance-case run after an approval is not one of these |
 
 `POST …/plan/approve` checks the same problems first. With any, it answers 409 and changes no file:
 
@@ -130,6 +133,20 @@ Stack commands are optional in `project.yaml`. Without a `test` command a projec
 ```
 
 Without problems every draft becomes `ready` (200 `{"approved": [...]}`); with no drafts it is 409 `conflict` "nothing to approve".
+
+## The plan's UI spec
+
+`GET /api/projects/{name}/plan/ui-spec` reads the workspace's [`UI.md`](ui-spec.md), also while the planner still works. All of it is untrusted text: show it as text or as Markdown without HTML.
+
+| Field | |
+| --- | --- |
+| `path`, `summary` | the file, and the counts (`UI spec: 6 screens (…), 1 assumption`), or null when it can't be read |
+| `no_ui` | the reason when the task has no UI, else null |
+| `sections` | the shared sections as `{name, text}` in the file's order |
+| `screens` | each `{id, status, route, references: [{path, mark}], text}`, without the field lines in `text` |
+| `raw`, `problems` | an edited file with errors: its whole text, and each `{line, message}`. A missing image or source file is only a problem; the parts are still there |
+
+404 `not_found` when there is no `UI.md` yet, or when `context.ui_spec` is off.
 
 ## Testing a secret
 

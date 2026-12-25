@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isPlannerRunning, isRunLive } from "./live";
+import { isRunLive } from "./live";
 import type { CurrentRun } from "./queries";
 
 function current(
@@ -47,36 +47,5 @@ describe("isRunLive", () => {
     expect(isRunLive(current(false, { status: "running" }))).toBe(false);
     expect(isRunLive(current(true, null))).toBe(false);
     expect(isRunLive(undefined)).toBe(false);
-  });
-});
-
-describe("isPlannerRunning", () => {
-  const planRun = (status: string) => current(false, { kind: "plan", status });
-
-  it("is the planner while its run runs and the plan says planning", () => {
-    expect(isPlannerRunning(planRun("running"), "planning")).toBe(true);
-  });
-
-  it("is not the acceptance-case writer that approving starts", () => {
-    expect(isPlannerRunning(planRun("running"), "approved")).toBe(false);
-  });
-
-  it.each(["done", "blocked", "cancelled", "interrupted"])(
-    "ends with a %s run even while the plan still says planning",
-    (status) => {
-      expect(isPlannerRunning(planRun(status), "planning")).toBe(false);
-    },
-  );
-
-  it("lets one answer decide while the other loads", () => {
-    expect(isPlannerRunning(planRun("running"), undefined)).toBe(true);
-    expect(isPlannerRunning(undefined, "planning")).toBe(true);
-    expect(isPlannerRunning(undefined, undefined)).toBe(false);
-  });
-
-  it("is not planning when the latest run is a ticket run", () => {
-    expect(
-      isPlannerRunning(current(true, { status: "running" }), "draft"),
-    ).toBe(false);
   });
 });

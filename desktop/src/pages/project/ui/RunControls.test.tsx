@@ -74,12 +74,16 @@ function current(run: Partial<Run> | null, active = true): CurrentRun {
   };
 }
 
-function show(detail: ProjectDetail, run: CurrentRun | undefined) {
+function show(
+  detail: ProjectDetail,
+  run: CurrentRun | undefined,
+  planning = false,
+) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <RunControls
         project="demo"
-        state={panelState(detail, run)}
+        state={panelState(detail, run, planning)}
         usage={formatUsage(run)}
         offline={null}
       />
@@ -124,11 +128,21 @@ describe("run controls", () => {
   });
 
   it("planning: Planner is running", () => {
-    show(
-      project({ total: 0 }),
-      current({ kind: "plan", ticket_id: "plan" }, false),
-    );
+    show(project({ total: 0 }), current(null, false), true);
     expectDisabled("Planner is running");
+  });
+
+  it("planning beside a ready ticket: Run next and Run all work", () => {
+    show(project({ next_ticket: "T01" }), current(null, false), true);
+    expect(button("Run next (T01)")).toBeEnabled();
+    expect(button("Run all")).toBeEnabled();
+  });
+
+  it("planning beside a running ticket: the header stays the ticket's", () => {
+    show(project(), current({ status: "running" }), true);
+    expect(button("Pause")).toBeEnabled();
+    expect(button("Cancel")).toBeEnabled();
+    expect(screen.queryByText("Planner is running")).toBeNull();
   });
 
   it("draft plan: Approve the plan first", () => {
@@ -274,8 +288,11 @@ describe("the tab a project opens on", () => {
 });
 
 describe("the guidance line", () => {
-  const line = (detail: ProjectDetail, run = current(null, false)) =>
-    guidance(detail, panelState(detail, run));
+  const line = (
+    detail: ProjectDetail,
+    run = current(null, false),
+    planning = false,
+  ) => guidance(detail, panelState(detail, run, planning));
 
   it("follows each state of the state table (screens spec, section 8)", () => {
     expect(line(project({ total: 0, has_spec: false }))).toBe(
@@ -284,12 +301,9 @@ describe("the guidance line", () => {
     expect(line(project({ total: 0 }))).toBe(
       "No plan yet · write the spec, then generate a plan",
     );
-    expect(
-      line(
-        project({ total: 0 }),
-        current({ kind: "plan", ticket_id: "plan" }, false),
-      ),
-    ).toBe("Planning · the planner is drafting tickets");
+    expect(line(project({ total: 0 }), current(null, false), true)).toBe(
+      "Planning · the planner is drafting tickets",
+    );
     expect(line(project({ total: 18, draft: 18, remaining_h: 38.5 }))).toBe(
       "Draft · 18 tickets · 38.5 h",
     );

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { RunEvent } from "@/entities/run";
 
-import { mergedCommit, stepStates, toolTarget, toRows } from "./transcript";
+import { mergedCommit, stepStates, toRows } from "./transcript";
 
 let seq = 0;
 const ev = (type: string, data: Record<string, unknown> = {}): RunEvent => {
@@ -17,15 +17,6 @@ const ev = (type: string, data: Record<string, unknown> = {}): RunEvent => {
     data,
   };
 };
-
-describe("toolTarget", () => {
-  it("takes the command, file or pattern, else the raw text", () => {
-    expect(toolTarget('{"command": "just test"}')).toBe("just test");
-    expect(toolTarget('{"file_path": "a.py", "content": "x"}')).toBe("a.py");
-    expect(toolTarget('{"pattern": "TODO"}')).toBe("TODO");
-    expect(toolTarget('{"command": "cut off')).toBe('{"command": "cut off');
-  });
-});
 
 describe("toRows", () => {
   it("shows SpoolHQ's formatting repair as its own row", () => {

@@ -2,9 +2,10 @@ import { History, LoaderCircle } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useRun, useRunEvents, type RunDetail } from "@/entities/run";
+import { useNow } from "@/shared/lib";
 import { Button } from "@/shared/ui";
 
-import { attemptsUsage, hasResult, useNow } from "../model/format";
+import { attemptsUsage, hasResult } from "../model/format";
 import { mergedCommit } from "../model/transcript";
 import { Failed } from "./Failed";
 import { ResultPanel } from "./ResultPanel";

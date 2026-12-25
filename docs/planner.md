@@ -202,6 +202,12 @@ On the next `generate`, every ticket is sorted into one of two groups:
 
 A missing or unreadable `plan.json` records nothing, so every draft is kept. If a kept ticket depends on a draft the new plan drops, the plan fails with a named error (and is retried once, like any invalid output).
 
+**The tickets may change while the planner works**, because ticket runs, edits and Add ticket go on beside it. The new tickets are therefore checked and written against the tickets that exist at that moment, under the project's edit lock and `.spoolhq/tickets.lock`, the locks every status change and new ticket takes too:
+
+- A draft that was edited, approved or added since stays as it is.
+- A new ticket whose number was taken since moves to the next free one, together with every mention of it in the new tickets. The result lists it: `T14 is now T16: the number was taken while planning`. An existing ticket never gets another number.
+- If the plan no longer fits the current tickets (a kept ticket depends on a draft it would delete, say), it fails with that error and changes nothing.
+
 **Writing is all-or-nothing.** Every new file (and `plan.json`) is first written as a hidden temp file next to its target; then the files being replaced or deleted are moved aside and the temp files renamed into place. Any error puts the old files back: `cannot write the plan; nothing changed: …`.
 
 ## Approval
@@ -245,9 +251,15 @@ Both need the token; errors use the [API's error format](api.md#errors).
 | --- | --- |
 | `POST /api/projects/{name}/plan/generate` | Body `{"template_description": null}` (optional). Checks the project, [the planner's agent](agents.md#is-a-role-ready), `CONTEXT.md` and the ticket files at once (404 for an unknown project, 409 for the rest), then starts the planner on the daemon's worker and returns **202** with `{"run_id", "run"}`. One plan per project at a time (409). |
 | `POST /api/projects/{name}/plan/approve` | 200 `{"approved": ["T01", …]}`, or 409 with the same message as the CLI: `plan_invalid` with the [problems](api.md#plan-summary) when the plan has any, else `conflict`. |
-| `GET /api/projects/{name}/plan` | The [plan summary](api.md#plan-summary): state, size and problems. |
+| `GET /api/projects/{name}/plan` | The [plan summary](api.md#plan-summary): state, size, problems and the plan's own run. |
+| `POST /api/projects/{name}/plan/cancel` | Asks the planner to stop and returns its run; the run ends as `cancelled` as soon as the agent is gone. 409 `conflict` when no plan is being generated. |
+| `GET /api/projects/{name}/plan/ui-spec` | The [UI spec in parts](api.md#the-plans-ui-spec), read from `UI.md`. |
 
-The planner's work is recorded in the [run log](runs.md) as a run of kind `plan` (ticket id `plan`) with one attempt of kind `plan` in `runs/plan/<NNN>/` (its transcript) and the attempt's usage (input, output and cache-read tokens, so `spool runs show` gives the weighted total the budget counts). The run ends `done` (`18 draft tickets written`), `blocked` with the error, or `cancelled` when the daemon stops.
+The planner's work is recorded in the [run log](runs.md) as a run of kind `plan` (ticket id `plan`) with one attempt of kind `plan` in `runs/plan/<NNN>/` (its transcript) and the attempt's usage (input, output and cache-read tokens, so `spool runs show` gives the weighted total the budget counts). The run ends `done` (`18 draft tickets written`), `blocked` with the error, or `cancelled` when you cancel it or the daemon stops.
+
+**Its steps** are `step` events like a ticket run's: `code_map`, `ui_spec`, `plan`, each `running`, then `passed`, `failed` or `skipped`. `attempt` counts how often the step's agent was asked (2 after an invalid answer), and a UI spec that needed no new run is `skipped` with `reused` saying why. The step that a cancel cut off ends as `skipped`. The agent's own events (`agent.tool_call` and the rest) are recorded as they come, so the app shows what it is doing.
+
+**Cancelling** stops only the planner. No ticket changes: the cancel is looked at again under the ticket lock, just before writing, and once the files are being written the plan finishes. A `UI.md` that was already written stays and is used again by the next plan. A code map that is being built finishes first (at most two minutes).
 
 ## Drafting tickets
 

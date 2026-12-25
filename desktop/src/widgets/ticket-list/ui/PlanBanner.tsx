@@ -13,6 +13,7 @@ import { formatTime, timeAgo } from "@/shared/lib";
 import { ConfirmDialog, ReasonButton, showToast } from "@/shared/ui";
 
 import { approvalSummary, hours } from "../model/groups";
+import { ReadUiSpec } from "./UiSpecView";
 
 const plural = (n: number, word: string) =>
   `${String(n)} ${word}${n === 1 ? "" : "s"}`;
@@ -62,11 +63,14 @@ function WarningList({
 export function PlanBanner({
   project,
   plan,
+  planning,
   tickets,
   onOpen,
 }: {
   project: string;
   plan: Plan;
+  /** The planner is drafting tickets again: nothing to approve or start yet. */
+  planning: boolean;
   tickets: readonly Ticket[];
   onOpen: (id: string) => void;
 }) {
@@ -170,10 +174,17 @@ export function PlanBanner({
           </p>
         ))}
       </div>
-      <div className="flex items-start gap-2">
+      <div className="flex flex-wrap items-start gap-2">
+        <ReadUiSpec project={project} />
         <ReasonButton
           variant="outline"
-          reason={generate.isPending ? "Starting the planner…" : agent}
+          reason={
+            planning
+              ? "Planner is running"
+              : generate.isPending
+                ? "Starting the planner…"
+                : agent
+          }
           onClick={() => {
             setConfirm("replan");
           }}
@@ -183,11 +194,13 @@ export function PlanBanner({
         </ReasonButton>
         <ReasonButton
           reason={
-            problems.length > 0
-              ? `Fix ${plural(problems.length, "problem")} first`
-              : approve.isPending
-                ? "Approving…"
-                : null
+            planning
+              ? "Planner is running"
+              : problems.length > 0
+                ? `Fix ${plural(problems.length, "problem")} first`
+                : approve.isPending
+                  ? "Approving…"
+                  : null
           }
           onClick={() => {
             setConfirm("approve");

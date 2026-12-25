@@ -493,3 +493,39 @@ describe("an action in flight", () => {
     expect(screen.getByRole("button", { name: "Pause" })).toBeEnabled();
   });
 });
+
+describe("a plan and a ticket run at once", () => {
+  it("the header follows the ticket, the panel the plan's own run", async () => {
+    runs.set(7, runOf());
+    current = currentOf(runs.get(7) ?? null, true);
+    plan = {
+      ...PLAN,
+      state: "planning",
+      run: {
+        id: 8,
+        attempt: 1,
+        status: "running",
+        reason: null,
+        started_at: "2026-12-06T10:01:00Z",
+        ended_at: null,
+      },
+    };
+    showPanel("/p/demo?tab=tickets");
+    expect(await screen.findByText(/^Running T01/)).toBeInTheDocument();
+    const panel = await screen.findByRole("region", { name: "Planning" });
+    expect(
+      within(panel).getByRole("button", { name: "Cancel planning" }),
+    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Pause" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
+    expect(screen.queryByText("Planner is running")).toBeNull();
+
+    // The ticket's run ends; the panel stays, and the next ticket can run.
+    runs.set(7, runOf({ status: "done", ended_at: "2026-12-06T10:05:00Z" }));
+    current = currentOf(runs.get(7) ?? null, false);
+    detail = project({ next_ticket: "T02" });
+    await emit(runStatus(7, "T01", "running", "done"));
+    expect(await runNext()).toBeEnabled();
+    expect(screen.getByRole("region", { name: "Planning" })).toBeVisible();
+  });
+});

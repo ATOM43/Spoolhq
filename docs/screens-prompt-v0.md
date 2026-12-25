@@ -151,13 +151,14 @@ No sidebar in v0. Home is the starting point; a project opens full width with a 
 #### Tickets tab
 One list that serves as plan review, board and approval queue.
 **Toolbar:** search · phase filter · "Show done" toggle · **Add ticket** (only before approval or for appending new work).
-**Draft banner** (only while the plan is a draft): "Draft plan · 24 tickets · 61 h · generated 3 min ago". If validation problems exist, they are listed in the banner as links ("Cycle T07 → T09 → T07", "T12 has no 'Done when'") that open the ticket. Primary **Approve plan** (D4), disabled with the problem count while problems exist. **Re-plan** secondary.
+**Draft banner** (only while the plan is a draft): "Draft plan · 24 tickets · 61 h · generated 3 min ago". If validation problems exist, they are listed in the banner as links ("Cycle T07 → T09 → T07", "T12 has no 'Done when'") that open the ticket. Primary **Approve plan** (D4), disabled with the problem count while problems exist. **Re-plan** secondary. **Read UI spec** when there is one: the same view in a dialog.
 **List:** grouped by status in this order — **Needs approval · Blocked · Running · Ready · Done** (and **Draft** before approval). Groups with no tickets are hidden; Done is collapsed by default. Each row: ticket chip · title · phase tag · dependency chips (met solid, unmet outlined) · estimate · review-required icon · attempts · usage · status badge · for blocked and needs-approval rows, the one-line reason. The first runnable Ready row is marked **Next**.
 Row click → ticket drawer. No drag and drop: status only changes through the run loop or drawer actions, so the list can never show an impossible state.
 **States:**
 - No spec: "Write a spec first; the planner turns it into tickets." **Open Spec**.
 - Spec but no plan: "No plan yet." **Generate plan**.
-- Planning: row skeletons with the planner's live log under the banner; **Cancel planning**.
+- Planning: a panel above the list, which stays complete and usable. One line while there are tickets, "Planning · Drafting tickets · 4:12" with **Details** and **Cancel planning** (D4); open, and alone, while there are none. Open it shows the steps (icon + label, name, time), the last five actions of the agent and, once written, the UI spec: assumptions first, then the screens. No transcript. Approve plan and Re-plan are disabled: "Planner is running".
+- Planner failed: the panel with the reason, **Retry**, **Dismiss**.
 - Filters with no results: "No tickets match." **Clear filters**.
 
 #### Run tab
@@ -206,7 +207,7 @@ Opening a project lands on the tab in the last column. Design every row for the 
 | --- | --- | --- | --- | --- | --- |
 | No spec | Disabled: "Write a spec first" | Starter outline | "Write a spec first" → Spec | "No runs yet" | Spec |
 | Spec, no plan | Disabled: "Generate a plan first" | Editor + Generate plan | "No plan yet" + Generate plan | "No runs yet" | Spec |
-| Planning | Disabled: "Planner is running" | Editor, "Planning… View" | Skeleton + live log | "No runs yet" | Tickets |
+| Planning | As without it; with no ticket that could run, disabled: "Planner is running" | Editor, "Planning… View" | Planning panel + list | As without it | As without it; Tickets when nothing runs |
 | Plan in draft | Disabled: "Approve the plan first" | Editor + Re-plan | Draft banner + list | "No runs yet" | Tickets |
 | Approved, idle | **Run next (T11)** / **Run all** | Editor + Re-plan | List | Last run + past runs | Tickets |
 | Running | Pause / Cancel | Editor | List, live row | Live run | Run |

@@ -1,5 +1,3 @@
-import { useEffect, useState } from "react";
-
 import { useRunLimits, type RunAttempt, type RunDetail } from "@/entities/run";
 import { formatUsage } from "@/shared/lib";
 
@@ -11,23 +9,6 @@ const BACKENDS: Record<string, string> = {
 
 export const backendLabel = (name: string | null | undefined): string | null =>
   name ? (BACKENDS[name] ?? name) : null;
-
-/** Now, every second while `ticking`. */
-export function useNow(ticking: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!ticking) {
-      return;
-    }
-    const timer = setInterval(() => {
-      setNow(Date.now());
-    }, 1000);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [ticking]);
-  return now;
-}
 
 /** Tokens for attempts on a subscription, USD for those that reported a cost. */
 export function attemptsUsage(attempts: readonly RunAttempt[]): string | null {

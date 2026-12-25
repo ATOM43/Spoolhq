@@ -1,5 +1,5 @@
 import type { ProjectDetail } from "@/entities/project";
-import { isPlannerRunning, isRunLive, type CurrentRun } from "@/entities/run";
+import { isRunLive, type CurrentRun } from "@/entities/run";
 import { formatTokens, formatUsage as formatProjectUsage } from "@/shared/lib";
 
 export type Tab = "spec" | "tickets" | "run" | "settings";
@@ -57,8 +57,8 @@ function idleReason(project: ProjectDetail): string {
 export function panelState(
   project: ProjectDetail,
   current: CurrentRun | undefined,
-  /** `GET …/plan`'s `state`, once loaded. */
-  planState?: string,
+  /** The planner is drafting tickets: only a reason when nothing could run anyway. */
+  planning = false,
 ): PanelState {
   if (project.settings_error) {
     return { kind: "idle", reason: "Fix project.yaml first", tab: "spec" };
@@ -89,11 +89,11 @@ export function panelState(
       tab: "run",
     };
   }
-  if (isPlannerRunning(current, planState)) {
-    return { kind: "idle", reason: "Planner is running", tab: "tickets" };
-  }
   if (project.next_ticket) {
     return { kind: "ready", next: project.next_ticket, tab: "tickets" };
+  }
+  if (planning) {
+    return { kind: "idle", reason: "Planner is running", tab: "tickets" };
   }
   const reason = idleReason(project);
   return {

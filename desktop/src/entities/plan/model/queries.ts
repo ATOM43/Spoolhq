@@ -4,6 +4,24 @@ import { api, body, queryKeys, type Schemas } from "@/shared/api";
 
 export type Plan = Schemas["PlanView"];
 export type PlanProblem = Schemas["PlanProblemView"];
+export type UiSpec = Schemas["PlanUiSpec"];
+
+/**
+ * Whether the planner is drafting tickets. The plan's state and its own run must agree:
+ * the state says `planning` until the planner's thread exits, just after the run's last
+ * event, so the run's status decides when it is over (T85).
+ */
+export function isPlanning(plan: Plan | undefined): boolean {
+  return plan?.state === "planning" && plan.run?.status === "running";
+}
+
+/** Why the latest plan run failed, or null. A cancelled one didn't fail. */
+export function planFailure(plan: Plan | undefined): string | null {
+  const run = plan?.run;
+  return run?.status === "blocked" || run?.status === "interrupted"
+    ? (run.reason ?? "the planner stopped")
+    : null;
+}
 
 /** The plan's state, size and problems. Its key sits under the project's tickets, so
  * the run events that refresh the tickets refresh it too. */
@@ -36,6 +54,35 @@ export function useGeneratePlan(project: string) {
         queryClient.invalidateQueries({ queryKey: queryKeys.projects }),
         queryClient.invalidateQueries({ queryKey: queryKeys.tickets(project) }),
       ]),
+  });
+}
+
+/** `GET …/plan/ui-spec`: the plan's UI spec in parts; an error (404) without one. */
+export function useUiSpec(project: string) {
+  return useQuery({
+    queryKey: queryKeys.uiSpec(project),
+    queryFn: () =>
+      body(
+        api.GET("/api/projects/{name}/plan/ui-spec", {
+          params: { path: { name: project } },
+        }),
+      ),
+    retry: false,
+  });
+}
+
+/** `POST …/plan/cancel`: asks the planner to stop; its run then ends as `cancelled`. */
+export function useCancelPlan(project: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      body(
+        api.POST("/api/projects/{name}/plan/cancel", {
+          params: { path: { name: project } },
+        }),
+      ),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.tickets(project) }),
   });
 }
 

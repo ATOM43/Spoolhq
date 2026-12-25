@@ -9,7 +9,7 @@ import {
   useSpec,
   type ProjectDetail,
 } from "@/entities/project";
-import { usePlan } from "@/entities/plan";
+import { isPlanning, usePlan } from "@/entities/plan";
 import { isRunLive, useCurrentRun, useDropRunEvents } from "@/entities/run";
 import { DaemonError } from "@/shared/api";
 import {
@@ -212,9 +212,9 @@ function Loaded({
     }
   };
 
-  const ready = !current.isPending && !spec.isPending;
   const plan = usePlan(project.name);
-  const state = panelState(project, current.data, plan.data?.state);
+  const ready = !current.isPending && !spec.isPending && !plan.isPending;
+  const state = panelState(project, current.data, isPlanning(plan.data));
   if (ready && chosen === null) {
     setChosen(state.tab); // opening lands on the state's tab (section 8), once
   }
@@ -300,7 +300,6 @@ function Loaded({
           >
             <SpecEditor
               project={project}
-              run={current.data}
               onViewPlan={() => {
                 setChosen("tickets");
               }}

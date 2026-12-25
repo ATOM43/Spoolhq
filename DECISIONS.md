@@ -775,3 +775,9 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 769 · Code finds the routes, and each must be accounted for · docs/decisions/projects-tickets.md
 770 · Specs are compared by code, by id, and only in their fields · docs/decisions/projects-tickets.md
 771 · A lockfile only SpoolHQ committed is never out of scope, decided by recorded hash · docs/decisions/runloop.md
+772 · A plan is made beside a ticket run, although only one agent writes code at a time · docs/decisions/projects-tickets.md
+773 · New tickets are checked against the current ones under the ticket lock · docs/decisions/projects-tickets.md
+774 · The planner's tickets give way when a number was taken · docs/decisions/projects-tickets.md
+775 · A mistake in a draft doesn't stop the tickets that are going · docs/decisions/runloop.md
+776 · A plan's run is marked, and the app follows that run · docs/decisions/runloop.md
+777 · The planning panel sits above the list and shows actions, not a transcript · docs/decisions/desktop.md

@@ -5,19 +5,17 @@ import type { ProjectDetail } from "@/entities/project";
 import { OpenSettingsLink } from "@/features/settings";
 import { Button, ConfirmDialog, ReasonButton } from "@/shared/ui";
 
-import type { PlanState } from "../model/plan";
-
-/** Generate plan / Re-plan, the planner's progress while it runs, and its failure. */
+/** Generate plan / Re-plan, or the way to the planning panel while the planner runs. */
 export function PlanButton({
   project,
-  plan,
+  planning,
   blocker,
   pending,
   onGenerate,
   onViewPlan,
 }: {
   project: ProjectDetail;
-  plan: PlanState;
+  planning: boolean;
   blocker: string | null;
   pending: boolean;
   onGenerate: () => void;
@@ -26,7 +24,7 @@ export function PlanButton({
   const [confirming, setConfirming] = useState(false);
   const replan = project.total > 0;
 
-  if (plan.planning) {
+  if (planning) {
     return (
       <span className="flex items-center gap-2 text-sm">
         <LoaderCircle aria-hidden className="size-4 animate-spin text-accent" />
