@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux for every push and on macOS and Windows every night, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
 
-## T127 · "No progress" compares what failed, and Rust tests are recognised
-
-A retry stops the ticket only when it fails on the same tests with the same messages as the attempt before; durations, line numbers and the like don't count. The reason names the tests. Failing tests of `cargo test` and nextest are listed, with their panic messages kept in long output, and the retry prompt says which are fixed, new and still failing. The retry limits are unchanged. Decisions 832–835; see [T127](docs/plan/T127-no-progress-compares-what-failed.md).
-
 ## T128 · The implementer can build and test Rust projects
 
 The implementer finds the crates the gates installed, read-only and offline, so `cargo test` works in its sandbox; a crates.io login is denied to it and to the gates. A `Cargo.lock` that cargo rewrote is put back by SpoolHQ and costs no attempt. An attempt whose agent could never run lint or test because packages were missing shows a warning. Checked with a real Codex run. Decisions 836–839; see [T128](docs/plan/T128-the-implementer-can-build-rust-projects.md).
@@ -31,3 +27,7 @@ Several blocked tickets are unblocked with one note, also during Run all; they w
 ## T109 · The smoke check confirms the app shell on every page
 
 In a project with a UI spec, the smoke command opens every page that has to be there and reports on it; the new `ui_shell` gate fails a finished page outside the shared app shell, with a second shell, or showing another screen, and names it. Unbuilt pages never fail, and a smoke command that reports nothing is "Not checked". `fastapi-react` writes the report. Agents are told the two markers. Decisions 855–859; see [T109](docs/plan/T109-the-smoke-check-confirms-the-app-shell.md).
+
+## macOS and Windows are green again
+
+The daemon tests pass on macOS and Windows again: line endings, a test id that was too long, and unlisted skips, all in the tests. Windows had run into its time limit; the suite starts a fifth fewer git processes, coverage is faster, and macOS no longer waits for name lookups. The tests also pass inside a Claude Code session. Decision 860; see [unticketed work](docs/plan/unticketed.md).

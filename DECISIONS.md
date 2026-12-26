@@ -863,3 +863,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 857 · Without a due shell, a page outside one is left out, not failed · docs/decisions/runloop.md
 858 · `gates.smoke.ui_report` turns a missing report into a failure · docs/decisions/projects-tickets.md
 859 · The prompts name the markers only where a page can be checked · docs/decisions/runloop.md
+860 · The daemon tests start less instead of being split, and their CI limit is 45 minutes · docs/decisions/core.md

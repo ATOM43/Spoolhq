@@ -407,3 +407,11 @@ A follow-up to [T95](T95-the-automatic-block-resolver.md).
 - **App.** "Interrupted T22" with Resume and Discard in the header and the Run tab, from one feature shared with Home. Decision 801.
 - **Left as it is.** The app looks only at a project's latest run. An older interrupted run behind a newer one doesn't show there; `spool run resume <project> --run <id>` or `spool run discard <project> <ticket>` ends it.
 - Tested with the fake runner across real daemon lifespans; no real model was run.
+
+## macOS and Windows are green again (2026-12-26)
+
+- **Linux.** Four new T109 tests skipped without being expected skips.
+- **Windows, tests only.** Four tests compared `\n` with the `\r\n` that `write_text` and git wrote; one test id was 100,000 characters long, over the limit of an environment variable. Three tests that need POSIX permissions and one that needs a named pipe are now expected skips; three symlink tests that were skipped on Windows run there.
+- **Time.** The Windows job ran into its limit of 30 minutes and hid these failures. Fewer git starts, git without its launcher and a faster coverage core; macOS no longer waits for a name lookup. The limit is 45 minutes. Decision 860.
+- **Claude Code sessions.** The suite passes in one: a fixture clears the `CLAUDE*` and `ANTHROPIC_*` variables.
+- No product bug was found; the two product changes only ask git less often.

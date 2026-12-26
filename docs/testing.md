@@ -47,17 +47,27 @@ daemon/tests/
 ### Daemon fixtures
 
 - `home` (autouse): points `SPOOLHQ_HOME` at a fresh tmp dir and clears every other `SPOOLHQ_*` variable, for every test. No test touches `~/.spoolhq`.
+- `no_claude_variables` (autouse): clears the `CLAUDE*` and `ANTHROPIC_*` variables, so the tests give the same result inside a Claude Code session; tests marked `real_agent` keep them for the CLI's login.
 - `projects_dir` (autouse): points `SPOOLHQ_PROJECTS_DIR` at a tmp dir (not created), so no test touches `~/spoolhq-projects`.
 - `git_repo`: a fresh repository with one commit on `main`, independent of the user's git config.
 - `client`: a FastAPI `TestClient` for the app, with a fixed test token (`token`).
 - `free_port`: an unused port on 127.0.0.1.
 - `plan_project`: `demo` with the dashboard spec as its `CONTEXT.md`; `dashboard_plan()` returns the recorded 18-ticket plan and `plan_transcript(path, plan)` writes a planner run ending with any plan.
+- `symlinks`: skips the test where the user may not make symlinks. GitHub's Windows runners can, so such a test isn't an expected skip.
 - `git_identity`: sets `GIT_AUTHOR_*` and `GIT_COMMITTER_*`, so commits work on a runner with no git config. `make_template(folder, contract=…, copier_yml=…, files=…)` writes a small Copier template whose commands run a passing `fake_tool.py` (`fixture_contract(test=None)` leaves one out); `make_git_template(tmp_path)` commits one into a local bare repo and returns its path and commit.
 - `run_project` / `run_client`: `demo` with the ready T07 fixture ticket and passing `fake_tool.py` gates, and an app whose run loop uses fake agents (for `tests/api/` and `tests/cli/`).
 
 ### Unit and integration tests
 
 Unit tests never use the network, a real model or the real home folder. Tests that start a subprocess or are slow are marked `@pytest.mark.integration` (or `pytestmark = pytest.mark.integration` for a whole file, as in `tests/cli/test_serve.py`). `just test` and CI run both.
+
+### Tests that pass on Linux and fail elsewhere
+
+- **Line endings:** `write_text` writes `\r\n` on Windows, and git there may have `core.autocrlf` on. Where bytes or a git diff count, pass `newline="\n"` (`commit_file` does) and use `isolated_git`.
+- **Git identity:** runners have none. A test that commits uses `git_identity`; try it with `GIT_CONFIG_GLOBAL` set to an empty file.
+- **Local HTTP servers:** `http.server.HTTPServer` looks up its own host name, 35 s on a macOS runner. Override `server_bind` as `tests/services/gates/fake_app.py` does.
+- **Test ids:** pytest puts the id in an environment variable, at most 32,767 characters on Windows. Give a parameter with long data its own `ids`.
+- **Processes:** starting one is slow on Windows; most of the suite's time there is git.
 
 ### Expected skips
 
@@ -86,7 +96,7 @@ Paths after `uv run --directory daemon` and `pnpm --dir desktop` are relative to
 
 ## Coverage
 
-- **Daemon: 85% line coverage, enforced.** `just test` runs pytest with `--cov=spoolhq --cov-report=term-missing --cov-fail-under=85`, so it (and CI) fails below the floor. The report lists the missing lines per file. Only `if TYPE_CHECKING:` blocks are excluded (`[tool.coverage.report]` in `daemon/pyproject.toml`); `# pragma: no cover` has no effect. The floor will be raised as the code grows.
+- **Daemon: 85% line coverage, enforced.** `just test` runs pytest with `--cov=spoolhq --cov-report=term-missing --cov-fail-under=85`, so it (and CI) fails below the floor. The report lists the missing lines per file. Coverage uses Python's `sys.monitoring` (`core = "sysmon"`), which finds the same lines without slowing the tests. Only `if TYPE_CHECKING:` blocks are excluded (`[tool.coverage.report]` in `daemon/pyproject.toml`); `# pragma: no cover` has no effect. The floor will be raised as the code grows.
 - **Desktop UI: reported, no threshold yet.** `just test` runs `vitest run --coverage` (v8 provider, settings in `desktop/vitest.config.ts`) and prints a table for `src/`.
 
 Running a single test or file with the commands above skips coverage, so the floor never fails a partial run. Add `--cov=spoolhq --cov-report=term-missing` (pytest) or `--coverage` (Vitest) to see it.

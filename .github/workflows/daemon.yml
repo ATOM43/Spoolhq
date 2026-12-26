@@ -50,7 +50,7 @@ jobs:
           github.event_name == 'workflow_dispatch' && '["macos-latest", "windows-latest"]' ||
           '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60 # to measure Windows, which ran into 30; the final value follows
+    timeout-minutes: 45 # Windows took 30 on a slow runner, macOS 15, Linux 6 (2026-12-26)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,12 +74,15 @@ jobs:
             if [ "$try" -lt 3 ]; then sleep $((try * 10)); fi
           done
           exit 1
-      # Git's bin\git.exe only starts mingw64\bin\git.exe. The tests start git 100,000 times,
-      # which is most of their time on Windows, so they call the real one.
+      # Git's bin\git.exe only starts the real one, in a folder that depends on Git's build.
+      # The tests start git 100,000 times, most of their time on Windows: they call that one.
       - name: Put git itself first on PATH
         if: runner.os == 'Windows'
         shell: bash
-        run: cygpath -w /mingw64/bin >> "$GITHUB_PATH"
+        run: |
+          folder=$(cygpath -u "$(git --exec-path)/../../bin")
+          test -x "$folder/git.exe"
+          cygpath -aw "$folder" | tee -a "$GITHUB_PATH"
       # SpoolHQ needs git 2.36 or newer (docs/git.md).
       - run: git --version
       # The gates' sandbox (docs/gates.md#sandbox). Ubuntu 24.04 lets only programs with an
