@@ -63,6 +63,7 @@ _SAID = {
     "declined": "new dependencies declined",
     "lock_failed": "the lock command failed",
     "locked": "lockfiles written and committed by SpoolHQ",
+    "cargo_restored": "a Cargo.lock that changed while the agent worked, put back by SpoolHQ",
     "restored": "lockfiles restored from main by SpoolHQ",
 }
 

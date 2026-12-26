@@ -332,7 +332,7 @@ def test_a_stamp_from_before_the_sandbox_installs_once_more(
 
 
 @pytest.mark.parametrize("sandboxed", [True, False])
-def test_the_implementer_is_told_where_the_gates_keep_pnpm(
+def test_the_implementer_is_told_where_the_gates_keep_its_tools(
     make_loop: LoopFactory,
     transcripts: Transcripts,
     tmp_path: Path,
@@ -355,8 +355,13 @@ def test_the_implementer_is_told_where_the_gates_keep_pnpm(
     loop, _ = make_loop([transcripts.implement()], [transcripts.review("approve")])
     run_once(loop)
     _, policy = loop.agents.implementer.calls[0]  # type: ignore[union-attr]
-    expected = tmp_path / "gate-cache" / "data" / "pnpm" if sandboxed else None
-    assert policy.pnpm_home == expected
+    data = tmp_path.resolve() / "gate-cache" / "data"
+    homes = {"PNPM_HOME": data / "pnpm", "CARGO_HOME": data / "cargo"} if sandboxed else {}
+    assert policy.tool_homes == homes
+    assert policy.tool_env()["CARGO_NET_OFFLINE"] == "true"
+    assert (str(data / "cargo" / "credentials.toml") in policy.denied_read_paths) is sandboxed
+    _, reviewing = loop.agents.reviewer.calls[0]  # type: ignore[union-attr]
+    assert reviewing.tool_homes == {} and reviewing.tool_env() == {}
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="bubblewrap exists only on Linux")

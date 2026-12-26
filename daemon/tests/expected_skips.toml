@@ -33,6 +33,16 @@ platforms = ["linux", "darwin", "win32"]
 reason = "Runs the real Codex CLI against a real model: it needs a login. Run by hand with SPOOLHQ_REAL_BACKENDS=codex and SPOOLHQ_CODEX_MODEL."
 
 [[daemon]]
+test = "tests/services/agents/test_real_commands.py::test_the_backend_builds_and_tests_a_rust_project_offline[claude]"
+platforms = ["linux", "darwin", "win32"]
+reason = "Runs the real claude CLI against a real model: it needs a logged-in account. Run by hand with SPOOLHQ_REAL_BACKENDS=claude."
+
+[[daemon]]
+test = "tests/services/agents/test_real_commands.py::test_the_backend_builds_and_tests_a_rust_project_offline[codex]"
+platforms = ["linux", "darwin", "win32"]
+reason = "Runs the real Codex CLI against a real model: it needs a login. Run by hand with SPOOLHQ_REAL_BACKENDS=codex and SPOOLHQ_CODEX_MODEL."
+
+[[daemon]]
 test = "tests/services/agents/test_real_run.py::test_real_run_creates_a_file_and_is_denied_python"
 platforms = ["linux", "darwin", "win32"]
 reason = "Runs the real claude CLI against a real model: it needs a logged-in account and costs tokens. Run by hand with SPOOLHQ_REAL_AGENT=1."
@@ -120,6 +130,11 @@ reason = "Runs gates in the real sandbox, bubblewrap, which exists only on Linux
 test = "tests/services/runloop/test_sandbox_run.py::test_a_whole_run_in_the_real_sandbox"
 platforms = ["darwin", "win32"]
 reason = "Runs a ticket in the real sandbox, bubblewrap, which exists only on Linux; macOS follows in T119."
+
+[[daemon]]
+test = "tests/services/agents/test_real_cargo.py::test_cargo_test_passes_offline_with_the_implementers_environment"
+platforms = ["darwin", "win32"]
+reason = "Takes the network away with bubblewrap, which exists only on Linux."
 
 # Windows behaviour: skipped on Linux and macOS.
 

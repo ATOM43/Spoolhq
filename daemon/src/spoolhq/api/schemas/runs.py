@@ -203,6 +203,7 @@ class AttemptLock(BaseModel):
         "lock_failed",
         "locked",
         "restored",
+        "cargo_restored",
     ]
     summary: str
     """One line: what happened, the dependencies, files, approver and SpoolHQ's commit."""
@@ -244,6 +245,8 @@ class AttemptCommands(BaseModel):
     failed: list[FailedCommandView]
     interrupted: list[InterruptedCommandView] = []
     denied: list[str]
+    warnings: list[str] = []
+    """What a person should know: the project's checks couldn't run for the agent (T128)."""
 
     @classmethod
     def of(cls, data: dict[str, Any] | None) -> "AttemptCommands | None":
@@ -254,7 +257,12 @@ class AttemptCommands(BaseModel):
             for e in data["failed"]
         ]
         interrupted = [InterruptedCommandView(**e) for e in data.get("interrupted", [])]
-        return cls(failed=failed, interrupted=interrupted, denied=list(data["denied"]))
+        return cls(
+            failed=failed,
+            interrupted=interrupted,
+            denied=list(data["denied"]),
+            warnings=data.get("warnings", []),
+        )
 
 
 class AttemptView(BaseModel):

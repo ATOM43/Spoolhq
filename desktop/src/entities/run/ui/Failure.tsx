@@ -26,6 +26,7 @@ import {
   ShieldAlert,
   ShieldX,
   TimerOff,
+  TriangleAlert,
   WandSparkles,
   type LucideIcon,
 } from "lucide-react";
@@ -67,6 +68,7 @@ const LOCKS: Record<LockStatus, { icon: LucideIcon; label: string }> = {
   lock_failed: { icon: PackageX, label: "Lock failed" },
   locked: { icon: Lock, label: "Locked by SpoolHQ" },
   restored: { icon: History, label: "Lockfiles restored from main" },
+  cargo_restored: { icon: History, label: "Cargo.lock put back by SpoolHQ" },
 };
 
 const count = (n: number, what: string) =>
@@ -76,7 +78,8 @@ const count = (n: number, what: string) =>
  * no-progress stop, SpoolHQ's formatting repair and its dependency step (lock commit,
  * approval, restore: SpoolHQ's own, not the agent's) when the attempt had them; and the
  * agent's commands that failed apart from those genuinely denied (T98) and those a
- * signal interrupted before they finished, with how long they ran (T75). */
+ * signal interrupted before they finished, with how long they ran (T75); and a warning
+ * when it couldn't run the project's checks at all (T128). */
 export function FailureBadge({
   attempt,
 }: {
@@ -86,13 +89,15 @@ export function FailureBadge({
   const failed = attempt.commands?.failed ?? [];
   const denied = attempt.commands?.denied ?? [];
   const interrupted = attempt.commands?.interrupted ?? [];
+  const warnings = attempt.commands?.warnings ?? [];
   if (
     !failure &&
     !repair &&
     !lock &&
     !failed.length &&
     !denied.length &&
-    !interrupted.length
+    !interrupted.length &&
+    !warnings.length
   ) {
     return null;
   }
@@ -164,6 +169,15 @@ export function FailureBadge({
           </code>
         </span>
       ) : null}
+      {warnings.map((text) => (
+        <span
+          key={text}
+          className="flex items-center gap-1 font-medium text-warning"
+        >
+          <TriangleAlert aria-hidden className="size-4 shrink-0" />
+          {text}
+        </span>
+      ))}
       {repair ? (
         <span className="flex items-center gap-1 text-ink-muted">
           <WandSparkles aria-hidden className="size-4" />

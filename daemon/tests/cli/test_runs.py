@@ -175,7 +175,9 @@ def test_runs_show_counts_failed_commands_apart_from_denials(
             {"command": "just test", "exit_code": 130, "output": "y"},
         ]
         record_commands(log, codex, {"failed": failed, "denied": []})
-        record_commands(log, claude, {"failed": [], "denied": ["curl x"]})
+        warnings = ["The agent couldn't run just test: …"]
+        denied = {"failed": [], "denied": ["curl x"], "warnings": warnings}
+        record_commands(log, claude, denied)
 
     out = runner.invoke(app, ["runs", "show", "demo", str(first)]).output
 
@@ -185,6 +187,8 @@ def test_runs_show_counts_failed_commands_apart_from_denials(
     assert "     failed (exit 130): just test" in out
     assert "  2  0 failed · 1 denied" in out
     assert "     denied: curl x" in out
+    assert "     warning: The agent couldn't run just test: …" in out
+    assert out.count("warning:") == 1
     assert "denied: just" not in out
     assert "interrupted" not in out  # none recorded
 

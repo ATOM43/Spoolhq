@@ -79,7 +79,7 @@ def worktree_of(repo: Path) -> Path:
 # --- the guard ------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("lockfile", [LOCK, "backend/uv.lock", "Cargo.lock"])
+@pytest.mark.parametrize("lockfile", [LOCK, "backend/uv.lock"])
 def test_an_edited_lockfile_is_refused_as_lockfile_edited_before_any_gate(
     lockfile: str,
     make_loop: LoopFactory,

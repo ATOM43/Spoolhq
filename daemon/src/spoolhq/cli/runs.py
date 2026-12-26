@@ -88,6 +88,7 @@ def _commands(attempt: Attempt) -> list[str]:
     for entry in stopped:
         lines.append(f"   interrupted by a signal ({interrupted_text(entry)}): {entry['command']}")
     lines += [f"   denied: {command}" for command in denied]
+    lines += [f"   warning: {text}" for text in attempt.commands.get("warnings", [])]
     return lines
 
 

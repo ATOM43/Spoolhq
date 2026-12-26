@@ -15,6 +15,7 @@ describe("FailureBadge", () => {
             ],
             interrupted: [],
             denied: [],
+            warnings: [],
           },
         }}
       />,
@@ -24,6 +25,26 @@ describe("FailureBadge", () => {
       screen.getByText(/just lint \(exit 1\), just test \(exit 2\)/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/denied/)).toBeNull();
+  });
+
+  it("warns when the agent couldn't run the project's checks (T128)", () => {
+    const text =
+      "The agent couldn't run just test: its packages weren't available offline";
+    render(
+      <FailureBadge
+        attempt={{
+          failure: null,
+          repair: null,
+          commands: {
+            failed: [],
+            interrupted: [],
+            denied: [],
+            warnings: [text],
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText(text)).toHaveClass("text-warning");
   });
 
   it("lists interrupted commands apart from failures, with their duration (T75)", () => {
@@ -37,6 +58,7 @@ describe("FailureBadge", () => {
               { command: "just lint", exit_code: 143, duration_s: null },
             ],
             denied: [],
+            warnings: [],
           },
         }}
       />,
@@ -53,7 +75,12 @@ describe("FailureBadge", () => {
     render(
       <FailureBadge
         attempt={{
-          commands: { failed: [], interrupted: [], denied: ["curl x"] },
+          commands: {
+            failed: [],
+            interrupted: [],
+            denied: ["curl x"],
+            warnings: [],
+          },
         }}
       />,
     );

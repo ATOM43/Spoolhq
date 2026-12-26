@@ -111,6 +111,25 @@ def test_a_worktree_in_the_spoolhq_home_stays_writable_and_the_token_is_denied(u
     assert ("--tmpfs", str(home)) not in pairs(args)
 
 
+def test_a_cargo_login_is_denied_at_home_and_in_the_cache_after_its_mount(
+    user: Path, worktree: Path
+) -> None:
+    cargo = user / "c" / "data" / "cargo"
+    for folder in (user / ".cargo", cargo):
+        folder.mkdir(parents=True)
+        for name in ("credentials.toml", "credentials"):
+            (folder / name).write_text("fake", encoding="utf-8")
+    sandbox = Bubblewrap(user / "h", user / "c")
+    args = sandbox.arguments(worktree, {}, user, network=False)
+    mounts = pairs(args)
+    cache = mounts.index(("--bind", str(user / "c")))
+    for path in (cargo / "credentials.toml", cargo / "credentials"):
+        assert args[args.index(str(path)) - 2 :][:2] == ["--ro-bind", "/dev/null"]
+        assert mounts.index(("--ro-bind", str(path))) > cache  # the later mount wins
+    assert ("--ro-bind", str(user / ".cargo" / "credentials.toml")) in mounts
+    assert ("--ro-bind", str(user / ".cargo" / "credentials")) in mounts
+
+
 def test_a_worktree_that_holds_a_denied_path_is_refused(user: Path) -> None:
     (user / ".ssh").mkdir()
     with pytest.raises(SandboxError, match=r"contains .*\.ssh, which a gate may not read"):

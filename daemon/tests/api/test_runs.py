@@ -465,8 +465,9 @@ def test_an_attempt_counts_failed_commands_apart_from_denials(
         ],
         "interrupted": [],  # recorded before T75: a 130 stays where it was stored
         "denied": [],
+        "warnings": [],
     }
-    assert second == {"failed": [], "interrupted": [], "denied": ["curl x"]}
+    assert second == {"failed": [], "interrupted": [], "denied": ["curl x"], "warnings": []}
 
 
 def test_an_attempt_lists_interrupted_commands_apart_from_failures(
@@ -476,9 +477,10 @@ def test_an_attempt_lists_interrupted_commands_apart_from_failures(
     run = log.start_run("T01")
     attempt = log.start_attempt(run.id, AttemptKind.INITIAL, backend="codex-cli")
     stopped = [{"command": "just test", "exit_code": 130, "duration_s": 74.6}]
-    record_commands(log, attempt, {"failed": [], "interrupted": stopped, "denied": []})
+    rest = {"failed": [], "interrupted": stopped, "denied": [], "warnings": ["couldn't run"]}
+    record_commands(log, attempt, rest)
     body = client.get(f"/api/projects/demo/runs/{run.id}", headers=auth(token)).json()
-    assert body["attempts"][0]["commands"] == {"failed": [], "interrupted": stopped, "denied": []}
+    assert body["attempts"][0]["commands"] == rest
 
 
 def test_attempt_artifacts(client: TestClient, token: str, workspace: Path, tmp_path: Path) -> None:

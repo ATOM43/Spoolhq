@@ -839,3 +839,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 833 · Only what changes by itself is replaced before comparing, and never in an expected or actual value · docs/decisions/runloop.md
 834 · cargo's own failures list names the failing tests, with the source of their binary · docs/decisions/runloop.md
 835 · The retry prompt says which failing tests are fixed, new and still failing, only when both attempts tell · docs/decisions/runloop.md
+836 · The implementer gets the gates' `CARGO_HOME`, read-only, through one mapping of tool folders · docs/decisions/agents.md
+837 · A cargo login is denied to the agent and to the gates, in `~/.cargo` and in the gate cache · docs/decisions/agents.md
+838 · A `Cargo.lock` that changed while the agent worked is put back, and the attempt goes on · docs/decisions/runloop.md
+839 · That the agent couldn't run the checks is a warning per command, decided from the whole output · docs/decisions/runloop.md

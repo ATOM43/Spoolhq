@@ -18,10 +18,12 @@ gates' sandbox, with the network:
 
 The record of each step is the attempt's ``lock`` (``status``: ``lockfile_edited``,
 ``unpinned``, ``no_lock_command``, ``awaiting_approval``, ``approved``, ``declined``,
-``lock_failed``, ``locked``, ``restored``). See ``docs/run-loop.md#dependencies``.
+``lock_failed``, ``locked``, ``restored``; ``cargo_restored`` from ``cargo_lock``). See
+``docs/run-loop.md#dependencies``.
 """
 
 import shlex
+from collections.abc import Collection
 from pathlib import PurePath
 from typing import Any
 
@@ -141,11 +143,14 @@ def edited_lockfiles(ctx: RunContext, start: str) -> list[str]:
     return sorted({path.strip("\n") for path in out.split("\0") if is_lockfile(path.strip("\n"))})
 
 
-def refuse_lockfiles(ctx: RunContext, attempt: Attempt, start: str) -> Step | None:
+def refuse_lockfiles(
+    ctx: RunContext, attempt: Attempt, start: str, settled: Collection[str] = ()
+) -> Step | None:
     """Send the attempt back as ``lockfile_edited`` when it touched a lockfile, after
     putting those lockfiles back as they were at ``start`` in a SpoolHQ commit, so the
-    next attempt starts from lockfiles no agent wrote."""
-    files = edited_lockfiles(ctx, start)
+    next attempt starts from lockfiles no agent wrote. Those in ``settled`` were put back
+    already (``cargo_lock.put_back``)."""
+    files = [path for path in edited_lockfiles(ctx, start) if path not in settled]
     if not files:
         return None
     restore(ctx, start, files)

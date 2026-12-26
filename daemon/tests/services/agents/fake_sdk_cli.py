@@ -43,6 +43,8 @@ RECORDED_VARS = (
     "UV_FROZEN",
     "UV_CACHE_DIR",
     "PNPM_HOME",
+    "CARGO_HOME",
+    "CARGO_NET_OFFLINE",
     "XDG_DATA_HOME",
 )
 

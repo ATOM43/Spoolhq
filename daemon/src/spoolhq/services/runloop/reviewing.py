@@ -2,12 +2,14 @@
 spec and the product around it. Never the implementer's account of its work (139)."""
 
 import sqlite3
+from typing import Any
 
 from spoolhq.services.gates import GateRun, gate_checked
 from spoolhq.services.git import CommitFiles, GitError, run_git
 from spoolhq.services.projects import spec_text
 from spoolhq.services.review import GateLine, ReviewInputs
 from spoolhq.services.runloop.acceptance import review_cases
+from spoolhq.services.runloop.cargo_lock import PUT_BACK
 from spoolhq.services.runloop.guards import merge_base, off_limits, reviewed_change
 from spoolhq.services.runloop.locking import is_lockfile
 from spoolhq.services.runloop.model import RunContext
@@ -23,13 +25,22 @@ def _git(ctx: RunContext, *args: str) -> str:
     return run_git(args, ctx.worktree.path).check().stdout
 
 
-def _recorded_commits(ctx: RunContext) -> set[str]:
-    """The commits in this ticket's lock records, over all its runs. From the events: the
-    attempt keeps only its last record, and recovering an install writes more than one."""
+def _lock_records(ctx: RunContext) -> list[dict[str, Any]]:
+    """This ticket's lock records, over all its runs. From the events: the attempt keeps
+    only its last record, and recovering an install writes more than one."""
     runs = ctx.run_log.list_runs(ticket_id=ctx.ticket_id, limit=ALL)
     events = [e for run in runs for e in ctx.run_log.events_since(0, run_id=run.id, limit=ALL)]
-    commits = {e.payload.get("commit") for e in events if e.kind is EventKind.ATTEMPT_LOCK}
-    return {sha for sha in commits if sha}
+    return [e.payload for e in events if e.kind is EventKind.ATTEMPT_LOCK]
+
+
+def _undone(ctx: RunContext) -> dict[str, set[str]]:
+    """Path -> the commits whose change to it SpoolHQ put back (``cargo_lock.put_back``)."""
+    found: dict[str, set[str]] = {}
+    for record in _lock_records(ctx):
+        if record.get("status") == PUT_BACK:
+            for path in record["files"]:
+                found.setdefault(path, set()).update(record["undone"])
+    return found
 
 
 def _touched(ctx: RunContext, commits: list[str]) -> set[str]:
@@ -44,16 +55,23 @@ def _touched(ctx: RunContext, commits: list[str]) -> set[str]:
 
 def spoolhq_lockfiles(ctx: RunContext, files: tuple[str, ...]) -> tuple[str, ...]:
     """Those of ``files`` that are lockfiles only SpoolHQ changed on this branch: every commit
-    since the merge base that touches one is in a lock record. By hash, since an agent could
+    since the merge base that touches one is in a lock record, or SpoolHQ put back what it did
+    to that file. By hash, since an agent could
     set an author's name. Empty when anything can't be read."""
     locks = [path for path in files if is_lockfile(path)]
     if not locks:
         return ()
     try:
-        recorded = _recorded_commits(ctx)
+        recorded = {sha for record in _lock_records(ctx) if (sha := record.get("commit"))}
+        undone = _undone(ctx)
         branch = _git(ctx, "rev-list", "--first-parent", f"{merge_base(ctx)}..HEAD").split()
         ours = _touched(ctx, [sha for sha in branch if sha in recorded])
-        theirs = _touched(ctx, [sha for sha in branch if sha not in recorded])
+        agents = [sha for sha in branch if sha not in recorded]
+        theirs = {
+            path
+            for path in locks
+            if path in _touched(ctx, [sha for sha in agents if sha not in undone.get(path, ())])
+        }
     except (GitError, RunLogError, sqlite3.Error):
         return ()
     return tuple(path for path in locks if path in ours and path not in theirs)

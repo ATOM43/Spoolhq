@@ -149,6 +149,8 @@ class AgentToolResultData(_Data):
     is_error: bool
     exit_code: int | None = None
     """A command's exit code when the backend reports it in a field (Codex, T98)."""
+    missing_package: str | None = None
+    """A failed command's line saying a package couldn't be found or fetched (T128)."""
 
 
 class AgentFileEditData(_Data):

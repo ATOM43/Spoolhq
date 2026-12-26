@@ -21,6 +21,7 @@ from spoolhq.services.agents import (
     Usage,
 )
 from spoolhq.services.gates import redact
+from spoolhq.services.runloop.offline import missing_package
 from spoolhq.services.runs import Attempt, EventKind, RunLog
 
 logger = logging.getLogger(__name__)
@@ -33,7 +34,10 @@ RESULT_LINES = 200
 def _result(event: ToolResult) -> dict[str, Any]:
     lines = event.text.splitlines()
     kept = "\n".join(lines[:RESULT_LINES])[:TEXT_LIMIT]
+    # From the whole output: the line can be past the cut (T128).
+    missing = missing_package(event.text) if event.is_error else None
     return {
+        **({"missing_package": missing} if missing else {}),
         "id": event.id,
         "text": kept,
         "lines": len(lines),

@@ -1375,6 +1375,11 @@ export interface components {
             interrupted: components["schemas"]["InterruptedCommandView"][];
             /** Denied */
             denied: string[];
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings: string[];
         };
         /**
          * AttemptFailure
@@ -1402,7 +1407,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "lockfile_edited" | "unpinned" | "no_lock_command" | "awaiting_approval" | "approved" | "declined" | "lock_failed" | "locked" | "restored";
+            status: "lockfile_edited" | "unpinned" | "no_lock_command" | "awaiting_approval" | "approved" | "declined" | "lock_failed" | "locked" | "restored" | "cargo_restored";
             /** Summary */
             summary: string;
             /**
@@ -3530,6 +3535,11 @@ export interface components {
              * @default null
              */
             exit_code: number | null;
+            /**
+             * Missing Package
+             * @default null
+             */
+            missing_package: string | null;
         } & {
             [key: string]: unknown;
         };

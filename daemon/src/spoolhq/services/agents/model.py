@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Literal
 
 from spoolhq.core.agent_policy import READ_ONLY_GIT
-from spoolhq.core.denied_paths import CREDENTIAL_PATHS, home_denials
+from spoolhq.core.denied_paths import CREDENTIAL_PATHS, home_denials, tool_logins
 from spoolhq.core.tokens import weighted_tokens
 
 # Characters that would let one allowlisted command become several, redirect output,
@@ -68,8 +68,9 @@ class AgentPolicy:
     scratch_dir: Path | None = None
     """A per-run folder outside the repository that the agent's commands may write: the
     tool caches (``UV_CACHE_DIR``). The one path added to the sandbox's writable set."""
-    pnpm_home: Path | None = None
-    """Where the gates' install keeps the pnpm version the project pins, read-only here (T118)."""
+    tool_homes: Mapping[str, Path] = field(default_factory=dict)
+    """Variable -> the folder where the gates' install keeps that tool's downloads
+    (``PNPM_HOME``, ``CARGO_HOME``), read-only here (T118, T128). Set it with ``with_tools``."""
     images: tuple[Path, ...] = ()
     """Absolute paths of the reference images the agent gets, in order (T101). Read-only
     roles only; set them with ``images.with_images``."""
@@ -111,6 +112,17 @@ class AgentPolicy:
         policy = cls.for_worktree(worktree, {}, home)
         return dataclasses.replace(policy, read_only_git=(), read_only=True, role=role)
 
+    def with_tools(self, scratch: Path, homes: Mapping[str, Path]) -> "AgentPolicy":
+        """This policy with its writable ``scratch_dir`` and the read-only ``tool_homes``,
+        whose login files it denies."""
+        logins = tuple(str(path) for path in tool_logins(homes))
+        return dataclasses.replace(
+            self,
+            scratch_dir=scratch,
+            tool_homes=dict(homes),
+            denied_read_paths=(*self.denied_read_paths, *logins),
+        )
+
     @property
     def commands(self) -> tuple[str, ...]:
         """Every command the agent may run: stack commands, then read-only git."""
@@ -124,11 +136,12 @@ class AgentPolicy:
     def tool_env(self) -> dict[str, str]:
         """Variables for the agent's commands: uv uses the installed ``.venv`` offline and
         fails at once, not on a DNS timeout, when it can't; its cache is ``scratch_dir``.
-        pnpm finds its pinned version in ``pnpm_home``."""
-        env = {} if self.pnpm_home is None else {"PNPM_HOME": str(self.pnpm_home)}
+        cargo fails at once too. Each of ``tool_homes`` is where its tool finds its packages."""
+        env = {name: str(folder) for name, folder in self.tool_homes.items()}
         if self.scratch_dir is None:
             return env
-        return {**env, "UV_OFFLINE": "1", "UV_FROZEN": "1", "UV_CACHE_DIR": str(self.scratch_dir)}
+        uv = {"UV_OFFLINE": "1", "UV_FROZEN": "1", "UV_CACHE_DIR": str(self.scratch_dir)}
+        return {**env, **uv, "CARGO_NET_OFFLINE": "true"}
 
     def bash_rules(self) -> tuple[str, ...]:
         """Two permission rules per command: exact (``Bash(just test)``) and prefix."""

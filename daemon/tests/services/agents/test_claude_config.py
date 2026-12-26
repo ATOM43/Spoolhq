@@ -119,6 +119,8 @@ def test_settings_json(policy: AgentPolicy, home: Path) -> None:
         "~/.npmrc",
         "~/.pypirc",
         "~/.local/share/keyrings",
+        "~/.cargo/credentials.toml",
+        "~/.cargo/credentials",
         "~/.claude",
         "~/.claude.json",
         str(home.resolve()),

@@ -12,10 +12,12 @@ has no result. Its duration is SpoolHQ's own clock, from its start event to its 
 SpoolHQ runs no command timer of its own; the agent or the backend sent the signal.
 """
 
+from collections.abc import Sequence
 from typing import Any
 
 from spoolhq.services.context import cap_command_output
 from spoolhq.services.runloop.failures import target
+from spoolhq.services.runloop.offline import offline_warning, runs_command
 from spoolhq.services.runs import Attempt, EventKind, RunLog
 
 SHELL_TOOLS = frozenset({"Bash", "command_execution"})
@@ -31,10 +33,13 @@ def interrupted(exit_code: int | None) -> bool:
     return exit_code is not None and exit_code > SIGNAL_EXIT
 
 
-def agent_commands(run_log: RunLog, attempt: Attempt) -> dict[str, Any]:
+def agent_commands(run_log: RunLog, attempt: Attempt, checks: Sequence[str] = ()) -> dict[str, Any]:
     """``{"failed": [{"command", "exit_code", "output"}], "interrupted": [{"command",
     "exit_code", "duration_s"}], "denied": [command]}``: each command once, latest last, in
-    one list only; a denied call is never counted as failed too."""
+    one list only; a denied call is never counted as failed too. With ``warnings`` when one
+    of ``checks``, the project's lint and test commands, ran and never found its packages
+    (T128)."""
+    ran: list[tuple[str, bool]] = []
     calls: dict[str, str] = {}
     denied: dict[str, None] = {}
     denied_inputs: set[str] = set()
@@ -50,9 +55,12 @@ def agent_commands(run_log: RunLog, attempt: Attempt) -> dict[str, Any]:
             summary = str(payload.get("input_summary", ""))
             denied_inputs.add(summary)
             denied[target(summary)] = None
-        elif event.kind is EventKind.AGENT_TOOL_RESULT and payload.get("is_error"):
+        elif event.kind is EventKind.AGENT_TOOL_RESULT:
             call = calls.get(str(payload.get("id", "")))
             if call is None:
+                continue
+            ran.append((call, bool(payload.get("missing_package"))))
+            if not payload.get("is_error"):
                 continue
             command = target(call)
             raw = payload.get("exit_code")
@@ -71,7 +79,13 @@ def agent_commands(run_log: RunLog, attempt: Attempt) -> dict[str, Any]:
     def kept(found: dict[str, tuple[str, dict[str, Any]]]) -> list[dict[str, Any]]:
         return [entry for call, entry in found.values() if call not in denied_inputs]
 
+    warnings = []
+    for check in dict.fromkeys(checks):
+        found = [m for c, m in ran if c not in denied_inputs and runs_command(target(c), check)]
+        if found and all(found):
+            warnings.append(offline_warning(check))
     return {
+        **({"warnings": warnings} if warnings else {}),
         "failed": kept(failed)[-MAX_FAILED:],
         "interrupted": kept(stopped)[-MAX_FAILED:],
         "denied": list(denied),

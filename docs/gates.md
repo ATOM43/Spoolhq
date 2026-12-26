@@ -329,7 +329,7 @@ The gates run code the agent wrote. On Linux every project command the run loop 
 
 `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS` and `CLAUDE_CONFIG_DIR` are removed from the environment.
 
-**The gate cache** is `~/.cache/spoolhq/gates/<project>` (under `XDG_CACHE_HOME` when set). Package managers keep their downloads there instead of in your home: uv, pnpm, npm, Cargo, Go, Gradle, and Playwright's browsers. So the first install of a project downloads everything again. It is safe to delete when no ticket is running, paused or blocked; the next install fills it again. (A worktree that is kept links to it, for example its `.venv` to uv's Python, until its install gate runs again.)
+**The gate cache** is `~/.cache/spoolhq/gates/<project>` (under `XDG_CACHE_HOME` when set). Package managers keep their downloads there instead of in your home: uv, pnpm, npm, Cargo, Go, Gradle, and Playwright's browsers. So the first install of a project downloads everything again. It is safe to delete when no ticket is running, paused or blocked; the next install fills it again. The agent's commands can read the pnpm and Cargo folders in it, not write them ([agents](agents.md#the-projects-own-commands)). A cargo login (`credentials.toml`, `credentials`) in it is denied to the gates and the agent, as in `~/.cargo`. (A worktree that is kept links to it, for example its `.venv` to uv's Python, until its install gate runs again.)
 
 **When a gate needs more**, change `gates.sandbox` in [project.yaml](project-yaml.md); a run reads it when it starts or resumes:
 

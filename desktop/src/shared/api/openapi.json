@@ -4567,6 +4567,14 @@
             },
             "type": "array",
             "title": "Denied"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "default": []
           }
         },
         "type": "object",
@@ -4649,7 +4657,8 @@
               "declined",
               "lock_failed",
               "locked",
-              "restored"
+              "restored",
+              "cargo_restored"
             ],
             "title": "Status"
           },
@@ -10940,6 +10949,18 @@
             ],
             "default": null,
             "title": "Exit Code"
+          },
+          "missing_package": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Missing Package"
           }
         },
         "required": [

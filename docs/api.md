@@ -410,7 +410,7 @@ What a run records, by `type` (the `data` models are in the OpenAPI components):
 | `attempt.started`, `attempt.finished` | `AttemptStartedData` (`number`, `kind`, `backend`, `model`), `AttemptFinishedData` (`number`, `status`) | |
 | `attempt.repair` | `command`, `status`, `files`, `refused`, `gates_passed` | SpoolHQ ran the project's `format` command on the attempt ([run loop](run-loop.md#failure-classes)) |
 | `agent.message` | `text` (at most 20,000 characters) | the implementer's text |
-| `agent.tool_call`, `agent.tool_result` | `id`, `name`, `input_summary` (JSON, cut to 2,000 characters); `id`, `text` (the first 200 lines), `lines` (how many it had), `is_error` | a result answers the call with the same `id`; the time between them is the call's duration |
+| `agent.tool_call`, `agent.tool_result` | `id`, `name`, `input_summary` (JSON, cut to 2,000 characters); `id`, `text` (the first 200 lines), `lines` (how many it had), `is_error`, `missing_package` (a failed command's line saying a package couldn't be found or fetched, T128) | a result answers the call with the same `id`; the time between them is the call's duration |
 | `agent.file_edit` | `path`, `added`, `removed` (lines, null when unknown) | |
 | `agent.usage` | `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_creation_tokens` | per model message |
 | `agent.denied` | `tool`, `input_summary`, `reason` | a tool call the policy refused |

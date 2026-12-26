@@ -18,9 +18,15 @@ from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import ClassVar
 
 from spoolhq.core.config import user_cache_dir
-from spoolhq.core.denied_paths import CREDENTIAL_PATHS, GATE_DENIED_PATHS, home_denials
+from spoolhq.core.denied_paths import (
+    CREDENTIAL_PATHS,
+    GATE_DENIED_PATHS,
+    home_denials,
+    tool_logins,
+)
 from spoolhq.services.gates.command import gate_env
 from spoolhq.services.gates.datadir import DATA_DIR_VAR
 
@@ -52,6 +58,8 @@ CACHE_ENV = {
     "GRADLE_USER_HOME": "data/gradle",
 }
 """Where each tool keeps its downloads, inside the project's gate cache."""
+AGENT_HOMES = ("PNPM_HOME", "CARGO_HOME")
+"""Those of ``CACHE_ENV`` the agent's commands need too, read-only."""
 PROBE_TIMEOUT_S = 15.0
 CLEANUP_TRIES, CLEANUP_WAIT_S = 20, 0.05
 
@@ -74,7 +82,7 @@ class Unsandboxed:
 
     reason: str
 
-    pnpm_home: None = None
+    tool_homes: ClassVar[Mapping[str, Path]] = {}
 
     def allows_network(self, gate: str) -> bool:
         return True
@@ -109,9 +117,10 @@ class Bubblewrap:
     read_paths: tuple[Path, ...] = ()
 
     @property
-    def pnpm_home(self) -> Path:
-        """Where the install keeps the pnpm version the project pins; the agent needs it."""
-        return self.cache / CACHE_ENV["PNPM_HOME"]
+    def tool_homes(self) -> dict[str, Path]:
+        """Where the install put what the agent's commands need: the pnpm version the
+        project pins, and the crates."""
+        return {name: self.cache.resolve() / CACHE_ENV[name] for name in AGENT_HOMES}
 
     def allows_network(self, gate: str) -> bool:
         return gate == "install" or gate in self.network
@@ -151,6 +160,10 @@ class Bubblewrap:
             writable.append(Path(data))
         for path in (p.resolve() for p in writable):
             args += ["--bind", str(path), str(path)]
+        # After the cache's own mount, which would show them again.
+        for path in (p.resolve() for p in tool_logins(self.tool_homes)):
+            if path.is_file():
+                args += ["--ro-bind", "/dev/null", str(path)]
         if git.exists():
             args += ["--ro-bind", str(git), str(git)]
         return [*args, "--chdir", str(root), "--"]

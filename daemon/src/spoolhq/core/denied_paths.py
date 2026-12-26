@@ -2,9 +2,13 @@
 ``services/gates``. They live in ``core`` because neither may import another service.
 """
 
+from collections.abc import Mapping
 from pathlib import Path
 
 from spoolhq.core.auth import token_path
+
+CARGO_LOGINS = ("credentials.toml", "credentials")
+"""Where cargo keeps a registry login, inside its ``CARGO_HOME`` (T128)."""
 
 CREDENTIAL_PATHS: tuple[str, ...] = (
     "~/.ssh",
@@ -19,6 +23,7 @@ CREDENTIAL_PATHS: tuple[str, ...] = (
     "~/.npmrc",
     "~/.pypirc",
     "~/.local/share/keyrings",
+    *(f"~/.cargo/{name}" for name in CARGO_LOGINS),
     # Claude Code's own login, settings and other projects' transcripts. Only the
     # agent's commands are denied them; the claude process itself still reads them.
     "~/.claude",
@@ -39,6 +44,12 @@ GATE_DENIED_PATHS: tuple[str, ...] = (
     "~/.local/share/fish",
 )
 """Denied to the gates as well: unlike the agent's commands, some of them have network."""
+
+
+def tool_logins(homes: Mapping[str, Path]) -> tuple[Path, ...]:
+    """The files in the tool folders ``homes`` (variable -> folder) that can hold a login."""
+    cargo = homes.get("CARGO_HOME")
+    return () if cargo is None else tuple(cargo / name for name in CARGO_LOGINS)
 
 
 def home_denials(home: Path, worktree: Path) -> tuple[str, ...]:

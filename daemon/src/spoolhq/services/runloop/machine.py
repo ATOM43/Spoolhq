@@ -31,6 +31,7 @@ from spoolhq.services.git import (
 )
 from spoolhq.services.notes import RunNote, RunNoteError, parse_run_note
 from spoolhq.services.review import ReviewResult, review
+from spoolhq.services.runloop.cargo_lock import put_back
 from spoolhq.services.runloop.commands import agent_commands
 from spoolhq.services.runloop.failures import (
     Failure,
@@ -232,7 +233,7 @@ def implement(ctx: RunContext, attempt: Attempt) -> tuple[RunResult, str]:
     with tempfile.TemporaryDirectory(prefix="spoolhq-cache-", ignore_cleanup_errors=True) as tmp:
         result = ctx.agents.implementer.run(
             prompt,
-            dataclasses.replace(policy, scratch_dir=Path(tmp), pnpm_home=ctx.sandbox.pnpm_home),
+            policy.with_tools(Path(tmp), ctx.sandbox.tool_homes),
             Budget(max_turns=IMPLEMENTER_MAX_TURNS, max_usd=usd_left, max_tokens=left),
             on_event=Recorder(ctx.run_log, attempt),
             on_raw=on_raw,
@@ -245,7 +246,8 @@ def implement(ctx: RunContext, attempt: Attempt) -> tuple[RunResult, str]:
         result.cost_micro_usd,
         result.cache_read_tokens,
     )
-    record_commands(ctx.run_log, attempt, agent_commands(ctx.run_log, attempt))
+    checks = [c for c in (ctx.project.commands.lint, ctx.project.commands.test) if c]
+    record_commands(ctx.run_log, attempt, agent_commands(ctx.run_log, attempt, checks))
     return result, final[-1] if final else result.summary
 
 
@@ -373,7 +375,10 @@ def implement_step(ctx: RunContext, attempt: Attempt, label: str) -> Step | None
             return ending
     if result.outcome in EARLY_STOPS:
         commit(ctx, attempt, label)  # keep what it did; the retry continues from it
-        if stopped := planted_settings(ctx, attempt) or refuse_lockfiles(ctx, attempt, start):
+        settled = put_back(ctx, attempt, start)
+        if stopped := planted_settings(ctx, attempt) or refuse_lockfiles(
+            ctx, attempt, start, settled
+        ):
             return stopped
     if result.outcome is not Outcome.COMPLETED:
         if result.outcome not in (Outcome.CANCELLED, Outcome.USAGE_LIMITED, Outcome.OVERLOADED):
@@ -386,13 +391,14 @@ def implement_step(ctx: RunContext, attempt: Attempt, label: str) -> Step | None
     except RunNoteError as exc:
         note = str(exc)
     commit(ctx, attempt, label)
+    settled = put_back(ctx, attempt, start)
     ctx.step("implement", "failed" if isinstance(note, str) else "passed", attempt)
     if ending := planted_settings(ctx, attempt):
         return ending
     if problem := protected_edit(ctx):
         ctx.step("policy", "failed", attempt)
         return send_back(ctx, attempt, problem, Failure(FailureClass.POLICY_DENIED, ("edit",)))
-    if step := refuse_lockfiles(ctx, attempt, start):
+    if step := refuse_lockfiles(ctx, attempt, start, settled):
         return step
     if isinstance(note, str):
         return send_back(ctx, attempt, note, Failure(FailureClass.AGENT_ERROR, ("run_note",)))

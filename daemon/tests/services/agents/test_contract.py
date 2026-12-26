@@ -357,16 +357,23 @@ def test_a_policy_without_commands_fails_the_command_contract(worktree: Path, ho
 SUBPROCESS_ADAPTERS = [param for param in ADAPTERS if param.values[0].name != "fake"]
 
 
+@pytest.mark.parametrize("sandboxed", [True, False])
 @pytest.mark.parametrize("case", SUBPROCESS_ADAPTERS, ids=lambda case: case.name)
-def test_each_adapter_gets_the_offline_uv_settings_and_their_writable_folder(
-    case: AdapterCase, tmp_path: Path, policy: AgentPolicy, monkeypatch: pytest.MonkeyPatch
+def test_each_adapter_gets_the_offline_settings_and_their_folders(
+    case: AdapterCase,
+    sandboxed: bool,
+    tmp_path: Path,
+    policy: AgentPolicy,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     scratch = tmp_path / "scratch"
     scratch.mkdir()
     runner = case.make(tmp_path, case.scenario("success_writes_file"), False)
-    pnpm = tmp_path / "gate-cache" / "pnpm"
+    pnpm, cargo = tmp_path / "gate-cache" / "pnpm", tmp_path / "gate-cache" / "cargo"
+    homes = {"PNPM_HOME": pnpm, "CARGO_HOME": cargo} if sandboxed else {}
     monkeypatch.delenv("XDG_DATA_HOME", raising=False)
-    run(runner, dataclasses.replace(policy, scratch_dir=scratch, pnpm_home=pnpm))
+    monkeypatch.setenv("CARGO_HOME", "/the/users/own")
+    run(runner, policy.with_tools(scratch, homes))
     record = json.loads((tmp_path / "record.json").read_text(encoding="utf-8"))
     env = record["uv"] if "uv" in record else record["env"]
     assert {name: env[name] for name in ("UV_OFFLINE", "UV_FROZEN", "UV_CACHE_DIR")} == {
@@ -374,15 +381,25 @@ def test_each_adapter_gets_the_offline_uv_settings_and_their_writable_folder(
         "UV_FROZEN": "1",
         "UV_CACHE_DIR": str(scratch),
     }
-    # The gates' pnpm folder (T118), and none of the XDG_* variables they get.
-    found = record["pnpm_home"] if "uv" in record else env["PNPM_HOME"]
-    assert found == str(pnpm)
+    # The gates' pnpm and cargo folders (T118, T128), and none of the XDG_* variables they get.
+    tools = record["tools"] if "uv" in record else env
+    names = ("PNPM_HOME", "CARGO_HOME", "CARGO_NET_OFFLINE")
+    expected = {name: str(folder) for name, folder in homes.items()}
+    assert {name: tools[name] for name in names if tools.get(name)} == {
+        **expected,
+        "CARGO_NET_OFFLINE": "true",
+    }
+    logins = [str(cargo / "credentials.toml"), str(cargo / "credentials")] if sandboxed else []
+    logins += ["~/.cargo/credentials.toml", "~/.cargo/credentials"]
     assert (record["xdg_data_home"] if "uv" in record else env.get("XDG_DATA_HOME")) is None
     assert not scratch.is_relative_to(policy.worktree)
     argv: list[str] = record["argv"]
     if case.name == "codex-cli":
         profile = next(arg for arg in argv if arg.startswith("permissions.spoolhq="))
         assert f'{json.dumps(str(scratch))}="write"' in profile
+        assert profile.count('"write"') == 1
+        assert all(f'{json.dumps(path)}="deny"' in profile for path in logins)
+        assert f"{json.dumps(str(cargo))}=" not in profile  # readable, like the rest of the disk
         # On Linux: no route out but Codex's proxy, which allows no domain (T75).
         assert profile.endswith("network={enabled=true}}")
         assert "features.network_proxy=true" in argv
@@ -390,3 +407,5 @@ def test_each_adapter_gets_the_offline_uv_settings_and_their_writable_folder(
         settings = json.loads(argv[argv.index("--settings") + 1])
         assert settings["sandbox"]["filesystem"] == {"allowWrite": [str(scratch)]}
         assert settings["sandbox"]["network"] == {"allowedDomains": [], "strictAllowlist": True}
+        denied = [entry["path"] for entry in settings["sandbox"]["credentials"]["files"]]
+        assert set(logins) <= set(denied) and str(cargo) not in denied

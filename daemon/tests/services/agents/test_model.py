@@ -148,7 +148,20 @@ def test_the_tool_env_is_offline_uv_with_its_cache_in_the_scratch_folder(
         "UV_OFFLINE": "1",
         "UV_FROZEN": "1",
         "UV_CACHE_DIR": str(scratch),
+        "CARGO_NET_OFFLINE": "true",
     }
-    # The gates' pnpm folder (T118) and none of their XDG_* variables.
-    pnpm = tmp_path / "pnpm"
-    assert dataclasses.replace(policy, pnpm_home=pnpm).tool_env() == {"PNPM_HOME": str(pnpm)}
+    # The gates' folders (T118, T128) and none of their XDG_* variables.
+    homes = {"PNPM_HOME": tmp_path / "pnpm", "CARGO_HOME": tmp_path / "cargo"}
+    with_tools = policy.with_tools(scratch, homes)
+    assert with_tools.tool_env() == {
+        **dataclasses.replace(policy, scratch_dir=scratch).tool_env(),
+        "PNPM_HOME": str(tmp_path / "pnpm"),
+        "CARGO_HOME": str(tmp_path / "cargo"),
+    }
+    # A login kept in the gates' cargo folder is denied, and so is the user's own.
+    assert with_tools.denied_read_paths == (
+        *policy.denied_read_paths,
+        str(tmp_path / "cargo" / "credentials.toml"),
+        str(tmp_path / "cargo" / "credentials"),
+    )
+    assert {"~/.cargo/credentials.toml", "~/.cargo/credentials"} <= set(policy.denied_read_paths)
