@@ -26,7 +26,7 @@ describe("useRunLimits", () => {
     const { result } = renderHook(() => useRunLimits("demo"), { wrapper });
 
     await waitFor(() => {
-      expect(result.current?.maxAttempts).toBe(3);
+      expect(result.current?.maxAttempts).toBe(7);
     });
     // Sharing it left the Settings tab an entry with no ETag, so Save sent no If-Match (428).
     expect(

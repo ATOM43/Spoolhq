@@ -1,10 +1,11 @@
-"""How many attempts a ticket may still take: its gate and review retries, and the cap
-on attempts per round (T71), and its budget. Retry counters come from the run's attempt rows, so a
-resumed run counts the same way; an ``interrupted`` attempt never counts, nor does one in
-which no agent started (T126)."""
+"""How many attempts a ticket may still take: its gate and review retries, the most reviews
+and the cap on attempts per round (T71, T129), and its budget. Retry counters come from the
+run's attempt rows, so a resumed run counts the same way; an ``interrupted`` attempt never
+counts, nor does one in which no agent started (T126)."""
 
 from typing import Any
 
+from spoolhq.services.projects import Limits
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runs import Attempt, AttemptKind, AttemptStatus, EventKind, RunLog
 
@@ -13,6 +14,9 @@ RETRIES_RESET = "retries_reset_after"
 ROUND_STARTS = (AttemptKind.INITIAL, AttemptKind.PR_CHANGES)
 """The attempts a person starts (a run, a rejection, an unblock); the rest are retries."""
 
+REVIEWED = (AttemptStatus.CHANGES_REQUESTED, AttemptStatus.APPROVED, AttemptStatus.NEEDS_HUMAN)
+"""How an attempt that reached the reviewer ends."""
+
 Step = Ending | AttemptKind
 
 
@@ -20,14 +24,32 @@ def _retries(limit: int) -> str:
     return f"{limit} retr{'y' if limit == 1 else 'ies'}"
 
 
+def made_progress(attempt: Attempt) -> bool:
+    """A review sent it back, but found solved all that the review before asked for
+    (``failures.review_failure``), so the retry after it is free."""
+    return bool((attempt.failure or {}).get("progress"))
+
+
 def retry_or_block(ctx: RunContext, kind: AttemptKind, what: str, detail: str = "") -> Step:
-    """Start a retry of ``kind`` if the project's limit allows another, else block."""
-    limits = ctx.project.limits
-    limit = limits.gate_retries if kind is AttemptKind.GATE_RETRY else limits.review_retries
-    if retries_used(ctx.run_log, ctx.run.id, kind) < limit:
+    """Start a retry of ``kind`` if the project's limits allow another, else block. A review
+    retry is free after a review that was progress, but ``most_reviews`` ends every round."""
+    limits, reviewing = ctx.project.limits, kind is AttemptKind.REVIEW_RETRY
+    limit = limits.review_retries if reviewing else limits.gate_retries
+    attempts = ctx.run_log.list_attempts(ctx.run.id)
+    free = reviewing and made_progress(attempts[-1])
+    if not free and retries_used(ctx.run_log, ctx.run.id, kind) >= limit:
+        suffix = f": {detail}" if detail else ""
+        return Ending(EndKind.BLOCKED, f"{what} after {_retries(limit)}{suffix}")
+    reviewed = [a for a in this_round(attempts) if a.status in REVIEWED]
+    if not reviewing or len(reviewed) < most_reviews(limits):
         return kind
-    suffix = f": {detail}" if detail else ""
-    return Ending(EndKind.BLOCKED, f"{what} after {_retries(limit)}{suffix}")
+    reason = f"{what} after {len(reviewed)} reviews"
+    if all(made_progress(attempt) for attempt in reviewed[1:]):
+        return Ending(
+            EndKind.BLOCKED,
+            f"{reason}; each solved what the one before asked for, but found something new",
+        )
+    return Ending(EndKind.BLOCKED, f"{reason} (limits.max_reviews)")
 
 
 def record_unblock(
@@ -43,20 +65,26 @@ def record_unblock(
 
 
 def retries_used(run_log: RunLog, run_id: int, kind: AttemptKind) -> int:
-    """The run's ``kind`` retries so far, counted from its latest unblock that reset them."""
+    """The run's ``kind`` retries so far, counted from its latest unblock that reset them. A
+    review retry after a review that was progress isn't one of them (T129)."""
     after = 0
     for event in run_log.events_since(0, run_id=run_id, limit=100_000):
         reset = event.payload.get(RETRIES_RESET) if event.kind is EventKind.LOG else None
         if isinstance(reset, int):
             after = reset
-    return sum(
-        1
-        for attempt in run_log.list_attempts(run_id)
-        if attempt.id > after
-        and attempt.kind is kind
-        and attempt.agent_started
-        and attempt.status is not AttemptStatus.INTERRUPTED
-    )
+    used, free = 0, False
+    for attempt in run_log.list_attempts(run_id):
+        if (
+            attempt.id > after
+            and attempt.kind is kind
+            and attempt.agent_started
+            and attempt.status is not AttemptStatus.INTERRUPTED
+            and not (free and kind is AttemptKind.REVIEW_RETRY)
+        ):
+            used += 1
+        if attempt.status is AttemptStatus.CHANGES_REQUESTED:
+            free = made_progress(attempt)
+    return used
 
 
 def over_budget(ctx: RunContext) -> str | None:
@@ -74,9 +102,17 @@ def over_budget(ctx: RunContext) -> str | None:
     return None
 
 
+def most_reviews(limits: Limits) -> int:
+    """The most reviews of one round: ``max_reviews``, but never fewer than the review retries
+    allow. Without review retries the first rejection ends the round, so it is one."""
+    if limits.review_retries == 0:
+        return 1
+    return max(limits.max_reviews, 1 + limits.review_retries)
+
+
 def max_attempts(ctx: RunContext) -> int:
-    """The most attempts one round takes: the first, then every gate and review retry."""
-    return 1 + ctx.project.limits.gate_retries + ctx.project.limits.review_retries
+    """The most attempts one round takes: one for each review, and every gate retry."""
+    return most_reviews(ctx.project.limits) + ctx.project.limits.gate_retries
 
 
 def this_round(attempts: list[Attempt]) -> list[Attempt]:
@@ -96,4 +132,6 @@ def attempts_used_up(ctx: RunContext, kind: AttemptKind) -> str | None:
     cap = max_attempts(ctx)
     if used < cap:
         return None
-    return f"attempts used up: {used} of {cap} (1 + gate_retries + review_retries)"
+    reviews = most_reviews(ctx.project.limits)
+    most = f"{reviews} review{'' if reviews == 1 else 's'}"
+    return f"attempts used up: {used} of {cap} ({most} + {_retries(cap - reviews)} after gates)"

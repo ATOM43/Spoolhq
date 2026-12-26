@@ -47,7 +47,11 @@ from spoolhq.services.agents.model import (
 )
 from spoolhq.services.agents.repo_settings import changed_settings
 from spoolhq.services.agents.repo_settings import refusal as repo_settings_refusal
-from spoolhq.services.agents.runner import AgentRunner, BackendUnavailableError
+from spoolhq.services.agents.runner import (
+    AgentRunner,
+    BackendUnavailableError,
+    UnsafeSandboxError,
+)
 
 __all__ = [
     "reads_with_shell",
@@ -79,6 +83,7 @@ __all__ = [
     "Started",
     "ToolCall",
     "ToolResult",
+    "UnsafeSandboxError",
     "Usage",
     "temp_worktree_refusal",
     "available_runners",

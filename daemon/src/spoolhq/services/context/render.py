@@ -383,6 +383,7 @@ def build_implementer_prompt(
         ],
         "read_only_git": list(READ_ONLY_GIT),
         "smoke_by_spoolhq": inputs.smoke_by_spoolhq,
+        "offline": inputs.offline,
         "setup": (
             {
                 "dependencies": inputs.setup.dependencies,

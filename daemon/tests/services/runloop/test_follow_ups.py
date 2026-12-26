@@ -100,7 +100,10 @@ def test_beside_an_unmet_item_or_a_scope_finding_only_that_sends_it_back(
 def test_a_reviewer_that_always_finds_a_main_problem_ends_after_the_retries(
     make_loop: LoopFactory, transcripts: Transcripts, registry: RunRegistry
 ) -> None:
-    reviews = [transcripts.review("", product=[edge(weight="main", when=str(n))]) for n in range(3)]
+    reviews = [
+        transcripts.review("", product=[edge(weight="main", when=str(n), repeats=1 if n else None)])
+        for n in range(3)
+    ]
     loop, _ = make_loop([transcripts.implement()] * 3, reviews)
     run(loop)
     assert ended(registry) == (RunStatus.BLOCKED, 3, "changes requested after 2 retries")

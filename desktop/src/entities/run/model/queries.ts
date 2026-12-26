@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 
 import { api, body, queryKeys, type Schemas } from "@/shared/api";
 
+import { runLimits, type RunLimits } from "./limits";
+
 export type CurrentRun = Schemas["CurrentRun"];
 
 /** The project's active (else latest) run. Kept fresh by run events. */
@@ -36,14 +38,7 @@ export function useRun(project: string, runId: number | null) {
   });
 }
 
-export interface RunLimits {
-  gateRetries: number;
-  reviewRetries: number;
-  /** The first attempt plus both kinds of retries: the most a run takes. */
-  maxAttempts: number;
-}
-
-/** `limits` from project.yaml (defaults 3 and 2); null until the settings load. */
+/** `limits` from project.yaml; null until the settings load. */
 export function useRunLimits(project: string): RunLimits | null {
   const settings = useQuery({
     queryKey: queryKeys.runLimits(project),
@@ -56,18 +51,5 @@ export function useRunLimits(project: string): RunLimits | null {
     retry: false,
     staleTime: 60_000,
   });
-  if (!settings.data) {
-    return null;
-  }
-  const limits = settings.data.settings.limits as
-    { gate_retries?: unknown; review_retries?: unknown } | undefined;
-  const count = (value: unknown, fallback: number) =>
-    typeof value === "number" ? value : fallback;
-  const gateRetries = count(limits?.gate_retries, 3);
-  const reviewRetries = count(limits?.review_retries, 2);
-  return {
-    gateRetries,
-    reviewRetries,
-    maxAttempts: 1 + gateRetries + reviewRetries,
-  };
+  return settings.data ? runLimits(settings.data.settings) : null;
 }

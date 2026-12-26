@@ -1,5 +1,5 @@
-"""The attempt cap (T71): a round runs at most 1 + gate_retries + review_retries
-attempts; the conflict retry, which has no counter of its own, can't go past it."""
+"""The attempt cap (T71, T129): a round runs at most one attempt per review and one per gate
+retry; the conflict retry, which has no counter of its own, can't go past it."""
 
 from pathlib import Path
 
@@ -42,6 +42,7 @@ def test_a_budget_of_n_runs_exactly_n_attempts(
 ) -> None:
     settings = load_project("demo", projects_dir=projects_dir)
     settings.limits.gate_retries, settings.limits.review_retries = gate_retries, review_retries
+    settings.limits.max_reviews = 1 + review_retries
     save_project(settings, projects_dir=projects_dir)
     n = 1 + gate_retries + review_retries
     loop, _ = make_loop(
@@ -58,12 +59,17 @@ def test_a_budget_of_n_runs_exactly_n_attempts(
     loop.start("demo", "next")
     loop.wait("demo")
 
+    used = {
+        1: "1 review + 0 retries after gates",
+        2: "1 review + 1 retry after gates",
+        6: "3 reviews + 3 retries after gates",
+    }[n]
     log = registry.get("demo").run_log
     run = log.get_run(1)
     assert len(log.list_attempts(run.id)) == n
     assert len(loop.agents.implementer.calls) == n  # type: ignore[attr-defined]
     assert (run.status, run.reason) == (
         RunStatus.BLOCKED,
-        f"attempts used up: {n} of {n} (1 + gate_retries + review_retries)",
+        f"attempts used up: {n} of {n} ({used})",
     )
     assert len(this_round(log.list_attempts(run.id))) == n

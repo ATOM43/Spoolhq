@@ -194,7 +194,7 @@ def test_gates_failing_four_times_blocks(
 def test_changes_requested_three_times_blocks(
     make_loop: LoopFactory, transcripts: Transcripts, registry: RunRegistry, worktrees: Path
 ) -> None:
-    unmet = [(True, False, True), (False, True, True), (True, False, True)]
+    unmet = [(True, False, True), (False, False, True), (True, False, True)]
     loop, _ = make_loop(
         [transcripts.implement() for _ in range(3)],
         [transcripts.review("changes_requested", items) for items in unmet],

@@ -159,6 +159,8 @@ class ProductProblem:
     replaces_decision: int | None = None
     """The recorded decision the ticket itself asks to change (T126): marked as superseded at
     the merge, and nothing to fix."""
+    repeats: int | None = None
+    """The entry of ``asked_before``, counted from 1, that is still there (T129)."""
 
     @property
     def sent_back(self) -> bool:

@@ -13,6 +13,7 @@ from spoolhq.services.projects import Project
 from spoolhq.services.runloop.failures import overload_paused
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.product import follow_ups
+from spoolhq.services.runloop.resolutions import run_resolutions
 from spoolhq.services.runloop.unverified import unverified_items
 from spoolhq.services.runloop.withdrawals import LISTED, run_withdrawn
 from spoolhq.services.runs import (
@@ -191,6 +192,10 @@ def summary(ctx: RunContext, session: Session) -> dict[str, Any]:
             reason = f"not reached: {session.not_started[1]}"
         else:
             reason = "not reached"
+        # A block's own reason already says what the resolver did.
+        if latest is not None and status in ("done", "awaiting_approval", "running"):
+            if any(found.sent_back for found in run_resolutions(log, latest.id)):
+                reason = "; ".join(filter(None, [reason, "Resolver · sent the work back"]))
         overloads = sum(overload_paused(a) for a in attempts)
         rows.append(
             {

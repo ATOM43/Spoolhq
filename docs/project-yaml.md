@@ -32,9 +32,10 @@ agents:
 limits:
   gate_retries: 3
   review_retries: 2
+  max_reviews: 6                 # optional: most reviews of one ticket in a row
   max_usage_pause_h: 24          # optional: a later reset blocks instead of pausing
   max_overload_resumes: 3        # optional: automatic resumes after a provider overload
-  max_resolutions: 2             # optional: times the block resolver may act on one ticket
+  max_resolutions: 3             # optional: times the block resolver may act on one ticket
 merge_policy:
   max_diff_lines: 400                         # optional
   protected_paths_extra: ["infra/**"]         # optional: added to the default list
@@ -110,11 +111,12 @@ run:
 | `agents.backends.<backend>.model` | no | | That backend's model for roles without their own; without it, the backend's own default. `claude-code-cli` has none: a role on it with neither model refuses to start ([agents](agents.md#roles-and-backends)). Same rules as `agents.<role>.model`. |
 | `agents.budget_per_ticket.usd` | no | | Positive number: spending cap per ticket for API backends. |
 | `agents.budget_per_ticket.tokens` | no | | Positive whole number: cap on weighted tokens per ticket for subscription backends; one plan generation (both attempts) counts as one ticket. Weighted tokens = input + output + cache writes + cache reads × 0.1, since cache reads cost a tenth of fresh input. T29, for example, used about 2.2M raw tokens (2.1M of them cache reads) but about 300k weighted. `spool runs show` lists the raw numbers and the weighted total. |
-| `limits.gate_retries` | no | `3` | Whole number from 0 to 10. |
-| `limits.review_retries` | no | `2` | Whole number from 0 to 10. |
+| `limits.gate_retries` | no | `3` | Whole number from 0 to 10. This and the next two, and `max_resolutions`, are also under Limits on the project's Settings tab. |
+| `limits.review_retries` | no | `2` | Whole number from 0 to 10. A round that solved everything asked before is free ([run loop](run-loop.md#counting-retries)). |
+| `limits.max_reviews` | no | `6` | Whole number from 1 to 20. The most reviews of one ticket since a person or the resolver last acted, free rounds included; never fewer than `1 + review_retries`. |
 | `limits.max_usage_pause_h` | no | `24` | Whole number from 1 to 720. A usage limit resetting further out blocks the ticket, naming the reset time, instead of pausing ([run loop](run-loop.md)). |
 | `limits.max_overload_resumes` | no | `3` | Whole number from 0 to 10. Provider overloads in a row the run resumes from by itself before it waits for a person ([run loop](run-loop.md#provider-overload)). |
-| `limits.max_resolutions` | no | `2` | Whole number from 0 to 10. How many times the [block resolver](run-loop.md#the-block-resolver) may act on one ticket, over all its runs. |
+| `limits.max_resolutions` | no | `3` | Whole number from 0 to 10. How many times the [block resolver](run-loop.md#the-block-resolver) may act on one ticket, work sent back included, over all its runs. |
 | `merge_policy.max_diff_lines` | no | `400` | Whole number from 10 to 100,000. A squash diff with more added plus removed lines (lockfiles not counted) needs a person ([merge policy](merge-policy.md)). |
 | `merge_policy.protected_paths` | no | the [default list](merge-policy.md#protected-paths) | List of repo-relative patterns (`**` spans folders); replaces the default. A ticket touching a match needs a person. Absolute patterns, `..` folders and empty ones are refused. |
 | `merge_policy.protected_paths_extra` | no | `[]` | Patterns added to `protected_paths`; same rules. |

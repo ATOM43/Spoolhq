@@ -19,6 +19,7 @@ RawCallback = Callable[[dict[str, Any]], None]
 __all__ = [
     "AgentRunner",
     "BackendUnavailableError",
+    "UnsafeSandboxError",
     "EventCallback",
     "PolicyError",
     "RawCallback",
@@ -27,6 +28,11 @@ __all__ = [
 
 class BackendUnavailableError(RuntimeError):
     """The backend isn't installed, isn't logged in, or can't enforce the policy."""
+
+
+class UnsafeSandboxError(BackendUnavailableError):
+    """The egress check before a session let something out or couldn't run, so no agent
+    started; the message says which."""
 
 
 class AgentRunner(Protocol):

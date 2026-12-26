@@ -47,6 +47,17 @@ describe("ResolverLine", () => {
     expect(text).toBeVisible();
   });
 
+  it("says when the work was sent back, only for the attempt that got it", async () => {
+    const line = "The resolver sent the work back";
+    const view = show(3, resolution(2, "work sent back"));
+    await userEvent.click(screen.getByText(line));
+    expect(screen.getByText("<b>Return 'hi'.</b>")).toBeVisible();
+    view.remove();
+    show(4, resolution(2, "work sent back"));
+    expect(screen.queryByText(line)).toBeNull();
+    expect(screen.queryByText(CHANGED)).toBeNull();
+  });
+
   it("shows a changed ticket for every later attempt", () => {
     show(4, resolution(2, "item 3"), resolution(2, "unblock note"));
     expect(screen.getByText(CHANGED)).toBeVisible();

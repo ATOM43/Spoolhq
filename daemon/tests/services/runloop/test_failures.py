@@ -226,7 +226,7 @@ def test_the_retry_prompt_names_the_class_the_attempt_and_the_output(
     loop.start("demo", "next")
     loop.wait("demo")
     prompt = retry_prompt(loop)
-    assert "- This is attempt 2 of at most 6." in prompt
+    assert "- This is attempt 2 of at most 9." in prompt
     assert "- Failure class: `test`." in prompt
     assert "FAILED tests/t.py::test_a" in prompt
     assert "What failed, in short" not in retry_prompt(loop, 0)

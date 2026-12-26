@@ -18,7 +18,7 @@ from spoolhq.services.gates import GATE_OK, GateResult, GateRun, failure_detail
 from spoolhq.services.review import ReviewResult, plan_problem
 from spoolhq.services.runloop.failing import first_tests
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
-from spoolhq.services.runloop.retries import ROUND_STARTS, Step, retry_or_block
+from spoolhq.services.runloop.retries import ROUND_STARTS, Step, retry_or_block, this_round
 from spoolhq.services.runs import (
     ArtifactName,
     Attempt,
@@ -88,6 +88,8 @@ class Failure:
     detail: str | None = None
     """A hash of what exactly the gates failed on (T127); None for a failure without gate output,
     which the fingerprint alone describes."""
+    progress: bool = False
+    """A review that found solved all that the one before it asked for (T129)."""
 
     @property
     def fingerprint(self) -> str:
@@ -104,6 +106,8 @@ class Failure:
         }
         if self.detail is not None:
             data["detail"] = self.detail
+        if self.progress:
+            data["progress"] = True
         return {**data, "stop": stop} if stop else data
 
     def same_as(self, before: dict[str, Any] | None) -> bool:
@@ -142,6 +146,30 @@ def classify_review(result: ReviewResult) -> Failure:
     clashes = [f"product {p.kind} {p.file} {p.against.file}" for p in result.to_fix()]
     failed = tuple(dict.fromkeys([*items, *files, *clashes]))
     return Failure(FailureClass.REVIEW, failed, comparable=not clashes)
+
+
+def review_failure(ctx: RunContext, attempt: Attempt, result: ReviewResult) -> Failure:
+    """``classify_review``, and whether the round was progress: an earlier review of the same
+    round sent the work back, and none of what is open now was open there. A product problem
+    counts as open before when the reviewer says which earlier one it repeats. The first
+    rejection of a round has none before it, so its retry counts as it always did."""
+    failure = classify_review(result)
+    rejected = [
+        a
+        for a in this_round(ctx.run_log.list_attempts(ctx.run.id))
+        if a.id < attempt.id
+        and a.status is AttemptStatus.CHANGES_REQUESTED
+        and (a.failure or {}).get("class") == FailureClass.REVIEW.value
+    ]
+    if not rejected or any(problem.repeats for problem in result.to_fix()):
+        return failure
+    before = {name for name in (rejected[-1].failure or {})["failed"] if _is_exact(name)}
+    return replace(failure, progress=not before.intersection(failure.failed))
+
+
+def _is_exact(name: str) -> bool:
+    """An item or a scope finding; the files of a product problem don't tell two apart."""
+    return not name.startswith("product ")
 
 
 def denied_commands(run_log: RunLog, attempt: Attempt) -> tuple[str, ...]:

@@ -1,5 +1,6 @@
 """The automatic block resolver (T95): in an unattended project that allows it, an agent
-may change a blocked ticket's own criteria, within limits this module enforces.
+may change a blocked ticket's own criteria, within limits this module enforces, or send
+unfinished work back with a note (T129).
 
 ``drive_ticket`` is ``drive`` with that step after a block. The agent sees the ticket, the
 block and the change, in an empty folder, so nothing else (the implementer's run note least
@@ -40,11 +41,16 @@ from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.product import Rejection, rejections, sent_back
 from spoolhq.services.runloop.resolutions import (
     NOTE,
+    SENT_BACK,
     Change,
     Resolution,
+    can_send_back,
+    listed,
+    note_for,
     resolutions_since_person,
     resolver_commits,
     run_resolutions,
+    said,
     ticket_resolutions,
 )
 from spoolhq.services.runloop.resolver_answer import (
@@ -75,7 +81,6 @@ RESOLVER_TEMPLATE = "resolver.md.j2"
 RESOLVER_AUTHOR = "SpoolHQ resolver <spoolhq@localhost>"
 MAX_REJECTIONS = 10
 BUDGET = Budget(max_turns=5, max_usd=None, max_tokens=None, timeout_s=600)
-FROM_RESOLVER = "SpoolHQ's resolver, an agent and not the user,"
 
 
 # --- the ticket as it is judged -------------------------------------------------------
@@ -154,7 +159,9 @@ def _blocked_attempt(ctx: RunContext) -> Attempt | None:
     acted = _acted(ctx)
     if len(acted) >= settings.limits.max_resolutions:
         return None
-    if any(r.fingerprint == (attempt.failure or {})["fingerprint"] for r in acted):
+    failure = attempt.failure or {}
+    same = (failure["fingerprint"], failure.get("detail"))
+    if any((r.fingerprint, r.detail) == same for r in acted):
         if not _only_problems_open(ctx, attempt):  # their files don't tell two apart
             return None
     if over_budget(ctx) or (ctx.ceiling is not None and ctx.ceiling()):
@@ -180,20 +187,14 @@ def drive_ticket(ctx: RunContext, kind: AttemptKind | None) -> Ending:
             continue
         if ctx.flags.cancel.is_set() and not ctx.flags.stop.is_set():
             return Ending(EndKind.CANCELLED)
-        said = [_said(r) for r in resolutions_since_person(ctx.run_log, ctx.run.id)]
-        parts = [ending.reason or "blocked", *said, *([used_up] if used_up else [])]
+        did = [said(r) for r in resolutions_since_person(ctx.run_log, ctx.run.id)]
+        parts = [ending.reason or "blocked", *did, *([used_up] if used_up else [])]
         return dataclasses.replace(ending, reason=_joined(parts))
 
 
 def _joined(parts: list[str]) -> str:
     """Sentences in one text; one that already ends with a full stop gets no second."""
     return ". ".join([*(part.rstrip().removesuffix(".") for part in parts[:-1]), parts[-1]])
-
-
-def _said(found: Resolution) -> str:
-    if found.status == "applied":
-        return f"Earlier, SpoolHQ's resolver {found.summary} after this block: {found.block}"
-    return f"SpoolHQ's resolver {found.summary}"
 
 
 def resume_kind(run_log: RunLog, run_id: int) -> AttemptKind | None:
@@ -280,6 +281,7 @@ def resolver_prompt(
             for f in reviewed.get("scope_findings", [])
         ],
         "product_problems": product_vars(sent_back(reviewed), "review"),
+        "send_back": can_send_back(attempt),
         "off_limits": off_limits(
             CommitFiles(ctx.worktree.path, merge_base(ctx)), ctx.project, ctx.notes_home
         ),
@@ -366,6 +368,7 @@ def resolve(ctx: RunContext, block: str) -> bool:
     record: dict[str, Any] = {
         "attempt": attempt.number,
         "fingerprint": (attempt.failure or {})["fingerprint"],
+        "detail": (attempt.failure or {}).get("detail"),
         "block": block,
         "status": "failed",
         "reason": "",
@@ -389,7 +392,7 @@ def resolve(ctx: RunContext, block: str) -> bool:
     if done.status != "applied":
         return False
     together = bool(_only_problems_open(ctx, attempt))
-    note = {"resolver_note": _note(done.changes, together=together)}
+    note = {"resolver_note": note_for(done.changes, together=together)}
     record_unblock(ctx.run_log, ctx.run.id, "unblocked by SpoolHQ's resolver", note, reset=True)
     ctx.ticket = as_judged(_ticket(ctx), ctx.project, ctx.worktree.path, ctx.run_log, ctx.run.id)
     return True
@@ -408,8 +411,11 @@ def _act(ctx: RunContext, attempt: Attempt, block: str, record: dict[str, Any]) 
     if answer.action == "decline":
         record["status"] = "declined"
         return
-    if answer.action == "note":
-        changes: tuple[Change, ...] = (Change(NOTE, None, answer.note),)
+    if answer.action == "send_back" and not can_send_back(attempt):
+        raise RefusedResolution("only work that failed a gate or a review can be sent back")
+    if answer.action in ("note", "send_back"):
+        what = SENT_BACK if answer.action == "send_back" else NOTE
+        changes: tuple[Change, ...] = (Change(what, None, answer.note),)
     else:
         original = _ticket(ctx).text
         proposal = propose(
@@ -448,32 +454,12 @@ def _commit(
         uncommitted(ctx), path, (texts[0], texts[1]), (cases, produced), proposal.touched
     ):
         raise RefusedResolution(f"it touches what it may not: {', '.join(bad)}")
-    body = f"Why: {reason}\n\n{_listed(proposal.changes)}"
+    body = f"Why: {reason}\n\n{listed(proposal.changes)}"
     subject = "acceptance criteria changed"
     sha = spoolhq_commit(ctx, attempt, [path], subject, author=RESOLVER_AUTHOR, body=body)
     if sha is None:
         raise RefusedResolution("it changes nothing")
     return sha
-
-
-def _listed(changes: tuple[Change, ...]) -> str:
-    return "\n\n".join(
-        f"{c.what}, before:\n{c.before}\n{c.what}, now:\n{c.after or '(withdrawn)'}"
-        for c in changes
-    )
-
-
-def _note(changes: tuple[Change, ...], *, together: bool) -> str:
-    """What the next attempt's prompt says about the resolution. ``together``: only product
-    problems and scope findings were open, so the note is about those."""
-    if changes[0].what == NOTE and together:
-        return f"{FROM_RESOLVER} says how to solve the open problems together: {changes[0].after}"
-    if changes[0].what == NOTE:
-        return f"{FROM_RESOLVER} decided a gap the ticket left open: {changes[0].after}"
-    return (
-        f"{FROM_RESOLVER} changed this ticket's criteria. The ticket above already has the new "
-        f"text; if your work already meets it, change nothing.\n\n{_listed(changes)}"
-    )
 
 
 def land_resolutions(ctx: RunContext) -> None:

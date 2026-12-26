@@ -2,8 +2,8 @@ import type { RunLimits } from "@/entities/run";
 import type { TicketDetail } from "@/entities/ticket";
 
 /**
- * "Starts attempt 3 of 6 · 1 review retry left": the attempt the note starts, out of
- * the run's most (left out past it: attempt numbers are per ticket), and the review
+ * "Starts attempt 3 of 9 · 1 review retry left": the attempt the note starts, out of
+ * the most until someone acts (left out past it: attempt numbers are per ticket), and the review
  * retries the run has left (all of them again when the reset is on).
  */
 export function nextAttemptLine(

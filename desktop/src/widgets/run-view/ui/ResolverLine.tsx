@@ -1,12 +1,16 @@
 import { Bot } from "lucide-react";
 
-import { ResolutionChanges, type RunDetail } from "@/entities/run";
+import { ResolutionChanges, sentBack, type RunDetail } from "@/entities/run";
 
 const NOTE = "unblock note";
 
+const onlyNote = (found: RunDetail["resolutions"][number]) =>
+  found.changes[0]?.what === NOTE || sentBack(found);
+
 /** What the block resolver did before the attempt in view (T117), opening to the text. A
  * changed ticket stays changed for the whole run. A note goes to the next attempt only, and
- * again to the one that repeats it after an interruption. */
+ * again to the one that repeats it after an interruption; work sent back (T129) is a note
+ * too. */
 export function ResolverLine({
   run,
   attempt,
@@ -29,19 +33,21 @@ export function ResolverLine({
       r.run_id === run.id &&
       r.status === "applied" &&
       r.attempt < attempt &&
-      (r.changes[0]?.what !== NOTE || gotNote(r.attempt)),
+      (!onlyNote(r) || gotNote(r.attempt)),
   );
   if (!found) {
     return null;
   }
-  const isNote = found.changes[0]?.what === NOTE;
+  const isNote = onlyNote(found);
   return (
     <details className="border-b px-6 py-2 text-sm">
       <summary className="cursor-pointer font-medium text-warning">
         <Bot aria-hidden className="mr-1 inline size-4" />
-        {isNote
-          ? "The resolver sent this attempt a note"
-          : "SpoolHQ's resolver changed this ticket before this attempt"}
+        {sentBack(found)
+          ? "The resolver sent the work back"
+          : isNote
+            ? "The resolver sent this attempt a note"
+            : "SpoolHQ's resolver changed this ticket before this attempt"}
       </summary>
       <div className="mt-2 flex max-h-80 flex-col gap-2 overflow-y-auto">
         {isNote ? (

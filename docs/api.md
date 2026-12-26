@@ -48,7 +48,7 @@ The OpenAPI schema is at `/openapi.json` and `/docs` while the daemon runs. The 
 | `POST /api/projects/{name}/run/pause`, `/run/resume`, `/run/cancel` | the current run (or `?run_id=`); `/run/resume?run_id=` continues exactly that paused or interrupted run, 404 when it doesn't wait |
 | `GET /api/projects/{name}/runs/current` | the active (else latest) run with its phase lines, tokens and `cost_micro_usd` (null unless an API-key backend reported a cost), and `latest_seq` |
 | `GET /api/projects/{name}/runs?cursor=&limit=&kind=` | the run history, [paged](#paged-run-history), each run with its attempts summed up |
-| `GET /api/projects/{name}/runs/{run_id}` | one run with its `attempts` (number, kind, status — the verdict —, backend, tokens, times, `never_started`: it failed before its agent could start) and `resolutions`: what the [block resolver](run-loop.md#the-block-resolver) did to its ticket, in any run (also on `GET …/tickets/{ticket_id}`) |
+| `GET /api/projects/{name}/runs/{run_id}` | one run with its `attempts` (number, kind, status — the verdict —, backend, tokens, times, `never_started`: it failed before its agent could start) and `resolutions`: what the [block resolver](run-loop.md#the-block-resolver) did to its ticket, in any run; work it sent back has one change, `work sent back`, with the note (also on `GET …/tickets/{ticket_id}`) |
 | `GET /api/projects/{name}/follow-ups` | the [follow-ups](review.md#follow-ups) of merged tickets, newest merge first: `{"items": [...]}`, each with `ticket_id`, `kind`, `file`, `location`, `against` (`file`, `location`), `problem`, `when` (null when the reviewer didn't say) and `fix` |
 | `GET /api/projects/{name}/runs/{run_id}/events?attempt=&after=&limit=` | the run's stored events, [paged](#run-events), oldest first |
 | `GET /api/projects/{name}/runs/{run_id}/attempts/{n}/gates`, `/review`, `/diff` | an attempt's [reports](#attempt-reports) as typed JSON |
@@ -357,7 +357,7 @@ Problem codes: `schema` (a field missing or of the wrong type, or an unknown key
 | `git.pr_number`, `git.pr_url`, `git.pr_state` | the latest run's pull request; `pr_state` is `open` (waiting), `merged` or `closed` |
 | `git.pr_checked_at` | when this daemon last checked the project's open pull requests (null before the first check since it started) |
 | `acceptance` | the case file on the default branch: `path`, `text`, `cases` (how many), `error`, `declined` (`item`, `reason`) and `withdrawn` (`case`, `item`, `reason`): the cases that [won't run](gates.md#acceptance), as the file and the ticket are now; null without a file |
-| `review_retries_left` | the latest run's review retries left: `limits.review_retries` minus those used since its last reset (null without a run) |
+| `review_retries_left` | the latest run's review retries left: `limits.review_retries` minus those used since its last reset, [free rounds](run-loop.md#counting-retries) not counted (null without a run) |
 | `history`, `history_hidden` | what happened to the ticket over all its runs, oldest first ([run-loop.md](run-loop.md#what-happened-to-a-ticket)): the newest 100 entries, and how many older ones were left out. Each has `ts`, `run_id`, `attempt` (the run's latest at that time; null before the first), `kind`, `title` (the entry in one line) and `texts` (`label`, `text` of at most 2,000 characters). All of it is untrusted plain text: never render it as markdown or HTML |
 
 ### Ticket marks

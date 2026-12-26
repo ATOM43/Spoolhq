@@ -75,6 +75,7 @@ def test_valid_project_loads(projects_dir: Path, git_repo: Path) -> None:
     assert project.repo_path == git_repo
     assert project.limits.gate_retries == 3
     assert project.limits.review_retries == 2
+    assert (project.limits.max_reviews, project.limits.max_resolutions) == (6, 3)
     assert project.merge_policy.max_diff_lines == 400
     assert project.merge_policy.protected() == list(DEFAULT_PROTECTED_PATHS)
     assert project.git.remote is None
@@ -253,6 +254,8 @@ def test_missing_required_field_is_named(projects_dir: Path, git_repo: Path, fie
         ("agents.budget_per_ticket.tokens", 0, "must be greater than 0"),
         ("limits.gate_retries", 11, "must be at most 10"),
         ("limits.review_retries", -1, "must be at least 0"),
+        ("limits.max_reviews", 0, "must be at least 1"),
+        ("limits.max_reviews", 21, "must be at most 20"),
         ("merge_policy.max_diff_lines", 5, "must be at least 10"),
         ("merge_policy.max_diff_lines", 100_001, "must be at most 100000"),
         ("commands.test", "  ", "must not be empty"),

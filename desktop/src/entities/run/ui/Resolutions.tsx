@@ -2,6 +2,8 @@ import { Bot, FilePenLine } from "lucide-react";
 
 import type { Schemas } from "@/shared/api";
 
+import { sentBack } from "../model/resolution";
+
 type Resolution = Schemas["ResolutionView"];
 
 function Side({ label, text }: { label: string; text: string | null }) {
@@ -43,7 +45,9 @@ export function Resolutions({
   if (!resolutions?.length) {
     return null;
   }
-  const touched = resolutions.some((found) => found.status === "applied");
+  const touched = resolutions.some(
+    (found) => found.status === "applied" && !sentBack(found),
+  );
   const Icon = touched ? FilePenLine : Bot;
   return (
     <details className="text-sm">
@@ -57,7 +61,9 @@ export function Resolutions({
         <Icon aria-hidden className="mr-1 inline size-4" />
         {touched
           ? "Changed by SpoolHQ's resolver"
-          : "SpoolHQ's resolver changed nothing"}
+          : resolutions.some(sentBack)
+            ? "SpoolHQ's resolver sent the work back"
+            : "SpoolHQ's resolver changed nothing"}
       </summary>
       <ul className="mt-2 flex max-h-80 flex-col gap-3 overflow-y-auto">
         {resolutions.map((found) => (
@@ -66,7 +72,8 @@ export function Resolutions({
             className="flex flex-col gap-1 rounded-md border p-3"
           >
             <p className="font-medium">
-              Run {found.run_id}, after attempt {found.attempt}: {found.status}
+              Run {found.run_id}, after attempt {found.attempt}:{" "}
+              {sentBack(found) ? "sent the work back" : found.status}
               {found.commit ? (
                 <code className="ml-2 font-mono text-xs text-ink-muted">
                   {found.commit.slice(0, 7)}

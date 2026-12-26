@@ -239,6 +239,8 @@ class ContextInputs:
     smoke_by_spoolhq: bool = False
     """The sandbox has no network, so the smoke command is left out of ``commands`` and
     the prompt says SpoolHQ runs it after the attempt (T98)."""
+    offline: bool = False
+    """The sandbox has no network, so no server or browser starts there (T129)."""
 
     def __post_init__(self) -> None:
         if self.max_chars < 1:

@@ -110,7 +110,8 @@ def test_the_same_problem_every_time_ends_after_the_review_retries(
     make_loop: LoopFactory, transcripts: Transcripts, registry: RunRegistry
 ) -> None:
     implementer = FakeRunner([transcripts.implement()] * 3)
-    loop, _ = make_loop(implementer, [transcripts.review("", product=[problem()])] * 3)
+    again = transcripts.review("", product=[problem(repeats=1)])
+    loop, _ = make_loop(implementer, [transcripts.review("", product=[problem()]), again, again])
     run(loop)
     status, attempts, reason = ended(registry)
     assert (status, attempts) == (RunStatus.BLOCKED, 3)
@@ -211,7 +212,7 @@ def test_the_resolver_can_say_how_to_solve_the_open_problems_together(
     make_loop: LoopFactory, transcripts: Transcripts, registry: RunRegistry, projects_dir: Path
 ) -> None:
     configure(projects_dir, resolve_blocks=True)
-    limits(projects_dir, review_retries=1)
+    limits(projects_dir, review_retries=1, max_reviews=2)
     implementer = FakeRunner(
         [
             transcripts.implement({**both(), "other.py": "x = 2\n"}),
@@ -242,7 +243,7 @@ def test_the_resolver_goes_on_only_max_resolutions_times(
 ) -> None:
     """The same files each time, so the same fingerprint: that alone doesn't stop it."""
     configure(projects_dir, resolve_blocks=True)
-    limits(projects_dir, review_retries=0)
+    limits(projects_dir, review_retries=0, max_resolutions=2)
     note = answer(transcripts, NOTE_EDIT)
     work = transcripts.implement()
     review = transcripts.review("", product=[problem()])
@@ -263,8 +264,8 @@ def test_the_exception_is_only_for_open_problems(
     limits(projects_dir, review_retries=1, gate_retries=0)
     first = transcripts.review("", product=[problem()])
     last = {
-        "unmet": transcripts.review("", (False, True, True), product=[problem()]),
-        "unchecked": transcripts.review("", (None, True, True), product=[problem()]),
+        "unmet": transcripts.review("", (False, True, True), product=[problem(repeats=1)]),
+        "unchecked": transcripts.review("", (None, True, True), product=[problem(repeats=1)]),
         "gate": first,
         "no product problem": transcripts.review("", scope={"hello.py": "no"}),
     }[what]
@@ -275,7 +276,7 @@ def test_the_exception_is_only_for_open_problems(
     loop, _ = make_loop(implementer, [first, last], gates=gates)
     run(loop)
     asked = implementer.calls[2][0]
-    assert "You decide whether the ticket itself is what is wrong" in asked
+    assert "You decide what is wrong: the ticket itself" in asked
     assert EXCEPTION not in asked and "rejections" not in asked
 
 

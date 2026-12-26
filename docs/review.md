@@ -63,7 +63,8 @@ The reviewer's final message must end with one `<review>…</review>` block hold
       "when": "Changes the shared format and finds the home page unchanged.",
       "fix": "Delete the local formatMm and import it from @/shared/lib/format.",
       "covered_by": null,
-      "replaces_decision": null
+      "replaces_decision": null,
+      "repeats": null
     }
   ]
 }
@@ -71,7 +72,7 @@ The reviewer's final message must end with one `<review>…</review>` block hold
 
 - `items`: exactly one entry per "Done when" item, indices `1..N`, each once, in any order. `result` is `met`, `not_met` or `not_checked`. `reason` is required and non-empty, at most 1,000 characters.
 - `scope_findings`: one entry per change outside the ticket's scope; `[]` when there is none. Required, so a reviewer that skipped the check isn't read as "none".
-- `product_problems`: one entry per [clash with the rest of the product](#product-problems). Optional, `[]` by default, so a project's own prompt from before T120 keeps working. `problem` and `fix` are required, at most 1,000 characters each. `weight` (`main` or `edge`) and `when` (what someone does to run into it, at most 300 characters) are optional: without a `weight` the problem counts as `main`, and an unknown one is an invalid answer. `replaces_decision` (a decision's number, T126) is optional too, `null` by default.
+- `product_problems`: one entry per [clash with the rest of the product](#product-problems). Optional, `[]` by default, so a project's own prompt from before T120 keeps working. `problem` and `fix` are required, at most 1,000 characters each. `weight` (`main` or `edge`) and `when` (what someone does to run into it, at most 300 characters) are optional: without a `weight` the problem counts as `main`, and an unknown one is an invalid answer. `replaces_decision` (a decision's number, T126) and `repeats` (the number of an entry in [`<asked_before>`](#what-earlier-reviews-asked-for), T129) are optional too, `null` by default.
 - It asks for no verdict, summary or score. A `verdict` in the answer is ignored, and recorded in `ignored`.
 
 `parse_review(final_text, n_items)` is pure and raises `InvalidReview` with one line per problem:
@@ -123,7 +124,8 @@ The reviewer compares the changed files with what the ticket says should be done
 Every review is made fresh, so without help one could reject what the last one asked for (781). `ReviewInputs.asked_before` holds the product problems that sent earlier attempts of the ticket back, with the attempt each came from: over all its runs, newest first, exact repeats once, at most 10; empty by default, and in `spool review`. `asked_before` (`services/runloop/product.py`) reads them from the stored `review.json` files. A problem left for another ticket or dropped by code isn't among them, and a file that can't be read is skipped with a log line.
 
 - **Code decides on the scope.** A scope finding on either file of such a problem is dropped: `scope finding dropped: shared.py had to change for the fix that the review of attempt 1 asked for`. A finding on any other file counts, and so do product problems and items.
-- **The prompt** lists them in an `<asked_before>` block and says that the fixes are in the scope, also in files the ticket doesn't name, and to check whether each is really solved and report it again if not. Without any there is no block.
+- **The prompt** lists them, numbered, in an `<asked_before>` block and says that the fixes are in the scope, also in files the ticket doesn't name, and to check whether each is really solved and, if not, to report it again with its number in `repeats`. Without any there is no block.
+- **`repeats` decides whether a round was free** (T129): a problem with a valid number is an old one, any other is new ([counting retries](run-loop.md#counting-retries)). Code checks only that the number exists. An unknown one is ignored, with a line in the review's `ignored`, and the problem counts as new; `limits.max_reviews` bounds what a reviewer that never sets it can cost.
 
 ## Product problems
 
@@ -236,7 +238,7 @@ A project can override it with `<workspace>/prompts/reviewer.md.j2`, rendered wi
 | `product` | `None`, or `notes` (the notes files' paths) and `plan`, `related_tickets`, `progress_log`, `decisions`, `repo_decisions`, `code_map`, each `None` or `text` and `note`. An override without it shows none of them |
 | `product_names` | The names of the blocks `product` has |
 | `off_limits` | The files and folders the implementer can never change (T126). An override without it leaves the reviewer untold |
-| `asked_before` | A list, often empty: `attempt`, `kind`, `file`, `location`, `against_file`, `against_location`, `problem`, `when` (often empty), `fix`. An override without it leaves the reviewer untold, but code still drops findings on those files |
+| `asked_before` | A list, often empty, shown with its numbers from 1 for `repeats`: `attempt`, `kind`, `file`, `location`, `against_file`, `against_location`, `problem`, `when` (often empty), `fix`. An override without it leaves the reviewer untold, but code still drops findings on those files |
 | `diff` | The diff, trimmed if needed |
 
 An override from before T72 asks for the old `<verdict>` block, which is now invalid; update it to the answer above.

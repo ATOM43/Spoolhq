@@ -6,8 +6,15 @@ export {
   type CurrentRun,
   type RunAttempt,
   type RunDetail,
-  type RunLimits,
 } from "./model/queries";
+export {
+  LIMIT_KEYS,
+  limitOf,
+  LIMITS,
+  type LimitKey,
+  type RunLimits,
+} from "./model/limits";
+export { sentBack } from "./model/resolution";
 export {
   mergeEvents,
   runEventsKey,

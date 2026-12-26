@@ -20,6 +20,7 @@ from spoolhq.services.agents import (
     Budget,
     Outcome,
     RunResult,
+    UnsafeSandboxError,
 )
 from spoolhq.services.gates import GateRun, SandboxError
 from spoolhq.services.git import (
@@ -39,9 +40,9 @@ from spoolhq.services.runloop.failures import (
     after_rejection,
     classify_agent,
     classify_gates,
-    classify_review,
     overloaded,
     reject,
+    review_failure,
     send_back,
 )
 from spoolhq.services.runloop.guards import (
@@ -92,6 +93,7 @@ from spoolhq.services.runs import (
 IMPLEMENTER_MAX_TURNS = 100
 __all__ = ["drive", "next_kind", "retries_used"]
 PROMPTS_DIR = "prompts"
+UNSAFE = "SpoolHQ can't start its agents safely"
 EARLY_STOPS = (Outcome.TIMED_OUT, Outcome.MAX_TURNS, Outcome.BUDGET_EXHAUSTED)
 # Where the next attempt continues after the last finished one (see next_kind).
 _NEXT_KIND = {
@@ -193,10 +195,16 @@ def agent_lost(
 ) -> Ending:
     """A backend that went away since the check before the run (T79) pauses it: the
     ``interrupted`` attempt never counts, and there is no resume time, since a person has
-    to fix it."""
+    to fix it. So does an egress check that failed: that is SpoolHQ's own fault or the
+    sandbox's, never the ticket's (T129)."""
     if ending := interrupted(ctx, attempt):
         return ending
     ctx.run_log.finish_attempt(attempt.id, AttemptStatus.INTERRUPTED)
+    if isinstance(exc, UnsafeSandboxError):
+        why = str(exc).rstrip().removesuffix(".")
+        return Ending(
+            EndKind.PAUSED, f"{UNSAFE}: {why}. Fix or update SpoolHQ, then resume the run"
+        )
     return Ending(EndKind.PAUSED, f"the {role} can't run: {exc}. Fix it, then resume")
 
 
@@ -458,7 +466,8 @@ def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:
         status = AttemptStatus.APPROVED if approved else AttemptStatus.NEEDS_HUMAN
         ctx.run_log.finish_attempt(attempt.id, status)
         return integrate(ctx)
-    failed = reject(ctx, attempt, AttemptStatus.CHANGES_REQUESTED, classify_review(reviewed))
+    failure = review_failure(ctx, attempt, reviewed)
+    failed = reject(ctx, attempt, AttemptStatus.CHANGES_REQUESTED, failure)
     return after_rejection(ctx, reviewed, failed)
 
 

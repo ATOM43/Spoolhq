@@ -56,7 +56,7 @@ class CaseEdit(_Strict):
 
 
 class Answer(_Strict):
-    action: Literal["note", "item_edit", "case_edit", "decline"]
+    action: Literal["note", "send_back", "item_edit", "case_edit", "decline"]
     reason: str = Field(min_length=1, max_length=2_000, pattern=r"\S")
     note: str | None = Field(default=None, min_length=1, max_length=4_000, pattern=r"\S")
     items: list[ItemEdit] = Field(default=[], max_length=20)
@@ -65,7 +65,7 @@ class Answer(_Strict):
     """Never used: only recorded as ignored when the answer has one."""
 
 
-_CARRIES = {"note": "note", "item_edit": "items", "case_edit": "cases"}
+_CARRIES = {"note": "note", "send_back": "note", "item_edit": "items", "case_edit": "cases"}
 """Each action and the one field that holds its change."""
 
 

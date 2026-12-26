@@ -43,6 +43,10 @@ You are implementing one ticket in this repository. The repository is checked ou
 
 Don't start the app: your sandbox has no network, so it can't listen even on localhost. SpoolHQ runs the smoke check itself after your attempt, outside the sandbox.
 {% endif %}
+{% if offline | default(false) %}
+
+You can't start a server or a browser in your sandbox. Tests that need one fail for you, so run the others. SpoolHQ runs all of them after your attempt and sends you the result. If such a test needs a tool that isn't installed, add its download to the project's install command.
+{% endif %}
 {% set checks = commands | selectattr("0", "in", ["lint", "test"]) | map(attribute="1") | list %}
 {% if (setup | default(none) and not setup.installed) or not_installed | default("") %}
 

@@ -52,6 +52,7 @@ from spoolhq.services.agents.runner import (
     BackendUnavailableError,
     EventCallback,
     RawCallback,
+    UnsafeSandboxError,
 )
 
 MIN_VERSION = (0, 166, 0)
@@ -320,7 +321,7 @@ class CodexCliRunner:
             check_argv = sandbox_argv(argv, cmd, policy.worktree, egress, PROFILE)
             leaked = egress_check(check_argv, policy.worktree, env, self._platform)
             if leaked is not None:
-                return parser.finish(Outcome.ERROR, leaked)
+                raise UnsafeSandboxError(leaked)
         session = Session(argv, policy.worktree, env, prompt, label="Codex CLI")
 
         def noted(event: AgentEvent) -> None:

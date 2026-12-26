@@ -418,3 +418,29 @@ def test_a_role_model_is_written_as_a_mapping_and_nothing_else_changes(
     added = [line[2:].strip() for line in difflib.ndiff(before, after) if line.startswith("+ ")]
     assert removed == []
     assert added == ["planner:", "model: claude-opus-x"]
+
+
+def test_only_the_changed_limits_are_written_and_comments_stay(
+    run_client: TestClient, token: str, workspace: Path
+) -> None:
+    path = workspace / "project.yaml"
+    path.write_text("# keep me\n" + path.read_text(encoding="utf-8"), encoding="utf-8")
+    url = "/api/projects/demo/settings"
+    loaded = run_client.get(url, headers=auth(token))
+    settings = {k: v for k, v in loaded.json()["settings"].items() if k != "limits"}
+    headers = {**auth(token), "If-Match": loaded.headers["ETag"]}
+    loaded = run_client.put(url, json={"settings": settings}, headers=headers)
+    assert "limits" not in loaded.json()["settings"]
+    headers = {**auth(token), "If-Match": loaded.headers["ETag"]}
+    body = {"settings": {**settings, "limits": {"max_reviews": 8}}}
+    saved = run_client.put(url, json=body, headers=headers)
+    assert saved.status_code == 200, saved.text
+    text = path.read_text(encoding="utf-8")
+    assert "# keep me" in text and "limits:\n  max_reviews: 8\n" in text
+    assert "gate_retries" not in text
+
+    headers["If-Match"] = saved.headers["ETag"]
+    body["settings"]["limits"] = {"max_reviews": 21}
+    refused = run_client.put(url, json=body, headers=headers)
+    assert refused.status_code == 422
+    assert refused.json()["error"]["field"] == "limits.max_reviews"

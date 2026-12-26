@@ -23,6 +23,7 @@ from spoolhq.services.agents import (
     RunResult,
     Started,
     ToolResult,
+    UnsafeSandboxError,
     codex_config,
 )
 from spoolhq.services.agents.codex_cli import INSTALL_HINT, LINUX_PACKAGES_REASON, LOGIN_HINT
@@ -575,13 +576,12 @@ def test_a_session_whose_sandbox_lets_something_out_fails_and_never_starts(
 ) -> None:
     agent = runner(tmp_path, egress_probe=egress_probe_printing(False, False, True))
 
-    result, events = run(agent, policy)
+    with pytest.raises(UnsafeSandboxError) as unsafe:
+        run(agent, policy)
 
-    assert result.outcome is Outcome.ERROR
-    assert result.error == (
+    assert str(unsafe.value) == (
         "egress check: the sandbox on linux let out: HTTP request to http://example.com/ (stub)"
     )
-    assert events == []
     assert not (tmp_path / "record.json").exists()  # codex exec never ran
 
 

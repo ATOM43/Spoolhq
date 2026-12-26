@@ -134,7 +134,8 @@ def test_the_resolver_sees_the_problem(
     work = [*[transcripts.implement()] * 3, transcripts.implement(final=decline)]
     implementer = FakeRunner(work)
     review = transcripts.review("", product=[problem()])
-    loop, _ = make_loop(implementer, [review] * 3)
+    again = transcripts.review("", product=[problem(repeats=1)])
+    loop, _ = make_loop(implementer, [review, again, again])
     run(loop)
     asked = implementer.calls[3][0]
     assert "problem with the rest of the product (duplicates): A second say_hello." in asked

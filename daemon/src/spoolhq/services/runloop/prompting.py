@@ -243,7 +243,7 @@ def _setup(ctx: RunContext) -> SetupView | None:
 def implementer_prompt(ctx: RunContext, attempt: Attempt, *, network: bool) -> str:
     """``network``: the agent's sandbox setting (``AgentPolicy.has_network``). Without it
     the commands that start the app can't run there, so the prompt leaves them out and
-    says SpoolHQ runs the smoke check itself (T98)."""
+    says SpoolHQ runs the smoke check itself (T98), and which tests can't run there."""
     kind = attempt.kind
     listing = list_tickets(ctx.project.name, projects_dir=ctx.projects_dir)
     by_id = {ticket.id: ticket for ticket in listing.tickets}
@@ -276,6 +276,7 @@ def implementer_prompt(ctx: RunContext, attempt: Attempt, *, network: bool) -> s
         else None,
         repo_docs=read_repo_docs(repo, ctx.project.context.decisions_lines, ctx.notes_home),
         commands=ctx.project.commands.for_implementer(network=network),
+        offline=not network,
         smoke_by_spoolhq=not network and bool(ctx.project.commands.smoke),
         previous=previous,
         max_chars=ctx.project.context.max_chars,

@@ -308,7 +308,7 @@ class AttemptView(BaseModel):
 
 class ChangeView(BaseModel):
     what: str
-    """``item 3``, ``case "rows link"`` or ``unblock note``."""
+    """``item 3``, ``case "rows link"``, ``unblock note`` or ``work sent back``."""
     before: str | None
     after: str | None
     """Null: withdrawn."""
@@ -321,7 +321,7 @@ class ResolutionView(BaseModel):
     attempt: int
     """The attempt whose failure blocked the ticket."""
     status: Literal["applied", "declined", "refused", "failed"]
-    """Only ``applied`` changed anything."""
+    """Only ``applied`` did anything: it changed the ticket, wrote a note or sent the work back."""
     block: str
     reason: str
     changes: list[ChangeView]

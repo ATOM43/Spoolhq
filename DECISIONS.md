@@ -843,3 +843,8 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 837 · A cargo login is denied to the agent and to the gates, in `~/.cargo` and in the gate cache · docs/decisions/agents.md
 838 · A `Cargo.lock` that changed while the agent worked is put back, and the attempt goes on · docs/decisions/runloop.md
 839 · That the agent couldn't run the checks is a warning per command, decided from the whole output · docs/decisions/runloop.md
+840 · A review round that solved everything asked before is free, and `max_reviews` ends it · docs/decisions/runloop.md
+841 · The resolver sends unfinished work back, and that isn't a change of the ticket · docs/decisions/runloop.md
+842 · The resolver acts once per failure as T127 compares it · docs/decisions/runloop.md
+843 · An egress check that fails pauses the run · docs/decisions/runloop.md
+844 · The implementer is told what its sandbox can't do, and the install command brings what tests need · docs/decisions/runloop.md

@@ -40,8 +40,8 @@ DETAILS = {
 }
 cli = CliRunner()
 
-UNMET = [(True, False, True), (False, True, True), (True, False, True)]
-"""Each review unmet on a different item from the one before: no ``no_progress`` stop."""
+UNMET = [(True, False, True), (False, False, True), (True, False, True)]
+"""Item 2 stays open, and never alone twice in a row: no ``no_progress`` stop, no free round."""
 
 
 def log_of(registry: RunRegistry) -> RunLog:
@@ -369,7 +369,7 @@ def test_unblock_resets_the_retry_count_only_when_asked(
     projects_dir: Path,
 ) -> None:
     one = transcripts.review("changes_requested", (True, False, True))
-    other = transcripts.review("changes_requested", (False, True, True))
+    other = transcripts.review("changes_requested", (False, False, True))
     loop, _ = make_loop(
         [transcripts.implement() for _ in range(5)],
         [one, other, one, other, transcripts.review("approve")],

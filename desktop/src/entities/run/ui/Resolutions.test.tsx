@@ -44,6 +44,18 @@ describe("Resolutions", () => {
     expect(screen.getByText("1a2b3c4")).toBeInTheDocument();
   });
 
+  it("says the work was sent back, without the mark of a changed ticket", () => {
+    const changes = [{ what: "work sent back", before: null, after: "Do it" }];
+    render(<Resolutions resolutions={[{ ...applied, changes }]} />);
+    expect(
+      screen.getByText("SpoolHQ's resolver sent the work back"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/after attempt 2: sent the work back/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Changed by SpoolHQ's resolver")).toBeNull();
+  });
+
   it("does not call a declined block changed", () => {
     render(
       <Resolutions

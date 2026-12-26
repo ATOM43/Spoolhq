@@ -150,10 +150,12 @@ def test_it_does_not_run_unless_every_condition_holds(
     assert found(registry) == []
 
 
-def test_the_setting_is_off_and_the_limit_two_by_default(project: Path, projects_dir: Path) -> None:
+def test_the_setting_is_off_and_the_limit_three_by_default(
+    project: Path, projects_dir: Path
+) -> None:
     settings = load_project("demo", projects_dir=projects_dir)
     assert settings.run.resolve_blocks is False
-    assert settings.limits.max_resolutions == 2
+    assert settings.limits.max_resolutions == 3
 
 
 def test_the_same_block_is_never_resolved_twice(
@@ -191,6 +193,7 @@ def test_it_acts_at_most_max_resolutions_times_on_a_ticket(
     projects_dir: Path,
 ) -> None:
     configure(projects_dir, resolve_blocks=True)
+    limits(projects_dir, max_resolutions=2)
     second = (True, False, True)
     third = (False, False, True)
     work = [transcripts.implement(), transcripts.implement()]
@@ -202,7 +205,7 @@ def test_it_acts_at_most_max_resolutions_times_on_a_ticket(
     run(loop)
     status, _, attempts = outcome(registry)
     assert (status, len(attempts)) == (RunStatus.BLOCKED, 6)
-    # A third block with its own fingerprint, and nobody asked: the default is 2.
+    # A third block with its own fingerprint, and nobody asked: the limit is 2.
     fingerprints = [r.fingerprint for r in found(registry)]
     assert len(fingerprints) == len(set(fingerprints)) == 2
 
@@ -217,7 +220,7 @@ def test_a_block_names_only_what_the_resolver_did_since_a_person_last_acted(
     """Declined at attempt 3, unblocked, blocked again at attempt 6 with its turns used up."""
     configure(projects_dir, resolve_blocks=True)
     limits(projects_dir, max_resolutions=1)
-    rounds = [REJECT, (True, False, True), (False, False, True)]
+    rounds = [REJECT, (False, False, True), REJECT]
     decline = {**DECLINE, "reason": "the function is missing."}
     three = [transcripts.implement()] * 3
     loop, _ = make_loop(

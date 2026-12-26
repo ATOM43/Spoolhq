@@ -185,7 +185,10 @@ def _review(attempt: Attempt) -> Found:
 def _resolver(found: Resolution) -> Found:
     texts: list[tuple[str, str | None]] = [("Why", found.reason)]
     did: str = found.status
-    if found.status == "applied" and found.changes[0].what == NOTE:
+    if found.sent_back:
+        did = found.summary
+        texts.append(("What is left", found.changes[0].after))
+    elif found.status == "applied" and found.changes[0].what == NOTE:
         did = "sent the implementer a note"
         texts.append(("Note to the implementer", found.changes[0].after))
     elif found.status == "applied":

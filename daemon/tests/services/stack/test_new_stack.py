@@ -20,7 +20,7 @@ from spoolhq.services.stack import (
     read_choice,
     read_setup,
 )
-from spoolhq.services.stack.new_stack import missing_programs
+from spoolhq.services.stack.new_stack import missing_programs, setup_scope
 from tests.conftest import NEW_STACK, new_stack_transcript, plan_transcript
 
 EVERY = {"python": ["typer"], "node": ["@types/node", "vite"], "rust": ["serde_json"]}
@@ -180,3 +180,12 @@ def test_setup_json_that_spoolhq_would_not_write_counts_for_nothing(empty_projec
     assert read_setup(empty_project) == Setup.model_validate_json(json.dumps(good))
     file.write_text(json.dumps({**good, "dependencies": {"python": ["../x"]}}), encoding="utf-8")
     assert read_setup(empty_project) is None
+
+
+def test_the_setup_ticket_downloads_what_its_tests_need() -> None:
+    scope = setup_scope(NewStack.model_validate_json(json.dumps(NEW_STACK)))
+    assert (
+        "`just install` also downloads everything that `just lint` and `just test` need, a"
+        " browser for browser tests included"
+    ) in scope
+    assert "Browser tests run in `just test` only if they start and stop their own server" in scope

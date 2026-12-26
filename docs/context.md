@@ -60,6 +60,7 @@ A project can replace the template with `<workspace>/prompts/implementer.md.j2` 
 | `commands` | A list of `(name, command)` pairs |
 | `read_only_git` | The read-only git commands |
 | `smoke_by_spoolhq` | True when the sandbox has no network: `smoke` is left out of `commands` and SpoolHQ runs it after the attempt (T98) |
+| `offline` | True when the sandbox has no network: the prompt says which tests the agent can't run and that SpoolHQ runs them all afterwards (T129) |
 | `setup` | `None`, or for the [setup ticket](run-loop.md#the-setup-ticket) `dependencies` (a line per language), `installed` and `output` (what a failed install printed) |
 | `not_installed` | empty, or for any other ticket the manifest problem that made install fail before this attempt, with install's output (T126) |
 | `acceptance` | `None`, or `file` and `folder`: the ticket's case file and `gates.acceptance_dir`, repo-relative |

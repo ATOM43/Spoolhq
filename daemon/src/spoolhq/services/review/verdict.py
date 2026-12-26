@@ -85,6 +85,7 @@ class ParsedProblem(_Parsed):
     weight: ProblemWeight = "main"
     when: str | None = Field(None, max_length=WHEN_MAX)
     replaces_decision: int | str | None = None
+    repeats: int | str | None = None
 
 
 class ParsedReview(_Parsed):
@@ -289,6 +290,19 @@ def _replaced(
     return None, f"replaces_decision {one_line(given) or '(empty)'} ignored: {why}"
 
 
+def _repeated(said: ParsedProblem, inputs: ReviewInputs) -> tuple[int | None, str | None]:
+    """The entry of ``asked_before`` the problem repeats, or None and why the number doesn't
+    count."""
+    if said.repeats is None:
+        return None, None
+    given = str(said.repeats).strip()
+    number = int(given) if re.fullmatch(r"[0-9]{1,6}", given) else 0
+    if 1 <= number <= len(inputs.asked_before):
+        return number, None
+    why = "no earlier review of this ticket asked for anything with that number"
+    return None, f"repeats {one_line(given) or '(empty)'} ignored: {why}"
+
+
 def _checked_problems(
     inputs: ReviewInputs, parsed: ParsedReview
 ) -> tuple[list[ProductProblem], list[str]]:
@@ -308,7 +322,8 @@ def _checked_problems(
             ignored.append(f"{named}: weight edge ignored: going against a decision always counts")
         replaces, unknown = _replaced(said, against, inputs)
         ticket, why = _handed_to(said, weight, inputs) if replaces is None else (None, None)
-        ignored += [f"{named}: {reason}" for reason in (unknown, why) if reason]
+        repeats, unasked = _repeated(said, inputs)
+        ignored += [f"{named}: {reason}" for reason in (unknown, why, unasked) if reason]
         kept.append(
             ProductProblem(
                 kind=said.kind,
@@ -321,6 +336,7 @@ def _checked_problems(
                 weight=weight,
                 when=" ".join((said.when or "").split()) or None,
                 replaces_decision=replaces,
+                repeats=repeats,
             )
         )
     return kept, ignored

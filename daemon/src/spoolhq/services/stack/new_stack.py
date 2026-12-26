@@ -119,6 +119,9 @@ def setup_scope(stack: NewStack) -> tuple[str, ...]:
         " and `test`",
         "`just lock` writes only lockfiles; `just install` installs from the lockfiles and"
         " changes no tracked file",
+        "`just install` also downloads everything that `just lint` and `just test` need, a"
+        " browser for browser tests included",
+        "Browser tests run in `just test` only if they start and stop their own server",
         "Each manifest names exact versions, and only the approved dependencies: "
         + "; ".join(stack.listed()),
         "Add a `.gitignore` for the stack that doesn't ignore the lockfiles",

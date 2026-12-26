@@ -474,3 +474,18 @@ def test_smoke_by_spoolhq_says_so_after_the_commands() -> None:
     commands = text[text.index("## Commands") : text.index("## The ticket")]
     assert "SpoolHQ runs the smoke check itself after your attempt" in commands
     assert "SpoolHQ runs the smoke check" not in build_implementer_prompt(fixture_inputs()).text
+
+
+def test_without_network_the_agent_knows_which_tests_it_cant_run() -> None:
+    said = "You can't start a server or a browser in your sandbox."
+    assert said not in build_implementer_prompt(fixture_inputs()).text
+    offline = build_implementer_prompt(fixture_inputs(offline=True)).text
+    commands = offline[offline.index("## Commands") : offline.index("## The ticket")]
+    assert said in commands and "add its download to the project's install command" in commands
+
+    # With a smoke command: today's text, and the new paragraph right after it.
+    before = build_implementer_prompt(fixture_inputs(smoke_by_spoolhq=True)).text
+    both = build_implementer_prompt(fixture_inputs(smoke_by_spoolhq=True, offline=True)).text
+    start = both.index(said)
+    end = both.index("\n", start)
+    assert both[: start - 1] + both[end + 1 :] == before

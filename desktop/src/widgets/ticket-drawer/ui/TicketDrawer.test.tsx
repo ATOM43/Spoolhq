@@ -449,13 +449,13 @@ describe("note to the agent", () => {
       dialog.getByRole("checkbox", { name: "Reset retry count" }),
     ).toBeChecked();
     expect(
-      await dialog.findByText("Starts attempt 4 of 6 · 2 review retries left"),
+      await dialog.findByText("Starts attempt 4 of 9 · 2 review retries left"),
     ).toBeVisible();
     await userEvent.click(
       dialog.getByRole("checkbox", { name: "Reset retry count" }),
     );
     expect(
-      dialog.getByText("Starts attempt 4 of 6 · 1 review retry left"),
+      dialog.getByText("Starts attempt 4 of 9 · 1 review retry left"),
     ).toBeVisible();
     await userEvent.click(
       dialog.getByRole("checkbox", { name: "Reset retry count" }),
