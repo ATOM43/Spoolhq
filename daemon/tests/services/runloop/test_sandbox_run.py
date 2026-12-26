@@ -41,7 +41,8 @@ REAL = sandbox.gate_sandbox  # conftest.py replaces it for every test
 
 TOOL = """
 import os, sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler
+from socketserver import TCPServer
 name, log = sys.argv[1:3]
 with open(log, "a") as file:
     file.write(f"{name} {os.environ.get('SANDBOXED')}\\n")
@@ -57,7 +58,9 @@ if name == "start":
         def do_GET(self):
             self.send_response(200)
             self.end_headers()
-    HTTPServer(("127.0.0.1", int(sys.argv[3])), Handler).serve_forever()
+    TCPServer.allow_reuse_address = True
+    # Not HTTPServer: its reverse DNS lookup takes 35 s on a macOS runner.
+    TCPServer(("127.0.0.1", int(sys.argv[3])), Handler).serve_forever()
 """
 """A project command that logs its name and whether it was started in the ``Spy``."""
 COMMANDS = ("install", "lint", "test", "smoke", "format", "format_check", "lock", "start")

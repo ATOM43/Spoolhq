@@ -24,6 +24,7 @@ import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from typing import Any
 
 ITEMS = {"items": [{"id": 1, "name": "rev1", "mass_kg": 2.5}], "count": 1, "extra": "x"}
@@ -109,6 +110,13 @@ def record(pid_file: Path) -> None:
         file.write(f"{os.getpid()}\n")
 
 
+class Server(ThreadingHTTPServer):
+    def server_bind(self) -> None:
+        """Without HTTPServer's reverse DNS lookup, which takes 35 s on a macOS runner."""
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
+
+
 def main() -> int:
     mode, pid_file, port = sys.argv[1], Path(sys.argv[2]), int(sys.argv[-1])
     record(pid_file)
@@ -119,7 +127,7 @@ def main() -> int:
         if data_dir and mode != "child-ignore":
             STATE = Path(data_dir) / "state.json"
         load()
-        server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        server = Server(("127.0.0.1", port), Handler)
         Path(f"{pid_file}.ready").write_text("1", encoding="utf-8")
         server.serve_forever()
         return 0
