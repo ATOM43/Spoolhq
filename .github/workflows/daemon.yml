@@ -50,7 +50,7 @@ jobs:
           github.event_name == 'workflow_dispatch' && '["macos-latest", "windows-latest"]' ||
           '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30 # Windows takes 10-16 min, and over 20 on a slow runner
+    timeout-minutes: 60 # to measure Windows, which ran into 30; the final value follows
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -88,4 +88,4 @@ jobs:
       - run: just install-daemon
       # The ignored file needs pnpm: template.yml runs it. A skip that isn't listed in
       # tests/expected_skips.toml fails the job.
-      - run: just test-daemon --ignore=tests/templates/test_fastapi_react.py --expected-skips=daemon
+      - run: just test-daemon --ignore=tests/templates/test_fastapi_react.py --expected-skips=daemon --durations=50
