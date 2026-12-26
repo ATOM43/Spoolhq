@@ -13,7 +13,7 @@ description: >
   eslint-plugin-boundaries. An example "items" domain runs through every layer:
   model, migration, service, router, entity, feature, widget, page and tests; GET
   /api/health exists. The justfile has install, lock, dev, start, lint (including a 500-line
-  limit on source files), format, format-check, test and smoke (starts the app and checks a seeded item renders); CI runs them on GitHub Actions. CLAUDE.md holds the rules;
+  limit on source files), format, format-check, test and smoke (starts the app, checks a seeded item renders and reports on the pages of the UI spec); CI runs them on GitHub Actions. CLAUDE.md holds the rules;
   PROGRESS.md (a summary plus the five newest 80-word entries), docs/progress/ (one
   full note per ticket), the DECISIONS.md index and
   docs/decisions/ are written by SpoolHQ at each merge. Build new work as new domains and slices following the items
@@ -30,3 +30,4 @@ commands:
   lock: just lock
 coverage_report: backend/coverage.xml
 coverage_floor: 80
+ui_report: true

@@ -3,7 +3,8 @@
 // Starts the API with `just start` on a fresh database, seeds one item through the
 // API, reads it back, builds the frontend, serves the build and loads it in headless
 // Chromium. Fails on the first problem with the step, the URL and the first browser
-// error in one block. Everything it writes goes to .smoke/ (gitignored); everything it
+// error in one block. Under SpoolHQ it then opens the pages of the UI spec too and reports
+// on them (smoke-report.js, smoke-pages.js). Everything it writes goes to .smoke/ (gitignored); everything it
 // starts it stops, on success, failure, timeout and Ctrl-C.
 import { spawn, spawnSync } from "node:child_process";
 import { createWriteStream, mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -14,6 +15,8 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright";
 import { build, preview } from "vite";
+
+import { reportPages } from "./smoke-report.js";
 
 const FRONTEND = dirname(dirname(fileURLToPath(import.meta.url)));
 const ROOT = dirname(FRONTEND);
@@ -169,7 +172,10 @@ async function startBackend(api, port) {
   );
 }
 
-/** @param {string} api */
+/**
+ * @param {string} api
+ * @returns {Promise<import("./smoke-pages.js").Seeded>} the seeded item
+ */
 async function seedAndRead(api) {
   const name = `Smoke item ${String(Date.now())}`;
   const items = `${api}/api/items`;
@@ -195,14 +201,40 @@ async function seedAndRead(api) {
       `expected ${JSON.stringify(name)}, got ${JSON.stringify(got.name)}`,
     );
   }
-  return name;
+  return got;
+}
+
+/**
+ * A page whose errors go to `browserErrors`, named after `where` when it is given.
+ * @param {import("playwright").Browser} browser
+ * @param {string} [where]
+ */
+async function openPage(browser, where) {
+  const suffix = where === undefined ? "" : ` (on ${where})`;
+  const page = await browser.newPage();
+  // A production React build reports a caught render error as a minified one (#520)
+  // whose cause holds the real message; log the cause so the report can quote it.
+  await page.addInitScript(() => {
+    globalThis.addEventListener("error", (event) => {
+      const cause = /** @type {unknown} */ (event.error?.cause);
+      if (cause instanceof Error) console.error(`caused by: ${cause.message}`);
+    });
+  });
+  page.on("pageerror", (error) =>
+    browserErrors.push(`uncaught: ${error.message}${suffix}`),
+  );
+  page.on("console", (message) => {
+    if (message.type() === "error")
+      browserErrors.push(`console.error: ${message.text()}${suffix}`);
+  });
+  return page;
 }
 
 /**
  * @param {string} api
- * @param {string} name
+ * @param {import("./smoke-pages.js").Seeded} item
  */
-async function checkPage(api, name) {
+async function checkPage(api, item) {
   try {
     await build({ root: FRONTEND, logLevel: "warn" });
   } catch (error) {
@@ -221,23 +253,7 @@ async function checkPage(api, name) {
   const browser = await chromium.launch();
   try {
     const url = server.resolvedUrls?.local[0] ?? "";
-    const page = await browser.newPage();
-    // A production React build reports a caught render error as a minified one (#520)
-    // whose cause holds the real message; log the cause so the report can quote it.
-    await page.addInitScript(() => {
-      globalThis.addEventListener("error", (event) => {
-        const cause = /** @type {unknown} */ (event.error?.cause);
-        if (cause instanceof Error)
-          console.error(`caused by: ${cause.message}`);
-      });
-    });
-    page.on("pageerror", (error) =>
-      browserErrors.push(`uncaught: ${error.message}`),
-    );
-    page.on("console", (message) => {
-      if (message.type() === "error")
-        browserErrors.push(`console.error: ${message.text()}`);
-    });
+    const page = await openPage(browser);
     try {
       await page.goto(url, {
         waitUntil: "networkidle",
@@ -245,17 +261,25 @@ async function checkPage(api, name) {
       });
       await page
         .locator("main")
-        .getByText(name)
+        .getByText(item.name)
         .waitFor({ timeout: PAGE_TIMEOUT_MS });
     } catch {
       await fail(
         page,
         url,
-        `the main region never showed ${JSON.stringify(name)}`,
+        `the main region never showed ${JSON.stringify(item.name)}`,
       );
     }
     if (browserErrors.length > 0)
       await fail(page, url, "the page logged an error");
+    const asked = await reportPages(
+      (where) => openPage(browser, where),
+      url,
+      item,
+    );
+    if (browserErrors.length > 0)
+      throw new SmokeError("open the pages", url, "a page logged an error");
+    if (asked > 0) console.log(`smoke: reported on ${String(asked)} pages`);
   } finally {
     await browser.close();
     await server.close();
@@ -323,10 +347,10 @@ try {
   const port = await freePort();
   const api = `http://127.0.0.1:${String(port)}`;
   await startBackend(api, port);
-  const name = await seedAndRead(api);
-  await checkPage(api, name);
+  const item = await seedAndRead(api);
+  await checkPage(api, item);
   console.log(
-    `smoke: passed (${JSON.stringify(name)} came back from the API and rendered)`,
+    `smoke: passed (${JSON.stringify(item.name)} came back from the API and rendered)`,
   );
 } catch (error) {
   report(error);
