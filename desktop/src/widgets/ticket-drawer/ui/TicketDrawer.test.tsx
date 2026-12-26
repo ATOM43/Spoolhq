@@ -354,6 +354,17 @@ describe("primary action by status", () => {
     expect(drawer.getByText("May delete these test files")).toBeVisible();
   });
 
+  it("lists the files the ticket reads (T131)", async () => {
+    const [first] = state.tickets;
+    if (first) {
+      first.meta.inputs = ["data/runs.csv"];
+    }
+    const { drawer } = show("T01");
+    expect(
+      await drawer.findByRole("list", { name: "Files it reads" }),
+    ).toHaveTextContent("data/runs.csv");
+  });
+
   it("shows the ticket's declared interface with its scope (T83)", async () => {
     const [first] = state.tickets;
     if (first) {

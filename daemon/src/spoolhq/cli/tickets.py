@@ -24,6 +24,7 @@ from spoolhq.services.scheduler import (
     TicketEditError,
     apply_transition,
     create_ticket,
+    save_warnings,
 )
 from spoolhq.services.tickets import (
     TICKET_STATUSES,
@@ -172,6 +173,13 @@ def new_command(
         int | None, typer.Option(min=0, help="Default: the project's highest phase.")
     ] = None,
     review_required: Annotated[bool, typer.Option("--review-required")] = False,
+    inputs: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--input",
+            help="A file or folder of the repository it reads and no ticket creates; repeat it.",
+        ),
+    ] = None,
     screens: Annotated[
         list[str] | None,
         typer.Option(
@@ -202,6 +210,7 @@ def new_command(
             estimate_h=estimate,
             review_required=review_required,
             phase=phase,
+            inputs=inputs or [],
             screens=screens or [],
             ui_shell=ui_shell,
         )
@@ -217,6 +226,8 @@ def new_command(
         fail(f"error: {exc.field}: {exc}")
     except (OSError, ProjectError, TicketError, SchedulerError) as exc:
         fail(f"error: {exc}")
+    for warning in save_warnings(project, ticket.meta, projects_dir=projects_dir):
+        typer.echo(f"warning: {warning}", err=True)
     typer.echo(f"Added {ticket.id} ({ticket.meta.status}): tickets/{ticket.file_name}")
 
 
@@ -299,6 +310,7 @@ def draft_markdown(draft: dict[str, Any]) -> str:
         "",
         f"Phase {draft['phase']} · {hours(draft['estimate_h'])} · review: {review}"
         f" · depends on: {deps}",
+        *([f"Reads: {', '.join(draft['inputs'])}"] if draft["inputs"] else []),
         *([f"Screens: {', '.join(names)}"] if names else []),
         "",
         draft["scope"] or "(no scope)",
@@ -308,13 +320,16 @@ def draft_markdown(draft: dict[str, Any]) -> str:
     ]
     if draft["problems"]:
         lines += ["", "Problems:"]
-        lines += [f"- {p['field']}: {p['message']}" for p in draft["problems"]]
+        lines += [
+            f"- {p['field']}: {p['message']}{'' if p['blocking'] else ' (a warning)'}"
+            for p in draft["problems"]
+        ]
     return "\n".join(lines) + "\n"
 
 
 def _batch_item(draft: dict[str, Any]) -> dict[str, Any]:
     keep = ("ref", "title", "scope", "depends_on", "estimate_h", "review_required", "phase")
-    item = {key: draft[key] for key in (*keep, "allow_deletions", "screens", "ui_shell")}
+    item = {key: draft[key] for key in (*keep, "allow_deletions", "inputs", "screens", "ui_shell")}
     item["done_when"] = "\n".join(f"- [ ] {line}" for line in draft["done_when"])
     return item
 
@@ -346,7 +361,7 @@ def draft_command(
             typer.echo("\n".join(draft_markdown(draft) for draft in job["drafts"]), nl=False)
             if not save:
                 return
-            if any(draft["problems"] for draft in job["drafts"]):
+            if any(p["blocking"] for draft in job["drafts"] for p in draft["problems"]):
                 fail("error: not saved: fix the problems above in the app, or draft again")
             items = [_batch_item(draft) for draft in job["drafts"]]
             saved = client.post(f"{base}/batch", {"tickets": items})["tickets"]

@@ -17,6 +17,7 @@ You are planning a software project: turn the spec below into a list of tickets 
 - Set `review_required: true` for database migrations, authentication, CI, security-sensitive code or anything destructive; `false` otherwise.
 - `depends_on` lists the ids a ticket needs to be done first. No cycles. Order the work so the earliest tickets unblock the most.
 - When a ticket's scope deletes a test file, removes a test function from a test file it keeps, or adds a skip marker to one, list each such file in `allow_deletions` as a path glob that starts with a literal folder and wildcards only below it, like `backend/tests/test_items*.py` or `backend/tests/items/**` (never `*`, `**` or a bare file pattern). Otherwise leave it out: the test guard blocks every undeclared removal, including a test removed or skipped inside a file that stays.
+- `inputs` names every data file, fixture, asset or document that the spec mentions and the ticket needs to read: the exact repository path of each file or of its folder, at most 30, no wildcards. Name it also when it isn't in the repository, so that SpoolHQ can ask the user for it. Leave out what an earlier ticket or the template creates; without any such file, leave `inputs` out.
 - `phase` groups tickets into stages of the project, from 0.
 - Titles are one short line, at most 80 characters.
 - Don't write rules about lockfiles into a ticket, such as "don't edit the lockfile": SpoolHQ writes and commits them itself when a manifest changes.
@@ -154,6 +155,6 @@ End your final message with exactly one `<plan>…</plan>` block holding this JS
 }
 ```
 
-- Every key is required except `depends_on` (default `[]`), `review_required` (default `false`), `allow_deletions` (default `[]`) and `needs_examples` (a one-line string, required when no "Done when" item has a concrete value); no other keys.
+- Every key is required except `depends_on` (default `[]`), `review_required` (default `false`), `allow_deletions` (default `[]`), `inputs` (default `[]`) and `needs_examples` (a one-line string, required when no "Done when" item has a concrete value); no other keys.
 - `scope` is a non-empty list of one-line strings; `interface` is a list of one-line strings, `[]` for no external interface.
 - `done_when` is a non-empty list of objects, each with a one-line `text` and a `check` that is `"diff"` or `"gate:<name>"`; no other keys.

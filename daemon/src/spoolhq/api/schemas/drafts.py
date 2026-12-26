@@ -24,6 +24,8 @@ class ProblemView(BaseModel):
     message: str
     field: str
     """The draft's field to fix, like ``depends_on``."""
+    blocking: bool
+    """False for a warning (``unrunnable_command``): the draft can be saved with it."""
 
 
 class DraftView(BaseModel):
@@ -39,12 +41,14 @@ class DraftView(BaseModel):
     phase: int
     allow_deletions: list[str]
     """Test files the drafted scope removes, as anchored globs."""
+    inputs: list[str]
+    """Files and folders it reads and no ticket creates (untrusted)."""
     screens: list[str]
     """Ids of the UI spec's screens it builds or changes (untrusted)."""
     ui_shell: bool
     """It changes the app's shell."""
     problems: list[ProblemView]
-    """Empty when the draft can be saved as it is."""
+    """Without a blocking one, the draft can be saved as it is."""
 
 
 class DraftJobView(BaseModel):

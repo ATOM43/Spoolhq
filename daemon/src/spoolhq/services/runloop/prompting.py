@@ -270,6 +270,9 @@ def implementer_prompt(ctx: RunContext, attempt: Attempt, *, network: bool) -> s
                 for dep in meta.depends_on
             ),
             review_required=meta.review_required,
+            inputs=tuple(meta.inputs),
+            # Unblocked before its first attempt: there is no previous one to say it with.
+            note=None if previous else _unread(ctx).get("user_note"),
         ),
         # A blank or starter CONTEXT.md is no spec: its section is left out.
         spec=_read(ctx.workspace / CONTEXT_FILE)

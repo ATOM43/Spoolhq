@@ -61,6 +61,7 @@ Unknown keys are errors, so a typo never silently falls back to a default. Value
 | `review_required` | no | `false` | `true` or `false`. |
 | `tracker_ref` | no | `null` | The ticket's id in an external tracker, or `null`. |
 | `allow_deletions` | no | `[]` | Test files the ticket may delete, as path globs (see [below](#allow_deletions)). Written only when not empty. |
+| `inputs` | no | `[]` | Files and folders the ticket reads and no ticket creates (see [below](#inputs)). Written only when not empty. |
 | `needs_examples` | no | `null` | One line from the planner: why no concrete value applies, or which values it lacked. The planner always writes this key (empty when it gave no reason). A file without it is exempt from `unanchored_criteria` ([planner](planner.md#approval)). |
 | `unanchored_criteria` | no | `false` | Set by the planner and at approval: the ticket has a `needs_examples` key that is empty, and no "Done when" item names a concrete value. Never blocks. |
 | `screens` | no | `[]` | Ids of the [UI spec](ui-spec.md)'s screens the ticket builds or changes, each once. Written only when not empty, by the planner or when you [add or edit a ticket](api.md#adding-a-ticket) ([planner](planner.md#screens-and-the-app-shell)). |
@@ -80,9 +81,19 @@ A deleted test file matching one of the globs passes the guard, and so does a ke
 - start with a literal folder name, not a wildcard (`**/tests/x.py` is refused);
 - be relative, with no empty, `.` or `..` parts and no backslash.
 
-So a glob always names a folder and may only wildcard below it. A refused glob is a `validation_error` on the `allow_deletions` field (`meta.allow_deletions` when editing, `tickets.<n>.allow_deletions` in a batch). A planner draft with a refused glob can't be saved until it's gone; the app never saves it without its globs. A glob that matches no file tracked in the repo is only a warning (the API's `warnings` after a save): the file may not exist yet. The planner's entries are checked while planning, against the files it could see; what still matches nothing is an [`unmatched_deletions`](planner.md#warnings-about-size-and-deletions) warning of the draft plan. Only this field authorises a deletion, a removed test or a skip marker; the ticket's prose never does (a `Done when` item naming the file or test only changes the guard's message), and no setting turns the guard off. In the app, a draft's globs are edited in its form: add, change or remove each entry, with a refused glob's problem shown under it.
+So a glob always names a folder and may only wildcard below it. A refused glob is a `validation_error` on the `allow_deletions` field (`meta.allow_deletions` when editing, `tickets.<n>.allow_deletions` in a batch). A planner draft with a refused glob can't be saved until it's gone; the app never saves it without its globs. A glob that matches no file tracked in the repo is only a warning (the API's `warnings` after a save): the file may not exist yet. The planner's entries are checked while planning, against the files it could see; what still matches nothing is an [`unmatched_deletions`](planner.md#warnings-about-size-deletions-and-commands) warning of the draft plan. Only this field authorises a deletion, a removed test or a skip marker; the ticket's prose never does (a `Done when` item naming the file or test only changes the guard's message), and no setting turns the guard off. In the app, a draft's globs are edited in its form: add, change or remove each entry, with a refused glob's problem shown under it.
 
 Only single files are checked here. Whether every `depends_on` id exists, whether the dependencies form a cycle, and which status changes are allowed are checks on the whole plan: see [scheduler.md](scheduler.md).
+
+### inputs
+
+Repository paths of data files, fixtures, assets or documents that you provide:
+
+```yaml
+inputs: [data/runs/run_1.csv, docs/protocol.md, assets/icons]
+```
+
+At most 30, each once and at most 500 characters: relative, with `/`, no empty, `.` or `..` part, no wildcard. A folder may be written with a `/` at its end, which is dropped. Leave out what an earlier ticket or the template creates. A ticket [starts only when all of them are committed](run-loop.md#files-a-ticket-reads) on the default branch and not empty; until then the draft plan [names them](planner.md#files-the-user-has-to-provide), and saving the ticket gives a warning. The implementer gets the list as files it reads and never changes.
 
 ## Body
 
@@ -147,7 +158,7 @@ If a frontmatter cannot be updated line by line (it is written as one `{...}` fl
 | --- | --- |
 | `spool tickets list <project> [--status S] [--phase N]` | Table of id, status, phase, title, dependencies and estimate, sorted by id. Invalid files are listed at the end with their errors, and the command then exits 1. |
 | `spool tickets show <project> <id>` | The frontmatter fields, the Done-when checklist, [what happened to it](run-loop.md#what-happened-to-a-ticket) in one line per entry, and the body. Warnings go to stderr. |
-| `spool tickets new <project> --title … --done-when … [--done-when …] [--depends-on T02,T03] [--estimate 2] [--phase 4] [--review-required] [--screen ID …] [--ui-shell] [--scope-file FILE]` | Adds a ticket with the next id and prints its file (see [Ticket ids](#ticket-ids)). Each `--done-when` is one checklist item. The scope is read from `--scope-file` or, when piped, from stdin, never through a shell. `ready`, or `draft` while a draft plan waits. Same service and checks as the app's Add ticket ([API](api.md#adding-a-ticket)). |
+| `spool tickets new <project> --title … --done-when … [--done-when …] [--depends-on T02,T03] [--estimate 2] [--phase 4] [--review-required] [--screen ID …] [--ui-shell] [--input PATH …] [--scope-file FILE]` | Adds a ticket with the next id and prints its file (see [Ticket ids](#ticket-ids)). Each `--done-when` is one checklist item. The scope is read from `--scope-file` or, when piped, from stdin, never through a shell. `ready`, or `draft` while a draft plan waits. Same service and checks as the app's Add ticket ([API](api.md#adding-a-ticket)). |
 | `spool tickets draft <project> [REQUEST] [--save]` | Drafts one to three tickets from the request (or stdin) with the planner and prints them with their problems as markdown. `--save` saves them together with the next ids, only when no draft has a problem (else it exits 1 and says why). Needs the daemon. |
 | `spool tickets edit <project> <id>` | Opens the file in your editor, then checks it. |
 | `spool tickets set-status <project> <id> <status>` | Changes the status if the [transition table](scheduler.md#status-transitions) allows it; only the `status` line changes. |

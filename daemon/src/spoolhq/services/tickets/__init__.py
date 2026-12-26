@@ -15,7 +15,10 @@ from spoolhq.services.tickets.model import (
     DoneItem,
     TicketMeta,
     TicketStatus,
+    clean_paths,
     glob_problem,
+    path_problem,
+    path_problems,
     unmatched_globs,
 )
 from spoolhq.services.tickets.store import (
@@ -45,6 +48,7 @@ __all__ = [
     "TicketMeta",
     "TicketStatus",
     "TicketValidationError",
+    "clean_paths",
     "editor_command",
     "find_ticket_file",
     "glob_problem",
@@ -52,6 +56,8 @@ __all__ = [
     "load_ticket",
     "parse_done_when",
     "parse_ticket",
+    "path_problem",
+    "path_problems",
     "read_ticket",
     "render_ticket",
     "replace_item",

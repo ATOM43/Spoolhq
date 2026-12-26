@@ -26,6 +26,7 @@ You are planning a software project: turn the spec below into a list of tickets 
 - Set `review_required: true` for database migrations, authentication, CI, security-sensitive code or anything destructive; `false` otherwise.
 - `depends_on` lists the ids a ticket needs to be done first. No cycles. Order the work so the earliest tickets unblock the most.
 - When a ticket's scope deletes a test file, removes a test function from a test file it keeps, or adds a skip marker to one, list each such file in `allow_deletions` as a path glob that starts with a literal folder and wildcards only below it, like `backend/tests/test_items*.py` or `backend/tests/items/**` (never `*`, `**` or a bare file pattern). Otherwise leave it out: the test guard blocks every undeclared removal, including a test removed or skipped inside a file that stays.
+- `inputs` names every data file, fixture, asset or document that the spec mentions and the ticket needs to read: the exact repository path of each file or of its folder, at most 30, no wildcards. Name it also when it isn't in the repository, so that SpoolHQ can ask the user for it. Leave out what an earlier ticket or the template creates; without any such file, leave `inputs` out.
 - `phase` groups tickets into stages of the project, from 0.
 - Titles are one short line, at most 80 characters.
 - Don't write rules about lockfiles into a ticket, such as "don't edit the lockfile": SpoolHQ writes and commits them itself when a manifest changes.
@@ -129,6 +130,10 @@ A reviewer can only confirm an item that the change itself proves. Every item sa
 - `"gate:<name>"`: a gate that runs a command proves it.{% if gates %} This project's gates are {{ gates | join(", ") }}; use only these names.{% endif %}
 - `"diff"`: reading the change and the repository shows that it holds: a test asserts it, the code does it, a file contains it.
 
+{% if commands | default([]) %}
+A command of a task runner (`just …`, `make …`, `task …`, `npm run …`, `pnpm run …` or `yarn run …`) belongs in a "Done when" item only when it is one of the project's declared commands, with or without further arguments, because no gate runs any other and the implementer may not either; the declared ones are {% for command in commands %}{{ command | code }}{{ ", " if not loop.last }}{% endfor %}.
+
+{% endif %}
 There is no other value. An item that neither a named gate nor reading the change can prove must be rewritten until one can, or dropped. These never qualify, and an item naming them is rejected whatever its `check`:
 
 - Text in `{{ notes.progress }}`, `{{ notes.decisions }}` or `{{ notes.decisions_dir }}/`. SpoolHQ writes those itself when it merges the ticket, so the implementer never produces that text and the change never shows it.
@@ -263,7 +268,7 @@ End your final message with exactly one `<plan>…</plan>` block holding this JS
 }
 ```
 
-- Every key is required except `depends_on` (default `[]`), `review_required` (default `false`), `allow_deletions` (default `[]`) and `needs_examples` (a one-line string, required when no "Done when" item has a concrete value); no other keys.
+- Every key is required except `depends_on` (default `[]`), `review_required` (default `false`), `allow_deletions` (default `[]`), `inputs` (default `[]`) and `needs_examples` (a one-line string, required when no "Done when" item has a concrete value); no other keys.
 - `scope` is a non-empty list of one-line strings; `interface` is a list of one-line strings, `[]` for no external interface.
 {% if ui_spec %}
 - `screens` is a list of screen ids from the UI spec, `[]` for none; `ui_shell` is `true` or `false`.

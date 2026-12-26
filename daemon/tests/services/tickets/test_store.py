@@ -615,6 +615,7 @@ def test_parse_ticket_parts() -> None:
         "review_required": False,
         "tracker_ref": None,
         "allow_deletions": [],
+        "inputs": [],
         "needs_examples": None,
         "unanchored_criteria": False,
         "screens": [],

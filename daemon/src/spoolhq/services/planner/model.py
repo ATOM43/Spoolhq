@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from spoolhq.core.ids import TICKET_ID_RE, TICKET_ID_RULE
 from spoolhq.services.agents import Outcome
 from spoolhq.services.scheduler import PlanProblem
-from spoolhq.services.tickets import glob_problem
+from spoolhq.services.tickets import clean_paths, glob_problem, path_problems
 
 MIN_ESTIMATE_H = 0.5
 MAX_ESTIMATE_H = 8
@@ -109,6 +109,8 @@ class PlannedTicket(BaseModel):
     """A bare string is an item with no check, which validation then rejects."""
     allow_deletions: tuple[str, ...] = ()
     """Test files the ticket's scope removes, as anchored globs."""
+    inputs: tuple[str, ...] = ()
+    """Files and folders the ticket reads and no ticket creates."""
     needs_examples: str | None = None
     """What the planner lacked to state a concrete expected value, when it had none."""
     interface: tuple[str, ...] | None = None
@@ -168,6 +170,14 @@ class PlannedTicket(BaseModel):
     @classmethod
     def _globs(cls, value: tuple[str, ...]) -> tuple[str, ...]:
         if problems := [problem for glob in value if (problem := glob_problem(glob))]:
+            raise ValueError("; ".join(problems))
+        return value
+
+    @field_validator("inputs")
+    @classmethod
+    def _inputs(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        value = tuple(clean_paths(value))
+        if problems := path_problems(value):
             raise ValueError("; ".join(problems))
         return value
 

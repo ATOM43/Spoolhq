@@ -60,6 +60,7 @@ const PLANNING: Plan = {
   total_h: 0,
   problems: [],
   warnings: [],
+  missing_inputs: [],
   stack: null,
   ui_commit: null,
   run: PLAN_RUN,

@@ -287,6 +287,7 @@ def set_identity(repo: Path) -> None:
 
 def commit_file(repo: Path, name: str, text: str, message: str) -> str:
     """Write ``name`` with LF, as agents do, commit it and return the new commit's sha."""
+    (repo / name).parent.mkdir(parents=True, exist_ok=True)
     (repo / name).write_text(text, encoding="utf-8", newline="\n")
     run_git(repo, "add", "--", name)
     run_git(repo, "commit", "--quiet", "--no-verify", "-m", message)
@@ -445,6 +446,15 @@ def dashboard_plan() -> dict[str, Any]:
             )
             return parsed
     raise AssertionError("no result in the dashboard transcript")
+
+
+def dashboard_without_commands(path: Path) -> Path:
+    """The recorded dashboard run whose items name no ``just`` recipe, for a project that
+    declares none."""
+    text = DASHBOARD_PLAN.read_text(encoding="utf-8")
+    text = text.replace("`just test`", "The suite").replace("`just lint`", "The linter")
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return path
 
 
 def plan_transcript(

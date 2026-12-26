@@ -389,9 +389,22 @@ def test_a_draft_is_printed_and_saved_with_its_screens() -> None:
         "ref": "D1", "title": "x", "scope": "", "done_when": ["y"], "depends_on": [],
         "estimate_h": 2, "review_required": False, "phase": 0, "problems": [],
         "screens": ["books"], "ui_shell": True, "allow_deletions": ["tests/test_old.py"],
+        "inputs": ["data"],
     }  # fmt: skip
     assert "\nScreens: app shell, books\n" in draft_markdown(draft)
     item = _batch_item(draft)
     assert (item["screens"], item["ui_shell"]) == (["books"], True)
+    assert item["inputs"] == ["data"]
     assert item["allow_deletions"] == ["tests/test_old.py"]
     assert "Screens" not in draft_markdown({**draft, "screens": [], "ui_shell": False})
+
+
+def test_new_takes_the_files_it_reads(workspace: Path) -> None:
+    args = ["tickets", "new", "demo", "--title", "Import", "--done-when", "ok"]
+    result = runner.invoke(app, [*args, "--input", "data/a.csv", "--input", "docs/"])
+    assert result.exit_code == 0, result.stderr
+    assert "warning: inputs: 'data/a.csv' is missing." in result.stderr
+    text = (workspace / "tickets" / "T01-import.md").read_text(encoding="utf-8")
+    assert "data/a.csv" in text and "docs" in text
+    refused = runner.invoke(app, [*args, "--input", "../secret"])
+    assert refused.exit_code == 1 and "error: inputs:" in refused.stderr

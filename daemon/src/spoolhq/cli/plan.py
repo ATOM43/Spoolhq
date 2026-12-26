@@ -28,12 +28,14 @@ from spoolhq.services.planner import (
     draft_warnings,
     generate_plan,
     one_line,
+    plan_overview,
     unvalidated_warning,
     waiting_stack,
 )
 from spoolhq.services.projects import ProjectError, load_project, project_dir
 from spoolhq.services.runloop import author_plan, cases_to_write, ensure_ui_spec
 from spoolhq.services.scheduler import (
+    WHAT_TO_DO,
     PlanError,
     critical_path,
     explain_idle,
@@ -197,10 +199,21 @@ def _problem_lines(project: str, listing: TicketListing) -> list[str]:
     warnings = (
         *unvalidated_warning(listing.tickets),
         *ui.warnings,
-        *draft_warnings(listing.tickets, workspace, waiting.setup if waiting else None),
+        *draft_warnings(
+            listing.tickets, workspace, waiting.setup if waiting else None, loaded.commands
+        ),
     )
     notes = [f"note: {warning.message}" for warning in warnings]
-    return ([f"  {problem}" for problem in problems] or ["  none"]) + notes
+    return ([f"  {problem}" for problem in problems] or ["  none"]) + notes + _missing(project)
+
+
+def _missing(project: str) -> list[str]:
+    """The files the drafts need that aren't in the repository, and what to do."""
+    found = plan_overview(project, projects_dir=settings().projects_dir).missing_inputs
+    if not found:
+        return []
+    lines = [f"  {problem} for {', '.join(problem.ticket_ids)}" for problem in found]
+    return ["files that aren't ready:", *lines, f"  {WHAT_TO_DO}, then check again"]
 
 
 def _path_line(listing: TicketListing) -> str:
@@ -342,7 +355,12 @@ def show_command(project: ProjectArg) -> None:
 
 
 @plan_app.command("approve")
-def approve_command(project: ProjectArg) -> None:
+def approve_command(
+    project: ProjectArg,
+    yes: Annotated[
+        bool, typer.Option("--yes", help="Don't ask when files the tickets need are missing.")
+    ] = False,
+) -> None:
     """Check the whole plan, commit its UI spec and new reference images, put the template
     it was made for into the repository, move every draft to ready, then write and commit
     the approved tickets' acceptance cases (the planner's backend, as approval in the app
@@ -351,6 +369,11 @@ def approve_command(project: ProjectArg) -> None:
     try:
         loaded = load_project(project, projects_dir=projects_dir)
         waiting = waiting_stack(loaded, project_dir(project, projects_dir))
+        if missing := _missing(project):
+            typer.echo("\n".join(missing), err=True)
+            typer.echo("A ticket whose files are missing won't start.", err=True)
+            if not yes and not typer.confirm("Approve the plan all the same?"):
+                fail("not approved")
         setup_lines = _setup_lines(project, "approved")
         approved = approve_plan(project, projects_dir=projects_dir, report=typer.echo)
     except (PlannerError, ProjectError) as exc:

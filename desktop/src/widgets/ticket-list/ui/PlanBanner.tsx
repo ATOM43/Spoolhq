@@ -5,6 +5,7 @@ import {
   problemLabel,
   useApprovePlan,
   useGeneratePlan,
+  usePlan,
   type Plan,
 } from "@/entities/plan";
 import type { Ticket } from "@/entities/ticket";
@@ -13,6 +14,7 @@ import { formatTime, timeAgo } from "@/shared/lib";
 import { ConfirmDialog, ReasonButton, showToast } from "@/shared/ui";
 
 import { approvalSummary, hours } from "../model/groups";
+import { MissingFileList, MissingFiles } from "./MissingFiles";
 import { ReadUiSpec, UiSpecLink } from "./UiSpecView";
 
 const plural = (n: number, word: string) =>
@@ -119,6 +121,7 @@ export function PlanBanner({
   const [confirm, setConfirm] = useState<"approve" | "replan" | null>(null);
   const approve = useApprovePlan(project);
   const generate = useGeneratePlan(project);
+  const { refetch, isFetching } = usePlan(project);
   const agent = useProjectAgentBlocker(project);
   const problems = plan.problems;
   // Never blocking: criteria with no concrete value (T69), no interface (T83), or
@@ -137,6 +140,9 @@ export function PlanBanner({
   );
   const deletions = plan.warnings.filter(
     (w) => w.code === "unmatched_deletions",
+  );
+  const unrunnable = plan.warnings.filter(
+    (w) => w.code === "unrunnable_command",
   );
   // About the whole plan, so there is no ticket to open.
   const wholePlan = plan.warnings.filter(
@@ -182,6 +188,23 @@ export function PlanBanner({
             </span>
           ) : null}
         </p>
+        <MissingFiles
+          files={plan.missing_inputs}
+          checking={isFetching}
+          onCheck={() => {
+            void refetch().then(({ data, error }) => {
+              if (error) {
+                showToast(
+                  `Couldn't check the files: ${error.message}`,
+                  "error",
+                );
+              } else if (data?.missing_inputs.length === 0) {
+                showToast("Every file the tickets read is there");
+              }
+            });
+          }}
+          onOpen={onOpen}
+        />
         {stack ? (
           <div className="my-2">
             <p className="font-semibold">
@@ -266,6 +289,12 @@ export function PlanBanner({
           warnings={deletions}
           onOpen={onOpen}
         />
+        <WarningList
+          label="Commands nobody runs"
+          intro="Some Done when items name a command that isn't one of the project's. You can still approve; say what a test or the diff can show instead:"
+          warnings={unrunnable}
+          onOpen={onOpen}
+        />
         {wholePlan.map((warning) => (
           <p key={warning.message} className="mt-2 break-words">
             {warning.message}{" "}
@@ -327,6 +356,14 @@ export function PlanBanner({
           });
         }}
       >
+        {plan.missing_inputs.length > 0 ? (
+          <div className="mt-4 text-sm">
+            <p className="font-semibold">
+              Tickets that need these files won't start until you commit them:
+            </p>
+            <MissingFileList files={plan.missing_inputs} />
+          </div>
+        ) : null}
         <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 rounded-md border bg-surface-sunken p-3 text-sm">
           {stack ? (
             <>

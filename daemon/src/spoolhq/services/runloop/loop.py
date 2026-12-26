@@ -18,7 +18,7 @@ from spoolhq.services.gates import run_gates
 from spoolhq.services.git import GitError, Worktree, WorktreeManager, ensure_clean
 from spoolhq.services.git import ensure_no_operation_in_progress as ensure_no_operation
 from spoolhq.services.projects import NO_TEST_COMMAND, Project, load_project, project_dir
-from spoolhq.services.runloop import approval, details, queue, restore, roles, sandbox
+from spoolhq.services.runloop import approval, details, inputs, queue, restore, roles, sandbox
 from spoolhq.services.runloop.acceptance import needs_authoring, prepare_cases
 from spoolhq.services.runloop.delivery import Delivery
 from spoolhq.services.runloop.integrator import Integrator
@@ -266,14 +266,11 @@ class RunLoop:
                         raise RunLoopError(f"nothing to run in '{project}': {reason}")
                     ensure_no_operation(settings.repo_path)
                     ensure_clean(settings.repo_path)
+                    ticket = inputs.first_to_start(self, settings, run_log, ticket, mode)
                     begin: Begin
                     where, kind = (settings, workspace, run_log), AttemptKind.INITIAL
                     if ticket.meta.status == "blocked":  # from the queue
-                        begin, kind = (
-                            queue.take(self, *where, ticket.id, mode),
-                            AttemptKind.PR_CHANGES,
-                        )
-                        run = begin.run
+                        run, begin, kind = queue.take(self, *where, ticket.id, mode)
                     elif needs_authoring(settings, workspace, ticket):  # an agent: in the worker
                         run = self._open(settings, run_log, ticket, mode)
                         begin = partial(self._begin, *where, ticket, run, mode)

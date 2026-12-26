@@ -32,6 +32,10 @@ class TicketView:
     """The ticket file's markdown body exactly as stored."""
     depends_on: tuple[DependencyView, ...] = ()
     review_required: bool = False
+    inputs: tuple[str, ...] = ()
+    """Files and folders it reads and no ticket creates (untrusted paths)."""
+    note: str | None = None
+    """What a person said about it before its first attempt."""
 
 
 @dataclass(frozen=True)

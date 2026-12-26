@@ -62,6 +62,7 @@ const PLAN: Plan = {
   total_h: 0,
   problems: [],
   warnings: [],
+  missing_inputs: [],
   stack: null,
   ui_commit: null,
   run: null,
@@ -406,6 +407,7 @@ describe("Tickets tab", () => {
         },
       ],
       warnings: [],
+      missing_inputs: [],
       stack: null,
       ui_commit: null,
       run: null,
@@ -657,6 +659,66 @@ describe("Tickets tab", () => {
     expect(POST).toHaveBeenCalledWith("/api/projects/{name}/plan/approve", {
       params: { path: { name: "demo" } },
     });
+  });
+
+  it("names missing files, checks again, and confirms them on Approve (T131)", async () => {
+    tickets = [ticket("T01", "draft"), ticket("T02", "draft")];
+    plan = {
+      ...PLAN,
+      state: "draft",
+      ticket_count: 2,
+      total_h: 4,
+      warnings: [
+        {
+          code: "unrunnable_command",
+          message: 'T02 item 1 names "just screenshots", which no gate runs',
+          ticket_ids: ["T02"],
+        },
+      ],
+      missing_inputs: [
+        {
+          path: "data/runs/<b>a</b>.csv",
+          state: "missing",
+          ticket_ids: ["T01", "T02"],
+        },
+        { path: "docs", state: "uncommitted", ticket_ids: ["T02"] },
+      ],
+    };
+    show();
+    const banner = within(
+      await screen.findByRole("region", { name: "Draft plan" }),
+    );
+    expect(
+      banner.getByText("2 files the tickets read aren't ready"),
+    ).toBeVisible();
+    const files = banner.getByRole("list", { name: "Missing files" });
+    expect(within(files).getAllByRole("listitem")).toHaveLength(2);
+    expect(files).toHaveTextContent(
+      "data/runs/<b>a</b>.csv · missing · for T01, T02",
+    );
+    expect(files).toHaveTextContent(
+      "docs · there, but not committed · for T02",
+    );
+    expect(
+      banner.getByText("Add the file and commit it, then check again."),
+    ).toBeVisible();
+    expect(
+      banner.getByRole("list", { name: "Commands nobody runs" }),
+    ).toHaveTextContent("just screenshots");
+
+    await userEvent.click(screen.getByRole("button", { name: "Approve plan" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(
+      dialog.getByRole("list", { name: "Missing files" }),
+    ).toHaveTextContent("data/runs/<b>a</b>.csv");
+    await userEvent.click(dialog.getByRole("button", { name: "Keep going" }));
+
+    plan = { ...plan, missing_inputs: [] };
+    await userEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await vi.waitFor(() => {
+      expect(banner.queryByRole("list", { name: "Missing files" })).toBeNull();
+    });
+    expect(POST).not.toHaveBeenCalled();
   });
 
   it("shows the draft's stack, and says that approving applies it", async () => {

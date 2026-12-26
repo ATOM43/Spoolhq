@@ -246,6 +246,10 @@ The loop keeps a record of active runs (which also covers a paused run with no t
 
 The run records what it works through (`mode` in `runs/current`): `next` or `ticket` for one ticket, `all` for `run all`, `queue` for the unblock queue. After a pause, a restart or an interruption, a resumed run goes on in the same mode, so a resumed `run all` takes the next ticket when this one is merged.
 
+## Files a ticket reads
+
+Before a ticket starts, its [`inputs`](ticket-format.md#inputs) are looked up on the default branch (`runloop/inputs.py`). If one is missing, empty or not committed, the ticket doesn't start: `files it reads aren't ready: data/runs.csv (missing). Add the file and commit it, then unblock the ticket`. It is `blocked` with a run that has no attempt, no worktree and no tokens, and the [block resolver](#the-block-resolver) isn't asked. `run all` stops there; in [unattended mode](#unattended-mode) it goes on with the tickets that don't depend on it. **Unblock** checks again: it refuses with the same reason, or starts the ticket from the beginning, with your note for its first agent.
+
 ## The unblock queue
 
 `POST …/run/unblock` and `spool run unblock <project> <id>…` unblock 1 to 50 tickets with one note (T130). The code is `runloop/queue.py`, over `services/runs/queue.py`.

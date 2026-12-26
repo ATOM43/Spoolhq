@@ -44,7 +44,7 @@ class TicketView(BaseModel):
     """In the list only: the ticket's runs so far; null before its first run."""
     warnings: list[str] | None = None
     """After a save only (null otherwise): the ``allow_deletions`` globs that match no
-    file in the repo yet."""
+    file in the repo yet, and the ``inputs`` that aren't committed or are empty."""
     acceptance_cases: int | None = None
     """In the list only: how many acceptance cases the ticket has; null with none."""
     unblock_queued: bool = False

@@ -8,7 +8,7 @@ graph (kept tickets plus the new plan) goes through the scheduler's plan validat
 
 import json
 import re
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -17,6 +17,7 @@ from pydantic import ValidationError
 from spoolhq.core.ids import TICKET_ID_RE, id_key
 from spoolhq.services.notes import ROOT, NotesHome
 from spoolhq.services.planner.checks import item_problems
+from spoolhq.services.planner.commands import unrunnable_items
 from spoolhq.services.planner.model import InvalidPlan, PlannedTicket, PlanOutput
 from spoolhq.services.planner.screens import assign_screens, uncovered_error
 from spoolhq.services.planner.setup import setup_errors
@@ -92,7 +93,7 @@ class CheckedPlan:
     """What ``assign_screens`` changed, one line each."""
     asked: tuple[str, ...] = ()
     """What to ask about once, in a plan that is fine otherwise: screens that no ticket
-    names, and ``unmatched``."""
+    names, ``unmatched``, and items that name a command nobody runs."""
     unmatched: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     """Ticket id → its ``allow_deletions`` that match no file."""
 
@@ -136,6 +137,7 @@ def check_plan(
     kept_setup: str | None = None,
     ui_spec: UiSpec | None = None,
     files: Sequence[str] | None = None,
+    commands: Iterable[str] | None = None,
 ) -> CheckedPlan:
     """Check ``output`` against the tickets that exist; raises InvalidPlan listing every
     problem but the items' checks, which ``rejected`` lists for a project with ``gates``.
@@ -143,7 +145,8 @@ def check_plan(
     the highest existing one. With a ``new_stack`` the first ticket sets it up: it gets
     SpoolHQ's fixed scope, and every other one must depend on it. ``kept_setup`` is a kept
     ticket that does it already. The tickets' screens are checked against ``ui_spec``, and
-    their ``allow_deletions`` against ``files``, None when those aren't known."""
+    their ``allow_deletions`` against ``files``, None when those aren't known. ``commands`` are
+    the project's declared ones, for the items that name one (None: not checked)."""
     errors = _id_errors(output, existing)
     drafts: dict[str, str] = {}
     tickets: list[Ticket] = []
@@ -161,6 +164,13 @@ def check_plan(
         " may stay"
         for ticket_id, globs in unmatched.items()
     ]
+    if commands is not None:
+        declared = list(commands)
+        asked += [
+            f"{planned.id} {problem}"
+            for planned in ordered
+            for problem in unrunnable_items([item.text for item in planned.done_when], declared)
+        ]
     # Listed with the other errors, since only one more answer is asked for.
     late_errors = [*assigned.errors, *asked]
     if new_stack and kept_setup is None:

@@ -98,6 +98,16 @@ def _build(stack: PlannedStack, view: Path, index: Path) -> list[str]:
     return [name for name in listed.split("\0") if name]
 
 
+def added_files(files: PlannerFiles, repo: Path) -> dict[str, int]:
+    """What a view has that ``repo`` doesn't, with each file's size: the template's files.
+    Nothing when the planner reads the repository itself."""
+    if files.folder == repo or files.names is None:
+        return {}
+    known = set(tracked_files(repo))
+    paths = {name: files.folder / name for name in files.names if name not in known}
+    return {n: p.lstat().st_size for n, p in paths.items() if p.is_file() and not is_link(p)}
+
+
 @contextmanager
 def planner_files(settings: Project, stack: PlannedStack | None) -> Iterator[PlannerFiles]:
     """The files for one planner run. With a template in ``stack``, a view that is deleted at

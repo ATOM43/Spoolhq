@@ -227,6 +227,20 @@ A reviewer checks this ticket against its "Done when" list before it is merged.
 {% endif %}
 
 {{ ticket.body | fenced }}
+{% if ticket.inputs | default([]) %}
+
+Files and folders this ticket reads. They are in the repository already: read them, and never change, move or delete them.
+
+{% for path in ticket.inputs %}
+- {{ path | code }}
+{% endfor %}
+{% endif %}
+{% if ticket.note | default("") %}
+
+Note from the user:
+
+{{ ticket.note | fenced }}
+{% endif %}
 </ticket>
 {% if ui_spec | default(none) %}
 

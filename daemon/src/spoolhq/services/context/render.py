@@ -222,6 +222,8 @@ def _ticket_vars(inputs: ContextInputs) -> dict[str, Any]:
         "id": _clean(ticket.id, "ticket"),
         "title": _clean(ticket.title, "ticket"),
         "body": _clean(ticket.body, "ticket"),
+        "inputs": [_clean(path, "ticket") for path in ticket.inputs],
+        "note": _clean(ticket.note or "", "ticket"),
         "review_required": ticket.review_required,
         "depends_on": [
             {

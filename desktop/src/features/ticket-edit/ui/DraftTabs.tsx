@@ -13,8 +13,17 @@ import {
   withoutDraft,
   type Drafted,
 } from "../model/drafting";
-import { fixFirst, globProblemCount, problemCount } from "../model/form";
+import {
+  fixFirst,
+  globProblemCount,
+  problemCount,
+  type FieldName,
+  type Problems,
+} from "../model/form";
 import { TicketEditForm } from "./TicketEditForm";
+
+const without = (problems: Problems, field: FieldName): Problems =>
+  Object.fromEntries(Object.entries(problems).filter(([key]) => key !== field));
 
 /**
  * The planner's drafts in the form, unsaved. One draft is the normal Add ticket form
@@ -99,16 +108,19 @@ export function DraftTabs({
           .map((d) => ({ id: d.ref, title: d.draft.title }))}
         value={current.draft}
         drafted={current.problems}
+        warned={current.warnings}
         batch={split}
         allowDeletions={current.allowDeletions}
         onAllowDeletionsChange={(allowDeletions) => {
           update(current.ref, (d) => ({ ...d, allowDeletions }));
         }}
         onChange={(draft, field) => {
-          const problems = { ...current.problems };
-          // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- clears only the edited field
-          delete problems[field];
-          update(current.ref, (d) => ({ ...d, draft, problems }));
+          update(current.ref, (d) => ({
+            ...d,
+            draft,
+            problems: without(d.problems, field),
+            warnings: without(d.warnings, field),
+          }));
         }}
         onDone={(saved) => {
           if (saved) {

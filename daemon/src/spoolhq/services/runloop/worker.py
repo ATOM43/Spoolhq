@@ -9,7 +9,7 @@ import logging
 from functools import partial
 from typing import TYPE_CHECKING
 
-from spoolhq.services.runloop import queue, roles
+from spoolhq.services.runloop import inputs, queue, roles
 from spoolhq.services.runloop.model import (
     Active,
     Ending,
@@ -88,16 +88,22 @@ def _following(
                 return None
             if ticket.meta.status == "blocked":
                 try:
-                    found = queue.take(loop, *where, ticket.id, active.mode)
+                    run, begin, kind = queue.take(loop, *where, ticket.id, active.mode)
                 except RunLoopError as exc:
                     extra = {"project": settings.name, "error": str(exc)}
                     logger.warning("cannot unblock %s", ticket.id, extra=extra)
                     if session is None:
                         return None
                     continue
-                kind = AttemptKind.PR_CHANGES
-                active.ticket_id, active.run_id = ticket.id, found.run.id
-        if ticket.meta.status != "blocked":
+                active.ticket_id, active.run_id = ticket.id, run.id
+            elif why := inputs.not_ready(settings, ticket):
+                inputs.block(loop, settings, run_log, ticket, active.mode, why)
+                if session is None:
+                    return None
+                continue
+        if ticket.meta.status == "blocked":
+            found = begin if isinstance(begin, RunContext) else begin()
+        else:
             found, kind = loop._begin(*where, ticket, None, active.mode), AttemptKind.INITIAL
             with loop._mutex:
                 active.ticket_id, active.run_id = ticket.id, found.run.id

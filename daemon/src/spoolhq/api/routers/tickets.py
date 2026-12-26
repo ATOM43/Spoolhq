@@ -38,7 +38,7 @@ from spoolhq.services.runloop import (
     ticket_runs,
 )
 from spoolhq.services.runs import queued_unblocks, ticket_activity
-from spoolhq.services.scheduler import NewTicket, create_ticket, deletion_warnings, edit_ticket
+from spoolhq.services.scheduler import NewTicket, create_ticket, edit_ticket, save_warnings
 from spoolhq.services.tickets import (
     Ticket,
     TicketStatus,
@@ -89,9 +89,8 @@ def post_ticket(
 
 
 def _warned(name: str, view: TicketView, request: Request) -> TicketView:
-    """``view`` with a warning for each ``allow_deletions`` glob matching no repo file."""
-    globs = view.meta.allow_deletions
-    view.warnings = deletion_warnings(name, globs, projects_dir=settings(request).projects_dir)
+    """``view`` with a warning for each path it names that isn't in the repository yet."""
+    view.warnings = save_warnings(name, view.meta, projects_dir=settings(request).projects_dir)
     return view
 
 

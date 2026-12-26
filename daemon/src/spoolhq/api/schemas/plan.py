@@ -11,7 +11,7 @@ from spoolhq.services.planner import (
     without_heading,
 )
 from spoolhq.services.runloop import PlanRun
-from spoolhq.services.scheduler import PlanProblem
+from spoolhq.services.scheduler import InputState, PlanProblem
 from spoolhq.services.stack import PlannedStack
 
 
@@ -35,7 +35,8 @@ class PlanProblemView(BaseModel):
     ``invalid_ticket``, ``invalid_check``, ``stack_changed``, ``setup_ticket``,
     ``unknown_screen``, ``ui_spec_invalid`` or, as warnings only, ``unanchored_criteria``,
     ``undeclared_interface``, ``unvalidated_checks``, ``ui_spec``, ``uncovered_screens``,
-    ``ui_shell``, ``ui_spec_edited``, ``small_tickets`` and ``unmatched_deletions``."""
+    ``ui_shell``, ``ui_spec_edited``, ``small_tickets``, ``unmatched_deletions`` and
+    ``unrunnable_command``."""
     message: str
     ticket_ids: list[str]
     """The tickets it is about; a cycle's members in work order."""
@@ -114,6 +115,14 @@ class PlanUiCommit(BaseModel):
     """The reference folder the images are in."""
 
 
+class MissingInput(BaseModel):
+    path: str
+    """Repo-relative (untrusted)."""
+    state: InputState
+    """``uncommitted``: only in the user's folder."""
+    ticket_ids: list[str]
+
+
 class PlanView(BaseModel):
     state: PlanState
     generated_at: str | None
@@ -126,7 +135,11 @@ class PlanView(BaseModel):
     """``unanchored_criteria`` and ``undeclared_interface`` per ticket, one
     ``unvalidated_checks``, ``ui_spec`` and ``uncovered_screens``, and ``ui_shell`` per ticket
     or for the plan, ``ui_spec_edited`` per file, one ``small_tickets``, and
-    ``unmatched_deletions`` per ticket: shown, never blocking approval."""
+    ``unmatched_deletions`` and ``unrunnable_command`` per ticket: shown, never blocking
+    approval."""
+    missing_inputs: list[MissingInput]
+    """The files the drafts need and the default branch doesn't have, once per path; read
+    again with each request. Approving is possible all the same."""
 
     stack: PlanStackView | None
     """Set while a draft made for a chosen template or a new stack waits for approval."""
@@ -143,6 +156,10 @@ class PlanView(BaseModel):
             total_h=plan.total_h,
             problems=[_view(p) for p in plan.problems],
             warnings=[_view(p) for p in plan.warnings],
+            missing_inputs=[
+                MissingInput(path=i.path, state=i.state, ticket_ids=list(i.ticket_ids))
+                for i in plan.missing_inputs
+            ],
             stack=PlanStackView.of(plan.stack, plan.setup_ticket)
             if plan.stack is not None
             else None,

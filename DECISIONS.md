@@ -864,3 +864,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 858 · `gates.smoke.ui_report` turns a missing report into a failure · docs/decisions/projects-tickets.md
 859 · The prompts name the markers only where a page can be checked · docs/decisions/runloop.md
 860 · The daemon tests start less instead of being split, and their CI limit is 45 minutes · docs/decisions/core.md
+861 · An item may name a task runner's command only when the project declares it · docs/decisions/projects-tickets.md
+862 · `inputs` names the files the user has to provide, and code checks them · docs/decisions/projects-tickets.md
+863 · A ticket whose files aren't ready is blocked by a run without an attempt · docs/decisions/runloop.md

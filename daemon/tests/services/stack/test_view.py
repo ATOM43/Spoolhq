@@ -19,6 +19,7 @@ from spoolhq.services.stack import (
     planned_stack,
     planner_files,
 )
+from spoolhq.services.stack.choice import write_choice
 from tests.conftest import DASHBOARD_PLAN, commit_file, plan_transcript, run_git
 
 FORM = "frontend/src/features/create-item/ui/CreateItemForm.tsx"
@@ -269,3 +270,15 @@ def test_an_existing_repository_is_checked_by_its_tracked_files(
     run_git(git_repo, "add", "tests")
     assert attempts() == 1
     assert runner.calls[-1][1].worktree == git_repo
+
+
+@pytest.mark.usefixtures("git_identity")
+def test_files_of_the_waiting_template_are_there(
+    plan: Plan, stack: PlannedStack, projects_dir: Path, tmp_path: Path
+) -> None:
+    workspace = projects_dir / "demo"
+    write_choice(workspace, stack.choice)
+    inputs = [FORM, "frontend/src", "data/runs.csv"]
+    assert plan(FakeRunner(answer(tmp_path / "a.jsonl", inputs=inputs))).error is None
+    found = plan_overview("demo", projects_dir=projects_dir).missing_inputs
+    assert [(p.path, p.state) for p in found] == [("data/runs.csv", "missing")]

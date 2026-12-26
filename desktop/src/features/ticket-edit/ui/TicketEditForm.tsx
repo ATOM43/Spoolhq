@@ -18,6 +18,7 @@ import {
   EMPTY_DRAFT,
   fixFirst,
   globProblemCount,
+  inputProblem,
   problemCount,
   sameDraft,
   saveError,
@@ -30,6 +31,7 @@ import {
 } from "../model/form";
 import { CheckId, CheckList } from "./CheckList";
 import { DeletionGlobs } from "./DeletionGlobs";
+import { PathRows } from "./PathRows";
 import { ScreensField } from "./ScreensField";
 
 /**
@@ -51,6 +53,7 @@ export function TicketEditForm({
   value,
   onChange,
   drafted = {},
+  warned = {},
   batch = false,
   allowDeletions: givenDeletions,
   onAllowDeletionsChange,
@@ -74,6 +77,8 @@ export function TicketEditForm({
   onChange?: (draft: Draft, field: keyof Draft) => void;
   /** The planner's problems by field, shown before the form's own checks. */
   drafted?: Problems;
+  /** What the planner's draft should have looked at, by field; it blocks nothing. */
+  warned?: Problems;
   /** Part of a Save all: no Save or Cancel of its own. */
   batch?: boolean;
   /** A planner draft's declared deletions, saved with a new ticket. An existing ticket's
@@ -250,6 +255,28 @@ export function TicketEditForm({
             set("doneWhen", value);
           }}
         />
+        {warned.doneWhen ? (
+          <p className="flex items-start gap-2 text-sm">
+            <TriangleAlert
+              aria-hidden
+              className="mt-0.5 size-4 shrink-0 text-warning"
+            />
+            <span className="min-w-0 break-words">
+              You can still save this: {warned.doneWhen}
+            </span>
+          </p>
+        ) : null}
+        <PathRows
+          legend="Files it reads"
+          hint="Files and folders of the repository, such as data/runs.csv, that no ticket creates. The ticket starts only when they are committed."
+          noun="file"
+          paths={draft.inputs}
+          problemOf={inputProblem}
+          onChange={(inputs) => {
+            set("inputs", inputs);
+          }}
+        />
+        <FieldError id={`${id}-inputs`}>{fieldError("inputs")}</FieldError>
         <fieldset
           className="flex flex-col gap-1.5"
           aria-describedby={describedBy(`${id}-deps`)}

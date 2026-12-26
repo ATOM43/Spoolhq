@@ -14,6 +14,8 @@ export interface Drafted {
   draft: Draft;
   /** The daemon's problems by form field; each clears when its field is edited. */
   problems: Problems;
+  /** What to look at, by field; it never blocks saving and clears the same way. */
+  warnings: Problems;
   /** Muted lines on the draft's tab: problems on fields the form doesn't show, and
    * dependencies dropped with a removed draft. */
   notes: string[];
@@ -65,12 +67,13 @@ export function useDraftJob(project: string, jobId: string | null) {
 export function draftsOf(job: DraftJob): Drafted[] {
   return job.drafts.map((view) => {
     const problems: Problems = {};
+    const warnings: Problems = {};
     const notes: string[] = [];
     let phase: number | null = view.phase;
     const allowDeletions = [...view.allow_deletions];
     for (const problem of view.problems) {
-      if (problem.field === "allow_deletions") {
-        // The form checks each glob itself and shows the problem on its entry.
+      if (problem.field === "allow_deletions" || problem.field === "inputs") {
+        // The form checks each entry itself and shows the problem on its entry.
         continue;
       }
       const mapped = FIELDS[problem.field];
@@ -82,8 +85,9 @@ export function draftsOf(job: DraftJob): Drafted[] {
           phase = null;
         }
       } else {
-        const before = problems[field];
-        problems[field] = before
+        const found = problem.blocking ? problems : warnings;
+        const before = found[field];
+        found[field] = before
           ? `${before}; ${problem.message}`
           : problem.message;
       }
@@ -99,8 +103,10 @@ export function draftsOf(job: DraftJob): Drafted[] {
         reviewRequired: view.review_required,
         screens: [...view.screens],
         uiShell: view.ui_shell,
+        inputs: [...view.inputs],
       },
       problems,
+      warnings,
       notes,
       phase,
       allowDeletions,
@@ -146,6 +152,7 @@ export async function saveDrafts(project: string, drafts: Drafted[]) {
           review_required: draft.reviewRequired,
           screens: draft.screens,
           ui_shell: draft.uiShell,
+          inputs: draft.inputs,
           phase,
           allow_deletions: allowDeletions,
         })),

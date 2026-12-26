@@ -2,11 +2,14 @@
 stops it from being approved, plus warnings that don't."""
 
 import json
+import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
+from spoolhq.services.git import GitError
 from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.planner.checks import declared_gates, unvalidated_warning
 from spoolhq.services.planner.criteria import criteria_warnings, interface_warnings
@@ -14,14 +17,17 @@ from spoolhq.services.planner.draft_warnings import draft_warnings
 from spoolhq.services.planner.store import (
     PLAN_FILE,
     plan_problems,
+    template_files,
     waiting_stack,
 )
 from spoolhq.services.planner.ui_commit import UiCommit, check_ui
 from spoolhq.services.planner.ui_spec_view import ui_spec_warning
-from spoolhq.services.projects import load_project, project_dir
-from spoolhq.services.scheduler import PlanProblem
+from spoolhq.services.projects import Project, load_project, project_dir
+from spoolhq.services.scheduler import InputProblem, PlanProblem, input_problems
 from spoolhq.services.stack import PlannedStack
-from spoolhq.services.tickets import list_tickets
+from spoolhq.services.tickets import Ticket, list_tickets
+
+logger = logging.getLogger(__name__)
 
 PlanState = Literal["none", "planning", "draft", "approved"]
 
@@ -40,7 +46,8 @@ class PlanOverview:
     ``unvalidated_checks`` for items with no check, one ``ui_spec`` for what to look at in
     a draft's UI spec, one ``uncovered_screens``, ``ui_shell`` for who builds the app's
     shell, ``ui_spec_edited`` per committed file that approving replaces, one
-    ``small_tickets``, and ``unmatched_deletions`` per ticket: shown in the banner, never
+    ``small_tickets``, ``unmatched_deletions`` per ticket, and ``unrunnable_command`` per
+    command that an item names and nobody runs: shown in the banner, never
     blocking approval."""
     stack: PlannedStack | None = None
     """What approving the drafts applies: a template, or a new stack."""
@@ -48,6 +55,8 @@ class PlanOverview:
     """The ticket that sets a new stack up."""
     ui_commit: UiCommit | None = None
     """What approving the drafts commits for the UI."""
+    missing_inputs: tuple[InputProblem, ...] = ()
+    """The drafts' ``inputs`` that aren't committed, or are empty: read again each time."""
 
 
 def generated_at(workspace: Path) -> str | None:
@@ -57,6 +66,19 @@ def generated_at(workspace: Path) -> str | None:
     except (OSError, ValueError, KeyError, TypeError):
         return None
     return value if isinstance(value, str) else None
+
+
+def missing_inputs(
+    drafts: Sequence[Ticket], settings: Project, workspace: Path, *, template: bool
+) -> tuple[InputProblem, ...]:
+    """What isn't fine among the drafts' ``inputs``. With ``template``, the files that the
+    waiting template brings count as there. Nothing when git can't say."""
+    try:
+        added = template_files(workspace) if template else None
+        return tuple(input_problems(drafts, settings, added))
+    except GitError as exc:
+        logger.warning("can't check the drafts' inputs", extra={"error": str(exc)})
+        return ()
 
 
 def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -> PlanOverview:
@@ -93,9 +115,12 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
             *unvalidated_warning(listing.tickets),
             *(ui_spec_warning(settings, workspace) if drafts else ()),
             *ui.warnings,
-            *draft_warnings(listing.tickets, workspace, waiting.setup if waiting else None),
+            *draft_warnings(
+                listing.tickets, workspace, waiting.setup if waiting else None, settings.commands
+            ),
         ),
         stack=waiting.stack if waiting else None,
         setup_ticket=waiting.setup if waiting else None,
         ui_commit=ui.commit,
+        missing_inputs=missing_inputs(drafts, settings, workspace, template=waiting is not None),
     )

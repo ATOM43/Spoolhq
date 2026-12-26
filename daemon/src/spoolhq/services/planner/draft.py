@@ -31,6 +31,7 @@ from spoolhq.services.agents import (
     repo_settings_refusal,
 )
 from spoolhq.services.agents.runner import RawCallback
+from spoolhq.services.planner.commands import declared_commands, unrunnable_items
 from spoolhq.services.planner.model import (
     MAX_ESTIMATE_H,
     MIN_ESTIMATE_H,
@@ -53,8 +54,10 @@ from spoolhq.services.tickets import (
     ALLOW_DELETIONS,
     Ticket,
     TicketError,
+    clean_paths,
     glob_problem,
     list_tickets,
+    path_problems,
 )
 
 REQUEST_MAX = 2_000
@@ -74,6 +77,7 @@ _FIELDS: dict[str, tuple[Callable[[Any], Any], Any]] = {
     "review_required": (TypeAdapter(bool, config={"strict": True}).validate_python, False),
     "phase": (TypeAdapter(int, config={"strict": True}).validate_python, None),
     "allow_deletions": (_STRINGS.validate_python, []),
+    "inputs": (_STRINGS.validate_python, []),
     "screens": (_STRINGS.validate_python, []),
     "ui_shell": (TypeAdapter(bool, config={"strict": True}).validate_python, False),
 }
@@ -102,6 +106,8 @@ class Draft:
     phase: int
     allow_deletions: tuple[str, ...]
     """Test files the drafted scope removes, as anchored globs."""
+    inputs: tuple[str, ...]
+    """Files and folders it reads and no ticket creates."""
     screens: tuple[str, ...]
     """Ids of the UI spec's screens it builds or changes (untrusted)."""
     ui_shell: bool
@@ -179,11 +185,13 @@ def check_drafts(
     plan: Sequence[Ticket],
     test_command: str,
     ui: UiScreens | None = None,
+    commands: Sequence[str] | None = None,
 ) -> tuple[Draft, ...]:
     """The drafts of a readable answer, cleaned, with their problems: like a plan, plus
     an estimate outside 0.5 to 8 h. A missing test-command item is appended (a non-empty
     "Done when" only), as the planner does (DECISIONS 211).
-    Without a UI spec (``ui``), ``screens`` and ``ui_shell`` are cleared."""
+    Without a UI spec (``ui``), ``screens`` and ``ui_shell`` are cleared. An item that names a
+    command which isn't one of the declared ``commands`` has a problem that doesn't block."""
     test_item = f"`{test_command}` passes"
     read: list[tuple[str, dict[str, Any], list[TicketProblem]]] = []
     for item in raw:
@@ -215,6 +223,16 @@ def check_drafts(
             for glob in values[ALLOW_DELETIONS]
             if (problem := glob_problem(glob))
         ]
+        values["inputs"] = clean_paths(values["inputs"])
+        problems += [
+            TicketProblem("schema", f"inputs: {problem}", "inputs")
+            for problem in path_problems(values["inputs"])
+        ]
+        if commands is not None:
+            problems += [
+                TicketProblem("unrunnable_command", problem, "done_when", blocking=False)
+                for problem in unrunnable_items(values["done_when"], commands)
+            ]
         values["screens"] = list(dict.fromkeys(screen.strip() for screen in values["screens"]))
         if ui is not None:
             problems += screen_problems(values["screens"], values["ui_shell"], ui)
@@ -239,6 +257,7 @@ def check_drafts(
             review_required=values["review_required"],
             phase=values["phase"],
             allow_deletions=tuple(values[ALLOW_DELETIONS]),
+            inputs=tuple(values["inputs"]),
             screens=tuple(values["screens"]),
             ui_shell=values["ui_shell"],
             problems=(*problems, *found[ref]),
@@ -278,6 +297,7 @@ def draft_tickets(
     if test_command is None:
         raise PlannerError(no_commands_reason(settings))
     ui = found if found.code is None else None
+    commands = declared_commands(settings.commands)
     workspace = project_dir(project, projects_dir)
     spec = read_spec(workspace) if has_spec(project, projects_dir=projects_dir) else None
     policy = AgentPolicy.read_only_for(settings.repo_path, home, role="planner")
@@ -332,6 +352,7 @@ def draft_tickets(
             code_map_chars=settings.context.code_map_chars,
             shell_reads=reads_with_shell(runner.name),
             ui=ui,
+            commands=commands,
         )
         result = runner.run(
             prompt,
@@ -351,5 +372,5 @@ def draft_tickets(
         except UnreadableDrafts as exc:
             error = str(exc)
             continue
-        return finish(None, check_drafts(raw, plan.tickets, test_command, ui))
+        return finish(None, check_drafts(raw, plan.tickets, test_command, ui, commands))
     return finish(UNREADABLE)

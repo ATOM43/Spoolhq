@@ -33,9 +33,10 @@ from spoolhq.services.stack.new_stack import (
     setup_scope,
 )
 from spoolhq.services.stack.setup import SETUP_FILE, Setup, read_setup
-from spoolhq.services.stack.view import PlannerFiles, planner_files
+from spoolhq.services.stack.view import PlannerFiles, added_files, planner_files
 
 __all__ = [
+    "added_files",
     "LABELS",
     "MANIFEST_NAMES",
     "SETUP_FILE",

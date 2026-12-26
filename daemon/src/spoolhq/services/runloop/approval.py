@@ -13,7 +13,7 @@ import json
 from typing import TYPE_CHECKING, Any
 
 from spoolhq.services.git import staged_changes
-from spoolhq.services.runloop import roles
+from spoolhq.services.runloop import inputs, roles
 from spoolhq.services.runloop.acceptance import release_held
 from spoolhq.services.runloop.dependencies import added_dependencies
 from spoolhq.services.runloop.lock import refuse_deleted
@@ -201,7 +201,8 @@ def unblock(
 ) -> Run:
     """Continue a blocked ticket's latest run in its kept worktree: a ``pr_changes``
     attempt with ``note`` as the user's note, then gates, reviewer and policy again.
-    ``reset_retries`` gives the run its full gate and review retries again."""
+    ``reset_retries`` gives the run its full gate and review retries again. A run that never
+    started, for files its ticket reads, starts from the beginning (``inputs.unblock``)."""
     if not note.strip():
         raise RunLoopError(NOTE_REQUIRED)
     settings, workspace, run_log = loop._project(project)
@@ -213,6 +214,10 @@ def unblock(
             runs = run_log.list_runs(ticket_id=ticket_id, limit=1)
         if status != "blocked" or not runs or runs[0].status is not RunStatus.BLOCKED:
             raise NotBlockedError(f"{ticket_id} is {status}, not blocked")
+        with user_errors():
+            fresh = inputs.never_started(loop, settings, run_log, runs[0])
+        if fresh:
+            return inputs.unblock(loop, settings, workspace, run_log, runs[0], note.strip())
         said = {"user_note": note.strip(), UNBLOCK_QUEUE: None}  # not again from the queue
         record_unblock(run_log, runs[0].id, UNBLOCKED_BY_USER, said, reset=reset_retries)
         return loop._continue(settings, workspace, run_log, runs[0], None, AttemptKind.PR_CHANGES)

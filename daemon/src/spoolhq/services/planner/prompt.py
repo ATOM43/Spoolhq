@@ -195,6 +195,7 @@ def render_planner_prompt(
     evidence: Sequence[Source] = (),
     evidence_chars: int = 0,
     gates: Sequence[str] = (),
+    commands: Sequence[str] = (),
     shell_reads: bool = False,
     home: NotesHome = ROOT,
     ui_spec: str | None = None,
@@ -203,7 +204,8 @@ def render_planner_prompt(
     setup_ticket: str | None = None,
 ) -> str:
     """The planner's prompt; ``override_dir`` is the workspace's ``prompts/`` folder.
-    ``gates`` are the project's declared gates (``checks.declared_gates``).
+    ``gates`` are the project's declared gates (``checks.declared_gates``),
+    ``commands`` its declared commands.
     ``code_map`` (untrusted) is cut to ``code_map_chars``, least connected parts first;
     ``evidence`` (``collect_evidence``'s parts) to ``evidence_chars``, last parts first.
     ``shell_reads``: the backend reads only through shell commands (Codex).
@@ -228,6 +230,7 @@ def render_planner_prompt(
         "code_map": _code_map(code_map, code_map_chars),
         "evidence": _evidence(evidence, evidence_chars),
         "gates": list(gates),
+        "commands": list(commands),
         "notes": home,
         "ui_spec": ui_spec_block(ui_spec) if ui_spec else None,
         "shell_reads": shell_reads,
@@ -249,6 +252,7 @@ def render_draft_prompt(
     code_map_chars: int = 0,
     shell_reads: bool = False,
     ui: UiScreens | None = None,
+    commands: Sequence[str] = (),
 ) -> str:
     """The prompt that drafts tickets from ``request``: the spec (None when there is no
     real one) gets at most half of ``max_chars``, the code map a quarter, the screens of the
@@ -286,6 +290,7 @@ def render_draft_prompt(
         "phase": max((ticket.meta.phase for ticket in tickets), default=0),
         "test_item": f"`{test_command}` passes",
         "previous_error": previous_error,
+        "commands": list(commands),
         "code_map": _code_map(code_map, min(code_map_chars, max_chars // 4)),
         "has_ui": ui is not None,
         "ui_screens": _whole_lines(listed, "ui_screens", max_chars // 8, "screens"),

@@ -39,6 +39,7 @@ interface Problem {
   code: string;
   message: string;
   field: string;
+  blocking?: boolean;
 }
 const draft = (ref: string, more: Record<string, unknown> = {}) => ({
   ref,
@@ -50,10 +51,14 @@ const draft = (ref: string, more: Record<string, unknown> = {}) => ({
   review_required: false,
   phase: 0,
   allow_deletions: [] as string[],
+  inputs: [] as string[],
   screens: [] as string[],
   ui_shell: false,
-  problems: [] as Problem[],
   ...more,
+  problems: ((more.problems ?? []) as Problem[]).map((p) => ({
+    blocking: true,
+    ...p,
+  })),
 });
 
 let state: {
@@ -304,6 +309,49 @@ describe("Drafting in the Add ticket form", () => {
       expect.objectContaining({
         body: expect.objectContaining({
           allow_deletions: ["backend/tests/test_items*.py"],
+        }) as unknown,
+      }),
+    );
+  });
+
+  it("the files a draft reads are corrected and saved; a warning blocks nothing (T131)", async () => {
+    state.drafts = [
+      draft("D1", {
+        inputs: ["data/*.csv"],
+        problems: [
+          {
+            code: "unrunnable_command",
+            message: 'item 1 names "just screenshots", which no gate runs',
+            field: "done_when",
+            blocking: false,
+          },
+        ],
+      }),
+    ];
+    await drawUp();
+    const file = await screen.findByRole("textbox", { name: "File 1" });
+    expect(file).toHaveAccessibleDescription(/has a wildcard/);
+    expect(
+      screen.getByText(/You can still save this: item 1 names/),
+    ).toBeVisible();
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription(
+      "Fix the fields marked in red first",
+    );
+    await userEvent.clear(file);
+    await userEvent.type(file, "data/runs.csv");
+    await userEvent.click(screen.getByRole("button", { name: "Add file" }));
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "File 2" }),
+      "docs/",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(POST).toHaveBeenCalledWith(
+      "/api/projects/{name}/tickets",
+      expect.objectContaining({
+        body: expect.objectContaining({
+          inputs: ["data/runs.csv", "docs/"],
         }) as unknown,
       }),
     );

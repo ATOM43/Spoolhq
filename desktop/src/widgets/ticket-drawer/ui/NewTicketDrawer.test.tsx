@@ -33,6 +33,7 @@ const DRAFT = {
   reviewRequired: true,
   screens: [],
   uiShell: false,
+  inputs: [],
 };
 
 describe("New ticket drawer", () => {

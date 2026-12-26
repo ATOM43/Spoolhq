@@ -95,6 +95,10 @@ class WorktreeGoneError(RunLoopError):
     """A kept run can't go on without its worktree; its ticket is blocked."""
 
 
+class InputsNotReadyError(RunLoopError):
+    """Files the ticket reads aren't committed; nothing was started for it."""
+
+
 class CannotUnblockError(NotBlockedError):
     """Several tickets were to be unblocked and some can't be; nothing changed."""
 

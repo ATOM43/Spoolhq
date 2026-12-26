@@ -1969,6 +1969,8 @@ export interface components {
             phase?: number | null;
             /** Allow Deletions */
             allow_deletions?: string[];
+            /** Inputs */
+            inputs?: string[];
             /** Screens */
             screens?: string[];
             /**
@@ -2002,6 +2004,8 @@ export interface components {
             phase: number;
             /** Allow Deletions */
             allow_deletions: string[];
+            /** Inputs */
+            inputs: string[];
             /** Screens */
             screens: string[];
             /** Ui Shell */
@@ -2385,6 +2389,18 @@ export interface components {
             /** Tag */
             tag: string;
         };
+        /** MissingInput */
+        MissingInput: {
+            /** Path */
+            path: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "missing" | "empty" | "uncommitted";
+            /** Ticket Ids */
+            ticket_ids: string[];
+        };
         /**
          * ModelSuggestions
          * @description ``GET /api/projects/{name}/agents/models``: suggestions, never a whitelist.
@@ -2433,6 +2449,8 @@ export interface components {
             phase?: number | null;
             /** Allow Deletions */
             allow_deletions?: string[];
+            /** Inputs */
+            inputs?: string[];
             /** Screens */
             screens?: string[];
             /**
@@ -2586,6 +2604,8 @@ export interface components {
             problems: components["schemas"]["PlanProblemView"][];
             /** Warnings */
             warnings: components["schemas"]["PlanProblemView"][];
+            /** Missing Inputs */
+            missing_inputs: components["schemas"]["MissingInput"][];
             stack: components["schemas"]["PlanStackView"] | null;
             ui_commit: components["schemas"]["PlanUiCommit"] | null;
             run: components["schemas"]["PlanRunView"] | null;
@@ -2615,11 +2635,13 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "schema" | "unknown_dependency" | "cycle" | "missing_done_when" | "estimate_too_high" | "broad_glob" | "unknown_screen";
+            code: "schema" | "unknown_dependency" | "cycle" | "missing_done_when" | "estimate_too_high" | "broad_glob" | "unknown_screen" | "unrunnable_command";
             /** Message */
             message: string;
             /** Field */
             field: string;
+            /** Blocking */
+            blocking: boolean;
         };
         /**
          * ProductProblem
@@ -3311,6 +3333,8 @@ export interface components {
             tracker_ref?: string | null;
             /** Allow Deletions */
             allow_deletions?: string[];
+            /** Inputs */
+            inputs?: string[];
             /** Needs Examples */
             needs_examples?: string | null;
             /**

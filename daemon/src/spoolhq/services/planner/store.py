@@ -18,6 +18,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from spoolhq.core.ids import TICKET_ID_RE, id_key, slugify
 from spoolhq.services.notes import ROOT, NotesHome
@@ -57,6 +58,8 @@ logger = logging.getLogger(__name__)
 PLAN_FILE = ".spoolhq/plan.json"
 UNMATCHED = "unmatched_deletions"
 """In ``plan.json``: ticket id → its ``allow_deletions`` that matched no file."""
+TEMPLATE_FILES = "template_files"
+"""In ``plan.json``: path → size of each file that only the chosen template brings."""
 STACK_CHANGED = (
     "The repository or project.yaml changed since the plan was made. Generate the plan again"
 )
@@ -103,6 +106,8 @@ def render_draft(planned: PlannedTicket, test_command: str) -> str:
     items = done_when_items(planned, test_command)
     if unanchored([text for text, _ in items], planned.needs_examples):
         frontmatter["unanchored_criteria"] = True
+    if planned.inputs:
+        frontmatter["inputs"] = list(planned.inputs)
     if planned.screens:
         frontmatter["screens"] = list(planned.screens)
     if planned.ui_shell:
@@ -252,13 +257,15 @@ def write_plan(
     setup: str | None = None,
     ui_spec: bool = False,
     unmatched: Mapping[str, Sequence[str]] | None = None,
+    template_files: Mapping[str, int] | None = None,
 ) -> Written | None:
     """Write ``drafts`` (file name → text) against the tickets there are now, read again under
     ``ticket_files_lock``: the drafts the planner wrote and nobody edited since are replaced,
     everything else is kept, and a new ticket whose number was taken gets the next free one.
     The new hashes go to ``plan.json``, with the stack the plan waits for (``choice``) and
     the ticket that sets a new one up (``setup``), and that the plan has a UI spec
-    (``ui_spec``), and each ticket's ``allow_deletions`` that matched no file (``unmatched``).
+    (``ui_spec``), and each ticket's ``allow_deletions`` that matched no file (``unmatched``),
+    and the files that only the template brings (``template_files``, with their sizes).
     None, with nothing changed, if ``cancel`` is set."""
     workspace = project_dir(project, projects_dir)
     try:
@@ -267,8 +274,9 @@ def write_plan(
             if cancel is not None and cancel.is_set():
                 return None
             at = now or datetime.now(UTC)
+            notes = {UNMATCHED: unmatched or {}, TEMPLATE_FILES: template_files or {}}
             return _write_plan(
-                project, drafts, used, projects_dir, at, choice, setup, ui_spec, unmatched or {}
+                project, drafts, used, projects_dir, at, choice, setup, ui_spec, notes
             )
     except (OSError, TicketError, SchedulerError) as exc:
         raise PlannerError(f"cannot write the plan; nothing changed: {exc}") from exc
@@ -283,7 +291,7 @@ def _write_plan(
     choice: Choice | None,
     setup: str | None,
     ui_spec: bool,
-    unmatched: Mapping[str, Sequence[str]],
+    notes: Mapping[str, Mapping[str, Any]],
 ) -> Written:
     workspace = project_dir(project, projects_dir)
     folder = tickets_dir(project, projects_dir=projects_dir)
@@ -318,8 +326,10 @@ def _write_plan(
     if ui_spec:  # a ticket that is done by now builds none of its screens
         done = [ticket.id for ticket in existing.kept if ticket.meta.status == "done"]
         record["ui_spec"] = {"done": done}
-    if unmatched:
+    if unmatched := notes[UNMATCHED]:
         record[UNMATCHED] = {renamed.get(i, i): list(globs) for i, globs in unmatched.items()}
+    if notes[TEMPLATE_FILES]:
+        record[TEMPLATE_FILES] = dict(notes[TEMPLATE_FILES])
     writes = {folder / name: text for name, text in files.items()}
     writes[workspace / PLAN_FILE] = json.dumps(record, indent=2) + "\n"
     replace_all(writes, [folder / ticket.file_name for ticket in gone])
@@ -374,6 +384,16 @@ class WaitingStack:
 
     def setup_problems(self, tickets: Sequence[Ticket]) -> list[PlanProblem]:
         return setup_problems(tickets, self.setup) if self.setup else []
+
+
+def template_files(workspace: Path) -> dict[str, int]:
+    """The files that only the draft plan's template brings, with their sizes."""
+    try:
+        plan = json.loads((workspace / PLAN_FILE).read_text(encoding="utf-8"))
+        found = dict(plan.get(TEMPLATE_FILES) or {})
+    except (OSError, ValueError, AttributeError, TypeError):
+        return {}
+    return {path: size for path, size in found.items() if isinstance(size, int)}
 
 
 def waiting_stack(settings: Project, workspace: Path) -> WaitingStack | None:

@@ -103,6 +103,7 @@ const BODIES: Record<string, string> = {
     total_h: 0,
     problems: [],
     warnings: [],
+    missing_inputs: [],
   }),
 };
 

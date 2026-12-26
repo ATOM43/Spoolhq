@@ -22,10 +22,12 @@ from spoolhq.services.stack import read_setup
 from spoolhq.services.tickets import (
     MAX_ESTIMATE_H,
     Ticket,
+    clean_paths,
     glob_problem,
     list_tickets,
     parse_done_when,
     parse_ticket,
+    path_problems,
     tickets_dir,
     unmatched_globs,
 )
@@ -56,6 +58,8 @@ class NewTicket(BaseModel):
     """Defaults to the highest phase the project has (0 without tickets)."""
     allow_deletions: list[str] = Field(default_factory=list)
     """Test files the ticket may delete (anchored globs); written only when not empty."""
+    inputs: list[str] = Field(default_factory=list)
+    """Files and folders it reads and no ticket creates; written only when not empty."""
     screens: list[str] = Field(default_factory=list)
     """Ids of the UI spec's screens it builds or changes (untrusted); written only when not
     empty."""
@@ -66,6 +70,14 @@ class NewTicket(BaseModel):
     @classmethod
     def _anchored_globs(cls, value: list[str]) -> list[str]:
         if problems := [problem for glob in value if (problem := glob_problem(glob))]:
+            raise ValueError("; ".join(problems))
+        return value
+
+    @field_validator("inputs")
+    @classmethod
+    def _exact_paths(cls, value: list[str]) -> list[str]:
+        value = clean_paths(value)
+        if problems := path_problems(value):
             raise ValueError("; ".join(problems))
         return value
 
@@ -85,17 +97,20 @@ TicketProblemCode = Literal[
     "estimate_too_high",
     "broad_glob",
     "unknown_screen",
+    "unrunnable_command",
 ]
 """Every code a new ticket or a draft can have; the API answers with the same ones."""
 
 
 @dataclass(frozen=True)
 class TicketProblem:
-    """Why a new ticket can't be saved, and the field to fix."""
+    """What is wrong with a new ticket, and the field to fix."""
 
     code: TicketProblemCode
     message: str
     field: str
+    blocking: bool = True
+    """False: shown at the field, but the ticket can be saved as it is."""
 
 
 @dataclass(frozen=True)
@@ -316,6 +331,8 @@ def _create(
             }
             if item.allow_deletions:
                 frontmatter["allow_deletions"] = item.allow_deletions
+            if item.inputs:
+                frontmatter["inputs"] = item.inputs
             if item.screens:
                 frontmatter["screens"] = item.screens
             if item.ui_shell:

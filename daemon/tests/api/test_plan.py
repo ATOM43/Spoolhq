@@ -13,7 +13,15 @@ from spoolhq.services.agents import FakeRunner
 from spoolhq.services.runloop import Agents
 from spoolhq.services.runloop.planning import _Job
 from spoolhq.services.runs import RunKind, RunLog, RunStatus
-from tests.conftest import DASHBOARD_PLAN, REVIEW_FIXTURES, UI_SPEC, run_git, stack_transcript
+from tests.conftest import (
+    DASHBOARD_PLAN,
+    REVIEW_FIXTURES,
+    UI_SPEC,
+    commit_file,
+    dashboard_without_commands,
+    run_git,
+    stack_transcript,
+)
 
 ROUTES = [f"/api/projects/demo/plan/{action}" for action in ("generate", "cancel", "approve")]
 
@@ -123,6 +131,7 @@ def test_plan_summary_none_draft_and_approved(
         "warnings": [],
         "stack": None,
         "ui_commit": None,
+        "missing_inputs": [],
         "run": None,
     }
     response = plan_client.post("/api/projects/demo/plan/generate", headers=auth(token))
@@ -376,7 +385,12 @@ def test_the_draft_shows_its_stack_until_it_is_approved(
     empty_project: Path, git_repo: Path, token: str, tmp_path: Path
 ) -> None:
     settings = load_settings()
-    planner = FakeRunner([stack_transcript(tmp_path / "stack.jsonl"), DASHBOARD_PLAN])
+    planner = FakeRunner(
+        [
+            stack_transcript(tmp_path / "stack.jsonl"),
+            dashboard_without_commands(tmp_path / "plan.jsonl"),
+        ]
+    )
     agents = Agents(implementer=planner, reviewer=planner, planner=planner)
     app = create_app(settings, token=token, agents=agents)
     with TestClient(app, base_url=f"http://127.0.0.1:{settings.port}") as client:
@@ -413,3 +427,24 @@ def test_the_draft_shows_its_stack_until_it_is_approved(
         assert get_plan(client, token)["stack"] is None
         assert client.get("/api/projects/demo", headers=auth(token)).json()["next_ticket"] == "T01"
     assert "app/core/main.py" in run_git(git_repo, "ls-files")
+
+
+def test_missing_files_show_until_they_are_committed(
+    plan_client: TestClient, token: str, plan_project: Path, git_repo: Path
+) -> None:
+    commit_file(git_repo, "docs/a.md", "# A\n", "docs")
+    (plan_project / "tickets").mkdir(exist_ok=True)
+    for ticket_id, paths in (("T01", "data/a.csv"), ("T02", "data/a.csv, docs/a.md")):
+        (plan_project / "tickets" / f"{ticket_id}-x.md").write_text(
+            f"---\nid: {ticket_id}\ntitle: X\nphase: 0\nstatus: draft\nestimate_h: 2\n"
+            f"inputs: [{paths}]\n---\n\n## Done when\n- [ ] ok\n",
+            encoding="utf-8",
+        )
+    missing = {"path": "data/a.csv", "state": "missing", "ticket_ids": ["T01", "T02"]}
+    plan = get_plan(plan_client, token)
+    assert (plan["missing_inputs"], plan["problems"]) == ([missing], [])
+    (git_repo / "data").mkdir()
+    (git_repo / "data" / "a.csv").write_text("1\n", encoding="utf-8")
+    assert get_plan(plan_client, token)["missing_inputs"] == [{**missing, "state": "uncommitted"}]
+    commit_file(git_repo, "data/a.csv", "1\n", "data")
+    assert get_plan(plan_client, token)["missing_inputs"] == []

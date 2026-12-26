@@ -6278,6 +6278,13 @@
             "type": "array",
             "title": "Allow Deletions"
           },
+          "inputs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Inputs"
+          },
           "screens": {
             "items": {
               "type": "string"
@@ -6358,6 +6365,13 @@
             "type": "array",
             "title": "Allow Deletions"
           },
+          "inputs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Inputs"
+          },
           "screens": {
             "items": {
               "type": "string"
@@ -6388,6 +6402,7 @@
           "review_required",
           "phase",
           "allow_deletions",
+          "inputs",
           "screens",
           "ui_shell",
           "problems"
@@ -7462,6 +7477,37 @@
         ],
         "title": "MergedView"
       },
+      "MissingInput": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "empty",
+              "uncommitted"
+            ],
+            "title": "State"
+          },
+          "ticket_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ticket Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "state",
+          "ticket_ids"
+        ],
+        "title": "MissingInput"
+      },
       "ModelSuggestions": {
         "properties": {
           "models": {
@@ -7569,6 +7615,13 @@
             },
             "type": "array",
             "title": "Allow Deletions"
+          },
+          "inputs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Inputs"
           },
           "screens": {
             "items": {
@@ -7992,6 +8045,13 @@
             "type": "array",
             "title": "Warnings"
           },
+          "missing_inputs": {
+            "items": {
+              "$ref": "#/components/schemas/MissingInput"
+            },
+            "type": "array",
+            "title": "Missing Inputs"
+          },
           "stack": {
             "anyOf": [
               {
@@ -8031,6 +8091,7 @@
           "total_h",
           "problems",
           "warnings",
+          "missing_inputs",
           "stack",
           "ui_commit",
           "run"
@@ -8093,7 +8154,8 @@
               "missing_done_when",
               "estimate_too_high",
               "broad_glob",
-              "unknown_screen"
+              "unknown_screen",
+              "unrunnable_command"
             ],
             "title": "Code"
           },
@@ -8104,13 +8166,18 @@
           "field": {
             "type": "string",
             "title": "Field"
+          },
+          "blocking": {
+            "type": "boolean",
+            "title": "Blocking"
           }
         },
         "type": "object",
         "required": [
           "code",
           "message",
-          "field"
+          "field",
+          "blocking"
         ],
         "title": "ProblemView"
       },
@@ -10357,6 +10424,13 @@
             },
             "type": "array",
             "title": "Allow Deletions"
+          },
+          "inputs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Inputs"
           },
           "needs_examples": {
             "anyOf": [

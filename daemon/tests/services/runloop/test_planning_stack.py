@@ -14,6 +14,7 @@ from spoolhq.services.stack import STACK_FILE
 from spoolhq.services.tickets import list_tickets
 from tests.conftest import (
     DASHBOARD_PLAN,
+    dashboard_without_commands,
     design_answer,
     plan_transcript,
     run_git,
@@ -58,7 +59,8 @@ def test_from_an_empty_project_to_ready_tickets(
     bad = plan_transcript(tmp_path / "bad.jsonl", "nothing")
     good = stack_transcript(tmp_path / "good.jsonl")
     design = plan_transcript(tmp_path / "design.jsonl", design_answer())
-    runner = FakeRunner([bad, good, design, DASHBOARD_PLAN, DASHBOARD_PLAN], render=with_screens)
+    plan = dashboard_without_commands(tmp_path / "plan.jsonl")
+    runner = FakeRunner([bad, good, design, plan, plan], render=with_screens)
     plans = jobs(registry, projects_dir, home, runner)
     run = plans.start("demo")
     plans.wait("demo", 30)

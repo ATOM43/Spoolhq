@@ -1,10 +1,13 @@
-"""Warnings about a draft plan's size and its ``allow_deletions``: never blocking approval."""
+"""Warnings about a draft plan's size, its ``allow_deletions`` and the commands its items name:
+never blocking approval."""
 
 import json
 from collections.abc import Collection, Sequence
 from pathlib import Path
 
+from spoolhq.services.planner.commands import unrunnable_warnings
 from spoolhq.services.planner.store import PLAN_FILE, UNMATCHED
+from spoolhq.services.projects import Commands
 from spoolhq.services.scheduler import PlanProblem
 from spoolhq.services.tickets import Ticket
 
@@ -44,8 +47,12 @@ def _unmatched_deletions(drafts: Sequence[Ticket], workspace: Path) -> list[Plan
 
 
 def draft_warnings(
-    tickets: Sequence[Ticket], workspace: Path, setup: str | None
+    tickets: Sequence[Ticket], workspace: Path, setup: str | None, commands: Commands
 ) -> list[PlanProblem]:
     """``setup`` is the ticket that sets a new stack up."""
     drafts = [ticket for ticket in tickets if ticket.meta.status == "draft"]
-    return [*_small_tickets(drafts, setup), *_unmatched_deletions(drafts, workspace)]
+    return [
+        *_small_tickets(drafts, setup),
+        *_unmatched_deletions(drafts, workspace),
+        *unrunnable_warnings(drafts, commands),
+    ]

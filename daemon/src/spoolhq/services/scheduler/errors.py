@@ -24,6 +24,7 @@ ProblemCode = Literal[
     "ui_spec_edited",
     "small_tickets",
     "unmatched_deletions",
+    "unrunnable_command",
 ]
 
 

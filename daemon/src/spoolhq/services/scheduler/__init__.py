@@ -32,6 +32,15 @@ from spoolhq.services.scheduler.errors import (
     TransitionError,
 )
 from spoolhq.services.scheduler.graph import validate_plan
+from spoolhq.services.scheduler.inputs import (
+    STATES,
+    WHAT_TO_DO,
+    CommittedFiles,
+    InputProblem,
+    InputState,
+    input_problems,
+    save_warnings,
+)
 from spoolhq.services.scheduler.progress import (
     CriticalPath,
     PlanSummary,
@@ -57,6 +66,13 @@ from spoolhq.services.scheduler.transitions import (
 )
 
 __all__ = [
+    "STATES",
+    "WHAT_TO_DO",
+    "CommittedFiles",
+    "InputProblem",
+    "InputState",
+    "input_problems",
+    "save_warnings",
     "TRANSITIONS",
     "CriticalPath",
     "IdleCode",

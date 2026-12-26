@@ -101,6 +101,7 @@ export function ReadSections({
   const dependsOn = ticket.meta.depends_on ?? [];
   const deletions = ticket.meta.allow_deletions ?? [];
   const screens = ticket.meta.screens ?? [];
+  const inputs = ticket.meta.inputs ?? [];
   const blocks = all.filter((t) =>
     (t.meta.depends_on ?? []).includes(ticket.id),
   );
@@ -134,6 +135,20 @@ export function ReadSections({
         ) : (
           <Markdown source={scope} />
         )}
+        {inputs.length > 0 ? (
+          <>
+            <p className="text-xs text-ink-muted">
+              Reads these files; it starts only when they are committed
+            </p>
+            <ul aria-label="Files it reads" className="flex flex-col gap-1">
+              {inputs.map((path) => (
+                <li key={path} className="font-mono text-sm break-all">
+                  {path}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
         {deletions.length > 0 ? (
           <>
             <p className="text-xs text-ink-muted">

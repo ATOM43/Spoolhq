@@ -3,9 +3,16 @@ import { describe, expect, it } from "vitest";
 import { DaemonError } from "@/shared/api";
 
 import { batchError, draftsOf, type DraftJob } from "./drafting";
-import { globProblem } from "./form";
+import { globProblem, inputProblem } from "./form";
 
-const job = (problems: { code: string; message: string; field: string }[]) =>
+const job = (
+  problems: {
+    code: string;
+    message: string;
+    field: string;
+    blocking?: boolean;
+  }[],
+) =>
   ({
     id: "j1",
     project: "demo",
@@ -23,9 +30,10 @@ const job = (problems: { code: string; message: string; field: string }[]) =>
         review_required: false,
         phase: -1,
         allow_deletions: ["backend/tests/test_items*.py"],
+        inputs: ["data/runs"],
         screens: [],
         ui_shell: false,
-        problems,
+        problems: problems.map((p) => ({ blocking: true, ...p })),
       },
     ],
   }) as DraftJob;
@@ -55,6 +63,24 @@ describe("draftsOf", () => {
     expect(d?.notes).toEqual(["Left out: phase: must be 0 or more"]);
     expect(d?.phase).toBeNull();
     expect(d?.allowDeletions).toEqual(["backend/tests/test_items*.py"]);
+  });
+
+  it("a problem that doesn't block is a warning at its field (T131)", () => {
+    const [d] = draftsOf(
+      job([
+        {
+          code: "unrunnable_command",
+          message: 'item 1 names "just screenshots"',
+          field: "done_when",
+          blocking: false,
+        },
+      ]),
+    );
+    expect(d?.problems).toEqual({});
+    expect(d?.warnings).toEqual({
+      doneWhen: 'item 1 names "just screenshots"',
+    });
+    expect(d?.draft.inputs).toEqual(["data/runs"]);
   });
 
   it("keeps the globs when the daemon found a problem with them; the form checks each", () => {
@@ -138,5 +164,27 @@ describe("batchError", () => {
       field: "form",
       message: "down",
     });
+  });
+});
+
+describe("inputProblem", () => {
+  it.each(["data/a.csv", "data/", "README.md", "app/[id]/page.tsx", "a b.md"])(
+    "accepts %s",
+    (path) => {
+      expect(inputProblem(path)).toBeNull();
+    },
+  );
+  it.each([
+    "",
+    " ",
+    "/etc/x",
+    "../x",
+    "a//b",
+    "./a",
+    "a\\b",
+    "C:/x",
+    "a/*.csv",
+  ])("refuses '%s'", (path) => {
+    expect(inputProblem(path)).not.toBeNull();
   });
 });

@@ -23,6 +23,8 @@ FILE_ID_CONTEXT = "file_id"
 
 ALLOW_DELETIONS = "allow_deletions"
 _WILDCARDS = frozenset("*?[")
+MAX_INPUTS = 30
+MAX_INPUT_CHARS = 500
 
 
 def glob_problem(glob: str) -> str | None:
@@ -37,6 +39,34 @@ def glob_problem(glob: str) -> str | None:
     if _WILDCARDS & set(parts[0]):
         return f"{glob!r} must start with a directory name, not a wildcard"
     return None
+
+
+def path_problem(path: str) -> str | None:
+    """Why ``path`` may not go in ``inputs``, or None: one file or folder of the repository,
+    exactly as it is there."""
+    parts = path.split("/")
+    relative = not path.startswith("/") and "\\" not in path and path[1:2] != ":"
+    if not relative or "" in parts or {".", ".."} & set(parts):
+        return f"{path!r} must be a relative path with no empty, '.' or '..' parts"
+    if len(path) > MAX_INPUT_CHARS or not path.isprintable() or path != path.strip():
+        return f"{path[:80]!r} must be one line of at most {MAX_INPUT_CHARS} characters"
+    if {"*", "?"} & set(path):
+        return f"{path!r} has a wildcard, but paths are exact: name each file, or their folder"
+    return None
+
+
+def path_problems(paths: Sequence[str]) -> list[str]:
+    """Why ``paths`` can't be a ticket's ``inputs``."""
+    if len(paths) > MAX_INPUTS:
+        return [f"has {len(paths)} paths, at most {MAX_INPUTS}: name a folder instead"]
+    problems = [problem for path in paths if (problem := path_problem(path))]
+    repeated = [path for path in dict.fromkeys(paths) if paths.count(path) > 1]
+    return problems + [f"{path!r} is listed more than once" for path in repeated]
+
+
+def clean_paths(paths: Iterable[str]) -> list[str]:
+    """``paths`` as they are written by hand or by a model: a folder may end in one slash."""
+    return list(dict.fromkeys(path.strip().removesuffix("/") for path in paths))
 
 
 def unmatched_globs(globs: Iterable[str], files: Sequence[str]) -> list[str]:
@@ -64,6 +94,8 @@ class TicketMeta(BaseModel):
     tracker_ref: str | None = None
     allow_deletions: list[str] = Field(default_factory=list)
     """Test files the ticket may delete: anchored path globs (``glob_problem``)."""
+    inputs: list[str] = Field(default_factory=list)
+    """Files and folders the ticket reads and no ticket creates (``path_problem``)."""
     needs_examples: str | None = None
     """What the planner says it lacked to write a criterion with a concrete value."""
     unanchored_criteria: bool = False
@@ -127,6 +159,13 @@ class TicketMeta(BaseModel):
     def _anchored_globs(cls, value: list[str]) -> list[str]:
         problems = [problem for glob in value if (problem := glob_problem(glob))]
         if problems:
+            raise ValueError("; ".join(problems))
+        return value
+
+    @field_validator("inputs")
+    @classmethod
+    def _exact_paths(cls, value: list[str]) -> list[str]:
+        if problems := path_problems(value):
             raise ValueError("; ".join(problems))
         return value
 

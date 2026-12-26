@@ -6,8 +6,8 @@ it (``stack.planner_files``), with Read, Glob and Grep only. Its
 (never the previous output), and a second invalid answer fails with nothing written,
 unless all that is wrong is items' checks: then the plan is written with those items as
 they are, and approval stays blocked until the user fixes them. A screen of the UI spec
-that no ticket builds, and an ``allow_deletions`` entry that matches no file, are asked about
-once too, but never cost a plan that is fine otherwise.
+that no ticket builds, an ``allow_deletions`` entry that matches no file, and an item that
+names a command nobody runs are asked about once too, but never cost a plan that is fine otherwise.
 """
 
 import dataclasses
@@ -30,6 +30,7 @@ from spoolhq.services.agents import (
 from spoolhq.services.agents.runner import EventCallback, RawCallback
 from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.planner.checks import declared_gates
+from spoolhq.services.planner.commands import declared_commands
 from spoolhq.services.planner.evidence import collect_evidence
 from spoolhq.services.planner.model import InvalidPlan, PlannerError, PlanResult
 from spoolhq.services.planner.prompt import render_planner_prompt, ui_spec_block
@@ -50,7 +51,7 @@ from spoolhq.services.projects import (
     project_dir,
 )
 from spoolhq.services.projects import template_description as stored_description
-from spoolhq.services.stack import PlannedStack, planner_files
+from spoolhq.services.stack import PlannedStack, added_files, planner_files
 from spoolhq.services.uispec import parse_ui_spec
 
 PLANNER_MAX_TURNS = 30
@@ -180,6 +181,7 @@ def generate_plan(
             setup=checked.setup,
             ui_spec=spec_parts is not None,
             unmatched=checked.unmatched,
+            template_files=added,
         )
         if written is None:
             cancelled = finish("planner run ended: cancelled")
@@ -203,12 +205,14 @@ def generate_plan(
     kept_setup = _kept_setup(project, projects_dir, existing) if new_stack else None
     gates, notes = declared_gates(settings), notes_home(FolderFiles(settings.repo_path))
     spec_parts = parse_ui_spec(ui_spec).spec if ui_spec else None
+    commands = declared_commands(settings.commands)
     usable: CheckedPlan | None = None  # the first answer, when it only has things to ask about
     with planner_files(settings, stack) as files:
         if files.folder != settings.repo_path:
             policy = AgentPolicy.read_only_for(files.folder, home, role="planner")
             if refused := repo_settings_refusal(runner, files.folder):
                 raise PlannerError(refused)
+        added = added_files(files, settings.repo_path)
         for attempt in range(2):
             left = None
             if limit is not None and limit.tokens is not None:
@@ -236,6 +240,7 @@ def generate_plan(
                 evidence=evidence,
                 evidence_chars=evidence_chars,
                 gates=gates,
+                commands=commands,
                 shell_reads=reads_with_shell(runner.name),
                 home=notes,
                 ui_spec=ui_spec,
@@ -269,6 +274,7 @@ def generate_plan(
                     kept_setup=kept_setup,
                     ui_spec=spec_parts,
                     files=files.names,
+                    commands=commands,
                 )
             except InvalidPlan as exc:
                 if usable:

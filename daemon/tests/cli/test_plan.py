@@ -14,6 +14,7 @@ from tests.conftest import (
     REFERENCES,
     FakeBackend,
     dashboard_plan,
+    dashboard_without_commands,
     design_answer,
     new_stack_plan,
     new_stack_transcript,
@@ -434,7 +435,8 @@ def test_an_empty_project_gets_its_stack(
     assert failed.exit_code == 1
     assert "error: No built-in template fits this spec: It needs Go. SpoolHQ can" in failed.stderr
 
-    use_planner(monkeypatch, stack_transcript(tmp_path / "stack.jsonl"), DASHBOARD_PLAN)
+    plan = dashboard_without_commands(tmp_path / "plan.jsonl")
+    use_planner(monkeypatch, stack_transcript(tmp_path / "stack.jsonl"), plan)
     result = runner.invoke(app, ["plan", "generate", "demo"])
     assert result.exit_code == 0, result.output
     assert result.stdout.splitlines()[:2] == ["stack: fixture", "  It fits"]
@@ -509,3 +511,18 @@ def test_a_plan_with_a_ui_shows_its_screens(
     assert lines[0].startswith("committed 1 image from docs/ui/references (")
     assert lines[1].startswith("committed the UI spec to docs/ui (")
     assert lines[2].startswith("approved 18 tickets")
+
+
+def test_approve_names_missing_files_and_asks(plan_project: Path) -> None:
+    path = write(plan_project / "tickets", "T01", status="draft")
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("status:", "inputs: [data/a.csv]\nstatus:", 1), encoding="utf-8")
+    shown = runner.invoke(app, ["plan", "show", "demo"]).stdout
+    assert "files that aren't ready:\n  data/a.csv (missing) for T01\n" in shown
+
+    refused = runner.invoke(app, ["plan", "approve", "demo"], input="n\n")
+    assert refused.exit_code == 1 and "data/a.csv (missing) for T01" in refused.stderr
+    assert "status: draft" in path.read_text(encoding="utf-8")
+    approved = runner.invoke(app, ["plan", "approve", "demo", "--yes"])
+    assert approved.exit_code == 0, approved.output
+    assert "status: ready" in path.read_text(encoding="utf-8")

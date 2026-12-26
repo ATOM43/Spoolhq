@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from spoolhq.services.planner import draft_warnings
+from spoolhq.services.projects import Commands
 from spoolhq.services.tickets import Ticket, parse_ticket
 
 
@@ -34,7 +35,7 @@ def drafts(hours: Sequence[float], status: str = "draft") -> list[Ticket]:
 def test_many_small_tickets(
     tmp_path: Path, hours: list[float], setup: str | None, start: str | None
 ) -> None:
-    found = draft_warnings(drafts(hours), tmp_path, setup)
+    found = draft_warnings(drafts(hours), tmp_path, setup, Commands())
     assert [(w.code, w.ticket_ids) for w in found] == ([("small_tickets", ())] if start else [])
     assert all(w.message.startswith(start or "") for w in found)
-    assert draft_warnings(drafts(hours, "ready"), tmp_path, setup) == []
+    assert draft_warnings(drafts(hours, "ready"), tmp_path, setup, Commands()) == []

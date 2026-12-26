@@ -12,11 +12,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
 
 from spoolhq.services.projects import Project
+from spoolhq.services.runloop import inputs
 from spoolhq.services.runloop.model import (
     CannotUnblockError,
     Mode,
     NotFoundError,
-    RunContext,
     RunLoopError,
     record_phase,
     user_errors,
@@ -25,6 +25,7 @@ from spoolhq.services.runloop.retries import record_unblock
 from spoolhq.services.runs import (
     UNBLOCK_QUEUE,
     UNBLOCKED_BY_USER,
+    AttemptKind,
     EventKind,
     QueuedUnblock,
     Run,
@@ -42,6 +43,7 @@ from spoolhq.services.tickets import Ticket
 
 if TYPE_CHECKING:
     from spoolhq.services.runloop.loop import RunLoop
+    from spoolhq.services.runloop.worker import Begin
 
 Then = Literal["run_all", "stop"]
 """What follows the queue: every ready ticket, as in ``run all``, or nothing."""
@@ -73,23 +75,28 @@ def take(
     run_log: RunLog,
     ticket_id: str,
     mode: Mode,
-) -> RunContext:
+) -> tuple[Run, "Begin", AttemptKind]:
     """Unblock a queued ticket: it leaves the queue and gets its note in one event, so a
-    ticket that blocks again is never taken twice; then its kept run goes on."""
+    ticket that blocks again is never taken twice; then its kept run goes on, or starts from
+    the beginning when it never did."""
     said = queued_unblocks(run_log)[ticket_id]
     [run] = run_log.list_runs(ticket_id=ticket_id, limit=1)
     note = {"user_note": said.note, UNBLOCK_QUEUE: None}
     record_unblock(run_log, run.id, UNBLOCKED_BY_USER, note, reset=said.reset_retries)
+    if inputs.never_started(loop, settings, run_log, run):
+        begin = inputs.begin_again(loop, settings, workspace, run_log, run, mode)
+        return run, begin, AttemptKind.INITIAL
     ctx = loop._reopen(settings, workspace, run_log, run)
     record_phase(run_log, run.id, "resumed", f"{ticket_id} · unblocked (run {run.id})", mode=mode)
-    return ctx
+    return run, ctx, AttemptKind.PR_CHANGES
 
 
 def _blocked_runs(
     loop: "RunLoop", settings: Project, run_log: RunLog, tickets: Sequence[str]
 ) -> dict[int, str]:
     """Each ticket's kept run; CannotUnblockError names every ticket that has none."""
-    statuses = {t.id: t.meta.status for t in loop._listing(settings.name).tickets}
+    tickets_by_id = {t.id: t for t in loop._listing(settings.name).tickets}
+    statuses = {ticket_id: t.meta.status for ticket_id, t in tickets_by_id.items()}
     manager, runs, problems = loop._manager(settings), {}, {}
     for ticket_id in dict.fromkeys(tickets):
         latest = run_log.list_runs(ticket_id=ticket_id, limit=1)
@@ -99,6 +106,11 @@ def _blocked_runs(
             problems[ticket_id] = f"{ticket_id} is {status}, not blocked"
         elif not latest or latest[0].status is not RunStatus.BLOCKED:
             problems[ticket_id] = f"{ticket_id} has no blocked run to go on with"
+        elif inputs.never_started(loop, settings, run_log, latest[0]):
+            if why := inputs.not_ready(settings, tickets_by_id[ticket_id]):
+                problems[ticket_id] = f"{ticket_id} stays blocked: {why}"
+            else:
+                runs[latest[0].id] = ticket_id
         elif manager.resume(ticket_id) is None:
             problems[ticket_id] = f"the worktree of {ticket_id} is gone; discard the ticket"
         else:
