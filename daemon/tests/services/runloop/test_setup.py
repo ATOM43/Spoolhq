@@ -534,3 +534,18 @@ def test_only_the_setup_ticket_gets_no_cases(new_project: Path, projects_dir: Pa
     wanted = cases_to_write("demo", ["T01", "T02"], projects_dir=projects_dir)
     assert [ticket.id for ticket in wanted] == ["T02"]
     assert ticket_status(projects_dir) == "ready"
+
+
+def test_a_setup_ticket_may_split_the_project_into_packages_without_asking(
+    setup: Setup, new_project: Path
+) -> None:
+    """A package of the same repository, and the uv source that names it, wait for nobody
+    (T126); a source that leads elsewhere still does."""
+    source = "[tool.uv.sources]\nshared = { workspace = true }\n"
+    files = {
+        **FILES,
+        "pyproject.toml": pyproject("typer==0.20.0", "shared", more=source),
+        "shared/pyproject.toml": pyproject().replace("demo", "shared"),
+    }
+    run = setup(files)
+    assert run.status is RunStatus.DONE, run.reason

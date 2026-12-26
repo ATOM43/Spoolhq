@@ -10,7 +10,8 @@ from spoolhq.services.gates import exact_command
 from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runloop import Delivery
 from spoolhq.services.runloop.failures import NO_PROGRESS
-from spoolhq.services.runloop.locking import SPOOLHQ_AUTHOR, describe_lock
+from spoolhq.services.runloop.lock_text import describe_lock
+from spoolhq.services.runloop.locking import SPOOLHQ_AUTHOR
 from spoolhq.services.runloop.preinstall import stamp_text
 from spoolhq.services.runs import AttemptKind, AttemptStatus, EventKind, RunRegistry, RunStatus
 from tests.conftest import UNSANDBOXED, commit_file, fake_tool_cmd, run_git

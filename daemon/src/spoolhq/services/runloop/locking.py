@@ -31,15 +31,17 @@ from spoolhq.services.projects import LOCKFILES, MANIFESTS
 from spoolhq.services.runloop.dependencies import (
     Change,
     ChangeKey,
+    Tree,
     change_key,
     dependency_changes,
-    is_pinned,
+    names_one_version,
 )
 from spoolhq.services.runloop.failures import Failure, FailureClass, send_back
 from spoolhq.services.runloop.guards import attempt_message, merge_base
+from spoolhq.services.runloop.lock_text import PIN_EXAMPLE, SETTINGS, listed, unpinned_message
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.retries import Step
-from spoolhq.services.runloop.setup import PLAN, SETTINGS, setup_of, setup_plan
+from spoolhq.services.runloop.setup import PLAN, setup_of, setup_plan
 from spoolhq.services.runs import Attempt, AttemptKind, AttemptStatus, record_lock
 
 SPOOLHQ_AUTHOR = "SpoolHQ <spoolhq@localhost>"
@@ -47,7 +49,6 @@ SPOOLHQ_AUTHOR = "SpoolHQ <spoolhq@localhost>"
 DEFAULT_TIMEOUT_S = 600.0
 PROBE_TIMEOUT_S = 30.0
 LOCK_EXAMPLE = "`just lock`, a recipe running e.g. `uv lock` and `pnpm install --lockfile-only`"
-PIN_EXAMPLE = "package.json `1.2.3`, pyproject.toml `name==1.2.3`, Cargo.toml `=1.2.3`"
 
 
 def _git(ctx: RunContext, *args: str) -> str:
@@ -119,19 +120,6 @@ def uncommitted(ctx: RunContext) -> list[str]:
     return sorted({entry[3:] for entry in out.split("\0") if len(entry) > 3})
 
 
-def _listed(changes: list[Change]) -> str:
-    def one(change: Change) -> str:
-        if change["after"] is None:
-            return f"{change['name']} removed from {change['manifest']}"
-        python = not change["manifest"].endswith(("package.json", "Cargo.toml"))
-        python = python and change["name"] != SETTINGS
-        spec = change["after"] if python else f"{change['name']} {change['after']}"
-        was = f" (was {change['before']})" if change["before"] is not None else ""
-        return f"{spec}{was} in {change['manifest']}"
-
-    return ", ".join(one(change) for change in changes)
-
-
 # --- the guard ------------------------------------------------------------------------
 
 
@@ -178,7 +166,8 @@ def approvals(ctx: RunContext) -> dict[ChangeKey, str]:
         by = lock.get("approved_by")
         if lock.get("status") in ("approved", "locked") and by and by != PLAN:
             for change in lock.get("dependencies", ()):
-                found[change_key(change)] = by
+                if not change.get("local"):  # else the registry's by that name would pass
+                    found[change_key(change)] = by
     return found
 
 
@@ -195,7 +184,7 @@ def unapproved_names(ctx: RunContext) -> list[str] | None:
     if plan is None:
         return None
     approved = plan.approved | approvals(ctx).keys()
-    left = [change for change in plan.changes if change_key(change) not in approved]
+    left = [c for c in plan.changes if not c.get("local") and change_key(c) not in approved]
     return sorted(
         {f"{SETTINGS} in {c['manifest']}" if c["name"] == SETTINGS else c["name"] for c in left}
     )
@@ -228,13 +217,13 @@ def _hold(
         {"status": "awaiting_approval", "base": base, "dependencies": changes},
     )
     ctx.run_log.finish_attempt(attempt.id, AttemptStatus.INTERRUPTED)
-    listed = _listed(pending)
+    named = listed(pending)
     label = f"{ctx.ticket_id} attempt {attempt.number}"
-    ctx.phase("dependencies", f"{label} · dependencies · awaiting approval: {listed}", attempt)
+    ctx.phase("dependencies", f"{label} · dependencies · awaiting approval: {named}", attempt)
     project, tid = ctx.project.name, ctx.ticket_id
     return Ending(
         EndKind.HELD,
-        f"new dependencies need your approval before SpoolHQ resolves them: {listed}; "
+        f"new dependencies need your approval before SpoolHQ resolves them: {named}; "
         f"approve with `spool run approve {project} {tid}` (SpoolHQ then locks them and runs "
         f'the gates) or reject with `spool run reject {project} {tid} --note "..."`',
     )
@@ -257,16 +246,13 @@ def lock_dependencies(ctx: RunContext, attempt: Attempt, base: str) -> Step | No
         failed = tuple(f"unreadable {path}" for path in plan.unreadable)
         return send_back(ctx, attempt, message, Failure(FailureClass.POLICY_DENIED, failed))
     log, label = ctx.run_log, f"{ctx.ticket_id} attempt {attempt.number}"
-    fetched = [change for change in changes if change["after"] is not None]
-    unpinned = [
-        c for c in fetched if c["name"] != SETTINGS and not is_pinned(c["manifest"], c["after"])
-    ]
+    # A removed one fetches nothing, nor does one inside the repository (T126).
+    fetched = [c for c in changes if c["after"] is not None and not c.get("local")]
+    tree = Tree(ctx.worktree.path)
+    unpinned = [c for c in fetched if c["name"] != SETTINGS and not names_one_version(tree, c)]
     if unpinned:
         record_lock(log, attempt, {"status": "unpinned", "dependencies": unpinned})
-        message = (
-            f"Each dependency must name one exact version, not a range: {_listed(unpinned)}. "
-            f"Pin it ({PIN_EXAMPLE}); SpoolHQ resolves and locks it"
-        )
+        message = unpinned_message(unpinned)
         failed = tuple(f"unpinned {change['name']}" for change in unpinned)
         return send_back(ctx, attempt, message, Failure(FailureClass.POLICY_DENIED, failed))
     command = ctx.project.commands.lock
@@ -275,13 +261,13 @@ def lock_dependencies(ctx: RunContext, attempt: Attempt, base: str) -> Step | No
         log.finish_attempt(attempt.id, AttemptStatus.ERROR)
         return Ending(
             EndKind.BLOCKED,
-            f"the agent changed dependencies ({_listed(changes)}) and project.yaml declares no "
+            f"the agent changed dependencies ({listed(changes)}) and project.yaml declares no "
             f"commands.lock, so nothing may write the lockfiles; declare commands.lock (e.g. "
             f"{LOCK_EXAMPLE}), then unblock the ticket",
         )
     approved = dict.fromkeys(plan.approved if plan else (), PLAN) | approvals(ctx)
     pending = [change for change in fetched if change_key(change) not in approved]
-    who = [approved.get(change_key(change), "") for change in fetched]  # removals fetch nothing
+    who = [approved.get(change_key(change), "") for change in fetched]
     by: str | None = PLAN if PLAN in who else who[0] if who else ""
     if pending:
         by = _granted(ctx)
@@ -290,7 +276,7 @@ def lock_dependencies(ctx: RunContext, attempt: Attempt, base: str) -> Step | No
             return _hold(ctx, attempt, base, pending if plan else changes, pending)
         how = "merge_policy.new_dependencies: allow" if by == "merge_policy" else ""
         how = how or "run.unattended_allow, without a person"
-        text = f"{label} · dependencies · {_listed(pending)} approved by {how}"
+        text = f"{label} · dependencies · {listed(pending)} approved by {how}"
         ctx.phase("dependencies", text, attempt)
     return _run_lock(ctx, attempt, command, {"approved_by": by, "dependencies": changes})
 
@@ -338,10 +324,10 @@ def _run_lock(
             )
         how = "timed out" if result.status is GateStatus.TIMED_OUT else "failed"
         record_lock(log, attempt, record | {"status": "lock_failed", "excerpt": result.excerpt})
-        listed = _listed(record["dependencies"]) or "none declared"
+        named = listed(record["dependencies"]) or "none declared"
         message = (
             f"SpoolHQ's lock command `{command}` {how} resolving the dependencies "
-            f"({listed}); check each name and exact version exists:\n{result.excerpt}"
+            f"({named}); check each name and exact version exists:\n{result.excerpt}"
         )
         return send_back(ctx, attempt, message, Failure(FailureClass.INSTALL, ("lock",)))
     if others:
@@ -409,7 +395,7 @@ def _kept(ctx: RunContext, base: str, manifest: str, approved: set[Any]) -> str:
     for sha in _git(ctx, "rev-list", "--first-parent", f"{base}..HEAD").split():
         changes = dependency_changes(ctx.worktree.path, base, sha)
         mine = [c for c in changes if c["manifest"] == manifest and c["after"] is not None]
-        if all(change_key(change) in approved for change in mine):
+        if all(change.get("local") or change_key(change) in approved for change in mine):
             return sha
     return base
 
@@ -431,7 +417,9 @@ def settle_declined(ctx: RunContext, attempt: Attempt) -> None:
     declined = [
         change
         for change in lock.get("dependencies", ())
-        if change["after"] is not None and change_key(change) not in approved
+        if change["after"] is not None
+        and not change.get("local")
+        and change_key(change) not in approved
     ]
     manifests = sorted({change["manifest"] for change in declined})
     setup, base = setup_of(ctx), str(lock["base"])  # the setup ticket writes them all again
@@ -439,7 +427,7 @@ def settle_declined(ctx: RunContext, attempt: Attempt) -> None:
         restore(ctx, base if setup else _kept(ctx, base, manifest, approved), [manifest])
     sha = spoolhq_commit(ctx, attempt, manifests, "declined dependencies removed")
     record_lock(ctx.run_log, held, {**lock, "status": "declined", "commit": sha})
-    text = f"{ctx.ticket_id} · dependencies · declined {_listed(declined)}; put back"
+    text = f"{ctx.ticket_id} · dependencies · declined {listed(declined)}; put back"
     ctx.phase("dependencies", text, attempt)
 
 
@@ -453,8 +441,8 @@ def recover_install(ctx: RunContext, attempt: Attempt) -> tuple[list[str], Step 
     can't go on (approval, a send-back, a block). Nothing restored and nothing to lock
     means install fails for another reason: ``([], None)``."""
     base = merge_base(ctx)
-    listed = _git(ctx, "diff", "--name-only", "--no-renames", "-z", base, "HEAD")
-    restored = sorted(path for path in listed.split("\0") if is_lockfile(path))
+    differ = _git(ctx, "diff", "--name-only", "--no-renames", "-z", base, "HEAD")
+    restored = sorted(path for path in differ.split("\0") if is_lockfile(path))
     if restored:
         restore(ctx, base, restored)
         sha = spoolhq_commit(ctx, attempt, restored, "lockfiles restored from main")
@@ -464,34 +452,3 @@ def recover_install(ctx: RunContext, attempt: Attempt) -> tuple[list[str], Step 
     if not restored and not dependency_changes(ctx.worktree.path, base):
         return [], None
     return restored, lock_dependencies(ctx, attempt, base)
-
-
-# --- for people -----------------------------------------------------------------------
-
-_SAID = {
-    "lockfile_edited": "the agent edited lockfiles, refused",
-    "unpinned": "a dependency without an exact version, sent back",
-    "no_lock_command": "dependencies changed but no commands.lock is declared",
-    "awaiting_approval": "new dependencies wait for your approval before locking",
-    "approved": "new dependencies approved",
-    "declined": "new dependencies declined",
-    "lock_failed": "the lock command failed",
-    "locked": "lockfiles written and committed by SpoolHQ",
-    "restored": "lockfiles restored from main by SpoolHQ",
-}
-
-
-def describe_lock(lock: dict[str, Any]) -> str:
-    """One line for the CLI and the Run tab: what happened, then the dependencies, files,
-    approver and SpoolHQ's commit."""
-    status = str(lock.get("status", ""))
-    parts = [_SAID.get(status, status)]
-    if changes := lock.get("dependencies"):
-        parts.append(_listed(list(changes)))
-    if files := lock.get("files"):
-        parts.append(", ".join(files))
-    if by := lock.get("approved_by"):
-        parts.append(f"approved by {by}")
-    if commit := lock.get("commit"):
-        parts.append(f"SpoolHQ commit {str(commit)[:7]}")
-    return " · ".join(parts)

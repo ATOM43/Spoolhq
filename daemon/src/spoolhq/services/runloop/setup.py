@@ -22,13 +22,19 @@ from spoolhq.services.projects.yaml_io import parse
 from spoolhq.services.runloop.dependencies import (
     Change,
     ChangeKey,
+    Tree,
+    as_table,
     change_key,
     declared_specs,
     is_manifest,
     is_pinned,
+    judged,
+    local_folder,
+    outside_sources,
     requirement_specs,
     table_specs,
 )
+from spoolhq.services.runloop.lock_text import SETTINGS
 from spoolhq.services.runloop.model import RunContext
 from spoolhq.services.runloop.policy import path_matches
 from spoolhq.services.scheduler.create import TAG_PREFIX
@@ -37,8 +43,6 @@ from spoolhq.services.stack import Language, Setup, read_setup
 JUSTFILE = "justfile"
 PLAN = "plan"
 """Who approved, in a lock record and in the merge policy's ``waived``."""
-SETTINGS = "package settings"
-"""The name a change carries that is no dependency but says where packages come from."""
 _EXEMPT = (
     JUSTFILE,
     "**/pyproject.toml",
@@ -110,10 +114,6 @@ def _settings(path: str, value: object) -> Change:
     return _change(path, SETTINGS, hashlib.sha256(text).hexdigest()[:7])
 
 
-def _dict(value: Any) -> dict[str, Any]:
-    return value if isinstance(value, dict) else {}
-
-
 def _more(name: str, text: str) -> tuple[list[tuple[str, str]], dict[str, Any]]:
     """The dependencies ``declared_specs`` leaves out, and the settings. Raises ValueError
     for a manifest that can't be read."""
@@ -129,11 +129,11 @@ def _more(name: str, text: str) -> tuple[list[tuple[str, str]], dict[str, Any]]:
         return [], {"lines": other} if other else {}
     data = tomllib.loads(text)
     if name == "Cargo.toml":
-        targets = [_dict(target) for target in _dict(data.get("target")).values()]
+        targets = [as_table(target) for target in as_table(data.get("target")).values()]
         extra = table_specs(*(target.get(key) for target in targets for key in _CARGO_TABLES))
         return extra, {key: data[key] for key in _CARGO_SETTINGS if data.get(key)}
-    uv = _dict(_dict(data.get("tool")).get("uv"))
-    requires = _dict(data.get("build-system")).get("requires")
+    uv = as_table(as_table(data.get("tool")).get("uv"))
+    requires = as_table(data.get("build-system")).get("requires")
     return requirement_specs(requires), {k: v for k, v in uv.items() if k not in _UV_KEYS}
 
 
@@ -155,13 +155,13 @@ def _language(path: str) -> Language:
     return "rust" if path.endswith("Cargo.toml") else "python"
 
 
-def _plain(change: Change) -> bool:
+def _plain(tree: Tree, change: Change) -> bool:
     """One exact registry version; a Cargo table may add only ``_CARGO_KEYS``."""
-    after = change["after"] or ""
-    if not is_pinned(change["manifest"], after):
+    manifest, after = judged(tree, change["manifest"], change["name"], change["after"] or "")
+    if not is_pinned(manifest, after):
         return False
     _, brace, rest = after.partition(" {")
-    return change["manifest"].rsplit("/", 1)[-1] != "Cargo.toml" or not (
+    return manifest.rsplit("/", 1)[-1] != "Cargo.toml" or not (
         brace and set(json.loads("{" + rest)) - _CARGO_KEYS
     )
 
@@ -171,13 +171,18 @@ def _read(worktree: Path, path: str) -> bytes:
     return file.read_bytes() if file.is_file() and not file.is_symlink() else b""
 
 
-def _declared(worktree: Path, path: str) -> Iterator[Change]:
+def _declared(tree: Tree, path: str) -> Iterator[Change]:
+    worktree = tree.worktree
     if (worktree / path).is_symlink():
         raise ValueError("a link")  # never read as a manifest without dependencies
     name, text = path.rsplit("/", 1)[-1], _read(worktree, path).decode()
     more, settings = _more(name, text)
     for dep, spec in (*declared_specs(name, text), *more):
-        yield _change(path, dep, spec)
+        change, folder = _change(path, dep, spec), local_folder(tree, path, dep, spec)
+        yield change if folder is None else {**change, "local": folder or "."}
+    if "sources" in settings:  # a package of this repository comes from nowhere else
+        outside = outside_sources(tree, path, settings.pop("sources"))
+        settings |= {"sources": outside} if outside else {}
     if settings:
         yield _settings(path, settings)
 
@@ -189,6 +194,7 @@ def setup_plan(ctx: RunContext) -> SetupPlan | None:
     if setup is None:
         return None
     root, plan = ctx.worktree.path, SetupPlan()
+    tree = Tree(root)
     for path in _files(root):
         if not (root / path).exists():
             continue
@@ -198,14 +204,15 @@ def setup_plan(ctx: RunContext) -> SetupPlan | None:
             continue
         plan.manifests.append(path)
         try:
-            plan.changes += _declared(root, path)
+            plan.changes += _declared(tree, path)
         except (ValueError, AttributeError):
             plan.unreadable.append(path)
     if all(change["name"] != SETTINGS for change in plan.changes):
         plan.approved = {
             change_key(change)
             for change in plan.changes
-            if setup.approves(_language(change["manifest"]), change["name"]) and _plain(change)
+            if setup.approves(_language(change["manifest"]), change["name"])
+            and _plain(tree, change)
         }
     return plan
 

@@ -828,3 +828,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 822 · The planner reads a chosen template in a view made by approval's own code · docs/decisions/projects-tickets.md
 823 · The view is a locked folder in the user's cache, and an empty git repository · docs/decisions/projects-tickets.md
 824 · An `allow_deletions` entry that matches no file is asked about once, then stored as a warning · docs/decisions/projects-tickets.md
+825 · A dependency inside the repository is no package, and git's file list decides what is inside · docs/decisions/runloop.md
+826 · What was let in as local is never an approval · docs/decisions/runloop.md
