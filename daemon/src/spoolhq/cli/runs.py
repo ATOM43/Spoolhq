@@ -59,7 +59,7 @@ COVERAGE_MARKS = {"passed": "✓", "failed": "✗", "not_checked": "-"}
 def _failure(attempt: Attempt) -> str:
     """The failure class (T71), ``(no_progress)`` if it stopped the ticket, and
     ``+repair`` when SpoolHQ ran the formatter on it: ``format+repair``; ``+lock`` when
-    SpoolHQ locked its dependencies (T97)."""
+    SpoolHQ locked its dependencies (T97). ``the agent never started`` when it didn't (T126)."""
     failure, text = attempt.failure, ""
     if failure:
         stop = failure.get("stop")
@@ -68,6 +68,8 @@ def _failure(attempt: Attempt) -> str:
         text += "+repair"
     if (attempt.lock or {}).get("status") == "locked":
         text += "+lock"
+    if attempt.never_started:
+        text += (": " if text else "") + "the agent never started"
     return text or NONE
 
 

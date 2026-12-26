@@ -236,6 +236,7 @@ const RUN = {
       cost_micro_usd: null,
       started_at: "2026-11-07T14:00:00Z",
       ended_at: null,
+      never_started: false,
     },
   ],
 };
@@ -461,6 +462,27 @@ describe("Gates panel", () => {
       await within(details()).findByText(/stopped early \(max turns\)/),
     ).toBeInTheDocument();
   });
+
+  it.each([undefined, { passed: false, results: [], stopped: "no version" }])(
+    "says when the agent never started (report %j)",
+    async (report) => {
+      if (report) {
+        reports.gates = report;
+      }
+      const base = GET.getMockImplementation();
+      const [attempt] = RUN.attempts;
+      GET.mockImplementation((path, init) =>
+        path === "/api/projects/{name}/runs/{run_id}"
+          ? ok({ ...RUN, attempts: [{ ...attempt, never_started: true }] })
+          : base?.(path, init),
+      );
+      await showLive();
+      expect(
+        await within(details()).findByText(/The agent never started/),
+      ).toBeInTheDocument();
+      expect(within(details()).queryByText(/stopped early/)).toBeNull();
+    },
+  );
 
   it("shows an error with Retry", async () => {
     stored = [step("gates", "failed")];

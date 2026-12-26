@@ -53,6 +53,7 @@ const attempt = (number: number, status = "running"): Attempt => ({
   input_tokens: 40_000,
   output_tokens: 2_000,
   cost_micro_usd: null,
+  never_started: false,
   started_at: "2026-11-07T14:00:00Z",
   ended_at: null,
 });

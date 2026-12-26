@@ -379,6 +379,7 @@ def build_implementer_prompt(
             if inputs.setup
             else None
         ),
+        "not_installed": _clean(inputs.not_installed or "", "install_output"),
         "decision_areas": list(inputs.decision_areas),
         "acceptance": (
             {

@@ -39,6 +39,8 @@ const LOOK: Record<
 const failing = (state: RowState) =>
   state === "failed" || state === "timed_out";
 
+const NEVER_STARTED = "The agent never started, so no gate ran.";
+
 /** Rows that open on their own: a failure, or a gate that couldn't vouch for its result. */
 const opensByDefault = (state: RowState) =>
   failing(state) || state === "not_checked";
@@ -60,10 +62,12 @@ export function GatesPanel({
   report,
   live,
   ended,
+  neverStarted,
 }: {
   report: GatesReport | null;
   live: LiveDetails;
   ended: boolean;
+  neverStarted: boolean;
 }) {
   // Rows the user opened or closed, against each row's default (failed: open).
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
@@ -71,9 +75,11 @@ export function GatesPanel({
     if (live.gates === null) {
       return (
         <Note>
-          {ended
-            ? "No gates ran in this attempt."
-            : "Gates run after the agent finishes."}
+          {neverStarted
+            ? NEVER_STARTED
+            : ended
+              ? "No gates ran in this attempt."
+              : "Gates run after the agent finishes."}
         </Note>
       );
     }
@@ -102,7 +108,9 @@ export function GatesPanel({
     );
   }
   if (report.stopped) {
-    return (
+    return neverStarted ? (
+      <Note>{NEVER_STARTED}</Note>
+    ) : (
       <Note>
         The agent stopped early ({report.stopped.replace("_", " ")}), so no gate
         ran.

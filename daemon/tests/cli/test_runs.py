@@ -17,6 +17,7 @@ from spoolhq.services.runs import (
     record_commands,
     record_failure,
     record_lock,
+    record_prompt,
     record_repair,
     state_db_path,
     write_artifact,
@@ -119,6 +120,24 @@ def test_runs_show_lists_attempts_with_folders(workspace: Path, clock: FixedCloc
         ["2", "gate_retry", "approved", "-", "10", "5", "-", "runs/T04/002"],
     ]
     assert "Dependencies:" not in out
+
+
+def test_runs_show_says_when_the_agent_never_started(workspace: Path, clock: FixedClock) -> None:
+    with RunLog(workspace, clock=clock, daemon_instance="x") as log:
+        run = log.start_run("T07")
+        blocked = log.start_attempt(run.id, AttemptKind.INITIAL)
+        log.finish_attempt(blocked.id, AttemptStatus.ERROR)
+        failed = log.start_attempt(run.id, AttemptKind.PR_CHANGES)
+        record_prompt(log, failed, "Do it.")
+        log.finish_attempt(failed.id, AttemptStatus.ERROR)
+        lock = log.start_attempt(run.id, AttemptKind.LOCK)
+        record_lock(log, lock, {"status": "locked", "dependencies": []})
+        log.finish_attempt(lock.id, AttemptStatus.ERROR)
+
+    out = runner.invoke(app, ["runs", "show", "demo", str(run.id)]).output
+
+    lines = [line for line in out.splitlines() if "runs/T07/" in line]
+    assert ["the agent never started" in line for line in lines] == [True, False, False]
 
 
 def test_runs_show_marks_spoolhqs_lock_and_lists_dependencies(

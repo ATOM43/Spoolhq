@@ -106,7 +106,7 @@ function Checks({
         className="flex flex-col gap-0.5 text-xs"
       >
         {[
-          gatesLine(gates.data ?? null, running),
+          gatesLine(gates.data ?? null, running, attempt.never_started),
           reviewLine(review.data ?? null, running),
         ].map(({ tone, text }) => {
           const { icon: Icon, tone: colour } = LOOK[tone];

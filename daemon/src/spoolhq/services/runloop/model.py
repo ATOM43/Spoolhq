@@ -161,8 +161,8 @@ class RunContext:
     """An unattended run's spend check (``Session.watch``): why to pause now, or None."""
     clock: Callable[[], datetime] = utc_now
     not_installed: str | None = None
-    """Set by ``preinstall`` for a new stack's setup ticket whose packages aren't there: why
-    install failed, or empty when it had nothing to run yet."""
+    """Set by ``preinstall`` when the attempt goes on without the packages: why install failed,
+    for the prompt. Empty for a new stack's setup ticket that had nothing to install yet."""
 
     @property
     def ticket_id(self) -> str:

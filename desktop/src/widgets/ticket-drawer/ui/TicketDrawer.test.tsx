@@ -101,6 +101,7 @@ const attempt = {
   input_tokens: 150_000,
   output_tokens: 32_000,
   cost_micro_usd: null,
+  never_started: false,
   started_at: "2026-11-06T10:00:00Z",
   ended_at: "2026-11-06T10:22:05Z",
 };

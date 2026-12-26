@@ -59,6 +59,7 @@ describe("ResultPanel", () => {
       input_tokens: 0,
       output_tokens: 0,
       cost_micro_usd: null,
+      never_started: false,
       started_at: "2026-11-07T14:00:00Z",
       ended_at: "2026-11-07T14:01:00Z",
       failure: {

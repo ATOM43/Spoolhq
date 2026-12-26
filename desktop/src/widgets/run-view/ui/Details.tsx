@@ -20,6 +20,8 @@ export interface DetailsProps {
   live: LiveDetails;
   /** The attempt is over: "before" states say the step never ran instead. */
   ended: boolean;
+  /** The attempt failed before its agent could start. */
+  neverStarted: boolean;
   diff: ReturnType<typeof useArtifact<"diff">>;
   tab: DetailsTab;
   onTab: (tab: DetailsTab) => void;
@@ -72,7 +74,12 @@ export function Details(props: DetailsProps) {
         </TabsList>
         <TabsContent value="gates" className="min-h-0 overflow-auto">
           <Loaded what="the gates" query={gates} attempt={attempt}>
-            <GatesPanel report={gates.data ?? null} live={live} ended={ended} />
+            <GatesPanel
+              report={gates.data ?? null}
+              live={live}
+              ended={ended}
+              neverStarted={props.neverStarted}
+            />
           </Loaded>
         </TabsContent>
         <TabsContent value="review" className="min-h-0 overflow-auto">

@@ -274,6 +274,8 @@ class AttemptView(BaseModel):
     repair: AttemptRepair | None = None
     lock: AttemptLock | None = None
     commands: AttemptCommands | None = None
+    never_started: bool = False
+    """It failed before its agent could start (T126): no retry was used."""
 
     @classmethod
     def of(cls, attempt: Attempt) -> "AttemptView":
@@ -292,6 +294,7 @@ class AttemptView(BaseModel):
             repair=AttemptRepair(**attempt.repair) if attempt.repair else None,
             lock=AttemptLock.of(attempt.lock),
             commands=AttemptCommands.of(attempt.commands),
+            never_started=attempt.never_started,
         )
 
 

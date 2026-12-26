@@ -96,6 +96,33 @@ def _review_notes(reviewed: dict[str, Any]) -> tuple[ReviewNote, ...]:
     return tuple(notes)
 
 
+def _has_results(ctx: RunContext, attempt: Attempt) -> bool:
+    return ArtifactName.GATES.value in attempt_files(ctx.workspace, attempt)
+
+
+def _read_its_notes(attempt: Attempt) -> bool:
+    """Its agent got the notes there were and finished: one that was cut off didn't, but one
+    held for a person's approval of its dependencies did."""
+    held = (attempt.lock or {}).get("status") in ("awaiting_approval", "approved", "declined")
+    cut_off = attempt.status in (AttemptStatus.RUNNING, AttemptStatus.INTERRUPTED)
+    return attempt.agent_started and (held or not cut_off)
+
+
+def _unread(ctx: RunContext) -> dict[str, str]:
+    """The notes of a person, a pull request's review and the resolver (stored by approval.py,
+    polling.py and resolver.py) that no agent of the run has got yet, by kind (T126)."""
+    events = ctx.run_log.events_since(0, run_id=ctx.run.id, limit=100_000)
+    read = {a.id for a in ctx.run_log.list_attempts(ctx.run.id) if _read_its_notes(a)}
+    started = [e.id for e in events if e.kind is EventKind.ATTEMPT_STARTED and e.attempt_id in read]
+    after = max(started, default=0)
+    logged = [e.payload for e in events if e.kind is EventKind.LOG and e.id > after]
+    found: dict[str, str] = {}
+    for key in ("pr_review", "user_note", "resolver_note"):
+        if notes := dict.fromkeys(str(payload[key]) for payload in logged if key in payload):
+            found[key] = "\n\n".join(notes)
+    return found
+
+
 def previous_attempt(
     ctx: RunContext, kind: AttemptKind, number: int | None = None
 ) -> PreviousAttempt | None:
@@ -110,7 +137,9 @@ def previous_attempt(
     ]
     if not finished:
         return None
-    last = finished[-1]
+    # One that ended before its agent started, without results, says nothing about the work.
+    last = next((a for a in reversed(finished) if a.agent_started or _has_results(ctx, a)), None)
+    last = last or finished[-1]
     files = attempt_files(ctx.workspace, last)
     gates: dict[str, Any] = {}
     reviewed: dict[str, Any] = {}
@@ -152,14 +181,9 @@ def previous_attempt(
     failures = gates.get("failures", [])
     fitted = fit_excerpts([failure["output_excerpt"] for failure in failures])
     tests = [name for result in gates.get("results", []) for name in result["failing_tests"]]
-    feedback: dict[str, Any] = {}
-    if kind is AttemptKind.PR_CHANGES:  # stored by polling.py or approval.reject
-        events = ctx.run_log.events_since(0, run_id=ctx.run.id, limit=100_000)
-        keys = ("pr_review", "user_note", "resolver_note")
-        logged = [e.payload for e in events if e.kind is EventKind.LOG and e.payload.keys() & keys]
-        feedback = logged[-1] if logged else {}
-        if "resolver_note" in feedback:  # an agent's (T95), so never shown as the user's
-            note = "\n\n".join(filter(None, [note, str(feedback["resolver_note"])]))
+    feedback = _unread(ctx)
+    if "resolver_note" in feedback:  # an agent's (T95), so never shown as the user's
+        note = "\n\n".join(filter(None, [note, feedback["resolver_note"]]))
     return PreviousAttempt(
         kind=kind.value,
         number=last.number,
@@ -175,8 +199,8 @@ def previous_attempt(
         product_problems=sent_back(reviewed),
         conflict_files=conflicts,
         system_note=note,
-        pr_review=str(feedback["pr_review"]) if "pr_review" in feedback else None,
-        user_note=str(feedback["user_note"]) if "user_note" in feedback else None,
+        pr_review=feedback.get("pr_review"),
+        user_note=feedback.get("user_note"),
         attempt=number,
         budget=max_attempts(ctx),
         failure_class=str(last.failure["class"]) if last.failure else None,
@@ -229,6 +253,7 @@ def implementer_prompt(ctx: RunContext, attempt: Attempt, *, network: bool) -> s
     ui, missing = ticket_ui(ctx.project, ctx.projects_dir, ctx.ticket)
     for line in missing:
         ctx.phase("ui_spec", f"{ctx.ticket_id} · UI spec · {line}", attempt)
+    setup = _setup(ctx)
     inputs = ContextInputs(
         ticket=TicketView(
             id=ctx.ticket_id,
@@ -259,7 +284,8 @@ def implementer_prompt(ctx: RunContext, attempt: Attempt, *, network: bool) -> s
         acceptance=_acceptance(ctx),
         withdrawn_cases=_withdrawn(ctx),
         left_problems=left_for(ctx.run_log, ctx.ticket_id),
-        setup=_setup(ctx),
+        setup=setup,
+        not_installed=None if setup else ctx.not_installed,
         ui=ui,
         asked_before=tuple(note for note in asked if note not in shown),
     )

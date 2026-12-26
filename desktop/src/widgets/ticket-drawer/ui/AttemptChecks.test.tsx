@@ -51,6 +51,7 @@ const attempt = (status: string): TicketAttempt => ({
   started_at: "2026-12-01T10:00:00Z",
   ended_at: status === "running" ? null : "2026-12-01T10:05:00Z",
   run_id: 7,
+  never_started: false,
 });
 
 let gates: () => unknown;

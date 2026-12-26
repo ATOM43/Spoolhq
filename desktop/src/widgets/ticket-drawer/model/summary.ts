@@ -32,14 +32,19 @@ export type CheckTone = "passed" | "failed" | "waiting" | "pending" | "none";
 
 /** "Gates: 2 of 3 passed · test failed"; skipped gates (not set) don't count, and one that
  * wasn't checked is named apart: it neither passed nor failed. No
- * report yet means pending while the attempt runs, and not run once it has ended. */
+ * report yet means pending while the attempt runs, and not run once it has ended.
+ * `neverStarted`: the attempt failed before its agent could start. */
 export function gatesLine(
   report: GatesReport | null,
   running: boolean,
+  neverStarted = false,
 ): {
   tone: CheckTone;
   text: string;
 } {
+  if (neverStarted && (report === null || report.stopped)) {
+    return { tone: "none", text: "Gates: not run (the agent never started)" };
+  }
   if (report === null) {
     return running
       ? { tone: "pending", text: "Gates: waiting for the result" }

@@ -355,6 +355,22 @@ def changed_manifests(worktree: Path, base: str, head: str = "HEAD") -> list[str
     return sorted(p for p in listed.check().stdout.split("\0") if p and is_manifest(p))
 
 
+def unreadable_manifests(worktree: Path, paths: Iterable[str]) -> list[str]:
+    """The manifests among ``paths`` that can't be read as they are on the disk, each once; no
+    link is followed."""
+    found: list[str] = []
+    for path in dict.fromkeys(filter(is_manifest, paths)):
+        file = worktree / path
+        try:
+            if file.is_symlink():
+                raise ValueError("a link")
+            if file.is_file():
+                parse_manifest(file.name, file.read_bytes().decode("utf-8"))
+        except ValueError:
+            found.append(path)
+    return found
+
+
 def dependency_changes(worktree: Path, base: str, head: str = "HEAD") -> list[Change]:
     """Every dependency the manifests change between ``base`` and ``head``, sorted: its spec,
     or where in the repository it is, since the same Python requirement can name a package of

@@ -177,6 +177,19 @@ class Attempt:
     commands: dict[str, Any] | None = None
     """The agent's ``failed`` and genuinely ``denied`` commands (T98), ``runloop/commands.py``."""
 
+    @property
+    def agent_started(self) -> bool:
+        """Its prompt was written, which is right before the agent starts; one from before
+        prompts were recorded has only its tokens."""
+        return self.prompt_sha256 is not None or self.input_tokens + self.output_tokens > 0
+
+    @property
+    def never_started(self) -> bool:
+        """It failed before its agent could start (T126). A ``lock`` attempt has no agent; one
+        that locked went on to the gates."""
+        locked = self.kind is AttemptKind.LOCK and (self.lock or {}).get("status") == "locked"
+        return self.status is AttemptStatus.ERROR and not self.agent_started and not locked
+
 
 @dataclass(frozen=True)
 class Event:

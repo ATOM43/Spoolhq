@@ -26,19 +26,27 @@ from pathlib import PurePath
 from typing import Any
 
 from spoolhq.services.gates import GateResult, GateStatus, exact_command, try_command
-from spoolhq.services.git import run_git
+from spoolhq.services.git import conflict_files, run_git
 from spoolhq.services.projects import LOCKFILES, MANIFESTS
 from spoolhq.services.runloop.dependencies import (
     Change,
     ChangeKey,
     Tree,
     change_key,
+    changed_manifests,
     dependency_changes,
     names_one_version,
+    unreadable_manifests,
 )
 from spoolhq.services.runloop.failures import Failure, FailureClass, send_back
 from spoolhq.services.runloop.guards import attempt_message, merge_base
-from spoolhq.services.runloop.lock_text import PIN_EXAMPLE, SETTINGS, listed, unpinned_message
+from spoolhq.services.runloop.lock_text import (
+    PIN_EXAMPLE,
+    SETTINGS,
+    listed,
+    unpinned_message,
+    unreadable_message,
+)
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.retries import Step
 from spoolhq.services.runloop.setup import PLAN, setup_of, setup_plan
@@ -229,28 +237,50 @@ def _hold(
     )
 
 
-def lock_dependencies(ctx: RunContext, attempt: Attempt, base: str) -> Step | None:
+def _fetched(changes: list[Change]) -> list[Change]:
+    """Those that fetch a package: not a removal, nor one inside the repository (T126)."""
+    return [c for c in changes if c["after"] is not None and not c.get("local")]
+
+
+def _unpinned(ctx: RunContext, changes: list[Change]) -> list[Change]:
+    tree = Tree(ctx.worktree.path)
+    fetched = [c for c in _fetched(changes) if c["name"] != SETTINGS]
+    return [change for change in fetched if not names_one_version(tree, change)]
+
+
+def manifest_problem(ctx: RunContext) -> str | None:
+    """What is wrong in a manifest this branch changes, or one left with a merge conflict: a
+    failed install that only the agent can put right (T126). None when it is something else."""
+    root, base = ctx.worktree.path, merge_base(ctx)
+    paths = [*changed_manifests(root, base), *conflict_files(root)]
+    if broken := unreadable_manifests(root, paths):
+        return unreadable_message(broken)
+    unpinned = _unpinned(ctx, dependency_changes(root, base))
+    return unpinned_message(unpinned) if unpinned else None
+
+
+def lock_dependencies(
+    ctx: RunContext, attempt: Attempt, base: str, *, before_agent: bool = False
+) -> Step | None:
     """When the manifests' dependencies differ between ``base`` and HEAD: check each new
     version is pinned, approve, run ``commands.lock`` with the network and commit the
     lockfiles as SpoolHQ. None when there is nothing to lock or it was locked; otherwise
     the run's next step (held for approval, sent back, or blocked).
 
     A new stack's setup ticket locks whenever it has a manifest, and what the plan approved
-    asks no one (``setup_plan``)."""
+    asks no one (``setup_plan``). With ``before_agent`` a lock command that fails blocks
+    instead of being sent back: no agent would start before it runs again."""
     plan = setup_plan(ctx)
     changes = plan.changes if plan else dependency_changes(ctx.worktree.path, base)
     if not changes and not (plan and plan.manifests):
         return None
     if plan and plan.unreadable:
-        message = f"SpoolHQ can't read {', '.join(plan.unreadable)}; fix its syntax"
+        message = unreadable_message(plan.unreadable)
         failed = tuple(f"unreadable {path}" for path in plan.unreadable)
         return send_back(ctx, attempt, message, Failure(FailureClass.POLICY_DENIED, failed))
     log, label = ctx.run_log, f"{ctx.ticket_id} attempt {attempt.number}"
-    # A removed one fetches nothing, nor does one inside the repository (T126).
-    fetched = [c for c in changes if c["after"] is not None and not c.get("local")]
-    tree = Tree(ctx.worktree.path)
-    unpinned = [c for c in fetched if c["name"] != SETTINGS and not names_one_version(tree, c)]
-    if unpinned:
+    fetched = _fetched(changes)
+    if unpinned := _unpinned(ctx, changes):
         record_lock(log, attempt, {"status": "unpinned", "dependencies": unpinned})
         message = unpinned_message(unpinned)
         failed = tuple(f"unpinned {change['name']}" for change in unpinned)
@@ -278,11 +308,12 @@ def lock_dependencies(ctx: RunContext, attempt: Attempt, base: str) -> Step | No
         how = how or "run.unattended_allow, without a person"
         text = f"{label} · dependencies · {listed(pending)} approved by {how}"
         ctx.phase("dependencies", text, attempt)
-    return _run_lock(ctx, attempt, command, {"approved_by": by, "dependencies": changes})
+    record = {"approved_by": by, "dependencies": changes}
+    return _run_lock(ctx, attempt, command, record, before_agent=before_agent)
 
 
 def _run_lock(
-    ctx: RunContext, attempt: Attempt, command: str, record: dict[str, Any]
+    ctx: RunContext, attempt: Attempt, command: str, record: dict[str, Any], *, before_agent: bool
 ) -> Step | None:
     """Run the declared lock command like a gate (argument list, no shell, the gates'
     scrubbed environment and sandbox, the install gate's timeout, with the network) and commit the
@@ -329,6 +360,13 @@ def _run_lock(
             f"SpoolHQ's lock command `{command}` {how} resolving the dependencies "
             f"({named}); check each name and exact version exists:\n{result.excerpt}"
         )
+        if before_agent:
+            log.finish_attempt(attempt.id, AttemptStatus.ERROR)
+            return Ending(
+                EndKind.BLOCKED,
+                f"{message}\nNo agent was started. Fix it in {ctx.worktree.path} and commit it "
+                "there, or fix commands.lock, then unblock the ticket",
+            )
         return send_back(ctx, attempt, message, Failure(FailureClass.INSTALL, ("lock",)))
     if others:
         restore(ctx, "HEAD", changed)
@@ -451,4 +489,5 @@ def recover_install(ctx: RunContext, attempt: Attempt) -> tuple[list[str], Step 
         ctx.phase("install", text + ", ".join(restored), attempt)
     if not restored and not dependency_changes(ctx.worktree.path, base):
         return [], None
-    return restored, lock_dependencies(ctx, attempt, base)
+    before_agent = attempt.kind is not AttemptKind.LOCK
+    return restored, lock_dependencies(ctx, attempt, base, before_agent=before_agent)

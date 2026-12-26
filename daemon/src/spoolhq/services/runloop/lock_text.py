@@ -34,6 +34,10 @@ def listed(changes: list[Change]) -> str:
     return ", ".join(one(change) for change in changes)
 
 
+def unreadable_message(paths: list[str]) -> str:
+    return f"SpoolHQ can't read {', '.join(paths)}; fix its syntax"
+
+
 def unpinned_message(changes: list[Change]) -> str:
     """For the agent: each dependency without an exact version, then the form its manifest
     needs."""

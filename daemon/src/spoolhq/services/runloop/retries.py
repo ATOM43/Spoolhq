@@ -1,6 +1,7 @@
 """How many attempts a ticket may still take: its gate and review retries, and the cap
 on attempts per round (T71), and its budget. Retry counters come from the run's attempt rows, so a
-resumed run counts the same way; an ``interrupted`` attempt never counts."""
+resumed run counts the same way; an ``interrupted`` attempt never counts, nor does one in
+which no agent started (T126)."""
 
 from typing import Any
 
@@ -53,6 +54,7 @@ def retries_used(run_log: RunLog, run_id: int, kind: AttemptKind) -> int:
         for attempt in run_log.list_attempts(run_id)
         if attempt.id > after
         and attempt.kind is kind
+        and attempt.agent_started
         and attempt.status is not AttemptStatus.INTERRUPTED
     )
 
@@ -79,10 +81,10 @@ def max_attempts(ctx: RunContext) -> int:
 
 def this_round(attempts: list[Attempt]) -> list[Attempt]:
     """The attempts since the newest one a person started, that one included; an
-    ``interrupted`` attempt never counts."""
+    ``interrupted`` attempt never counts, nor one without an agent."""
     counted = [a for a in attempts if a.status is not AttemptStatus.INTERRUPTED]
     start = max((i for i, a in enumerate(counted) if a.kind in ROUND_STARTS), default=0)
-    return counted[start:]
+    return [a for a in counted[start:] if a.agent_started]
 
 
 def attempts_used_up(ctx: RunContext, kind: AttemptKind) -> str | None:

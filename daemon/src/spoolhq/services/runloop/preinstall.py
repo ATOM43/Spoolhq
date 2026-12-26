@@ -15,11 +15,17 @@ from spoolhq.services.gates import GateResult, GateStatus, Sandbox, run_gates
 from spoolhq.services.git import run_git
 from spoolhq.services.projects import LOCKFILES
 from spoolhq.services.runloop.dependencies import is_manifest
-from spoolhq.services.runloop.locking import is_lockfile, recover_install, restore, uncommitted
+from spoolhq.services.runloop.locking import (
+    is_lockfile,
+    manifest_problem,
+    recover_install,
+    restore,
+    uncommitted,
+)
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.retries import Step
 from spoolhq.services.runloop.setup import JUSTFILE, setup_of
-from spoolhq.services.runs import Attempt, AttemptStatus, attempt_dir
+from spoolhq.services.runs import Attempt, AttemptKind, AttemptStatus, attempt_dir
 
 STAMP = "spoolhq-installed"
 LOG_DIR = "preinstall"
@@ -68,7 +74,11 @@ def install_worktree(ctx: RunContext, attempt: Attempt, label: str) -> Step | No
     A new stack's setup ticket never blocks here: it writes what install runs, so install
     waits for the justfile and a failure goes into the implementer's prompt.
 
-    On a failure, lockfiles that differ from main are restored from main and locked again
+    When a manifest the branch changes is what is wrong, the attempt goes on and the agent
+    gets that in its prompt (``locking.manifest_problem``, T126). A ``lock`` attempt has no
+    agent, and its manifests were checked just before.
+
+    On any other failure, lockfiles that differ from main are restored from main and locked again
     (``locking.recover_install``), and install runs once more. If it still fails, or
     nothing could be restored, the attempt finishes and the ticket blocks: no agent edit
     can fix it, since the agent may not touch a lockfile.
@@ -98,6 +108,11 @@ def install_worktree(ctx: RunContext, attempt: Attempt, label: str) -> Step | No
     if ctx.not_installed is not None:
         return None
     if result.status is not GateStatus.PASSED:
+        fixable = attempt.kind is not AttemptKind.LOCK
+        if fixable and (problem := manifest_problem(ctx)):
+            ctx.phase("install", f"{label} · install · failed; the agent gets: {problem}", attempt)
+            ctx.not_installed = f"{problem}\n\n{result.excerpt}".strip()
+            return None
         restored, step = recover_install(ctx, attempt)
         if step is not None:
             return step

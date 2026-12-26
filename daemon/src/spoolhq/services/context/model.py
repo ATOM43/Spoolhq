@@ -218,6 +218,9 @@ class ContextInputs:
     """What reviews before the last one asked this ticket to fix, newest first."""
     setup: SetupView | None = None
     """Only for the ticket that sets a new stack up."""
+    not_installed: str | None = None
+    """For every other ticket: the manifest problem that kept install from working before this
+    attempt, and install's output (untrusted); None when the packages are installed."""
     ui: UiView | None = None
     """The ticket's part of the UI spec; None for a ticket without a UI."""
     smoke_by_spoolhq: bool = False

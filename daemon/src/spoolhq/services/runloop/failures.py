@@ -204,17 +204,18 @@ def reject(
     """Finish the failed attempt with its failure recorded. When a retry failed exactly
     like the attempt before it, stop the ticket: blocked, ``failure.stop`` set, and the
     retries left unspent. A person's attempt (``ROUND_STARTS``) starts a fresh history, and
-    a failure that isn't ``comparable`` never stops it."""
+    a failure that isn't ``comparable`` never stops it. An attempt without an agent is never
+    compared, on either side (T126)."""
     log = ctx.run_log
     record_failure(log, attempt, failure.record())
-    log.finish_attempt(attempt.id, status)
+    done = log.finish_attempt(attempt.id, status)
     ctx.phase("failed", f"{ctx.ticket_id} attempt {attempt.number} · {failure.describe()}", attempt)
-    if attempt.kind in ROUND_STARTS or not failure.comparable:
+    if attempt.kind in ROUND_STARTS or not failure.comparable or not done.agent_started:
         return None
     earlier = [
         a
         for a in log.list_attempts(ctx.run.id)
-        if a.id < attempt.id and a.status is not AttemptStatus.INTERRUPTED
+        if a.id < attempt.id and a.agent_started and a.status is not AttemptStatus.INTERRUPTED
     ]
     before = earlier[-1] if earlier else None
     if before is None or (before.failure or {}).get("fingerprint") != failure.fingerprint:

@@ -1469,6 +1469,11 @@ export interface components {
             repair?: components["schemas"]["AttemptRepair"] | null;
             lock?: components["schemas"]["AttemptLock"] | null;
             commands?: components["schemas"]["AttemptCommands"] | null;
+            /**
+             * Never Started
+             * @default false
+             */
+            never_started: boolean;
         };
         /** BackendView */
         BackendView: {
@@ -3005,6 +3010,11 @@ export interface components {
             repair?: components["schemas"]["AttemptRepair"] | null;
             lock?: components["schemas"]["AttemptLock"] | null;
             commands?: components["schemas"]["AttemptCommands"] | null;
+            /**
+             * Never Started
+             * @default false
+             */
+            never_started: boolean;
             /** Run Id */
             run_id: number;
         };

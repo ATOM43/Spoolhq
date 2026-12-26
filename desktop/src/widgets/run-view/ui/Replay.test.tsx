@@ -33,6 +33,7 @@ const attempt = (number: number, status: string): Schemas["AttemptView"] => ({
   input_tokens: 40_000,
   output_tokens: 2_000,
   cost_micro_usd: null,
+  never_started: false,
   started_at: at(number - 1),
   ended_at: at(number),
 });

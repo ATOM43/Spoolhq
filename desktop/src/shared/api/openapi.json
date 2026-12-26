@@ -4877,6 +4877,11 @@
                 "type": "null"
               }
             ]
+          },
+          "never_started": {
+            "type": "boolean",
+            "title": "Never Started",
+            "default": false
           }
         },
         "type": "object",
@@ -9452,6 +9457,11 @@
                 "type": "null"
               }
             ]
+          },
+          "never_started": {
+            "type": "boolean",
+            "title": "Never Started",
+            "default": false
           },
           "run_id": {
             "type": "integer",

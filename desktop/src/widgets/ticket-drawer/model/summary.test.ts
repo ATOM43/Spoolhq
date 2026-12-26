@@ -28,6 +28,17 @@ describe("gatesLine", () => {
     });
   });
 
+  it("says that the agent never started, unless gates ran", () => {
+    const text = "Gates: not run (the agent never started)";
+    const stopped = {
+      stopped: "refused",
+      results: [],
+    } as unknown as GatesReport;
+    expect(gatesLine(null, false, true)).toEqual({ tone: "none", text });
+    expect(gatesLine(stopped, false, true)).toEqual({ tone: "none", text });
+    expect(gatesLine(FAILED, false, true).text).toContain("1 of 2 passed");
+  });
+
   it.each([
     [["passed", "passed"], "passed", "2 of 2 passed"],
     [["passed", "failed"], "failed", "1 of 2 passed · acceptance failed"],

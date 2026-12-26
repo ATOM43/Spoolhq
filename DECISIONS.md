@@ -830,3 +830,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 824 · An `allow_deletions` entry that matches no file is asked about once, then stored as a warning · docs/decisions/projects-tickets.md
 825 · A dependency inside the repository is no package, and git's file list decides what is inside · docs/decisions/runloop.md
 826 · What was let in as local is never an approval · docs/decisions/runloop.md
+827 · A manifest problem before the agent starts goes to the agent, everything else blocks at once · docs/decisions/runloop.md
+828 · An attempt counts once its prompt was written · docs/decisions/runloop.md

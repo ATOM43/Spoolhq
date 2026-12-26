@@ -192,6 +192,7 @@ export function RunLayout({
           attempt={attempt}
           live={live}
           ended={ended}
+          neverStarted={shownAttempt?.never_started ?? false}
           diff={diff}
           tab={tab}
           onTab={setTab}
