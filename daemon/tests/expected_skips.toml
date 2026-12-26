@@ -119,6 +119,26 @@ test = "tests/templates/test_fastapi_react_smoke.py::test_the_gate_s_timeout_lea
 platforms = ["linux", "darwin", "win32"]
 reason = "Needs pnpm, Node and Chromium, which the daemon job doesn't install. Runs in the Template smoke workflow with SPOOLHQ_TEMPLATE_SMOKE=1."
 
+[[daemon]]
+test = "tests/templates/test_fastapi_react_pages.py::test_pages_with_the_markers_pass"
+platforms = ["linux", "darwin", "win32"]
+reason = "Needs pnpm, Node and Chromium, which the daemon job doesn't install. Runs in the Template smoke workflow with SPOOLHQ_TEMPLATE_SMOKE=1."
+
+[[daemon]]
+test = "tests/templates/test_fastapi_react_pages.py::test_a_page_outside_the_shell_and_one_that_isnt_found_fail"
+platforms = ["linux", "darwin", "win32"]
+reason = "Needs pnpm, Node and Chromium, which the daemon job doesn't install. Runs in the Template smoke workflow with SPOOLHQ_TEMPLATE_SMOKE=1."
+
+[[daemon]]
+test = "tests/templates/test_fastapi_react_pages.py::test_an_error_on_a_page_fails_smoke_after_all_were_opened"
+platforms = ["linux", "darwin", "win32"]
+reason = "Needs pnpm, Node and Chromium, which the daemon job doesn't install. Runs in the Template smoke workflow with SPOOLHQ_TEMPLATE_SMOKE=1."
+
+[[daemon]]
+test = "tests/templates/test_fastapi_react_pages.py::test_without_the_variables_nothing_is_reported"
+platforms = ["linux", "darwin", "win32"]
+reason = "Needs pnpm, Node and Chromium, which the daemon job doesn't install. Runs in the Template smoke workflow with SPOOLHQ_TEMPLATE_SMOKE=1."
+
 # The gates' sandbox (T118): bubblewrap, so Linux only. These never skip on Linux.
 
 [[daemon]]
