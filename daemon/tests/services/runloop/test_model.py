@@ -274,7 +274,7 @@ def test_a_ticket_runs_end_to_end_on_the_agent_sdk(
 
 
 def test_the_notes_home_is_asked_once_per_commit(
-    git_repo: Path, monkeypatch: pytest.MonkeyPatch
+    git_repo: Path, git_identity: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Every guard and prompt of an attempt asks, at six git calls each."""
     asked: list[str] = []
