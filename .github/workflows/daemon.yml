@@ -74,6 +74,12 @@ jobs:
             if [ "$try" -lt 3 ]; then sleep $((try * 10)); fi
           done
           exit 1
+      # Git's bin\git.exe only starts mingw64\bin\git.exe. The tests start git 100,000 times,
+      # which is most of their time on Windows, so they call the real one.
+      - name: Put git itself first on PATH
+        if: runner.os == 'Windows'
+        shell: bash
+        run: cygpath -w /mingw64/bin >> "$GITHUB_PATH"
       # SpoolHQ needs git 2.36 or newer (docs/git.md).
       - run: git --version
       # The gates' sandbox (docs/gates.md#sandbox). Ubuntu 24.04 lets only programs with an
