@@ -8,8 +8,8 @@ graph (kept tickets plus the new plan) goes through the scheduler's plan validat
 
 import json
 import re
-from collections.abc import Collection
-from dataclasses import dataclass
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, field
 from typing import Any
 
 from pydantic import ValidationError
@@ -17,7 +17,7 @@ from pydantic import ValidationError
 from spoolhq.core.ids import TICKET_ID_RE, id_key
 from spoolhq.services.notes import ROOT, NotesHome
 from spoolhq.services.planner.checks import item_problems
-from spoolhq.services.planner.model import InvalidPlan, PlanOutput
+from spoolhq.services.planner.model import InvalidPlan, PlannedTicket, PlanOutput
 from spoolhq.services.planner.screens import assign_screens, uncovered_error
 from spoolhq.services.planner.setup import setup_errors
 from spoolhq.services.planner.store import (
@@ -28,7 +28,7 @@ from spoolhq.services.planner.store import (
 )
 from spoolhq.services.scheduler import validate_plan
 from spoolhq.services.stack import NewStack, setup_scope
-from spoolhq.services.tickets import Ticket, TicketValidationError, parse_ticket
+from spoolhq.services.tickets import Ticket, TicketValidationError, parse_ticket, unmatched_globs
 from spoolhq.services.uispec import UiSpec
 
 _BLOCK_RE = re.compile(r"<plan>(.*?)</plan>", re.DOTALL | re.IGNORECASE)
@@ -90,8 +90,11 @@ class CheckedPlan:
     """The ticket that sets a new stack up."""
     fixed: tuple[str, ...] = ()
     """What ``assign_screens`` changed, one line each."""
-    uncovered: str | None = None
-    """What to ask again when no ticket names a new or changed screen."""
+    asked: tuple[str, ...] = ()
+    """What to ask about once, in a plan that is fine otherwise: screens that no ticket
+    names, and ``unmatched``."""
+    unmatched: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    """Ticket id → its ``allow_deletions`` that match no file."""
 
 
 def _id_errors(output: PlanOutput, existing: Existing) -> list[str]:
@@ -112,6 +115,16 @@ def _id_errors(output: PlanOutput, existing: Existing) -> list[str]:
     return errors
 
 
+def _unmatched(
+    planned: Sequence[PlannedTicket], files: Sequence[str]
+) -> dict[str, tuple[str, ...]]:
+    found = {
+        ticket.id: tuple(g for g in ticket.allow_deletions if unmatched_globs([g], files))
+        for ticket in planned
+    }
+    return {ticket_id: globs for ticket_id, globs in found.items() if globs}
+
+
 def check_plan(
     output: PlanOutput,
     existing: Existing,
@@ -122,13 +135,15 @@ def check_plan(
     new_stack: NewStack | None = None,
     kept_setup: str | None = None,
     ui_spec: UiSpec | None = None,
+    files: Sequence[str] | None = None,
 ) -> CheckedPlan:
     """Check ``output`` against the tickets that exist; raises InvalidPlan listing every
     problem but the items' checks, which ``rejected`` lists for a project with ``gates``.
     New ids may reuse the ids of the drafts being replaced; any other id must come after
     the highest existing one. With a ``new_stack`` the first ticket sets it up: it gets
     SpoolHQ's fixed scope, and every other one must depend on it. ``kept_setup`` is a kept
-    ticket that does it already. The tickets' screens are checked against ``ui_spec``."""
+    ticket that does it already. The tickets' screens are checked against ``ui_spec``, and
+    their ``allow_deletions`` against ``files``, None when those aren't known."""
     errors = _id_errors(output, existing)
     drafts: dict[str, str] = {}
     tickets: list[Ticket] = []
@@ -138,9 +153,16 @@ def check_plan(
         ordered, existing.kept, ui_spec, setup if kept_setup is None else None
     )
     ordered = list(assigned.tickets)
-    uncovered = uncovered_error(assigned.uncovered) if assigned.uncovered else None
+    unmatched = _unmatched(ordered, files) if files is not None else {}
+    asked = [uncovered_error(assigned.uncovered)] if assigned.uncovered else []
+    asked += [
+        f"{ticket_id}: allow_deletions: {', '.join(map(repr, globs))} matches no file; take the"
+        " path from a real file, or leave the entry out. A file that an earlier ticket creates"
+        " may stay"
+        for ticket_id, globs in unmatched.items()
+    ]
     # Listed with the other errors, since only one more answer is asked for.
-    screen_errors = [*assigned.errors, *([uncovered] if uncovered else [])]
+    late_errors = [*assigned.errors, *asked]
     if new_stack and kept_setup is None:
         scope = (*ordered[0].scope, *setup_scope(new_stack))
         ordered[0] = ordered[0].model_copy(update={"scope": scope})
@@ -153,7 +175,7 @@ def check_plan(
             continue
         drafts[name] = text
     if errors:
-        raise InvalidPlan(errors + screen_errors)
+        raise InvalidPlan(errors + late_errors)
 
     new_ids = {ticket.id for ticket in tickets}
     dropped = {ticket.id for ticket in existing.replaceable} - new_ids
@@ -169,10 +191,12 @@ def check_plan(
     if setup is not None:
         errors += setup_errors(tickets, existing.kept, setup)
     if errors or assigned.errors:
-        raise InvalidPlan(errors + screen_errors)
+        raise InvalidPlan(errors + late_errors)
     rejected = [
         f"{planned.id}: {problem}"
         for planned in ordered
         for problem in item_problems(done_when_items(planned, test_command), gates, home)
     ]
-    return CheckedPlan(drafts, tuple(tickets), tuple(rejected), setup, assigned.fixed, uncovered)
+    return CheckedPlan(
+        drafts, tuple(tickets), tuple(rejected), setup, assigned.fixed, tuple(asked), unmatched
+    )

@@ -222,7 +222,7 @@ def _cycle() -> dict[str, Any]:
 
 def _estimate() -> dict[str, Any]:
     data = dashboard_plan()
-    data["tickets"][6]["estimate_h"] = 6
+    data["tickets"][6]["estimate_h"] = 9
     return data
 
 
@@ -239,7 +239,7 @@ CYCLE = "cycle: T01 → T02 → T03 → T11 → T12 → T13 → T16 → T17 → 
     ("bad", "error"),
     [
         (_cycle(), CYCLE),
-        (_estimate(), "T07: estimate_h: Input should be less than or equal to 4"),
+        (_estimate(), "T07: estimate_h: Input should be less than or equal to 8"),
         (_duplicate(), "T01: the id appears more than once"),
         (
             "<plan>{not json</plan>",

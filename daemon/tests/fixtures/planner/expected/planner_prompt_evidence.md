@@ -2,7 +2,15 @@ You are planning a software project: turn the spec below into a list of tickets 
 
 ## Planning rules
 
-- Each ticket takes 1.5 to 4 hours (`estimate_h` from 1.5 to 4). Split anything larger.
+- Plan as few tickets as the work allows. A ticket is the largest piece of work that one agent can finish in one session and one reviewer can judge from its diff: at most 8 hours (`estimate_h` from 0.5 to 8) and about 800 changed lines, tests not counted. Each ticket costs its own session, checks and review, however small it is.
+- First judge how big and how risky the whole project is, then decide the tickets. A small app with a few pages and one or two tables is usually 3 to 5 tickets. A large or technically hard project still needs many.
+- Split work only for one of these reasons:
+  1. The piece would be too big for one ticket.
+  2. Other tickets build on it, and it is risky enough to be proven first.
+  3. It needs a person's approval that the rest doesn't, such as a migration of existing data.
+- These are no reasons to split: another layer (the model, the API and the page of one feature belong together), a single form or page, tests, or cleanup that a feature can do on its way.
+- A feature is one vertical piece: it works when its ticket is merged.
+- A ticket has at most about 10 "Done when" items. More is a sign that it is too big.
 - One ticket is one branch and one merge. Every ticket adds or updates tests for its own work.
 - Each ticket has a one-line purpose, a short list of scope bullets and a "Done when" list of checks that a reviewer can verify from the code and the tests.
 - The last "Done when" item of every ticket is exactly: `` `just test` passes ``, with `"check": "gate:test"`.

@@ -50,8 +50,8 @@ def test_text_fields_are_cleaned_to_one_line() -> None:
 @pytest.mark.parametrize(
     ("changes", "location", "message"),
     [
-        ({"estimate_h": 6}, "estimate_h", "less than or equal to 4"),
-        ({"estimate_h": 1}, "estimate_h", "greater than or equal to 1.5"),
+        ({"estimate_h": 8.5}, "estimate_h", "less than or equal to 8"),
+        ({"estimate_h": 0.4}, "estimate_h", "greater than or equal to 0.5"),
         ({"scope": []}, "scope", "at least 1 item"),
         ({"done_when": []}, "done_when", "at least 1 item"),
         ({"title": "\x07 \n"}, "title", "must not be empty"),
@@ -66,6 +66,10 @@ def test_invalid_tickets_are_refused(changes: dict[str, Any], location: str, mes
     [error] = info.value.errors()
     assert error["loc"][0] == location
     assert message in error["msg"]
+
+
+def test_the_smallest_and_the_largest_estimate_are_accepted() -> None:
+    assert [parse(estimate_h=hours).estimate_h for hours in (0.5, 8)] == [0.5, 8]
 
 
 def test_a_blank_done_when_item_is_refused() -> None:

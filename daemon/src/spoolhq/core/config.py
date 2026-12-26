@@ -46,6 +46,13 @@ def home_dir() -> Path:
     return Path(override) if override else Path.home() / ".spoolhq"
 
 
+def user_cache_dir() -> Path:
+    """``$XDG_CACHE_HOME`` or ``~/.cache`` (not created): for what an agent must be able to
+    read, which the SpoolHQ home isn't."""
+    root = os.environ.get("XDG_CACHE_HOME", "")
+    return Path(root) if os.path.isabs(root) else Path.home() / ".cache"
+
+
 def default_projects_dir() -> Path:
     return Path.home() / "spoolhq-projects"
 

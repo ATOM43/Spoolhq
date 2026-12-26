@@ -55,6 +55,8 @@ from spoolhq.services.tickets.store import FILE_NAME_RE
 logger = logging.getLogger(__name__)
 
 PLAN_FILE = ".spoolhq/plan.json"
+UNMATCHED = "unmatched_deletions"
+"""In ``plan.json``: ticket id → its ``allow_deletions`` that matched no file."""
 STACK_CHANGED = (
     "The repository or project.yaml changed since the plan was made. Generate the plan again"
 )
@@ -249,13 +251,15 @@ def write_plan(
     choice: Choice | None = None,
     setup: str | None = None,
     ui_spec: bool = False,
+    unmatched: Mapping[str, Sequence[str]] | None = None,
 ) -> Written | None:
     """Write ``drafts`` (file name → text) against the tickets there are now, read again under
     ``ticket_files_lock``: the drafts the planner wrote and nobody edited since are replaced,
     everything else is kept, and a new ticket whose number was taken gets the next free one.
     The new hashes go to ``plan.json``, with the stack the plan waits for (``choice``) and
     the ticket that sets a new one up (``setup``), and that the plan has a UI spec
-    (``ui_spec``). None, with nothing changed, if ``cancel`` is set."""
+    (``ui_spec``), and each ticket's ``allow_deletions`` that matched no file (``unmatched``).
+    None, with nothing changed, if ``cancel`` is set."""
     workspace = project_dir(project, projects_dir)
     try:
         used = used_ids(project, workspace, projects_dir=projects_dir)  # runs git, so before
@@ -263,7 +267,9 @@ def write_plan(
             if cancel is not None and cancel.is_set():
                 return None
             at = now or datetime.now(UTC)
-            return _write_plan(project, drafts, used, projects_dir, at, choice, setup, ui_spec)
+            return _write_plan(
+                project, drafts, used, projects_dir, at, choice, setup, ui_spec, unmatched or {}
+            )
     except (OSError, TicketError, SchedulerError) as exc:
         raise PlannerError(f"cannot write the plan; nothing changed: {exc}") from exc
 
@@ -277,6 +283,7 @@ def _write_plan(
     choice: Choice | None,
     setup: str | None,
     ui_spec: bool,
+    unmatched: Mapping[str, Sequence[str]],
 ) -> Written:
     workspace = project_dir(project, projects_dir)
     folder = tickets_dir(project, projects_dir=projects_dir)
@@ -311,6 +318,8 @@ def _write_plan(
     if ui_spec:  # a ticket that is done by now builds none of its screens
         done = [ticket.id for ticket in existing.kept if ticket.meta.status == "done"]
         record["ui_spec"] = {"done": done}
+    if unmatched:
+        record[UNMATCHED] = {renamed.get(i, i): list(globs) for i, globs in unmatched.items()}
     writes = {folder / name: text for name, text in files.items()}
     writes[workspace / PLAN_FILE] = json.dumps(record, indent=2) + "\n"
     replace_all(writes, [folder / ticket.file_name for ticket in gone])

@@ -42,7 +42,18 @@ Only a built-in's name counts, or `null` when none fits; the reason is one line 
 
 **The choice** is `<workspace>/.spoolhq/stack.json`: `template` or `stack`, `version` (SpoolHQ's), `reason`, and `inputs`, a hash of the spec, the prompt and the built-ins' contracts. While the hash is the same, a re-plan uses it again without an agent.
 
-**Nothing in the repository or `project.yaml` changes while planning.** The design run, the planner and the plan checks work with the settings the project will have (commands, coverage, acceptance folder), held in memory. Both agents get the template's description and are told that its files aren't there yet.
+**Nothing in the repository or `project.yaml` changes while planning.** The design run, the planner and the plan checks work with the settings the project will have (commands, coverage, acceptance folder), held in memory. Both agents get the template's description; the design run is told that its files aren't there yet, and the planner reads them in a view.
+
+### What the planner reads
+
+With a chosen template the planner works in **a view**: a copy of the project as the first ticket will find it (`planner_files` in `services/stack/view.py`). It holds the default branch's committed files with the rendered template on top, put together by the code that [approval](#approving-a-plan-with-a-stack) uses: your files win, and `.gitignore` files are merged. A committed link that leads out of the view is left out.
+
+- It is a private folder (mode 0700) in `~/.cache/spoolhq/plan/` (under `XDG_CACHE_HOME` when set): Codex refuses shared temp folders, and agents can't read the SpoolHQ home. It is an empty git repository of its own, because Codex doesn't run outside one.
+- The agent's read-only policy covers this folder only, and it is checked for [agent settings](agents.md#repo-safety) as the repository is.
+- It is deleted when the planner ends, whatever the outcome. Each view holds an OS lock while it is used, so the next plan of any project deletes those that a killed daemon left and no others.
+- **Something in the template's way** ends the plan before the planner starts, with approval's own message: `cannot apply fastapi-react; nothing changed: justfile is in the way: git doesn't track it. Commit or move it`.
+
+Every other project (files of its own, an applied template, a new stack) is planned in its repository.
 
 ### A new stack
 
@@ -126,11 +137,13 @@ A project can replace the prompt with `<workspace>/prompts/ui-spec.md.j2`. Its v
 
 ## The agent
 
-A fresh `claude` process with the reviewer's read-only policy (`AgentPolicy.read_only_for`): tools `Read`, `Glob` and `Grep` only, the same credential deny list, working folder the project's repository. Nothing is written by the agent, so no worktree is needed. The budget is 30 turns and, when `agents.budget_per_ticket.tokens` is set, at most that many weighted tokens over both attempts together (the planner counts as one ticket). The role is `agents.planner`, falling back to `agents.default` ([agents](agents.md#roles-and-backends)).
+A fresh `claude` process with the reviewer's read-only policy (`AgentPolicy.read_only_for`): tools `Read`, `Glob` and `Grep` only, the same credential deny list, working folder the project's repository or its [view](#what-the-planner-reads). Nothing is written by the agent, so no worktree is needed. The budget is 30 turns and, when `agents.budget_per_ticket.tokens` is set, at most that many weighted tokens over both attempts together (the planner counts as one ticket). The role is `agents.planner`, falling back to `agents.default` ([agents](agents.md#roles-and-backends)).
 
 ## The rules (the default prompt)
 
-- Each ticket takes 1.5 to 4 hours, with a one-line purpose, scope bullets and a testable "Done when" list.
+- As few tickets as the work allows. A ticket is the largest piece that one agent can finish in one session and one reviewer can judge from its diff: at most 8 hours (`estimate_h` from 0.5 to 8), about 800 changed lines without tests, and about 10 "Done when" items. The planner first judges the size and risk of the whole project; a small app is usually 3 to 5 tickets.
+- Work is split only when a piece would be too big, when other tickets build on it and it is risky enough to be proven first, or when it needs a person's approval that the rest doesn't. Another layer, a single form or page, tests and cleanup are no reasons. A feature is one vertical piece that works when its ticket is merged.
+- Each ticket has a one-line purpose, scope bullets and a testable "Done when" list.
 - One ticket is one branch and one merge; every ticket adds or updates tests.
 - The last "Done when" item is exactly `` `<test command>` passes ``, with `project.yaml`'s test command.
 - `review_required: true` for migrations, authentication, CI, security-sensitive code or anything destructive.
@@ -138,7 +151,7 @@ A fresh `claude` process with the reviewer's read-only policy (`AgentPolicy.read
 - Every ticket gives exactly one of two things. Either a "Done when" item stating a concrete expected value, written as an assertion and taken from `<evidence>` or the spec's worked examples, never invented. Or a non-empty `needs_examples`: one line saying why no value applies, for example that the ticket has no data-dependent behaviour, or which values are missing. The prompt has a worked example of each, plus one more anchored item and two counter-examples from dogfood run 2. `needs_examples` is stored in the ticket's frontmatter.
 - An item states what it expects in its own words and values and never points elsewhere for them, as in "from the spec" or "as described". A list of up to ten entries is written out in the ticket's Scope, and the item refers to that. Not `docs/assumptions.md lists the 5 open domain-expert questions from the spec`, but the 5 questions in the Scope and `docs/assumptions.md lists the 5 questions written out in this ticket's Scope` (T114). Nothing checks this in code.
 - Every "Done when" item says how it is checked: `"check": "diff"` (reading the change and the repository shows it) or `"check": "gate:<name>"` (a gate the project declares proves it; the prompt lists them). There is no third value. The prompt names what never qualifies: text in `PROGRESS.md`, `DECISIONS.md` or `docs/decisions/` (SpoolHQ writes them at merge; with its notes in [`docs/spoolhq`](integration.md#notes-files), the files there instead), the agent's run note or report, anything only a person can see in the running app, and state outside the repository, with one rewrite example. See [checks](#each-item-says-how-it-is-checked).
-- With a template, its setup counts as done and the plan starts at the real work.
+- With a template, its setup counts as done and the plan starts at the real work. While it waits for approval, the planner is told to read its files first, to take every path from a real file, and to plan the change of a template test or smoke check in the ticket whose work breaks it.
 - The ids to use: the kept tickets' ids are taken, the replaced drafts' ids may be reused, and new ids continue from the first number after every existing ticket.
 
 A project can override the prompt with `<workspace>/prompts/planner.md.j2`, rendered with the same sandbox and error messages as the [implementer's](context.md#overrides). Its variables, all already escaped:
@@ -154,6 +167,7 @@ A project can override the prompt with `<workspace>/prompts/planner.md.j2`, rend
 | `previous_errors` | `None`, or the list of validation errors on a retry |
 | `evidence` | `None`, or `text` (the inventory) and `note` (what was trimmed, or `None`) |
 | `shell_reads` | `True` when the planner's backend reads only through shell commands (Codex): the prompt then says to read with `cat`, `sed -n`, `rg` and `ls` and not to run the project's commands, instead of naming `Read`, `Glob` and `Grep`. Missing counts as `False` (decision 693) |
+| `template_pending` | `True` when approval applies the stack: the template's files are then in the planner's [view](#what-the-planner-reads), not in the repository |
 | `new_stack`, `setup_ticket` | `None`, or the [new stack](#a-new-stack) the first ticket sets up, and the id of a kept ticket that does it already |
 | `ui_spec` | `None`, or `text` (the [UI spec](#the-design-run)) and `note` (why it was cut, or `None`) |
 | `gates` | The gates the project declares, in run order (`install`, `format`, `lint`, `test`, `smoke`, `acceptance`, `file_size`, `test_guard`, `secret_scan`, as configured) |
@@ -185,7 +199,7 @@ The final message must end with one `<plan>…</plan>` block holding JSON; with 
 
 It is checked in this order, and every problem is reported at once:
 
-1. **Schema** (Pydantic, strict, unknown keys refused): `id` is `T` and 2 or 3 digits; `phase` 0 or more; `estimate_h` from 1.5 to 4; `scope` and `done_when` non-empty, each `done_when` item an object with `text` and `check` (a bare string is read as an item with no check); `depends_on`, `review_required`, `allow_deletions` (anchored globs) and `needs_examples` (one line, blank dropped) optional. Errors name the ticket: `T07: estimate_h: Input should be less than or equal to 4`.
+1. **Schema** (Pydantic, strict, unknown keys refused): `id` is `T` and 2 or 3 digits; `phase` 0 or more; `estimate_h` from 0.5 to 8; `scope` and `done_when` non-empty, each `done_when` item an object with `text` and `check` (a bare string is read as an item with no check); `depends_on`, `review_required`, `allow_deletions` (anchored globs) and `needs_examples` (one line, blank dropped) optional. Errors name the ticket: `T07: estimate_h: Input should be less than or equal to 8`.
 2. **Cleaning**: `title`, `purpose` and every item become one line (whitespace runs become one space, control and format characters are removed); titles are cut to 80 characters. A title with a newline and 120 characters becomes one clean line of at most 80. An item that is empty after cleaning is an error.
 3. **Ids**: unique (`T01: the id appears more than once`), not a kept ticket's (`T05: the id belongs to a kept ticket`), and either a replaced draft's id or after every existing one (`T01: new ids continue from T06`).
 4. **The ticket store**: each ticket is rendered as a draft file and parsed back, so the file rules apply (`depends_on: T01 cannot depend on itself`).
@@ -195,9 +209,10 @@ The "Done when" list gets `` `<test command>` passes `` appended when its last i
 
 With a UI spec, the [screens and the app shell](#screens-and-the-app-shell) are checked with the graph, and fixed or reported there.
 
-6. **Each item's check** ([below](#each-item-says-how-it-is-checked)): missing, not `diff` or `gate:<name>`, a gate the project doesn't declare, or an item naming what no change can show. These are listed apart from the other errors.
+6. **The deletion lists**: each `allow_deletions` entry must match a file the planner could see, in its [view](#what-the-planner-reads) or among the repository's tracked files. One that matches none is [asked about once](#warnings-about-size-and-deletions).
+7. **Each item's check** ([below](#each-item-says-how-it-is-checked)): missing, not `diff` or `gate:<name>`, a gate the project doesn't declare, or an item naming what no change can show. These are listed apart from the other errors.
 
-**Invalid output is retried once.** The retry is a fresh run with the same prompt plus a "Your previous answer was invalid:" section listing the exact errors; the previous output is never included. A second invalid answer fails with `planner output invalid: <errors>` and writes nothing, unless all that is still wrong is items' checks: then the plan is written with those items as they are (a missing check as an empty `<!-- check:  -->`), `spool plan generate` and the run's reason say how many items need fixing, and approval is blocked by an `invalid_check` problem for each until you fix them in the ticket file. The planner never runs a third time. A run that doesn't complete (`usage_limited`, `max_turns`, `timed_out`, `cancelled`, `error`, `budget_exhausted`) fails with `planner run ended: <outcome>[: <error>]` and writes nothing, except after a first answer in which [only screens were missing](#screens-and-the-app-shell).
+**Invalid output is retried once.** The retry is a fresh run with the same prompt plus a "Your previous answer was invalid:" section listing the exact errors; the previous output is never included. A second invalid answer fails with `planner output invalid: <errors>` and writes nothing, unless all that is still wrong is items' checks: then the plan is written with those items as they are (a missing check as an empty `<!-- check:  -->`), `spool plan generate` and the run's reason say how many items need fixing, and approval is blocked by an `invalid_check` problem for each until you fix them in the ticket file. The planner never runs a third time. A run that doesn't complete (`usage_limited`, `max_turns`, `timed_out`, `cancelled`, `error`, `budget_exhausted`) fails with `planner run ended: <outcome>[: <error>]` and writes nothing, except after a first answer in which only [screens were missing](#screens-and-the-app-shell) or [deletions matched nothing](#warnings-about-size-and-deletions).
 
 ## Screens and the app shell
 
@@ -229,6 +244,13 @@ A missing screen never costs a plan that is fine otherwise. If the second answer
 A ticket that gets `done` while the draft waits still counts; one that was done before doesn't. A draft from before T104 and `context.ui_spec: false` give none of these.
 
 A prompt of your own (`prompts/planner.md.j2`) has to ask for both fields when the project has a UI, or a plan with a `new` or `changed` shell is refused.
+
+## Warnings about size and deletions
+
+Two more warnings of a draft plan, from `services/planner/draft_warnings.py`. They show in the app's banner, the API's `warnings` and as a `note:` line of `spool plan show` and `generate`, and never block approval.
+
+- **`small_tickets`**, one for the plan: `14 tickets, 2.7 h on average. Fewer, larger tickets cost less: each one pays for its own session, checks and review`. It shows when more than 3 drafts have an average estimate under 4 h; a new stack's setup ticket doesn't count. The planner isn't asked again because of it.
+- **`unmatched_deletions`**, per ticket: an entry of `allow_deletions` matched no file when the plan was made. The planner is asked about it once, with the other errors, and may keep a file that an earlier ticket creates. Like a missing screen it never costs a plan that is fine otherwise: the first answer is written when the second is worse. What is left is stored in `plan.json` (`"unmatched_deletions": {"T05": ["frontend/src/item*/**"]}`), since the view is gone by then. The warning goes when you remove or correct the entry; the correction itself is checked against the repository's files [when it is saved](ticket-format.md#allow_deletions).
 
 ## Draft files
 
@@ -379,7 +401,7 @@ The planner's work is recorded in the [run log](runs.md) as a run of kind `plan`
 | `shell_reads` | As for the planner: `True` for a Codex backend (decision 693) |
 | `code_map` | As for planning, capped at a quarter of `context.max_chars` |
 
-The answer is a `<drafts>` block with `{"drafts": [...]}`. If its shape can't be read (no block, not JSON, not 1 to 3 objects with refs `D1`, `D2`, `D3` in order), it is retried once with the reason, then fails with "The planner's answer couldn't be read". Everything else is checked per draft and reported as problems (`schema`, `unknown_dependency`, `cycle`, `missing_done_when`, `estimate_too_high`, `unknown_screen`) with the field to fix; a missing test item is appended, as for a plan. With a UI spec a draft names its `screens` and `ui_shell`, as a planned ticket does, but `existing` screens stay and an unknown one doesn't ask the planner again. Without one both are cleared. The daemon runs it as a draft job (`services/runloop/drafting.py`, `DraftJobs`), recorded as a run of kind `draft` (ticket id `draft`, attempts in `runs/draft/<NNN>/`); see the [API](api.md#drafting-tickets).
+The answer is a `<drafts>` block with `{"drafts": [...]}`. If its shape can't be read (no block, not JSON, not 1 to 3 objects with refs `D1`, `D2`, `D3` in order), it is retried once with the reason, then fails with "The planner's answer couldn't be read". Everything else is checked per draft and reported as problems (`schema`, `unknown_dependency`, `cycle`, `missing_done_when`, `estimate_too_high`, `unknown_screen`) with the field to fix; `estimate_h` is 0.5 to 8, and the prompt asks for one ticket unless the work is over 8 hours or has one of the [reasons to split](#the-rules-the-default-prompt); a missing test item is appended, as for a plan. With a UI spec a draft names its `screens` and `ui_shell`, as a planned ticket does, but `existing` screens stay and an unknown one doesn't ask the planner again. Without one both are cleared. The daemon runs it as a draft job (`services/runloop/drafting.py`, `DraftJobs`), recorded as a run of kind `draft` (ticket id `draft`, attempts in `runs/draft/<NNN>/`); see the [API](api.md#drafting-tickets).
 
 ## Real run
 

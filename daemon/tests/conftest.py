@@ -25,6 +25,7 @@ from spoolhq.services.deletion import delete as deletion
 from spoolhq.services.gates import Unsandboxed
 from spoolhq.services.projects import init_project
 from spoolhq.services.runloop import sandbox as gate_sandboxes
+from spoolhq.services.stack import view as planner_view
 
 pytest_plugins = ["pytester", "tests.skips"]
 
@@ -94,6 +95,14 @@ def gate_caches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     root = tmp_path / "gate-caches"
     monkeypatch.setattr(deletion, "gate_cache", lambda project: root / project)
     return root
+
+
+@pytest.fixture(autouse=True)
+def planner_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Where a test's planner folders go: never in the real user's cache."""
+    cache = tmp_path / "user-cache"
+    monkeypatch.setattr(planner_view, "user_cache_dir", lambda: cache)
+    return cache / "spoolhq" / "plan"
 
 
 UNSANDBOXED = Unsandboxed("test")

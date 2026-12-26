@@ -4,8 +4,10 @@
 agent choose from the spec and keeps the choice in ``.spoolhq/stack.json``; planning then
 works with ``PlannedStack.settings``, the settings as they will be after approval.
 ``apply_stack`` puts the template into the repository, or sets a new stack's commands and
-writes ``.spoolhq/setup.json``, or changes nothing. From the agent's answer only a built-in
-template's name, or languages and package names, are used; never a command or a program.
+writes ``.spoolhq/setup.json``, or changes nothing. ``planner_files`` is what the planner
+reads until then: the project with the template already in it. From the agent's answer only
+a built-in template's name, or languages and package names, are used; never a command or a
+program.
 This package may import ``services.agents``, ``services.context``, ``services.gates``,
 ``services.git``, ``services.projects`` and ``services.templates``. See ``docs/planner.md``.
 """
@@ -31,6 +33,7 @@ from spoolhq.services.stack.new_stack import (
     setup_scope,
 )
 from spoolhq.services.stack.setup import SETUP_FILE, Setup, read_setup
+from spoolhq.services.stack.view import PlannerFiles, planner_files
 
 __all__ = [
     "LABELS",
@@ -42,6 +45,7 @@ __all__ = [
     "Language",
     "NewStack",
     "PlannedStack",
+    "PlannerFiles",
     "StackError",
     "StackResult",
     "Setup",
@@ -52,6 +56,7 @@ __all__ = [
     "ensure_stack",
     "no_commands_reason",
     "planned_stack",
+    "planner_files",
     "read_choice",
     "read_setup",
     "setup_scope",

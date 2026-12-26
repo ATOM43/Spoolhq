@@ -135,12 +135,19 @@ export function PlanBanner({
   const shell = plan.warnings.filter(
     (w) => w.code === "ui_shell" && w.ticket_ids.length > 0,
   );
+  const deletions = plan.warnings.filter(
+    (w) => w.code === "unmatched_deletions",
+  );
   // About the whole plan, so there is no ticket to open.
   const wholePlan = plan.warnings.filter(
     (w) =>
-      ["ui_spec", "uncovered_screens", "ui_shell", "ui_spec_edited"].includes(
-        w.code,
-      ) && w.ticket_ids.length === 0,
+      [
+        "ui_spec",
+        "uncovered_screens",
+        "ui_shell",
+        "ui_spec_edited",
+        "small_tickets",
+      ].includes(w.code) && w.ticket_ids.length === 0,
   );
   const count = plural(plan.ticket_count, "ticket");
   const summary = approvalSummary(tickets);
@@ -251,6 +258,12 @@ export function PlanBanner({
           label="App shell"
           intro="One ticket builds the app shell, and a new one comes before the screens. You can still approve; fix ui_shell or depends_on in the ticket files:"
           warnings={shell}
+          onOpen={onOpen}
+        />
+        <WarningList
+          label="Unmatched deletions"
+          intro={`${plural(deletions.length, "ticket")} may delete files that weren't there when the plan was made. You can still approve; correct the paths, unless an earlier ticket creates the files:`}
+          warnings={deletions}
           onOpen={onOpen}
         />
         {wholePlan.map((warning) => (

@@ -4,7 +4,8 @@ draft tickets, writing no files.
 The agent's ``<drafts>`` block is untrusted. An answer whose shape can't be read (no
 block, not JSON, not 1 to 3 drafts with refs ``D1``…) is retried once with the error,
 then fails with ``UNREADABLE``. Anything wrong inside a readable draft (a field of the
-wrong type, an unknown dependency, a cycle, an empty "Done when", more than 4 hours)
+wrong type, an unknown dependency, a cycle, an empty "Done when", an estimate
+outside 0.5 to 8 hours)
 is a problem on that draft, for the user to fix before saving.
 """
 
@@ -30,7 +31,13 @@ from spoolhq.services.agents import (
     repo_settings_refusal,
 )
 from spoolhq.services.agents.runner import RawCallback
-from spoolhq.services.planner.model import MAX_ESTIMATE_H, PlannerError, clean_title, one_line
+from spoolhq.services.planner.model import (
+    MAX_ESTIMATE_H,
+    MIN_ESTIMATE_H,
+    PlannerError,
+    clean_title,
+    one_line,
+)
 from spoolhq.services.planner.planner import PLANNER_MAX_TURNS, PROMPTS_DIR, read_spec
 from spoolhq.services.planner.prompt import render_draft_prompt
 from spoolhq.services.planner.ui_screens import ui_screens
@@ -174,7 +181,7 @@ def check_drafts(
     ui: UiScreens | None = None,
 ) -> tuple[Draft, ...]:
     """The drafts of a readable answer, cleaned, with their problems: like a plan, plus
-    an estimate outside 0 to 4 h. A missing test-command item is appended (a non-empty
+    an estimate outside 0.5 to 8 h. A missing test-command item is appended (a non-empty
     "Done when" only), as the planner does (DECISIONS 211).
     Without a UI spec (``ui``), ``screens`` and ``ui_shell`` are cleared."""
     test_item = f"`{test_command}` passes"
@@ -197,8 +204,9 @@ def check_drafts(
         if estimate > MAX_ESTIMATE_H:
             message = f"{estimate:g} h is over {MAX_ESTIMATE_H} h: split the work"
             problems.append(TicketProblem("estimate_too_high", message, "estimate_h"))
-        elif estimate <= 0 and not any(p.field == "estimate_h" for p in problems):
-            problems.append(TicketProblem("schema", "estimate_h: must be over 0", "estimate_h"))
+        elif estimate < MIN_ESTIMATE_H and not any(p.field == "estimate_h" for p in problems):
+            message = f"estimate_h: must be at least {MIN_ESTIMATE_H}"
+            problems.append(TicketProblem("schema", message, "estimate_h"))
         if values["phase"] < 0:
             problems.append(TicketProblem("schema", "phase: must be 0 or more", "phase"))
         values[ALLOW_DELETIONS] = [glob.strip() for glob in values[ALLOW_DELETIONS]]

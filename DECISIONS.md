@@ -823,3 +823,8 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 817 · The screens a ticket may name come from one reader, whatever their status · docs/decisions/projects-tickets.md
 818 · The scheduler checks a ticket's screens against what its caller read · docs/decisions/projects-tickets.md
 819 · An unknown screen in a planner draft is the user's to fix · docs/decisions/projects-tickets.md
+820 · A ticket's size follows the work and its review, not a fixed range of hours · docs/decisions/projects-tickets.md
+821 · Many small tickets are a warning, not an error · docs/decisions/projects-tickets.md
+822 · The planner reads a chosen template in a view made by approval's own code · docs/decisions/projects-tickets.md
+823 · The view is a locked folder in the user's cache, and an empty git repository · docs/decisions/projects-tickets.md
+824 · An `allow_deletions` entry that matches no file is asked about once, then stored as a warning · docs/decisions/projects-tickets.md

@@ -35,7 +35,7 @@ class PlanProblemView(BaseModel):
     ``invalid_ticket``, ``invalid_check``, ``stack_changed``, ``setup_ticket``,
     ``unknown_screen``, ``ui_spec_invalid`` or, as warnings only, ``unanchored_criteria``,
     ``undeclared_interface``, ``unvalidated_checks``, ``ui_spec``, ``uncovered_screens``,
-    ``ui_shell`` and ``ui_spec_edited``."""
+    ``ui_shell``, ``ui_spec_edited``, ``small_tickets`` and ``unmatched_deletions``."""
     message: str
     ticket_ids: list[str]
     """The tickets it is about; a cycle's members in work order."""
@@ -125,7 +125,8 @@ class PlanView(BaseModel):
     warnings: list[PlanProblemView]
     """``unanchored_criteria`` and ``undeclared_interface`` per ticket, one
     ``unvalidated_checks``, ``ui_spec`` and ``uncovered_screens``, and ``ui_shell`` per ticket
-    or for the plan, and ``ui_spec_edited`` per file: shown, never blocking approval."""
+    or for the plan, ``ui_spec_edited`` per file, one ``small_tickets``, and
+    ``unmatched_deletions`` per ticket: shown, never blocking approval."""
 
     stack: PlanStackView | None
     """Set while a draft made for a chosen template or a new stack waits for approval."""

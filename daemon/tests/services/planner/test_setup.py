@@ -71,7 +71,8 @@ def test_the_setup_ticket_gets_its_fixed_scope(
 ) -> None:
     result, runner = plan(new_stack_plan())
     assert result.error is None
-    [(prompt, _)] = runner.calls
+    [(prompt, policy)] = runner.calls
+    assert policy.worktree == load_project("demo", projects_dir=projects_dir).repo_path
     assert "<new_stack>" in prompt and "Python (pyproject.toml): typer, pytest" in prompt
     assert "- lock: just lock" in prompt and "sets the project up" in prompt
     found = tickets(projects_dir)

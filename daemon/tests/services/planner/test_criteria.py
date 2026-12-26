@@ -112,6 +112,7 @@ def test_each_generated_ticket_is_checked_and_named(
     assert [(w.code, w.ticket_ids) for w in overview.warnings] == [
         ("unanchored_criteria", ("T01",)),
         ("unanchored_criteria", ("T05",)),
+        ("small_tickets", ()),
     ]
     assert overview.warnings[0].message == (
         "T01: no 'Done when' item names a concrete value and no reason is given"

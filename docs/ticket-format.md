@@ -57,7 +57,7 @@ Unknown keys are errors, so a typo never silently falls back to a default. Value
 | `phase` | yes | | Whole number, 0 or more. |
 | `depends_on` | no | `[]` | List of ticket ids. No duplicates, and a ticket cannot depend on itself. |
 | `status` | yes | | One of `draft`, `ready`, `running`, `awaiting_approval`, `blocked`, `done`. The planner writes `draft`. |
-| `estimate_h` | yes | | Hours: a number above 0 and at most 40. |
+| `estimate_h` | yes | | Hours: a number above 0 and at most 40. The planner gives 0.5 to 8. |
 | `review_required` | no | `false` | `true` or `false`. |
 | `tracker_ref` | no | `null` | The ticket's id in an external tracker, or `null`. |
 | `allow_deletions` | no | `[]` | Test files the ticket may delete, as path globs (see [below](#allow_deletions)). Written only when not empty. |
@@ -80,7 +80,7 @@ A deleted test file matching one of the globs passes the guard, and so does a ke
 - start with a literal folder name, not a wildcard (`**/tests/x.py` is refused);
 - be relative, with no empty, `.` or `..` parts and no backslash.
 
-So a glob always names a folder and may only wildcard below it. A refused glob is a `validation_error` on the `allow_deletions` field (`meta.allow_deletions` when editing, `tickets.<n>.allow_deletions` in a batch). A planner draft with a refused glob can't be saved until it's gone; the app never saves it without its globs. A glob that matches no file tracked in the repo is only a warning (the API's `warnings` after a save): the file may not exist yet. Only this field authorises a deletion, a removed test or a skip marker; the ticket's prose never does (a `Done when` item naming the file or test only changes the guard's message), and no setting turns the guard off. In the app, a draft's globs are edited in its form: add, change or remove each entry, with a refused glob's problem shown under it.
+So a glob always names a folder and may only wildcard below it. A refused glob is a `validation_error` on the `allow_deletions` field (`meta.allow_deletions` when editing, `tickets.<n>.allow_deletions` in a batch). A planner draft with a refused glob can't be saved until it's gone; the app never saves it without its globs. A glob that matches no file tracked in the repo is only a warning (the API's `warnings` after a save): the file may not exist yet. The planner's entries are checked while planning, against the files it could see; what still matches nothing is an [`unmatched_deletions`](planner.md#warnings-about-size-and-deletions) warning of the draft plan. Only this field authorises a deletion, a removed test or a skip marker; the ticket's prose never does (a `Done when` item naming the file or test only changes the guard's message), and no setting turns the guard off. In the app, a draft's globs are edited in its form: add, change or remove each entry, with a refused glob's problem shown under it.
 
 Only single files are checked here. Whether every `depends_on` id exists, whether the dependencies form a cycle, and which status changes are allowed are checks on the whole plan: see [scheduler.md](scheduler.md).
 

@@ -355,7 +355,7 @@ def test_draft_save_refuses_drafts_with_problems(
                 "scope": ["y"],
                 "done_when": ["z"],
                 "depends_on": ["T99"],
-                "estimate_h": 6,
+                "estimate_h": 9,
                 "phase": 0,
             }
         ]
@@ -366,7 +366,7 @@ def test_draft_save_refuses_drafts_with_problems(
         result = runner.invoke(app, ["tickets", "draft", "demo", "r", "--save"])
     assert result.exit_code == 1
     assert "- depends_on: depends on T99, which does not exist" in result.output
-    assert "- estimate_h: 6 h is over 4 h: split the work" in result.output
+    assert "- estimate_h: 9 h is over 8 h: split the work" in result.output
     assert "not saved: fix the problems above" in result.output
     assert ticket_files(run_project) == ["T07-parse-slug.md"]
 

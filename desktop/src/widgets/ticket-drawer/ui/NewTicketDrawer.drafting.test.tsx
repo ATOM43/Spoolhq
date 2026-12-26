@@ -492,11 +492,11 @@ describe("Drafting in the Add ticket form", () => {
         ],
       }),
       draft("D3", {
-        estimate_h: 6,
+        estimate_h: 9,
         problems: [
           {
             code: "estimate_too_high",
-            message: "6 h is over 4 h; split it",
+            message: "9 h is over 8 h; split it",
             field: "estimate_h",
           },
         ],
@@ -522,11 +522,11 @@ describe("Drafting in the Add ticket form", () => {
     ).toHaveAccessibleDescription("Fix 1 problem first");
 
     await userEvent.click(screen.getByRole("tab", { name: "D3, 1 problem" }));
-    expect(screen.getByText("6 h is over 4 h; split it")).toBeVisible();
+    expect(screen.getByText("9 h is over 8 h; split it")).toBeVisible();
     const estimate = screen.getByRole("spinbutton");
     await userEvent.clear(estimate);
     // Cleared by the edit: the form's own check applies to the empty field now.
-    expect(screen.queryByText("6 h is over 4 h; split it")).toBeNull();
+    expect(screen.queryByText("9 h is over 8 h; split it")).toBeNull();
     expect(
       screen.getByText("Between 0.5 and 8 h, in steps of 0.5"),
     ).toBeVisible();

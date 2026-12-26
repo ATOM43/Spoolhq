@@ -212,11 +212,12 @@ def run_git(
     *,
     timeout: float = DEFAULT_TIMEOUT_S,
     remote: bool = False,
+    index: Path | None = None,
 ) -> GitResult:
     """Run ``git <args>`` in ``cwd`` and return its result, whatever the exit code.
 
     ``remote`` marks a call that talks to another machine (fetch, push, clone): ssh then
-    runs in batch mode (see ``remote_env``).
+    runs in batch mode (see ``remote_env``). ``index`` is used instead of the repository's.
 
     Raises GitError if git is not on PATH, cannot start in ``cwd`` (a missing folder),
     does not finish within ``timeout`` seconds, or the disabled-hooks folder is not
@@ -227,6 +228,8 @@ def run_git(
     env = git_env()
     if remote:
         env = remote_env(env, cwd)
+    if index is not None:
+        env["GIT_INDEX_FILE"] = str(index)
     with repo_lock(cwd):
         completed = _spawn(command, cwd, env, timeout, arguments)
     for delay in CONFIG_RETRY_DELAYS_S:

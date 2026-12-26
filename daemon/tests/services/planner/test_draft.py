@@ -122,7 +122,7 @@ def test_each_problem_code(project: Path, projects_dir: Path) -> None:
         [
             draft(depends_on=["T99"]),
             draft(ref="D2", depends_on=["T01"]),
-            draft(ref="D3", done_when=[], estimate_h=6),
+            draft(ref="D3", done_when=[], estimate_h=8.5),
         ],
         plan,
         "just test",
@@ -135,6 +135,20 @@ def test_each_problem_code(project: Path, projects_dir: Path) -> None:
         ("estimate_too_high", "estimate_h"),
         ("missing_done_when", "done_when"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("hours", "message"),
+    [
+        (0.5, None),
+        (8, None),
+        (0.4, "estimate_h: must be at least 0.5"),
+        (8.5, "8.5 h is over 8 h: split the work"),
+    ],
+)
+def test_a_draft_takes_half_an_hour_to_eight(hours: float, message: str | None) -> None:
+    [found] = check_drafts([draft(estimate_h=hours)], [], "just test")
+    assert [p.message for p in found.problems] == ([message] if message else [])
 
 
 def test_a_draft_that_removes_a_test_file_carries_an_anchored_glob() -> None:

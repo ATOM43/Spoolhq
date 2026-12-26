@@ -2,7 +2,7 @@
     documented in docs/planner.md. Every value below is data; closing tags inside it are
     escaped. -#}
 {% set has_ui = has_ui | default(false) %}
-You are drafting tickets for a software project: turn the short request below into one ticket, or two or three if the work is bigger, that one coding agent will implement one at a time. The project's repository is checked out in your working directory.
+You are drafting tickets for a software project: turn the short request below into one ticket, or two or three when the rules below call for it, that one coding agent will implement one at a time. The project's repository is checked out in your working directory.
 {%- if shell_reads | default(false) %} You read files by running read-only shell commands such as `cat`, `sed -n`, `rg` and `ls` in your working directory, to see what already exists; nothing you run can change a file. Don't run the project's commands (tests, lint, builds).
 {%- else %} You can read files (Read, Glob, Grep) to see what already exists, but you cannot change them or run commands.
 {%- endif %}
@@ -10,7 +10,7 @@ You are drafting tickets for a software project: turn the short request below in
 
 ## Drafting rules
 
-- Each ticket takes 1.5 to 4 hours (`estimate_h` from 1.5 to 4). Work over 4 hours is split into two or three tickets, linked through `depends_on`.
+- Draft one ticket, of at most 8 hours (`estimate_h` from 0.5 to 8). Draft two or three, linked through `depends_on`, only when the work is over 8 hours, when the rest builds on a part that is risky enough to be proven first, or when a part needs a person's approval that the rest doesn't, such as a migration of existing data. Another layer, a form or page, tests or cleanup is no reason to split.
 - One ticket is one branch and one merge. Every ticket adds or updates tests for its own work.
 - Each ticket has a short list of scope bullets and a "Done when" list of checks that a reviewer can verify from the code and the tests.
 - The last "Done when" item of every ticket is exactly: {{ test_item | code }}

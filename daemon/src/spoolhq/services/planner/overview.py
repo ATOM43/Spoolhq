@@ -10,6 +10,7 @@ from typing import Literal
 from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.planner.checks import declared_gates, unvalidated_warning
 from spoolhq.services.planner.criteria import criteria_warnings, interface_warnings
+from spoolhq.services.planner.draft_warnings import draft_warnings
 from spoolhq.services.planner.store import (
     PLAN_FILE,
     plan_problems,
@@ -38,8 +39,9 @@ class PlanOverview:
     """``unanchored_criteria`` and ``undeclared_interface`` per ticket, one
     ``unvalidated_checks`` for items with no check, one ``ui_spec`` for what to look at in
     a draft's UI spec, one ``uncovered_screens``, ``ui_shell`` for who builds the app's
-    shell, and ``ui_spec_edited`` per committed file that approving replaces: shown in the
-    banner, never blocking approval."""
+    shell, ``ui_spec_edited`` per committed file that approving replaces, one
+    ``small_tickets``, and ``unmatched_deletions`` per ticket: shown in the banner, never
+    blocking approval."""
     stack: PlannedStack | None = None
     """What approving the drafts applies: a template, or a new stack."""
     setup_ticket: str | None = None
@@ -91,6 +93,7 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
             *unvalidated_warning(listing.tickets),
             *(ui_spec_warning(settings, workspace) if drafts else ()),
             *ui.warnings,
+            *draft_warnings(listing.tickets, workspace, waiting.setup if waiting else None),
         ),
         stack=waiting.stack if waiting else None,
         setup_ticket=waiting.setup if waiting else None,

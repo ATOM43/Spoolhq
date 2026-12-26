@@ -1,11 +1,13 @@
 """``generate_plan()``: one read-only agent run that turns a project's spec into drafts.
 
-The agent runs in the project's repository with Read, Glob and Grep only. Its
+The agent runs in the project's repository, or in a copy with the chosen template already in
+it (``stack.planner_files``), with Read, Glob and Grep only. Its
 ``<plan>`` block is validated in code; invalid output is retried once with the errors
 (never the previous output), and a second invalid answer fails with nothing written,
 unless all that is wrong is items' checks: then the plan is written with those items as
 they are, and approval stays blocked until the user fixes them. A screen of the UI spec
-that no ticket builds is asked about once too, but never costs a plan that is fine otherwise.
+that no ticket builds, and an ``allow_deletions`` entry that matches no file, are asked about
+once too, but never cost a plan that is fine otherwise.
 """
 
 import dataclasses
@@ -48,7 +50,7 @@ from spoolhq.services.projects import (
     project_dir,
 )
 from spoolhq.services.projects import template_description as stored_description
-from spoolhq.services.stack import PlannedStack
+from spoolhq.services.stack import PlannedStack, planner_files
 from spoolhq.services.uispec import parse_ui_spec
 
 PLANNER_MAX_TURNS = 30
@@ -109,7 +111,8 @@ def generate_plan(
     ticket must set the project up. ``on_retry`` is
     called before an invalid answer is asked again. The tickets are written against what is
     there then (``write_plan``); a ``cancel`` set by then writes nothing. Raises PlannerError
-    before the agent starts (bad project, invalid ticket files, no spec) and whatever
+    before the agent starts (bad project, invalid ticket files, no spec), StackError when the
+    template can't go into the repository, and whatever
     ``runner.run`` raises then; everything after the agent started is in the result.
     """
     try:
@@ -176,6 +179,7 @@ def generate_plan(
             choice=stack.choice if stack else None,
             setup=checked.setup,
             ui_spec=spec_parts is not None,
+            unmatched=checked.unmatched,
         )
         if written is None:
             cancelled = finish("planner run ended: cancelled")
@@ -199,77 +203,83 @@ def generate_plan(
     kept_setup = _kept_setup(project, projects_dir, existing) if new_stack else None
     gates, notes = declared_gates(settings), notes_home(FolderFiles(settings.repo_path))
     spec_parts = parse_ui_spec(ui_spec).spec if ui_spec else None
-    usable: CheckedPlan | None = None  # the first answer, when only screens are missing in it
-    for attempt in range(2):
-        left = None
-        if limit is not None and limit.tokens is not None:
-            used = sum(
-                weighted_tokens(r.input_tokens, r.output_tokens, r.cache_read_tokens)
-                for r in results
-            )
-            if used >= limit.tokens:
-                if usable:
-                    return write(usable)
-                return finish(f"budget used up: {used:,} of {limit.tokens:,} weighted tokens")
-            left = limit.tokens - used
-        if attempt > 0:
-            on_retry()
-        final.clear()
-        prompt = render_planner_prompt(
-            spec,
-            existing,
-            test_command,
-            template_description=template_description,
-            previous_errors=errors or None,
-            override_dir=workspace / PROMPTS_DIR,
-            code_map=code_map,
-            code_map_chars=settings.context.code_map_chars,
-            evidence=evidence,
-            evidence_chars=evidence_chars,
-            gates=gates,
-            shell_reads=reads_with_shell(runner.name),
-            home=notes,
-            ui_spec=ui_spec,
-            template_pending=stack is not None,
-            new_stack=describe_new_stack(new_stack, settings.commands) if new_stack else None,
-            setup_ticket=kept_setup,
-        )
-        result = runner.run(
-            prompt,
-            policy,
-            Budget(max_turns=PLANNER_MAX_TURNS, max_usd=None, max_tokens=left),
-            model=model,
-            on_event=on_event,
-            on_raw=capture,
-            cancel=cancel,
-        )
-        results.append(result)
-        if result.outcome is not Outcome.COMPLETED:
-            if usable and result.outcome is not Outcome.CANCELLED:
-                return write(usable)
-            detail = f": {result.error}" if result.error else ""
-            return finish(f"planner run ended: {result.outcome.value}{detail}")
-        try:
-            checked = check_plan(
-                parse_plan(final[-1] if final else result.summary),
+    usable: CheckedPlan | None = None  # the first answer, when it only has things to ask about
+    with planner_files(settings, stack) as files:
+        if files.folder != settings.repo_path:
+            policy = AgentPolicy.read_only_for(files.folder, home, role="planner")
+            if refused := repo_settings_refusal(runner, files.folder):
+                raise PlannerError(refused)
+        for attempt in range(2):
+            left = None
+            if limit is not None and limit.tokens is not None:
+                used = sum(
+                    weighted_tokens(r.input_tokens, r.output_tokens, r.cache_read_tokens)
+                    for r in results
+                )
+                if used >= limit.tokens:
+                    if usable:
+                        return write(usable)
+                    return finish(f"budget used up: {used:,} of {limit.tokens:,} weighted tokens")
+                left = limit.tokens - used
+            if attempt > 0:
+                on_retry()
+            final.clear()
+            prompt = render_planner_prompt(
+                spec,
                 existing,
                 test_command,
+                template_description=template_description,
+                previous_errors=errors or None,
+                override_dir=workspace / PROMPTS_DIR,
+                code_map=code_map,
+                code_map_chars=settings.context.code_map_chars,
+                evidence=evidence,
+                evidence_chars=evidence_chars,
                 gates=gates,
+                shell_reads=reads_with_shell(runner.name),
                 home=notes,
-                new_stack=new_stack,
-                kept_setup=kept_setup,
-                ui_spec=spec_parts,
+                ui_spec=ui_spec,
+                template_pending=stack is not None,
+                new_stack=describe_new_stack(new_stack, settings.commands) if new_stack else None,
+                setup_ticket=kept_setup,
             )
-        except InvalidPlan as exc:
-            if usable:
-                return write(usable)
-            errors = exc.errors
-            continue
-        if attempt == 0 and (checked.rejected or checked.uncovered):
-            errors = [*checked.rejected, *([checked.uncovered] if checked.uncovered else [])]
-            usable = None if checked.rejected else checked
-            continue
-        # Items to fix by hand are worse than a warning about a screen.
-        return write(usable if usable and checked.rejected else checked)
+            result = runner.run(
+                prompt,
+                policy,
+                Budget(max_turns=PLANNER_MAX_TURNS, max_usd=None, max_tokens=left),
+                model=model,
+                on_event=on_event,
+                on_raw=capture,
+                cancel=cancel,
+            )
+            results.append(result)
+            if result.outcome is not Outcome.COMPLETED:
+                if usable and result.outcome is not Outcome.CANCELLED:
+                    return write(usable)
+                detail = f": {result.error}" if result.error else ""
+                return finish(f"planner run ended: {result.outcome.value}{detail}")
+            try:
+                checked = check_plan(
+                    parse_plan(final[-1] if final else result.summary),
+                    existing,
+                    test_command,
+                    gates=gates,
+                    home=notes,
+                    new_stack=new_stack,
+                    kept_setup=kept_setup,
+                    ui_spec=spec_parts,
+                    files=files.names,
+                )
+            except InvalidPlan as exc:
+                if usable:
+                    return write(usable)
+                errors = exc.errors
+                continue
+            if attempt == 0 and (checked.rejected or checked.asked):
+                errors = [*checked.rejected, *checked.asked]
+                usable = None if checked.rejected else checked
+                continue
+            # Items to fix by hand are worse than a warning.
+            return write(usable if usable and checked.rejected else checked)
 
-    return finish("planner output invalid: " + "; ".join(errors))
+        return finish("planner output invalid: " + "; ".join(errors))

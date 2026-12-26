@@ -16,8 +16,8 @@ from spoolhq.services.agents import Outcome
 from spoolhq.services.scheduler import PlanProblem
 from spoolhq.services.tickets import glob_problem
 
-MIN_ESTIMATE_H = 1.5
-MAX_ESTIMATE_H = 4
+MIN_ESTIMATE_H = 0.5
+MAX_ESTIMATE_H = 8
 TITLE_MAX = 80
 
 

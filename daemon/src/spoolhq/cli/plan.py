@@ -25,6 +25,7 @@ from spoolhq.services.planner import (
     check_problems,
     check_ui,
     declared_gates,
+    draft_warnings,
     generate_plan,
     one_line,
     unvalidated_warning,
@@ -176,7 +177,7 @@ def make_runner(project: str) -> AgentRunner:
 
 def _problem_lines(project: str, listing: TicketListing) -> list[str]:
     """The plan's problems, then, unindented, a note on items with no check and one for each
-    warning about the UI."""
+    warning about the UI, the plan's size and its deletions."""
     projects_dir = settings().projects_dir
     try:
         loaded = load_project(project, projects_dir=projects_dir)
@@ -193,7 +194,12 @@ def _problem_lines(project: str, listing: TicketListing) -> list[str]:
     workspace = project_dir(project, projects_dir)
     ui = check_ui(loaded, workspace, listing.tickets)
     problems += [problem.message for problem in ui.problems]
-    notes = [f"note: {w.message}" for w in (*unvalidated_warning(listing.tickets), *ui.warnings)]
+    warnings = (
+        *unvalidated_warning(listing.tickets),
+        *ui.warnings,
+        *draft_warnings(listing.tickets, workspace, waiting.setup if waiting else None),
+    )
+    notes = [f"note: {warning.message}" for warning in warnings]
     return ([f"  {problem}" for problem in problems] or ["  none"]) + notes
 
 

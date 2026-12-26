@@ -595,6 +595,37 @@ describe("Tickets tab", () => {
     expect(screen.getByRole("button", { name: "Approve plan" })).toBeDisabled();
   });
 
+  it("shows small tickets and unmatched deletions without blocking Approve (T125)", async () => {
+    tickets = [ticket("T01", "draft"), ticket("T02", "draft")];
+    const small =
+      "14 tickets, 2.7 h on average. Fewer, larger tickets cost less: each one pays for its own session, checks and review";
+    plan = {
+      ...PLAN,
+      state: "draft",
+      ticket_count: 2,
+      total_h: 4,
+      warnings: [
+        { code: "small_tickets", message: small, ticket_ids: [] },
+        {
+          code: "unmatched_deletions",
+          message:
+            "T02: allow_deletions matched no file when the plan was made: 'src/item*/**'",
+          ticket_ids: ["T02"],
+        },
+      ],
+    };
+    show();
+
+    const banner = await screen.findByRole("region", { name: "Draft plan" });
+    expect(within(banner).getByText(small)).toBeVisible();
+    const deletions = within(
+      screen.getByRole("list", { name: "Unmatched deletions" }),
+    );
+    await userEvent.click(deletions.getByRole("button", { name: /src\/item/ }));
+    expect(onOpen).toHaveBeenLastCalledWith("T02");
+    expect(screen.getByRole("button", { name: "Approve plan" })).toBeEnabled();
+  });
+
   it("approves a clean plan through the confirm", async () => {
     tickets = [
       ticket("T01", "draft", { review_required: true }),

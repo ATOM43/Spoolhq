@@ -19,6 +19,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from spoolhq.core.config import user_cache_dir
 from spoolhq.core.denied_paths import CREDENTIAL_PATHS, GATE_DENIED_PATHS, home_denials
 from spoolhq.services.gates.command import gate_env
 from spoolhq.services.gates.datadir import DATA_DIR_VAR
@@ -64,9 +65,7 @@ class SandboxError(RuntimeError):
 def gate_cache(project: str) -> Path:
     """``<user cache folder>/spoolhq/gates/<project>``: outside the SpoolHQ home, because
     the agent reads what the install put there."""
-    root = os.environ.get("XDG_CACHE_HOME", "")
-    base = Path(root) if os.path.isabs(root) else Path.home() / ".cache"
-    return base / "spoolhq" / "gates" / project
+    return user_cache_dir() / "spoolhq" / "gates" / project
 
 
 @dataclass(frozen=True)

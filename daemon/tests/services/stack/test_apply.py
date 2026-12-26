@@ -19,7 +19,7 @@ from spoolhq.services.planner import (
     plan_overview,
 )
 from spoolhq.services.projects import ProjectError, load_project, save_project
-from spoolhq.services.stack import STACK_FILE, apply, ensure_stack
+from spoolhq.services.stack import STACK_FILE, StackError, apply, ensure_stack
 from spoolhq.services.tickets import list_tickets
 from tests.conftest import (
     DASHBOARD_PLAN,
@@ -56,10 +56,12 @@ def git_state(repo: Path) -> tuple[str, str, str]:
 
 
 @pytest.fixture
-def plan(empty_project: Path, projects_dir: Path, home: Path, tmp_path: Path) -> Callable[[], None]:
+def plan(
+    empty_project: Path, projects_dir: Path, home: Path, tmp_path: Path
+) -> Callable[..., None]:
     """Plans ``demo`` with a chosen template, checking that this changes only the workspace."""
 
-    def run() -> None:
+    def run(planner: FakeRunner | None = None) -> None:
         repo = load_project("demo", projects_dir=projects_dir).repo_path
         before = snapshot(repo), git_state(repo), (empty_project / "project.yaml").read_bytes()
         step = ensure_stack(
@@ -70,7 +72,7 @@ def plan(empty_project: Path, projects_dir: Path, home: Path, tmp_path: Path) ->
             cancel=threading.Event(),
         )
         assert step.stack is not None
-        planner = FakeRunner(DASHBOARD_PLAN)
+        planner = planner or FakeRunner(DASHBOARD_PLAN)
         result = generate_plan(
             "demo",
             planner,
@@ -268,18 +270,22 @@ def linked_folder(repo: Path) -> None:
     ],
 )
 def test_what_is_in_the_way_is_named(
-    plan: Callable[[], None],
+    plan: Callable[..., None],
     git_repo: Path,
     projects_dir: Path,
     prepare: Callable[[Path], None],
     message: str,
 ) -> None:
-    prepare(git_repo)
     plan()
+    prepare(git_repo)
     before = snapshot(git_repo.parent), git_state(git_repo)
-    with pytest.raises(PlannerError, match=message):
+    with pytest.raises(PlannerError, match=message) as refused:
         approve_plan("demo", projects_dir=projects_dir)
     assert (snapshot(git_repo.parent), git_state(git_repo)) == before
+    planner = FakeRunner(DASHBOARD_PLAN)
+    with pytest.raises(StackError) as again:  # the next plan says the same, before any agent
+        plan(planner)
+    assert str(again.value) == str(refused.value) and planner.calls == []
 
 
 def test_a_missing_identity_changes_nothing(

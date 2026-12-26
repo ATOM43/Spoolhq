@@ -11,7 +11,15 @@ You are planning a software project: turn the spec below into a list of tickets 
 
 ## Planning rules
 
-- Each ticket takes 1.5 to 4 hours (`estimate_h` from 1.5 to 4). Split anything larger.
+- Plan as few tickets as the work allows. A ticket is the largest piece of work that one agent can finish in one session and one reviewer can judge from its diff: at most 8 hours (`estimate_h` from 0.5 to 8) and about 800 changed lines, tests not counted. Each ticket costs its own session, checks and review, however small it is.
+- First judge how big and how risky the whole project is, then decide the tickets. A small app with a few pages and one or two tables is usually 3 to 5 tickets. A large or technically hard project still needs many.
+- Split work only for one of these reasons:
+  1. The piece would be too big for one ticket.
+  2. Other tickets build on it, and it is risky enough to be proven first.
+  3. It needs a person's approval that the rest doesn't, such as a migration of existing data.
+- These are no reasons to split: another layer (the model, the API and the page of one feature belong together), a single form or page, tests, or cleanup that a feature can do on its way.
+- A feature is one vertical piece: it works when its ticket is merged.
+- A ticket has at most about 10 "Done when" items. More is a sign that it is too big.
 - One ticket is one branch and one merge. Every ticket adds or updates tests for its own work.
 - Each ticket has a one-line purpose, a short list of scope bullets and a "Done when" list of checks that a reviewer can verify from the code and the tests.
 - The last "Done when" item of every ticket is exactly: {{ test_item | code }}, with `"check": "gate:test"`.
@@ -22,7 +30,9 @@ You are planning a software project: turn the spec below into a list of tickets 
 - Titles are one short line, at most 80 characters.
 - Don't write rules about lockfiles into a ticket, such as "don't edit the lockfile": SpoolHQ writes and commits them itself when a manifest changes.
 {% if template and template_pending | default(false) %}
-- The template described below was chosen for this project. SpoolHQ puts it into the repository before the first ticket, so its files aren't there yet and you can't read them. Its setup counts as done: no ticket sets it up, start at the real work on top of it.
+- The template described below was chosen for this project. SpoolHQ puts it into the repository before the first ticket. Its files are already in your working directory, exactly as the first ticket will find them. Its setup counts as done: no ticket sets it up, start at the real work on top of it.
+- Read the template's files before you plan. Take every path you name for a file that exists, in `scope` and in `allow_deletions`, from a real file; never guess one from the description.
+- Look at what the template's tests and its smoke check expect, such as a page they open or a text they look for. The ticket whose work breaks that also changes the test or the check.
 {% elif template %}
 - The template described below has already been applied to the repository. Its setup counts as done: don't plan tickets for it, start at the real work.
 {% endif %}

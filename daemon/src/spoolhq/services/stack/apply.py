@@ -15,7 +15,7 @@ from pathlib import Path, PurePosixPath
 
 import spoolhq
 from spoolhq.services.git import GitError, branch_sha, commit_paths, run_git, unstage
-from spoolhq.services.projects import Project, ProjectError, project_dir, save_project
+from spoolhq.services.projects import ProjectError, project_dir, save_project
 from spoolhq.services.projects.errors import FILE_NAME
 from spoolhq.services.projects.workspace import TEMPLATE_FILE
 from spoolhq.services.projects.yaml_io import write_atomic
@@ -28,16 +28,24 @@ logger = logging.getLogger(__name__)
 IGNORE_FILE = ".gitignore"
 Undo = list[tuple[str, Callable[[], object]]]
 """What each change was made to, and how to take it back; undone from the end."""
+REFUSALS = (GitError, TemplateError, ProjectError, OSError)
+"""What stops a template from being applied."""
 
 
-def _is_link(path: Path) -> bool:
+def cannot_apply(
+    stack: PlannedStack, exc: BaseException, state: str = "nothing changed"
+) -> StackError:
+    return StackError(f"cannot apply {stack.label}; {state}: {exc}")
+
+
+def is_link(path: Path) -> bool:
     return path.is_symlink() or os.path.isjunction(path)
 
 
 def _merged_ignore(repo: Path, name: str, template: bytes) -> bytes | None:
     """The user's file with the template's missing lines after it; None if none is."""
     path = repo / name
-    if _is_link(path):
+    if is_link(path):
         raise StackError(f"{name} is a link")
     if run_git(["diff", "--quiet", "HEAD", "--", name], repo).returncode != 0:
         raise StackError(f"{name} has uncommitted changes; commit them first")
@@ -66,7 +74,7 @@ def _changes(rendered: Path, repo: Path) -> tuple[dict[str, Path], dict[str, byt
         name = str(relative)
         for parent in list(relative.parents)[-2::-1]:
             folder = repo / parent
-            if _is_link(folder):
+            if is_link(folder):
                 raise StackError(f"{parent} is a link, so {name} can't be written there")
             if folder.exists() and not folder.is_dir():
                 raise StackError(f"{parent} is in the way: it is a file")
@@ -82,7 +90,7 @@ def _changes(rendered: Path, repo: Path) -> tuple[dict[str, Path], dict[str, byt
     return new, ignores
 
 
-def _add_file(repo: Path, name: str, source: Path, undo: Undo) -> None:
+def add_file(repo: Path, name: str, source: Path, undo: Undo) -> None:
     target = repo / name
     for folder in reversed(target.relative_to(repo).parents[:-1]):
         if not (repo / folder).exists():
@@ -102,16 +110,25 @@ def _restore(path: Path) -> tuple[str, Callable[[], object]]:
     return path.name, lambda: path.write_bytes(before)
 
 
-def _add_template(settings: Project, name: str, undo: Undo) -> None:
-    repo, branch = settings.repo_path, settings.default_branch
+@contextmanager
+def template_changes(
+    stack: PlannedStack,
+) -> Iterator[tuple[dict[str, Path], dict[str, bytes]]]:
+    """``_changes`` of the chosen template; the files to add are there until the block ends."""
+    name = stack.choice.template or ""
     with tempfile.TemporaryDirectory(prefix="spoolhq-stack-", ignore_cleanup_errors=True) as tmp:
         rendered = Path(tmp) / "project"
         with open_template(name) as template:
             check_safe(template.root, template.label)
-            render(template, rendered, settings.name)
-        new, ignores = _changes(rendered, repo)
+            render(template, rendered, stack.settings.name)
+        yield _changes(rendered, stack.settings.repo_path)
+
+
+def _add_template(stack: PlannedStack, undo: Undo) -> None:
+    repo, branch = stack.settings.repo_path, stack.settings.default_branch
+    with template_changes(stack) as (new, ignores):
         for path, source in new.items():
-            _add_file(repo, path, source, undo)
+            add_file(repo, path, source, undo)
     for path, data in ignores.items():
         undo.append(_restore(repo / path))
         (repo / path).write_bytes(data)
@@ -121,7 +138,7 @@ def _add_template(settings: Project, name: str, undo: Undo) -> None:
     paths = [*new, *ignores]
     if paths:
         undo.append(("git's index", lambda: unstage(repo, old, paths)))
-        message = f"chore: generate from {name} {spoolhq.__version__}"
+        message = f"chore: generate from {stack.choice.template} {spoolhq.__version__}"
         commit = commit_paths(repo, paths, message)
         back = ["update-ref", f"refs/heads/{branch}", old, commit]
         undo.append((branch, lambda: run_git(back, repo).check()))
@@ -129,7 +146,7 @@ def _add_template(settings: Project, name: str, undo: Undo) -> None:
 
 def _apply(stack: PlannedStack, setup: Setup | None, projects_dir: Path, undo: Undo) -> None:
     if stack.choice.template is not None:
-        _add_template(stack.settings, stack.choice.template, undo)
+        _add_template(stack, undo)
     workspace = project_dir(stack.settings.name, projects_dir)
     undo.append(_restore(workspace / FILE_NAME))
     save_project(stack.settings, projects_dir=projects_dir)
@@ -169,7 +186,7 @@ def apply_stack(
         yield
     except BaseException as exc:
         left = _take_back(undo)
-        if left or isinstance(exc, (GitError, TemplateError, ProjectError, OSError)):
+        if left or isinstance(exc, REFUSALS):
             state = f"couldn't put back {', '.join(left)}" if left else "nothing changed"
-            raise StackError(f"cannot apply {stack.label}; {state}: {exc}") from exc
+            raise cannot_apply(stack, exc, state) from exc
         raise

@@ -30,6 +30,7 @@ from spoolhq.services.planner.draft import (
     draft_tickets,
     parse_drafts,
 )
+from spoolhq.services.planner.draft_warnings import draft_warnings
 from spoolhq.services.planner.model import (
     MAX_ESTIMATE_H,
     MIN_ESTIMATE_H,
@@ -122,6 +123,7 @@ __all__ = [
     "UnreadableDrafts",
     "check_drafts",
     "draft_tickets",
+    "draft_warnings",
     "parse_drafts",
     "render_draft_prompt",
     "MAX_ESTIMATE_H",

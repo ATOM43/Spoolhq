@@ -4,17 +4,13 @@ The five newest entries, newest at the bottom, each at most 80 words. A ticket's
 
 ## What exists
 
-Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88, T90, T91, T92, T93, T94, T95, T96, T97, T98, T99, T100, T101, T102, T103, T104, T105, T106, T107, T108, T110, T111, T112, T113, T114, T115, T116, T117, T118, T120, T121, T122, T123, T124 and the T43, T48 and T97 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
+Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88, T90, T91, T92, T93, T94, T95, T96, T97, T98, T99, T100, T101, T102, T103, T104, T105, T106, T107, T108, T110, T111, T112, T113, T114, T115, T116, T117, T118, T120, T121, T122, T123, T124, T125 and the T43, T48 and T97 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
 
 - **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, smoke, acceptance, file size, test guard, coverage, secret scan), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, optional Graphify code map.
 - **API and CLI**: REST with one error format, ETags and WebSocket events with replay; `spool serve`, `init`, `project`, `tickets`, `plan`, `run`, `runs`, `coverage`, `review`, `gates`, `prompt`, `templates`, `agents`, `worktrees`, `github`, `secrets`, `tracker`.
 - **Desktop** (`desktop/`, Tauri 2 + React): Home with Needs you, the New project dialog, Settings, and the project panel (Spec, Tickets with plan review and the ticket drawer, Run with live run, gates, review, diff and past runs, Settings), Add ticket with planner drafts, the tracker sync line.
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux for every push and on macOS and Windows every night, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
-
-## A paused or interrupted run can be resumed after a restart
-
-A run paused by a usage limit or an overload stays paused when SpoolHQ closes, and continues by itself after the restart; one paused by the user waits. Home's Resume continues the interrupted run instead of starting its ticket. The project header and the Run tab show an interrupted run with Resume and Discard. Quitting the app no longer cancels a paused run. Decisions 798–801; see [unticketed](docs/plan/unticketed.md).
 
 ## T105 · Approval commits the UI spec and protects it
 
@@ -31,3 +27,7 @@ The Spec tab has a switch, Task and UI. UI lists the reference images: adding or
 ## T108 · Add ticket names its screens
 
 A ticket added by hand, with "Describe it" or by `spool tickets new` can name its screens of the UI spec and the app shell, and an existing one can be changed, so its implementer and reviewer get that part of the spec. An unknown screen is refused, or a problem on the draft. While a draft plan waits, `UI.md` decides, else the committed spec. Decisions 817–819; see [T108](docs/plan/T108-add-ticket-names-its-screens.md).
+
+## T125 · The planner sizes tickets by the work and reads the template
+
+The planner makes as few tickets as the work allows, up to 8 h each, and splits only for named reasons; many small tickets give a warning. With a chosen template it reads the project as the first ticket will find it, in a private folder that goes afterwards; the repository stays unchanged. An `allow_deletions` entry that matches no file is asked about once, then shown. Decisions 820–824; see [T125](docs/plan/T125-the-planner-sizes-tickets-and-reads-the-template.md).
