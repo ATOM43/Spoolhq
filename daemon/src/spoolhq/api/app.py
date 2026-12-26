@@ -12,6 +12,7 @@ from fastapi.openapi.utils import get_openapi
 
 import spoolhq
 from spoolhq.api import errors
+from spoolhq.api.agents_problem import AgentsProblems
 from spoolhq.api.routers import agents as agents_router
 from spoolhq.api.routers import (
     deletion,
@@ -179,6 +180,7 @@ def create_app(
     app.state.token = token
     app.state.fake_runner = fake_runner
     app.state.streams = events.EventStreams()
+    app.state.agents_problems = AgentsProblems()
     # Set by `spool serve` to stop uvicorn; POST /api/shutdown calls it.
     app.state.request_exit = None
     errors.install(app)

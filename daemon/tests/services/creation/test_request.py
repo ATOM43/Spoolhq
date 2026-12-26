@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from spoolhq.core.config import AgentDefaults
 from spoolhq.services.creation import (
     MERGE_PRESETS,
     NAME_RULE,
@@ -241,3 +242,35 @@ def test_the_delivery_line(
 ) -> None:
     req = request(tmp_path, git_remote=remote, merge_preset=preset)
     assert check(req, projects_dir, home).delivery() == line
+
+
+@pytest.mark.parametrize(
+    ("defaults", "agents"),
+    [
+        ({}, None),
+        ({"default_backend": "codex-cli"}, {"default": "codex-cli"}),
+        (
+            {"default_model": "m"},
+            {"default": "claude-code-cli", "backends": {"claude-code-cli": {"model": "m"}}},
+        ),
+        (
+            {"default_backend": "codex-cli", "default_model": "m"},
+            {"default": "codex-cli", "backends": {"codex-cli": {"model": "m"}}},
+        ),
+    ],
+)
+def test_the_users_defaults_are_copied(
+    tmp_path: Path,
+    projects_dir: Path,
+    home: Path,
+    defaults: dict[str, str],
+    agents: dict[str, Any] | None,
+) -> None:
+    checked = check_request(
+        request(tmp_path),
+        projects_dir=projects_dir,
+        worktrees_dir=home / "worktrees",
+        home=home,
+        agents=AgentDefaults(**defaults),
+    )
+    assert checked.settings().get("agents") == agents

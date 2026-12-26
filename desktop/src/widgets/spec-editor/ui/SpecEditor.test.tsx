@@ -42,6 +42,9 @@ const PROJECT: ProjectDetail = {
   default_branch: "main",
   remote: null,
   invalid_tickets: 0,
+  ready: 0,
+  unblock_queued: 0,
+  needs_model: false,
   next_ticket: null,
   idle: null,
   remaining_h: 0,
@@ -94,10 +97,12 @@ const afterAutosave = () =>
 
 describe("Spec tab", () => {
   let disk = "";
+  let agentsProblem: string | null = null;
   beforeEach(() => {
     vi.clearAllMocks();
     disk = "# Objective\nShip it.";
     planRun = null;
+    agentsProblem = null;
     GET.mockImplementation((path) =>
       path === "/api/agents"
         ? withEtag(READY_AGENTS, "")
@@ -111,7 +116,9 @@ describe("Spec tab", () => {
                 },
                 "",
               )
-            : withEtag({ content: disk }, '"e1"'),
+            : path === "/api/projects/{name}"
+              ? withEtag({ ...PROJECT, agents_problem: agentsProblem }, "")
+              : withEtag({ content: disk }, '"e1"'),
     );
     PUT.mockImplementation(() => withEtag({}, '"e2"'));
     POST.mockImplementation(() => withEtag({ run_id: 1 }, ""));
@@ -203,6 +210,19 @@ describe("Spec tab", () => {
     expect(generate).toHaveAccessibleDescription(
       "Write at least an objective first",
     );
+  });
+
+  it("Generate plan is off while the project's agents can't start", async () => {
+    agentsProblem = "No model is set for claude-code-cli";
+    show();
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Generate plan" }),
+      ).toHaveAccessibleDescription("No model is set for claude-code-cli");
+    });
+    expect(
+      screen.getByRole("button", { name: "Open agent settings" }),
+    ).toBeInTheDocument();
   });
 
   it("Generate plan starts the planner", async () => {

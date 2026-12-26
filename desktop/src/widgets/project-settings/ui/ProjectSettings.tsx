@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { useAgents, type Backend } from "@/entities/agent";
+import { BackendSelect, useAgents, type Backend } from "@/entities/agent";
 import {
   DeliveryLine,
   deliveryOf,
@@ -49,7 +49,6 @@ import {
   type Problem,
 } from "../model/agents-form";
 import { BackendDefaults, RoleFields } from "./AgentFields";
-import { BackendSelect } from "./BackendSelect";
 
 interface Props {
   project: string;
@@ -177,6 +176,15 @@ function AgentsSection({
     setUnattended(unattendedFrom(file.settings));
     setLimits(limitsFrom(file.settings));
   };
+
+  // Changed outside this form ("Use my default"): shown, unless there are edits here.
+  const [seen, setSeen] = useState(loaded);
+  if (loaded !== seen) {
+    setSeen(loaded);
+    if (loaded.etag !== saved.etag && !dirty) {
+      take(loaded);
+    }
+  }
 
   useEffect(() => {
     onDirtyChange(dirty);

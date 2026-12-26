@@ -27,6 +27,7 @@ from spoolhq.services.endpoints.resolve import (
     endpoint_runner,
     first_problem,
     missing,
+    needs_model,
     resolve,
     role_problem,
 )
@@ -254,3 +255,10 @@ def test_a_reserved_provider_id_is_refused_by_validation(
         EndpointFields(name=name, base_url="http://127.0.0.1:11434/v1")
     patch_module(monkeypatch, endpoints_module, "codex_ids", provider_id=lambda n: "x" + n)
     EndpointFields(name=name, base_url="http://127.0.0.1:11434/v1")
+
+
+def test_needs_model() -> None:
+    assert needs_model(Agents())
+    assert not needs_model(CODEX_AGENTS)
+    mixed = CODEX_AGENTS.model_copy(update={"reviewer": RoleSettings(backend="claude-code-cli")})
+    assert not needs_model(mixed)  # the default can't help a role on another backend

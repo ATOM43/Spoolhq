@@ -51,7 +51,10 @@ export function PlanButton({
         <Sparkles aria-hidden />
         {replan ? "Re-plan" : "Generate plan"}
       </ReasonButton>
-      <OpenSettingsLink reason={pending ? null : blocker} />
+      <OpenSettingsLink
+        reason={pending ? null : blocker}
+        project={project.name}
+      />
       <ConfirmDialog
         open={confirming}
         title="Re-plan from the spec?"
@@ -71,10 +74,12 @@ export function PlanButton({
 
 /** The red bar under the toolbar when planning failed or couldn't start. */
 export function PlanFailure({
+  project,
   reason,
   blocker,
   onRetry,
 }: {
+  project: string;
   reason: string;
   blocker: string | null;
   onRetry: () => void;
@@ -95,7 +100,7 @@ export function PlanFailure({
         <RotateCw aria-hidden />
         Retry
       </ReasonButton>
-      <OpenSettingsLink reason={blocker} />
+      <OpenSettingsLink reason={blocker} project={project} />
     </div>
   );
 }

@@ -129,3 +129,15 @@ def test_a_model_test_with_no_model_names_the_field(run_client: TestClient, toke
     body = response.json()
     assert body["outcome"] == "no_model" and body["model_used"] is None
     assert "agents.backends.codex-cli.model" in body["message"]
+
+
+def test_the_default_of_new_projects_has_the_same_suggestions_and_test(
+    client: TestClient, token: str
+) -> None:
+    headers = {"Authorization": f"Bearer {token}"}
+    found = client.get("/api/agents/models", params={"backend": "claude-code-cli"}, headers=headers)
+    assert found.json()["source"] == "shipped" and found.json()["models"]
+    unknown = client.get("/api/agents/models", params={"backend": "x"}, headers=headers)
+    assert unknown.status_code == 422
+    tried = client.post("/api/agents/test", json={"backend": "codex-cli"}, headers=headers)
+    assert tried.json()["outcome"] == "no_model"

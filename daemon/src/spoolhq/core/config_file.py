@@ -1,5 +1,6 @@
 """Writing one value into ``config.toml`` without disturbing the rest of the file."""
 
+import json
 import os
 import tomllib
 from pathlib import Path
@@ -7,8 +8,9 @@ from pathlib import Path
 from spoolhq.core.config import ConfigError
 
 
-def set_bool(path: Path, table: str, key: str, value: bool) -> None:
-    """Set ``[table] key = value`` in the TOML file at ``path``, creating either if missing.
+def set_value(path: Path, table: str, key: str, value: bool | str | None) -> None:
+    """Set ``[table] key = value`` in the TOML file at ``path``, creating either if missing;
+    None takes the key out.
 
     Other lines, comments included, are kept as they are. The result is parsed before it
     is written; a file this can't edit safely (the key set another way, invalid TOML) is
@@ -18,9 +20,12 @@ def set_bool(path: Path, table: str, key: str, value: bool) -> None:
     lines = text.splitlines(keepends=True)
     if lines and not lines[-1].endswith("\n"):
         lines[-1] += "\n"
-    entry = f"{key} = {'true' if value else 'false'}\n"
+    # A JSON string or bool is a TOML one too.
+    entry = "" if value is None else f"{key} = {json.dumps(value, ensure_ascii=False)}\n"
     start = next((i for i, line in enumerate(lines) if line.strip() == f"[{table}]"), None)
     if start is None:
+        if value is None:
+            return
         lines += ["\n" if lines else "", f"[{table}]\n", entry]
     else:
         end = next(
@@ -36,10 +41,10 @@ def set_bool(path: Path, table: str, key: str, value: bool) -> None:
             lines[found] = entry
     updated = "".join(lines)
     try:
-        written = tomllib.loads(updated)[table][key]
-    except (tomllib.TOMLDecodeError, KeyError, TypeError) as exc:
+        written = tomllib.loads(updated).get(table, {}).get(key)
+    except (tomllib.TOMLDecodeError, AttributeError) as exc:
         raise ConfigError(f"cannot set {table}.{key} in {path}: {exc}") from exc
-    if written is not value:
+    if type(written) is not type(value) or written != value:
         raise ConfigError(f"cannot set {table}.{key} in {path}")
     temp = path.with_name(path.name + ".tmp")
     temp.write_text(updated, encoding="utf-8", newline="\n")

@@ -1,8 +1,9 @@
 import { TriangleAlert } from "lucide-react";
 import { useId } from "react";
 
-import { backendLabel, type Backend } from "@/entities/agent";
 import { describedBy, Field } from "@/shared/ui";
+
+import { backendLabel, type Backend } from "../model/labels";
 
 const SELECT =
   "h-9 rounded-md border bg-surface px-2 text-sm aria-invalid:border-danger";

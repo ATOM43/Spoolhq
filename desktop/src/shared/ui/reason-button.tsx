@@ -41,7 +41,7 @@ export function ReasonButton({
       <span
         id={id}
         role="tooltip"
-        className="pointer-events-none absolute top-full right-0 z-50 mt-1 hidden rounded-md bg-ink px-2 py-1 text-xs font-medium whitespace-nowrap text-surface group-hover:block group-focus-visible:block"
+        className="pointer-events-none absolute top-full right-0 z-50 mt-1 hidden w-max max-w-80 rounded-md bg-ink px-2 py-1 text-xs font-medium break-words text-surface group-hover:block group-focus-visible:block"
       >
         {reason}
       </span>

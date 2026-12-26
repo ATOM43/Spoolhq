@@ -142,6 +142,17 @@ def role_problem(
     return None if reason is None else f"the {role} can't run: {reason}"
 
 
+def needs_model(agents: "Agents") -> bool:
+    """Whether a role on the project's default backend has no model, which the user's own
+    default can set."""
+    return any(
+        agents.backend_for(role) == agents.default
+        and role_endpoint(agents, role) is None
+        and agents.model_for(role)[0] is None
+        for role in ROLES
+    )
+
+
 def _unavailable(info: BackendInfo, role: "Role") -> str | None:
     """Why the detected backend can't run ``role``. One that reports policy parts is judged
     on the role's own, so another role's missing part doesn't count."""

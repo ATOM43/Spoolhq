@@ -36,13 +36,7 @@ def agents(request: Request) -> AgentsView:
     )
 
 
-@router.get("/projects/{name}/agents/models")
-def models(
-    name: ProjectName, backend: str, request: Request, base_url: str | None = None
-) -> ModelSuggestions:
-    """Live from ``base_url``'s models route when given, else the shipped list. A dead
-    endpoint is an empty list with a reason, not an error, so the field stays usable."""
-    workspace(request, name)
+def _suggest(backend: str, base_url: str | None) -> ModelSuggestions:
     if backend not in backend_names():
         raise ApiError(422, "validation_error", f"unknown backend {backend!r}", field="backend")
     found = suggestions(backend, base_url or None)
@@ -51,11 +45,7 @@ def models(
     )
 
 
-@router.post("/projects/{name}/agents/test")
-def test_model(name: ProjectName, body: AgentTest, request: Request) -> AgentTestResult:
-    """One minimal request with ``body``'s backend, model and endpoint; writes nothing
-    into the project and returns only a fixed message and the model used."""
-    workspace(request, name)
+def _try(body: AgentTest) -> AgentTestResult:
     result = check_model(body.backend, body.model, body.base_url, home_dir())
     return AgentTestResult(
         outcome=result.outcome,
@@ -63,3 +53,33 @@ def test_model(name: ProjectName, body: AgentTest, request: Request) -> AgentTes
         model_requested=body.model,
         model_used=result.model_used,
     )
+
+
+@router.get("/agents/models")
+def default_models(backend: str) -> ModelSuggestions:
+    """The same suggestions without a project, for the default of new ones."""
+    return _suggest(backend, None)
+
+
+@router.post("/agents/test")
+def test_default_model(body: AgentTest) -> AgentTestResult:
+    """``…/agents/test`` without a project, for the default of new ones."""
+    return _try(body)
+
+
+@router.get("/projects/{name}/agents/models")
+def models(
+    name: ProjectName, backend: str, request: Request, base_url: str | None = None
+) -> ModelSuggestions:
+    """Live from ``base_url``'s models route when given, else the shipped list. A dead
+    endpoint is an empty list with a reason, not an error, so the field stays usable."""
+    workspace(request, name)
+    return _suggest(backend, base_url)
+
+
+@router.post("/projects/{name}/agents/test")
+def test_model(name: ProjectName, body: AgentTest, request: Request) -> AgentTestResult:
+    """One minimal request with ``body``'s backend, model and endpoint; writes nothing
+    into the project and returns only a fixed message and the model used."""
+    workspace(request, name)
+    return _try(body)

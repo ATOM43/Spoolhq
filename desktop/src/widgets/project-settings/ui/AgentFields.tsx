@@ -1,7 +1,12 @@
 import { ChevronRight } from "lucide-react";
 import { useId, useState } from "react";
 
-import { backendLabel, type Backend } from "@/entities/agent";
+import {
+  backendLabel,
+  BackendSelect,
+  ModelField,
+  type Backend,
+} from "@/entities/agent";
 import { describedBy, Field, Input } from "@/shared/ui";
 
 import {
@@ -12,9 +17,7 @@ import {
   type Role,
   type RoleFields as RoleValues,
 } from "../model/agents-form";
-import { BackendSelect } from "./BackendSelect";
 import { EndpointFields } from "./EndpointFields";
-import { ModelField } from "./ModelField";
 
 type ErrorFor = (field: string) => string | null;
 

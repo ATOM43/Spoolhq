@@ -1,8 +1,14 @@
 /** D2 · Settings: agent backends, write-only secrets, daemon settings. */
 export { SettingsDialog } from "./ui/SettingsDialog";
 export { OpenSettingsLink } from "./ui/OpenSettingsLink";
-export { openSettings } from "./model/open";
-export { SET_UP_FIRST, useAgentBlocker } from "./model/queries";
+export { AgentsProblem } from "./ui/AgentsProblem";
+export {
+  openProjectSettings,
+  openSettings,
+  useProjectSettingsRequests,
+} from "./model/open";
+export { useProjectAgentBlocker } from "./model/defaults";
+export { SET_UP_FIRST } from "./model/queries";
 export {
   setContextWindow,
   useEndpoints,

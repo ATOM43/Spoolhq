@@ -17,6 +17,7 @@ import { Button, EmptyState, ReasonButton } from "@/shared/ui";
 
 import { SET_UP_FIRST, useAgentBlocker } from "../model/queries";
 
+import { DefaultAgents } from "./DefaultAgents";
 import { EndpointsSection } from "./EndpointsSection";
 
 const LOGIN_SOURCES = {
@@ -185,6 +186,7 @@ export function AgentsTab() {
           Check again
         </ReasonButton>
       </div>
+      <DefaultAgents backends={backends} />
       <EndpointsSection />
     </div>
   );

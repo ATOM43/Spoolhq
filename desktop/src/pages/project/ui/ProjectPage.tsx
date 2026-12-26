@@ -12,6 +12,7 @@ import {
 } from "@/entities/project";
 import { isPlanning, usePlan } from "@/entities/plan";
 import { isRunLive, useCurrentRun, useDropRunEvents } from "@/entities/run";
+import { AgentsProblem, useProjectSettingsRequests } from "@/features/settings";
 import { DaemonError } from "@/shared/api";
 import {
   Button,
@@ -204,6 +205,12 @@ function Loaded({
     }
   };
 
+  useProjectSettingsRequests(
+    useCallback(() => {
+      setChosen("settings");
+    }, []),
+  );
+
   const plan = usePlan(project.name);
   const ready = !current.isPending && !spec.isPending && !plan.isPending;
   const state = panelState(project, current.data, isPlanning(plan.data));
@@ -241,6 +248,10 @@ function Loaded({
         onOpenSettings={() => {
           goTo("settings");
         }}
+      />
+      <AgentsProblem
+        project={project.name}
+        settingsLink={chosen !== "settings"}
       />
       <ConfirmDialog
         open={leaving !== null}

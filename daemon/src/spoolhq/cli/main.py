@@ -269,6 +269,7 @@ def init(
             worktrees_dir=settings.worktrees_dir,
             home=home_dir(),
             local=Local(template_ref=template_ref, branch=branch),
+            agents=settings.agents,
         )
     except ValidationError as exc:
         _fail("\n".join(f"error: {error['msg']}" for error in exc.errors()))

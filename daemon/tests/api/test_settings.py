@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from spoolhq.core.config import DesktopSettings
+from spoolhq.core.config import DesktopSettings, load_settings
 from tests.conftest import MemoryKeyring
 
 SECRET = "sk-test-0123456789-do-not-leak"  # noqa: S105 - a fake value the test looks for
@@ -193,3 +193,31 @@ def test_a_config_toml_that_cannot_be_edited_is_left_alone(
     assert put.status_code == 409
     assert put.json()["error"]["code"] == "config_not_saved"
     assert (home / "config.toml").read_text(encoding="utf-8") == "desktop.keep_running = true\n"
+
+
+def test_the_agent_defaults_are_saved_and_the_rest_stays(
+    client: TestClient, token: str, home: Path
+) -> None:
+    url, none = "/api/settings/agents", {"default_backend": None, "default_model": None}
+    assert client.get(url).status_code == 401
+    assert client.get(url, headers=auth(token)).json() == none
+    (home / "config.toml").write_text("# mine\nport = 9000  # why\n", encoding="utf-8")
+    body = {"default_backend": "codex-cli", "default_model": "gpt-x"}
+    assert client.put(url, json=body, headers=auth(token)).json() == body
+    assert client.get(url, headers=auth(token)).json() == body
+    text = (home / "config.toml").read_text(encoding="utf-8")
+    assert text.startswith("# mine\nport = 9000  # why\n")
+    assert load_settings().agents.model_dump() == body
+    assert client.put(url, json=none, headers=auth(token)).json() == none
+    assert load_settings().agents.model_dump() == none
+
+
+@pytest.mark.parametrize(
+    "body", [{"default_backend": "nope"}, {"default_model": "--flag"}, {"api_key": "x"}]
+)
+def test_bad_agent_defaults_are_refused(
+    client: TestClient, token: str, home: Path, body: dict[str, str]
+) -> None:
+    put = client.put("/api/settings/agents", json=body, headers=auth(token))
+    assert put.status_code == 422
+    assert not (home / "config.toml").exists() or "agents" not in (home / "config.toml").read_text()

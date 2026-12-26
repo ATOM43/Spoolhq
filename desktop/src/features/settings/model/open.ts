@@ -21,3 +21,22 @@ export function useOpenRequests(listener: Listener) {
     };
   }, [listener]);
 }
+
+const projectListeners = new Set<() => void>();
+
+/** Open the Settings tab of the project on screen, where its agents are chosen. */
+export function openProjectSettings() {
+  for (const listener of projectListeners) {
+    listener();
+  }
+}
+
+/** The project page's side of `openProjectSettings`. */
+export function useProjectSettingsRequests(listener: () => void) {
+  useEffect(() => {
+    projectListeners.add(listener);
+    return () => {
+      projectListeners.delete(listener);
+    };
+  }, [listener]);
+}

@@ -59,6 +59,7 @@ const draft = (ref: string, more: Record<string, unknown> = {}) => ({
 let state: {
   ready: boolean;
   idle: { code: string; message: string } | null;
+  problem: string | null;
   /** The job's state on each read; the last one repeats. */
   reads: { state: string; error?: string }[];
   drafts: ReturnType<typeof draft>[];
@@ -69,13 +70,18 @@ beforeEach(() => {
   state = {
     ready: true,
     idle: null,
+    problem: null,
     reads: [{ state: "succeeded" }],
     drafts: [draft("D1")],
   };
   GET.mockImplementation((path) => {
     switch (path) {
       case "/api/projects/{name}":
-        return ok({ name: "demo", idle: state.idle });
+        return ok({
+          name: "demo",
+          idle: state.idle,
+          agents_problem: state.problem,
+        });
       case "/api/projects/{name}/tickets":
         return ok({
           tickets: [{ id: "T02", meta: { id: "T02", title: "Table" } }],
@@ -169,6 +175,18 @@ describe("Drafting in the Add ticket form", () => {
       expect(draftButton()).toHaveAccessibleDescription(message);
     });
     expect(screen.queryByRole("button", { name: "Open Settings" })).toBeNull();
+  });
+
+  it("is off while the project's own agents can't start", async () => {
+    state.problem = "No model is set for claude-code-cli";
+    show();
+    await userEvent.type(describeBox(), "x");
+    await vi.waitFor(() => {
+      expect(draftButton()).toHaveAccessibleDescription(state.problem ?? "");
+    });
+    expect(
+      screen.getByRole("button", { name: "Open agent settings" }),
+    ).toBeVisible();
   });
 
   it("writing by hand works as before; the counter counts", async () => {

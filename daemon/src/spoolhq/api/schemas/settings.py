@@ -1,8 +1,9 @@
 """Response models of the daemon settings and secrets endpoints."""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from spoolhq.core.config import DesktopSettings
+from spoolhq.services.projects.agent_settings import BackendName, ModelName
 from spoolhq.services.secrets import SecretSource
 
 
@@ -24,6 +25,15 @@ class DaemonSettings(BaseModel):
     """``anthropic``, ``github`` and ``clickup``."""
     desktop: DesktopSettings
     """``[desktop]`` in ``config.toml``, read by the desktop app."""
+
+
+class AgentDefaultsUpdate(BaseModel):
+    """``PUT /api/settings/agents``, checked like ``project.yaml``'s; null means none."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    default_backend: BackendName | None = None
+    default_model: ModelName | None = None
 
 
 class SecretValue(BaseModel):

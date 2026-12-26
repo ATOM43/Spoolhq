@@ -8,12 +8,13 @@ a folder or git URL, its ref, and the new repo's branch.
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from spoolhq.core.config import AgentDefaults
 from spoolhq.services.gates import GATE_NAMES, check_gate_command
 from spoolhq.services.git import (
     DirtyRepoError,
@@ -27,7 +28,7 @@ from spoolhq.services.git import (
     is_work_tree,
     run_git,
 )
-from spoolhq.services.projects import project_dir
+from spoolhq.services.projects import Agents, project_dir
 from spoolhq.services.projects.model import check_github_url
 from spoolhq.services.templates import builtin_names
 
@@ -106,10 +107,18 @@ class Checked:
     commands: dict[str, str]
     """The commands that are set, in gate order."""
     template_ref: str | None = None
+    agents: AgentDefaults = field(default_factory=AgentDefaults)
+    """The user's defaults, copied into the new project's ``agents`` (T130)."""
 
     def settings(self) -> dict[str, Any]:
-        """The ``merge_policy`` and ``tracker`` settings the request asks for."""
+        """The ``merge_policy`` and ``tracker`` settings the request asks for, and the
+        user's default backend and model."""
         extra: dict[str, Any] = {}
+        if self.agents.default_backend or self.agents.default_model:
+            backend = self.agents.default_backend or Agents().default
+            extra["agents"] = {"default": backend}
+            if model := self.agents.default_model:
+                extra["agents"]["backends"] = {backend: {"model": model}}
         if policy := MERGE_PRESETS[self.request.merge_preset]:
             extra["merge_policy"] = policy
         if self.request.clickup_list_id:
@@ -217,6 +226,7 @@ def check_request(
     worktrees_dir: Path,
     home: Path,
     local: Local | None = None,
+    agents: AgentDefaults | None = None,
 ) -> Checked:
     """Every check, in field order; CreationError names the first field that fails.
     With ``local`` (``spool init`` only), ``template`` may also be a folder or git URL."""
@@ -261,4 +271,4 @@ def check_request(
     if request.clickup_list_id is not None and not request.clickup_list_id.strip():
         raise CreationError("clickup_list_id", "Enter the ClickUp list id")
     ref = local.template_ref if local is not None else None
-    return Checked(request, repo, existed, branch, commands, ref)
+    return Checked(request, repo, existed, branch, commands, ref, agents or AgentDefaults())

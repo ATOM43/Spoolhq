@@ -257,3 +257,20 @@ def test_a_git_template_check_runs_no_global_git_hooks(tmp_path: Path, local: bo
     assert result.stdout.splitlines()[1] == f"template: {shown} at commit {commit}"
     assert "template 'fixture' passes its contract" in result.stdout
     assert not marker.exists()
+
+
+@pytest.mark.integration
+def test_init_copies_the_default_backend_and_model(
+    projects_dir: Path, git_repo: Path, home: Path
+) -> None:
+    home.mkdir(parents=True, exist_ok=True)
+    config = home / "config.toml"
+    config.write_text(
+        '# mine\n[agents]\ndefault_backend = "codex-cli"\ndefault_model = "m1"\n', encoding="utf-8"
+    )
+    result = runner.invoke(app, ["init", "demo", "--repo", str(git_repo), *COMMANDS])
+    assert result.exit_code == 0, result.output
+    config.write_text('[agents]\ndefault_model = "m2"\n', encoding="utf-8")
+    agents = load_project("demo", projects_dir=projects_dir).agents
+    assert {agents.backend_for(role) for role in ("planner", "implementer")} == {"codex-cli"}
+    assert agents.model_for("reviewer") == ("m1", "backend")

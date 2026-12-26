@@ -1,15 +1,16 @@
 import { useMutation, type UseQueryResult } from "@tanstack/react-query";
 import { useId } from "react";
 
+import { cn } from "@/shared/lib";
+import { describedBy, Field, Input, ReasonButton } from "@/shared/ui";
+
+import { backendLabel } from "../model/labels";
 import {
-  backendLabel,
   testModel,
   useModelSuggestions,
   type ModelSuggestions,
   type ModelTestResult,
-} from "@/entities/agent";
-import { cn } from "@/shared/lib";
-import { describedBy, Field, Input, ReasonButton } from "@/shared/ui";
+} from "../model/queries";
 
 /** Where the suggestions came from, or why there are none (T82). */
 function originText(
@@ -53,7 +54,8 @@ function Outcome({ result }: { result: ModelTestResult }) {
 /**
  * A role's model: typeable, with the backend's suggestions as a dropdown (a value not
  * in the list is kept), where they came from, and a Test button. An empty model, with
- * no backend default either, is flagged: a run refuses to start without one (T81).
+ * no backend default either, is flagged: a run refuses to start without one (T81). Without
+ * a `project` it is the default of new projects, where none is fine.
  */
 export function ModelField({
   project,
@@ -65,7 +67,7 @@ export function ModelField({
   error,
   onChange,
 }: {
-  project: string;
+  project: string | null;
   label: string;
   backend: string;
   value: string;
@@ -83,9 +85,10 @@ export function ModelField({
       testModel(project, { backend, model, base_url: baseUrl || null }),
   });
   const model = value.trim() || fallback.trim();
-  const missing = model
-    ? null
-    : `No model set: a run will refuse to start. Pick or type one, or set the ${title} default model under Advanced.`;
+  const missing =
+    model || project === null
+      ? null
+      : `No model set: a run will refuse to start. Pick or type one, or set the ${title} default model under Advanced.`;
   return (
     <div className="flex flex-col gap-1.5">
       <Field
@@ -124,9 +127,7 @@ export function ModelField({
           </datalist>
           <ReasonButton
             variant="outline"
-            reason={
-              missing ? "Set a model first: the test runs with it." : null
-            }
+            reason={model ? null : "Set a model first: the test runs with it."}
             disabled={test.isPending}
             aria-label={`Test ${label}`}
             onClick={() => {

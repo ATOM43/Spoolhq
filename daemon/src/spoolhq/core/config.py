@@ -94,6 +94,16 @@ class DesktopSettings(BaseModel):
     """The app checks the update feed at launch and every 6 h; off means no request."""
 
 
+class AgentDefaults(BaseModel):
+    """``[agents]`` in ``config.toml``: what a new project starts with. Copied into its
+    ``project.yaml`` when it is created; changing it never changes an existing project."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    default_backend: str | None = None
+    default_model: str | None = None
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix=ENV_PREFIX, extra="forbid")
 
@@ -107,6 +117,7 @@ class Settings(BaseSettings):
     extra_path: list[Path] = Field(default_factory=list)
     """Folders appended to ``PATH`` at start so agent CLIs are found (core/search_path.py)."""
     desktop: DesktopSettings = Field(default_factory=DesktopSettings)
+    agents: AgentDefaults = Field(default_factory=AgentDefaults)
 
     @field_validator("host")
     @classmethod

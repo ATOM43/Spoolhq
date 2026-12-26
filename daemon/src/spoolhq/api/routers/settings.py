@@ -6,10 +6,22 @@ from keyring.errors import KeyringError
 
 from spoolhq.api.errors import ApiError
 from spoolhq.api.params import settings
-from spoolhq.api.schemas.settings import DaemonSettings, SecretTest, SecretValue, SecretView
+from spoolhq.api.schemas.settings import (
+    AgentDefaultsUpdate,
+    DaemonSettings,
+    SecretTest,
+    SecretValue,
+    SecretView,
+)
 from spoolhq.api.security import bearer_scheme
-from spoolhq.core.config import ConfigError, DesktopSettings, config_path, ensure_home
-from spoolhq.core.config_file import set_bool
+from spoolhq.core.config import (
+    AgentDefaults,
+    ConfigError,
+    DesktopSettings,
+    config_path,
+    ensure_home,
+)
+from spoolhq.core.config_file import set_value
 from spoolhq.services.secrets import (
     SECRETS,
     SecretName,
@@ -50,12 +62,33 @@ def put_desktop(request: Request, body: DesktopSettings) -> DesktopSettings:
     sent = {key: getattr(body, key) for key in sorted(body.model_fields_set)}
     try:
         for key, value in sent.items():
-            set_bool(config_path(), "desktop", key, value)
+            set_value(config_path(), "desktop", key, value)
     except (ConfigError, OSError) as exc:
         raise ApiError(409, "config_not_saved", str(exc)) from None
     desktop = settings(request).desktop.model_copy(update=sent)
     request.app.state.settings = settings(request).model_copy(update={"desktop": desktop})
     return desktop
+
+
+@router.get("/agents")
+def get_agent_defaults(request: Request) -> AgentDefaults:
+    """The backend and model a new project starts with."""
+    return settings(request).agents
+
+
+@router.put("/agents")
+def put_agent_defaults(request: Request, body: AgentDefaultsUpdate) -> AgentDefaults:
+    """Save ``[agents]`` in ``config.toml``, both keys (null takes one out). Existing
+    projects keep what they have."""
+    ensure_home()
+    try:
+        for key, value in body.model_dump().items():
+            set_value(config_path(), "agents", key, value)
+    except (ConfigError, OSError) as exc:
+        raise ApiError(409, "config_not_saved", str(exc)) from None
+    defaults = AgentDefaults(**body.model_dump())
+    request.app.state.settings = settings(request).model_copy(update={"agents": defaults})
+    return defaults
 
 
 def _keychain_error(exc: Exception) -> ApiError:

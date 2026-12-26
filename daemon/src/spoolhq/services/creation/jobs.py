@@ -8,6 +8,7 @@ import uuid
 from collections.abc import Callable
 from pathlib import Path
 
+from spoolhq.core.config import AgentDefaults
 from spoolhq.services.creation.job import Job, Runner
 from spoolhq.services.creation.request import CreateProject, CreationError, check_request
 
@@ -42,13 +43,14 @@ class CreationJobs:
             if job.ended_at is not None and now - job.ended_at > KEEP_S:
                 del self._jobs[job_id]
 
-    def start(self, request: CreateProject) -> Job:
+    def start(self, request: CreateProject, agents: AgentDefaults | None = None) -> Job:
         """Check ``request`` (CreationError before anything starts) and start its job."""
         checked = check_request(
             request,
             projects_dir=self.projects_dir,
             worktrees_dir=self.worktrees_dir,
             home=self.home,
+            agents=agents,
         )
         if self._deleting(request.name):  # its folder is gone, so check_request passed
             raise CreationError("name", "The project with this name is still being deleted")
