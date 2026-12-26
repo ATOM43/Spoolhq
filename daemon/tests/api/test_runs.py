@@ -80,6 +80,7 @@ def test_current_with_no_run(run_client: TestClient, token: str) -> None:
         "phases": [],
         "last_merged": None,
         "latest_seq": 0,
+        "mode": None,
     }
 
 
@@ -625,3 +626,46 @@ def test_attempt_artifacts_come_back_redacted(
     assert diff.json()["files"][0]["patch"].endswith('+K = "[redacted: Anthropic key]"')
     assert key not in diff.text + transcript.text
     assert json.loads(transcript.text) == {"text": "[redacted: Anthropic key]"}
+
+
+def test_unblock_several_through_the_api(
+    run_client: TestClient, token: str, run_project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url = "/api/projects/demo/run/unblock"
+    text = (run_project / "tickets" / "T07-parse-slug.md").read_text(encoding="utf-8")
+    copy = text.replace("id: T07", "id: T08")
+    (run_project / "tickets" / "T08-again.md").write_text(copy, encoding="utf-8")
+    body = {"tickets": ["T07", "T08"], "note": "fixed", "then": "stop"}
+    assert run_client.post(url, json=body).status_code == 401
+    assert run_client.delete(f"{url}/T07").status_code == 401
+
+    refused = run_client.post(url, json=body, headers=auth(token))
+    error = refused.json()["error"]
+    assert (refused.status_code, error["code"]) == (409, "not_blocked")
+    assert [(p["ticket_ids"], p["message"]) for p in error["problems"]] == [
+        (["T07"], "T07 is ready, not blocked"),
+        (["T08"], "T08 is ready, not blocked"),
+    ]
+    for bad in ({**body, "tickets": []}, {**body, "note": ""}, {**body, "tickets": ["../x"]}):
+        assert run_client.post(url, json=bad, headers=auth(token)).status_code == 422
+
+    loop = run_client.app.state.runloop  # type: ignore[attr-defined]
+    good = loop.agents
+    error_run = FakeRunner(AGENT_FIXTURES / "error.jsonl")
+    monkeypatch.setattr(loop, "agents", Agents(error_run, good.reviewer))
+    for ticket_id in ("T07", "T08"):
+        path = f"/api/projects/demo/run/ticket/{ticket_id}"
+        assert run_client.post(path, headers=auth(token)).status_code == 201
+        follow(run_client, token)
+    started = run_client.post(url, json=body, headers=auth(token))
+    assert (started.status_code, started.json()["ticket_id"]) == (201, "T07")
+    ended = follow(run_client, token)  # T07 blocks again, so T08 keeps its place
+    assert ended["mode"] == "queue"
+    listed = run_client.get("/api/projects/demo/tickets", headers=auth(token)).json()["tickets"]
+    assert {t["id"]: t["unblock_queued"] for t in listed} == {"T07": False, "T08": True}
+    detail = run_client.get("/api/projects/demo/tickets/T08", headers=auth(token)).json()
+    assert detail["unblock_queued"] is True and detail["judged"][0]["result"] is None
+    project = run_client.get("/api/projects/demo", headers=auth(token)).json()
+    assert (project["ready"], project["unblock_queued"]) == (0, 1)
+    assert run_client.delete(f"{url}/T08", headers=auth(token)).status_code == 204
+    assert run_client.delete(f"{url}/T08", headers=auth(token)).status_code == 404

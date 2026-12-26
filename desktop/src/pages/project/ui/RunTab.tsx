@@ -2,7 +2,7 @@ import { LoaderCircle, StepForward } from "lucide-react";
 import { useState } from "react";
 
 import { ResumeOrDiscard } from "@/features/interrupted-run";
-import { useAgentBlocker } from "@/features/settings";
+import { useProjectAgentBlocker } from "@/features/settings";
 import { isRunLive, type CurrentRun } from "@/entities/run";
 import { ReasonButton } from "@/shared/ui";
 import { RunHistory } from "@/widgets/run-history";
@@ -146,7 +146,7 @@ export function RunTab({
 /** **Run next (T11)**, or disabled with the header's reason. */
 function RunNext({ project, state }: { project: string; state: PanelState }) {
   const action = useRunAction(project);
-  const agent = useAgentBlocker();
+  const agent = useProjectAgentBlocker(project);
   const reason =
     state.kind === "idle"
       ? state.reason

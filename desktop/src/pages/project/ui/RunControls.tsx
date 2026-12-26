@@ -10,7 +10,7 @@ import {
 import { useState } from "react";
 
 import { ResumeOrDiscard } from "@/features/interrupted-run";
-import { OpenSettingsLink, useAgentBlocker } from "@/features/settings";
+import { OpenSettingsLink, useProjectAgentBlocker } from "@/features/settings";
 import { ConfirmDialog, ReasonButton } from "@/shared/ui";
 
 import { useRunAction, type RunAction } from "../model/run";
@@ -33,9 +33,14 @@ export function RunControls({
   const [confirmCancel, setConfirmCancel] = useState(false);
   const busy = action.isPending ? "Waiting for the daemon to answer" : null;
   const reason = offline ?? busy;
-  const agent = useAgentBlocker();
+  const agent = useProjectAgentBlocker(project);
   const startReason =
     offline ?? (state.kind === "idle" ? state.reason : (agent ?? busy));
+  // Run all also takes the tickets that wait to be unblocked.
+  const allReason =
+    state.kind === "idle" && state.queued
+      ? (offline ?? agent ?? busy)
+      : startReason;
   const run = (what: RunAction) => {
     action.mutate(what);
   };
@@ -74,9 +79,13 @@ export function RunControls({
         <>
           <span className="flex items-center gap-1.5 text-sm text-accent">
             <LoaderCircle aria-hidden className="size-4 animate-spin" />
-            Running {state.ticket}
-            {state.step ? ` · ${state.step}` : ""}
-            {state.attempt > 1 ? ` · attempt ${String(state.attempt)}` : ""}
+            {[
+              state.what,
+              state.attempt > 1 ? `attempt ${String(state.attempt)}` : null,
+              state.progress,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
           <ReasonButton
             variant="outline"
@@ -132,6 +141,8 @@ export function RunControls({
               <CircleSlash aria-hidden className="size-4" />
               Idle
             </span>
+          ) : state.after ? (
+            <span className="text-sm text-ink-muted">{state.after}</span>
           ) : null}
           <ReasonButton
             reason={startReason}
@@ -144,7 +155,7 @@ export function RunControls({
           </ReasonButton>
           <ReasonButton
             variant="outline"
-            reason={startReason}
+            reason={allReason}
             onClick={() => {
               run("all");
             }}

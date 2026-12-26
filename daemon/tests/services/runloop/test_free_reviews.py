@@ -165,7 +165,7 @@ def test_gates_that_fail_in_between_dont_break_the_comparison(
 
 
 @pytest.mark.parametrize(
-    ("retries", "most", "reviews"), [(2, 6, 6), (5, 3, 6), (0, 6, 1), (10, 20, 20), (2, 1, 3)]
+    ("retries", "most", "reviews"), [(2, 6, 6), (5, 3, 6), (0, 6, 1), (9, 10, 10), (2, 1, 3)]
 )
 def test_the_most_reviews_of_a_round(retries: int, most: int, reviews: int) -> None:
     assert most_reviews(Limits(review_retries=retries, max_reviews=most)) == reviews

@@ -17,6 +17,7 @@ from spoolhq.services.runloop.model import (
     RunLoopError,
     user_errors,
 )
+from spoolhq.services.runloop.queue import stored_mode
 from spoolhq.services.runloop.unattended import RESUMABLE
 from spoolhq.services.runs import Run, RunKind, RunLog, RunStatus
 
@@ -81,7 +82,8 @@ def take_next(loop: "RunLoop", project: str) -> None:
     if run is None:
         return
     # No session: resuming loads the stored one (``Session.load``).
-    loop._active[project] = Active(run.ticket_id, run.id, Flags())
+    mode = stored_mode(loop._registry.get(project).run_log, run) or "ticket"
+    loop._active[project] = Active(run.ticket_id, run.id, Flags(), mode=mode)
     if run.reset_at is not None:
         loop.timer.schedule(project, datetime.fromisoformat(run.reset_at))
 

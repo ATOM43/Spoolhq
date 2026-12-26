@@ -13,6 +13,18 @@ export function isRunLive(current: CurrentRun | undefined): boolean {
   );
 }
 
+/** Whether the run goes on after its ticket (Run all, or the unblock queue), so other
+ * blocked tickets can wait in its queue. */
+export function goesOn(current: CurrentRun | undefined): boolean {
+  return (
+    isRunLive(current) && (current?.mode === "all" || current?.mode === "queue")
+  );
+}
+
+/** Whether one ticket runs alone: nothing else can start or wait for it. */
+export const runsOneTicket = (current: CurrentRun | undefined): boolean =>
+  isRunLive(current) && !goesOn(current);
+
 /** Whether a run a stopped daemon interrupted still waits to be resumed or discarded.
  * `step` is the project's `run_step`: a discarded run keeps its status. */
 export const isInterrupted = (

@@ -37,6 +37,7 @@ const ok = (data: unknown) =>
 
 const T01: Ticket = {
   id: "T01",
+  unblock_queued: false,
   file_name: "T01-repo.md",
   meta: {
     id: "T01",
@@ -56,6 +57,7 @@ const T01: Ticket = {
 
 const T04: Ticket = {
   id: "T04",
+  unblock_queued: false,
   file_name: "T04-db.md",
   meta: {
     id: "T04",
@@ -105,6 +107,7 @@ const T04: Ticket = {
 const T05: Ticket = {
   ...T01,
   id: "T05",
+  unblock_queued: false,
   file_name: "T05-api.md",
   meta: {
     ...T01.meta,
@@ -130,6 +133,9 @@ const DETAIL: ProjectDetail = {
   default_branch: "main",
   remote: null,
   invalid_tickets: 0,
+  ready: 0,
+  unblock_queued: 0,
+  needs_model: false,
   next_ticket: null,
   idle: null,
 };
@@ -163,6 +169,15 @@ const detailOf = (ticket: Ticket) => ({
   ...ticket,
   run: ticket.id === "T04" ? T04_RUN : null,
   attempts: ticket.id === "T04" ? [T04_ATTEMPT] : [],
+  // As the daemon judges T04: its second item was corrected by the resolver.
+  judged: ticket.done_when.map(({ text, check }, index) => ({
+    text,
+    check,
+    before: index === 1 ? "Rollback works in <b>one</b> step" : null,
+    result:
+      ticket.id === "T04" ? (["met", "not_met", null][index] ?? null) : null,
+    reason: index === 1 ? "no down step" : null,
+  })),
   history: [],
   history_hidden: 0,
   git: {
@@ -407,6 +422,10 @@ describe("ticket drawer", () => {
     ).toBeInTheDocument();
     expect(within(done).getByText("Not reviewed yet")).toBeInTheDocument();
     expect(within(done).getByText("no down step")).toBeInTheDocument();
+    // The corrected text with its verdict, and the text before it as plain text.
+    expect(
+      within(done).getByText("Before: Rollback works in <b>one</b> step"),
+    ).toBeInTheDocument();
     // Each item's check: the verdicts still match items with a marker.
     expect(within(done).getByText("Diff · not validated")).toBeInTheDocument();
     expect(within(done).getByText("Diff")).toBeInTheDocument();
@@ -510,6 +529,7 @@ describe("ticket drawer", () => {
     const T06: Ticket = {
       ...T05,
       id: "T06",
+      unblock_queued: false,
       file_name: "T06-new-thing.md",
       meta: { ...T05.meta, id: "T06", title: "New thing", depends_on: ["T01"] },
     };

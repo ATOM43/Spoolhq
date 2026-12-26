@@ -150,12 +150,10 @@ def test_it_does_not_run_unless_every_condition_holds(
     assert found(registry) == []
 
 
-def test_the_setting_is_off_and_the_limit_three_by_default(
-    project: Path, projects_dir: Path
-) -> None:
+def test_the_setting_is_off_and_the_limit_two_by_default(project: Path, projects_dir: Path) -> None:
     settings = load_project("demo", projects_dir=projects_dir)
     assert settings.run.resolve_blocks is False
-    assert settings.limits.max_resolutions == 3
+    assert settings.limits.max_resolutions == 2
 
 
 def test_the_same_block_is_never_resolved_twice(

@@ -134,12 +134,18 @@ async function emit(...events: EventEnvelope[]) {
 
 const RUNNING: PanelState = {
   kind: "running",
+  what: "Run all · T15",
+  progress: null,
   ticket: "T15",
-  step: null,
   attempt: 1,
   tab: "run",
 };
-const READY: PanelState = { kind: "ready", next: "T11", tab: "tickets" };
+const READY: PanelState = {
+  kind: "ready",
+  next: "T11",
+  after: null,
+  tab: "tickets",
+};
 
 type ReplayAt = { runId: number; attempt: number | null } | null;
 const calls = {
@@ -622,7 +628,12 @@ describe("Run tab, no active run", () => {
 
   it("gives Run next's disabled reason", async () => {
     current = currentOf(runOf({ status: "done" }), false);
-    show({ kind: "idle", reason: "All tickets done", tab: "tickets" });
+    show({
+      kind: "idle",
+      reason: "All tickets done",
+      queued: false,
+      tab: "tickets",
+    });
     const last = await screen.findByRole("region", { name: "Last run" });
     expect(
       within(last).getByRole("button", { name: "Run next" }),

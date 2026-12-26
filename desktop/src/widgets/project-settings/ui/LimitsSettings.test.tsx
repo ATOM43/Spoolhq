@@ -22,7 +22,7 @@ const REVIEWS = "Retries after a review";
 const MOST = "Most reviews per ticket";
 const RESOLVER = "Resolver actions per ticket";
 const DEFAULTS =
-  "3 retries after failed checks · 2 after a review · 6 reviews · 3 resolver actions";
+  "3 retries after failed checks · 2 after a review · 4 reviews · 2 resolver actions";
 const NEXT_START =
   /A run in progress uses this from its next start or resume\./;
 
@@ -104,14 +104,14 @@ describe("Settings tab · Limits", () => {
     settings = {
       name: "demo",
       run: { unattended: true, resolve_blocks: true },
-      limits: { gate_retries: 4, review_retries: 1, max_resolutions: 5 },
+      limits: { gate_retries: 4, review_retries: 1, max_resolutions: 3 },
     };
     await show();
     expect(
       [GATES, REVIEWS, MOST, RESOLVER].map(
         (label) => screen.getByLabelText<HTMLInputElement>(label).value,
       ),
-    ).toEqual(["4", "1", "6", "5"]);
+    ).toEqual(["4", "1", "4", "3"]);
     await type(MOST, "8");
     await save();
     await waitFor(() => {
@@ -122,14 +122,14 @@ describe("Settings tab · Limits", () => {
       limits: {
         gate_retries: 4,
         review_retries: 1,
-        max_resolutions: 5,
+        max_resolutions: 3,
         max_reviews: 8,
       },
     });
   });
 
   it("resets to the defaults, saved like any other change", async () => {
-    settings = { name: "demo", limits: { gate_retries: 9, max_reviews: 20 } };
+    settings = { name: "demo", limits: { gate_retries: 9, max_reviews: 10 } };
     await show();
     await userEvent.click(
       screen.getByRole("button", { name: "Reset to defaults" }),
@@ -141,7 +141,24 @@ describe("Settings tab · Limits", () => {
     });
     expect(sent()).toEqual({
       name: "demo",
-      limits: { gate_retries: 3, max_reviews: 6 },
+      limits: { gate_retries: 3, max_reviews: 4 },
+    });
+  });
+
+  it("saves a token budget for the ticket and shows what the daemon refuses", async () => {
+    await show();
+    const field = screen.getByLabelText("Token budget per ticket");
+    expect(field).toHaveAccessibleDescription(
+      expect.stringContaining("subscriptions included"),
+    );
+    await userEvent.type(field, "3000000");
+    await save();
+    await waitFor(() => {
+      expect(PUT).toHaveBeenCalledTimes(1);
+    });
+    expect(sent()).toEqual({
+      name: "demo",
+      agents: { budget_per_ticket: { tokens: 3_000_000 } },
     });
   });
 

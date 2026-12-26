@@ -4,8 +4,8 @@
 export const LIMITS = {
   gate_retries: { fallback: 3, min: 0, max: 10 },
   review_retries: { fallback: 2, min: 0, max: 10 },
-  max_reviews: { fallback: 6, min: 1, max: 20 },
-  max_resolutions: { fallback: 3, min: 0, max: 10 },
+  max_reviews: { fallback: 4, min: 1, max: 10 },
+  max_resolutions: { fallback: 2, min: 0, max: 3 },
 } as const;
 export type LimitKey = keyof typeof LIMITS;
 export const LIMIT_KEYS = Object.keys(LIMITS) as LimitKey[];

@@ -12,10 +12,14 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { NoteDialog, type NoteKind } from "@/features/agent-note";
-import { OpenSettingsLink, useAgentBlocker } from "@/features/settings";
+import {
+  LeaveQueueButton,
+  NoteDialog,
+  type NoteKind,
+} from "@/features/agent-note";
+import { OpenSettingsLink, useProjectAgentBlocker } from "@/features/settings";
 import { useProject } from "@/entities/project";
-import { isRunLive, useCurrentRun } from "@/entities/run";
+import { isRunLive, runsOneTicket, useCurrentRun } from "@/entities/run";
 import {
   ruleLabel,
   TicketChip,
@@ -53,7 +57,7 @@ export function PrimaryAction({
   const queryClient = useQueryClient();
   const current = useCurrentRun(project);
   const branch = useProject(project).data?.default_branch ?? "main";
-  const agent = useAgentBlocker();
+  const agent = useProjectAgentBlocker(project);
   const [note, setNote] = useState<NoteKind | null>(null);
   const [confirm, setConfirm] = useState(false);
   const refresh = () =>
@@ -122,7 +126,7 @@ export function PrimaryAction({
             ))}
           </span>
         ) : null}
-        <OpenSettingsLink reason={reason} />
+        <OpenSettingsLink reason={reason} project={project} />
         <Failure error={start.error} what="start the run" />
       </Row>
     );
@@ -141,11 +145,21 @@ export function PrimaryAction({
       </Row>
     );
   }
+  if (status === "blocked" && ticket.unblock_queued) {
+    return (
+      <Row>
+        <LeaveQueueButton project={project} ticketId={ticket.id} />
+      </Row>
+    );
+  }
   if (status === "blocked") {
+    // While Run all goes on, the ticket can wait for its turn in it.
+    const reason =
+      (runsOneTicket(current.data) ? RUN_GOING : null) ?? agent ?? pending;
     return (
       <Row>
         <ReasonButton
-          reason={agentReason}
+          reason={reason}
           onClick={() => {
             setNote("unblock");
           }}
@@ -153,7 +167,7 @@ export function PrimaryAction({
           <Unlock aria-hidden />
           Unblock
         </ReasonButton>
-        <OpenSettingsLink reason={agentReason} />
+        <OpenSettingsLink reason={reason} project={project} />
         <NoteDialog
           project={project}
           ticketId={ticket.id}
@@ -229,7 +243,7 @@ export function PrimaryAction({
         <RotateCcw aria-hidden />
         Request changes
       </ReasonButton>
-      <OpenSettingsLink reason={agentReason} />
+      <OpenSettingsLink reason={agentReason} project={project} />
       {merged}
       <Failure error={approve.error} what="merge" />
       <ConfirmDialog

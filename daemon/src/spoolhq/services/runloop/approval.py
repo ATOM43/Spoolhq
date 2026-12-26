@@ -34,12 +34,14 @@ from spoolhq.services.runloop.policy import (
     listed,
     waive,
 )
+from spoolhq.services.runloop.queue import drop
 from spoolhq.services.runloop.resolutions import resolver_changes
 from spoolhq.services.runloop.retries import record_unblock
 from spoolhq.services.runloop.setup import PLAN, exempt_paths
 from spoolhq.services.runloop.unverified import unverified_items
 from spoolhq.services.runs import (
     REJECTED_BY_USER,
+    UNBLOCK_QUEUE,
     UNBLOCKED_BY_USER,
     ArtifactName,
     Attempt,
@@ -211,7 +213,7 @@ def unblock(
             runs = run_log.list_runs(ticket_id=ticket_id, limit=1)
         if status != "blocked" or not runs or runs[0].status is not RunStatus.BLOCKED:
             raise NotBlockedError(f"{ticket_id} is {status}, not blocked")
-        said = {"user_note": note.strip()}
+        said = {"user_note": note.strip(), UNBLOCK_QUEUE: None}  # not again from the queue
         record_unblock(run_log, runs[0].id, UNBLOCKED_BY_USER, said, reset=reset_retries)
         return loop._continue(settings, workspace, run_log, runs[0], None, AttemptKind.PR_CHANGES)
 
@@ -238,6 +240,7 @@ def discard(loop: "RunLoop", project: str, ticket_id: str) -> None:
                     "was interrupted can be discarded"
                 )
             loop._manager(settings).teardown(ticket_id)
+            drop(run_log, ticket_id)
             loop._ticket_status(project, ticket_id, "ready")
         if runs:
             record_phase(run_log, runs[0].id, "discarded", f"{ticket_id} · discarded")

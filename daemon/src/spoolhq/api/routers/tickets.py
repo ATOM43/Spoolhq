@@ -32,11 +32,12 @@ from spoolhq.services.runloop import (
     GitHubPoller,
     RunLoop,
     case_counts,
+    judged_items,
     main_cases,
     main_withdrawn,
     ticket_runs,
 )
-from spoolhq.services.runs import ticket_activity
+from spoolhq.services.runs import queued_unblocks, ticket_activity
 from spoolhq.services.scheduler import NewTicket, create_ticket, deletion_warnings, edit_ticket
 from spoolhq.services.tickets import (
     Ticket,
@@ -64,8 +65,10 @@ def get_tickets(
     activity = ticket_activity(run_log(request, name))
     counts = case_counts(project, [ticket.id for ticket in listing.tickets])
     views = [TicketView.of(ticket, activity.get(ticket.id)) for ticket in listing.tickets]
+    queued = queued_unblocks(run_log(request, name))
     for view in views:
         view.acceptance_cases = counts.get(view.id)
+        view.unblock_queued = view.meta.status == "blocked" and view.id in queued
     return TicketList(
         tickets=views, invalid=[InvalidTicketView.of(invalid) for invalid in listing.invalid]
     )
@@ -113,7 +116,11 @@ def get_ticket(
     runs = ticket_runs(project, run_log(request, name), ticket_id, poller.checked_at.get(name))
     cases = main_cases(project, ticket_id)
     withdrawn = main_withdrawn(project, ticket, cases) if cases else ()
-    return TicketDetail.of_runs(TicketView.of(ticket), runs, cases, withdrawn)
+    view = TicketView.of(ticket)
+    if view.meta.status == "blocked":
+        view.unblock_queued = ticket_id in queued_unblocks(run_log(request, name))
+    judged = judged_items(project, run_log(request, name), ticket)
+    return TicketDetail.of_runs(view, runs, cases, withdrawn, judged)
 
 
 @router.put("/{ticket_id}")

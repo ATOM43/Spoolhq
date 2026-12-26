@@ -147,10 +147,17 @@ The gates, the test guard, the secret scan, the review, the retry limits and the
 
 - `limits.gate_retries` (default 3) counts gate rounds only, `limits.review_retries` (default 2) review rounds only. A gate retry doesn't reset the review counter, nor the other way round.
 - **A review round that solved everything asked before is free** (T129). A rejection is progress when none of its open points was open in the review before it in the same round: no "Done when" item with the same number that isn't met or not checked, no scope finding for the same file, and no product problem whose [`repeats`](review.md#what-earlier-reviews-asked-for) names an earlier one. Code decides this from the two stored results (`failure.progress` on the attempt). The retry after it doesn't count towards `limits.review_retries`. The first rejection of a round has no review before it to have solved, so its retry counts. Gates that fail in between change nothing.
-- `limits.max_reviews` (default 6) is the most reviews of one ticket since a person or the resolver last acted: `changes requested after 6 reviews; each solved what the one before asked for, but found something new`. It never allows fewer reviews than `1 + review_retries`, so a lower number doesn't take away retries. With `review_retries: 0` the first rejection still blocks.
+- `limits.max_reviews` (default 4) is the most reviews of one ticket since a person or the resolver last acted: `changes requested after 4 reviews; each solved what the one before asked for, but found something new`. It never allows fewer reviews than `1 + review_retries`, so a lower number doesn't take away retries. With `review_retries: 0` the first rejection still blocks.
 - The counters are the number of the run's `gate_retry` or `review_retry` attempts, without the free ones, read from the attempt rows, so a resumed run counts exactly like one that never stopped.
 - An `interrupted` attempt (cut off by a usage limit, a provider overload, a pause or a crash) never counts. The attempt that resumes it has the same kind and counts once.
-- A round (from the newest attempt a person or the resolver started) runs at most one attempt per review and one per gate retry, `max(max_reviews, 1 + review_retries) + gate_retries`, 9 by default, conflict retries included: `attempts used up: 9 of 9 (6 reviews + 3 retries after gates)`. With `limits.max_resolutions` further rounds, a ticket takes at most 36 attempts without a person by default, and 330 with every limit at its maximum.
+- A round (from the newest attempt a person or the resolver started) runs at most one attempt per review and one per gate retry, `max(max_reviews, 1 + review_retries) + gate_retries`, 7 by default, conflict retries included: `attempts used up: 7 of 7 (4 reviews + 3 retries after gates)`. Each time the resolver acts, a new round begins:
+
+  | | Attempts in a round | Rounds | Most attempts without a person |
+  | --- | --- | --- | --- |
+  | defaults | max(4, 1 + 2) + 3 = 7 | 1 + 2 | 21 |
+  | every limit at its maximum | max(10, 1 + 10) + 10 = 21 | 1 + 3 | 84 |
+
+  A project without the [block resolver](#the-block-resolver) has one round. `agents.budget_per_ticket.tokens` ends a ticket earlier, whatever the backend.
 
 ## Agent outcomes
 
@@ -236,6 +243,21 @@ The loop keeps a record of active runs (which also covers a paused run with no t
 ## `run all`
 
 `run all` loops `next_ready()` until no ticket is ready or a ticket doesn't end `done`: blocked, paused, cancelled or held for integration. It also stops before a ticket when [a role can't run](#every-role-is-checked). In [unattended mode](#unattended-mode) it carries on past blocked and held tickets.
+
+The run records what it works through (`mode` in `runs/current`): `next` or `ticket` for one ticket, `all` for `run all`, `queue` for the unblock queue. After a pause, a restart or an interruption, a resumed run goes on in the same mode, so a resumed `run all` takes the next ticket when this one is merged.
+
+## The unblock queue
+
+`POST …/run/unblock` and `spool run unblock <project> <id>…` unblock 1 to 50 tickets with one note (T130). The code is `runloop/queue.py`, over `services/runs/queue.py`.
+
+- **All or none.** Every ticket is checked first: it is blocked and its run was kept. If one isn't, the answer is 409 `not_blocked`, its `problems` name each with the reason, and nothing changes.
+- **The queue is in the run log**, as events on each ticket's blocked run, so it survives a restart. A queued ticket stays `blocked`, with `unblock_queued: true`, and gets the note and its retries back when its turn comes.
+- **Order.** The worker takes the queued tickets first, in plan order, whoever put them there: `run all` started by hand takes them too. Then, with `then: "run_all"`, it goes on as [`run all`](#run-all); with `stop` it ends when the queue is empty.
+- **While a run is going.** `run all` and a queue accept more tickets: they run before the next ready one. `run_all` turns a running queue into `run all`; `stop` never shortens a `run all`. While a single ticket runs, the call is refused as before.
+- **A ticket leaves the queue when its turn comes**, so one that blocks again isn't taken twice. Then the run stops as `run all` does, and what is left stays queued; in [unattended mode](#unattended-mode) it goes on with the next. Ceilings, the check of the roles, pause, resume and cancel are those of `run all`.
+- **Taking one out:** `DELETE …/run/unblock/{id}`; discarding the ticket or unblocking it alone does it too.
+
+Unblocking skips no gate, review or merge rule.
 
 ## Unattended mode
 
@@ -364,8 +386,9 @@ All routes need the token. Unknown projects, runs and tickets give 404; refusals
 | `POST /api/projects/{name}/tickets/{id}/approve` (alias `/integrate`) | integrate a ticket waiting in `awaiting_approval` ([merge policy](merge-policy.md#local-approval)) |
 | `POST /api/projects/{name}/tickets/{id}/reject` `{"note": "..."}` | send a waiting ticket back with a note: a `pr_changes` attempt whose prompt has it (a missing or empty note is 422, a blank one 409) |
 | `POST /api/projects/{name}/tickets/{id}/unblock` `{"note": "...", "reset_retries": true}` | continue a blocked ticket's run in its kept worktree: a `pr_changes` attempt with the note (409 `not_blocked` otherwise). With `reset_retries` (the default) the run's gate and review retries count again from zero; without it the earlier ones still count, so the next failure blocks again |
+| `POST /api/projects/{name}/run/unblock` `{"tickets": [...], "note": "...", "reset_retries": true, "then": "run_all"}` | unblock several, one after another ([the queue](#the-unblock-queue)); `DELETE …/run/unblock/{id}` takes one out |
 | `POST /api/projects/{name}/tickets/{id}/discard` | discard an interrupted or blocked ticket's worktree |
-| `GET /api/projects/{name}/runs/current` | `active`, `working`, the active (else latest) run, its attempts, tokens and phase lines, and `last_merged` (`ticket_id`, full `commit`, `tag` of the latest finished integration, or `null`) |
+| `GET /api/projects/{name}/runs/current` | `active`, `working`, `mode`, the active (else latest) run, its attempts, tokens and phase lines, and `last_merged` (`ticket_id`, full `commit`, `tag` of the latest finished integration, or `null`) |
 
 ```sh
 spool run next <project> [<ticket>]     # start, then follow: one line per phase change
@@ -373,6 +396,7 @@ spool run all <project>
 spool run pause|resume|cancel <project> [--run <id>]
 spool run approve <project> <ticket>    # alias: spool run integrate
 spool run reject <project> <ticket> --note "<what should change>"
+spool run unblock <project> <ticket>... --note "<what changed>" [--then run-all|stop] [--no-reset-retries]
 spool run discard <project> <ticket>
 spool run status <project>              # or: no active run in 'demo'
 spool run follow-ups <project>          # edge cases the reviews of merged tickets let through

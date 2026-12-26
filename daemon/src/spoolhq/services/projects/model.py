@@ -153,7 +153,7 @@ class Limits(_Strict):
     review_retries: int = Field(default=2, ge=0, le=10)
     """A retry after a review that found everything solved the one before asked for is free
     (T129)."""
-    max_reviews: int = Field(default=6, ge=1, le=20)
+    max_reviews: int = Field(default=4, ge=1, le=10)
     """The most reviews of one ticket since a person or the resolver last acted; never fewer
     than ``1 + review_retries`` (T129)."""
     max_usage_pause_h: int = Field(default=24, ge=1, le=720)
@@ -161,7 +161,7 @@ class Limits(_Strict):
     max_overload_resumes: int = Field(default=3, ge=0, le=10)
     """Automatic resumes after a provider overload, in a row, before the run waits for a
     person (T91)."""
-    max_resolutions: int = Field(default=3, ge=0, le=10)
+    max_resolutions: int = Field(default=2, ge=0, le=3)
     """How many times the block resolver may act on one ticket, ever (T95)."""
 
 

@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from spoolhq.core.daemon_lock import DaemonLock
 from spoolhq.services.agents import AgentRunner
@@ -16,13 +16,18 @@ from spoolhq.services.git import CommitFiles, GitError, Worktree, WorktreeManage
 from spoolhq.services.notes import NotesHome, notes_home
 from spoolhq.services.projects import Agents as AgentSettings
 from spoolhq.services.projects import Project, ProjectError
-from spoolhq.services.runs import Attempt, EventKind, Run, RunLog, Usage, utc_now
+from spoolhq.services.runs import RUN_MODE, Attempt, EventKind, Run, RunLog, Usage, utc_now
 from spoolhq.services.scheduler import SchedulerError
 from spoolhq.services.tickets import Ticket, TicketError
 
 if TYPE_CHECKING:
     from spoolhq.services.runloop.integrator import Integrator
     from spoolhq.services.runloop.unattended import Session
+
+
+Mode = Literal["next", "ticket", "all", "queue"]
+"""What a run works through: the next ready ticket, one ticket, every queued and then every
+ready ticket, or only the tickets that wait to be unblocked (T130)."""
 
 
 class GatesFn(Protocol):
@@ -81,6 +86,19 @@ class NotBlockedError(RunLoopError):
     """Unblock asked for a ticket that is not blocked."""
 
     code = "not_blocked"
+
+
+class WorktreeGoneError(RunLoopError):
+    """A kept run can't go on without its worktree; its ticket is blocked."""
+
+
+class CannotUnblockError(NotBlockedError):
+    """Several tickets were to be unblocked and some can't be; nothing changed."""
+
+    def __init__(self, problems: Mapping[str, str]) -> None:
+        self.problems = dict(problems)
+        """Why, by ticket id."""
+        super().__init__("nothing was unblocked: " + "; ".join(self.problems.values()))
 
 
 @dataclass(frozen=True)
@@ -196,6 +214,13 @@ class Active:
     lock: DaemonLock | None = None
     session: "Session | None" = None
     """Set for an unattended ``run all``; stored on its run (``Session.save``)."""
+    mode: Mode = "ticket"
+    ending: bool = False
+    """The worker found nothing more to run, so it takes no further ticket."""
+
+    def goes_on(self) -> bool:
+        """Whether it takes another ticket after this one."""
+        return self.mode in ("all", "queue")
 
 
 @dataclass(frozen=True)
@@ -221,16 +246,24 @@ class Current:
     """``(event id, line)`` for each phase change of ``run``."""
     last_merged: Merged | None = None
     """The most recently finished integration in the project, if any."""
+    mode: Mode | None = None
+    """What ``run`` works through; None without a run, or for one from before T130."""
 
 
 def record_phase(
-    run_log: RunLog, run_id: int, name: str, text: str, attempt: Attempt | None = None
+    run_log: RunLog,
+    run_id: int,
+    name: str,
+    text: str,
+    attempt: Attempt | None = None,
+    mode: Mode | None = None,
 ) -> None:
-    """Append a ``run.phase`` event; ``text`` is the line ``spool run`` prints."""
+    """Append a ``run.phase`` event; ``text`` is the line ``spool run`` prints. ``mode``
+    says what the run works through from here on."""
     run_log.append_event(
         run_id,
         EventKind.RUN_PHASE,
-        {"phase": name, "text": text},
+        {"phase": name, "text": text, **({RUN_MODE: mode} if mode else {})},
         attempt_id=attempt.id if attempt is not None else None,
     )
 

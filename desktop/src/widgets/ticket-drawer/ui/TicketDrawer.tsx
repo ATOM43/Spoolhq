@@ -137,7 +137,10 @@ function Drawer({
         {ticket && status ? (
           <>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-              <TicketStatusBadge status={status} />
+              <TicketStatusBadge
+                status={status}
+                queued={ticket.unblock_queued}
+              />
               <span className="text-ink-muted">
                 {detail.data?.ticket.run?.pr_number != null
                   ? `GitHub mode · PR #${String(detail.data.ticket.run.pr_number)}`
@@ -261,8 +264,8 @@ function Columns({
         </DetailState>
       </Section>
       <ReadSections
-        project={project}
         ticket={ticket}
+        judged={data?.judged}
         all={all}
         onOpen={onOpen}
       />

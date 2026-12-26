@@ -459,6 +459,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{name}/run/unblock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unblock Tickets
+         * @description Unblock several tickets with one note: they run in plan order, before the next ready
+         *     ticket of an active ``run/all``. The active run. 409 ``not_blocked`` lists each ticket
+         *     that can't be unblocked in ``problems``, and nothing changes.
+         */
+        post: operations["unblock_tickets_api_projects__name__run_unblock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/run/unblock/{ticket_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Leave Unblock Queue
+         * @description Take a ticket out of the unblock queue; it stays blocked.
+         */
+        delete: operations["leave_unblock_queue_api_projects__name__run_unblock__ticket_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{name}/run/pause": {
         parameters: {
             query?: never;
@@ -1031,6 +1073,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Default Models
+         * @description The same suggestions without a project, for the default of new ones.
+         */
+        get: operations["default_models_api_agents_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Default Model
+         * @description ``…/agents/test`` without a project, for the default of new ones.
+         */
+        post: operations["test_default_model_api_agents_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{name}/agents/models": {
         parameters: {
             query?: never;
@@ -1105,6 +1187,31 @@ export interface paths {
          *     Keys left out of the body keep their current value.
          */
         put: operations["put_desktop_api_settings_desktop_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Agent Defaults
+         * @description The backend and model a new project starts with.
+         */
+        get: operations["get_agent_defaults_api_settings_agents_get"];
+        /**
+         * Put Agent Defaults
+         * @description Save ``[agents]`` in ``config.toml``, both keys (null takes one out). Existing
+         *     projects keep what they have.
+         */
+        put: operations["put_agent_defaults_api_settings_agents_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1320,6 +1427,27 @@ export interface components {
              * @default false
              */
             replace: boolean;
+        };
+        /**
+         * AgentDefaults
+         * @description ``[agents]`` in ``config.toml``: what a new project starts with. Copied into its
+         *     ``project.yaml`` when it is created; changing it never changes an existing project.
+         */
+        AgentDefaults: {
+            /** Default Backend */
+            default_backend?: string | null;
+            /** Default Model */
+            default_model?: string | null;
+        };
+        /**
+         * AgentDefaultsUpdate
+         * @description ``PUT /api/settings/agents``, checked like ``project.yaml``'s; null means none.
+         */
+        AgentDefaultsUpdate: {
+            /** Default Backend */
+            default_backend?: string | null;
+            /** Default Model */
+            default_model?: string | null;
         };
         /**
          * AgentTest
@@ -1639,6 +1767,8 @@ export interface components {
              * @default 0
              */
             latest_seq: number;
+            /** Mode */
+            mode?: ("next" | "ticket" | "all" | "queue") | null;
         };
         /** DaemonSettings */
         DaemonSettings: {
@@ -2216,6 +2346,22 @@ export interface components {
             rollback: components["schemas"]["RollbackView"] | null;
         };
         /**
+         * JudgedItemView
+         * @description A "Done when" item as it is judged. The texts are untrusted.
+         */
+        JudgedItemView: {
+            /** Text */
+            text: string;
+            /** Before */
+            before: string | null;
+            /** Check */
+            check: string | null;
+            /** Result */
+            result: ("met" | "not_met" | "not_checked") | null;
+            /** Reason */
+            reason: string | null;
+        };
+        /**
          * LastTest
          * @description The last Test, kept so Settings (and T84's dropdown) can show it without probing.
          */
@@ -2469,7 +2615,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "schema" | "unknown_dependency" | "cycle" | "missing_done_when" | "estimate_too_high" | "unknown_screen";
+            code: "schema" | "unknown_dependency" | "cycle" | "missing_done_when" | "estimate_too_high" | "broad_glob" | "unknown_screen";
             /** Message */
             message: string;
             /** Field */
@@ -2577,7 +2723,24 @@ export interface components {
             invalid_tickets: number;
             /** Next Ticket */
             next_ticket?: string | null;
+            /**
+             * Ready
+             * @default 0
+             */
+            ready: number;
+            /**
+             * Unblock Queued
+             * @default 0
+             */
+            unblock_queued: number;
             idle?: components["schemas"]["IdleView"] | null;
+            /** Agents Problem */
+            agents_problem?: string | null;
+            /**
+             * Needs Model
+             * @default false
+             */
+            needs_model: boolean;
         };
         /** ProjectSummary */
         ProjectSummary: {
@@ -3051,6 +3214,11 @@ export interface components {
             warnings?: string[] | null;
             /** Acceptance Cases */
             acceptance_cases?: number | null;
+            /**
+             * Unblock Queued
+             * @default false
+             */
+            unblock_queued: boolean;
             run: components["schemas"]["RunView"] | null;
             /** Attempts */
             attempts: components["schemas"]["TicketAttemptView"][];
@@ -3068,6 +3236,11 @@ export interface components {
              * @default []
              */
             unverified: components["schemas"]["UnverifiedView"][];
+            /**
+             * Judged
+             * @default []
+             */
+            judged: components["schemas"]["JudgedItemView"][];
             /**
              * History
              * @default []
@@ -3175,6 +3348,11 @@ export interface components {
             warnings?: string[] | null;
             /** Acceptance Cases */
             acceptance_cases?: number | null;
+            /**
+             * Unblock Queued
+             * @default false
+             */
+            unblock_queued: boolean;
         };
         /** TicketsSaved */
         TicketsSaved: {
@@ -3288,6 +3466,27 @@ export interface components {
             content: string;
             /** Read Only */
             read_only?: string | null;
+        };
+        /**
+         * UnblockSeveral
+         * @description The blocked tickets to go on with, all with the same note.
+         */
+        UnblockSeveral: {
+            /** Note */
+            note: string;
+            /** Tickets */
+            tickets: string[];
+            /**
+             * Reset Retries
+             * @default true
+             */
+            reset_retries: boolean;
+            /**
+             * Then
+             * @default run_all
+             * @enum {string}
+             */
+            then: "run_all" | "stop";
         };
         /**
          * UnverifiedView
@@ -4554,6 +4753,74 @@ export interface operations {
             };
         };
     };
+    unblock_tickets_api_projects__name__run_unblock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnblockSeveral"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunView"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    leave_unblock_queue_api_projects__name__run_unblock__ticket_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+                /** @description Ticket id, like T04. */
+                ticket_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     pause_run_api_projects__name__run_pause_post: {
         parameters: {
             query?: {
@@ -5779,6 +6046,70 @@ export interface operations {
             };
         };
     };
+    default_models_api_agents_models_get: {
+        parameters: {
+            query: {
+                backend: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelSuggestions"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    test_default_model_api_agents_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentTest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTestResult"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     models_api_projects__name__agents_models_get: {
         parameters: {
             query: {
@@ -5899,6 +6230,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DesktopSettings"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_agent_defaults_api_settings_agents_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentDefaults"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_agent_defaults_api_settings_agents_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentDefaultsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentDefaults"];
                 };
             };
             /** @description An error. */

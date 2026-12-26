@@ -11,6 +11,7 @@ from spoolhq.services.runloop.history import History, ticket_history
 from spoolhq.services.runloop.integration import last_merged, tag_name
 from spoolhq.services.runloop.machine import retries_used
 from spoolhq.services.runloop.model import Current
+from spoolhq.services.runloop.queue import stored_mode
 from spoolhq.services.runloop.resolutions import Resolution, ticket_resolutions
 from spoolhq.services.runloop.unverified import Unverified, unverified_items
 from spoolhq.services.runs import (
@@ -115,9 +116,13 @@ def ticket_runs(
 def current(
     run_log: RunLog, project: str, active: bool, working: bool, run_id: int | None
 ) -> Current:
-    """``runs/current``: the active run ``run_id``, else the project's latest run."""
-    runs = [run_log.get_run(run_id)] if run_id is not None else run_log.list_runs(limit=1)
-    run = runs[0] if runs else None
+    """``runs/current``: the active run ``run_id``, else the one that ended last (an older
+    run that was unblocked ends after newer ones)."""
+    if run_id is not None:
+        run: Run | None = run_log.get_run(run_id)
+    else:
+        recent = run_log.list_runs(limit=50)
+        run = max(recent, key=lambda r: (r.ended_at or r.started_at, r.id), default=None)
     if run is None:
         return Current(project, False, False, None, 0, None, ())
     events = run_log.events_since(0, run_id=run.id, limit=100_000)
@@ -134,4 +139,5 @@ def current(
             if event.kind is EventKind.RUN_PHASE
         ),
         last_merged=last_merged(run_log),
+        mode=stored_mode(run_log, run),
     )

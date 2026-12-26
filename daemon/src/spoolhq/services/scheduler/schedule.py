@@ -50,12 +50,18 @@ def next_ready(tickets: Sequence[Ticket]) -> Ticket | None:
 
     Raises PlanError if what could run is invalid (``require_runnable``).
     """
+    return next(iter(all_ready(tickets)), None)
+
+
+def all_ready(tickets: Sequence[Ticket]) -> list[Ticket]:
+    """Every ticket ``next_ready`` could give now, in its order."""
     require_runnable(tickets)
     statuses = _statuses(tickets)
-    for ticket in sort_tickets(tickets):
-        if ticket.meta.status == "ready" and not _unmet(ticket, statuses):
-            return ticket
-    return None
+    return [
+        ticket
+        for ticket in sort_tickets(tickets)
+        if ticket.meta.status == "ready" and not _unmet(ticket, statuses)
+    ]
 
 
 def _ids(tickets: Sequence[Ticket], status: TicketStatus) -> tuple[str, ...]:

@@ -12,7 +12,10 @@ import { TicketDrawer } from "./TicketDrawer";
 
 vi.mock("@/shared/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/shared/api")>();
-  return { ...actual, api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn() } };
+  return {
+    ...actual,
+    api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() },
+  };
 });
 
 type Init = {
@@ -22,6 +25,9 @@ type Init = {
 type Handler = (path: string, init: Init) => unknown;
 const GET = vi.mocked(api.GET) as unknown as ReturnType<typeof vi.fn<Handler>>;
 const POST = vi.mocked(api.POST) as unknown as ReturnType<
+  typeof vi.fn<Handler>
+>;
+const DELETE = vi.mocked(api.DELETE) as unknown as ReturnType<
   typeof vi.fn<Handler>
 >;
 const PUT = vi.mocked(api.PUT) as unknown as ReturnType<typeof vi.fn<Handler>>;
@@ -48,6 +54,7 @@ const ticket = (
   depends_on: string[] = [],
 ): Ticket => ({
   id,
+  unblock_queued: false,
   file_name: `${id}-x.md`,
   meta: {
     id,
@@ -117,6 +124,8 @@ let state: {
   runs: Record<string, Partial<TicketDetail>>;
   etags: Record<string, string>;
   active: boolean;
+  mode: string | null;
+  waiting: number;
   ready: boolean;
   /** Attempt reports by name; a missing one is 404 `not_ready`. */
   reports: Partial<Record<"gates" | "review", unknown>>;
@@ -192,6 +201,8 @@ function reset() {
     },
     etags: {},
     active: false,
+    mode: null,
+    waiting: 0,
     ready: true,
     reports: { gates: FAILED_GATES },
   };
@@ -217,12 +228,19 @@ beforeEach(() => {
   GET.mockImplementation((path, init) => {
     switch (path) {
       case "/api/projects/{name}":
-        return ok({ name: "demo", default_branch: "main", remote: null });
+        return ok({
+          name: "demo",
+          default_branch: "main",
+          remote: null,
+          ready: state.waiting,
+          unblock_queued: 0,
+        });
       case "/api/projects/{name}/runs/current":
         // A run that is going has a run row, as the daemon answers it.
         return ok({
           active: state.active,
           run: state.active ? { kind: "ticket", status: "running" } : null,
+          mode: state.mode,
           phases: [],
         });
       case "/api/projects/{name}/tickets":
@@ -257,6 +275,7 @@ beforeEach(() => {
     throw new Error(`unexpected GET ${path}`);
   });
   POST.mockImplementation(() => ok({}));
+  DELETE.mockImplementation(() => ok(undefined));
   PUT.mockImplementation((_path, init) => {
     const id = init.params.path.ticket_id ?? "";
     const etag = state.etags[id] ?? `"${id}-1"`;
@@ -449,13 +468,13 @@ describe("note to the agent", () => {
       dialog.getByRole("checkbox", { name: "Reset retry count" }),
     ).toBeChecked();
     expect(
-      await dialog.findByText("Starts attempt 4 of 9 · 2 review retries left"),
+      await dialog.findByText("Starts attempt 4 of 7 · 2 review retries left"),
     ).toBeVisible();
     await userEvent.click(
       dialog.getByRole("checkbox", { name: "Reset retry count" }),
     );
     expect(
-      dialog.getByText("Starts attempt 4 of 9 · 1 review retry left"),
+      dialog.getByText("Starts attempt 4 of 7 · 1 review retry left"),
     ).toBeVisible();
     await userEvent.click(
       dialog.getByRole("checkbox", { name: "Reset retry count" }),
@@ -476,6 +495,97 @@ describe("note to the agent", () => {
       },
     );
     expect(onShowRun).toHaveBeenCalled();
+  });
+
+  const unblock = async () => {
+    const { drawer } = show("T04");
+    await userEvent.click(
+      await drawer.findByRole("button", { name: "Unblock" }),
+    );
+    return within(screen.getByRole("dialog", { name: "Unblock T04" }));
+  };
+  const several = (then: string) => [
+    "/api/projects/{name}/run/unblock",
+    {
+      params: { path: { name: "demo" } },
+      body: { tickets: ["T04"], note: "go", reset_retries: true, then },
+    },
+  ];
+
+  it("continues with Run all by default when another ticket is ready", async () => {
+    state.waiting = 2;
+    const dialog = await unblock();
+    expect(
+      dialog.getByRole("checkbox", { name: "Then continue with Run all" }),
+    ).toBeChecked();
+    await userEvent.type(dialog.getByRole("textbox"), "go");
+    await userEvent.click(
+      dialog.getByRole("button", { name: "Start new attempt" }),
+    );
+    expect(POST).toHaveBeenCalledWith(...several("run_all"));
+  });
+
+  it("waits for its turn while Run all is going", async () => {
+    state.active = true;
+    state.mode = "all";
+    const dialog = await unblock();
+    expect(
+      dialog.getByText(
+        "Run all is going: this ticket runs before the next ready one.",
+      ),
+    ).toBeVisible();
+    await userEvent.type(dialog.getByRole("textbox"), "go");
+    await userEvent.click(
+      dialog.getByRole("button", { name: "Unblock in its turn" }),
+    );
+    expect(POST).toHaveBeenCalledWith(...several("stop"));
+  });
+
+  it("is refused while a single ticket runs", async () => {
+    state.active = true;
+    state.mode = "ticket";
+    const { drawer } = show("T04");
+    await vi.waitFor(() => {
+      expect(drawer.getByRole("button", { name: "Unblock" })).toBeDisabled();
+    });
+  });
+
+  it("a queued ticket says so and can be taken out", async () => {
+    state.tickets = state.tickets.map((t) =>
+      t.id === "T04" ? { ...t, unblock_queued: true } : t,
+    );
+    const { drawer } = show("T04");
+    expect(
+      await drawer.findByText("Blocked · waits for its turn"),
+    ).toBeVisible();
+    expect(drawer.queryByRole("button", { name: "Unblock" })).toBeNull();
+    await userEvent.click(
+      drawer.getByRole("button", { name: "Take out of the queue" }),
+    );
+    expect(DELETE).toHaveBeenCalledWith(
+      "/api/projects/{name}/run/unblock/{ticket_id}",
+      { params: { path: { name: "demo", ticket_id: "T04" } } },
+    );
+  });
+
+  it("edits the deletion list of a blocked ticket", async () => {
+    const { drawer } = show("T04");
+    await userEvent.click(await drawer.findByRole("button", { name: "Edit" }));
+    await userEvent.click(drawer.getByRole("button", { name: "Add glob" }));
+    const row = drawer.getByRole("textbox", { name: "Glob 1" });
+    await userEvent.type(row, "**/x.py");
+    expect(row).toBeInvalid();
+    await userEvent.clear(row);
+    await userEvent.type(row, "backend/tests/test_items*.py");
+    await userEvent.click(drawer.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => {
+      expect(PUT).toHaveBeenCalledTimes(1);
+    });
+    const init = PUT.mock.calls[0]?.[1] as { body: Ticket };
+    expect(init.body.meta.allow_deletions).toEqual([
+      "backend/tests/test_items*.py",
+    ]);
+    expect(init.body.meta.status).toBe("blocked");
   });
 
   it("requests changes with the note", async () => {

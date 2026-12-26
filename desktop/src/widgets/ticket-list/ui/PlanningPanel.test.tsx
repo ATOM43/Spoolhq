@@ -128,6 +128,7 @@ const read = (seconds: number, path: string) =>
 function ticket(id: string, status: TicketStatus): Ticket {
   return {
     id,
+    unblock_queued: false,
     file_name: `${id}-x.md`,
     meta: {
       id,
@@ -161,6 +162,9 @@ const PROJECT: ProjectDetail = {
   default_branch: "main",
   remote: null,
   invalid_tickets: 0,
+  ready: 0,
+  unblock_queued: 0,
+  needs_model: false,
   next_ticket: null,
   idle: null,
 };

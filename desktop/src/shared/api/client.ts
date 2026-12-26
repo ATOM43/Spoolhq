@@ -133,6 +133,7 @@ export function replyError(reply: DaemonReply): DaemonError | null {
     field: typeof error.field === "string" ? error.field : null,
     etag: typeof error.etag === "string" ? error.etag : null,
     current: error.current ?? null,
+    ...(error.problems ? { problems: error.problems } : {}),
   });
 }
 

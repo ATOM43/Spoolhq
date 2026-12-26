@@ -8,7 +8,7 @@ import {
   type Plan,
 } from "@/entities/plan";
 import type { Ticket } from "@/entities/ticket";
-import { OpenSettingsLink, useAgentBlocker } from "@/features/settings";
+import { OpenSettingsLink, useProjectAgentBlocker } from "@/features/settings";
 import { formatTime, timeAgo } from "@/shared/lib";
 import { ConfirmDialog, ReasonButton, showToast } from "@/shared/ui";
 
@@ -119,7 +119,7 @@ export function PlanBanner({
   const [confirm, setConfirm] = useState<"approve" | "replan" | null>(null);
   const approve = useApprovePlan(project);
   const generate = useGeneratePlan(project);
-  const agent = useAgentBlocker();
+  const agent = useProjectAgentBlocker(project);
   const problems = plan.problems;
   // Never blocking: criteria with no concrete value (T69), no interface (T83), or
   // items written before each said how it is checked.
@@ -309,7 +309,7 @@ export function PlanBanner({
           Approve plan
         </ReasonButton>
       </div>
-      <OpenSettingsLink reason={agent} />
+      <OpenSettingsLink reason={agent} project={project} />
       <ConfirmDialog
         open={confirm === "approve"}
         title={`Approve ${count}?`}

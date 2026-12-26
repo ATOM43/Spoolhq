@@ -24,7 +24,7 @@ import {
   type Ticket,
   type TicketStatus,
 } from "@/entities/ticket";
-import { OpenSettingsLink, useAgentBlocker } from "@/features/settings";
+import { OpenSettingsLink, useProjectAgentBlocker } from "@/features/settings";
 import {
   Button,
   EmptyState,
@@ -40,6 +40,7 @@ import {
   phases,
   type Filters,
 } from "../model/groups";
+import { BlockedBar } from "./BlockedBar";
 import { FollowUps } from "./FollowUps";
 import { PlanBanner } from "./PlanBanner";
 import { PlanningPanel } from "./PlanningPanel";
@@ -212,6 +213,7 @@ function Board({
           onOpenUiSpec={onOpenUiSpec}
         />
       ) : null}
+      <BlockedBar project={project.name} tickets={tickets} />
       <div className="flex flex-wrap items-center gap-3">
         <Input
           type="search"
@@ -299,6 +301,7 @@ function Board({
                 {group.tickets.map((ticket) => (
                   <TicketRow
                     key={ticket.file_name}
+                    project={project.name}
                     ticket={ticket}
                     statusOf={(id) => statuses.get(id)}
                     next={project.next_ticket === ticket.id}
@@ -383,7 +386,7 @@ function Group({
 
 function NoPlan({ project, add }: { project: string; add: ReactNode }) {
   const generate = useGeneratePlan(project);
-  const agent = useAgentBlocker();
+  const agent = useProjectAgentBlocker(project);
   const blocker = generate.isPending ? "Starting the planner…" : agent;
   return (
     <EmptyState
@@ -411,7 +414,7 @@ function NoPlan({ project, add }: { project: string; add: ReactNode }) {
             </ReasonButton>
             {add}
           </span>
-          <OpenSettingsLink reason={agent} />
+          <OpenSettingsLink reason={agent} project={project} />
         </span>
       }
     />

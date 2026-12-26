@@ -23,7 +23,7 @@ export {
   type LoadProgress,
   type RunEvent,
 } from "./model/events";
-export { isInterrupted, isRunLive } from "./model/live";
+export { goesOn, isInterrupted, isRunLive, runsOneTicket } from "./model/live";
 export { toolTarget } from "./model/target";
 export { useRunHistory, type RunRow } from "./model/history";
 export { runOutcome } from "./model/outcome";

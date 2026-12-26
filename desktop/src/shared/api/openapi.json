@@ -1528,6 +1528,117 @@
         }
       }
     },
+    "/api/projects/{name}/run/unblock": {
+      "post": {
+        "summary": "Unblock Tickets",
+        "description": "Unblock several tickets with one note: they run in plan order, before the next ready\nticket of an active ``run/all``. The active run. 409 ``not_blocked`` lists each ticket\nthat can't be unblocked in ``problems``, and nothing changes.",
+        "operationId": "unblock_tickets_api_projects__name__run_unblock_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnblockSeveral"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{name}/run/unblock/{ticket_id}": {
+      "delete": {
+        "summary": "Leave Unblock Queue",
+        "description": "Take a ticket out of the unblock queue; it stays blocked.",
+        "operationId": "leave_unblock_queue_api_projects__name__run_unblock__ticket_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          },
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^T\\d{2,3}$",
+              "description": "Ticket id, like T04.",
+              "title": "Ticket Id"
+            },
+            "description": "Ticket id, like T04."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{name}/run/pause": {
       "post": {
         "summary": "Pause Run",
@@ -3634,6 +3745,95 @@
         ]
       }
     },
+    "/api/agents/models": {
+      "get": {
+        "summary": "Default Models",
+        "description": "The same suggestions without a project, for the default of new ones.",
+        "operationId": "default_models_api_agents_models_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "backend",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Backend"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelSuggestions"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/test": {
+      "post": {
+        "summary": "Test Default Model",
+        "description": "``…/agents/test`` without a project, for the default of new ones.",
+        "operationId": "test_default_model_api_agents_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentTest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTestResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/projects/{name}/agents/models": {
       "get": {
         "summary": "Models",
@@ -3820,6 +4020,82 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DesktopSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/settings/agents": {
+      "get": {
+        "summary": "Get Agent Defaults",
+        "description": "The backend and model a new project starts with.",
+        "operationId": "get_agent_defaults_api_settings_agents_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentDefaults"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Put Agent Defaults",
+        "description": "Save ``[agents]`` in ``config.toml``, both keys (null takes one out). Existing\nprojects keep what they have.",
+        "operationId": "put_agent_defaults_api_settings_agents_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentDefaultsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentDefaults"
                 }
               }
             }
@@ -4423,6 +4699,66 @@
           "content"
         ],
         "title": "AddUiReference"
+      },
+      "AgentDefaults": {
+        "properties": {
+          "default_backend": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Backend"
+          },
+          "default_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Model"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AgentDefaults",
+        "description": "``[agents]`` in ``config.toml``: what a new project starts with. Copied into its\n``project.yaml`` when it is created; changing it never changes an existing project."
+      },
+      "AgentDefaultsUpdate": {
+        "properties": {
+          "default_backend": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Backend"
+          },
+          "default_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Model"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AgentDefaultsUpdate",
+        "description": "``PUT /api/settings/agents``, checked like ``project.yaml``'s; null means none."
       },
       "AgentTest": {
         "properties": {
@@ -5387,6 +5723,23 @@
             "type": "integer",
             "title": "Latest Seq",
             "default": 0
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "next",
+                  "ticket",
+                  "all",
+                  "queue"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
           }
         },
         "type": "object",
@@ -6981,6 +7334,73 @@
         ],
         "title": "JobView"
       },
+      "JudgedItemView": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "check": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "met",
+                  "not_met",
+                  "not_checked"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "before",
+          "check",
+          "result",
+          "reason"
+        ],
+        "title": "JudgedItemView",
+        "description": "A \"Done when\" item as it is judged. The texts are untrusted."
+      },
       "LastTest": {
         "properties": {
           "at": {
@@ -7671,6 +8091,7 @@
               "cycle",
               "missing_done_when",
               "estimate_too_high",
+              "broad_glob",
               "unknown_screen"
             ],
             "title": "Code"
@@ -7981,6 +8402,16 @@
             ],
             "title": "Next Ticket"
           },
+          "ready": {
+            "type": "integer",
+            "title": "Ready",
+            "default": 0
+          },
+          "unblock_queued": {
+            "type": "integer",
+            "title": "Unblock Queued",
+            "default": 0
+          },
           "idle": {
             "anyOf": [
               {
@@ -7990,6 +8421,22 @@
                 "type": "null"
               }
             ]
+          },
+          "agents_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agents Problem"
+          },
+          "needs_model": {
+            "type": "boolean",
+            "title": "Needs Model",
+            "default": false
           }
         },
         "type": "object",
@@ -9592,6 +10039,11 @@
             ],
             "title": "Acceptance Cases"
           },
+          "unblock_queued": {
+            "type": "boolean",
+            "title": "Unblock Queued",
+            "default": false
+          },
           "run": {
             "anyOf": [
               {
@@ -9647,6 +10099,14 @@
             },
             "type": "array",
             "title": "Unverified",
+            "default": []
+          },
+          "judged": {
+            "items": {
+              "$ref": "#/components/schemas/JudgedItemView"
+            },
+            "type": "array",
+            "title": "Judged",
             "default": []
           },
           "history": {
@@ -10014,6 +10474,11 @@
               }
             ],
             "title": "Acceptance Cases"
+          },
+          "unblock_queued": {
+            "type": "boolean",
+            "title": "Unblock Queued",
+            "default": false
           }
         },
         "type": "object",
@@ -10406,6 +10871,47 @@
           "content"
         ],
         "title": "UiSpecText"
+      },
+      "UnblockSeveral": {
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 100000,
+            "minLength": 1,
+            "title": "Note"
+          },
+          "tickets": {
+            "items": {
+              "type": "string",
+              "pattern": "^T\\d{2,3}$"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Tickets"
+          },
+          "reset_retries": {
+            "type": "boolean",
+            "title": "Reset Retries",
+            "default": true
+          },
+          "then": {
+            "type": "string",
+            "enum": [
+              "run_all",
+              "stop"
+            ],
+            "title": "Then",
+            "default": "run_all"
+          }
+        },
+        "type": "object",
+        "required": [
+          "note",
+          "tickets"
+        ],
+        "title": "UnblockSeveral",
+        "description": "The blocked tickets to go on with, all with the same note."
       },
       "UnverifiedView": {
         "properties": {

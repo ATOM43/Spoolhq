@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ProjectDetail } from "@/entities/project";
 import type { CurrentRun } from "@/entities/run";
-import { api } from "@/shared/api";
+import { api, queryKeys } from "@/shared/api";
 
 import { formatUsage, guidance, panelState } from "../model/state";
 import { RunControls } from "./RunControls";
@@ -35,6 +35,9 @@ function project(extra: Partial<ProjectDetail> = {}): ProjectDetail {
     default_branch: "main",
     remote: null,
     invalid_tickets: 0,
+    ready: 0,
+    unblock_queued: 0,
+    needs_model: false,
     next_ticket: null,
     idle: null,
     remaining_h: 3,
@@ -79,8 +82,12 @@ function show(
   run: CurrentRun | undefined,
   planning = false,
 ) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity } },
+  });
+  client.setQueryData(queryKeys.project("demo"), detail);
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <RunControls
         project="demo"
         state={panelState(detail, run, planning)}
@@ -173,11 +180,52 @@ describe("run controls", () => {
     });
   });
 
-  it("running: shows the step, Pause, and Cancel through a confirm", async () => {
-    show(project({ run_state: "running" }), current({}));
+  it.each([
+    ["all", "Run all · T15 · attempt 2 · 1 of 3 merged"],
+    ["queue", "Unblock queue · T15 · attempt 2"],
+    ["next", "T15 only · attempt 2"],
+    ["ticket", "T15 only · attempt 2"],
+  ] as const)("running with mode %s says %s", (mode, text) => {
+    show(project({ done: 1 }), { ...current({}), mode });
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it("after a single ticket: says that others are ready; not after Run all", () => {
+    const done = current({ status: "done", ticket_id: "T20" }, false);
+    const text = "T20 finished. 3 tickets are ready.";
+    const ready = project({ ready: 3, next_ticket: "T21" });
+    show(ready, { ...done, mode: "ticket" });
+    expect(screen.getByText(text)).toBeInTheDocument();
+    cleanup();
+    show(ready, { ...done, mode: "all" });
+    expect(screen.queryByText(text)).toBeNull();
+    cleanup();
+    show(project({ ready: 1, next_ticket: "T21" }), { ...done, mode: "next" });
     expect(
-      screen.getByText("Running T15 · Gates · attempt 2"),
+      screen.getByText("T20 finished. 1 ticket is ready."),
     ).toBeInTheDocument();
+  });
+
+  it("agents that can't start: both say why", () => {
+    show(
+      project({
+        next_ticket: "T01",
+        agents_problem: "no model is set for claude-code-cli",
+      }),
+      current(null, false),
+    );
+    expectDisabled("No model is set for claude-code-cli");
+  });
+
+  it("only queued tickets: Run all works, Run next doesn't", () => {
+    show(project({ unblock_queued: 2 }), current(null, false));
+    expect(button("Run all")).toBeEnabled();
+    expect(button(/^Run next/)).toBeDisabled();
+  });
+
+  it("running: shows Pause, and Cancel through a confirm", async () => {
+    show(project({ run_state: "running" }), current({}));
+    expect(screen.getByText("Running T15 · attempt 2")).toBeInTheDocument();
     expect(button("Pause")).toBeEnabled();
     expect(screen.queryByRole("button", { name: /^Run next/ })).toBeNull();
     await userEvent.click(button("Cancel"));

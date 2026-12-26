@@ -1,19 +1,30 @@
 """Project, settings and spec endpoints: listing, creating, and edits with ETags."""
 
+import dataclasses
 import difflib
 import hashlib
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from spoolhq.api.agents_problem import AgentsProblems
 from spoolhq.api.routers import projects as projects_router
-from spoolhq.services.agents import FakeRunner
+from spoolhq.services.agents import BackendInfo, FakeRunner
 from spoolhq.services.gates import process as gate_process
+from spoolhq.services.projects import Agents as AgentSettings
 from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runloop import Agents
-from tests.conftest import REVIEW_FIXTURES, FakeBackend, fake_tool_cmd, patch_module, run_git
+from tests.conftest import (
+    AGENT_FIXTURES,
+    REVIEW_FIXTURES,
+    FakeBackend,
+    fake_tool_cmd,
+    patch_module,
+    run_git,
+)
 
 
 def auth(token: str, **headers: str) -> dict[str, str]:
@@ -440,7 +451,66 @@ def test_only_the_changed_limits_are_written_and_comments_stay(
     assert "gate_retries" not in text
 
     headers["If-Match"] = saved.headers["ETag"]
-    body["settings"]["limits"] = {"max_reviews": 21}
+    body["settings"]["limits"] = {"max_reviews": 11}
     refused = run_client.put(url, json=body, headers=headers)
     assert refused.status_code == 422
     assert refused.json()["error"]["field"] == "limits.max_reviews"
+
+
+class Gone(FakeRunner):
+    """A backend whose CLI isn't installed, counting how often it is asked."""
+
+    asked = 0
+
+    def detect(self) -> BackendInfo:
+        self.asked += 1
+        found = super().detect()
+        return dataclasses.replace(found, installed=False, reason="codex isn't installed")
+
+
+def test_agents_problem_by_the_check_a_run_makes(
+    client: TestClient, token: str, run_project: Path, fake_backend: FakeBackend
+) -> None:
+    def detail() -> dict[str, Any]:
+        response = client.get("/api/projects/demo", headers=auth(token))
+        body: dict[str, Any] = response.json()
+        return body
+
+    def set_agents(agents: AgentSettings) -> None:
+        project = load_project("demo", projects_dir=run_project.parent)
+        project.agents = agents
+        save_project(project, projects_dir=run_project.parent)
+
+    none = detail()
+    assert "No model is set for claude-code-cli" in none["agents_problem"]
+    assert none["needs_model"] is True
+
+    settings = {"default": "codex-cli", "backends": {"codex-cli": {"model": "m"}}}
+    gone = Gone(AGENT_FIXTURES / "success_writes_file.jsonl")
+    fake_backend("codex-cli", gone)
+    set_agents(AgentSettings.model_validate(settings))
+    missing = detail()
+    assert missing["agents_problem"] == "the planner can't run: codex isn't installed"
+    assert missing["needs_model"] is False
+    asked = gone.asked
+    detail()
+    assert gone.asked == asked  # kept for a moment
+
+    fake_backend("codex-cli", FakeRunner(AGENT_FIXTURES / "success_writes_file.jsonl"))
+    settings["backends"] = {"codex-cli": {"model": "m2"}}
+    set_agents(AgentSettings.model_validate(settings))
+    assert detail()["agents_problem"] is None
+
+
+def test_the_kept_agents_problem_gets_old(home: Path, fake_backend: FakeBackend) -> None:
+    now = [0.0]
+    problems = AgentsProblems(clock=lambda: now[0])
+    agents = AgentSettings.model_validate(
+        {"default": "codex-cli", "backends": {"codex-cli": {"model": "m"}}}
+    )
+    gone = Gone(AGENT_FIXTURES / "success_writes_file.jsonl")
+    fake_backend("codex-cli", gone)
+    assert problems.of("demo", agents, home, home) is not None
+    now[0] = 21.0
+    fake_backend("codex-cli", FakeRunner(AGENT_FIXTURES / "success_writes_file.jsonl"))
+    assert problems.of("demo", agents, home, home) is None

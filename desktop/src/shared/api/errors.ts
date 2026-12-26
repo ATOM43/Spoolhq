@@ -19,6 +19,9 @@ export type DaemonErrorDetail =
       etag: string | null;
       /** 412 `edit_conflict`: the file's current content, as its GET returns it. */
       current: unknown;
+      /** Each problem on its own, where the daemon names several (`plan_invalid`,
+       * `not_blocked` of several tickets). */
+      problems?: unknown;
     }
   /** Any other non-2xx answer. */
   | { kind: "http"; status: number }

@@ -39,17 +39,20 @@ from spoolhq.services.runloop.integrator import (
     IntegrationStatus,
     Integrator,
 )
+from spoolhq.services.runloop.judged import JudgedItem, judged_items
 from spoolhq.services.runloop.lock import RUN_LOCK, take_run_lock
 from spoolhq.services.runloop.lock_text import describe_lock
-from spoolhq.services.runloop.loop import Mode, RunLoop
+from spoolhq.services.runloop.loop import RunLoop
 from spoolhq.services.runloop.machine import drive, next_kind
 from spoolhq.services.runloop.model import (
     Agents,
+    CannotUnblockError,
     Current,
     Ending,
     EndKind,
     Flags,
     Merged,
+    Mode,
     NotBlockedError,
     NotFoundError,
     RunActiveError,
@@ -75,6 +78,7 @@ from spoolhq.services.runloop.product import (
     product_view,
 )
 from spoolhq.services.runloop.prompting import folder_code_map
+from spoolhq.services.runloop.queue import Then, leave, unblock_several
 from spoolhq.services.runloop.resolutions import (
     Resolution,
     describe_resolutions,
@@ -95,6 +99,12 @@ from spoolhq.services.runloop.unverified import (
 from spoolhq.services.runloop.withdrawals import Withdrawn, describe_withdrawn, run_withdrawn
 
 __all__ = [
+    "CannotUnblockError",
+    "JudgedItem",
+    "judged_items",
+    "Then",
+    "leave",
+    "unblock_several",
     "describe_history",
     "HistoryKind",
     "ticket_history",

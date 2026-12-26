@@ -7,6 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter, Request, Response, Security, status
 
+from spoolhq.api.agents_problem import AgentsProblems
 from spoolhq.api.errors import ApiError, edit_conflict, service_errors
 from spoolhq.api.params import (
     IfMatch,
@@ -32,6 +33,7 @@ from spoolhq.api.schemas.projects import (
 from spoolhq.api.schemas.runs import RunView
 from spoolhq.api.security import bearer_scheme
 from spoolhq.services.creation import CreationError, CreationJobs
+from spoolhq.services.endpoints.resolve import needs_model
 from spoolhq.services.gates import Unsandboxed, try_command
 from spoolhq.services.projects import (
     CONTEXT_FILE,
@@ -51,10 +53,16 @@ from spoolhq.services.projects import (
 )
 from spoolhq.services.projects.yaml_io import write_atomic
 from spoolhq.services.runloop import RunLoop, RunLoopError
-from spoolhq.services.runs import RunLogError, RunRegistry, latest_phase, project_totals
-from spoolhq.services.scheduler import PlanError, explain_idle, next_ready, remaining_hours
+from spoolhq.services.runs import (
+    RunLogError,
+    RunRegistry,
+    latest_phase,
+    project_totals,
+    queued_unblocks,
+)
+from spoolhq.services.scheduler import PlanError, all_ready, explain_idle, remaining_hours
 from spoolhq.services.stack import can_choose
-from spoolhq.services.tickets import TicketListing, list_tickets
+from spoolhq.services.tickets import Ticket, TicketListing, list_tickets
 
 router = APIRouter(prefix="/api/projects", dependencies=[Security(bearer_scheme)])
 NEEDS_YOU = ("awaiting_approval", "blocked")
@@ -181,10 +189,27 @@ def create_project(body: CreateProject, request: Request) -> JobStarted:
     """Check the request (422 with its field) and start the creation job."""
     jobs: CreationJobs = request.app.state.creation
     try:
-        job = jobs.start(body)
+        job = jobs.start(body, settings(request).agents)
     except CreationError as exc:
         raise ApiError(422, "validation_error", exc.message, field=exc.field) from exc
     return JobStarted(job_id=job.id)
+
+
+def _waiting(name: str, tickets: list[Ticket], request: Request) -> int:
+    """How many blocked tickets wait in the unblock queue; 0 when the log can't be read."""
+    blocked = {ticket.id for ticket in tickets if ticket.meta.status == "blocked"}
+    try:
+        return len(blocked & set(queued_unblocks(run_log(request, name)))) if blocked else 0
+    except (RunLogError, sqlite3.Error):
+        return 0
+
+
+def _agents_problem(name: str, project: Project | None, request: Request) -> str | None:
+    loop: RunLoop = request.app.state.runloop
+    if project is None or loop.agents is not None:  # fixed agents aren't checked
+        return None
+    problems: AgentsProblems = request.app.state.agents_problems
+    return problems.of(name, project.agents, loop.home, loop.worktrees_dir)
 
 
 @router.get("/{name}")
@@ -194,11 +219,11 @@ def get_project(name: ProjectName, request: Request) -> ProjectDetail:
             **creating.model_dump(), repo=None, default_branch=None, remote=None, invalid_tickets=0
         )
     summary, listing, project = _summary(request, name)
-    tickets, next_ticket, idle = listing.tickets, None, None
+    tickets, next_ticket, idle, ready = listing.tickets, None, None, 0
     try:
         if tickets:
-            ready, reason = next_ready(tickets), explain_idle(tickets)
-            next_ticket = ready.id if ready else None
+            can_run, reason = all_ready(tickets), explain_idle(tickets)
+            next_ticket, ready = (can_run[0].id if can_run else None), len(can_run)
             if reason is not None:
                 idle = IdleView(
                     code=reason.code, ticket_ids=list(reason.ticket_ids), message=reason.message
@@ -212,7 +237,7 @@ def get_project(name: ProjectName, request: Request) -> ProjectDetail:
             idle = IdleView(
                 code="plan_not_approved", ticket_ids=[], message="the plan is not approved yet"
             )
-        next_ticket = None
+        next_ticket, ready = None, 0
     return ProjectDetail(
         **summary.model_dump(),
         repo=str(project.repo) if project else None,
@@ -220,7 +245,11 @@ def get_project(name: ProjectName, request: Request) -> ProjectDetail:
         remote=project.git.remote if project else None,
         invalid_tickets=len(listing.invalid),
         next_ticket=next_ticket,
+        ready=ready,
+        unblock_queued=_waiting(name, tickets, request),
         idle=idle,
+        agents_problem=_agents_problem(name, project, request),
+        needs_model=project is not None and needs_model(project.agents),
     )
 
 

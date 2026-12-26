@@ -7,12 +7,21 @@ export type Tab = "spec" | "tickets" | "run" | "settings";
 /** One row of the screens spec's section 8 table: what the header offers, and where a
  * project opens. */
 export type PanelState =
-  | { kind: "ready"; next: string; tab: Tab }
+  | {
+      kind: "ready";
+      next: string;
+      /** "T20 finished. 3 tickets are ready.", after one ticket ran alone. */
+      after: string | null;
+      tab: Tab;
+    }
   | {
       kind: "running";
+      /** "Run all · T20", "T20 only": whether one ticket or the plan runs. */
+      what: string;
       ticket: string;
-      step: string | null;
       attempt: number;
+      /** "3 of 14 merged", for Run all. */
+      progress: string | null;
       tab: Tab;
     }
   | { kind: "paused"; ticket: string; reason: string | null; tab: Tab }
@@ -30,10 +39,48 @@ export type PanelState =
       reason: string | null;
       tab: Tab;
     }
-  | { kind: "idle"; reason: string; tab: Tab };
+  | {
+      kind: "idle";
+      reason: string;
+      /** Tickets that wait to be unblocked: Run all can start with them. */
+      queued: boolean;
+      tab: Tab;
+    };
 
 const time = (iso: string) =>
   new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+/** What the run works through, as the header says it. */
+function whatRuns(ticket: string, mode: CurrentRun["mode"]): string {
+  switch (mode) {
+    case "all":
+      return `Run all · ${ticket}`;
+    case "queue":
+      return `Unblock queue · ${ticket}`;
+    case "next":
+    case "ticket":
+      return `${ticket} only`;
+    default:
+      return `Running ${ticket}`; // a run from before the mode was recorded
+  }
+}
+
+/** Why the run stopped after one ticket while others are ready. */
+function afterOne(
+  project: ProjectDetail,
+  current: CurrentRun | undefined,
+): string | null {
+  const run = current?.run;
+  const alone = current?.mode === "next" || current?.mode === "ticket";
+  if (run?.status !== "done" || !alone || project.ready === 0) {
+    return null;
+  }
+  const ready =
+    project.ready === 1
+      ? "1 ticket is ready"
+      : `${String(project.ready)} tickets are ready`;
+  return `${run.ticket_id} finished. ${ready}.`;
+}
 
 /** Why nothing runs, as the disabled Run next tooltip says it. */
 function idleReason(project: ProjectDetail): string {
@@ -68,7 +115,12 @@ export function panelState(
   planning = false,
 ): PanelState {
   if (project.settings_error) {
-    return { kind: "idle", reason: "Fix project.yaml first", tab: "spec" };
+    return {
+      kind: "idle",
+      reason: "Fix project.yaml first",
+      queued: false,
+      tab: "spec",
+    };
   }
   const run = current?.run;
   if (run && isRunLive(current)) {
@@ -90,9 +142,13 @@ export function panelState(
     }
     return {
       kind: "running",
+      what: whatRuns(run.ticket_id, current.mode),
       ticket: run.ticket_id,
-      step: current.phases.at(-1)?.text ?? null,
       attempt: current.attempts,
+      progress:
+        current.mode === "all"
+          ? `${String(project.done)} of ${String(project.total)} merged`
+          : null,
       tab: "run",
     };
   }
@@ -106,15 +162,27 @@ export function panelState(
     };
   }
   if (project.next_ticket) {
-    return { kind: "ready", next: project.next_ticket, tab: "tickets" };
+    return {
+      kind: "ready",
+      next: project.next_ticket,
+      after: afterOne(project, current),
+      tab: "tickets",
+    };
   }
+  const queued = project.unblock_queued > 0;
   if (planning) {
-    return { kind: "idle", reason: "Planner is running", tab: "tickets" };
+    return {
+      kind: "idle",
+      reason: "Planner is running",
+      queued,
+      tab: "tickets",
+    };
   }
   const reason = idleReason(project);
   return {
     kind: "idle",
     reason,
+    queued,
     tab: project.total === 0 ? "spec" : "tickets",
   };
 }

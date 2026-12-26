@@ -26,6 +26,7 @@ from spoolhq.api.schemas.runs import (
     RunDetail,
     RunList,
     RunView,
+    UnblockSeveral,
     UnverifiedView,
 )
 from spoolhq.api.security import bearer_scheme
@@ -37,8 +38,10 @@ from spoolhq.services.runloop import (
     diff_report,
     follow_ups,
     gates_report,
+    leave,
     review_report,
     ticket_resolutions,
+    unblock_several,
     unverified_items,
 )
 from spoolhq.services.runs import ArtifactName, RunKind, attempt_dir, page_events, page_runs
@@ -73,6 +76,23 @@ def run_ticket(name: ProjectName, ticket_id: TicketId, request: Request) -> RunV
     """Run this ticket (it must be ready)."""
     with service_errors():
         return RunView.of(_loop(request).start(name, "next", ticket_id))
+
+
+@router.post("/run/unblock", status_code=status.HTTP_201_CREATED)
+def unblock_tickets(name: ProjectName, body: UnblockSeveral, request: Request) -> RunView:
+    """Unblock several tickets with one note: they run in plan order, before the next ready
+    ticket of an active ``run/all``. The active run. 409 ``not_blocked`` lists each ticket
+    that can't be unblocked in ``problems``, and nothing changes."""
+    with service_errors():
+        args = (body.tickets, body.note, body.reset_retries, body.then)
+        return RunView.of(unblock_several(_loop(request), name, *args))
+
+
+@router.delete("/run/unblock/{ticket_id}", status_code=status.HTTP_204_NO_CONTENT)
+def leave_unblock_queue(name: ProjectName, ticket_id: TicketId, request: Request) -> None:
+    """Take a ticket out of the unblock queue; it stays blocked."""
+    with service_errors():
+        leave(_loop(request), name, ticket_id)
 
 
 @router.post("/run/pause")

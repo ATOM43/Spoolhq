@@ -27,10 +27,10 @@ describe("limits", () => {
   });
 
   it.each([
-    [{}, 9], // 6 reviews + 3 retries after gates
+    [{}, 7], // 4 reviews + 3 retries after gates
     [{ gate_retries: 0, review_retries: 2, max_reviews: 1 }, 3],
     [{ review_retries: 0 }, 4], // the first rejection ends it
-    [{ gate_retries: 10, review_retries: 10, max_reviews: 20 }, 30],
+    [{ gate_retries: 10, review_retries: 10, max_reviews: 10 }, 21],
   ])("counts the free rounds in the most attempts: %o", (limits, most) => {
     expect(runLimits({ limits }).maxAttempts).toBe(most);
   });

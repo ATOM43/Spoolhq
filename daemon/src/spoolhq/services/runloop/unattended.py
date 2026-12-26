@@ -60,7 +60,7 @@ class Session:
     @classmethod
     def for_run(cls, project: Project, mode: str) -> "Session | None":
         run = project.run
-        unattended = run.unattended and mode == "all"
+        unattended = run.unattended and mode in ("all", "queue")
         return cls(run.budget_tokens, run.budget_minutes) if unattended else None
 
     @classmethod

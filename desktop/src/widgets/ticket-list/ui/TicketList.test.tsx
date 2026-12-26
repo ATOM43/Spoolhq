@@ -13,12 +13,15 @@ import { TicketList } from "./TicketList";
 
 vi.mock("@/shared/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/shared/api")>();
-  return { ...actual, api: { GET: vi.fn(), POST: vi.fn() } };
+  return { ...actual, api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } };
 });
 
 type Handler = (path: string, init?: unknown) => unknown;
 const GET = vi.mocked(api.GET) as unknown as ReturnType<typeof vi.fn<Handler>>;
 const POST = vi.mocked(api.POST) as unknown as ReturnType<
+  typeof vi.fn<Handler>
+>;
+const DELETE = vi.mocked(api.DELETE) as unknown as ReturnType<
   typeof vi.fn<Handler>
 >;
 const ok = (data: unknown) =>
@@ -32,6 +35,7 @@ function ticket(
 ): Ticket {
   return {
     id,
+    unblock_queued: false,
     file_name: `${id}-x.md`,
     meta: {
       id,
@@ -82,6 +86,9 @@ function project(extra: Partial<ProjectDetail> = {}): ProjectDetail {
     default_branch: "main",
     remote: null,
     invalid_tickets: 0,
+    ready: 0,
+    unblock_queued: 0,
+    needs_model: false,
     next_ticket: null,
     idle: null,
     ...extra,
@@ -135,6 +142,8 @@ describe("Tickets tab", () => {
           return ok({ tickets, invalid: [] });
         case "/api/projects/{name}/plan":
           return ok(plan);
+        case "/api/projects/{name}":
+          return ok(project());
         case "/api/projects/{name}/follow-ups":
           return followUps();
         case "/api/projects/{name}/runs/current":
@@ -878,6 +887,145 @@ describe("Tickets tab", () => {
     await userEvent.click(generate);
     expect(POST).toHaveBeenCalledWith("/api/projects/{name}/plan/generate", {
       params: { path: { name: "demo" } },
+    });
+  });
+
+  describe("several blocked tickets", () => {
+    const blocked = (id: string, reason: string, queued = false): Ticket => ({
+      ...ticket(
+        id,
+        "blocked",
+        {},
+        {
+          attempts: 1,
+          tokens: 0,
+          cost_micro_usd: null,
+          run_id: 1,
+          reason,
+          marks: [],
+        },
+      ),
+      unblock_queued: queued,
+    });
+    const openDialog = async () => {
+      show();
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Unblock several" }),
+      );
+      return within(
+        screen.getByRole("dialog", { name: "Unblock several tickets" }),
+      );
+    };
+    const box = (dialog: Pick<typeof screen, "getByRole">, name: RegExp) =>
+      dialog.getByRole("checkbox", { name });
+
+    beforeEach(() => {
+      tickets = [
+        blocked("T01", "no <b>model</b>\nmore"),
+        blocked("T02", "gates failed"),
+        blocked("T03", "no <b>model</b>\nother"),
+      ];
+    });
+
+    it("one alone has no bar", async () => {
+      tickets = tickets.slice(0, 1);
+      show();
+      await screen.findByText("Title T01");
+      expect(screen.queryByText(/tickets are blocked/)).toBeNull();
+    });
+
+    it("groups them by the reason's first line; nothing is ticked at first", async () => {
+      const dialog = await openDialog();
+      expect(screen.getByText("3 tickets are blocked")).toBeInTheDocument();
+      for (const name of [/T01/, /T02/, /T03/, /no <b>model/, /gates failed/]) {
+        expect(box(dialog, name)).not.toBeChecked();
+      }
+      expect(box(dialog, /Reset retry count/)).toBeChecked();
+      expect(box(dialog, /Then continue with Run all/)).toBeChecked();
+      const send = dialog.getByRole("button", { name: "Unblock" });
+      expect(send).toHaveAccessibleDescription("Choose a ticket first");
+
+      await userEvent.click(box(dialog, /no <b>model/));
+      expect(box(dialog, /T01/)).toBeChecked();
+      expect(box(dialog, /T03/)).toBeChecked();
+      expect(box(dialog, /T02/)).not.toBeChecked();
+      await userEvent.click(box(dialog, /T01/));
+      expect(box(dialog, /no <b>model/)).toBePartiallyChecked();
+      await userEvent.click(box(dialog, /T02/));
+      POST.mockReturnValue(ok({}));
+      await userEvent.type(dialog.getByRole("textbox"), "the model is set");
+      await userEvent.click(
+        dialog.getByRole("button", { name: "Unblock 2 tickets" }),
+      );
+      expect(POST).toHaveBeenCalledWith("/api/projects/{name}/run/unblock", {
+        params: { path: { name: "demo" } },
+        body: {
+          tickets: ["T02", "T03"],
+          note: "the model is set",
+          reset_retries: true,
+          then: "run_all",
+        },
+      });
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+      });
+    });
+
+    it("shows a refused ticket's reason at its row", async () => {
+      POST.mockRejectedValue(
+        new DaemonError({
+          kind: "api",
+          status: 409,
+          code: "not_blocked",
+          message: "T02: isn't blocked",
+          field: null,
+          etag: null,
+          current: null,
+          problems: [
+            {
+              code: "not_blocked",
+              message: "isn't blocked",
+              ticket_ids: ["T02"],
+            },
+          ],
+        }),
+      );
+      const dialog = await openDialog();
+      await userEvent.click(box(dialog, /T01/));
+      await userEvent.click(box(dialog, /T02/));
+      await userEvent.type(dialog.getByRole("textbox"), "go");
+      await userEvent.click(
+        dialog.getByRole("button", { name: "Unblock 2 tickets" }),
+      );
+      await waitFor(() => {
+        expect(box(dialog, /T02/)).toHaveAccessibleDescription("isn't blocked");
+      });
+      expect(box(dialog, /T01/)).not.toHaveAccessibleDescription();
+      expect(dialog.getByText(/^Nothing was unblocked/)).toBeInTheDocument();
+    });
+
+    it("a queued ticket waits for its turn and can be taken out", async () => {
+      tickets = [blocked("T01", "x", true), blocked("T02", "x")];
+      DELETE.mockReturnValue(ok(undefined));
+      const dialog = await openDialog();
+      expect(dialog.queryByText("Title T01")).toBeNull();
+      expect(
+        screen.getByText("Blocked · waits for its turn"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText("2 tickets are blocked · 1 in the queue"),
+      ).toBeInTheDocument();
+      await userEvent.click(
+        screen.getByRole("button", {
+          name: "Take out of the queue",
+          hidden: true,
+        }),
+      );
+      expect(DELETE).toHaveBeenCalledWith(
+        "/api/projects/{name}/run/unblock/{ticket_id}",
+        { params: { path: { name: "demo", ticket_id: "T01" } } },
+      );
+      expect(onOpen).not.toHaveBeenCalled();
     });
   });
 

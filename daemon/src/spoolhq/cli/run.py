@@ -7,6 +7,7 @@ leaves the run going.
 """
 
 import time
+from enum import StrEnum
 from typing import Annotated, Any
 
 import typer
@@ -136,6 +137,38 @@ def reject_command(
     if not note.strip():
         fail("error: say what should change with --note")
     _call("POST", f"{_base(project)}/tickets/{ticket}/reject", {"note": note})
+    _follow(project)
+
+
+class After(StrEnum):
+    """What follows the unblocked tickets."""
+
+    RUN_ALL = "run-all"
+    STOP = "stop"
+
+
+@run_app.command("unblock")
+def unblock_command(
+    project: ProjectArg,
+    tickets: Annotated[list[str], typer.Argument(metavar="TICKET...", help="Blocked ticket ids.")],
+    note: Annotated[str, typer.Option("--note", help="What the agent should do.")] = "",
+    reset_retries: Annotated[
+        bool, typer.Option(help="Give each run its full retries again.")
+    ] = True,
+    then: Annotated[
+        After | None,
+        typer.Option(help="What follows. Default: stop for one ticket, run-all for several."),
+    ] = None,
+) -> None:
+    """Go on with blocked tickets, all with the same note, and follow them."""
+    if not note.strip():
+        fail("error: say what should change with --note")
+    body: dict[str, Any] = {"note": note, "reset_retries": reset_retries}
+    if len(tickets) == 1 and then is None:
+        _call("POST", f"{_base(project)}/tickets/{tickets[0]}/unblock", body)
+    else:
+        after = "stop" if then is After.STOP else "run_all"
+        _call("POST", f"{_base(project)}/run/unblock", {**body, "tickets": tickets, "then": after})
     _follow(project)
 
 

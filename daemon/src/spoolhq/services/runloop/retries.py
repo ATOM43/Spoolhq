@@ -3,6 +3,7 @@ and the cap on attempts per round (T71, T129), and its budget. Retry counters co
 run's attempt rows, so a resumed run counts the same way; an ``interrupted`` attempt never
 counts, nor does one in which no agent started (T126)."""
 
+from collections.abc import Mapping
 from typing import Any
 
 from spoolhq.services.projects import Limits
@@ -53,7 +54,7 @@ def retry_or_block(ctx: RunContext, kind: AttemptKind, what: str, detail: str = 
 
 
 def record_unblock(
-    run_log: RunLog, run_id: int, message: str, note: dict[str, str], *, reset: bool
+    run_log: RunLog, run_id: int, message: str, note: Mapping[str, str | None], *, reset: bool
 ) -> None:
     """The event an unblock leaves for the next ``pr_changes`` attempt: its ``note``, and
     with ``reset`` the run's full gate and review retries again."""

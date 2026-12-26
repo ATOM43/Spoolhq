@@ -1,7 +1,8 @@
 import { Play } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
-import { useRunLimits } from "@/entities/run";
+import { useProject } from "@/entities/project";
+import { goesOn, useCurrentRun, useRunLimits } from "@/entities/run";
 import { useTicketDetail } from "@/entities/ticket";
 import {
   Button,
@@ -9,10 +10,12 @@ import {
   Dialog,
   Field,
   ReasonButton,
+  showToast,
   Textarea,
 } from "@/shared/ui";
 
 import { nextAttemptLine } from "../model/counter";
+import { NoteOption } from "./NoteOption";
 import { NOTE_MAX, useSendNote, type NoteKind } from "../model/send";
 
 /**
@@ -41,6 +44,13 @@ export function NoteDialog({
   const id = useId();
   const [note, setNote] = useState("");
   const [reset, setReset] = useState(true);
+  const current = useCurrentRun(project).data;
+  // Run all, or the queue of other unblocked tickets, takes this one in turn.
+  const joins = kind === "unblock" && goesOn(current);
+  const others = useProject(project).data;
+  const more = (others?.ready ?? 0) + (others?.unblock_queued ?? 0) > 0;
+  const [asked, setAsked] = useState<boolean | null>(null);
+  const runAll = asked ?? more;
   const send = useSendNote(project, ticketId);
   const counter = nextAttemptLine(
     useTicketDetail(project, ticketId).data?.ticket,
@@ -75,12 +85,21 @@ export function NoteDialog({
           event.preventDefault();
           if (reason === null) {
             send.mutate(
-              { kind, note: note.trim(), resetRetries: reset },
+              {
+                kind,
+                note: note.trim(),
+                resetRetries: reset,
+                then: runAll ? "run_all" : joins ? "stop" : "alone",
+              },
               {
                 onSuccess: () => {
                   setNote("");
                   close();
-                  onStarted();
+                  if (joins) {
+                    showToast(`${ticketId} waits for its turn`);
+                  } else {
+                    onStarted();
+                  }
                 },
               },
             );
@@ -108,16 +127,20 @@ export function NoteDialog({
           />
         </Field>
         {kind === "unblock" ? (
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={reset}
-              onChange={(event) => {
-                setReset(event.target.checked);
-              }}
-            />
-            Reset retry count
-          </label>
+          <>
+            <NoteOption checked={reset} onChange={setReset}>
+              Reset retry count
+            </NoteOption>
+            {joins && current?.mode === "all" ? (
+              <p className="text-sm text-ink-muted">
+                Run all is going: this ticket runs before the next ready one.
+              </p>
+            ) : (
+              <NoteOption checked={runAll} onChange={setAsked}>
+                Then continue with Run all
+              </NoteOption>
+            )}
+          </>
         ) : null}
         {send.isError ? (
           <p role="alert" className="text-sm text-danger">
@@ -133,7 +156,7 @@ export function NoteDialog({
           </Button>
           <ReasonButton type="submit" reason={reason}>
             <Play aria-hidden />
-            Start new attempt
+            {joins ? "Unblock in its turn" : "Start new attempt"}
           </ReasonButton>
         </div>
       </form>

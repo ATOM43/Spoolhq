@@ -128,7 +128,7 @@ def test_only_work_that_failed_the_gates_or_a_review_can_be_sent_back(
 
 
 @pytest.mark.parametrize(
-    ("details", "acted"), [("aaaaaaa", 1), ("abcdefg", 3)], ids=["the same", "another each time"]
+    ("details", "acted"), [("aaaaaaa", 1), ("abcdefg", 2)], ids=["the same", "another each time"]
 )
 def test_one_failure_is_sent_back_once_and_never_more_than_the_limit(
     make_loop: LoopFactory,

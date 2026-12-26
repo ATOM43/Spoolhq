@@ -1,7 +1,7 @@
 """Request and response models of the run endpoints."""
 
 from dataclasses import asdict
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -9,7 +9,9 @@ from spoolhq.services.runloop import (
     Current,
     FollowUp,
     Merged,
+    Mode,
     Resolution,
+    Then,
     describe,
     describe_lock,
 )
@@ -21,6 +23,16 @@ NOTE_MAX = 100_000
 class Reject(BaseModel):
     note: str = Field(min_length=1, max_length=NOTE_MAX)
     """What should change: the new attempt's prompt has it (blank is refused with 409)."""
+
+
+class UnblockSeveral(Reject):
+    """The blocked tickets to go on with, all with the same note."""
+
+    tickets: list[Annotated[str, Field(pattern=r"^T\d{2,3}$")]] = Field(min_length=1, max_length=50)
+    reset_retries: bool = True
+    """Give each run its full gate and review retries again."""
+    then: Then = "run_all"
+    """What follows them: every ready ticket, as in ``run/all``, or nothing (``stop``)."""
 
 
 class RuleHitView(BaseModel):
@@ -116,6 +128,9 @@ class CurrentRun(BaseModel):
     """The ticket the project's latest finished integration merged."""
     latest_seq: int = 0
     """The newest stored event's ``seq`` (0 if none), read before the rest of this answer."""
+    mode: Mode | None = None
+    """What ``run`` works through: ``next`` or ``ticket`` (one ticket), ``all``, or ``queue``
+    (only the tickets that wait to be unblocked). Null without a run or for an old one."""
 
     @classmethod
     def of(cls, current: Current, latest_seq: int = 0) -> "CurrentRun":
@@ -132,6 +147,7 @@ class CurrentRun(BaseModel):
             phases=[PhaseLine(id=event_id, text=text) for event_id, text in current.phases],
             last_merged=MergedView.of(current.last_merged) if current.last_merged else None,
             latest_seq=latest_seq,
+            mode=current.mode,
         )
 
 

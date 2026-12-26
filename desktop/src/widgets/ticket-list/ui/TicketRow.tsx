@@ -6,6 +6,7 @@ import {
   type Ticket,
   type TicketStatus,
 } from "@/entities/ticket";
+import { LeaveQueueButton } from "@/features/agent-note";
 import { cn, formatUsage } from "@/shared/lib";
 
 import { hours } from "../model/groups";
@@ -16,12 +17,14 @@ const WITH_REASON: readonly TicketStatus[] = ["blocked", "awaiting_approval"];
 /** One ticket: chip, title, phase, dependencies, estimate, review, attempts, usage,
  * status, and the one line that says why it needs you. A click opens the drawer. */
 export function TicketRow({
+  project,
   ticket,
   statusOf,
   next,
   problem,
   onOpen,
 }: {
+  project: string;
   ticket: Ticket;
   /** Another ticket's status, to tell met dependencies from unmet ones. */
   statusOf: (id: string) => TicketStatus | undefined;
@@ -145,7 +148,15 @@ export function TicketRow({
         {usage ?? ""}
       </td>
       <td className="py-2 pr-3">
-        <TicketStatusBadge status={meta.status} />
+        <div className="flex flex-col items-start gap-1">
+          <TicketStatusBadge
+            status={meta.status}
+            queued={ticket.unblock_queued}
+          />
+          {ticket.unblock_queued ? (
+            <LeaveQueueButton project={project} ticketId={ticket.id} />
+          ) : null}
+        </div>
       </td>
     </tr>
   );

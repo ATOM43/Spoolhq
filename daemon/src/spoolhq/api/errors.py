@@ -23,7 +23,7 @@ from spoolhq.services.projects import (
     ProjectValidationError,
     split_error,
 )
-from spoolhq.services.runloop import RunLoopError
+from spoolhq.services.runloop import CannotUnblockError, RunLoopError
 from spoolhq.services.runs import RunLogError
 from spoolhq.services.scheduler import (
     PlanProblem,
@@ -61,7 +61,8 @@ class ErrorBody(BaseModel):
     current: Any = None
     """412 ``edit_conflict``: the file's current content, as its GET returns it."""
     problems: list[dict[str, Any]] | None = None
-    """409 ``plan_invalid``: every problem, as ``GET …/plan`` lists them."""
+    """409 ``plan_invalid``: every problem, as ``GET …/plan`` lists them; ``not_blocked`` of
+    ``run/unblock``: one for each ticket that can't be unblocked."""
 
 
 class ErrorResponse(BaseModel):
@@ -104,6 +105,12 @@ def service_errors() -> Iterator[None]:
         raise ApiError(409, "plan_invalid", str(exc), problems=problems) from exc
     except UiImageError as exc:
         raise ApiError(*UI_IMAGE_STATUS[exc.code], str(exc)) from exc
+    except CannotUnblockError as exc:
+        problems = [
+            {"code": exc.code, "message": reason, "ticket_ids": [ticket_id]}
+            for ticket_id, reason in exc.problems.items()
+        ]
+        raise ApiError(409, exc.code, str(exc), problems=problems) from exc
     except RunLoopError as exc:
         raise ApiError(RUN_LOOP_STATUS.get(exc.code, 409), exc.code, str(exc)) from exc
     except ProjectValidationError as exc:

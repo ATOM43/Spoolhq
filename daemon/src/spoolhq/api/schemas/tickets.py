@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from spoolhq.api.schemas.runs import AttemptView, Reject, ResolutionView, RunView, UnverifiedView
-from spoolhq.services.runloop import HistoryKind, MainCases, TicketRuns, Withdrawn
+from spoolhq.services.runloop import HistoryKind, JudgedItem, MainCases, TicketRuns, Withdrawn
 from spoolhq.services.runs import Mark, TicketActivity
 from spoolhq.services.tickets import DoneItem, InvalidTicket, Ticket, TicketMeta
 
@@ -47,6 +47,8 @@ class TicketView(BaseModel):
     file in the repo yet."""
     acceptance_cases: int | None = None
     """In the list only: how many acceptance cases the ticket has; null with none."""
+    unblock_queued: bool = False
+    """In the list and the detail: it is blocked and waits for its turn to be unblocked."""
 
     @classmethod
     def of(
@@ -154,6 +156,8 @@ class TicketDetail(TicketView):
     """What the block resolver did to the ticket, over every run (T95)."""
     unverified: list[UnverifiedView] = []
     """The items the latest run went on to the merge with, unverified (T114)."""
+    judged: list["JudgedItemView"] = []
+    """The "Done when" items with the resolver's corrections and the last verdicts."""
     history: list[HistoryEntryView] = []
     """What happened over every run, oldest first: at most the newest 100 (T116)."""
     history_hidden: int = 0
@@ -166,8 +170,10 @@ class TicketDetail(TicketView):
         runs: TicketRuns,
         cases: MainCases | None = None,
         withdrawn: Sequence[Withdrawn] = (),
+        judged: Sequence[JudgedItem] = (),
     ) -> "TicketDetail":
         return cls(
+            judged=[JudgedItemView(**asdict(item)) for item in judged],
             **view.model_dump(),
             run=RunView.of(runs.run) if runs.run else None,
             attempts=[
@@ -193,6 +199,19 @@ class TicketDetail(TicketView):
             if cases
             else None,
         )
+
+
+class JudgedItemView(BaseModel):
+    """A "Done when" item as it is judged. The texts are untrusted."""
+
+    text: str
+    """With the resolver's correction, if it made one."""
+    before: str | None
+    """The ticket file's text, when the resolver corrected the item; else null."""
+    check: str | None
+    result: Literal["met", "not_met", "not_checked"] | None
+    """The last review's verdict on this text; null when none has judged it."""
+    reason: str | None
 
 
 class InvalidTicketView(BaseModel):

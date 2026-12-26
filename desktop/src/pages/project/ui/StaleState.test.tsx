@@ -66,6 +66,9 @@ function project(extra: Partial<ProjectDetail> = {}): ProjectDetail {
     default_branch: "main",
     remote: null,
     invalid_tickets: 0,
+    ready: 0,
+    unblock_queued: 0,
+    needs_model: false,
     next_ticket: "T01",
     idle: null,
     ...extra,
@@ -75,6 +78,7 @@ function project(extra: Partial<ProjectDetail> = {}): ProjectDetail {
 function ticket(id: string, status: string): Ticket {
   return {
     id,
+    unblock_queued: false,
     file_name: `${id}-x.md`,
     meta: {
       id,

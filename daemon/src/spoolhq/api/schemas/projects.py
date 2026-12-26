@@ -100,9 +100,19 @@ class ProjectDetail(ProjectSummary):
     """Ticket files that don't load (``spool plan check`` lists them)."""
     next_ticket: str | None = None
     """The ticket ``run/next`` would start; null when none can run (see ``idle``)."""
+    ready: int = 0
+    """How many tickets could start now: ``ready``, with every dependency done."""
+    unblock_queued: int = 0
+    """Blocked tickets that wait for their turn; ``run/all`` takes them first."""
     idle: IdleView | None = None
     """Why nothing can run; null when ``next_ticket`` is set, there are no tickets, or the
     project first needs a plan that chooses its stack."""
+    agents_problem: str | None = None
+    """Why one of its roles can't start, such as no model, by the check a run makes; null
+    when all can. At most 20 s old."""
+    needs_model: bool = False
+    """A role on its default backend has no model, which the user's default
+    (``/api/settings/agents``) can set."""
 
 
 class JobStarted(BaseModel):

@@ -1,10 +1,25 @@
+import { Hourglass } from "lucide-react";
+
 import { cn } from "@/shared/lib";
 
 import type { TicketStatus } from "../model/queries";
 import { STATUS_LOOK } from "./status-look";
 
-export function TicketStatusBadge({ status }: { status: TicketStatus }) {
-  const { icon, tone, label } = STATUS_LOOK[status];
+const QUEUED = {
+  icon: <Hourglass aria-hidden />,
+  tone: "text-warning",
+  label: "Blocked · waits for its turn",
+};
+
+export function TicketStatusBadge({
+  status,
+  queued = false,
+}: {
+  status: TicketStatus;
+  /** Blocked, and in the queue to be unblocked. */
+  queued?: boolean;
+}) {
+  const { icon, tone, label } = queued ? QUEUED : STATUS_LOOK[status];
   return (
     <span
       data-status={status}

@@ -88,6 +88,15 @@ from spoolhq.services.runs.notes import record_run_note
 from spoolhq.services.runs.policy import load_session, record_policy, save_session
 from spoolhq.services.runs.prompts import record_prompt
 from spoolhq.services.runs.pulls import open_pull_requests, set_pull_request
+from spoolhq.services.runs.queue import (
+    RUN_MODE,
+    UNBLOCK_QUEUE,
+    QueuedUnblock,
+    leave_queue,
+    queue_unblocks,
+    queued_unblocks,
+    run_mode,
+)
 from spoolhq.services.runs.recovery import INTERRUPTED_REASON, recover_interrupted
 from spoolhq.services.runs.redaction import redact_attempt
 from spoolhq.services.runs.registry import RunRegistry, WorkspaceRuns
@@ -102,6 +111,13 @@ from spoolhq.services.runs.totals import (
 )
 
 __all__ = [
+    "RUN_MODE",
+    "UNBLOCK_QUEUE",
+    "QueuedUnblock",
+    "leave_queue",
+    "queue_unblocks",
+    "queued_unblocks",
+    "run_mode",
     "latest_plan_run",
     "REJECTED_BY_USER",
     "UNBLOCKED_BY_USER",

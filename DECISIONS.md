@@ -849,3 +849,12 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 843 · An egress check that fails pauses the run · docs/decisions/runloop.md
 844 · The implementer is told what its sandbox can't do, and the install command brings what tests need · docs/decisions/runloop.md
 845 · The Limits section holds four of the limits, and their numbers live with the run · docs/decisions/desktop.md
+846 · The unblock queue is events in the run log, and a ticket stays `blocked` until its turn · docs/decisions/runloop.md
+847 · All tickets of an unblock are checked before any is queued · docs/decisions/runloop.md
+848 · A run records its mode, and a resumed run keeps it · docs/decisions/runloop.md
+849 · `max_reviews` is 4 and `max_resolutions` is 2, with lower maximums · docs/decisions/runloop.md
+850 · The user's default backend and model are copied into a new project · docs/decisions/projects-tickets.md
+851 · `agents_problem` is the check a run makes, kept for 20 seconds · docs/decisions/api.md
+852 · The daemon joins an item's correction with its verdict · docs/decisions/api.md
+853 · The reason why agents can't start is one bar under the project's header · docs/decisions/desktop.md
+854 · "Then continue with Run all" decides which route an unblock uses · docs/decisions/desktop.md

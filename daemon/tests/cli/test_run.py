@@ -1,6 +1,7 @@
 """`spool run`: the commands call the daemon's run endpoints and follow the run."""
 
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -225,3 +226,40 @@ def test_needs_human_waits_then_approve_merges(
     approved = runner.invoke(app, ["run", "approve", "demo", "T07"])
     assert approved.exit_code == 0, approved.output
     assert approved.output.splitlines()[-1] == "T07 · done"
+
+
+def test_unblock_one_or_several(daemon: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    loop = daemon.app.state.runloop  # type: ignore[attr-defined]
+    good = loop.agents
+    implementer = FakeRunner(AGENT_FIXTURES / "error.jsonl")
+    monkeypatch.setattr(loop, "agents", Agents(implementer, good.reviewer))
+    assert runner.invoke(app, ["run", "next", "demo"]).exit_code == 1
+    monkeypatch.setattr(loop, "agents", good)
+    unblock = ["run", "unblock", "demo"]
+
+    refused = runner.invoke(app, [*unblock, "T07"])
+    assert "error: say what should change with --note" in refused.output
+    several = runner.invoke(app, [*unblock, "T07", "T99", "--note", "fixed"])
+    assert several.exit_code == 1
+    assert "error: nothing was unblocked: T99 not found in 'demo'" in several.output
+
+    done = runner.invoke(app, [*unblock, "T07", "--note", "fixed"])
+    assert done.exit_code == 0, done.output
+    assert done.output.splitlines()[-1] == "T07 · done"
+    assert loop.current("demo").mode == "ticket"  # one id: as the endpoint always did
+
+
+def test_unblock_and_then_run_all(daemon: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: list[tuple[str, str, Any]] = []
+    monkeypatch.setattr(run_cli, "_call", lambda *args: sent.append(args))
+    monkeypatch.setattr(run_cli, "_follow", lambda _project: None)
+    base = ["run", "unblock", "demo", "T05", "--note", "n"]
+    runner.invoke(app, [*base, "--then", "run-all"])
+    runner.invoke(app, [*base, "T06"])
+    runner.invoke(app, [*base, "T06", "--then", "stop", "--no-reset-retries"])
+    assert {path for _, path, _ in sent} == {"/api/projects/demo/run/unblock"}
+    assert [(b["tickets"], b["then"], b["reset_retries"]) for _, _, b in sent] == [
+        (["T05"], "run_all", True),
+        (["T05", "T06"], "run_all", True),
+        (["T05", "T06"], "stop", False),
+    ]
