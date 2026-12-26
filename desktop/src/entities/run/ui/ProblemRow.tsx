@@ -15,6 +15,14 @@ const KIND: Record<Problem["kind"], string> = {
   contradicts: "Goes against a decision",
 };
 
+/** Which rule it clashes with: the UI spec's files, or a decision. */
+function kindOf({ kind, against }: Problem): string {
+  const ui =
+    against.file === "docs/ui/spec.md" ||
+    against.file.startsWith("docs/ui/screens/");
+  return kind === "contradicts" && ui ? "Goes against the UI spec" : KIND[kind];
+}
+
 /** A clash with the rest of the product: what became of it, both places, the problem, when
  * someone runs into it and the fix. The texts are the reviewer's, so untrusted. */
 export function ProblemRow({
@@ -44,7 +52,7 @@ export function ProblemRow({
     <li className="flex flex-col gap-1 px-3 py-2 text-sm">
       <p className="flex flex-wrap items-center gap-x-2 font-medium">
         {action}
-        {KIND[problem.kind]}
+        {kindOf(problem)}
         <span className={cn("flex items-center gap-1 font-normal", tone)}>
           <Icon aria-hidden className="size-4 shrink-0" />
           {label}

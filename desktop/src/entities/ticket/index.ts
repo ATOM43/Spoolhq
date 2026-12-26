@@ -12,13 +12,13 @@ export {
   saveTicket,
   useTicketDetail,
   type HistoryEntry,
+  type JudgedItem,
   type NewTicket,
   type RuleHit,
   type TicketAttempt,
   type TicketDetail,
   type TicketMeta,
 } from "./model/detail";
-export { useLatestReview, type ItemVerdict } from "./model/review";
 export { STATUS_LOOK } from "./ui/status-look";
 export { TicketStatusBadge } from "./ui/TicketStatusBadge";
 export { TicketChip } from "./ui/TicketChip";

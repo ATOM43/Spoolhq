@@ -314,7 +314,7 @@ def draft_markdown(draft: dict[str, Any]) -> str:
 
 def _batch_item(draft: dict[str, Any]) -> dict[str, Any]:
     keep = ("ref", "title", "scope", "depends_on", "estimate_h", "review_required", "phase")
-    item = {key: draft[key] for key in (*keep, "screens", "ui_shell")}
+    item = {key: draft[key] for key in (*keep, "allow_deletions", "screens", "ui_shell")}
     item["done_when"] = "\n".join(f"- [ ] {line}" for line in draft["done_when"])
     return item
 

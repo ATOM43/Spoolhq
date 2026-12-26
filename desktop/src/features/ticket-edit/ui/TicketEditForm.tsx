@@ -52,7 +52,7 @@ export function TicketEditForm({
   onChange,
   drafted = {},
   batch = false,
-  allowDeletions,
+  allowDeletions: givenDeletions,
   onAllowDeletionsChange,
   onDone,
   onReload,
@@ -76,7 +76,8 @@ export function TicketEditForm({
   drafted?: Problems;
   /** Part of a Save all: no Save or Cancel of its own. */
   batch?: boolean;
-  /** A planner draft's declared deletions, saved with a new ticket. */
+  /** A planner draft's declared deletions, saved with a new ticket. An existing ticket's
+   * are its own. */
   allowDeletions?: string[] | undefined;
   /** With it, the form edits `allowDeletions`; each bad glob blocks Save. */
   onAllowDeletionsChange?: (globs: string[]) => void;
@@ -96,8 +97,21 @@ export function TicketEditForm({
   const [error, setError] = useState<SaveError | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const save = useSaveDraft(project, ticket);
+  const [before] = useState(() => ticket?.meta.allow_deletions ?? []);
+  const [ownDeletions, setOwnDeletions] = useState(before);
+  const allowDeletions = ticket ? ownDeletions : givenDeletions;
+  const editDeletions = ticket
+    ? (globs: string[]) => {
+        setOwnDeletions(globs);
+        setError((old) =>
+          old?.kind === "field" && old.field === "allowDeletions" ? null : old,
+        );
+      }
+    : onAllowDeletionsChange;
   // A pre-filled new ticket is unsaved text too: it can be saved, and leaving asks.
-  const dirty = !sameDraft(draft, ticket ? initial : EMPTY_DRAFT);
+  const dirty =
+    !sameDraft(draft, ticket ? initial : EMPTY_DRAFT) ||
+    JSON.stringify(ownDeletions) !== JSON.stringify(before);
   useEffect(() => {
     onDirtyChange(dirty);
   }, [dirty, onDirtyChange]);
@@ -302,12 +316,12 @@ export function TicketEditForm({
             Review required
           </label>
         </div>
-        {allowDeletions && onAllowDeletionsChange ? (
-          <DeletionGlobs
-            globs={allowDeletions}
-            onChange={onAllowDeletionsChange}
-          />
+        {allowDeletions && editDeletions ? (
+          <DeletionGlobs globs={allowDeletions} onChange={editDeletions} />
         ) : null}
+        <FieldError id={`${id}-deletions`}>
+          {fieldError("allowDeletions")}
+        </FieldError>
         <FieldError id={`${id}-form`}>{fieldError("form")}</FieldError>
         {batch ? null : (
           <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-surface py-3">

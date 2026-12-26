@@ -8,8 +8,9 @@ import pytest
 
 from spoolhq.services.agents import FakeRunner
 from spoolhq.services.projects import load_project, save_project
-from spoolhq.services.runloop import Delivery, RunLoop, describe_resolutions
+from spoolhq.services.runloop import Delivery, RunLoop, describe_resolutions, judged_items
 from spoolhq.services.runs import RunRegistry
+from spoolhq.services.tickets import load_ticket
 from tests.conftest import commit_file
 from tests.services.runloop.conftest import (
     LoopFactory,
@@ -192,3 +193,36 @@ def test_a_rejected_review_or_a_failed_gate_still_stops_it(
     assert [r.status for r in found(registry)] == ["applied"]
     assert status(projects_dir, "T01") == "blocked"
     assert log_of(registry).list_runs(ticket_id="T01")[0].policy is None
+
+
+def test_a_corrected_item_shows_its_new_text_with_the_verdict_after_the_merge(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    clock: ManualClock,
+    projects_dir: Path,
+    registry: RunRegistry,
+    chain: None,
+) -> None:
+    configure(projects_dir, resolve_blocks=True, unattended_allow=ALLOW)
+    resolve_t01(make_loop, transcripts, clock)
+    assert status(projects_dir, "T01") == "done"
+    settings = load_project("demo", projects_dir=projects_dir)
+    ticket = load_ticket("demo", "T01", projects_dir=projects_dir)
+    first, *others = judged_items(settings, log_of(registry), ticket)
+    assert first.text == ITEM_EDIT["items"][0]["text"]
+    assert (first.before, first.result) == (ticket.done_when[0].text, "met")
+    assert [(item.before, item.result) for item in others] == [(None, "met")] * len(others)
+    assert [item.text for item in others] == [item.text for item in ticket.done_when[1:]]
+
+    (settings.repo_path / ".git").rename(settings.repo_path / "gone")  # the ticket still shows
+    assert judged_items(settings, log_of(registry), ticket)[0].text == ticket.done_when[0].text
+
+
+def test_items_without_a_review_have_no_verdict(
+    make_loop: LoopFactory, projects_dir: Path, registry: RunRegistry
+) -> None:
+    make_loop([])
+    settings = load_project("demo", projects_dir=projects_dir)
+    ticket = load_ticket("demo", "T02", projects_dir=projects_dir)
+    found = judged_items(settings, log_of(registry), ticket)
+    assert [(i.before, i.result, i.reason) for i in found] == [(None, None, None)] * 3

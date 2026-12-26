@@ -23,7 +23,7 @@ export interface Draft {
   uiShell: boolean;
 }
 
-export type FieldName = keyof Draft | "form";
+export type FieldName = keyof Draft | "allowDeletions" | "form";
 
 /** The editable parts of a ticket, as the form shows them. */
 export function draftOf(ticket: TicketDetail): Draft {
@@ -117,6 +117,7 @@ export const FIELDS: Record<string, FieldName> = {
   "meta.review_required": "reviewRequired",
   "meta.screens": "screens",
   "meta.ui_shell": "uiShell",
+  "meta.allow_deletions": "allowDeletions",
   done_when: "doneWhen",
   body: "scope",
   // A new ticket's fields (`POST …/tickets`).
@@ -127,6 +128,7 @@ export const FIELDS: Record<string, FieldName> = {
   review_required: "reviewRequired",
   screens: "screens",
   ui_shell: "uiShell",
+  allow_deletions: "allowDeletions",
 };
 
 export type SaveError =
@@ -156,11 +158,11 @@ export function useSaveDraft(project: string, ticket: TicketDetail | null) {
     mutationFn: async ({
       draft,
       etag,
-      allowDeletions = [],
+      allowDeletions,
     }: {
       draft: Draft;
       etag: string;
-      /** A planner draft's declared deletions (new tickets only). */
+      /** The test files it may delete. */
       allowDeletions?: string[] | undefined;
     }) => {
       if (ticket === null) {
@@ -173,7 +175,7 @@ export function useSaveDraft(project: string, ticket: TicketDetail | null) {
           review_required: draft.reviewRequired,
           ui_shell: draft.uiShell,
           ...(draft.screens.length > 0 && { screens: draft.screens }),
-          ...(allowDeletions.length > 0 && { allow_deletions: allowDeletions }),
+          ...(allowDeletions?.length && { allow_deletions: allowDeletions }),
         });
       }
       const meta: TicketMeta = {
@@ -184,6 +186,7 @@ export function useSaveDraft(project: string, ticket: TicketDetail | null) {
         review_required: draft.reviewRequired,
         screens: draft.screens,
         ui_shell: draft.uiShell,
+        ...(allowDeletions && { allow_deletions: allowDeletions }),
       };
       const body = joinBody(
         splitBody(ticket.body),

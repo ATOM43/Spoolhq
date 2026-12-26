@@ -5,6 +5,7 @@ import { api, queryKeys, type Schemas } from "@/shared/api";
 export type TicketDetail = Schemas["TicketDetail"];
 export type TicketMeta = Schemas["TicketMeta"];
 export type TicketAttempt = Schemas["TicketAttemptView"];
+export type JudgedItem = Schemas["JudgedItemView"];
 export type HistoryEntry = Schemas["HistoryEntryView"];
 export type RuleHit = Schemas["RuleHitView"];
 

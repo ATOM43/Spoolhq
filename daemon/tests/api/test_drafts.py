@@ -1,5 +1,6 @@
 """Draft routes: start a draft job, read and cancel it, and save drafts in one batch."""
 
+import json
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -13,7 +14,7 @@ from spoolhq.core.config import load_settings
 from spoolhq.devtools.fake_runner import SCENARIOS_DIR, fill_drafts
 from spoolhq.services.agents import FakeRunner
 from spoolhq.services.runloop import Agents
-from tests.conftest import AGENT_FIXTURES, REVIEW_FIXTURES
+from tests.conftest import AGENT_FIXTURES, REVIEW_FIXTURES, plan_transcript
 from tests.services.runloop.test_drafting import NotReady
 
 BASE = "/api/projects/demo/tickets"
@@ -190,3 +191,19 @@ def test_a_draft_with_valid_globs_keeps_them(
     assert saved["meta"]["allow_deletions"] == globs
     text = (run_project / "tickets" / str(saved["file_name"])).read_text(encoding="utf-8")
     assert "allow_deletions: [backend/tests/test_items*.py, backend/tests/items/**]\n" in text
+
+
+def test_a_drafted_broad_glob_comes_back_with_its_problem(
+    make_client: Factory, token: str, tmp_path: Path
+) -> None:
+    draft = {
+        "ref": "D1", "title": "x", "scope": ["y"], "done_when": ["z"], "depends_on": [],
+        "estimate_h": 2, "phase": 0, "allow_deletions": ["**"],
+    }  # fmt: skip
+    text = f"<drafts>{json.dumps({'drafts': [draft]})}</drafts>"
+    client = make_client(planner=FakeRunner(plan_transcript(tmp_path / "a.jsonl", text)))
+    started = client.post(f"{BASE}/draft", json={"request": "r"}, headers=auth(token)).json()
+    [found] = finished(client, token, started["job_id"])["drafts"]
+    assert [(p["code"], p["field"]) for p in found["problems"]] == [
+        ("broad_glob", "allow_deletions")
+    ]

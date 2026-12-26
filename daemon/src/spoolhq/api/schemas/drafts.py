@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from spoolhq.api.schemas.tickets import TicketView
 from spoolhq.services.planner import REQUEST_MAX
 from spoolhq.services.runloop import DraftJob
-from spoolhq.services.scheduler import DraftTicket
+from spoolhq.services.scheduler import DraftTicket, TicketProblemCode
 
 
 class DraftRequest(BaseModel):
@@ -20,14 +20,7 @@ class DraftStarted(BaseModel):
 
 
 class ProblemView(BaseModel):
-    code: Literal[
-        "schema",
-        "unknown_dependency",
-        "cycle",
-        "missing_done_when",
-        "estimate_too_high",
-        "unknown_screen",
-    ]
+    code: TicketProblemCode
     message: str
     field: str
     """The draft's field to fix, like ``depends_on``."""

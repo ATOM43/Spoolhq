@@ -77,12 +77,23 @@ class DraftTicket(NewTicket):
     ref: str = Field(pattern=r"^D[1-3]$")
 
 
+TicketProblemCode = Literal[
+    "schema",
+    "unknown_dependency",
+    "cycle",
+    "missing_done_when",
+    "estimate_too_high",
+    "broad_glob",
+    "unknown_screen",
+]
+"""Every code a new ticket or a draft can have; the API answers with the same ones."""
+
+
 @dataclass(frozen=True)
 class TicketProblem:
     """Why a new ticket can't be saved, and the field to fix."""
 
-    code: str
-    """``unknown_dependency``, ``cycle`` or ``missing_done_when`` (drafts add more)."""
+    code: TicketProblemCode
     message: str
     field: str
 

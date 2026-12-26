@@ -13,8 +13,7 @@ import {
   splitBody,
   TicketChip,
   TicketStatusBadge,
-  useLatestReview,
-  type ItemVerdict,
+  type JudgedItem,
   type Ticket,
 } from "@/entities/ticket";
 import { Markdown } from "@/shared/ui";
@@ -22,7 +21,7 @@ import { Markdown } from "@/shared/ui";
 import { Section } from "./Section";
 
 const VERDICT: Record<
-  ItemVerdict["result"] | "none",
+  NonNullable<JudgedItem["result"]> | "none",
   { icon: ReactNode; label: string }
 > = {
   met: {
@@ -75,24 +74,29 @@ function CheckLabel({ check }: { check: string | null | undefined }) {
 
 /** Sections 2–5: Scope, Done when, Dependencies and Details, as the file has them. */
 export function ReadSections({
-  project,
   ticket,
+  judged,
   all,
   onOpen,
 }: {
-  project: string;
   ticket: Ticket;
+  /** The items as they are judged; undefined while the ticket's detail loads. */
+  judged: readonly JudgedItem[] | undefined;
   all: readonly Ticket[];
   onOpen: (id: string) => void;
 }) {
   const parts = splitBody(ticket.body);
   const scope = (parts.scope + parts.rest).trim();
-  const doneWhen = ticket.done_when; // read by the daemon, as the reviewer gets them
-  const review = useLatestReview(project, ticket.activity?.run_id ?? null);
-  // Matched by text, so an item edited after the review shows as not reviewed yet.
-  const verdicts = new Map<string, ItemVerdict>(
-    (review.data ?? []).map((v) => [v.text, v]),
-  );
+  // The daemon says each item's text, correction and verdict; until then, the file's.
+  const doneWhen: readonly JudgedItem[] =
+    judged ??
+    ticket.done_when.map(({ text, check }) => ({
+      text,
+      check: check ?? null,
+      before: null,
+      result: null,
+      reason: null,
+    }));
   const statusOf = new Map(all.map((t) => [t.id, t.meta.status]));
   const dependsOn = ticket.meta.depends_on ?? [];
   const deletions = ticket.meta.allow_deletions ?? [];
@@ -159,8 +163,7 @@ export function ReadSections({
         ) : (
           <ul className="flex flex-col gap-2">
             {doneWhen.map((item, index) => {
-              const verdict = verdicts.get(item.text);
-              const kind = verdict?.result ?? "none";
+              const kind = item.result ?? "none";
               return (
                 <li
                   key={`${String(index)}:${item.text}`}
@@ -177,9 +180,14 @@ export function ReadSections({
                     </span>
                   </span>
                   <CheckLabel check={item.check} />
-                  {verdict && verdict.result !== "met" ? (
+                  {item.before !== null ? (
+                    <span className="pl-6 text-xs break-words text-ink-muted">
+                      Before: {item.before}
+                    </span>
+                  ) : null}
+                  {item.reason && item.result !== "met" ? (
                     <span className="pl-6 text-xs text-ink-muted">
-                      {verdict.downgraded ?? verdict.reason}
+                      {item.reason}
                     </span>
                   ) : null}
                 </li>
