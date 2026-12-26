@@ -45,6 +45,18 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return path
 
 
+@pytest.fixture(autouse=True)
+def no_claude_variables(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Drop the ``CLAUDE*`` and ``ANTHROPIC_*`` variables of the shell: a Claude Code session
+    sets several, and ``CLAUDE_CONFIG_DIR`` changes the runner's policy. The opt-in tests with
+    the real CLI keep them, since its login may depend on them."""
+    if request.node.get_closest_marker("real_agent"):
+        return
+    for name in list(os.environ):
+        if name.upper().startswith(("CLAUDE", "ANTHROPIC_")):
+            monkeypatch.delenv(name)
+
+
 class MemoryKeyring(KeyringBackend):
     """The OS keychain for tests: a dict, so no test reads or writes the real one."""
 
