@@ -867,3 +867,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 861 · An item may name a task runner's command only when the project declares it · docs/decisions/projects-tickets.md
 862 · `inputs` names the files the user has to provide, and code checks them · docs/decisions/projects-tickets.md
 863 · A ticket whose files aren't ready is blocked by a run without an attempt · docs/decisions/runloop.md
+864 · The test guard counts tests in JS/TS too, and follows a test to another file · docs/decisions/runloop.md
+865 · Rust tests are read from the text, in every `.rs` file · docs/decisions/runloop.md
