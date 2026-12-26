@@ -45,7 +45,7 @@ class Demo:
         plan.parent.mkdir(exist_ok=True)
         plan.write_text(json.dumps({"tickets": {}, "ui_spec": {"done": []}}), encoding="utf-8")
         if spec is not None:
-            (self.workspace / "UI.md").write_text(spec, encoding="utf-8")
+            (self.workspace / "UI.md").write_text(spec, encoding="utf-8", newline="")
 
     def approve(self) -> list[str]:
         """The lines it reports."""

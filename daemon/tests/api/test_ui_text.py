@@ -23,7 +23,7 @@ def client(ui_project: Path, token: str) -> Iterator[TestClient]:
     settings = load_settings()
     headers = {"Authorization": f"Bearer {token}"}
     url = f"http://127.0.0.1:{settings.port}"
-    (ui_project / "UI.md").write_text(UI_SPEC, encoding="utf-8")
+    (ui_project / "UI.md").write_text(UI_SPEC, encoding="utf-8", newline="\n")
     with TestClient(create_app(settings, token=token), base_url=url, headers=headers) as client:
         yield client
 
@@ -120,7 +120,7 @@ def test_a_file_that_saving_would_damage_is_read_only(client: TestClient, ui_pro
     assert "not UTF-8" in (read_only(client) or "")
     (ui_project / "UI.md").write_bytes(b"x" * (1024 * 1024 + 1))
     assert "over 1 MB" in (read_only(client) or "")
-    (ui_project / "UI.md").write_text(UI_SPEC, encoding="utf-8")
+    (ui_project / "UI.md").write_text(UI_SPEC, encoding="utf-8", newline="\n")
     assert read_only(client) is None
     lone = client.put(
         URL,
