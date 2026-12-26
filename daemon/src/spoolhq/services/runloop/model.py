@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
+from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
@@ -152,6 +153,12 @@ class Flags:
     stop: threading.Event = field(default_factory=threading.Event)
 
 
+@lru_cache(maxsize=256)
+def _notes_home_at(worktree: Path, base_sha: str) -> NotesHome:
+    """A commit never changes, and one attempt asks a dozen times, at six git calls each."""
+    return notes_home(CommitFiles(worktree, base_sha))
+
+
 @dataclass
 class RunContext:
     """Everything one run works with. ``run`` and ``ticket`` are refreshed as they change."""
@@ -192,7 +199,7 @@ class RunContext:
     def notes_home(self) -> NotesHome:
         """Where SpoolHQ's notes are, from the worktree's base commit: main's, never what
         the ticket's branch says."""
-        return notes_home(CommitFiles(self.worktree.path, self.worktree.base_sha))
+        return _notes_home_at(self.worktree.path, self.worktree.base_sha)
 
     def phase(self, name: str, text: str, attempt: Attempt | None = None) -> None:
         """Record a phase change (``run.phase``); ``text`` is the line the CLI prints."""

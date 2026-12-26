@@ -383,9 +383,10 @@ def repo(tmp_path: Path, isolated_git: None) -> Path:
     path = tmp_path / "repo"
     path.mkdir()
     run_git(path, "init", "--quiet", "-b", "main")
-    run_git(path, "config", "user.name", "SpoolHQ Tests")
-    run_git(path, "config", "user.email", "tests@example.invalid")
-    run_git(path, "config", "commit.gpgsign", "false")
+    # Written, not three `git config` calls: this runs for every test of the run loop.
+    with (path / ".git" / "config").open("a", encoding="utf-8") as config:
+        config.write("[user]\n\tname = SpoolHQ Tests\n\temail = tests@example.invalid\n")
+        config.write("[commit]\n\tgpgsign = false\n")
     commit_file(path, "README.md", "# demo\n", "initial commit")
     return path
 

@@ -326,5 +326,10 @@ markers = [
 
 # `just test` adds --cov=spoolhq --cov-fail-under=85. Only TYPE_CHECKING blocks are
 # excluded; this replaces coverage's defaults, so `# pragma: no cover` has no effect.
+# Python 3.12's sys.monitoring: the same lines as the default tracer, which made the suite
+# take 60% longer.
+[tool.coverage.run]
+core = "sysmon"
+
 [tool.coverage.report]
 exclude_lines = ["if TYPE_CHECKING:"]

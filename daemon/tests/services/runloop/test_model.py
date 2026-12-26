@@ -2,7 +2,10 @@
 
 import itertools
 import json
+from collections.abc import Collection
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import keyring
 import pytest
@@ -15,8 +18,11 @@ from spoolhq.services.agents import (
     FakeRunner,
     backends,
 )
+from spoolhq.services.git import CommitFiles
+from spoolhq.services.notes import NotesHome
 from spoolhq.services.projects import load_project, save_project
-from spoolhq.services.runloop import Agents, PlanJobs, RunLoop
+from spoolhq.services.runloop import Agents, PlanJobs, RunLoop, model
+from spoolhq.services.runloop.model import RunContext
 from spoolhq.services.runs import AttemptKind, RunRegistry, RunStatus
 from tests.conftest import (
     AGENT_FIXTURES,
@@ -25,9 +31,11 @@ from tests.conftest import (
     REFUSED_PROBE,
     TEST_API_KEY,
     FakeBackend,
+    commit_file,
     fake_claude_cmd,
     fake_codex_cmd,
     fake_sdk_cmd,
+    run_git,
     sandbox_which,
 )
 from tests.services.runloop.conftest import PASSING, FakeGates, ManualClock, Merging, Transcripts
@@ -263,3 +271,31 @@ def test_a_ticket_runs_end_to_end_on_the_agent_sdk(
     assert [hook["tool"] for hook in impl["hooks"]] == ["Write"]
     assert review["argv"][review["argv"].index("--tools") + 1] == "Read,Glob,Grep"
     assert "T01" in impl["stdin"]
+
+
+def test_the_notes_home_is_asked_once_per_commit(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every guard and prompt of an attempt asks, at six git calls each."""
+    asked: list[str] = []
+
+    class Counted(CommitFiles):
+        def names(self, folder: str) -> Collection[str]:
+            asked.append(self.commit)
+            return super().names(folder)
+
+    monkeypatch.setattr(model, "CommitFiles", Counted)
+
+    def home_at(commit: str) -> NotesHome:
+        ctx: Any = SimpleNamespace(worktree=SimpleNamespace(path=git_repo, base_sha=commit))
+        get = RunContext.notes_home.fget
+        assert get is not None
+        return get(ctx)
+
+    first = run_git(git_repo, "rev-parse", "HEAD").strip()
+    assert [home_at(first).own for _ in range(3)] == [False] * 3
+    calls = len(asked)
+    assert calls and set(asked) == {first}
+    second = commit_file(git_repo, "DECISIONS.md", "# Ours\n\n- one\n", "our own notes")
+    assert [home_at(second).own, home_at(first).own] == [True, False]
+    assert set(asked[calls:]) == {second}

@@ -56,11 +56,20 @@ def branch_sha(repo: Path, branch: str) -> str | None:
     raise command_error(result)
 
 
+_branch_names: set[str] = set()
+"""Names git has accepted: that depends on the name alone, and every project load asks."""
+
+
 def is_branch_name(repo: Path, name: str) -> bool:
     """True if ``name`` is a valid branch name, not a revision such as ``main~1``."""
+    if name in _branch_names:
+        return True
     result = run_git(["check-ref-format", "--branch", name], repo)
     # check-ref-format expands @{-1}; only a name that is itself valid counts.
-    return result.returncode == 0 and result.stdout.strip() == name
+    valid = result.returncode == 0 and result.stdout.strip() == name
+    if valid:
+        _branch_names.add(name)
+    return valid
 
 
 def has_local_branch(repo: Path, branch: str) -> bool:
