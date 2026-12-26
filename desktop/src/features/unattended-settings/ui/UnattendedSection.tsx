@@ -1,7 +1,13 @@
 import { CircleAlert, ShieldAlert } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState } from "react";
 
-import { ConfirmDialog, describedBy, Field, Input } from "@/shared/ui";
+import {
+  ConfirmDialog,
+  describedBy,
+  Field,
+  Input,
+  WithReason,
+} from "@/shared/ui";
 
 import {
   RESOLVER_RULE,
@@ -32,41 +38,6 @@ const BUDGET_TEXT: Record<Budget, { label: string; hint: string }> = {
     hint: `Working minutes for a whole unattended Run all (paused time doesn't count), not per ticket. ${STOPS_NEW_WORK}`,
   },
 };
-
-/**
- * A disabled control with its reason in a tooltip shown on hover and on keyboard focus
- * (on a focusable wrapper, since a disabled control gets neither), as ReasonButton.
- * Give the control `aria-describedby` with `id`. CSS only: the CSP blocks inline styles.
- */
-function WithReason({
-  id,
-  reason,
-  children,
-}: {
-  id: string;
-  reason: string | null;
-  children: ReactNode;
-}) {
-  if (!reason) {
-    return children;
-  }
-  return (
-    <span
-      title={reason}
-      tabIndex={0}
-      className="group relative flex rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50"
-    >
-      {children}
-      <span
-        id={id}
-        role="tooltip"
-        className="pointer-events-none absolute top-full left-0 z-50 mt-1 hidden rounded-md bg-ink px-2 py-1 text-xs font-medium whitespace-nowrap text-surface group-hover:block group-focus-visible:block"
-      >
-        {reason}
-      </span>
-    </span>
-  );
-}
 
 /** A checkbox with its help text; disabled, muted and explained while `reason` is set. */
 function Setting({

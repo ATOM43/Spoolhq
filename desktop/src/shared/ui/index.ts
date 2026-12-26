@@ -21,5 +21,6 @@ export { Tabs, TabsContent, TabsList, TabsTrigger } from "./tabs";
 export { ConfirmDialog } from "./confirm-dialog";
 export { Markdown } from "./markdown";
 export { ReasonButton } from "./reason-button";
+export { WithReason } from "./with-reason";
 export { Toaster } from "./toast";
 export { showToast } from "./toast-store";

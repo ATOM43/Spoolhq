@@ -18,6 +18,13 @@ import {
   useProjectSettings,
   type SettingsFile,
 } from "@/entities/project";
+import {
+  LIMIT_FIELDS,
+  LimitsSection,
+  limitsFrom,
+  withLimits,
+  type LimitsForm,
+} from "@/features/limits-settings";
 import { DeleteProjectSection } from "@/features/project-delete";
 import { openSettings } from "@/features/settings";
 import {
@@ -71,8 +78,8 @@ function Loading({ text }: { text: string }) {
   );
 }
 
-/** V2 · Settings tab: the project's own settings, Agents (T47) and Unattended (T80), and
- * deleting it, which also works when its settings don't load. */
+/** V2 · Settings tab: the project's own settings, Agents (T47), Unattended (T80) and Limits
+ * (T129), and deleting it, which also works when its settings don't load. */
 export function ProjectSettings({
   busy,
   ...props
@@ -155,18 +162,20 @@ function AgentsSection({
   const [unattended, setUnattended] = useState(() =>
     unattendedFrom(loaded.settings),
   );
+  const [limits, setLimits] = useState(() => limitsFrom(loaded.settings));
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [conflict, setConflict] = useState<SettingsFile | null>(null);
   // Mine applied onto `base`: the other keys stay as `base` has them.
   const mine = (base: Record<string, unknown>) =>
-    withUnattended(withAgents(base, form), unattended);
+    withLimits(withUnattended(withAgents(base, form), unattended), limits);
   const dirty =
     JSON.stringify(mine(saved.settings)) !== JSON.stringify(saved.settings);
   const take = (file: SettingsFile) => {
     setSaved(file);
     setForm(formFrom(file.settings));
     setUnattended(unattendedFrom(file.settings));
+    setLimits(limitsFrom(file.settings));
   };
 
   useEffect(() => {
@@ -185,6 +194,10 @@ function AgentsSection({
   };
   const editUnattended = (next: UnattendedForm) => {
     setUnattended(next);
+    setProblem(null);
+  };
+  const editLimits = (next: LimitsForm) => {
+    setLimits(next);
     setProblem(null);
   };
   const editBackend = (name: string, fields: Partial<BackendFields>) => {
@@ -237,6 +250,7 @@ function AgentsSection({
       ],
     ),
     ...UNATTENDED_FIELDS,
+    ...LIMIT_FIELDS,
   ];
   const otherProblem =
     problem && !shownFields.includes(problem.field ?? "") ? problem : null;
@@ -329,6 +343,13 @@ function AgentsSection({
         form={unattended}
         errorFor={errorFor}
         onChange={editUnattended}
+      />
+      <LimitsSection
+        project={project}
+        form={limits}
+        resolver={unattended.unattended && unattended.resolve_blocks}
+        errorFor={errorFor}
+        onChange={editLimits}
       />
       <div className="flex flex-col gap-5">
         {otherProblem ? (

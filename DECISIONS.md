@@ -848,3 +848,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 842 · The resolver acts once per failure as T127 compares it · docs/decisions/runloop.md
 843 · An egress check that fails pauses the run · docs/decisions/runloop.md
 844 · The implementer is told what its sandbox can't do, and the install command brings what tests need · docs/decisions/runloop.md
+845 · The Limits section holds four of the limits, and their numbers live with the run · docs/decisions/desktop.md
