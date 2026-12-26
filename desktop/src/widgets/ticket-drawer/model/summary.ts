@@ -2,6 +2,7 @@ import {
   followUpCount,
   gateLabel,
   isFollowUp,
+  replacesDecision,
   type GatesReport,
   type ReviewReport,
 } from "@/entities/run";
@@ -104,8 +105,11 @@ export function reviewLine(
     return { tone: "none", text: "Review: stopped early" };
   }
   const found = report.product_problems ?? [];
-  const problems = found.filter((problem) => !isFollowUp(problem));
-  const followUps = found.length - problems.length;
+  const replaced = [...new Set(found.map(replacesDecision))].filter(Boolean);
+  const problems = found.filter(
+    (problem) => !isFollowUp(problem) && !replacesDecision(problem),
+  );
+  const followUps = found.filter(isFollowUp).length;
   // Items nobody could verify are all that is wrong: that is no failure.
   const unverified =
     report.verdict === "changes_requested" &&
@@ -127,6 +131,7 @@ export function reviewLine(
             `${String(problems.length)} product problem${problems.length === 1 ? "" : "s"}`,
           ]
         : []),
+      ...replaced.map((label) => label?.replace("Replaces", "replaces")),
       ...(followUps > 0 ? [followUpCount(followUps)] : []),
     ].join(" · "),
   };

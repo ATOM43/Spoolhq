@@ -5,8 +5,8 @@ Everything here is untrusted text. Each part is cut to its cap and escaped for i
 block; a part with nothing to show is ``None``, which leaves its block out.
 """
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from typing import Any
 
 from spoolhq.services.context.budget import NOTE_RESERVE
@@ -54,6 +54,8 @@ class ProductView:
     decisions_lines: int = DEFAULT_DECISIONS_LINES
     code_map: str | None = None
     code_map_chars: int = DEFAULT_CODE_MAP_CHARS
+    decisions: Mapping[int, str] = field(default_factory=dict)
+    """SpoolHQ's recorded decisions at that commit: each number and its area file."""
 
 
 Block = dict[str, str | None]

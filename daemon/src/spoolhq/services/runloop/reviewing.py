@@ -4,11 +4,11 @@ spec and the product around it. Never the implementer's account of its work (139
 import sqlite3
 
 from spoolhq.services.gates import GateRun, gate_checked
-from spoolhq.services.git import GitError, run_git
+from spoolhq.services.git import CommitFiles, GitError, run_git
 from spoolhq.services.projects import spec_text
 from spoolhq.services.review import GateLine, ReviewInputs
 from spoolhq.services.runloop.acceptance import review_cases
-from spoolhq.services.runloop.guards import merge_base, reviewed_change
+from spoolhq.services.runloop.guards import merge_base, off_limits, reviewed_change
 from spoolhq.services.runloop.locking import is_lockfile
 from spoolhq.services.runloop.model import RunContext
 from spoolhq.services.runloop.product import asked_before, product_view
@@ -63,6 +63,7 @@ def review_inputs(ctx: RunContext, gate_run: GateRun) -> ReviewInputs:
     items = [(item.text, item.check) for item in ctx.ticket.done_when]
     found = review_cases(ctx.worktree.path, ctx.project, ctx.ticket)
     diff, files = reviewed_change(ctx)
+    base = merge_base(ctx)
     return ReviewInputs(
         ticket_id=ctx.ticket_id,
         title=ctx.ticket.meta.title,
@@ -82,10 +83,11 @@ def review_inputs(ctx: RunContext, gate_run: GateRun) -> ReviewInputs:
             ctx.project,
             ctx.projects_dir,
             ctx.worktree.path,
-            base=merge_base(ctx),
+            base=base,
             changed=files,
             home=ctx.notes_home,
             code_map=code_map(ctx),
         ),
+        off_limits=off_limits(CommitFiles(ctx.worktree.path, base), ctx.project, ctx.notes_home),
         asked_before=asked_before(ctx.run_log, ctx.ticket_id),
     )

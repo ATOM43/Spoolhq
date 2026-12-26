@@ -333,6 +333,8 @@ Tauri window showing the daemon status.
 
 ## Decisions so far (DECISIONS.md)
 
+A decision whose title ends in "(superseded by T…)" was replaced by that ticket and no longer applies.
+
 <decisions>
 ```
 # Decisions

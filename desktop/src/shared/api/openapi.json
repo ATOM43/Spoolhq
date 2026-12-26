@@ -7743,6 +7743,17 @@
               }
             ],
             "title": "When"
+          },
+          "replaces_decision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces Decision"
           }
         },
         "type": "object",

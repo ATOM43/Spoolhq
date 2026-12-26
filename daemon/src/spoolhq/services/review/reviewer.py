@@ -98,6 +98,7 @@ def render_review_prompt(
         "previous_errors": previous_errors or None,
         "coverage_report": inputs.coverage_report,
         "spoolhq_files": inputs.spoolhq_files,
+        "off_limits": inputs.off_limits,
         "asked_before": product_vars(inputs.asked_before, "asked_before"),
         "spec": spec_block(inputs.spec, f"{inputs.title}\n{inputs.body}"),
         "ui_spec": ui_block(inputs.ui),

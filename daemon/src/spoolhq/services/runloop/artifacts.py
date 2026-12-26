@@ -177,6 +177,7 @@ def stored_problems(data: dict[str, Any]) -> list[ProductProblem] | None:
             covered_by=str(p["covered_by"]) if p.get("covered_by") else None,
             weight="edge" if p.get("weight") == "edge" else "main",
             when=str(p["when"]) if p.get("when") else None,
+            replaces_decision=int(p["replaces_decision"]) if p.get("replaces_decision") else None,
         )
         for p in data["product_problems"]
         if p["kind"] in get_args(ProblemKind)

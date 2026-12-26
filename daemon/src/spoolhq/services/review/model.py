@@ -101,6 +101,8 @@ class ReviewInputs:
     product: ProductView | None = None
     """The product around the ticket (T120), and what a product problem is checked against.
     ``None``: the prompt doesn't ask for any, and one reported all the same is dropped."""
+    off_limits: tuple[str, ...] = ()
+    """The files and folders the implementer can never change: no fix may ask for that."""
     asked_before: tuple[ProductNote, ...] = ()
     """The product problems that sent earlier attempts back, newest first: what those reviews
     said, never the implementer's account. Their files are never a scope finding."""
@@ -154,11 +156,15 @@ class ProductProblem:
     weight: ProblemWeight = "main"
     when: str | None = None
     """What someone does to run into it, as the reviewer says; None when it didn't."""
+    replaces_decision: int | None = None
+    """The recorded decision the ticket itself asks to change (T126): marked as superseded at
+    the merge, and nothing to fix."""
 
     @property
     def sent_back(self) -> bool:
         """The one rule for what has to be fixed before the ticket merges."""
-        return self.weight == "main" and self.covered_by is None
+        settled = self.covered_by is not None or self.replaces_decision is not None
+        return self.weight == "main" and not settled
 
     @property
     def follow_up(self) -> bool:
@@ -190,7 +196,8 @@ class ReviewResult:
     ignored: tuple[str, ...] = ()
     """What code ignored in the reviewer's answer: a stated verdict, dropped findings."""
     product_problems: tuple[ProductProblem, ...] = ()
-    """Those sent back, those left for another ticket (``covered_by``) and the follow-ups."""
+    """Those sent back, those left for another ticket (``covered_by``), the follow-ups and the
+    decisions the ticket replaces."""
 
     def unmet(self) -> tuple[ItemVerdict, ...]:
         """The items that are not met or could not be checked."""

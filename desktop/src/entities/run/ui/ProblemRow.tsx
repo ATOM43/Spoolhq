@@ -1,11 +1,11 @@
-import { ArrowRight, ListTodo, Undo2 } from "lucide-react";
+import { ArrowRight, ListTodo, Replace, Undo2 } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { Schemas } from "@/shared/api";
 import { cn } from "@/shared/lib";
 import { Markdown } from "@/shared/ui";
 
-import { isFollowUp } from "../model/follow-ups";
+import { isFollowUp, replacesDecision } from "../model/follow-ups";
 
 type Problem = Schemas["ProductProblem"];
 
@@ -24,19 +24,22 @@ export function ProblemRow({
   problem: Problem;
   action?: ReactNode;
 }) {
+  const replaces = replacesDecision(problem);
   const {
     icon: Icon,
     tone,
     label,
-  } = problem.covered_by
-    ? {
-        icon: ArrowRight,
-        tone: "text-ink-muted",
-        label: `Left for ${problem.covered_by}`,
-      }
-    : isFollowUp(problem)
-      ? { icon: ListTodo, tone: "text-ink-muted", label: "Follow-up" }
-      : { icon: Undo2, tone: "text-danger", label: "Sent back" };
+  } = replaces
+    ? { icon: Replace, tone: "text-ink-muted", label: replaces }
+    : problem.covered_by
+      ? {
+          icon: ArrowRight,
+          tone: "text-ink-muted",
+          label: `Left for ${problem.covered_by}`,
+        }
+      : isFollowUp(problem)
+        ? { icon: ListTodo, tone: "text-ink-muted", label: "Follow-up" }
+        : { icon: Undo2, tone: "text-danger", label: "Sent back" };
   return (
     <li className="flex flex-col gap-1 px-3 py-2 text-sm">
       <p className="flex flex-wrap items-center gap-x-2 font-medium">

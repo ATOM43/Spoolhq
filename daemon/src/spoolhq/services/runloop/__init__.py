@@ -30,6 +30,7 @@ from spoolhq.services.runloop.deleting import ProjectDeletions
 from spoolhq.services.runloop.delivery import Delivery
 from spoolhq.services.runloop.details import TicketGit, TicketRuns, ticket_runs
 from spoolhq.services.runloop.drafting import AgentNotReadyError, DraftJob, DraftJobs
+from spoolhq.services.runloop.guards import off_limits
 from spoolhq.services.runloop.history import HistoryKind, describe_history, ticket_history
 from spoolhq.services.runloop.integration import LocalIntegrator, recover_integrations
 from spoolhq.services.runloop.integrator import (
@@ -170,6 +171,7 @@ __all__ = [
     "drive",
     "evaluate",
     "next_kind",
+    "off_limits",
     "path_matches",
     "recover_integrations",
     "reject",

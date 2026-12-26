@@ -585,13 +585,14 @@ describe("Review panel", () => {
       product_problems: [
         problem,
         { ...problem, kind: "contradicts", covered_by: "T12" },
+        { ...problem, kind: "contradicts", replaces_decision: 1 },
       ],
     };
     stored = [step("review", "failed")];
     await showLive();
     await tab(/Review/);
     const list = await within(details()).findByRole("list", { name: title });
-    const [back, left] = list.children;
+    const [back, left, replaced] = list.children;
     for (const text of [
       "Builds something again",
       "Sent back",
@@ -604,6 +605,8 @@ describe("Review panel", () => {
     }
     expect(left).toHaveTextContent("Goes against a decision");
     expect(left).toHaveTextContent("Left for T12");
+    expect(replaced).toHaveTextContent("Replaces decision 001");
+    expect(replaced).not.toHaveTextContent("Sent back");
     expect(details().querySelector("script")).toBeNull();
 
     reports.review = { ...review, product_problems: [] };

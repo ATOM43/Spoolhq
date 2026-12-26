@@ -30,6 +30,7 @@ from spoolhq.services.notes.note import (
     clean_title,
     parse_run_note,
 )
+from spoolhq.services.notes.supersede import mark_superseded, recorded_decisions
 from spoolhq.services.notes.write import NotesError, write_notes
 
 __all__ = [
@@ -49,8 +50,10 @@ __all__ = [
     "clean_text",
     "clean_title",
     "is_notes_path",
+    "mark_superseded",
     "notes_home",
     "notes_problems",
     "parse_run_note",
+    "recorded_decisions",
     "write_notes",
 ]

@@ -38,6 +38,7 @@ from spoolhq.services.review import (
 from spoolhq.services.runloop import (
     as_judged,
     folder_code_map,
+    off_limits,
     product_view,
     review_cases,
     ticket_ui,
@@ -65,6 +66,8 @@ def _problem(p: ProductProblem) -> str:
     mark = "✗ sent back" if p.sent_back else f"→ left for {p.covered_by}"
     if p.follow_up:
         mark = "→ follow-up"
+    if p.replaces_decision is not None:
+        mark = f"→ replaces decision {p.replaces_decision:03d}"
     places = f"{p.file}:{p.location} and {p.against.file}:{p.against.location}"
     when = f" When: {p.when}" if p.when else ""
     return f"{mark}: {p.kind} [{places}] — {p.problem}{when} Fix: {p.fix}"
@@ -139,6 +142,7 @@ def review_command(
     ui, missing = ticket_ui(project_settings, projects_dir, ticket)
     for line in missing:
         typer.echo(line, err=True)
+    start_sha = start.check().stdout.strip()
     inputs = ReviewInputs(
         ticket_id=ticket.id,
         title=ticket.meta.title,
@@ -152,11 +156,12 @@ def review_command(
         notes_home=home,
         spec=spec_text(project, projects_dir=projects_dir),
         ui=ui,
+        off_limits=off_limits(CommitFiles(folder, start_sha), project_settings, home),
         product=product_view(
             project_settings,
             projects_dir,
             folder,
-            base=start.check().stdout.strip(),
+            base=start_sha,
             changed=changed_files,
             home=home,
             code_map=folder_code_map(project_settings, project_dir(project, projects_dir), folder),

@@ -17,7 +17,7 @@ from typing import Any
 
 from spoolhq.services.context import PlanTicket, ProductNote, ProductView, read_repo_docs
 from spoolhq.services.git import CommitFiles
-from spoolhq.services.notes import NotesHome
+from spoolhq.services.notes import NotesHome, recorded_decisions
 from spoolhq.services.projects import Project
 from spoolhq.services.review import Evidence, ProblemKind, ProductProblem
 from spoolhq.services.runloop.artifacts import item_result, stored_problems
@@ -52,17 +52,19 @@ def product_view(
 ) -> ProductView:
     """The product around the ticket whose work is in ``folder``. ``base`` is the commit its
     change starts from, ``changed`` the files in it: a notes file among them is left out."""
+    files = CommitFiles(folder, base)
     return ProductView(
         tickets=tuple(
             PlanTicket(t.id, t.meta.title, t.meta.status, t.body, tuple(t.meta.depends_on))
             for t in list_tickets(project.name, projects_dir=projects_dir).tickets
         ),
-        base_files=CommitFiles(folder, base).files(),
+        base_files=files.files(),
         repo_docs=read_repo_docs(folder, project.context.decisions_lines, home, skip=changed),
         progress_entries=project.context.progress_entries,
         decisions_lines=project.context.decisions_lines,
         code_map=code_map,
         code_map_chars=project.context.code_map_chars,
+        decisions=recorded_decisions(files, home),
     )
 
 

@@ -53,18 +53,21 @@ from spoolhq.services.notes import (
     Decision,
     NotesError,
     RunNote,
+    mark_superseded,
     notes_home,
     notes_problems,
     write_notes,
 )
 from spoolhq.services.projects import Project
-from spoolhq.services.runloop.approval import approval_message, decide
+from spoolhq.services.runloop.approval import approval_message, decide, read_artifact
+from spoolhq.services.runloop.artifacts import stored_problems
 from spoolhq.services.runloop.integrator import IntegrationResult, IntegrationStatus
 from spoolhq.services.runloop.model import Merged, RunContext
 from spoolhq.services.runloop.policy import DeliveryMode, describe
 from spoolhq.services.runloop.quality import record_merge, run_gates
 from spoolhq.services.runloop.resolver import land_resolutions
 from spoolhq.services.runs import (
+    ArtifactName,
     EventKind,
     Integration,
     IntegrationState,
@@ -377,14 +380,19 @@ class LocalIntegrator:
         )
         merged_on = self.clock().astimezone(UTC).date()
         home = notes_home(CommitFiles(path, main_sha))
+        approved = ctx.run_log.list_attempts(run.id)[-1]
+        problems = stored_problems(read_artifact(ctx, approved, ArtifactName.REVIEW)) or []
+        replaced = [p.replaces_decision for p in problems if p.replaces_decision is not None]
+        title = ctx.ticket.meta.title
         try:
-            files = write_notes(path, ctx.ticket_id, ctx.ticket.meta.title, note, merged_on, home)
+            files = mark_superseded(path, home, replaced, ctx.ticket_id, title)
+            files += write_notes(path, ctx.ticket_id, title, note, merged_on, home)
         except NotesError as exc:
             return f"The notes files don't match: {exc}"
         for file in files:
             stage(path, file)
-        problems = notes_problems(path, home)
-        return f"The notes files don't match: {problems[0]}" if problems else None
+        broken = notes_problems(path, home)
+        return f"The notes files don't match: {broken[0]}" if broken else None
 
 
 # --- recovery -------------------------------------------------------------------------

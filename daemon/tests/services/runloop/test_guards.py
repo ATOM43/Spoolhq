@@ -8,14 +8,20 @@ from typing import cast
 import pytest
 
 from spoolhq.services.gates import FileChange
-from spoolhq.services.notes import ROOT
+from spoolhq.services.git import CommitFiles
+from spoolhq.services.notes import OWN, ROOT, NotesHome
+from spoolhq.services.projects import Project
+from spoolhq.services.projects.model import GatesSettings
 from spoolhq.services.runloop.guards import (
     attempt_message,
     changed_files,
     edited_notes,
+    off_limits,
     ticket_changes,
 )
 from spoolhq.services.runloop.model import RunContext
+from spoolhq.services.uispec import SCREENS_DIR, SPEC_FILE
+from spoolhq.services.uispec.files import FIRST_LINE
 from tests.conftest import commit_file, run_git
 
 # CI runners have no git config, so the commits need an identity from the environment.
@@ -128,3 +134,18 @@ def test_ticket_changes_include_deletions_renames_and_numbered_added_lines(
     assert found["keep.py"].added == ((2, "++x"), (5, "d"))
     assert found["new_name.py"].old_path == "old_name.py"
     assert found["new_name.py"].added == ()
+
+
+@pytest.mark.parametrize("home", [ROOT, OWN])
+def test_what_is_off_limits_is_what_the_guards_refuse(git_repo: Path, home: NotesHome) -> None:
+    project = Project.model_construct(gates=GatesSettings(acceptance_dir="tests/cases/"))
+    notes = (home.progress, home.decisions, f"{home.progress_dir}/", f"{home.decisions_dir}/")
+    (git_repo / "docs/ui").mkdir(parents=True)
+    # A repository's own page by that name is an ordinary file.
+    base = commit_file(git_repo, SPEC_FILE, "# Our own\n", "own")
+    files = CommitFiles(git_repo, base)
+    assert off_limits(files, project, home) == (*notes, "tests/cases/")
+    base = commit_file(git_repo, SPEC_FILE, f"{FIRST_LINE}\n# UI\n", "spec")
+    files = CommitFiles(git_repo, base)
+    ui = (SPEC_FILE, f"{SCREENS_DIR}/")
+    assert off_limits(files, project, home) == (*notes, *ui, "tests/cases/")

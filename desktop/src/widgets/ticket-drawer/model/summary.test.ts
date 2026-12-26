@@ -131,6 +131,19 @@ describe("reviewLine", () => {
     );
   });
 
+  it("counts a replaced decision as nothing to fix", () => {
+    const report = {
+      verdict: "changes_requested",
+      items: [{ result: "met" }, { result: "not_checked" }],
+      scope_findings: [],
+      product_problems: [{ weight: "main", replaces_decision: 1 }],
+    } as unknown as ReviewReport;
+    expect(reviewLine(report, false)).toEqual({
+      tone: "waiting",
+      text: "Review: some items not verified · 1 of 2 met · replaces decision 001",
+    });
+  });
+
   it("calls unverified items beside a follow-up not verified, not failed", () => {
     const report = {
       verdict: "changes_requested",

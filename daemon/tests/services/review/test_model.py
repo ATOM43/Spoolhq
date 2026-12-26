@@ -26,6 +26,7 @@ def test_inputs_have_no_field_for_the_implementers_own_account() -> None:
         "spoolhq_files",
         "product",
         "ui",
+        "off_limits",
         "asked_before",
     }
     assert not names & {"transcript", "summary", "progress_note", "implementer_summary"}
@@ -38,6 +39,7 @@ def test_inputs_have_no_field_for_the_implementers_own_account() -> None:
         "decisions_lines",
         "code_map",
         "code_map_chars",
+        "decisions",
     }
 
 

@@ -832,3 +832,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 826 · What was let in as local is never an approval · docs/decisions/runloop.md
 827 · A manifest problem before the agent starts goes to the agent, everything else blocks at once · docs/decisions/runloop.md
 828 · An attempt counts once its prompt was written · docs/decisions/runloop.md
+829 · A ticket may replace a recorded decision when its own text asks for it, and code checks the number · docs/decisions/runloop.md
+830 · A superseded decision is marked in place, once, and never removed · docs/decisions/runloop.md
+831 · The reviewer and the resolver are told what the guards refuse · docs/decisions/runloop.md

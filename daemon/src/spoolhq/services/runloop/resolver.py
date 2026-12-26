@@ -28,12 +28,12 @@ from spoolhq.services.context import (
     spec_block,
 )
 from spoolhq.services.gates import CaseError, CaseFile, case_path, parse_case_file
-from spoolhq.services.git import merge_head, run_git
+from spoolhq.services.git import CommitFiles, merge_head, run_git
 from spoolhq.services.planner.criteria import interface_commands
 from spoolhq.services.projects import Project, ProjectError, load_project, spec_text
 from spoolhq.services.review import trim_diff
 from spoolhq.services.runloop.artifacts import item_result
-from spoolhq.services.runloop.guards import edited_cases, reviewed_change
+from spoolhq.services.runloop.guards import edited_cases, merge_base, off_limits, reviewed_change
 from spoolhq.services.runloop.locking import head, restore, spoolhq_commit, uncommitted
 from spoolhq.services.runloop.machine import drive, next_kind
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
@@ -280,6 +280,9 @@ def resolver_prompt(
             for f in reviewed.get("scope_findings", [])
         ],
         "product_problems": product_vars(sent_back(reviewed), "review"),
+        "off_limits": off_limits(
+            CommitFiles(ctx.worktree.path, merge_base(ctx)), ctx.project, ctx.notes_home
+        ),
         "rejections": [
             {
                 "attempt": found.attempt.number,

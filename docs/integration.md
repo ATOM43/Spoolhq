@@ -105,6 +105,16 @@ The new entry goes at the top. The newest 5 stay; a sixth deletes the oldest, wh
 
 **Agents can't edit them.** `docs/spoolhq/` is off limits in both homes, and the root files (with an old `docs/progress-archive.md`) while they are SpoolHQ's. With the own folder, the repo's own root notes are ordinary files a ticket may change. After each attempt's commit, a branch that adds, changes, deletes or renames a notes file fails the `policy` step with "The agent edited notes files: <file>; put progress and decisions in the run note instead". Unlike [planted agent settings](agents.md#repo-safety), this is not a security issue, so it goes back to the agent as a gate retry. The diff runs from the merge base with the newest commit on the branch that no attempt made (SpoolHQ's squash on a pull request branch, a merge of main), or the branch's base: main or SpoolHQ changing the notes meanwhile never counts.
 
+### A replaced decision
+
+When the approved review says that the ticket [replaces a decision](review.md#product-problems), the same commit marks it (T126, `notes/supersede.py`): ` (superseded by T14)` after the title, in the entry and in the index line alike, and `Superseded by T14: <the ticket's title>` as an indented line under the entry. Every other byte stays, and a decision that is already marked is left alone. The entry stays readable for agents; their prompts say that it no longer applies.
+
+```
+012. Routes are plural (superseded by T14)
+    Like the rest of the API.
+    Superseded by T14: One route per resource
+```
+
 ## Conflicts
 
 When the merge in step 3 conflicts, the worktree is left mid-merge with its conflict markers, and the run starts an implementer attempt of kind `conflict_retry`. Its prompt lists the conflicting files ("Files with conflicts") and, under "Note from SpoolHQ", says to resolve every marker and keep the intent of both sides.

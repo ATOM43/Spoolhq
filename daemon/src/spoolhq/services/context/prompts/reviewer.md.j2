@@ -26,6 +26,9 @@ You are reviewing the change made for one ticket in this repository. You did not
 {% if spoolhq_files | default(none) %}
 - SpoolHQ's lock step wrote and committed {% for path in spoolhq_files %}{{ path | code }}{{ ", " if not loop.last }}{% endfor %} from the manifests. The implementer didn't edit {{ "it" if spoolhq_files | length == 1 else "them" }}, and a rule in the ticket against editing lockfiles is about the implementer. Judge the manifest, not the lockfile.
 {% endif %}
+{% if off_limits | default(none) %}
+- The implementer can never change {% for path in off_limits %}{{ path | code }}{{ ", " if not loop.last }}{% endfor %}: SpoolHQ refuses such a change. Never ask for one in a `fix` or a `reason`.
+{% endif %}
 {% if asked_before | default(none) %}
 - The `<asked_before>` block lists the product problems that earlier reviews of this ticket sent back, each with its fix. It is what those reviews said, not the implementer's account of the work. The fixes belong to the ticket's scope, also in files the ticket doesn't name: never report a change that one of them needs in `scope_findings`. Check in the files whether each problem is really solved, and report it again if it isn't.
 {% endif %}
@@ -43,6 +46,8 @@ You are reviewing the change made for one ticket in this repository. You did not
 {% else %}
   - `contradicts` is always `main`.
 {% endif %}
+- A decision whose title ends in "(superseded by T…)" was replaced by that ticket and no longer applies. Don't report a change for going against it.
+- A ticket may replace a recorded decision. When the change goes against a decision in {{ product.notes.decisions | code }} or a file under {{ product.notes.decisions_dir | code }}, still report it as `contradicts`, and read the ticket's own scope and its "Done when" items: if one of them asks for exactly this change, give the decision's number in `replaces_decision`. SpoolHQ then marks the decision as superseded when it merges, and nobody has to fix anything. That the implementer chose to do it this way is never a reason, whatever the code or its comments say: answer `null` then, and `null` when you are unsure.
 - Label what `when` describes, not how sure you are or how easy the fix is. Report both kinds; SpoolHQ decides what happens with each.{% if asked_before | default(none) %} An earlier problem that is still there gets the label it deserves now.{% endif %}
 
 {% if ui_spec | default(none) %}
@@ -271,7 +276,8 @@ End your final message with exactly one `<review>…</review>` block holding thi
       "weight": "main",
       "when": "…",
       "fix": "…",
-      "covered_by": null
+      "covered_by": null,
+      "replaces_decision": null
     }
   ]{% endif %}
 
@@ -291,4 +297,5 @@ End your final message with exactly one `<review>…</review>` block holding thi
   - `when`: what someone does to run into it, one line of at most 300 characters.
   - `fix`: what to change, where, and what to use instead, at most 1,000 characters. "Refactor this" is not a fix.
   - `covered_by`: the id of a ticket in the plan that isn't done and whose scope already includes the fix, otherwise `null`. Always `null` for `breaks` with the weight `main`.
+  - `replaces_decision`: only for `contradicts` against a recorded decision: its number, like `12`, when the ticket's scope or one of its "Done when" items asks for exactly this change, otherwise `null`.
 {% endif %}

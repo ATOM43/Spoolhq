@@ -2500,6 +2500,8 @@ export interface components {
             weight: "main" | "edge";
             /** When */
             when?: string | null;
+            /** Replaces Decision */
+            replaces_decision?: number | null;
         };
         /** ProjectDeleted */
         ProjectDeleted: {

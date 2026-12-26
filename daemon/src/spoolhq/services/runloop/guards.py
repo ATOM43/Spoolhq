@@ -7,7 +7,8 @@ base, so main moving meanwhile never counts.
 from spoolhq.services.agents import changed_settings, repo_settings_refusal
 from spoolhq.services.gates import FileChange, case_path
 from spoolhq.services.git import CommitFiles, changed_paths, run_git
-from spoolhq.services.notes import is_notes_path
+from spoolhq.services.notes import NotesHome, is_notes_path
+from spoolhq.services.projects import Project
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.resolutions import resolver_commits
 from spoolhq.services.runs import Attempt, AttemptStatus
@@ -115,6 +116,14 @@ def edited_cases(ctx: RunContext) -> list[str]:
     changed = _git(ctx, "diff", "--name-only", "--no-renames", "-z", since, "--", folder)
     own = resolved_case_file(ctx)
     return sorted(path for path in changed.split("\0") if path and path != own)
+
+
+def off_limits(files: CommitFiles, project: Project, home: NotesHome) -> tuple[str, ...]:
+    """What ``edited_notes``, ``edited_cases`` and ``edited_ui_spec`` refuse, for the agents
+    that say what to fix (T126); ``files`` is the commit the change starts from."""
+    notes = (home.progress, home.decisions, f"{home.progress_dir}/", f"{home.decisions_dir}/")
+    ui = (SPEC_FILE, f"{SCREENS_DIR}/") if is_ours(files.read(SPEC_FILE) or "") else ()
+    return (*notes, *ui, f"{project.gates.acceptance_dir.strip('/')}/")
 
 
 def edited_ui_spec(ctx: RunContext) -> list[str]:

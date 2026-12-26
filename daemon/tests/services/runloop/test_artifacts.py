@@ -216,3 +216,22 @@ def test_the_coverage_check_is_reported_and_old_files_have_none() -> None:
     before = gates_report({"passed": True, "results": [], "coverage_check": old}).coverage
     assert before is not None and before.merges is None
     assert gates_report({"passed": True, "results": [], "coverage": 98.8}).coverage is None
+
+
+def test_a_replaced_decision_is_read_back_and_an_older_review_has_none() -> None:
+    old = {
+        "kind": "contradicts",
+        "file": "a.py",
+        "location": "1",
+        "against": {"file": "docs/decisions/ui.md", "location": "001"},
+        "problem": "p",
+        "fix": "f",
+        "covered_by": None,
+    }
+    stored = {"verdict": "approved", "items": [], "product_problems": [old]}
+    [before] = review_report(stored).product_problems or []
+    assert before.replaces_decision is None and before.sent_back
+    [after] = (
+        review_report({**stored, "product_problems": [{**old, "replaces_decision": 1}]})
+    ).product_problems or []
+    assert after.replaces_decision == 1 and not after.sent_back

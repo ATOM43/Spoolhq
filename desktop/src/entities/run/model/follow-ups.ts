@@ -11,6 +11,15 @@ export function isFollowUp(
   return problem.weight === "edge" && !problem.covered_by;
 }
 
+/** "Replaces decision 001": the ticket itself asked for the change, so nothing went back. */
+export function replacesDecision(
+  problem: Pick<Problem, "replaces_decision">,
+): string | null {
+  return problem.replaces_decision
+    ? `Replaces decision ${String(problem.replaces_decision).padStart(3, "0")}`
+    : null;
+}
+
 /** "1 follow-up", "2 follow-ups". */
 export function followUpCount(count: number): string {
   return `${String(count)} follow-up${count === 1 ? "" : "s"}`;

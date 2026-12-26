@@ -323,3 +323,77 @@ def test_the_repos_own_decisions_only_with_notes_in_their_own_folder(
     assert "Use mm." not in changed and "[left out: this ticket changes DECISIONS.md]" in changed
     root = prompt(ROOT)
     assert "<repo_decisions>" not in root and "Use mm." in root
+
+
+# --- a decision the ticket replaces (T126) ----------------------------------------------------
+
+UI = "docs/decisions/ui.md"
+
+
+def against_decision(**fields: Any) -> dict[str, Any]:
+    against = {"file": UI, "location": "001"}
+    return problem(**{"kind": "contradicts", "against": against, "replaces_decision": 1, **fields})
+
+
+@pytest.fixture
+def decided(product_inputs: ReviewInputs) -> ReviewInputs:
+    """Decision 1 is recorded in ``docs/decisions/ui.md``, 2 in ``api.md``."""
+    assert product_inputs.product
+    files = product_inputs.product.base_files | {UI, "docs/decisions/api.md"}
+    recorded = {1: UI, 2: "docs/decisions/api.md"}
+    product = dataclasses.replace(product_inputs.product, base_files=files, decisions=recorded)
+    return dataclasses.replace(product_inputs, product=product)
+
+
+@pytest.mark.parametrize("given", [1, "1", "001"])
+@pytest.mark.parametrize("file", [UI, "DECISIONS.md"])
+def test_a_decision_the_ticket_replaces_is_kept_and_not_sent_back(
+    decided: ReviewInputs, given: Any, file: str
+) -> None:
+    against = {"file": file, "location": "001"}
+    said = against_decision(replaces_decision=given, against=against, covered_by="T08")
+    [kept] = (found := checked(decided, said)).product_problems
+    assert (kept.replaces_decision, kept.covered_by) == (1, None)
+    assert not kept.sent_back and not kept.follow_up
+    assert found.ignored == () and verdict(found)[0] == "approved"
+
+
+@pytest.mark.parametrize(
+    ("fields", "why"),
+    [
+        ({"replaces_decision": None}, None),
+        ({"replaces_decision": 99}, "there is no such decision"),
+        ({"replaces_decision": "T14"}, "there is no such decision"),
+        ({"replaces_decision": 2}, "that decision is in docs/decisions/api.md"),
+        ({"against": {"file": HELPER, "location": "1"}}, "isn't one of SpoolHQ's notes files"),
+        (
+            {"kind": "breaks", "against": {"file": HELPER, "location": "1"}},
+            "only a change that goes against a decision can replace one",
+        ),
+    ],
+)
+def test_any_other_number_is_ignored_and_the_problem_goes_back(
+    decided: ReviewInputs, fields: dict[str, Any], why: str | None
+) -> None:
+    [kept] = (found := checked(decided, against_decision(**fields))).product_problems
+    assert kept.replaces_decision is None and kept.sent_back
+    assert verdict(found)[0] == "changes_requested"
+    assert [why in line for line in found.ignored if why] == ([True] if why else [])
+
+
+def test_the_repos_own_decisions_file_is_no_decision_of_spoolhqs(decided: ReviewInputs) -> None:
+    inputs = dataclasses.replace(decided, notes_home=OWN)
+    against = {"file": "DECISIONS.md", "location": "1"}
+    [kept] = checked(inputs, against_decision(against=against)).product_problems
+    assert kept.sent_back
+
+
+def test_the_prompt_asks_for_the_decision_and_names_what_is_off_limits(
+    decided: ReviewInputs,
+) -> None:
+    limits = ("DECISIONS.md", "docs/decisions/", "docs/ui/spec.md")
+    prompt = render_review_prompt(dataclasses.replace(decided, off_limits=limits), "d")
+    assert '"replaces_decision": null' in prompt
+    assert "That the implementer chose to do it this way is never a reason" in prompt
+    assert "can never change `DECISIONS.md`, `docs/decisions/`, `docs/ui/spec.md`:" in prompt
+    assert "can never change" not in render_review_prompt(decided, "d")

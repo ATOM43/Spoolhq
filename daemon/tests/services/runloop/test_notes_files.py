@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from spoolhq.services.notes import ROOT, notes_problems
 from spoolhq.services.runloop import LocalIntegrator, RunLoop
 from spoolhq.services.runs import RunRegistry, RunStatus, attempt_dir
 from tests.conftest import commit_file, run_git
@@ -286,3 +287,80 @@ def test_one_marker_blocks_the_ticket(
         "The notes files don't match: "
         "PROGRESS.md needs exactly one spoolhq:recent start and end marker"
     )
+
+
+UI = "docs/decisions/ui.md"
+KEEP = {
+    "kind": "contradicts",
+    "file": "hello.py",
+    "location": "1",
+    "against": {"file": UI, "location": "001"},
+    "problem": "Decision 001 keeps the page.",
+    "fix": "Keep the page.",
+}
+
+
+def decide_to_keep(repo: Path) -> None:
+    commit_file(repo, "PROGRESS.md", f"# Progress\n\n{START}\n{END}\n", "progress")
+    commit_file(repo, "DECISIONS.md", f"# Decisions\n\n001 · Keep /items · {UI}\n", "index")
+    (repo / UI).parent.mkdir(parents=True)
+    commit_file(repo, UI, "# Decisions · ui\n\n001. Keep /items\n    It is linked.\n", "ui")
+
+
+@pytest.mark.integration
+def test_real_case_3_a_ticket_replaces_a_decision_and_the_merge_marks_it(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    clock: ManualClock,
+    registry: RunRegistry,
+    repo: Path,
+) -> None:
+    decide_to_keep(repo)
+    decision = {"area": "ui", "title": "No /items", "text": "Nobody used it."}
+    review = transcripts.review("approve", product=[{**KEEP, "replaces_decision": 1}])
+    loop, _ = make_loop(
+        [transcripts.implement(decisions=[decision])],
+        [review],
+        integrator=LocalIntegrator(clock=clock),
+    )
+    run(loop)
+
+    assert outcome(registry) == (RunStatus.DONE, None, [("initial", "approved")])
+    marked = "Keep /items (superseded by T01)"
+    assert show(repo, "DECISIONS.md").decode("utf-8") == (
+        f"# Decisions\n\n001 · {marked} · {UI}\n002 · No /items · {UI}\n"
+    )
+    assert show(repo, UI).decode("utf-8") == (
+        f"# Decisions · ui\n\n001. {marked}\n    It is linked.\n"
+        "    Superseded by T01: Say hello T01\n\n002. No /items\n    Nobody used it.\n"
+    )
+    assert notes_problems(repo, ROOT) == []
+    changed = run_git(repo, "show", "--name-only", "--format=", "main").split()
+    assert {"hello.py", "PROGRESS.md", "DECISIONS.md", UI} <= set(changed)  # one commit
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("number", [None, 99])
+def test_without_a_known_decision_the_ticket_goes_back(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    clock: ManualClock,
+    registry: RunRegistry,
+    repo: Path,
+    number: int | None,
+) -> None:
+    decide_to_keep(repo)
+    first = transcripts.review("changes", product=[{**KEEP, "replaces_decision": number}])
+    loop, _ = make_loop(
+        [transcripts.implement(), transcripts.implement({"b.py": "y = 1\n"})],
+        [first, transcripts.review("approve")],
+        integrator=LocalIntegrator(clock=clock),
+    )
+    run(loop)
+
+    status, _, attempts = outcome(registry)
+    assert status is RunStatus.DONE
+    assert attempts == [("initial", "changes_requested"), ("review_retry", "approved")]
+    assert b"superseded" not in show(repo, "DECISIONS.md") + show(repo, UI)
+    prompt = loop.agents.reviewer.calls[0][0]  # type: ignore[union-attr]
+    assert "can never change `PROGRESS.md`, `DECISIONS.md`, `docs/progress/`" in prompt

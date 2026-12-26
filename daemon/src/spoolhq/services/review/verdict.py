@@ -84,6 +84,7 @@ class ParsedProblem(_Parsed):
     # Both optional, so a project's own older prompt keeps working: without a weight it counts.
     weight: ProblemWeight = "main"
     when: str | None = Field(None, max_length=WHEN_MAX)
+    replaces_decision: int | str | None = None
 
 
 class ParsedReview(_Parsed):
@@ -265,6 +266,29 @@ def _handed_to(
     return None, f"covered_by {one_line(ticket) or '(empty)'} ignored: {why}"
 
 
+def _replaced(
+    said: ParsedProblem, against: Evidence, inputs: ReviewInputs
+) -> tuple[int | None, str | None]:
+    """The decision the ticket replaces, or None and why the reviewer's number doesn't count:
+    it must be a recorded one, and the problem must be against the file that holds it."""
+    if said.replaces_decision is None or inputs.product is None:
+        return None, None
+    given, home = str(said.replaces_decision).strip(), inputs.notes_home
+    number = int(given) if re.fullmatch(r"[0-9]{1,6}", given) else 0
+    area = inputs.product.decisions.get(number)
+    if said.kind != "contradicts":
+        why = "only a change that goes against a decision can replace one"
+    elif not is_notes_path(against.file, home):
+        why = f"{one_line(against.file)} isn't one of SpoolHQ's notes files"
+    elif area is None:
+        why = "there is no such decision"
+    elif against.file not in (area, home.decisions):
+        why = f"that decision is in {area}"
+    else:
+        return number, None
+    return None, f"replaces_decision {one_line(given) or '(empty)'} ignored: {why}"
+
+
 def _checked_problems(
     inputs: ReviewInputs, parsed: ParsedReview
 ) -> tuple[list[ProductProblem], list[str]]:
@@ -282,9 +306,9 @@ def _checked_problems(
         if decision and weight == "edge":
             weight = "main"
             ignored.append(f"{named}: weight edge ignored: going against a decision always counts")
-        ticket, why = _handed_to(said, weight, inputs)
-        if why:
-            ignored.append(f"{named}: {why}")
+        replaces, unknown = _replaced(said, against, inputs)
+        ticket, why = _handed_to(said, weight, inputs) if replaces is None else (None, None)
+        ignored += [f"{named}: {reason}" for reason in (unknown, why) if reason]
         kept.append(
             ProductProblem(
                 kind=said.kind,
@@ -296,6 +320,7 @@ def _checked_problems(
                 covered_by=ticket,
                 weight=weight,
                 when=" ".join((said.when or "").split()) or None,
+                replaces_decision=replaces,
             )
         )
     return kept, ignored

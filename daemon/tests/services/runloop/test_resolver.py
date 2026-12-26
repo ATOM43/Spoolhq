@@ -275,6 +275,8 @@ def test_it_sees_the_block_and_the_change_but_never_the_implementers_reasoning(
         "no progress: attempts 1 and 2 failed the same way",
         "item 1: not_met: `hello()` is missing on the last row",
         "diff --git a/hello.py b/hello.py",
+        "can never change `PROGRESS.md`, `DECISIONS.md`, `docs/progress/`, `docs/decisions/`",
+        "A note must never ask for one",
     ):
         assert shown in prompt
     assert "SECRET REASONING" not in prompt

@@ -284,6 +284,11 @@ def test_product_problems_are_checked_against_the_base_and_printed(
 ) -> None:
     run_git(repo, "checkout", "--quiet", "main")
     commit_file(repo, "lib.py", "def slug(text): ...\n", "helper")
+    (repo / "docs" / "decisions").mkdir(parents=True)
+    commit_file(repo, "docs/decisions/api.md", "001. Keep slug\n", "decision")
+    marked = "<!-- spoolhq:recent:start -->\n<!-- spoolhq:recent:end -->\n"
+    commit_file(repo, "PROGRESS.md", marked, "progress")
+    commit_file(repo, "DECISIONS.md", "001 · Keep slug · docs/decisions/api.md\n", "index")
     run_git(repo, "checkout", "--quiet", "feat/T07-parse-slug")
     run_git(repo, "merge", "--quiet", "--no-edit", "main")
     later = (workspace / "tickets" / "T07-parse-slug.md").read_text(encoding="utf-8")
@@ -298,11 +303,17 @@ def test_product_problems_are_checked_against_the_base_and_printed(
         "fix": "Import slug from lib.",
     }
     items = [{"index": i, "result": "met", "evidence": EVIDENCE, "reason": "r"} for i in (1, 2, 3)]
+    replaced = {
+        "kind": "contradicts",
+        "against": {"file": "docs/decisions/api.md", "location": "001"},
+        "replaces_decision": 1,
+    }
     answer = {
         "items": items,
         "scope_findings": [],
         "product_problems": [
             problem,
+            {**problem, **replaced},
             {**problem, "covered_by": "T08"},
             {**problem, "weight": "edge", "when": "Slugs an empty title."},
         ],
@@ -319,6 +330,7 @@ def test_product_problems_are_checked_against_the_base_and_printed(
     said = "duplicates [slugs.py:parse_slug and lib.py:slug] — It is slug again. "
     assert f"✗ sent back: {said}Fix: Import slug from lib." in result.stdout
     assert f"→ left for T08: {said}" in result.stdout
+    assert "→ replaces decision 001: contradicts [slugs.py:parse_slug and docs/d" in result.stdout
     assert f"→ follow-up: {said}When: Slugs an empty title. Fix: " in result.stdout
     assert "problems with the rest of the product: duplicates in slugs.py" in result.stdout
     assert result.exit_code == 1

@@ -62,7 +62,8 @@ The reviewer's final message must end with one `<review>…</review>` block hold
       "weight": "edge",
       "when": "Changes the shared format and finds the home page unchanged.",
       "fix": "Delete the local formatMm and import it from @/shared/lib/format.",
-      "covered_by": null
+      "covered_by": null,
+      "replaces_decision": null
     }
   ]
 }
@@ -70,7 +71,7 @@ The reviewer's final message must end with one `<review>…</review>` block hold
 
 - `items`: exactly one entry per "Done when" item, indices `1..N`, each once, in any order. `result` is `met`, `not_met` or `not_checked`. `reason` is required and non-empty, at most 1,000 characters.
 - `scope_findings`: one entry per change outside the ticket's scope; `[]` when there is none. Required, so a reviewer that skipped the check isn't read as "none".
-- `product_problems`: one entry per [clash with the rest of the product](#product-problems). Optional, `[]` by default, so a project's own prompt from before T120 keeps working. `problem` and `fix` are required, at most 1,000 characters each. `weight` (`main` or `edge`) and `when` (what someone does to run into it, at most 300 characters) are optional: without a `weight` the problem counts as `main`, and an unknown one is an invalid answer.
+- `product_problems`: one entry per [clash with the rest of the product](#product-problems). Optional, `[]` by default, so a project's own prompt from before T120 keeps working. `problem` and `fix` are required, at most 1,000 characters each. `weight` (`main` or `edge`) and `when` (what someone does to run into it, at most 300 characters) are optional: without a `weight` the problem counts as `main`, and an unknown one is an invalid answer. `replaces_decision` (a decision's number, T126) is optional too, `null` by default.
 - It asks for no verdict, summary or score. A `verdict` in the answer is ignored, and recorded in `ignored`.
 
 `parse_review(final_text, n_items)` is pure and raises `InvalidReview` with one line per problem:
@@ -146,6 +147,10 @@ A change can meet every item and still harm the product: copy a helper that exis
 A problem goes back when it is `main` and not left for another ticket: `ProductProblem.sent_back`, the one rule that the verdict, the failure's id, the retry and the resolver use. No label means `main`, in an answer and in a stored review alike. A `contradicts` marked `edge` counts as `main`, with a line in `ignored`, unless `against` is a file of the UI spec the reviewer got (809). An `edge` problem that no ticket covers is a [follow-up](#follow-ups): it never changes the verdict, uses a retry or holds the merge.
 
 **Sent back or left for a ticket** (750). A problem that counts goes back to the implementer, with [its fix in the next prompt](context.md#problems-with-the-rest-of-the-product), through the ordinary review retries; it never counts as [no progress](run-loop.md#failure-classes), since two problems can name the same files (782). When `covered_by` names a ticket in the plan that isn't this one and isn't done, the merge goes on and that ticket's implementer gets the problem instead. A wrong `covered_by` is ignored and the problem is treated as if it had none; a `main` `breaks` can never be left for later, an `edge` one can.
+
+**A ticket may replace a decision** (T126). When the ticket's own scope or one of its "Done when" items asks for exactly the change that a recorded decision forbids, the reviewer still reports it as `contradicts` and names the decision in `replaces_decision`; an implementer's choice is never a reason. Code decides: the kind must be `contradicts`, `against.file` one of SpoolHQ's notes files, and the number a decision that has an index line and an entry at the merge base, in the file named (or the index). Then nothing goes back: the problem stays in the review, is shown as "Replaces decision 001", and [the merge marks the decision](integration.md#a-replaced-decision). Any other number is ignored with a line in `ignored`, and the problem counts as it would without. A repo's own `DECISIONS.md` isn't one of these files: the implementer may change it.
+
+**What the implementer can never change** (T126) is in the reviewer's and the [block resolver's](run-loop.md#the-block-resolver) prompt: SpoolHQ's notes files, the acceptance cases and, when the repository has SpoolHQ's UI spec, `docs/ui/spec.md` and `docs/ui/screens/`. No fix, reason or note may ask for a change there, since the guards refuse it. `off_limits` in `runloop/guards.py` lists them.
 
 ### Follow-ups
 
@@ -230,6 +235,7 @@ A project can override it with `<workspace>/prompts/reviewer.md.j2`, rendered wi
 | `spec` | `None`, or `text` and `note` (`None` unless it was cut) |
 | `product` | `None`, or `notes` (the notes files' paths) and `plan`, `related_tickets`, `progress_log`, `decisions`, `repo_decisions`, `code_map`, each `None` or `text` and `note`. An override without it shows none of them |
 | `product_names` | The names of the blocks `product` has |
+| `off_limits` | The files and folders the implementer can never change (T126). An override without it leaves the reviewer untold |
 | `asked_before` | A list, often empty: `attempt`, `kind`, `file`, `location`, `against_file`, `against_location`, `problem`, `when` (often empty), `fix`. An override without it leaves the reviewer untold, but code still drops findings on those files |
 | `diff` | The diff, trimmed if needed |
 
