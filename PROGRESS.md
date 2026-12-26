@@ -4,17 +4,13 @@ The five newest entries, newest at the bottom, each at most 80 words. A ticket's
 
 ## What exists
 
-Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88, T90, T91, T92, T93, T94, T95, T96, T97, T98, T99, T100, T101, T102, T103, T104, T105, T106, T107, T108, T110, T111, T112, T113, T114, T115, T116, T117, T118, T120, T121, T122, T123, T124, T125, T126, T127, T128, T129, T130 and the T43, T48 and T97 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
+Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88, T90, T91, T92, T93, T94, T95, T96, T97, T98, T99, T100, T101, T102, T103, T104, T105, T106, T107, T108, T109, T110, T111, T112, T113, T114, T115, T116, T117, T118, T120, T121, T122, T123, T124, T125, T126, T127, T128, T129, T130 and the T43, T48 and T97 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
 
-- **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, smoke, acceptance, file size, test guard, coverage, secret scan), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, optional Graphify code map.
+- **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, smoke, app shell, acceptance, file size, test guard, coverage, secret scan), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, optional Graphify code map.
 - **API and CLI**: REST with one error format, ETags and WebSocket events with replay; `spool serve`, `init`, `project`, `tickets`, `plan`, `run`, `runs`, `coverage`, `review`, `gates`, `prompt`, `templates`, `agents`, `worktrees`, `github`, `secrets`, `tracker`.
 - **Desktop** (`desktop/`, Tauri 2 + React): Home with Needs you, the New project dialog, Settings, and the project panel (Spec, Tickets with plan review and the ticket drawer, Run with live run, gates, review, diff and past runs, Settings), Add ticket with planner drafts, the tracker sync line.
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux for every push and on macOS and Windows every night, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
-
-## T126 · Three blocks no agent could solve
-
-A dependency inside the repository needs no version and no approval. A manifest problem found before the agent starts goes to the agent with your note; a failing lock command there blocks at once, and an attempt without an agent uses no retry. A ticket whose own scope replaces a decision can merge, and SpoolHQ marks that decision as superseded. The reviewer and the resolver know which files are off limits. Decisions 825–831; see [T126](docs/plan/T126-three-blocks-no-agent-could-solve.md).
 
 ## T127 · "No progress" compares what failed, and Rust tests are recognised
 
@@ -31,3 +27,7 @@ A review round that solved everything asked before uses no retry; `limits.max_re
 ## T130 · Unblock several tickets and carry on
 
 Several blocked tickets are unblocked with one note, also during Run all; they wait in a queue, run in plan order, and Run all carries on. The header says whether one ticket or the plan runs. New projects start with your default backend and model, and a project whose agents can't start says why. At most 4 reviews and 2 resolver actions per ticket. Decisions 846–854; see [T130](docs/plan/T130-unblock-several-tickets-and-carry-on.md).
+
+## T109 · The smoke check confirms the app shell on every page
+
+In a project with a UI spec, the smoke command opens every page that has to be there and reports on it; the new `ui_shell` gate fails a finished page outside the shared app shell, with a second shell, or showing another screen, and names it. Unbuilt pages never fail, and a smoke command that reports nothing is "Not checked". `fastapi-react` writes the report. Agents are told the two markers. Decisions 855–859; see [T109](docs/plan/T109-the-smoke-check-confirms-the-app-shell.md).

@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from spoolhq.core.daemon_lock import DaemonLock
 from spoolhq.services.agents import AgentRunner
-from spoolhq.services.gates import GateResult, GateRun, Sandbox
+from spoolhq.services.gates import DuePage, GateResult, GateRun, Sandbox
 from spoolhq.services.git import CommitFiles, GitError, Worktree, WorktreeManager
 from spoolhq.services.notes import NotesHome, notes_home
 from spoolhq.services.projects import Agents as AgentSettings
@@ -35,7 +35,8 @@ class GatesFn(Protocol):
     ``on_gate(name, done)`` is called as each gate starts, with the results so far;
     excerpts name their log relative to ``log_root``; ``smoke_enabled`` is
     ``gates.smoke.enabled``; the commands run in ``sandbox``;
-    ``status`` lists a worktree's ``git status`` entries."""
+    ``status`` lists a worktree's ``git status`` entries; the smoke command is asked to report
+    on ``ui_pages``."""
 
     def __call__(
         self,
@@ -50,6 +51,7 @@ class GatesFn(Protocol):
         log_root: Path | None = None,
         smoke_enabled: bool = True,
         status: Callable[[Path], Sequence[str]] | None = None,
+        ui_pages: Sequence[DuePage] = (),
     ) -> GateRun: ...
 
 

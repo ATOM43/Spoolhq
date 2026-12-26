@@ -29,6 +29,8 @@ A ticket that names `screens`, or has `ui_shell: true`, gets the shared sections
 
 `ticket_ui` (`services/runloop/screens.py`) collects it for all three, with the reader in `services/planner/ui_screens.py`. A screen that the spec doesn't have, or whose file is missing or broken, is left out; when more than single screens are broken, the whole block is. The run goes on, with a `ui_spec` phase line that says what is missing; `spool prompt show` and `spool review` say it on stderr.
 
+A project that also has a smoke command that runs gets the section "Markers on the pages" (T109): `data-shell` and `data-screen`, the ids of the ticket's screens, an entry in the smoke script's map for a route with a `:parameter`, and, for the ticket that builds the shell, that it sets `data-shell` ([markers](ui-spec.md#markers)).
+
 ## Problems with the rest of the product
 
 A review can find that a change clashes with the rest of the product ([review](review.md#product-problems)). The implementer sees such problems in three places, each with its kind in plain words, what is wrong, both places (file and location) and how to fix it:
@@ -61,6 +63,7 @@ A project can replace the template with `<workspace>/prompts/implementer.md.j2` 
 | `read_only_git` | The read-only git commands |
 | `smoke_by_spoolhq` | True when the sandbox has no network: `smoke` is left out of `commands` and SpoolHQ runs it after the attempt (T98) |
 | `offline` | True when the sandbox has no network: the prompt says which tests the agent can't run and that SpoolHQ runs them all afterwards (T129) |
+| `markers` | `None`, or `screens`, `with_parameter` (ids) and `builds_shell`: the marks the [page check](gates.md#pages-and-the-app-shell) looks for. An override without it leaves the implementer untold |
 | `setup` | `None`, or for the [setup ticket](run-loop.md#the-setup-ticket) `dependencies` (a line per language), `installed` and `output` (what a failed install printed) |
 | `not_installed` | empty, or for any other ticket the manifest problem that made install fail before this attempt, with install's output (T126) |
 | `acceptance` | `None`, or `file` and `folder`: the ticket's case file and `gates.acceptance_dir`, repo-relative |

@@ -858,3 +858,8 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 852 · The daemon joins an item's correction with its verdict · docs/decisions/api.md
 853 · The reason why agents can't start is one bar under the project's header · docs/decisions/desktop.md
 854 · "Then continue with Run all" decides which route an unblock uses · docs/decisions/desktop.md
+855 · The smoke command opens the pages, and a gate of its own judges its report · docs/decisions/runloop.md
+856 · A page is due by the committed spec and the tickets, never by the worktree · docs/decisions/runloop.md
+857 · Without a due shell, a page outside one is left out, not failed · docs/decisions/runloop.md
+858 · `gates.smoke.ui_report` turns a missing report into a failure · docs/decisions/projects-tickets.md
+859 · The prompts name the markers only where a page can be checked · docs/decisions/runloop.md

@@ -54,7 +54,7 @@ const asState = (status: string): RowState =>
       : "skipped";
 
 /**
- * One row per gate command, then the built-in "File size", "Test guard" and "Secret scan" rows. A failed or not-checked row opens on its own (the latter to show its reason and what to do); a failed one scrolls to the first
+ * One row per gate command, then the built-in "App shell", "File size", "Test guard" and "Secret scan" rows. A failed or not-checked row opens on its own (the latter to show its reason and what to do); a failed one scrolls to the first
  * failure line; output is plain monospace text (untrusted). While the gates run, the
  * rows done so far come from the step events, then "Running <command>…".
  */

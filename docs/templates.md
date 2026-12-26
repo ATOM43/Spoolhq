@@ -46,6 +46,7 @@ coverage_report: backend/coverage.xml   # optional
 coverage_floor: 80                      # optional
 sample_data: Inputs                     # optional
 acceptance_dir: tests/acceptance        # optional
+ui_report: true                         # optional
 ```
 
 | Key | Required | Rules |
@@ -59,6 +60,7 @@ acceptance_dir: tests/acceptance        # optional
 | `coverage_report` | no | The report the `test` command writes (Cobertura XML or a JSON summary), a repo-relative path without `..`. Copied into `project.yaml` as `gates.coverage_report`, so the [test guard](gates.md#coverage) compares totals from the first ticket. |
 | `coverage_floor` | no | Number from 0 to 100: the total no ticket may go below. Copied into `project.yaml` as `gates.coverage_floor`; without it a project has no floor. |
 | `acceptance_dir` | no | Where its projects keep the tickets' acceptance cases, a repo-relative path without `..`. Copied into `project.yaml` as `gates.acceptance_dir` ([acceptance](gates.md#acceptance)). |
+| `ui_report` | no | `true` when `commands.smoke` reports on the pages in `SPOOLHQ_UI_PAGES` ([the contract](gates.md#pages-and-the-app-shell)). Copied into `project.yaml` as `gates.smoke.ui_report`. |
 | `sample_data` | no | The folder of sample data the template ships, a repo-relative path without `..`. Copied into `project.yaml` as `context.sample_data_dir`, so the [planner](planner.md#inputs) anchors criteria to its values. |
 
 ### `SPOOLHQ_DATA_DIR`

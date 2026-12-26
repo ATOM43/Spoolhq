@@ -1,6 +1,6 @@
 """The gates step of an attempt: the command gates, then the gates the run loop adds
-(acceptance, file size, test guard, secret scan), and the merge's event, which carries the
-coverage that landed. See ``docs/gates.md``."""
+(the app shell, acceptance, file size, test guard, secret scan), and the merge's event, which
+carries the coverage that landed. See ``docs/gates.md``."""
 
 import dataclasses
 import json
@@ -17,6 +17,7 @@ from spoolhq.services.gates import (
     Unsandboxed,
     check_file_sizes,
     check_tests,
+    check_ui_shell,
     high_entropy_values,
     read_total,
     scan_secrets,
@@ -25,6 +26,7 @@ from spoolhq.services.git import run_git, status_entries
 from spoolhq.services.runloop.acceptance import acceptance_gate
 from spoolhq.services.runloop.guards import ticket_changes
 from spoolhq.services.runloop.model import RunContext, record_phase, record_step
+from spoolhq.services.runloop.pages import due_ui
 from spoolhq.services.runloop.withdrawals import LISTED, run_withdrawn
 from spoolhq.services.runs import (
     COVERAGE,
@@ -185,6 +187,7 @@ def _unchecked_cases(gate_run: GateRun) -> str | None:
 def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
     commands = ctx.project.commands.model_dump()
     fresh = clear_report(ctx)
+    due = due_ui(ctx.project, ctx.projects_dir, ctx.ticket)
 
     def started(name: str, done: tuple[GateResult, ...]) -> None:
         # The Run tab's rows so far; output waits for gates.json.
@@ -211,13 +214,15 @@ def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
         log_root=ctx.workspace.resolve(),  # attempt_dir is resolved too
         smoke_enabled=ctx.project.gates.smoke.enabled,
         status=status_entries,
+        ui_pages=due.pages,
     )
+    pages = check_ui_shell(due, gate_run, required=ctx.project.gates.smoke.ui_report)
     built_in, coverage, found = builtin_gates(ctx, gate_run)
     report = ctx.project.gates.coverage_report
     # A total means the test gate passed and the report could be read.
     written = fresh and coverage.total is not None
     ctx.coverage_report = Path(report).as_posix() if report and written else None
-    gate_run = GateRun((*gate_run.results, *built_in))
+    gate_run = GateRun((*gate_run.results, pages, *built_in))
     tests = [name for result in gate_run.results for name in result.failing_tests]
     data = {
         "passed": gate_run.passed,

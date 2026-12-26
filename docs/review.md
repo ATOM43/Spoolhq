@@ -238,6 +238,8 @@ A project can override it with `<workspace>/prompts/reviewer.md.j2`, rendered wi
 | `product` | `None`, or `notes` (the notes files' paths) and `plan`, `related_tickets`, `progress_log`, `decisions`, `repo_decisions`, `code_map`, each `None` or `text` and `note`. An override without it shows none of them |
 | `product_names` | The names of the blocks `product` has |
 | `off_limits` | The files and folders the implementer can never change (T126). An override without it leaves the reviewer untold |
+| `markers` | `None`, or the marks the page check needs (T109): the reviewer is told they are never outside the scope. An override without it leaves the reviewer untold |
+| `page_notes` | A list, often empty: what the `ui_shell` gate noticed without failing ([gates](gates.md#pages-and-the-app-shell)). Untrusted; put it in a tag block |
 | `asked_before` | A list, often empty, shown with its numbers from 1 for `repeats`: `attempt`, `kind`, `file`, `location`, `against_file`, `against_location`, `problem`, `when` (often empty), `fix`. An override without it leaves the reviewer untold, but code still drops findings on those files |
 | `diff` | The diff, trimmed if needed |
 

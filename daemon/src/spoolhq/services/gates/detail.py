@@ -21,7 +21,7 @@ from spoolhq.services.gates.output import (
     split_lines,
 )
 
-OWN_MESSAGES = ("test_guard", "file_size", "secret_scan", "acceptance")
+OWN_MESSAGES = ("test_guard", "file_size", "secret_scan", "acceptance", "ui_shell")
 """The built-in gates: SpoolHQ wrote every line of their output, so all of it counts."""
 
 _ALWAYS = (
@@ -135,12 +135,17 @@ def output_detail(tests: Iterable[str], text: str) -> str:
     return _hash([normalise(line) for line in split_lines(build_excerpt(text))])
 
 
+def lines_detail(lines: Iterable[str]) -> str:
+    """The detail of lines SpoolHQ wrote itself: all of them count."""
+    return _hash([normalise(line) for line in lines])
+
+
 def gate_detail(result: GateResult) -> str:
     """The detail of a gate that didn't pass: from its full output when a command ran."""
     if result.detail:
         return result.detail
     if result.name in OWN_MESSAGES:
-        return _hash([normalise(line) for line in split_lines(result.excerpt)])
+        return lines_detail(split_lines(result.excerpt))
     return output_detail(result.failing_tests, excerpt_body(result.excerpt))
 
 

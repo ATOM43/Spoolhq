@@ -1,5 +1,6 @@
 """When a template is chosen, the stored choice, and the settings it leads to."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Self
@@ -166,6 +167,16 @@ class PlannedStack:
         return NOT_THERE_YET + (self.description or "")
 
 
+def _fill(data: dict[str, Any], current: BaseModel, values: Mapping[str, Any]) -> None:
+    """Put a template's ``values`` in a section's ``data`` where ``current`` has the default. A
+    new project's file spells out every default, so only another value is the user's."""
+    for key, value in values.items():
+        if isinstance(value, Mapping):
+            _fill(data.setdefault(key, {}), getattr(current, key), value)
+        elif getattr(current, key) == type(current).model_fields[key].default:
+            data[key] = value
+
+
 def planned_stack(settings: Project, choice: Choice) -> PlannedStack:
     """``settings`` with everything the creation job takes from a template
     (``contract_settings``), or with a new stack's fixed commands. What the user already
@@ -187,9 +198,5 @@ def planned_stack(settings: Project, choice: Choice) -> PlannedStack:
         if not commands.get(name) and (value := getattr(contract.commands, name)):
             commands[name] = value
     for section, values in contract_settings(contract).items():
-        current = getattr(settings, section)
-        for key, value in values.items():
-            # A new project's file spells out every default, so only another value is the user's.
-            if getattr(current, key) == type(current).model_fields[key].default:
-                data.setdefault(section, {})[key] = value
+        _fill(data.setdefault(section, {}), getattr(settings, section), values)
     return PlannedStack(choice, contract, parse_project(settings.name, data))

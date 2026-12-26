@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Literal, Protocol
 
 from spoolhq.services.agents import Outcome
-from spoolhq.services.context import ProductNote, ProductView, UiView
+from spoolhq.services.context import PageMarkers, ProductNote, ProductView, UiView
 from spoolhq.services.notes import ROOT, NotesHome
 
 Verdict = Literal["approved", "changes_requested", "needs_human"]
@@ -98,6 +98,11 @@ class ReviewInputs:
     """The changed lockfiles only SpoolHQ's lock step wrote: never a finding or a problem."""
     ui: UiView | None = None
     """The ticket's part of the UI spec, as the implementer got it."""
+    markers: PageMarkers | None = None
+    """The marks the ``ui_shell`` gate needs in the pages: never outside the scope. None when
+    no page is ever checked."""
+    page_notes: tuple[str, ...] = ()
+    """What that gate noticed without failing; untrusted."""
     product: ProductView | None = None
     """The product around the ticket (T120), and what a product problem is checked against.
     ``None``: the prompt doesn't ask for any, and one reported all the same is dropped."""

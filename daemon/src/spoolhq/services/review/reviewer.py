@@ -102,6 +102,8 @@ def render_review_prompt(
         "asked_before": product_vars(inputs.asked_before, "asked_before"),
         "spec": spec_block(inputs.spec, f"{inputs.title}\n{inputs.body}"),
         "ui_spec": ui_block(inputs.ui),
+        "markers": inputs.markers,
+        "page_notes": [escape_closing_tag(note, "page_notes") for note in inputs.page_notes],
         "ticket": {
             name: escape_closing_tag(value, "ticket")
             for name, value in (

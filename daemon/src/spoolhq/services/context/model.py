@@ -48,6 +48,18 @@ class UiView:
 
 
 @dataclass(frozen=True)
+class PageMarkers:
+    """The marks the ``ui_shell`` gate looks for (T109), for one ticket. The ids come from the UI
+    spec, which allows only lower-case letters, digits and hyphens there."""
+
+    screens: tuple[str, ...] = ()
+    """The ids of the ticket's screens."""
+    with_parameter: tuple[str, ...] = ()
+    """Those whose route has a ``:parameter``."""
+    builds_shell: bool = False
+
+
+@dataclass(frozen=True)
 class RepoDocs:
     """The repository's notes; ``None`` means the file does not exist."""
 
@@ -236,6 +248,8 @@ class ContextInputs:
     attempt, and install's output (untrusted); None when the packages are installed."""
     ui: UiView | None = None
     """The ticket's part of the UI spec; None for a ticket without a UI."""
+    markers: PageMarkers | None = None
+    """The marks the page check looks for; None without a UI spec or a smoke command."""
     smoke_by_spoolhq: bool = False
     """The sandbox has no network, so the smoke command is left out of ``commands`` and
     the prompt says SpoolHQ runs it after the attempt (T98)."""

@@ -374,6 +374,7 @@ def build_implementer_prompt(
     variables: dict[str, Any] = {
         "ticket": _ticket_vars(inputs),
         "ui_spec": ui_block(inputs.ui, ()),
+        "markers": inputs.markers,
         "previous": _previous_vars(inputs.previous),
         "left_problems": product_vars(inputs.left_problems, LEFT_TAG),
         "asked_before": product_vars(inputs.asked_before, ASKED_TAG),

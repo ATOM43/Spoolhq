@@ -213,3 +213,9 @@ A screen's id is what tickets name in their `screens`. The planner sets them for
 Rename or remove a screen after planning, and a ticket that still names it blocks the plan's approval.
 
 `select(spec, screen_ids)` returns the shared sections and then the chosen screens, each in the file's order and character for character. (If the file's last line has no line ending and another section follows it in the selection, one is added.) Without ids it returns an empty string; an unknown id raises `UnknownScreenError`, which lists the known ones. `shared_text(spec)` returns only the shared sections.
+
+## Markers
+
+Two plain HTML attributes connect a page to its screen here, in every stack: `data-shell` on the root element of the app shell, and `data-screen="<id>"` on the root element of a screen's content, with the id of its `## Screen: <id>` section. The [`ui_shell` gate](gates.md#pages-and-the-app-shell) looks for them on every page that has to be there, which it learns from the screens' `status` and `route`, the shell's `status` and the tickets that name them.
+
+In a project with a UI spec and a smoke command that runs, the implementer's prompt says where they go and lists the ids of its screens, and the reviewer's says that they are never outside the scope. Any other project's prompts don't mention them.

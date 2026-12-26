@@ -39,6 +39,7 @@ from spoolhq.services.runloop import (
     as_judged,
     folder_code_map,
     off_limits,
+    page_markers,
     product_view,
     review_cases,
     ticket_ui,
@@ -156,6 +157,7 @@ def review_command(
         notes_home=home,
         spec=spec_text(project, projects_dir=projects_dir),
         ui=ui,
+        markers=page_markers(project_settings, ticket),
         off_limits=off_limits(CommitFiles(folder, start_sha), project_settings, home),
         product=product_view(
             project_settings,

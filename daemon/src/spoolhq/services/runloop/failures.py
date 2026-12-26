@@ -41,6 +41,7 @@ class FailureClass(StrEnum):
     SECRET_SCAN = "secret_scan"  # noqa: S105 - a gate name
     TEST_GUARD = "test_guard"
     SMOKE = "smoke"
+    UI_SHELL = "ui_shell"
     ACCEPTANCE = "acceptance"
     REVIEW = "review"
     AGENT_ERROR = "agent_error"

@@ -3,6 +3,8 @@
 Modes: pass, fail-test, lint-error, sleep, sleep-with-child <pid file>, flood,
 print-env, ansi, marker <file>, append <file> (a line per run), echo-fail <text>, bind [port],
 write <path> <text> (a stand-in lock command: writes the file, relative to the folder),
+ui-report <from> (a stand-in smoke command: copies the page report to where SpoolHQ asked
+for it, and prints what it was asked),
 report <from> <to> [exit code] (a stand-in test run writing its coverage report: a copy),
 lockfile-integrity <lockfile> [marker] (a stand-in pnpm install: fails like pnpm on a
 `resolution:` line with no integrity, or whenever the marker file exists).
@@ -43,6 +45,15 @@ def main() -> int:
     mode = sys.argv[1]
     if mode == "pass":
         print("3 passed")
+        return 0
+    if mode == "ui-report":
+        if asked := os.environ.get("SPOOLHQ_UI_PAGES"):
+            print(f"asked: {json.dumps(json.loads(Path(asked).read_text(encoding='utf-8')))}")
+            if Path(sys.argv[2]).exists():
+                report = Path(sys.argv[2]).read_bytes()
+                Path(os.environ["SPOOLHQ_UI_REPORT"]).write_bytes(report)
+        else:
+            print("asked: nothing")
         return 0
     if mode == "fail-test":
         sys.stdout.write(FAIL_TEST)

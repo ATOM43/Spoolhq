@@ -26,6 +26,8 @@ def test_inputs_have_no_field_for_the_implementers_own_account() -> None:
         "spoolhq_files",
         "product",
         "ui",
+        "markers",
+        "page_notes",
         "off_limits",
         "asked_before",
     }

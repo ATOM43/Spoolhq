@@ -5,29 +5,34 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Literal, TypedDict
 
+from spoolhq.services.gates.ui_report import UiReport
+
 GateName = Literal[
     "install",
     "lint",
     "test",
     "smoke",
+    "ui_shell",
     "acceptance",
     "format",
     "file_size",
     "test_guard",
     "secret_scan",
 ]
-"""The command gates, plus the built-in ones: file size (``size.py``), the test guard
-(``test_guard.py``) and the secret scan (``secrets.py``). ``format`` is the format gate,
-which runs ``commands.format_check`` (or ``commands.format`` and asks git) right before
-``lint``."""
+"""The command gates, plus the built-in ones: the app shell (``ui_shell.py``), file size
+(``size.py``), the test guard (``test_guard.py``) and the secret scan (``secrets.py``).
+``format`` is the format gate, which runs ``commands.format_check`` (or
+``commands.format`` and asks git) right before ``lint``."""
 GATE_NAMES: tuple[GateName, ...] = ("install", "lint", "test")
 """The stack commands every project sets, in the order they run."""
 FORMAT: GateName = "format"
 """The optional gate that checks formatting, between ``install`` and ``lint``."""
 SMOKE: GateName = "smoke"
 """The optional gate that runs the project's own smoke command, right after ``test``."""
+UI_SHELL: GateName = "ui_shell"
+"""Judges what the smoke command reported about the UI's pages, right after it."""
 ACCEPTANCE: GateName = "acceptance"
-"""The ticket's own acceptance cases (``acceptance.py``), right after ``smoke``."""
+"""The ticket's own acceptance cases (``acceptance.py``), right after ``ui_shell``."""
 
 
 class GateStatus(StrEnum):
@@ -90,11 +95,15 @@ class GateResult:
     detail: str = ""
     """A hash of what exactly failed (``detail.py``), from the full output; empty when it
     passed or no command ran."""
+    notes: tuple[str, ...] = ()
+    """What ``ui_shell`` noticed without failing; also in ``excerpt``. Untrusted."""
 
 
 @dataclass(frozen=True)
 class GateRun:
     results: tuple[GateResult, ...]
+    ui_report: UiReport | None = None
+    """What a passed smoke command said about the pages; None when it wasn't asked."""
 
     @property
     def passed(self) -> bool:

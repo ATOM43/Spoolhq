@@ -68,9 +68,68 @@ gates:
   smoke:
     enabled: true       # default
     timeout_s: 300      # default; 1-7,200
+    ui_report: false    # default; true: the command reports on the UI's pages
 ```
 
 `start` is a declared command no gate runs; the [template contract check](templates.md#the-contract-check) checks it with `format` and `format_check`, and the implementer is offered `format`, `format_check` and `smoke` but never `start`, which doesn't exit.
+
+### Pages and the app shell
+
+Every ticket is built in a fresh session, so a page can come out without the shared header and navigation, or with its own copy of them, while every other gate passes. In a project with a [UI spec](ui-spec.md), the smoke command is therefore asked to open the pages that have to be there and to report what it found; the built-in gate `ui_shell` ("App shell" in the app) judges the report (T109). SpoolHQ still knows no browser and no stack: the gate starts nothing, and any smoke command in any language can write the report.
+
+**Two attributes** mark a page: `data-shell` on the one root element of the app shell, around the header, the navigation and the page's content, and `data-screen="<id>"` on the root element of each screen's content, with the screen's id from the UI spec.
+
+**Which pages are due** is decided by code (`due_ui` in `services/runloop/pages.py`) from the spec committed on the default branch and the tickets. Screens with `route: none` are left out.
+
+| | When |
+| --- | --- |
+| a screen is *complete* | its status is `existing`, or at least one ticket names it and all that name it are done or the current one |
+| a screen is *started* | a done ticket or the current one names it, and others are still open |
+| the shell is *due* | its status is `existing` or `changed`, or the ticket with `ui_shell: true` is done or the current one |
+
+Any other screen isn't due and is never sent.
+
+**What the smoke command gets.** With at least one page due, two more environment variables, both paths in the run's own [data directory](#a-fresh-data-directory-per-run). Otherwise both are missing. The directory is new for every run, so an older report never counts.
+
+`SPOOLHQ_UI_PAGES` names a JSON file that says which pages to open:
+
+```json
+{"version": 1, "pages": [{"screen": "books", "route": "/books"}]}
+```
+
+`SPOOLHQ_UI_REPORT` names the file to write, with exactly one entry for each page asked for:
+
+```json
+{"version": 1, "pages": [
+  {"screen": "books", "url": "/books", "opened": true, "reason": "",
+   "shells": 1, "screens": ["books"], "links": ["Books", "Add book"]},
+  {"screen": "book", "url": "/books/:id", "opened": false, "reason": "no path for ':id'"}
+]}
+```
+
+- `shells`: how many visible elements have `data-shell`.
+- `screens`: the `data-screen` of every visible element inside the shell.
+- `links`: the texts of the visible links inside the shell but outside the screen's element, in order.
+- A page that couldn't be opened has `opened: false` and a `reason`; the other three fields may be left out. Go on with the next page.
+- A route may have a `:parameter`; the command puts in a value from the data it seeded, or reports the page as not opened.
+
+The command's exit code stays its own: 0 when the app works, whatever the report says.
+
+**The report is untrusted.** It has to be a regular file (no link) of at most 1 MB with at most 60 pages, only the fields above, and no page twice, missing or not asked for; else it is unusable, with the reason. Texts are cut to one printable line, and secrets are removed.
+
+| Result | When |
+| --- | --- |
+| `failed` | a complete screen without a `:parameter` in its route wasn't opened, or a complete screen's marker is missing; or an opened page has no shell although it is due, or more than one |
+| `passed` | none of that, and at least one page was judged |
+| `not_checked` | there is no UI spec, no due page, no smoke command or no report; smoke is off, failed or timed out; or the app had its shell before the plan and no page has `data-shell` yet |
+
+The message names each page and what to add: `/books (screen 'books') has no element with data-shell: render it inside the app shell`. While the shell isn't due, a page without one can't be judged, since `screens` lists only what is inside a shell; it is left out and never fails.
+
+**Notes** never fail: a started screen without its marker, a page with a `:parameter` (or a started one) that wasn't opened, and links that differ from those of more than half of the opened pages, with both lists. They are in the gate's output as `note: …` lines, and the reviewer gets them as [data](review.md#the-prompt).
+
+`not_checked` doesn't block a merge, as for smoke. A failure goes back to the implementer like any other, with its retries, the comparison for "no progress" (the problems count, not the notes) and the block resolver.
+
+`gates.smoke.ui_report: true` in `project.yaml` says that the smoke command writes the report. A passed smoke without a usable report then fails `ui_shell`, so nobody drops the check by accident. A [template](templates.md#the-contract-spoolhq-templateyaml) declares it with `ui_report`.
 
 ## Acceptance
 
@@ -427,7 +486,7 @@ They come after each other in that order of tools. They become `failing_tests` i
 uv run --directory daemon spool gates run my-app [--path <dir>]
 ```
 
-Runs the gates in `--path` (default: the project's repository, as checked out) and prints the log folder (a new temporary folder), one line per gate, then each failing gate's excerpt and failing tests:
+Runs the gates in `--path` (default: the project's repository, as checked out) and prints the log folder (a new temporary folder), one line per gate, with the pages and notes under `ui_shell`, then each failing gate's excerpt and failing tests. No ticket is the current one here, so only the done ones count for the [due pages](#pages-and-the-app-shell):
 
 ```text
 logs: /tmp/spoolhq-gates-k2j4

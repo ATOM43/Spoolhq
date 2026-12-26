@@ -95,16 +95,20 @@ class TemplateContract(_Strict):
     """The folder of sample data it ships, set as ``context.sample_data_dir``."""
     acceptance_dir: PathPattern | None = None
     """Where its projects keep acceptance cases, set as ``gates.acceptance_dir``."""
+    ui_report: bool = False
+    """Its smoke command reports on the UI's pages, set as ``gates.smoke.ui_report``."""
 
 
 def contract_settings(contract: TemplateContract) -> dict[str, dict[str, Any]]:
     """What a project gets from its template in ``project.yaml`` besides the commands, by
     section."""
-    gates = {
+    gates: dict[str, Any] = {
         name: value
         for name in ("coverage_report", "coverage_floor", "acceptance_dir")
         if (value := getattr(contract, name)) is not None
     }
+    if contract.ui_report:
+        gates["smoke"] = {"ui_report": True}
     found: dict[str, dict[str, Any]] = {"gates": gates} if gates else {}
     if contract.sample_data is not None:
         found["context"] = {"sample_data_dir": contract.sample_data}

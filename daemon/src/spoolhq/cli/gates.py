@@ -1,4 +1,5 @@
-"""`spool gates run`: run a project's install, lint, test and smoke gates in a folder.
+"""`spool gates run`: run a project's install, lint, test and smoke gates in a folder, and
+judge what the smoke command says about the UI's pages.
 
 It calls the service directly, like the other local commands. The logs go to a new
 temporary folder, whose path is printed.
@@ -14,15 +15,18 @@ from spoolhq.cli.common import fail, settings
 from spoolhq.core.config import home_dir
 from spoolhq.services.gates import (
     GATE_OK,
+    UI_SHELL,
     GateResult,
     GateRun,
     GateStatus,
     SandboxError,
     Unsandboxed,
+    check_ui_shell,
     run_gates,
 )
 from spoolhq.services.projects import ProjectError, load_project
-from spoolhq.services.runloop import sandbox
+from spoolhq.services.runloop import due_ui, sandbox
+from spoolhq.services.tickets import TicketError
 
 gates_app = typer.Typer(
     name="gates",
@@ -33,6 +37,11 @@ gates_app = typer.Typer(
 
 def describe(result: GateResult) -> str:
     """``✓ lint  just lint  4.2 s`` or ``✗ test  just test  exit 1  12.8 s``."""
+    if result.name == UI_SHELL:  # no command and no time of its own
+        if result.status is GateStatus.NOT_CHECKED:
+            return f"- {result.name}  {result.excerpt.splitlines()[0]}"
+        passed = result.status is GateStatus.PASSED
+        return f"{'✓' if passed else '✗'} {result.name}  {result.command}"
     if result.status is GateStatus.SKIPPED:
         why = result.excerpt or "skipped"  # the format gate's says no command is declared
         return "  ".join(part for part in (f"- {result.name}", result.command, why) if part)
@@ -56,12 +65,14 @@ def run_command(
         typer.Option(help="Folder to run the gates in (default: the project's repository)."),
     ] = None,
 ) -> None:
-    """Run install, format_check, lint, test and smoke; exit 1 unless all pass.
+    """Run install, format_check, lint, test and smoke and check the UI's pages; exit 1
+    unless all pass.
 
     Never runs a project's format command, which would rewrite files."""
     try:
         project_settings = load_project(project, projects_dir=settings().projects_dir)
-    except ProjectError as exc:
+        due = due_ui(project_settings, settings().projects_dir)
+    except (ProjectError, TicketError) as exc:
         fail(f"error: {exc}")
     folder = path if path is not None else project_settings.repo_path
     if not folder.is_dir():
@@ -82,18 +93,26 @@ def run_command(
             log_dir,
             sandbox=chosen,
             smoke_enabled=project_settings.gates.smoke.enabled,
+            ui_pages=due.pages,
         )
     except SandboxError as exc:
         fail(f"error: {exc}")
+    pages = check_ui_shell(due, run, required=project_settings.gates.smoke.ui_report)
+    run = GateRun((*run.results, pages))
     print_run(run)
     if not run.passed:
         raise typer.Exit(code=1)
 
 
 def print_run(run: GateRun) -> None:
-    """One line per gate, then each failure's excerpt and failing tests."""
+    """One line per gate, with the pages below a passed ``ui_shell`` and its notes below one that
+    couldn't check, then each failure's excerpt and failing tests."""
     for result in run.results:
         typer.echo(describe(result))
+        if result.name == UI_SHELL and result.status in GATE_OK:
+            lines = result.excerpt.splitlines()
+            for line in lines[1:] if result.status is GateStatus.NOT_CHECKED else lines:
+                typer.echo(f"    {line}")
     for result in run.results:
         if result.status in GATE_OK:
             continue

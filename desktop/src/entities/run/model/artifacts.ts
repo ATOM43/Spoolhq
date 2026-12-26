@@ -83,6 +83,7 @@ export function useArtifact<A extends Artifact>(
 }
 
 const BUILT_IN: Record<string, string> = {
+  ui_shell: "App shell",
   file_size: "File size",
   test_guard: "Test guard",
   secret_scan: "Secret scan",

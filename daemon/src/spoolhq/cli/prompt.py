@@ -22,7 +22,7 @@ from spoolhq.services.context import (
 )
 from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.projects import ProjectError, has_spec, load_project, project_dir
-from spoolhq.services.runloop import asked_before, left_for, ticket_ui
+from spoolhq.services.runloop import asked_before, left_for, page_markers, ticket_ui
 from spoolhq.services.tickets import TicketError, list_tickets
 
 prompt_app = typer.Typer(
@@ -99,6 +99,7 @@ def show_command(
         left_problems=left,
         asked_before=asked,
         ui=ui,
+        markers=page_markers(project_settings, ticket),
     )
     try:
         prompt = build_implementer_prompt(inputs, override_dir=workspace / PROMPTS_DIR)

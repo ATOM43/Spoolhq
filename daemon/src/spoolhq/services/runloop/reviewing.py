@@ -4,7 +4,7 @@ spec and the product around it. Never the implementer's account of its work (139
 import sqlite3
 from typing import Any
 
-from spoolhq.services.gates import GateRun, gate_checked
+from spoolhq.services.gates import UI_SHELL, GateRun, gate_checked
 from spoolhq.services.git import CommitFiles, GitError, run_git
 from spoolhq.services.projects import spec_text
 from spoolhq.services.review import GateLine, ReviewInputs
@@ -13,6 +13,7 @@ from spoolhq.services.runloop.cargo_lock import PUT_BACK
 from spoolhq.services.runloop.guards import merge_base, off_limits, reviewed_change
 from spoolhq.services.runloop.locking import is_lockfile
 from spoolhq.services.runloop.model import RunContext
+from spoolhq.services.runloop.pages import page_markers
 from spoolhq.services.runloop.product import asked_before, product_view
 from spoolhq.services.runloop.prompting import code_map
 from spoolhq.services.runloop.quality import offered_report
@@ -82,6 +83,9 @@ def review_inputs(ctx: RunContext, gate_run: GateRun) -> ReviewInputs:
     found = review_cases(ctx.worktree.path, ctx.project, ctx.ticket)
     diff, files = reviewed_change(ctx)
     base = merge_base(ctx)
+    markers = page_markers(ctx.project, ctx.ticket)
+    # Where no page is ever checked, the reviewer isn't told about the gate at all.
+    shown = [r for r in gate_run.results if markers or r.name != UI_SHELL]
     return ReviewInputs(
         ticket_id=ctx.ticket_id,
         title=ctx.ticket.meta.title,
@@ -91,12 +95,14 @@ def review_inputs(ctx: RunContext, gate_run: GateRun) -> ReviewInputs:
         diff=diff,
         changed_files=files,
         spoolhq_files=spoolhq_lockfiles(ctx, files),
-        gate_summary=tuple(GateLine(r.name, r.command, r.status.value) for r in gate_run.results),
+        gate_summary=tuple(GateLine(r.name, r.command, r.status.value) for r in shown),
         worktree=ctx.worktree.path,
         notes_home=ctx.notes_home,
         coverage_report=offered_report(ctx, files),
         spec=spec_text(ctx.project.name, projects_dir=ctx.projects_dir),
         ui=ticket_ui(ctx.project, ctx.projects_dir, ctx.ticket)[0],
+        markers=markers,
+        page_notes=tuple(note for result in shown for note in result.notes),
         product=product_view(
             ctx.project,
             ctx.projects_dir,

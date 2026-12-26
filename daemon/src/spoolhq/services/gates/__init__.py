@@ -3,6 +3,7 @@
 ``run_gates`` runs them in order without a shell, in a scrubbed environment, with a
 timeout that stops the whole process tree, streams each one's output to a capped log
 and returns structured results with a trimmed excerpt and the failing test names.
+``check_ui_shell`` (the UI's pages, from what the smoke command reported),
 ``check_file_sizes``, ``check_tests`` (the test guard, with the coverage total) and
 ``scan_secrets`` are the built-in gates the run loop adds after them.
 ``try_command`` runs one command once, for the app's **Test** button; ``check_start``
@@ -56,6 +57,7 @@ from spoolhq.services.gates.model import (
     GATE_NAMES,
     GATE_OK,
     SMOKE,
+    UI_SHELL,
     DoneWhenCheck,
     FileChange,
     GateCheck,
@@ -111,6 +113,8 @@ from spoolhq.services.gates.testguard import (
     TEST_GUARD,
     check_tests,
 )
+from spoolhq.services.gates.ui_report import DuePage
+from spoolhq.services.gates.ui_shell import NO_SPEC, DueUi, check_ui_shell
 
 __all__ = [
     "ACCEPTANCE",
@@ -169,6 +173,11 @@ __all__ = [
     "GATE_NAMES",
     "GATE_OK",
     "SMOKE",
+    "UI_SHELL",
+    "NO_SPEC",
+    "DuePage",
+    "DueUi",
+    "check_ui_shell",
     "START_HOLD_S",
     "check_start",
     "SHELL_SYNTAX_ERROR",

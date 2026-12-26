@@ -454,6 +454,36 @@ describe("Gates panel", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the pages the app shell gate judged, with its notes as text", async () => {
+    const output = `✓ /books (screen 'books')\nnote: /a (screen 'a') has other links: '${XSS}'`;
+    reports.gates = {
+      ...GATES,
+      passed: true,
+      results: [
+        {
+          name: "ui_shell",
+          command: "app shell on every page",
+          state: "passed",
+          duration_ms: 0,
+          output,
+          first_failure_line: null,
+          truncated: false,
+        },
+      ],
+    };
+    stored = [step("gates", "passed")];
+    await showLive();
+    const row = await within(details()).findByRole("button", {
+      name: /App shell.*app shell on every page/,
+    });
+    await userEvent.click(row);
+    expect(details()).toHaveTextContent("✓ /books (screen 'books')");
+    expect(details()).toHaveTextContent(
+      "note: /a (screen 'a') has other links",
+    );
+    expect(details().querySelector("script")).toBeNull();
+  });
+
   it("says when the implementer stopped and shows load errors with Retry", async () => {
     reports.gates = { passed: false, results: [], stopped: "max_turns" };
     stored = [step("gates", "failed")];

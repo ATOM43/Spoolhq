@@ -256,6 +256,22 @@ Other open tickets that build a part of the same screens:
 {% endif %}
 </ui_spec>
 {% endif %}
+{% if markers | default(none) %}
+
+## Markers on the pages
+
+After your attempt SpoolHQ has the app's pages opened and looks for two plain HTML attributes. SpoolHQ requires them, so they belong to every ticket that touches a page:
+
+- `data-shell` goes on the one root element of the app shell, the element that wraps the header, the navigation and the page's content. Render every page inside that shell. Never render a second shell, or a copy of its header or navigation, inside a page.
+{% if markers.builds_shell %}
+- This ticket builds the app shell: set `data-shell` on its root element, and nowhere else.
+{% endif %}
+- `data-screen="<id>"` goes on the root element of each screen's content, inside the shell, with the screen's id from the UI spec.{% if markers.screens %} This ticket's screens: {% for id in markers.screens %}`data-screen="{{ id }}"`{{ ", " if not loop.last }}{% endfor %}. Set it only on the screen itself, not on a "not found" or an error page.{% endif +%}
+{% if markers.with_parameter %}
+- The route of {% for id in markers.with_parameter %}`{{ id }}`{{ ", " if not loop.last }}{% endfor %} has a parameter, so the smoke script needs a real path to open. If the project's smoke script has a map from screen ids to paths, add an entry that builds the path from the data the script seeds.
+{% endif %}
+- Keep the markers that are already there.
+{% endif %}
 {% if setup | default(none) %}
 
 ## Setting the project up

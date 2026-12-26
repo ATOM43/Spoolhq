@@ -15,6 +15,7 @@ from spoolhq.services.stack import (
     planned_stack,
     read_choice,
 )
+from spoolhq.services.templates import sources
 from tests.conftest import run_git
 
 pytestmark = pytest.mark.usefixtures("git_identity")
@@ -69,6 +70,18 @@ def test_a_folder_inside_a_repository_is_not_empty(
     track(git_repo, "sub/README.md", "app.py")
     init_project("sub", git_repo / "sub", projects_dir=projects_dir, commands={})
     assert not can_choose(load_project("sub", projects_dir=projects_dir))
+
+
+def test_the_page_report_is_set_beside_the_users_own_smoke_settings(
+    empty_project: Path, projects_dir: Path, builtin_fixture: str
+) -> None:
+    contract = sources.builtin_root() / builtin_fixture / "spoolhq-template.yaml"
+    contract.write_text(contract.read_text("utf-8") + "ui_report: true\n", encoding="utf-8")
+    settings = load_project("demo", projects_dir=projects_dir)
+    settings.gates.smoke.timeout_s = 77
+    save_project(settings, projects_dir=projects_dir)
+    smoke = planned_stack(load_project("demo", projects_dir=projects_dir), CHOICE).settings
+    assert (smoke.gates.smoke.ui_report, smoke.gates.smoke.timeout_s) == (True, 77)
 
 
 def test_the_users_settings_stay(empty_project: Path, projects_dir: Path) -> None:

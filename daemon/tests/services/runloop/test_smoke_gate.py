@@ -65,6 +65,7 @@ def test_smoke_runs_after_test_and_before_the_built_in_gates(
         "lint",
         "test",
         "smoke",
+        "ui_shell",
         "acceptance",
         "file_size",
         "test_guard",

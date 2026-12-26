@@ -30,6 +30,7 @@ from spoolhq.services.runloop.artifacts import item_result
 from spoolhq.services.runloop.commands import agent_commands
 from spoolhq.services.runloop.failing import changed_tests, failing_names, shown
 from spoolhq.services.runloop.model import RunContext
+from spoolhq.services.runloop.pages import page_markers
 from spoolhq.services.runloop.product import asked_before, left_for, sent_back
 from spoolhq.services.runloop.retries import max_attempts
 from spoolhq.services.runloop.screens import ticket_ui
@@ -291,6 +292,7 @@ def implementer_prompt(ctx: RunContext, attempt: Attempt, *, network: bool) -> s
         setup=setup,
         not_installed=None if setup else ctx.not_installed,
         ui=ui,
+        markers=page_markers(ctx.project, ctx.ticket),
         asked_before=tuple(note for note in asked if note not in shown),
     )
     return build_implementer_prompt(inputs, override_dir=ctx.workspace / PROMPTS_DIR).text

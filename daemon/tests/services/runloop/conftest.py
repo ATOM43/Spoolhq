@@ -19,7 +19,7 @@ from spoolhq.services.agents import (
     RunResult,
 )
 from spoolhq.services.agents.runner import EventCallback, RawCallback
-from spoolhq.services.gates import GateName, GateResult, GateRun, GateStatus, Sandbox
+from spoolhq.services.gates import DuePage, GateName, GateResult, GateRun, GateStatus, Sandbox
 from spoolhq.services.projects import init_project, load_project, save_project
 from spoolhq.services.runloop import (
     Agents,
@@ -288,6 +288,7 @@ class FakeGates:
         log_root: Path | None = None,
         smoke_enabled: bool = True,
         status: Callable[[Path], Sequence[str]] | None = None,
+        ui_pages: Sequence[DuePage] = (),
     ) -> GateRun:
         self.calls.append(worktree)
         return self.runs[min(len(self.calls) - 1, len(self.runs) - 1)]

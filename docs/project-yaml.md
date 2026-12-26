@@ -133,6 +133,7 @@ run:
 | `notes.decision_areas` | no | `[general, api, data, ui, infra, testing]` | 1 to 30 unique names, each 1–40 lowercase letters, digits or hyphens, starting with a letter or digit. The implementer picks one per decision; each area is a file `docs/decisions/<area>.md`, or `docs/spoolhq/decisions/<area>.md` in a repo with its own notes ([notes files](integration.md#notes-files)). |
 | `gates.smoke.enabled` | no | `true` | `false` records the smoke gate as `skipped` without running it. |
 | `gates.smoke.timeout_s` | no | `300` | Whole number of seconds from 1 to 7,200; past it the smoke gate fails. |
+| `gates.smoke.ui_report` | no | `false` | `true` says that `commands.smoke` reports on the UI's pages; the `ui_shell` gate then fails when smoke passes without a usable report ([pages and the app shell](gates.md#pages-and-the-app-shell)). Set from a template's `ui_report`. |
 | `gates.timeouts.install`, `gates.timeouts.lint`, `gates.timeouts.test` | no | `600`, `300`, `900` | Whole number of seconds from 10 to 7,200. When it passes, the gate's whole process tree is stopped ([gates](gates.md#timeouts)). |
 | `gates.sandbox.enabled` | no | `true` | `false` runs the project's commands without the [sandbox](gates.md#sandbox) on Linux, with your own file access; every run says so. |
 | `gates.sandbox.network` | no | `[]` | Gates that get the network besides `install`: any of `lint`, `format`, `test`, `smoke`. |

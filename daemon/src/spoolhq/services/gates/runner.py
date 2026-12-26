@@ -39,6 +39,7 @@ from spoolhq.services.gates.output import build_excerpt, clean, failing_tests
 from spoolhq.services.gates.process import OUTPUT_CAP_BYTES, run_process, seconds_alive
 from spoolhq.services.gates.sandbox import Sandbox
 from spoolhq.services.gates.secrets import redact_file
+from spoolhq.services.gates.ui_report import DuePage, UiReport, ask_for, read_report
 
 # Seconds; project.yaml's gates.timeouts defaults.
 DEFAULT_TIMEOUTS: dict[GateName, int] = {
@@ -77,6 +78,7 @@ def run_gates(
     log_root: Path | None = None,
     smoke_enabled: bool = True,
     status: Callable[[Path], Sequence[str]] | None = None,
+    ui_pages: Sequence[DuePage] = (),
 ) -> GateRun:
     """Run install, format, lint, test and smoke in ``worktree``; each gate's output goes to
     ``<log_dir>/<gate>.log``. ``on_gate(name, done)`` is called before each gate that
@@ -90,13 +92,15 @@ def run_gates(
     ``format_check``. With only ``format``, which rewrites files, it runs that only for a
     caller that passes ``status`` (its ``git status`` entries), as the run loop does: it
     fails if the worktree changed, and the change is left for the caller to commit. In
-    every other case it is skipped, never passed.
+    every other case it is skipped, never passed. Smoke is asked to report on ``ui_pages``;
+    what it said is the run's ``ui_report``.
 
     Each command runs in ``sandbox``; SandboxError when that can't start, never a result.
     """
     log_dir.mkdir(parents=True, exist_ok=True)
     env = gate_env(os.environ, platform=sys.platform)
     results: list[GateResult] = []
+    report: UiReport | None = None
     for name in GATE_ORDER:
         command = commands.get(name) or ""
         install_failed = results and results[0].status not in GATE_OK
@@ -135,14 +139,14 @@ def run_gates(
         if name == FORMAT:
             result = _format_gate(run, command, commands, partial(_status, status, worktree))
         elif name == SMOKE:
-            result = _smoke_gate(run, env, log_path)
+            result, report = _smoke_gate(run, env, log_path, ui_pages)
         else:
             result = run()
         if name == SMOKE and result.status is GateStatus.TIMED_OUT:
             limit = f"gate 'smoke': `{command}` timed out after its {timeouts[name]:g} s limit"
             result = replace(result, status=GateStatus.FAILED, excerpt=f"{limit}\n{result.excerpt}")
         results.append(result)
-    return GateRun(tuple(results))
+    return GateRun(tuple(results), report)
 
 
 def _format_gate(
@@ -177,19 +181,25 @@ def _format_gate(
 
 
 def _smoke_gate(
-    run: Callable[..., GateResult], env: Mapping[str, str], log_path: Path
-) -> GateResult:
+    run: Callable[..., GateResult],
+    env: Mapping[str, str],
+    log_path: Path,
+    ui_pages: Sequence[DuePage],
+) -> tuple[GateResult, UiReport | None]:
     """Smoke starts the app: it gets its own new, empty ``SPOOLHQ_DATA_DIR``, removed after,
-    named at the end of its log and, when it doesn't pass, at the start of its excerpt."""
+    named at the end of its log and, when it doesn't pass, at the start of its excerpt.
+    With ``ui_pages``, a passed one's page report is read before that."""
     with fresh_data_dir(env) as (data_env, data):
-        result = run(env=data_env)
+        result = run(env=ask_for(ui_pages, data_env, data))
+        passed = result.status is GateStatus.PASSED
+        report = read_report(ui_pages, data) if ui_pages and passed else None
     where = data_dir_line(data)
     if log_path.exists():
         with log_path.open("a", encoding="utf-8") as log:
             log.write(f"{where}\n")
-    if result.status is GateStatus.PASSED:
-        return result
-    return replace(result, excerpt=f"{where}\n{result.excerpt}")
+    if passed:
+        return result, report
+    return replace(result, excerpt=f"{where}\n{result.excerpt}"), None
 
 
 def _status(status: Callable[[Path], Sequence[str]] | None, worktree: Path) -> Sequence[str] | None:

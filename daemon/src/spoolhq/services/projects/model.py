@@ -255,6 +255,9 @@ class SmokeSettings(_Strict):
 
     enabled: bool = True
     timeout_s: int = Field(default=DEFAULT_TIMEOUTS["smoke"], ge=1, le=7_200)
+    ui_report: bool = False
+    """The smoke command reports on the UI's pages (docs/gates.md), so the ``ui_shell`` gate
+    fails when it passes without a usable report."""
 
 
 class AcceptanceSettings(_Strict):

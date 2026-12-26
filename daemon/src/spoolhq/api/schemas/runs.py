@@ -166,6 +166,7 @@ FailureKind = Literal[
     "secret_scan",
     "test_guard",
     "smoke",
+    "ui_shell",
     "acceptance",
     "review",
     "agent_error",

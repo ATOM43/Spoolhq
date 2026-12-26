@@ -59,6 +59,7 @@ from spoolhq.services.runloop.model import (
     RunContext,
     RunLoopError,
 )
+from spoolhq.services.runloop.pages import due_ui, page_markers
 from spoolhq.services.runloop.planning import PlanJobs, PlanRun
 from spoolhq.services.runloop.policy import (
     DeliveryMode,
@@ -182,7 +183,9 @@ __all__ = [
     "evaluate",
     "next_kind",
     "off_limits",
+    "page_markers",
     "path_matches",
+    "due_ui",
     "recover_integrations",
     "reject",
     "restore_paused",

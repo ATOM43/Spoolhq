@@ -53,9 +53,10 @@ def test_passing_gates_exit_0(workspace: Path, tmp_path: Path) -> None:
     assert lines[0].startswith("logs: ")
     assert Path(lines[0].removeprefix("logs: "), "test.log").is_file()
     assert lines.pop(1) == "no sandbox: test"
-    assert len(lines) == 6
+    assert len(lines) == 7
     assert lines[2] == f"- format  {NO_FORMAT_NOTE}"
     assert lines[5] == "- smoke  not checked (no command declared)"
+    assert lines[6] == "- ui_shell  not checked: the project has no UI spec"
     for line, name in zip([lines[1], *lines[3:5]], ("install", "lint", "test"), strict=True):
         assert line.startswith(f"✓ {name}  {commands[name]}  ")
         assert line.endswith(" s")

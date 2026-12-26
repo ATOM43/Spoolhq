@@ -110,7 +110,8 @@ def test_a_template_s_sample_data_reaches_project_yaml(
     tmp_path: Path, projects_dir: Path, home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = tmp_path / "builtins"
-    make_template(root / "fixture", contract=fixture_contract() + "sample_data: Inputs\n")
+    extra = "sample_data: Inputs\nui_report: true\n"
+    make_template(root / "fixture", contract=fixture_contract() + extra)
     monkeypatch.setattr(sources, "builtin_root", lambda: root)
     job = create(
         projects_dir,
@@ -121,7 +122,9 @@ def test_a_template_s_sample_data_reaches_project_yaml(
         commands=PASS,
     )
     assert job.state == "succeeded"
-    assert load_project("demo", projects_dir=projects_dir).context.sample_data_dir == "Inputs"
+    settings = load_project("demo", projects_dir=projects_dir)
+    assert settings.context.sample_data_dir == "Inputs"
+    assert settings.gates.smoke.ui_report is True
 
 
 @pytest.mark.usefixtures("builtin_fixture")

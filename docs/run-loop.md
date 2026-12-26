@@ -54,7 +54,7 @@ Every failed attempt gets one class from a closed list, stored in `attempts.fail
 | `lint` | a lint or type check failed |
 | `test` | the test gate failed |
 | `coverage` | the test guard failed on coverage alone |
-| `file_size`, `secret_scan`, `test_guard`, `smoke`, `acceptance` | that gate failed |
+| `file_size`, `secret_scan`, `test_guard`, `smoke`, `ui_shell`, `acceptance` | that gate failed |
 | `review` | gates passed, the reviewer change was sent back (identifiers: `item N`, `scope <file>`, `product <kind> <file> <other file>`) |
 | `agent_error` | the agent crashed, timed out, hit a turn or budget limit, or returned no run note |
 | `usage_limited` | a usage limit (the run pauses) |
@@ -80,7 +80,7 @@ Each gate's part is:
 
 - its failing test names and its [diagnostics](gates.md#the-excerpt), taken from the full output and sorted, since tests that run in parallel end in any order. For Vitest and Jest the message under the `FAIL` line belongs to it;
 - without test names and with no diagnostic but a bare `error:` line, which `just` prints whatever failed, the whole excerpt;
-- for `test_guard` (with coverage), `file_size`, `secret_scan` and `acceptance`, every line of their own output. A coverage number that changed is another failure.
+- for `test_guard` (with coverage), `file_size`, `secret_scan` and `acceptance`, every line of their own output, and for `ui_shell` its problems without its notes. A coverage number that changed is another failure.
 
 What changes by itself is replaced first:
 
