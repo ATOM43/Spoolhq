@@ -1,0 +1,59 @@
+   Compiling ct v0.1.0 (/tmp/ct)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.80s
+     Running unittests src/lib.rs (target/debug/deps/ct-3ae1e03591004fc2)
+
+running 3 tests
+test tests::ok ... ok
+test tests::bad_value ... FAILED
+test tests::returns_err ... FAILED
+
+failures:
+
+---- tests::bad_value stdout ----
+
+thread 'tests::bad_value' (8262) panicked at src/lib.rs:4:30:
+assertion `left == right` failed: took 12ms
+  left: 1
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::returns_err stdout ----
+Error: "no seed"
+
+
+failures:
+    tests::bad_value
+    tests::returns_err
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`
+     Running tests/cli.rs (target/debug/deps/cli-7d825f5d60473bc5)
+
+running 1 test
+test cli_fails ... FAILED
+
+failures:
+
+---- cli_fails stdout ----
+
+thread 'cli_fails' (8266) panicked at tests/cli.rs:1:26:
+exit 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    cli_fails
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test cli`
+   Doc-tests ct
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: 2 targets failed:
+    `--lib`
+    `--test cli`

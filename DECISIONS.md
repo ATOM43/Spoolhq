@@ -835,3 +835,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 829 · A ticket may replace a recorded decision when its own text asks for it, and code checks the number · docs/decisions/runloop.md
 830 · A superseded decision is marked in place, once, and never removed · docs/decisions/runloop.md
 831 · The reviewer and the resolver are told what the guards refuse · docs/decisions/runloop.md
+832 · Two attempts fail the same way only when what failed is the same, by a hash of the gates' output · docs/decisions/runloop.md
+833 · Only what changes by itself is replaced before comparing, and never in an expected or actual value · docs/decisions/runloop.md
+834 · cargo's own failures list names the failing tests, with the source of their binary · docs/decisions/runloop.md
+835 · The retry prompt says which failing tests are fixed, new and still failing, only when both attempts tell · docs/decisions/runloop.md

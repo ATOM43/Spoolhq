@@ -50,6 +50,7 @@ from spoolhq.services.context.budget import (
 from spoolhq.services.context.errors import ContextBudgetError, PromptTemplateError
 from spoolhq.services.context.model import (
     ContextInputs,
+    FailingChanges,
     PreviousAttempt,
     ProductNote,
     RenderedPrompt,
@@ -66,6 +67,8 @@ LEFT_TAG = "left_by_reviews"
 ASKED_TAG = "asked_before"
 _TEMPLATE_NAME_RE = re.compile(r"[a-z][a-z0-9_-]*\.md\.j2")
 _FIT_ATTEMPTS = 3
+CHANGED_TESTS_MAX = 20
+"""The most tests listed as fixed, as new and as still failing."""
 _UNDEFINED_NAME_RE = re.compile(r"'(?P<name>[^']+)' is undefined")
 
 
@@ -239,6 +242,15 @@ def product_vars(notes: Iterable[ProductNote], tag: str) -> list[dict[str, str]]
     ]
 
 
+def _change_vars(changes: FailingChanges | None, tag: str) -> dict[str, Any] | None:
+    if changes is None:
+        return None
+    groups = (("Fixed", changes.fixed), ("New", changes.new), ("Still failing", changes.still))
+    most = CHANGED_TESTS_MAX
+    shown = [(label, [_clean(n, tag) for n in t[:most]], len(t) - most) for label, t in groups]
+    return {"since": changes.since, "groups": shown}
+
+
 def _previous_vars(previous: PreviousAttempt | None) -> dict[str, Any] | None:
     if previous is None:
         return None
@@ -247,6 +259,7 @@ def _previous_vars(previous: PreviousAttempt | None) -> dict[str, Any] | None:
         "kind": previous.kind,
         "number": previous.number,
         "failing_tests": [_clean(name, tag) for name in previous.failing_tests],
+        "failing_changes": _change_vars(previous.failing_changes, tag),
         "gate_failures": [
             {
                 "command": _clean(failure.command, tag),

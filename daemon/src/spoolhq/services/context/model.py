@@ -134,11 +134,24 @@ class ProductNote:
 
 
 @dataclass(frozen=True)
+class FailingChanges:
+    """How the failing tests of the last attempt differ from those of an earlier one (T127);
+    the names are untrusted."""
+
+    since: int
+    """The number of the earlier attempt."""
+    fixed: tuple[str, ...] = ()
+    new: tuple[str, ...] = ()
+    still: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class PreviousAttempt:
     kind: str
     """One of ``ATTEMPT_KINDS`` (T07's attempt kinds, as plain strings)."""
     number: int
     failing_tests: tuple[str, ...] = ()
+    failing_changes: FailingChanges | None = None
     gate_failures: tuple[GateFailure, ...] = ()
     review_notes: tuple[ReviewNote, ...] = ()
     product_problems: tuple[ProductNote, ...] = ()

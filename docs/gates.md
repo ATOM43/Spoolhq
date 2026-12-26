@@ -378,7 +378,7 @@ Each gate has its own budget of 8,000 characters (`EXCERPT_CHARS`); gates never 
 
 - **25% slack.** Output up to 10,000 characters (`EXCERPT_CHARS * SLACK`) is kept whole. In the dogfood run a log 23 characters over the old limit lost the errors that blocked its ticket.
 - **Diagnostics first.** Output over that is cut, and the budget goes, in this order, to:
-  1. every diagnostic, each whole or not at all: the line `_priority` matches plus the lines that belong to it (indented lines, ruff's `-->` location and `44 |` source context, `help:` and `note:` lines, up to a blank line, the next diagnostic or 40 lines; an eslint error also keeps the bare path line it sits under),
+  1. every diagnostic, each whole or not at all: the line `_priority` matches plus the lines that belong to it (indented lines, ruff's `-->` location and `44 |` source context, `help:` and `note:` lines, up to a blank line, the next diagnostic or 40 lines; an eslint error also keeps the bare path line it sits under). All that a failed Rust test printed is one diagnostic: from `---- <name> stdout ----` to the next such line or `failures:`, within the same 40 lines; a panic outside such a part, or further down in it, is one up to a blank line or its backtrace note, and what passing tests printed (`successes:`) is none,
   2. the first 20 lines (at most 1,200 characters),
   3. the last 40 lines (at most 3,000, or the rest of the budget when no line is a failure),
   4. the 30 lines before the first failure (at most 1,500).
@@ -389,7 +389,7 @@ Each gate has its own budget of 8,000 characters (`EXCERPT_CHARS`); gates never 
   - **Shrunk excerpts are labelled.** The cut is made from the stored excerpt, not the log, so the excerpt starts with `[shrunk to fit alongside 1 other failing gate; full log: runs/T01/004/lint.log]` and its new markers read `[… N excerpt lines cut to fit, not log lines …]`. `[… N lines cut …]` markers it already had still count log lines.
   - **A floor per gate.** While the share would be under 1,000 characters, the longest gate still to cut becomes one line, `[output left out for room: 34 diagnostics; full log: runs/T01/004/lint.log]`, and the others share the room again; a short gate stays whole. Every gate is a summary only when none can keep 1,000.
 
-`_priority` recognises diagnostics by their shape, not the tool's name: pytest `FAILED`/`ERROR` and `E   ` lines, tracebacks, Vitest and Jest `FAIL`/`×` lines, `error[`, tsc's `path(line,col): error TS…`, mypy's and gcc's `path:line: error:` (and ruff's concise `path:line:col: E501 `), ruff's `rule-name: message` and `  --> path:line:col`, eslint's `  line:col  error  message  rule`, and any `error:`.
+`_priority` recognises diagnostics by their shape, not the tool's name: pytest `FAILED`/`ERROR` and `E   ` lines, tracebacks, Vitest and Jest `FAIL`/`×` lines, Rust's `---- <name> stdout ----` and `thread '…' panicked at`, `error[`, tsc's `path(line,col): error TS…`, mypy's and gcc's `path:line: error:` (and ruff's concise `path:line:col: E501 `), ruff's `rule-name: message` and `  --> path:line:col`, eslint's `  line:col  error  message  rule`, and any `error:`.
 
 The prompt renderer caps each excerpt again at 10,500 characters ([context](context.md)), above the slack and the footer, so a kept log reaches the implementer whole.
 
@@ -399,7 +399,7 @@ The first line matching the strongest kind present (case-sensitive), in this ord
 
 1. pytest: `FAILED ` or `ERROR ` at the start of the line
 2. `Traceback (most recent call last)`
-3. Vitest / Jest: `FAIL ` at the start of the line, or a line starting with `×` or `✗` (leading spaces allowed, since both indent them)
+3. Vitest / Jest: `FAIL ` at the start of the line, or a line starting with `×` or `✗` (leading spaces allowed, since both indent them); Rust: `---- <name> stdout ----` or `thread '…' panicked at`
 4. `error[` (Rust), ` error TS` (TypeScript), `: error:` (compilers, mypy)
 5. `error:` anywhere
 
@@ -411,9 +411,11 @@ Extracted in output order, without duplicates:
 
 - pytest: `FAILED <node id>` and `ERROR <node id>` lines; the node id runs to ` - ` or the end of the line.
 - Vitest: `FAIL <file> > <test name>` lines, kept as `<file> > <test name>`.
+- `cargo test` (`gates/rust_tests.py`): the last `failures:` list of each test binary, or its `test <name> ... FAILED` lines when the run was cut off before it. Each name gets the source from the `Running <source> (<path>)` line above, like `tests/cli.rs: cli_fails` and `src/lib.rs: tests::bad_value`, or `doc-tests <crate>: …`; without such a line it stands alone. A source that several binaries of the run share gets the binary's name without its hash: `src/lib.rs (my_crate): tests::a`.
+- `cargo nextest`: `FAIL [   0.008s] (2/3) <crate> <test>` lines, kept as `<crate> <test>`.
 - Anything else: none.
 
-They become `failing_tests` in the retry prompt's previous attempt ([context](context.md)).
+They come after each other in that order of tools. They become `failing_tests` in the retry prompt's previous attempt ([context](context.md)).
 
 ## "Done when" items that name a command
 

@@ -136,7 +136,11 @@ def test_every_failed_attempt_carries_its_class(
     loop.start("demo", "next")
     loop.wait("demo")
     attempts = registry.get("demo").run_log.list_attempts(1)
-    assert [a.failure for a in attempts] == [
+    # A gate's failure also has the hash of its output (T127, test_no_progress.py).
+    failures = [
+        a.failure and {k: v for k, v in a.failure.items() if k != "detail"} for a in attempts
+    ]
+    assert failures == [
         {"class": "test", "failed": ["test"], "fingerprint": "test:test"},
         {"class": "review", "failed": ["item 2"], "fingerprint": "review:item 2"},
         None,
@@ -148,7 +152,7 @@ def test_two_identical_failures_stop_with_no_progress_and_spend_no_more(
 ) -> None:
     loop, gates_ = make_loop(
         [transcripts.implement() for _ in range(4)],
-        gates=[failing("tests/t.py::test_a"), failing("tests/t.py::test_b")],
+        gates=[failing("tests/t.py::test_a"), failing("tests/t.py::test_a")],
     )
     loop.start("demo", "next")
     loop.wait("demo")
@@ -156,7 +160,7 @@ def test_two_identical_failures_stop_with_no_progress_and_spend_no_more(
     run = log.get_run(1)
     assert (run.status, run.reason) == (
         RunStatus.BLOCKED,
-        "no progress: attempts 1 and 2 failed the same way, test (test)",
+        "no progress: attempts 1 and 2 failed the same way, test (test): tests/t.py::test_a",
     )
     attempts = log.list_attempts(run.id)
     assert len(attempts) == 2 and len(gates_.calls) == 2  # two of four attempts used

@@ -87,6 +87,9 @@ class GateResult:
     """The full output; ``None`` when the command never ran."""
     excerpt_trimmed: bool = False
     """``excerpt`` is shorter than the output (``build_excerpt`` cut lines from it)."""
+    detail: str = ""
+    """A hash of what exactly failed (``detail.py``), from the full output; empty when it
+    passed or no command ran."""
 
 
 @dataclass(frozen=True)

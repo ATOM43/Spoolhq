@@ -64,7 +64,9 @@ export function ResultPanel({
         // Not a dead end: unblocking with a note starts a fresh round of attempts.
         return (
           <Result icon={<Repeat />} tone="text-warning">
-            <span>Stopped, no progress: {run.reason ?? ""}</span>
+            <span className="min-w-0 break-words">
+              Stopped, no progress: {run.reason ?? ""}
+            </span>
             <span className="text-ink-muted">
               Say what should change and unblock it.
             </span>

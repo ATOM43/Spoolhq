@@ -1,7 +1,9 @@
 """Gate output: cleaning, diagnostics, the first failure, the excerpt and failing test
-names (pure)."""
+names (pure). Rust's are in ``rust_tests.py``."""
 
 import re
+
+from spoolhq.services.gates import rust_tests
 
 EXCERPT_CHARS = 8_000
 SLACK = 1.25
@@ -22,6 +24,8 @@ EXCERPTS_TOTAL = 21_000
 """All of an attempt's gate excerpts together: two gates at their full size."""
 MIN_EXCERPT = 1_000
 """A gate whose share would be under this gets only its one-line summary."""
+WEAK_PRIORITY = 4
+"""``error:`` anywhere in a line, which says little about what failed."""
 CUT = "[… {} lines cut …]"
 """Marks lines of the log left out."""
 SHRUNK_CUT = "[… {} excerpt lines cut to fit, not log lines …]"
@@ -68,14 +72,14 @@ def _priority(line: str) -> int | None:
     if "Traceback (most recent call last)" in line:
         return 1
     # Vitest and Jest indent their FAIL and × lines.
-    if line.lstrip().startswith(("FAIL ", "×", "✗")):
+    if line.lstrip().startswith(("FAIL ", "×", "✗")) or rust_tests.starts_failure(line):
         return 2
     if "error[" in line or " error TS" in line or ": error:" in line:
         return 3
     if any(pattern.match(line) for pattern in _DIAGNOSTIC_RES):
         return 3
     if "error:" in line:
-        return 4
+        return WEAK_PRIORITY
     return None
 
 
@@ -117,9 +121,23 @@ def _eslint_file(lines: list[str], index: int) -> list[int]:
 
 def diagnostic_blocks(lines: list[str]) -> list[list[int]]:
     """Each diagnostic's line indices, in output order: the line ``_priority`` matches,
-    then the lines that belong to it up to a blank line or the next diagnostic."""
+    then the lines that belong to it up to a blank line or the next diagnostic. All a failed
+    Rust test printed is one diagnostic; what a passing one printed is none."""
     blocks: list[list[int]] = []
+    end = 0  # of the last Rust test's block
+    passing = False
     for index, line in enumerate(lines):
+        if index < end:
+            continue
+        if line == rust_tests.SUCCESSES:
+            passing = True
+        elif line == rust_tests.FAILURES or line.startswith(rust_tests.RESULT):
+            passing = False
+        if rust_tests.starts_failure(line):
+            if not (passing and rust_tests.is_header(line)):
+                blocks.append(rust_tests.failure_block(lines, index, BLOCK_LINES))
+                end = blocks[-1][-1] + 1
+            continue
         diagnostic = _priority(line) is not None
         last = blocks[-1] if blocks else None
         if (
@@ -235,6 +253,11 @@ def _split_footer(excerpt: str) -> tuple[str, int, str]:
     return excerpt, 0, ""
 
 
+def excerpt_body(excerpt: str) -> str:
+    """An excerpt without SpoolHQ's last line, which names the attempt's own log."""
+    return _split_footer(excerpt)[0]
+
+
 def excerpt_summary(excerpt: str) -> str:
     """The one line left of an excerpt when there is no room for it: its diagnostic count
     and log."""
@@ -299,9 +322,11 @@ def _recut(excerpt: str, limit: int, others: int) -> str:
 
 
 def failing_tests(text: str) -> tuple[str, ...]:
-    """pytest node ids and Vitest ``file > test`` names, in output order, deduplicated."""
+    """pytest node ids and Vitest ``file > test`` names, then Rust's, each in output order,
+    deduplicated."""
     names: list[str] = []
-    for line in split_lines(text):
+    lines = split_lines(text)
+    for line in lines:
         pytest_match = _PYTEST_RE.fullmatch(line)
         if pytest_match:
             names.append(pytest_match[1].partition(" - ")[0].strip())
@@ -309,4 +334,5 @@ def failing_tests(text: str) -> tuple[str, ...]:
         vitest_match = _VITEST_RE.fullmatch(line.strip())
         if vitest_match:
             names.append(vitest_match[1])
+    names += rust_tests.rust_failing_tests(lines)
     return tuple(dict.fromkeys(name for name in names if name))

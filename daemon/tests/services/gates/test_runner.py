@@ -459,3 +459,10 @@ def test_gate_checked_maps_commands_then_declared_gates() -> None:
         3: GateCheck(False, "smoke"),
         6: GateCheck(False, "$(touch pwned)"),
     }
+
+
+def test_a_command_that_fails_has_a_detail_of_its_full_output(tmp_path: Path) -> None:
+    runs = [gates(tmp_path, test=fake_tool_cmd(tool)) for tool in ("flood", "flood", "fail-test")]
+    first, second, other = (run.results[3].detail for run in runs)
+    assert first and first == second != other
+    assert runs[0].results[1].detail == ""  # passed

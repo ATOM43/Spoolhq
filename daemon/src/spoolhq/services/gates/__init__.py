@@ -49,6 +49,7 @@ from spoolhq.services.gates.coverage import (
     read_total,
     stored_total,
 )
+from spoolhq.services.gates.detail import failure_detail, same_test
 from spoolhq.services.gates.model import (
     ACCEPTANCE,
     FORMAT,
@@ -125,6 +126,7 @@ __all__ = [
     "case_path",
     "command_refusal",
     "exact_command",
+    "failure_detail",
     "FORMAT",
     "GATE_ORDER",
     "dump_cases",
@@ -143,6 +145,7 @@ __all__ = [
     "DEFAULT_TOLERANCE",
     "check_tests",
     "read_total",
+    "same_test",
     "scan_secrets",
     "Bubblewrap",
     "Sandbox",

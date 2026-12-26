@@ -28,6 +28,7 @@ from spoolhq.services.projects import Project, has_spec
 from spoolhq.services.runloop.acceptance import worktree_cases
 from spoolhq.services.runloop.artifacts import item_result
 from spoolhq.services.runloop.commands import agent_commands
+from spoolhq.services.runloop.failing import changed_tests, failing_names, shown
 from spoolhq.services.runloop.model import RunContext
 from spoolhq.services.runloop.product import asked_before, left_for, sent_back
 from spoolhq.services.runloop.retries import max_attempts
@@ -180,14 +181,16 @@ def previous_attempt(
     commands = agent_commands(ctx.run_log, last)
     failures = gates.get("failures", [])
     fitted = fit_excerpts([failure["output_excerpt"] for failure in failures])
-    tests = [name for result in gates.get("results", []) for name in result["failing_tests"]]
+    tests = failing_names(gates.get("results", []))
+    earlier = [attempt for attempt in finished if attempt.id < last.id]
     feedback = _unread(ctx)
     if "resolver_note" in feedback:  # an agent's (T95), so never shown as the user's
         note = "\n\n".join(filter(None, [note, feedback["resolver_note"]]))
     return PreviousAttempt(
         kind=kind.value,
         number=last.number,
-        failing_tests=tuple(dict.fromkeys(tests)),
+        failing_tests=tuple(shown(name) for name in tests),
+        failing_changes=changed_tests(ctx.workspace, gates, earlier) if failures else None,
         gate_failures=tuple(
             GateFailure(
                 **{**failure, "output_excerpt": text},

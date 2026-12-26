@@ -81,7 +81,7 @@ CREATE TABLE attempts (
     started_at TEXT NOT NULL,
     ended_at TEXT,
     cache_read_tokens INTEGER NOT NULL DEFAULT 0,  -- version 4: the part of input_tokens read from the cache
-    failure TEXT,                    -- version 14: the failure class, what failed, fingerprint, stop (JSON)
+    failure TEXT,                    -- version 14: the failure class, what failed, fingerprint, detail (T127), stop (JSON)
     repair TEXT,                     -- version 14: the formatter SpoolHQ ran on it (JSON)
     UNIQUE (ticket_id, number)
 );

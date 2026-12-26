@@ -83,6 +83,14 @@ Failing tests:
 - {{ name | code }}
 {% endfor %}
 {% endif %}
+{% if previous.failing_changes | default(none) %}
+
+The failing tests changed since attempt {{ previous.failing_changes.since }}. A run that stops early doesn't show every failing test, so one listed as fixed may not have run this time.
+
+{% for label, tests, more in previous.failing_changes.groups %}
+- {{ label }}: {% for name in tests %}{{ name | code }}{{ "" if loop.last else ", " }}{% else %}none{% endfor %}{{ " and %d more" % more if more > 0 else "" }}
+{% endfor %}
+{% endif %}
 {% for failure in previous.gate_failures %}
 
 {% if failure.timed_out %}

@@ -21,6 +21,7 @@ from spoolhq.services.gates.command import (
     split_command,
 )
 from spoolhq.services.gates.datadir import data_dir_line, fresh_data_dir
+from spoolhq.services.gates.detail import output_detail
 from spoolhq.services.gates.model import (
     ACCEPTANCE,
     FORMAT,
@@ -333,12 +334,14 @@ def _run_gate(
     else:
         status = GateStatus.FAILED
     excerpt = ""
+    detail = ""
     trimmed = False
     tests: tuple[str, ...] = ()
     if status is not GateStatus.PASSED:
         # The log is at most the cap (20 MB) plus the cut line.
         output = clean(log_path.read_bytes().decode("utf-8", errors="replace"))
         excerpt, tests = build_excerpt(output, log=log_label), failing_tests(output)
+        detail = output_detail(tests, output)
         trimmed = not excerpt.startswith(output)
     return GateResult(
         name=name,
@@ -352,6 +355,7 @@ def _run_gate(
         output_truncated=result.output_truncated,
         log_path=log_path,
         excerpt_trimmed=trimmed,
+        detail=detail,
     )
 
 

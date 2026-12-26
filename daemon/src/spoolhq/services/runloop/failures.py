@@ -1,5 +1,6 @@
 """What a failed attempt failed on (T71): a class from a closed list, every identifier
-that failed, and the fingerprint the loop compares to stop when nothing improves.
+that failed, and the fingerprint and the hash of the gates' output that the loop compares to
+stop when nothing improves.
 
 A gate run is classified by its first failing gate in run order; the format gate runs
 before lint, so formatting is ``format`` by that gate's exit code. No gate's output is
@@ -13,8 +14,9 @@ from enum import StrEnum
 from typing import Any
 
 from spoolhq.services.agents import Outcome
-from spoolhq.services.gates import GATE_OK, GateResult, GateRun
+from spoolhq.services.gates import GATE_OK, GateResult, GateRun, failure_detail
 from spoolhq.services.review import ReviewResult, plan_problem
+from spoolhq.services.runloop.failing import first_tests
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.retries import ROUND_STARTS, Step, retry_or_block
 from spoolhq.services.runs import (
@@ -83,6 +85,9 @@ class Failure:
     comparable: bool = True
     """False with a product problem to fix: its files don't tell two problems apart, so the
     same fingerprint again doesn't mean nothing improved."""
+    detail: str | None = None
+    """A hash of what exactly the gates failed on (T127); None for a failure without gate output,
+    which the fingerprint alone describes."""
 
     @property
     def fingerprint(self) -> str:
@@ -97,7 +102,18 @@ class Failure:
             "failed": list(self.failed),
             "fingerprint": self.fingerprint,
         }
+        if self.detail is not None:
+            data["detail"] = self.detail
         return {**data, "stop": stop} if stop else data
+
+    def same_as(self, before: dict[str, Any] | None) -> bool:
+        """``before`` is the record of the same failure. One of a gate from before T127 has no
+        detail, so it never is."""
+        return (
+            before is not None
+            and before.get("fingerprint") == self.fingerprint
+            and before.get("detail") == self.detail
+        )
 
 
 def _guard_ids(result: GateResult) -> list[str]:
@@ -110,15 +126,14 @@ def classify_gates(gate_run: GateRun) -> Failure:
     """The class of the first failing gate, and every failing one in run order. A gate
     with no class of its own is ``unknown``."""
     failed: list[str] = []
-    for result in gate_run.results:
-        if result.status in GATE_OK:
-            continue
+    failing = [result for result in gate_run.results if result.status not in GATE_OK]
+    for result in failing:
         if result.name == "test_guard":
             failed += _guard_ids(result)
         else:
             failed.append(result.name)
     first = _GATE_CLASSES.get(failed[0], FailureClass.UNKNOWN) if failed else FailureClass.UNKNOWN
-    return Failure(first, tuple(dict.fromkeys(failed)))
+    return Failure(first, tuple(dict.fromkeys(failed)), detail=failure_detail(failing))
 
 
 def classify_review(result: ReviewResult) -> Failure:
@@ -218,13 +233,15 @@ def reject(
         if a.id < attempt.id and a.agent_started and a.status is not AttemptStatus.INTERRUPTED
     ]
     before = earlier[-1] if earlier else None
-    if before is None or (before.failure or {}).get("fingerprint") != failure.fingerprint:
+    if before is None or not failure.same_as(before.failure):
         return None
     record_failure(log, attempt, failure.record(stop=NO_PROGRESS))
     reason = (
         f"no progress: attempts {before.number} and {attempt.number} failed the same way, "
         f"{failure.describe()}"
     )
+    if failure.detail is not None and (tests := first_tests(ctx.workspace, attempt)):
+        reason += f": {tests}"
     if failure.cls is FailureClass.COVERAGE:
         reason += (
             f". If lower coverage is right here, run `spool coverage reset {ctx.project.name}` "
