@@ -355,14 +355,14 @@ def test_cancelling_wins_over_a_backend_lost_at_the_same_moment(
 
 
 @pytest.mark.integration
-def test_any_other_exception_still_blocks(make: MakeSetup, transcripts: Transcripts) -> None:
+def test_any_other_exception_pauses_too(make: MakeSetup, transcripts: Transcripts) -> None:
     demo = make([], transcripts.review("approve"))  # the fake raises RuntimeError
     run = demo.loop.start("demo")
     demo.loop.wait("demo")
-    blocked = demo.log.get_run(run.id)
-    assert blocked.status is RunStatus.BLOCKED
-    assert (blocked.reason or "").startswith("internal error: FakeRunner has only 0")
-    assert demo.status() == "blocked"
+    paused = demo.log.get_run(run.id)
+    assert paused.status is RunStatus.PAUSED
+    assert (paused.reason or "").startswith("internal error: FakeRunner has only 0")
+    assert demo.status() == "running"
 
 
 # --- run all ----------------------------------------------------------------------------

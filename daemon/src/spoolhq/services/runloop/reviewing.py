@@ -11,7 +11,7 @@ from spoolhq.services.review import GateLine, ReviewInputs
 from spoolhq.services.runloop.acceptance import review_cases
 from spoolhq.services.runloop.cargo_lock import PUT_BACK
 from spoolhq.services.runloop.guards import merge_base, off_limits, reviewed_change
-from spoolhq.services.runloop.locking import is_lockfile
+from spoolhq.services.runloop.lock_commits import is_lockfile
 from spoolhq.services.runloop.model import RunContext
 from spoolhq.services.runloop.pages import page_markers
 from spoolhq.services.runloop.product import asked_before, product_view

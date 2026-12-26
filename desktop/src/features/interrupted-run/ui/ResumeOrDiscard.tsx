@@ -55,7 +55,7 @@ export function ResumeOrDiscard({
       <ConfirmDialog
         open={confirming}
         title={`Discard ${ticket}'s interrupted run?`}
-        consequence="Its worktree is removed and the ticket returns to Ready. Commits already on main stay."
+        consequence="Its worktree is removed and the ticket returns to Ready. Finished attempts stay in git, and the ticket's history says how to get them back; work that isn't committed is lost."
         action="Discard run"
         destructive
         onCancel={() => {

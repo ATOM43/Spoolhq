@@ -694,6 +694,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{name}/run/kept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Kept
+         * @description The finished attempts of cancelled and discarded tickets that can be got back.
+         */
+        get: operations["list_kept_api_projects__name__run_kept_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{name}/runs/{run_id}/events": {
         parameters: {
             query?: never;
@@ -1822,6 +1842,8 @@ export interface components {
             tickets: number;
             /** Worktrees */
             worktrees: number;
+            /** Kept */
+            kept: number;
             /** Repo Problem */
             repo_problem: string | null;
             /** Uncommitted */
@@ -2259,7 +2281,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "gates_failed" | "review_rejected" | "blocked" | "resolver" | "unblocked" | "approved" | "rejected" | "waived" | "case_withdrawn" | "paused" | "merged";
+            kind: "gates_failed" | "review_rejected" | "blocked" | "resolver" | "unblocked" | "approved" | "rejected" | "waived" | "case_withdrawn" | "paused" | "merged" | "cancelled" | "discarded";
             /** Title */
             title: string;
             /** Texts */
@@ -2364,6 +2386,34 @@ export interface components {
             result: ("met" | "not_met" | "not_checked") | null;
             /** Reason */
             reason: string | null;
+        };
+        /** KeptList */
+        KeptList: {
+            /** Items */
+            items: components["schemas"]["KeptView"][];
+        };
+        /**
+         * KeptView
+         * @description What a cancelled or discarded ticket's branch had and the default branch lacks.
+         */
+        KeptView: {
+            /** Ticket Id */
+            ticket_id: string;
+            /** Run Id */
+            run_id: number;
+            /** Ref */
+            ref: string;
+            /** Commit */
+            commit: string;
+            /** Commits */
+            commits: number;
+            /**
+             * How
+             * @enum {string}
+             */
+            how: "cancelled" | "discarded";
+            /** Kept At */
+            kept_at: string;
         };
         /**
          * LastTest
@@ -5211,6 +5261,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FollowUpList"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_kept_api_projects__name__run_kept_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeptList"];
                 };
             };
             /** @description An error. */

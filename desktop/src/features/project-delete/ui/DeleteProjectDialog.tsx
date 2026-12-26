@@ -117,6 +117,12 @@ export function DeleteProjectDialog({
                   <code className="font-mono text-xs break-all">
                     {data.repo ?? "unknown, project.yaml can't be read"}
                   </code>
+                  {data.kept > 0 ? (
+                    <p className="text-ink-muted">
+                      {count(data.kept, "cancelled or discarded run")} kept in
+                      it: deleted
+                    </p>
+                  ) : null}
                 </dd>
               </div>
             </dl>

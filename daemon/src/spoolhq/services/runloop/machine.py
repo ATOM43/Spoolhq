@@ -53,8 +53,8 @@ from spoolhq.services.runloop.guards import (
     refused_settings,
 )
 from spoolhq.services.runloop.integrator import IntegrationStatus
+from spoolhq.services.runloop.lock_commits import head
 from spoolhq.services.runloop.locking import (
-    head,
     lock_approved,
     lock_dependencies,
     refuse_lockfiles,
@@ -413,7 +413,8 @@ def implement_step(ctx: RunContext, attempt: Attempt, label: str) -> Step | None
     decisions = [dataclasses.asdict(decision) for decision in note.decisions]
     ctx.run = record_run_note(ctx.run_log, ctx.run.id, note.progress, note.summary, decisions)
     # Against main, not this attempt's start: a dependency an earlier attempt added unlocked.
-    return lock_dependencies(ctx, attempt, merge_base(ctx))
+    removed = [path for path in settled if not (ctx.worktree.path / path).exists()]
+    return lock_dependencies(ctx, attempt, merge_base(ctx), removed=removed)
 
 
 def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:

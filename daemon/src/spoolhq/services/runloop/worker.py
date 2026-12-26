@@ -9,7 +9,8 @@ import logging
 from functools import partial
 from typing import TYPE_CHECKING
 
-from spoolhq.services.runloop import inputs, queue, roles
+from spoolhq.services.runloop import inputs, kept, queue, roles
+from spoolhq.services.runloop.crash import internal_error
 from spoolhq.services.runloop.model import (
     Active,
     Ending,
@@ -50,7 +51,9 @@ def work(
                 ending = drive_ticket(ctx, kind)
             except Exception as exc:
                 logger.exception("the run failed", extra={"run_id": ctx.run.id})
-                ending = Ending(EndKind.BLOCKED, f"internal error: {exc}")
+                ending = internal_error(ctx, exc)
+                _end(loop, ctx, ending)
+                break  # SpoolHQ is broken, so no other ticket starts either
             _end(loop, ctx, ending)
             if (
                 not active.goes_on()
@@ -129,6 +132,7 @@ def _end(loop: "RunLoop", ctx: RunContext, ending: Ending) -> None:
             if ctx.run.status is not RunStatus.DONE:  # the integrator may have closed it
                 ctx.run = log.set_run_status(run_id, RunStatus.DONE)
             ctx.phase("done", f"{tid} · done")
+            kept.forget(log, ctx.project.repo_path, tid)
         elif kind is EndKind.HELD:
             loop._ticket_status(project, tid, "awaiting_approval")
             ctx.run = log.set_run_status(run_id, RunStatus.AWAITING_APPROVAL, ending.reason)
@@ -146,6 +150,7 @@ def _end(loop: "RunLoop", ctx: RunContext, ending: Ending) -> None:
                 run_id, RunStatus.PAUSED, ending.reason, reset_at=ending.reset_at
             )
         elif kind is EndKind.CANCELLED:
+            kept.keep(log, ctx.worktrees, tid, run_id, "cancelled", ctx.worktree.branch)
             ctx.worktrees.teardown(ctx.worktree)
             ctx.run = log.set_run_status(run_id, RunStatus.CANCELLED, "cancelled by the user")
             loop._ticket_status(project, tid, "ready")

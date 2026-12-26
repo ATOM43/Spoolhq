@@ -18,7 +18,16 @@ from spoolhq.services.gates import run_gates
 from spoolhq.services.git import GitError, Worktree, WorktreeManager, ensure_clean
 from spoolhq.services.git import ensure_no_operation_in_progress as ensure_no_operation
 from spoolhq.services.projects import NO_TEST_COMMAND, Project, load_project, project_dir
-from spoolhq.services.runloop import approval, details, inputs, queue, restore, roles, sandbox
+from spoolhq.services.runloop import (
+    approval,
+    details,
+    inputs,
+    kept,
+    queue,
+    restore,
+    roles,
+    sandbox,
+)
 from spoolhq.services.runloop.acceptance import needs_authoring, prepare_cases
 from spoolhq.services.runloop.delivery import Delivery
 from spoolhq.services.runloop.integrator import Integrator
@@ -45,6 +54,7 @@ from spoolhq.services.runloop.unattended import RESUMABLE, Session
 from spoolhq.services.runloop.worker import Begin, work
 from spoolhq.services.runs import (
     AttemptKind,
+    KeptWork,
     Run,
     RunLog,
     RunRegistry,
@@ -317,7 +327,9 @@ class RunLoop:
             # Paused: no worker, so clean up here. If that fails, the run stays paused.
             try:
                 with user_errors():
-                    self._manager(settings).teardown(active.ticket_id)
+                    manager, tid = self._manager(settings), active.ticket_id
+                    kept.keep(run_log, manager, tid, active.run_id, "cancelled")
+                    manager.teardown(tid)
                     run = run_log.set_run_status(
                         active.run_id, RunStatus.CANCELLED, "cancelled by the user"
                     )
@@ -422,6 +434,12 @@ class RunLoop:
     def discard(self, project: str, ticket_id: str) -> None:
         """Remove the worktree of an interrupted or blocked ticket (``approval.discard``)."""
         approval.discard(self, project, ticket_id)
+
+    def kept(self, project: str) -> list[KeptWork]:
+        """The finished attempts of cancelled and discarded tickets that are still there."""
+        settings, _, run_log = self._project(project)
+        with user_errors():
+            return kept.kept_work(run_log, settings.repo_path)
 
     def current(self, project: str) -> Current:
         _, _, run_log = self._project(project)

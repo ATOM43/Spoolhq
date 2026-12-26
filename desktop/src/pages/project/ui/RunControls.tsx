@@ -59,7 +59,7 @@ export function RunControls({
       <ConfirmDialog
         open={confirmCancel}
         title={`Cancel ${"ticket" in state ? state.ticket : "the run"}?`}
-        consequence={`The worktree is removed and the ticket returns to Ready.${usage ? ` Used so far: ${usage}.` : ""}`}
+        consequence={`The worktree is removed and the ticket returns to Ready. Finished attempts stay in git, and the ticket's history says how to get them back; work that isn't committed is lost.${usage ? ` Used so far: ${usage}.` : ""}`}
         action="Cancel run"
         destructive
         onCancel={() => {

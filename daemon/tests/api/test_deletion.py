@@ -90,6 +90,7 @@ def test_the_report_then_the_deletion(
         "repo": str(git_repo),
         "tickets": 1,
         "worktrees": 0,
+        "kept": 0,
         "repo_problem": None,
         "uncommitted": 0,
         "has_remote": False,

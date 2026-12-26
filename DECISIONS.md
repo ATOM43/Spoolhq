@@ -869,3 +869,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 863 · A ticket whose files aren't ready is blocked by a run without an attempt · docs/decisions/runloop.md
 864 · The test guard counts tests in JS/TS too, and follows a test to another file · docs/decisions/runloop.md
 865 · Rust tests are read from the text, in every `.rs` file · docs/decisions/runloop.md
+866 · Cancelled and discarded work stays as a ref, and the run log says whose it is · docs/decisions/git-github.md
+867 · A changed version runs the lock command without approval, but not what it could bring along · docs/decisions/runloop.md
+868 · A first `Cargo.lock` is removed in SpoolHQ's own commit and costs no attempt · docs/decisions/runloop.md
+869 · An internal error pauses the run, and the same one twice in a row blocks the ticket · docs/decisions/runloop.md

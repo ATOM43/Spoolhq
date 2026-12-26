@@ -15,7 +15,7 @@ from spoolhq.services.runloop import (
     describe,
     describe_lock,
 )
-from spoolhq.services.runs import Attempt, Run, RunPage, RunStats
+from spoolhq.services.runs import Attempt, How, Run, RunPage, RunStats
 
 NOTE_MAX = 100_000
 
@@ -396,6 +396,24 @@ class RunList(BaseModel):
             for run in page.runs
         ]
         return cls(items=items, next_cursor=page.next_cursor)
+
+
+class KeptView(BaseModel):
+    """What a cancelled or discarded ticket's branch had and the default branch lacks."""
+
+    ticket_id: str
+    run_id: int
+    ref: str
+    """The local ref that keeps it: ``git switch -c <name> <ref>`` makes it a branch."""
+    commit: str
+    commits: int
+    how: How
+    kept_at: str
+
+
+class KeptList(BaseModel):
+    items: list[KeptView]
+    """Newest first."""
 
 
 class FollowUpList(BaseModel):

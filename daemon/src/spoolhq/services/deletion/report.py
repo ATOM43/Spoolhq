@@ -8,7 +8,7 @@ from pathlib import Path
 import spoolhq
 from spoolhq.core.ids import TICKET_ID_RE
 from spoolhq.services.creation.job import CHECKS_WORKTREE
-from spoolhq.services.git import GitError, run_git, status_entries
+from spoolhq.services.git import KEPT_PREFIX, GitError, kept_refs, run_git, status_entries
 from spoolhq.services.git.remote import REMOTE_REF_PREFIX
 from spoolhq.services.git.runner import common_dir
 from spoolhq.services.projects import (
@@ -18,7 +18,7 @@ from spoolhq.services.projects import (
     project_dir,
     project_repo,
 )
-from spoolhq.services.runs import RunLog, RunLogError
+from spoolhq.services.runs import RunLog, RunLogError, recorded_kept
 from spoolhq.services.tickets import list_tickets
 
 
@@ -47,6 +47,8 @@ class DeletionReport:
     tickets: int
     worktrees: int
     """Tickets with a worktree: work that isn't merged."""
+    kept: int
+    """Cancelled or discarded runs it kept in the repository (T131); they go too."""
     repo_problem: str | None
     """Why the repository can't be deleted; None when it may."""
     uncommitted: int | None = None
@@ -167,10 +169,38 @@ def _git_state(name: str, repo: Path, folders: Folders) -> tuple[int | None, boo
             return uncommitted, False, None
         # SpoolHQ fetches by URL into refs of its own, which count as the remote's.
         known = ["--not", "--remotes", f"--glob={REMOTE_REF_PREFIX}*"]
-        count = run_git(["rev-list", "--count", "--all", *known], repo).check().stdout
+        count = (
+            run_git(["rev-list", "--count", f"--exclude={KEPT_PREFIX}*", "--all", *known], repo)
+            .check()
+            .stdout
+        )
         return uncommitted, True, int(count)
     except GitError:
         return None, False, None
+
+
+def is_shared(name: str, repo: Path, folders: Folders) -> bool:
+    """Whether another project uses the repository, or may."""
+    others = other_repos(name, folders).values()
+    return any(other is None or common_dir(other) == common_dir(repo) for other in others)
+
+
+def own_kept(name: str, repo: Path | None, folders: Folders) -> dict[str, str]:
+    """The refs that keep this project's cancelled work (T131), with their commits. In a
+    repository that others use too, only those its run log names."""
+    if repo is None or not repo.is_dir():
+        return {}
+    try:
+        there = kept_refs(repo)
+        if not there or not is_shared(name, repo, folders):
+            return there
+        log = RunLog.open_read_only(project_dir(name, folders.projects_dir))
+        try:
+            return {w.ref: w.commit for w in recorded_kept(log) if there.get(w.ref) == w.commit}
+        finally:
+            log.close()
+    except (GitError, RunLogError, sqlite3.Error, OSError):
+        return {}
 
 
 def report(name: str, folders: Folders) -> DeletionReport:
@@ -187,6 +217,7 @@ def report(name: str, folders: Folders) -> DeletionReport:
         repo=repo,
         tickets=len(listing.tickets) + len(listing.invalid),
         worktrees=len(trees),
+        kept=len(own_kept(name, repo, folders)),
         repo_problem=repo_problem(name, folders),
         uncommitted=uncommitted,
         has_remote=has_remote,

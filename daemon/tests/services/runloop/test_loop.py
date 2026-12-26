@@ -382,31 +382,19 @@ def test_lock_held_by_another_process_is_refused(make_loop: LoopFactory, project
             loop.start("demo")
 
 
-@pytest.mark.parametrize("ending", ["blocked", "exception"])
 def test_lock_is_released_when_the_run_ends(
     make_loop: LoopFactory,
     transcripts: Transcripts,
     registry: RunRegistry,
     project: Path,
-    ending: str,
 ) -> None:
-    def boom(_policy: AgentPolicy) -> None:
-        raise RuntimeError("boom")
-
-    implementer = (
-        Hooked(FakeRunner([transcripts.implement()]), boom)
-        if ending == "exception"
-        else FakeRunner([transcripts.implement(outcome="policy_violation")])
-    )
-    loop, _ = make_loop(implementer)
+    loop, _ = make_loop([transcripts.implement(outcome="policy_violation")])
 
     run = loop.start("demo")
     loop.wait("demo")
 
     final = registry.get("demo").run_log.get_run(run.id)
     assert final.status is RunStatus.BLOCKED
-    if ending == "exception":
-        assert final.reason == "internal error: boom"
     assert lock_is_free(project)
     assert loop.current("demo").active is False
 

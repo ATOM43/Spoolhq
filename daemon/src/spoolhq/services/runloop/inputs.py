@@ -4,7 +4,7 @@ A ticket's files are checked on the default branch before anything is made for i
 isn't ready, the ticket is blocked with the paths: a run row that says why, but no worktree, no
 attempt and no agent. Unblocking checks again and then starts the ticket from the beginning.
 Like ``approval.py``, the functions use the run loop's own helpers and expect its lock. See
-``docs/run-loop.md#files-a-ticket-needs``.
+``docs/run-loop.md#files-a-ticket-reads``.
 """
 
 from functools import partial

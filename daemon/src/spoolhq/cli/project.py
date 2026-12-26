@@ -47,6 +47,8 @@ def _describe(found: DeletionReport, delete_repo: bool) -> list[str]:
         f"  {found.tickets} tickets, the run history, "
         f"and {found.worktrees} worktrees with work that isn't merged",
     ]
+    if found.kept:
+        lines.append(f"  {found.kept} cancelled or discarded runs kept in the repository")
     if not delete_repo:
         return [*lines, f"Keeps the repository {found.repo or '(unknown)'}"]
     lines.append(f"Deletes the repository {found.repo}")

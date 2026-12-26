@@ -21,6 +21,8 @@ from spoolhq.api.schemas.runs import (
     CurrentRun,
     Discarded,
     FollowUpList,
+    KeptList,
+    KeptView,
     Reject,
     ResolutionView,
     RunDetail,
@@ -180,6 +182,12 @@ def get_run(name: ProjectName, run_id: int, request: Request) -> RunDetail:
 def list_follow_ups(name: ProjectName, request: Request) -> FollowUpList:
     """The edge cases the reviews of merged tickets found and didn't hold them for."""
     return FollowUpList(items=list(follow_ups(run_log(request, name))))
+
+
+@router.get("/run/kept")
+def list_kept(name: ProjectName, request: Request) -> KeptList:
+    """The finished attempts of cancelled and discarded tickets that can be got back."""
+    return KeptList(items=[KeptView(**asdict(work)) for work in _loop(request).kept(name)])
 
 
 EVENTS_LIMIT = 2000

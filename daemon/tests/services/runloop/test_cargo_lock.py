@@ -9,9 +9,10 @@ import pytest
 
 from spoolhq.services.projects import load_project
 from spoolhq.services.runloop.cargo_lock import put_back
-from spoolhq.services.runloop.locking import SPOOLHQ_AUTHOR
+from spoolhq.services.runloop.lock_commits import SPOOLHQ_AUTHOR
 from spoolhq.services.runloop.reviewing import spoolhq_lockfiles
 from spoolhq.services.runs import AttemptKind, EventKind, RunRegistry, RunStatus
+from spoolhq.services.stack import Setup
 from tests.conftest import fake_tool_cmd, run_git
 from tests.services.runloop.conftest import LoopFactory, Transcripts
 from tests.services.runloop.test_locking import commit, commit_of, configure, worktree_of
@@ -104,16 +105,60 @@ def test_beside_another_edited_lockfile_the_attempt_is_sent_back_for_that_one_on
         assert (worktree_of(crate) / name).read_text(encoding="utf-8") == "main's\n"
 
 
-def test_an_added_one_is_refused_as_before(
-    make_loop: LoopFactory, transcripts: Transcripts, registry: RunRegistry, projects_dir: Path
+@pytest.mark.parametrize("setup", [False, True])
+def test_the_first_one_costs_no_attempt(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    registry: RunRegistry,
+    repo: Path,
+    project: Path,
+    projects_dir: Path,
+    setup: bool,
 ) -> None:
-    configure(projects_dir, limits__gate_retries=0)
-    loop, _ = make_loop([transcripts.implement({LOCK: "cargo's\n"})])
+    """``cargo test`` made it: SpoolHQ removes it and writes its own (T131)."""
+    configure(projects_dir, lock=fake_tool_cmd("write", LOCK, "SpoolHQ's\n"))
+    if setup:
+        text = Setup(ticket="T01", languages=("rust",), dependencies={"rust": ()}).model_dump_json()
+        (project / ".spoolhq" / "setup.json").write_text(text, encoding="utf-8")
+    files = {
+        "hello.py": "x = 1\n",
+        "Cargo.toml": CRATE,
+        "crates/a/Cargo.lock": "cargo's\n",
+        LOCK: "cargo's\n",
+    }
+    loop, _ = make_loop([transcripts.implement(files)], [transcripts.review("approve")])
 
     run = run_once(loop)
 
+    log = log_of(registry)
+    assert log.get_run(run.id).status is RunStatus.DONE
+    [attempt] = log.list_attempts(run.id)
+    assert attempt.failure is None
+    back, locked = lock_events(registry, run.id)
+    assert (back["status"], back["files"]) == ("cargo_restored", [LOCK, "crates/a/Cargo.lock"])
+    author, _, files_back = commit_of(repo, back["commit"])
+    assert (author, files_back) == (SPOOLHQ_AUTHOR, [LOCK, "crates/a/Cargo.lock"])
+    assert (locked["status"], locked["files"]) == ("locked", [LOCK])
+    assert commit_of(repo, locked["commit"])[0] == SPOOLHQ_AUTHOR
+    assert run_git(repo, "show", f"{locked['commit']}:{LOCK}") == "SpoolHQ's\n"
+
+
+def test_the_first_one_is_locked_without_a_changed_manifest_too(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    registry: RunRegistry,
+    repo: Path,
+    projects_dir: Path,
+) -> None:
+    commit(repo, "Cargo.toml", CRATE, "manifest")
+    configure(projects_dir, lock=fake_tool_cmd("write", LOCK, "SpoolHQ's\n"))
+    loop, _ = make_loop(
+        [transcripts.implement({LOCK: "cargo's\n"})], [transcripts.review("approve")]
+    )
+    run = run_once(loop)
     [attempt] = log_of(registry).list_attempts(run.id)
-    assert attempt.failure is not None and attempt.failure["failed"] == [LOCK]
+    assert attempt.lock is not None and attempt.lock["parts"] == ["no Cargo.lock yet"]
+    assert attempt.lock["status"] == "locked"
 
 
 # --- one attempt's commits, without a run ---------------------------------------------

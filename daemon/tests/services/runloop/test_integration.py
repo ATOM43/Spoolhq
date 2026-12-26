@@ -14,6 +14,7 @@ from spoolhq.services.git import GitError
 from spoolhq.services.planner import ImageAbout, add_ui_image
 from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runloop import LocalIntegrator, RunLoop, RunLoopError, integration
+from spoolhq.services.runloop.crash import FAULT
 from spoolhq.services.runs import EventKind, RunLog, RunRegistry, RunStatus, open_integrations
 from spoolhq.services.tickets import load_ticket
 from tests.conftest import PNG, REFERENCES, UNSANDBOXED, commit_file, run_git
@@ -673,8 +674,9 @@ def test_a_git_failure_mid_squash_restores_the_worktree(
 
     final = log_of(registry).get_run(run_id)
     assert (final.status, final.reason) == (
-        RunStatus.BLOCKED,
-        "internal error: git commit failed (exit 1): disk full",
+        RunStatus.PAUSED,
+        f"internal error: git commit failed (exit 1): disk full. {FAULT}. Update or fix SpoolHQ,"
+        " then resume the run",
     )
     assert git(repo, "rev-parse", "main") == before
     path = worktrees / "demo" / "T01"

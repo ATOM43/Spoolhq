@@ -1,4 +1,5 @@
 import {
+  Archive,
   Bot,
   FlaskConicalOff,
   CirclePause,
@@ -29,6 +30,8 @@ const LOOK: Record<HistoryEntry["kind"], { icon: LucideIcon; tone: string }> = {
   case_withdrawn: { icon: FlaskConicalOff, tone: "text-ink-muted" },
   paused: { icon: CirclePause, tone: "text-warning" },
   merged: { icon: GitMerge, tone: "text-success" },
+  cancelled: { icon: Archive, tone: "text-ink-muted" },
+  discarded: { icon: Archive, tone: "text-ink-muted" },
 };
 
 /** What happened to the ticket over all its runs (T116), oldest first: one line per

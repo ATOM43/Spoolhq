@@ -67,6 +67,15 @@ from spoolhq.services.runs.journal import (
     start_integration,
     ticket_merge,
 )
+from spoolhq.services.runs.kept import (
+    WORK_KEPT,
+    How,
+    KeptWork,
+    dropped_refs,
+    record_dropped,
+    record_kept,
+    recorded_kept,
+)
 from spoolhq.services.runs.log import RunLog
 from spoolhq.services.runs.model import (
     DRAFT_RUN_ID,
@@ -111,6 +120,13 @@ from spoolhq.services.runs.totals import (
 )
 
 __all__ = [
+    "WORK_KEPT",
+    "How",
+    "KeptWork",
+    "dropped_refs",
+    "record_dropped",
+    "record_kept",
+    "recorded_kept",
     "RUN_MODE",
     "UNBLOCK_QUEUE",
     "QueuedUnblock",

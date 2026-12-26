@@ -108,13 +108,13 @@ def _change(path: str, name: str, after: str) -> Change:
     return {"manifest": path, "name": name, "before": None, "after": after}
 
 
-def _settings(path: str, value: object) -> Change:
+def settings_change(path: str, value: object) -> Change:
     """Its hash is part of what a person approves, so a later edit asks again."""
     text = value if isinstance(value, bytes) else json.dumps(value, default=str).encode()
     return _change(path, SETTINGS, hashlib.sha256(text).hexdigest()[:7])
 
 
-def _more(name: str, text: str) -> tuple[list[tuple[str, str]], dict[str, Any]]:
+def more_specs(name: str, text: str) -> tuple[list[tuple[str, str]], dict[str, Any]]:
     """The dependencies ``declared_specs`` leaves out, and the settings. Raises ValueError
     for a manifest that can't be read."""
     if name == "package.json":
@@ -137,16 +137,28 @@ def _more(name: str, text: str) -> tuple[list[tuple[str, str]], dict[str, Any]]:
     return requirement_specs(requires), {k: v for k, v in uv.items() if k not in _UV_KEYS}
 
 
+def is_settings_path(path: str) -> bool:
+    return any(path_matches(pattern, path) for pattern in _SETTINGS_FILES)
+
+
 def _is_settings_file(worktree: Path, path: str) -> bool:
-    if not any(path_matches(pattern, path) for pattern in _SETTINGS_FILES):
+    if not is_settings_path(path):
         return False
+    try:
+        return not only_lists_folders(path, (worktree / path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        return True
+
+
+def only_lists_folders(path: str, text: str) -> bool:
+    """A ``pnpm-workspace.yaml`` with nothing but the workspace's folders changes no package."""
     if not path.endswith("pnpm-workspace.yaml"):
-        return True
-    try:  # one that only lists the workspace's folders changes no package
-        found = parse((worktree / path).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, ProjectError):
-        return True
-    return not isinstance(found, dict) or set(found) != {"packages"}
+        return False
+    try:
+        found = parse(text)
+    except ProjectError:
+        return False
+    return isinstance(found, dict) and set(found) == {"packages"}
 
 
 def _language(path: str) -> Language:
@@ -176,7 +188,7 @@ def _declared(tree: Tree, path: str) -> Iterator[Change]:
     if (worktree / path).is_symlink():
         raise ValueError("a link")  # never read as a manifest without dependencies
     name, text = path.rsplit("/", 1)[-1], _read(worktree, path).decode()
-    more, settings = _more(name, text)
+    more, settings = more_specs(name, text)
     for dep, spec in (*declared_specs(name, text), *more):
         change, folder = _change(path, dep, spec), local_folder(tree, path, dep, spec)
         yield change if folder is None else {**change, "local": folder or "."}
@@ -184,7 +196,7 @@ def _declared(tree: Tree, path: str) -> Iterator[Change]:
         outside = outside_sources(tree, path, settings.pop("sources"))
         settings |= {"sources": outside} if outside else {}
     if settings:
-        yield _settings(path, settings)
+        yield settings_change(path, settings)
 
 
 def setup_plan(ctx: RunContext) -> SetupPlan | None:
@@ -199,7 +211,7 @@ def setup_plan(ctx: RunContext) -> SetupPlan | None:
         if not (root / path).exists():
             continue
         if _is_settings_file(root, path):
-            plan.changes.append(_settings(path, _read(root, path)))
+            plan.changes.append(settings_change(path, _read(root, path)))
         if not is_manifest(path):
             continue
         plan.manifests.append(path)

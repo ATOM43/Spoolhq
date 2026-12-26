@@ -36,6 +36,19 @@ describe("HistorySection", () => {
     expect(screen.queryByRole("list")).toBeNull();
   });
 
+  it("says how to get a cancelled run's commits back", async () => {
+    const back = "git switch -c <name> refs/spoolhq/kept/T01/7";
+    show([
+      {
+        ...entry("cancelled", "Cancelled · 3 commits kept"),
+        texts: [{ label: "To get them back", text: back }],
+      },
+    ]);
+    expect(screen.queryByText(EMPTY)).toBeNull();
+    await userEvent.click(screen.getByText("Cancelled · 3 commits kept"));
+    expect(screen.getByText(back)).toBeVisible();
+  });
+
   it("opens the resolver, skipped rules and the last rejection only", () => {
     show([
       entry("gates_failed", "gates"),

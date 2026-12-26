@@ -111,7 +111,8 @@ def resume_command(project: ProjectArg, run_id: RunOption = None) -> None:
 
 @run_app.command("cancel")
 def cancel_command(project: ProjectArg, run_id: RunOption = None) -> None:
-    """Cancel the run: stop the agent, remove its worktree, ticket back to ready."""
+    """Cancel the run: stop the agent, remove its worktree, ticket back to ready. Finished
+    attempts stay in git (`spool run kept`); work that isn't committed is lost."""
     run = _call("POST", _control(project, "cancel", run_id))
     typer.echo(f"cancelling run {run['id']} ({run['ticket_id']})")
 
@@ -180,7 +181,8 @@ def policy_line(run: dict[str, Any]) -> str:
 
 @run_app.command("discard")
 def discard_command(project: ProjectArg, ticket: TicketArg) -> None:
-    """Remove an interrupted or blocked ticket's worktree and set it back to ready."""
+    """Remove an interrupted or blocked ticket's worktree and set it back to ready. Finished
+    attempts stay in git (`spool run kept`); work that isn't committed is lost."""
     _call("POST", f"{_base(project)}/tickets/{ticket}/discard")
     typer.echo(f"{ticket} discarded; it is ready again")
 
@@ -198,6 +200,22 @@ def follow_ups_command(project: ProjectArg) -> None:
         for label in ("problem", "when", "fix"):
             if one[label]:  # untrusted text, on one line
                 typer.echo(f"  {label}: {' '.join(one[label].split())}")
+
+
+@run_app.command("kept")
+def kept_command(project: ProjectArg) -> None:
+    """List the finished attempts of cancelled and discarded tickets, with the command that
+    makes a branch of each."""
+    found = _call("GET", f"{_base(project)}/run/kept")["items"]
+    if not found:
+        typer.echo(f"no kept work in '{project}'")
+    for one in found:
+        commits = "1 commit" if one["commits"] == 1 else f"{one['commits']} commits"
+        typer.echo(
+            f"{one['ticket_id']} · run {one['run_id']} · {one['how']} {one['kept_at']}"
+            f" · {commits} ({one['commit'][:7]})"
+        )
+        typer.echo(f"  git switch -c <name> {one['ref']}")
 
 
 @run_app.command("status")

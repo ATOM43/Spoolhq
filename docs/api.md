@@ -52,6 +52,7 @@ The OpenAPI schema is at `/openapi.json` and `/docs` while the daemon runs. The 
 | `GET /api/projects/{name}/runs?cursor=&limit=&kind=` | the run history, [paged](#paged-run-history), each run with its attempts summed up |
 | `GET /api/projects/{name}/runs/{run_id}` | one run with its `attempts` (number, kind, status — the verdict —, backend, tokens, times, `never_started`: it failed before its agent could start) and `resolutions`: what the [block resolver](run-loop.md#the-block-resolver) did to its ticket, in any run; work it sent back has one change, `work sent back`, with the note (also on `GET …/tickets/{ticket_id}`) |
 | `GET /api/projects/{name}/follow-ups` | the [follow-ups](review.md#follow-ups) of merged tickets, newest merge first: `{"items": [...]}`, each with `ticket_id`, `kind`, `file`, `location`, `against` (`file`, `location`), `problem`, `when` (null when the reviewer didn't say) and `fix` |
+| `GET /api/projects/{name}/run/kept` | the [kept work](git.md#kept-work) of cancelled and discarded tickets that git still has, newest first: `{"items": [...]}`, each with `ticket_id`, `run_id`, `ref`, `commit`, `commits` (those the default branch lacks), `how` (`cancelled` or `discarded`) and `kept_at` |
 | `GET /api/projects/{name}/runs/{run_id}/events?attempt=&after=&limit=` | the run's stored events, [paged](#run-events), oldest first |
 | `GET /api/projects/{name}/runs/{run_id}/attempts/{n}/gates`, `/review`, `/diff` | an attempt's [reports](#attempt-reports) as typed JSON |
 | `GET /api/projects/{name}/runs/{run_id}/attempts/{n}/transcript` | the attempt's raw agent streams (`transcript.jsonl`, NDJSON) as stored |
@@ -113,7 +114,7 @@ While an ended job is kept (an hour) and its `left` isn't empty, `GET /api/proje
 
 ### Deleting a project
 
-`GET /api/projects/{name}/deletion` says what would go: `workspace`, `repo` (null when `project.yaml` can't be read), the number of `tickets` and of `worktrees` with unmerged work, `repo_problem` (why the repository can't go too, or null), `uncommitted` files, `has_remote`, and `unpushed`, the commits no remote has (null without a remote, or when git can't tell).
+`GET /api/projects/{name}/deletion` says what would go: `workspace`, `repo` (null when `project.yaml` can't be read), the number of `tickets` and of `worktrees` with unmerged work, `repo_problem` (why the repository can't go too, or null), `uncommitted` files, `has_remote`, and `unpushed`, the commits no remote has (null without a remote, or when git can't tell). `kept` is the number of cancelled or discarded runs whose [finished attempts are kept](git.md#kept-work) in the repository: they always go, and `unpushed` doesn't count them.
 
 `POST /api/projects/{name}/delete` takes `delete_repo` (default `false`) and `confirm_name`, needed only with `delete_repo`. It never takes a path. The answer lists what was `deleted` and what is `left` because it couldn't be. In this order it deletes:
 

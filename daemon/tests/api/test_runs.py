@@ -20,6 +20,7 @@ from spoolhq.services.runs import (
     attempt_dir,
     record_commands,
     record_failure,
+    record_kept,
     record_lock,
     record_repair,
     write_artifact,
@@ -39,6 +40,7 @@ ROUTES = [
     ("POST", "/api/projects/demo/tickets/T07/discard"),
     ("GET", "/api/projects/demo/runs/current"),
     ("GET", "/api/projects/demo/follow-ups"),
+    ("GET", "/api/projects/demo/run/kept"),
 ]
 
 
@@ -389,6 +391,30 @@ def test_follow_ups_lists_those_of_merged_tickets(
     items = client.get(path, headers=auth(token)).json()["items"]
     assert items == [{"ticket_id": "T01", **said}]
     assert client.get("/api/projects/nope/follow-ups", headers=auth(token)).status_code == 404
+
+
+def test_kept_lists_what_git_still_has(
+    client: TestClient, token: str, workspace: Path, git_repo: Path
+) -> None:
+    log = _log(client, workspace)
+    path = "/api/projects/demo/run/kept"
+    assert client.get(path, headers=auth(token)).json() == {"items": []}
+    run = log.start_run("T01")
+    commit = run_git(git_repo, "rev-parse", "HEAD").strip()
+    ref = f"refs/spoolhq/kept/T01/{run.id}"
+    record_kept(log, run.id, ref, commit, 3, "cancelled")
+    assert client.get(path, headers=auth(token)).json() == {"items": []}  # no such ref
+    run_git(git_repo, "update-ref", ref, commit)
+    [item] = client.get(path, headers=auth(token)).json()["items"]
+    assert item.pop("kept_at")
+    assert item == {
+        "ticket_id": "T01",
+        "run_id": run.id,
+        "ref": ref,
+        "commit": commit,
+        "commits": 3,
+        "how": "cancelled",
+    }
 
 
 def test_an_attempt_carries_its_failure_class_and_repair(

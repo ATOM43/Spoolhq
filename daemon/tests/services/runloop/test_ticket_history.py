@@ -295,8 +295,11 @@ def test_two_runs_the_first_discarded(
         (1, 1, "review_rejected"),
         (1, 2, "review_rejected"),
         (1, 2, "blocked"),
+        (1, 2, "discarded"),
         (2, 3, "merged"),
     ]
+    # The second run merged, so what the first one left isn't kept any more.
+    assert one(registry, "discarded").title.endswith("commit, no longer kept")
     assert ticket_activity(log_of(registry))["T01"].marks == ()  # not the run that merged
 
 

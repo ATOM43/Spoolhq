@@ -6,7 +6,7 @@ read, never stored. Every text is untrusted (ticket, reviewer and agent text): s
 """
 
 import json
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -24,6 +24,7 @@ from spoolhq.services.runloop.withdrawals import one_line
 from spoolhq.services.runs import (
     REJECTED_BY_USER,
     UNBLOCKED_BY_USER,
+    WORK_KEPT,
     ArtifactName,
     Attempt,
     AttemptStatus,
@@ -32,6 +33,7 @@ from spoolhq.services.runs import (
     RunLog,
     RunStatus,
     attempt_files,
+    dropped_refs,
     ticket_events,
 )
 
@@ -47,6 +49,8 @@ HistoryKind = Literal[
     "case_withdrawn",
     "paused",
     "merged",
+    "cancelled",
+    "discarded",
 ]
 LABELS: dict[HistoryKind, str] = {
     "gates_failed": "Gates failed",
@@ -60,10 +64,23 @@ LABELS: dict[HistoryKind, str] = {
     "case_withdrawn": "Case withdrawn",
     "paused": "Paused",
     "merged": "Merged",
+    "cancelled": "Cancelled",
+    "discarded": "Discarded by you",
 }
-SAID = ("blocked", "resolver", "unblocked", "approved", "rejected", "paused")
+SAID = (
+    "blocked",
+    "resolver",
+    "unblocked",
+    "approved",
+    "rejected",
+    "paused",
+    "cancelled",
+    "discarded",
+)
 """Whose title doesn't say enough: the line in the CLI ends with the first text."""
 MAX_ENTRIES = 100
+BRANCH_NAME = "<name>"
+"""The user picks the name of the branch they get kept work back on."""
 TEXT_CHARS = 2_000
 TITLE_CHARS = 200
 UNREADABLE = "The attempt's report is missing or damaged."
@@ -226,7 +243,18 @@ def _waived(payload: dict[str, Any], attempt: Attempt | None) -> list[Found]:
     return entries
 
 
-def _found(event: Event, attempt: Attempt | None, ticket_id: str) -> list[Found]:
+def _kept(data: dict[str, Any], dropped: Collection[str]) -> Found:
+    """A cancelled or discarded ticket's finished attempts, and how to get them back."""
+    commits = "1 commit" if data["commits"] == 1 else f"{data['commits']} commits"
+    if data["ref"] in dropped:
+        return data["how"], f"{commits}, no longer kept", []
+    back = f"git switch -c {BRANCH_NAME} {data['ref']}"
+    return data["how"], f"{commits} kept", [("To get them back", back)]
+
+
+def _found(
+    event: Event, attempt: Attempt | None, ticket_id: str, dropped: Collection[str]
+) -> list[Found]:
     """What ``event`` adds to the history; most add nothing."""
     data, kind = event.payload, event.kind
     if kind is EventKind.ATTEMPT_FINISHED and attempt is not None:
@@ -253,6 +281,8 @@ def _found(event: Event, attempt: Attempt | None, ticket_id: str) -> list[Found]
         return [("unblocked", "", [("Your note", data.get("user_note"))])]
     if kind is EventKind.LOG and data.get("message") == REJECTED_BY_USER:
         return [("rejected", "", [("Your note", data.get("user_note"))])]
+    if kind is EventKind.LOG and data.get("message") == WORK_KEPT:
+        return [_kept(data, dropped)]
     if kind is EventKind.POLICY_DECISION:
         return _waived(data, attempt)
     if kind is EventKind.ACCEPTANCE_WITHDRAWN:
@@ -277,7 +307,9 @@ def ticket_history(run_log: RunLog, ticket_id: str) -> History:
     """The block the resolver just left as it was, which the run is about to end on."""
     waiting: str | None = None
     """Why the ticket waits for a person, until one approves it or sends it back."""
-    for event in ticket_events(run_log, ticket_id, EVENTS):
+    events = ticket_events(run_log, ticket_id, EVENTS)
+    dropped = dropped_refs(events)
+    for event in events:
         if event.attempt_id in attempts:
             current[event.run_id] = attempts[event.attempt_id]
         attempt = current.get(event.run_id)
@@ -303,7 +335,9 @@ def ticket_history(run_log: RunLog, ticket_id: str) -> History:
             waiting = None
         elif event.kind is EventKind.POLICY_DECISION:  # asked again: only the last one counts
             entries = [e for e in entries if (e.run_id, e.kind) != (event.run_id, "waived")]
-        entries += [_entry(event, attempt, found) for found in _found(event, attempt, ticket_id)]
+        entries += [
+            _entry(event, attempt, found) for found in _found(event, attempt, ticket_id, dropped)
+        ]
     return History(tuple(entries[-MAX_ENTRIES:]), max(len(entries) - MAX_ENTRIES, 0))
 
 
@@ -312,6 +346,6 @@ def describe_history(history: History) -> list[str]:
     lines = [f"  ({history.hidden} older entries hidden)"] if history.hidden else []
     for e in history.entries:
         where = f"run {e.run_id}" + (f" #{e.attempt}" if e.attempt is not None else "")
-        said = f": {one_line(e.texts[0].text, TITLE_CHARS)}" if e.kind in SAID else ""
+        said = f": {one_line(e.texts[0].text, TITLE_CHARS)}" if e.kind in SAID and e.texts else ""
         lines.append(f"  {e.ts}  {where}  {e.title}{said}")
     return ["History:", *lines] if lines else []

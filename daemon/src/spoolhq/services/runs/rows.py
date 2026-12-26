@@ -16,9 +16,19 @@ RUN_COLUMNS = (
     "id, ticket_id, status, reason, daemon_instance, started_at, ended_at, progress_note, "
     "reset_at, kind, pr_number, pr_url, pr_branch, policy, decisions, progress_summary"
 )
+_LEFT_OPEN = (
+    "status = 'running' AND ((SELECT runs.status FROM runs WHERE runs.id = attempts.run_id) "
+    "IN ('done', 'blocked', 'cancelled', 'interrupted') OR EXISTS (SELECT 1 FROM attempts AS "
+    "later WHERE later.run_id = attempts.run_id AND later.number > attempts.number))"
+)
+"""An attempt that an internal error left open before T131: its run has ended, or went on
+with another attempt. It is read as ``interrupted`` and as ended with its run."""
 ATTEMPT_COLUMNS = (
-    "id, run_id, ticket_id, number, kind, status, dir, backend, model, input_tokens, "
-    "output_tokens, cost_micro_usd, started_at, ended_at, cache_read_tokens, prompt_sha256, "
+    "id, run_id, ticket_id, number, kind, "  # noqa: S608 - constant text
+    f"CASE WHEN {_LEFT_OPEN} THEN 'interrupted' ELSE status END, "
+    "dir, backend, model, input_tokens, output_tokens, cost_micro_usd, started_at, "
+    f"CASE WHEN {_LEFT_OPEN} THEN (SELECT runs.ended_at FROM runs WHERE runs.id = attempts.run_id) "
+    "ELSE ended_at END, cache_read_tokens, prompt_sha256, "
     "failure, repair, lock, commands"
 )
 EVENT_COLUMNS = "id, run_id, attempt_id, ts, kind, payload"

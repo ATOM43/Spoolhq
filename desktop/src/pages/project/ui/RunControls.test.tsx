@@ -231,7 +231,7 @@ describe("run controls", () => {
     await userEvent.click(button("Cancel"));
     const dialog = screen.getByRole("dialog", { name: "Cancel T15?" });
     expect(dialog).toHaveTextContent(
-      "The worktree is removed and the ticket returns to Ready. Used so far: 84k tokens.",
+      "The worktree is removed and the ticket returns to Ready. Finished attempts stay in git, and the ticket's history says how to get them back; work that isn't committed is lost. Used so far: 84k tokens.",
     );
     expect(POST).not.toHaveBeenCalled();
     await userEvent.click(

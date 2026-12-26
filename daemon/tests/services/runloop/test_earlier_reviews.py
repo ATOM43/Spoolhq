@@ -80,7 +80,7 @@ def test_a_third_file_is_still_out_of_scope(
     fix = transcripts.implement({**both(), "other.py": "x = 2\n"})
     loop, _ = make_loop([transcripts.implement(), fix], reviews)
     run(loop)
-    assert ended(registry)[0] is RunStatus.BLOCKED
+    assert ended(registry)[0] is RunStatus.PAUSED  # no third transcript
     stored = last_review(project)
     assert stored["verdict"] == "changes_requested"
     assert [finding["file"] for finding in stored["scope_findings"]] == ["other.py"]
@@ -176,7 +176,7 @@ def test_a_problem_left_for_a_ticket_or_dropped_by_code_was_never_asked(
     loop, _ = make_loop([transcripts.implement(), transcripts.implement(both())], reviews)
     run(loop)
     assert asked_before(log_of(registry), "T01") == ()
-    assert ended(registry)[0] is RunStatus.BLOCKED
+    assert ended(registry)[0] is RunStatus.PAUSED  # no third transcript
 
 
 @pytest.mark.parametrize("damage", [None, "not json", '{"product_problems": [{}]}'])

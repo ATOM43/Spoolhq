@@ -39,6 +39,7 @@ const DELETION: Schemas["DeletionView"] = {
   repo: "/code/demo",
   tickets: 12,
   worktrees: 1,
+  kept: 2,
   repo_problem: null,
   uncommitted: 3,
   has_remote: true,
@@ -148,9 +149,19 @@ describe("Delete project", () => {
     ).toBeVisible();
   });
 
-  it("doesn't mention worktrees when there are none", async () => {
-    GET.mockImplementation(() => ok({ ...DELETION, worktrees: 0 }));
+  it("says how many cancelled runs the repository keeps", async () => {
     await open();
+    expect(
+      await screen.findByText(
+        "2 cancelled or discarded runs kept in it: deleted",
+      ),
+    ).toBeVisible();
+  });
+
+  it("doesn't mention worktrees or kept runs when there are none", async () => {
+    GET.mockImplementation(() => ok({ ...DELETION, worktrees: 0, kept: 0 }));
+    await open();
+    expect(screen.queryByText(/kept in it/)).toBeNull();
     expect(
       await screen.findByText("12 tickets and the run history"),
     ).toBeVisible();

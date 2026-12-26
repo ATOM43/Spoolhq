@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from spoolhq.services.projects import load_project
-from spoolhq.services.runloop.locking import SPOOLHQ_AUTHOR
+from spoolhq.services.runloop.lock_commits import SPOOLHQ_AUTHOR
 from spoolhq.services.runloop.reviewing import spoolhq_lockfiles
 from spoolhq.services.runs import AttemptKind, RunRegistry, RunStatus, record_lock
 from tests.conftest import run_git

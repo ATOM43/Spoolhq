@@ -35,7 +35,7 @@ from spoolhq.services.projects import Project, ProjectError, load_project, spec_
 from spoolhq.services.review import trim_diff
 from spoolhq.services.runloop.artifacts import item_result
 from spoolhq.services.runloop.guards import edited_cases, merge_base, off_limits, reviewed_change
-from spoolhq.services.runloop.locking import head, restore, spoolhq_commit, uncommitted
+from spoolhq.services.runloop.lock_commits import head, restore, spoolhq_commit, uncommitted
 from spoolhq.services.runloop.machine import drive, next_kind
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.product import Rejection, rejections, sent_back

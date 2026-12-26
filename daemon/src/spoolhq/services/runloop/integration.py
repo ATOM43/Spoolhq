@@ -62,6 +62,7 @@ from spoolhq.services.projects import Project
 from spoolhq.services.runloop.approval import approval_message, decide, read_artifact
 from spoolhq.services.runloop.artifacts import stored_problems
 from spoolhq.services.runloop.integrator import IntegrationResult, IntegrationStatus
+from spoolhq.services.runloop.kept import forget
 from spoolhq.services.runloop.model import Merged, RunContext
 from spoolhq.services.runloop.policy import DeliveryMode, describe
 from spoolhq.services.runloop.quality import record_merge, run_gates
@@ -160,6 +161,7 @@ def finish(
     payload, window = {"commit": sha, "tag": tag}, project.gates.coverage_window
     record_merge(run_log, journal.run_id, journal.ticket_id, payload, window)
     set_integration_state(run_log, journal.id, IntegrationState.DONE)
+    forget(run_log, manager.repo, journal.ticket_id)
 
 
 def publish_tag(project: Project, ticket_id: str) -> None:

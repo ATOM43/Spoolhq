@@ -163,6 +163,7 @@ describe("Home", () => {
           repo: broken ? null : `/code/${name}`,
           tickets: 0,
           worktrees: 0,
+          kept: 0,
           repo_problem: broken ? "The project's settings have a problem" : null,
           uncommitted: 0,
           has_remote: true,

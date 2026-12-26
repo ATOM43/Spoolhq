@@ -44,6 +44,7 @@ from spoolhq.services.git.integrate import (
     unstage,
 )
 from spoolhq.services.git.integrate import commit as commit_staged
+from spoolhq.services.git.kept import KEPT_PREFIX, Kept, drop_refs, keep_branch, kept_refs
 from spoolhq.services.git.naming import BRANCH_PREFIX, branch_name
 from spoolhq.services.git.recovery import (
     RecoveryAction,
@@ -101,6 +102,11 @@ from spoolhq.services.git.worktrees import (
 )
 
 __all__ = [
+    "KEPT_PREFIX",
+    "Kept",
+    "drop_refs",
+    "keep_branch",
+    "kept_refs",
     "BranchMovedError",
     "commit_file",
     "commit_files",

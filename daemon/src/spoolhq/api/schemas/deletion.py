@@ -15,6 +15,8 @@ class DeletionView(BaseModel):
     tickets: int
     worktrees: int
     """Tickets with a worktree: work that isn't merged, and goes too."""
+    kept: int
+    """Cancelled or discarded runs kept in the repository; they go too."""
     repo_problem: str | None
     """Why the repository can't be deleted; null when it may be."""
     uncommitted: int | None

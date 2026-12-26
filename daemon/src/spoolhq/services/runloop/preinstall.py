@@ -15,13 +15,8 @@ from spoolhq.services.gates import GateResult, GateStatus, Sandbox, run_gates
 from spoolhq.services.git import run_git
 from spoolhq.services.projects import LOCKFILES
 from spoolhq.services.runloop.dependencies import is_manifest
-from spoolhq.services.runloop.locking import (
-    is_lockfile,
-    manifest_problem,
-    recover_install,
-    restore,
-    uncommitted,
-)
+from spoolhq.services.runloop.lock_commits import is_lockfile, restore, uncommitted
+from spoolhq.services.runloop.locking import manifest_problem, recover_install
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.retries import Step
 from spoolhq.services.runloop.setup import JUSTFILE, setup_of

@@ -14,9 +14,9 @@ from spoolhq.services.deletion import (
     report,
 )
 from spoolhq.services.deletion import delete as module
-from spoolhq.services.git import remove_path
+from spoolhq.services.git import kept_refs, remove_path
 from spoolhq.services.projects import init_project, list_workspaces
-from spoolhq.services.runs import RunLog
+from spoolhq.services.runs import RunLog, record_kept
 from spoolhq.services.tickets import list_tickets
 from tests.conftest import run_git
 from tests.services.deletion.conftest import Demo, snapshot
@@ -80,6 +80,33 @@ def test_another_project_in_the_same_repository_keeps_its_branches(demo: Demo) -
     branches = run_git(demo.repo, "branch", "--format=%(refname:short)").split()
     assert "feat/T02-work" not in branches  # its worktree was demo's
     assert "feat/T03-work" in branches  # may be the other project's
+
+
+def keep(demo: Demo) -> dict[str, str]:
+    """Kept work of ``demo``'s run 1 and, on the same repository, of another project."""
+    main = run_git(demo.repo, "rev-parse", "main").strip()
+    refs = {f"refs/spoolhq/kept/{name}": main for name in ("T02/1", "T02/7")}
+    for ref, commit in refs.items():
+        run_git(demo.repo, "update-ref", ref, commit)
+    with RunLog(demo.workspace, daemon_instance="test") as log:
+        record_kept(log, 1, "refs/spoolhq/kept/T02/1", main, 1, "cancelled")
+    return refs
+
+
+def test_kept_work_goes_with_the_project(demo: Demo) -> None:
+    refs = keep(demo)
+    assert report("demo", demo.folders).kept == 2
+    outcome = delete(demo)
+    assert set(refs) <= set(outcome.deleted) and outcome.left == []
+    assert kept_refs(demo.repo) == {}
+
+
+def test_another_projects_kept_work_stays(demo: Demo) -> None:
+    keep(demo)
+    init_project("second", demo.repo, projects_dir=demo.folders.projects_dir)
+    assert report("demo", demo.folders).kept == 1
+    delete(demo)
+    assert list(kept_refs(demo.repo)) == ["refs/spoolhq/kept/T02/7"]
 
 
 def test_links_are_removed_and_never_followed(demo: Demo, tmp_path: Path) -> None:

@@ -50,6 +50,7 @@ from spoolhq.services.projects import Project
 from spoolhq.services.runloop import roles
 from spoolhq.services.runloop.delivery import GitHubFactory
 from spoolhq.services.runloop.integration import publish_tag, tag_name
+from spoolhq.services.runloop.kept import forget
 from spoolhq.services.runloop.lock import refuse_deleted
 from spoolhq.services.runloop.loop import RunLoop
 from spoolhq.services.runloop.model import RunLoopError, record_phase, user_errors
@@ -286,5 +287,6 @@ class GitHubPoller:
         record_merge(run_log, run.id, tid, payload, settings.gates.coverage_window)
         if journal := pull_request_integration(run_log, run.id):
             set_integration_state(run_log, journal.id, IntegrationState.DONE, commit_sha=merge)
+        forget(run_log, repo, tid)
         record_phase(run_log, run.id, "done", f"{tid} · done · PR #{number} merged as {merge[:7]}")
         return f"{tid}: PR #{number} merged as {merge[:7]}; tagged {tag}"

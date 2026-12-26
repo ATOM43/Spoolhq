@@ -11,12 +11,18 @@ from spoolhq.services.deletion.report import (
     Folders,
     folder_problem,
     is_link,
-    other_repos,
+    is_shared,
+    own_kept,
     ticket_worktrees,
 )
 from spoolhq.services.gates import gate_cache
-from spoolhq.services.git import GitError, WorktreeManager, delete_tree, delete_worktrees
-from spoolhq.services.git.runner import common_dir
+from spoolhq.services.git import (
+    GitError,
+    WorktreeManager,
+    delete_tree,
+    delete_worktrees,
+    drop_refs,
+)
 from spoolhq.services.projects import (
     ProjectError,
     edit_lock,
@@ -34,7 +40,8 @@ _HIDDEN_RE = re.compile(rf"\.({SLUG_RE.pattern})\.[0-9a-f]{{8}}\.deleted")
 @dataclass
 class Deleted:
     deleted: list[str] = field(default_factory=list)
-    """Each path, and ``branch <name>`` for each of SpoolHQ's branches in the repository."""
+    """Each path, and ``branch <name>`` for each of SpoolHQ's branches in the repository, and
+    each ref of kept work."""
     left: list[str] = field(default_factory=list)
     """What couldn't be deleted and is still there."""
 
@@ -57,9 +64,9 @@ def _worktrees(name: str, repo: Path | None, folders: Folders, outcome: Deleted)
     except ProjectError:
         branch = "main"
     if repo is not None and repo.is_dir():
-        others = other_repos(name, folders).values()
-        shared = any(o is None or common_dir(o) == common_dir(repo) for o in others)
         try:
+            shared = is_shared(name, repo, folders)
+            outcome.deleted += drop_refs(repo, own_kept(name, repo, folders))
             deleted, left = delete_worktrees(
                 WorktreeManager(repo, name, branch, folders.worktrees_dir), all_branches=not shared
             )

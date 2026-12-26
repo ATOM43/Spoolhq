@@ -2325,6 +2325,54 @@
         }
       }
     },
+    "/api/projects/{name}/run/kept": {
+      "get": {
+        "summary": "List Kept",
+        "description": "The finished attempts of cancelled and discarded tickets that can be got back.",
+        "operationId": "list_kept_api_projects__name__run_kept_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeptList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{name}/runs/{run_id}/events": {
       "get": {
         "summary": "List Events",
@@ -5880,6 +5928,10 @@
             "type": "integer",
             "title": "Worktrees"
           },
+          "kept": {
+            "type": "integer",
+            "title": "Kept"
+          },
           "repo_problem": {
             "anyOf": [
               {
@@ -5925,6 +5977,7 @@
           "repo",
           "tickets",
           "worktrees",
+          "kept",
           "repo_problem",
           "uncommitted",
           "has_remote",
@@ -7094,7 +7147,9 @@
               "waived",
               "case_withdrawn",
               "paused",
-              "merged"
+              "merged",
+              "cancelled",
+              "discarded"
             ],
             "title": "Kind"
           },
@@ -7416,6 +7471,70 @@
         ],
         "title": "JudgedItemView",
         "description": "A \"Done when\" item as it is judged. The texts are untrusted."
+      },
+      "KeptList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/KeptView"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "KeptList"
+      },
+      "KeptView": {
+        "properties": {
+          "ticket_id": {
+            "type": "string",
+            "title": "Ticket Id"
+          },
+          "run_id": {
+            "type": "integer",
+            "title": "Run Id"
+          },
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "commits": {
+            "type": "integer",
+            "title": "Commits"
+          },
+          "how": {
+            "type": "string",
+            "enum": [
+              "cancelled",
+              "discarded"
+            ],
+            "title": "How"
+          },
+          "kept_at": {
+            "type": "string",
+            "title": "Kept At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ticket_id",
+          "run_id",
+          "ref",
+          "commit",
+          "commits",
+          "how",
+          "kept_at"
+        ],
+        "title": "KeptView",
+        "description": "What a cancelled or discarded ticket's branch had and the default branch lacks."
       },
       "LastTest": {
         "properties": {

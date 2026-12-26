@@ -13,6 +13,8 @@ gates' sandbox, with the network:
   or ``run.unattended_allow`` in unattended mode); then the declared ``commands.lock`` runs
   through the exact-match command path, like a gate, and SpoolHQ commits the lockfiles it
   wrote as its own commit.
+- The same command runs, without approval, when a manifest changed in another part its lockfile
+  records (``lock_parts``, T131).
 - ``recover_install``: an install that fails with lockfiles differing from main gets them
   restored from main, locked again when the manifests changed, and one more try.
 
@@ -28,8 +30,8 @@ from pathlib import PurePath
 from typing import Any
 
 from spoolhq.services.gates import GateResult, GateStatus, exact_command, try_command
-from spoolhq.services.git import conflict_files, run_git
-from spoolhq.services.projects import LOCKFILES, MANIFESTS
+from spoolhq.services.git import conflict_files
+from spoolhq.services.projects import MANIFESTS
 from spoolhq.services.runloop.dependencies import (
     Change,
     ChangeKey,
@@ -41,7 +43,15 @@ from spoolhq.services.runloop.dependencies import (
     unreadable_manifests,
 )
 from spoolhq.services.runloop.failures import Failure, FailureClass, send_back
-from spoolhq.services.runloop.guards import attempt_message, merge_base
+from spoolhq.services.runloop.guards import merge_base
+from spoolhq.services.runloop.lock_commits import (
+    git,
+    is_lockfile,
+    restore,
+    spoolhq_commit,
+    uncommitted,
+)
+from spoolhq.services.runloop.lock_parts import changed_parts, unseen_changes
 from spoolhq.services.runloop.lock_text import (
     PIN_EXAMPLE,
     SETTINGS,
@@ -54,80 +64,9 @@ from spoolhq.services.runloop.retries import Step
 from spoolhq.services.runloop.setup import PLAN, setup_of, setup_plan
 from spoolhq.services.runs import Attempt, AttemptKind, AttemptStatus, record_lock
 
-SPOOLHQ_AUTHOR = "SpoolHQ <spoolhq@localhost>"
-"""The author of SpoolHQ's own commits on a ticket's branch; the committer stays the user."""
 DEFAULT_TIMEOUT_S = 600.0
 PROBE_TIMEOUT_S = 30.0
 LOCK_EXAMPLE = "`just lock`, a recipe running e.g. `uv lock` and `pnpm install --lockfile-only`"
-
-
-def _git(ctx: RunContext, *args: str) -> str:
-    return run_git(args, ctx.worktree.path).check().stdout
-
-
-def is_lockfile(path: str) -> bool:
-    return path.rsplit("/", 1)[-1] in LOCKFILES
-
-
-def head(ctx: RunContext) -> str:
-    return _git(ctx, "rev-parse", "HEAD").strip()
-
-
-def spoolhq_commit(
-    ctx: RunContext,
-    attempt: Attempt,
-    paths: list[str],
-    what: str,
-    *,
-    author: str = SPOOLHQ_AUTHOR,
-    body: str = "",
-) -> str | None:
-    """Commit ``paths`` (only those) as SpoolHQ: ``author``, subject ``spool: T12 attempt 3 ·
-    <what> by SpoolHQ``, then ``body``. The new sha, or None when nothing changed."""
-    if not paths:
-        return None
-    indexed = set(_git(ctx, "ls-files", "-z", "--", *paths).split("\0"))
-    # A path gone from both the index and the disk is already staged as removed.
-    present = [p for p in paths if p in indexed or (ctx.worktree.path / p).exists()]
-    if present:
-        _git(ctx, "add", "-A", "--", *present)
-    if run_git(("diff", "--cached", "--quiet"), ctx.worktree.path).returncode == 0:
-        return None
-    message = f"{attempt_message(ctx.ticket_id, attempt.number)} · {what} by SpoolHQ"
-    _git(
-        ctx,
-        "-c",
-        "user.useConfigOnly=true",
-        "commit",
-        "--no-verify",
-        f"--author={author}",
-        "-m",
-        message,
-        *(("-m", body) if body else ()),
-    )
-    return head(ctx)
-
-
-def restore(ctx: RunContext, source: str, paths: list[str]) -> None:
-    """Make ``paths`` what they are at ``source``: tracked ones restored (removed when
-    ``source`` has none), untracked ones deleted."""
-    if not paths:
-        return
-    tracked = set(_git(ctx, "ls-files", "-z", "--", *paths).split("\0"))
-    tracked |= set(
-        _git(ctx, "ls-tree", "-r", "-z", "--name-only", source, "--", *paths).split("\0")
-    )
-    restore = [path for path in paths if path in tracked]
-    if restore:
-        _git(ctx, "restore", f"--source={source}", "--staged", "--worktree", "--", *restore)
-    for path in paths:
-        if path not in tracked:
-            (ctx.worktree.path / path).unlink(missing_ok=True)
-
-
-def uncommitted(ctx: RunContext) -> list[str]:
-    out = _git(ctx, "status", "--porcelain", "-z", "--untracked-files=all")
-    return sorted({entry[3:] for entry in out.split("\0") if len(entry) > 3})
 
 
 # --- the guard ------------------------------------------------------------------------
@@ -139,7 +78,7 @@ def edited_lockfiles(ctx: RunContext, start: str) -> list[str]:
     main's lockfile in a conflict resolution is not an edit."""
     # First parent only: main's own commits, brought in by a merge, are never the agent's.
     since = f"{start}..HEAD"
-    out = _git(ctx, "log", "--first-parent", "-c", "--format=", "--name-only", "-z", since)
+    out = git(ctx, "log", "--first-parent", "-c", "--format=", "--name-only", "-z", since)
     return sorted({path.strip("\n") for path in out.split("\0") if is_lockfile(path.strip("\n"))})
 
 
@@ -265,7 +204,12 @@ def manifest_problem(ctx: RunContext) -> str | None:
 
 
 def lock_dependencies(
-    ctx: RunContext, attempt: Attempt, base: str, *, before_agent: bool = False
+    ctx: RunContext,
+    attempt: Attempt,
+    base: str,
+    *,
+    before_agent: bool = False,
+    removed: Collection[str] = (),
 ) -> Step | None:
     """When the manifests' dependencies differ between ``base`` and HEAD: check each new
     version is pinned, approve, run ``commands.lock`` with the network and commit the
@@ -274,11 +218,20 @@ def lock_dependencies(
 
     A new stack's setup ticket locks whenever it has a manifest, and what the plan approved
     asks no one (``setup_plan``). With ``before_agent`` a lock command that fails blocks
-    instead of being sent back: no agent would start before it runs again."""
+    instead of being sent back: no agent would start before it runs again.
+
+    Without a changed dependency it still locks, and asks no one, when a manifest changed in
+    another part the lockfile records, or a first lockfile was ``removed`` (T131). Only what
+    could then fetch another package is asked about."""
     plan = setup_plan(ctx)
-    changes = plan.changes if plan else dependency_changes(ctx.worktree.path, base)
+    root = ctx.worktree.path
+    changes = plan.changes if plan else dependency_changes(root, base)
+    parts: list[str] = []
     if not changes and not (plan and plan.manifests):
-        return None
+        parts = changed_parts(root, base) or [f"no {path} yet" for path in removed]
+        if not parts or not ctx.project.commands.lock:
+            return None
+        changes = unseen_changes(root, base)
     if plan and plan.unreadable:
         message = unreadable_message(plan.unreadable)
         failed = tuple(f"unreadable {path}" for path in plan.unreadable)
@@ -313,7 +266,7 @@ def lock_dependencies(
         how = how or "run.unattended_allow, without a person"
         text = f"{label} · dependencies · {listed(pending)} approved by {how}"
         ctx.phase("dependencies", text, attempt)
-    record = {"approved_by": by, "dependencies": changes}
+    record = {"approved_by": by, "dependencies": changes} | ({"parts": parts} if parts else {})
     return _run_lock(ctx, attempt, command, record, before_agent=before_agent)
 
 
@@ -360,7 +313,8 @@ def _run_lock(
             )
         how = "timed out" if result.status is GateStatus.TIMED_OUT else "failed"
         record_lock(log, attempt, record | {"status": "lock_failed", "excerpt": result.excerpt})
-        named = listed(record["dependencies"]) or "none declared"
+        changed_in = ", ".join(record.get("parts", ())) or "none declared"
+        named = listed(record["dependencies"]) or changed_in
         message = (
             f"SpoolHQ's lock command `{command}` {how} resolving the dependencies "
             f"({named}); check each name and exact version exists:\n{result.excerpt}"
@@ -432,11 +386,14 @@ def lock_approved(ctx: RunContext, attempt: Attempt) -> Step | None:
     return lock_dependencies(ctx, attempt, base)
 
 
-def _kept(ctx: RunContext, base: str, manifest: str, approved: set[Any]) -> str:
+def _kept(ctx: RunContext, base: str, manifest: str, approved: set[Any], declined: set[str]) -> str:
     """The newest commit on the branch (first parent, HEAD back to ``base``) where
     ``manifest`` adds or changes only approved dependencies against ``base``; else ``base``."""
-    for sha in _git(ctx, "rev-list", "--first-parent", f"{base}..HEAD").split():
+    for sha in git(ctx, "rev-list", "--first-parent", f"{base}..HEAD").split():
         changes = dependency_changes(ctx.worktree.path, base, sha)
+        changes += [
+            c for c in unseen_changes(ctx.worktree.path, base, sha) if c["name"] in declined
+        ]
         mine = [c for c in changes if c["manifest"] == manifest and c["after"] is not None]
         if all(change.get("local") or change_key(change) in approved for change in mine):
             return sha
@@ -465,9 +422,10 @@ def settle_declined(ctx: RunContext, attempt: Attempt) -> None:
         and change_key(change) not in approved
     ]
     manifests = sorted({change["manifest"] for change in declined})
+    names = {change["name"] for change in declined}
     setup, base = setup_of(ctx), str(lock["base"])  # the setup ticket writes them all again
     for manifest in manifests:
-        restore(ctx, base if setup else _kept(ctx, base, manifest, approved), [manifest])
+        restore(ctx, base if setup else _kept(ctx, base, manifest, approved, names), [manifest])
     sha = spoolhq_commit(ctx, attempt, manifests, "declined dependencies removed")
     record_lock(ctx.run_log, held, {**lock, "status": "declined", "commit": sha})
     text = f"{ctx.ticket_id} · dependencies · declined {listed(declined)}; put back"
@@ -484,7 +442,7 @@ def recover_install(ctx: RunContext, attempt: Attempt) -> tuple[list[str], Step 
     can't go on (approval, a send-back, a block). Nothing restored and nothing to lock
     means install fails for another reason: ``([], None)``."""
     base = merge_base(ctx)
-    differ = _git(ctx, "diff", "--name-only", "--no-renames", "-z", base, "HEAD")
+    differ = git(ctx, "diff", "--name-only", "--no-renames", "-z", base, "HEAD")
     restored = sorted(path for path in differ.split("\0") if is_lockfile(path))
     if restored:
         restore(ctx, base, restored)
@@ -492,7 +450,8 @@ def recover_install(ctx: RunContext, attempt: Attempt) -> tuple[list[str], Step 
         record_lock(ctx.run_log, attempt, {"status": "restored", "files": restored, "commit": sha})
         text = f"{ctx.ticket_id} attempt {attempt.number} · install · restored from main: "
         ctx.phase("install", text + ", ".join(restored), attempt)
-    if not restored and not dependency_changes(ctx.worktree.path, base):
+    root = ctx.worktree.path
+    if not restored and not dependency_changes(root, base) and not changed_parts(root, base):
         return [], None
     before_agent = attempt.kind is not AttemptKind.LOCK
     return restored, lock_dependencies(ctx, attempt, base, before_agent=before_agent)

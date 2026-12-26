@@ -63,7 +63,7 @@ _SAID = {
     "declined": "new dependencies declined",
     "lock_failed": "the lock command failed",
     "locked": "lockfiles written and committed by SpoolHQ",
-    "cargo_restored": "a Cargo.lock that changed while the agent worked, put back by SpoolHQ",
+    "cargo_restored": "a Cargo.lock that the agent's work changed or created, put back by SpoolHQ",
     "restored": "lockfiles restored from main by SpoolHQ",
 }
 
@@ -75,6 +75,8 @@ def describe_lock(lock: dict[str, Any]) -> str:
     parts = [_SAID.get(status, status)]
     if changes := lock.get("dependencies"):
         parts.append(listed(list(changes)))
+    if manifest_parts := lock.get("parts"):
+        parts.append("for " + ", ".join(manifest_parts))
     if files := lock.get("files"):
         parts.append(", ".join(files))
     if by := lock.get("approved_by"):

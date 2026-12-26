@@ -15,6 +15,7 @@ from spoolhq.services.agents import FakeRunner
 from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.review import Evidence
 from spoolhq.services.runloop import Agents, FollowUp
+from spoolhq.services.runs import KeptWork
 from tests.conftest import AGENT_FIXTURES, REVIEW_FIXTURES, patch_module, run_git
 
 runner = CliRunner()
@@ -69,6 +70,25 @@ def test_follow_ups_prints_each_one_with_its_texts_on_one_line(
         "T01 · duplicates [a.py:f and b.py:2]",
         "  problem: Again.",
         "  fix: Import it.",
+    ]
+
+
+def test_kept_prints_the_command_that_gets_each_back(
+    daemon: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    none = runner.invoke(app, ["run", "kept", "demo"])
+    assert (none.exit_code, none.output) == (0, "no kept work in 'demo'\n")
+    ref = "refs/spoolhq/kept/T01/"
+    found = [
+        KeptWork("T01", 7, f"{ref}7", "abcdef0123", 3, "cancelled", "2026-12-01T10:00:00Z"),
+        KeptWork("T01", 5, f"{ref}5", "1234567890", 1, "discarded", "2026-11-01T10:00:00Z"),
+    ]
+    monkeypatch.setattr("spoolhq.services.runloop.kept.kept_work", lambda log, repo: found)
+    assert runner.invoke(app, ["run", "kept", "demo"]).output.splitlines() == [
+        "T01 · run 7 · cancelled 2026-12-01T10:00:00Z · 3 commits (abcdef0)",
+        f"  git switch -c <name> {ref}7",
+        "T01 · run 5 · discarded 2026-11-01T10:00:00Z · 1 commit (1234567)",
+        f"  git switch -c <name> {ref}5",
     ]
 
 

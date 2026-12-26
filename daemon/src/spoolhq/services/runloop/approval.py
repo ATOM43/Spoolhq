@@ -13,7 +13,7 @@ import json
 from typing import TYPE_CHECKING, Any
 
 from spoolhq.services.git import staged_changes
-from spoolhq.services.runloop import inputs, roles
+from spoolhq.services.runloop import inputs, kept, roles
 from spoolhq.services.runloop.acceptance import release_held
 from spoolhq.services.runloop.dependencies import added_dependencies
 from spoolhq.services.runloop.lock import refuse_deleted
@@ -244,7 +244,10 @@ def discard(loop: "RunLoop", project: str, ticket_id: str) -> None:
                     f"{ticket_id} is {status}; only a blocked ticket or one whose run "
                     "was interrupted can be discarded"
                 )
-            loop._manager(settings).teardown(ticket_id)
+            manager = loop._manager(settings)
+            if runs:
+                kept.keep(run_log, manager, ticket_id, runs[0].id, "discarded")
+            manager.teardown(ticket_id)
             drop(run_log, ticket_id)
             loop._ticket_status(project, ticket_id, "ready")
         if runs:

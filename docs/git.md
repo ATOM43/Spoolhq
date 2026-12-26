@@ -142,6 +142,22 @@ with manager.session("T04", ticket.title, run.id) as wt:
 
 It only reads; cleanup happens when the daemon starts.
 
+## Kept work
+
+When a run is cancelled or a ticket discarded, teardown deletes its branch. Before that, the branch's tip is kept as a ref, so finished attempts can be found again (T131, `git/kept.py` and `runloop/kept.py`):
+
+```text
+refs/spoolhq/kept/<ticket>/<run id>
+```
+
+- **Only commits.** Nothing is kept when the branch has no commit that the default branch lacks. Work that wasn't committed, such as an attempt that was still writing, is lost, and the confirmations say so.
+- **Local.** It is no branch and no tag, so `git branch` doesn't list it and `git push --all` doesn't push it. While it is there, git doesn't collect its commits.
+- **Getting it back:** `git switch -c <name> refs/spoolhq/kept/T04/12`. The ticket's [history](run-loop.md#what-happened-to-a-ticket) shows the command, and `spool run kept <project>` lists everything kept.
+- **The last five per ticket stay**; older ones are removed. A merged ticket keeps none. Deleting the project removes them, and its confirmation says how many there are.
+- The run log records each ref with its commit. SpoolHQ removes a ref only if the log names it and it still points to that commit, because several projects may use one repository. If another project already has the same name, the new one ends in `-2`. When a project is deleted and no other one uses the repository, everything under `refs/spoolhq/kept/` goes.
+
+A ref that can't be made stops the cancel or discard before anything is deleted. One that can't be removed is only logged.
+
 ## Crash recovery
 
 A daemon that stops mid-run leaves its worktree behind. At startup, after the run log's recovery ([runs.md](runs.md#recovery)) and the integration journal's ([integration.md](integration.md#crash-recovery)), the daemon runs `recover_worktrees` for every workspace whose `project.yaml` loads. Its `keep(ticket_id)` callable is true when the ticket's latest run is `blocked` or `awaiting_approval` (those worktrees wait for a person), `paused` or `interrupted` (the run loop resumes from its commits). Recovery in the run log has just marked every run a stopped daemon left `running` as `interrupted`, so a crash, reboot or restart keeps that run's worktree and branch.
