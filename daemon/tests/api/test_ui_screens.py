@@ -17,7 +17,7 @@ from spoolhq.services.uispec import SPEC_FILE, parse_ui_spec, split_spec
 from tests.api.test_tickets import auth, edit, write_ticket
 from tests.conftest import UI_SPEC, commit_file, run_git
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("git_identity")]
 
 BASE = "/api/projects/demo"
 SPEC = """# UI spec
