@@ -1,6 +1,7 @@
 """The ``ui_shell`` gate: the page report a smoke command writes, and what it decides."""
 
 import json
+import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -174,6 +175,9 @@ def test_no_report_fails_only_when_the_project_declares_one(tmp_path: Path) -> N
         ({"version": 1, "pages": [entry("books"), entry("books")]}, "a page twice"),
         ({"version": 1, "pages": []}, "leaves out 'books'"),
     ],
+    # Not the report itself: pytest puts the id in an environment variable, and Windows
+    # allows 32,767 characters there.
+    ids=lambda value: value if isinstance(value, str) else "report",
 )
 def test_an_unusable_report_says_why(tmp_path: Path, text: Any, why: str) -> None:
     content = text if isinstance(text, bytes) else json.dumps(text).encode()
@@ -182,17 +186,17 @@ def test_an_unusable_report_says_why(tmp_path: Path, text: Any, why: str) -> Non
     assert report.pages == () and report.problem is not None and why in report.problem
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="symlinks and pipes need POSIX")
-def test_a_link_or_a_pipe_is_never_read(tmp_path: Path) -> None:
-    import os
-
+@pytest.mark.usefixtures("symlinks")
+def test_a_link_is_never_read(tmp_path: Path) -> None:
     real = tmp_path / "real.json"
     real.write_text(json.dumps({"version": 1, "pages": [entry("books")]}), encoding="utf-8")
-    path = tmp_path / REPORT_FILE
-    path.symlink_to(real)
+    (tmp_path / REPORT_FILE).symlink_to(real)
     assert "not a regular file" in str(read_report([BOOKS], tmp_path).problem)
-    path.unlink()
-    os.mkfifo(path)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="named pipes in a folder are POSIX only")
+def test_a_pipe_is_never_read(tmp_path: Path) -> None:
+    os.mkfifo(tmp_path / REPORT_FILE)
     assert "not a regular file" in str(read_report([BOOKS], tmp_path).problem)
 
 

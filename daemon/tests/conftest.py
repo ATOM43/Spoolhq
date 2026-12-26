@@ -252,6 +252,16 @@ def workspace(git_repo: Path, projects_dir: Path) -> Path:
 
 
 @pytest.fixture
+def symlinks(tmp_path: Path) -> None:
+    """Skips the test where the system lets this user make no symlinks (some Windows)."""
+    try:
+        (tmp_path / "probe").symlink_to(tmp_path, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks need extra rights on this system")
+    (tmp_path / "probe").unlink()
+
+
+@pytest.fixture
 def isolated_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Hide the user's global and system git config and identity variables from git."""
     global_config = tmp_path / "gitconfig-global"
@@ -276,8 +286,8 @@ def set_identity(repo: Path) -> None:
 
 
 def commit_file(repo: Path, name: str, text: str, message: str) -> str:
-    """Write ``name``, commit it and return the new commit's sha."""
-    (repo / name).write_text(text, encoding="utf-8")
+    """Write ``name`` with LF, as agents do, commit it and return the new commit's sha."""
+    (repo / name).write_text(text, encoding="utf-8", newline="\n")
     run_git(repo, "add", "--", name)
     run_git(repo, "commit", "--quiet", "--no-verify", "-m", message)
     return run_git(repo, "rev-parse", "HEAD").strip()

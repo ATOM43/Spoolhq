@@ -46,14 +46,6 @@ def two(reader: AgentPolicy, references: Path) -> AgentPolicy:
     return with_images(reader, FOLDER, [f"{FOLDER}/log in.jpg", f"{FOLDER}/home.png"])
 
 
-@pytest.fixture
-def symlinks(tmp_path: Path) -> None:
-    try:
-        (tmp_path / "probe").symlink_to(tmp_path, target_is_directory=True)
-    except OSError:
-        pytest.skip("symlinks need extra rights on this system")
-
-
 def refused(policy: AgentPolicy, *files: str, folder: str = FOLDER) -> str:
     with pytest.raises(PolicyError) as exc:
         with_images(policy, folder, files)

@@ -116,7 +116,7 @@ def staged_deletion(repo: Path) -> None:
     run_git(repo, "rm", "--quiet", "README.md")
 
 
-@pytest.mark.usefixtures("git_identity")
+@pytest.mark.usefixtures("isolated_git", "git_identity")  # no core.autocrlf: bytes are compared
 @pytest.mark.parametrize("prepare", [nothing, users_files, staged_deletion])
 def test_the_view_is_what_approval_makes(
     stack: PlannedStack, git_repo: Path, projects_dir: Path, prepare: Callable[[Path], None]
@@ -136,8 +136,7 @@ def test_the_view_is_what_approval_makes(
     assert view == {name: (git_repo / name).read_bytes() for name in tracked}
 
 
-@pytest.mark.skipif(os.name == "nt", reason="needs symlink rights")
-@pytest.mark.usefixtures("git_identity")
+@pytest.mark.usefixtures("git_identity", "symlinks")
 def test_no_link_leads_out_of_the_view(stack: PlannedStack, git_repo: Path, tmp_path: Path) -> None:
     outside = tmp_path / "outside"
     outside.mkdir()

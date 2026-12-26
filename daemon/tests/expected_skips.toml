@@ -230,6 +230,26 @@ test = "tests/services/tickets/test_editor.py::test_editor_that_cannot_start"
 platforms = ["win32"]
 reason = "Needs a file that is marked executable but can't start; Windows has no executable bit."
 
+[[daemon]]
+test = "tests/services/deletion/test_delete.py::test_what_cant_be_deleted_is_named_and_the_rest_goes"
+platforms = ["win32"]
+reason = "Takes rights away with POSIX permissions (chmod), which Windows doesn't apply."
+
+[[daemon]]
+test = "tests/services/git/test_remove.py::test_a_locked_tree_goes_and_files_outside_keep_their_mode"
+platforms = ["win32"]
+reason = "Takes rights away with POSIX permissions (chmod), which Windows doesn't apply."
+
+[[daemon]]
+test = "tests/services/git/test_remove.py::test_the_folder_around_it_is_never_unlocked"
+platforms = ["win32"]
+reason = "Takes rights away with POSIX permissions (chmod), which Windows doesn't apply."
+
+[[daemon]]
+test = "tests/services/gates/test_ui_shell.py::test_a_pipe_is_never_read"
+platforms = ["win32"]
+reason = "Makes a named pipe in a folder with os.mkfifo, which Windows doesn't have."
+
 # Reference images (T101): opt-in real runs, and symlinks.
 
 [[daemon]]

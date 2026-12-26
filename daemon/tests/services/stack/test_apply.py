@@ -251,7 +251,10 @@ def file_as_folder(repo: Path) -> None:
 def linked_folder(repo: Path) -> None:
     outside = repo.parent / "outside"
     outside.mkdir()
-    (repo / "app").symlink_to(outside, target_is_directory=True)
+    try:
+        (repo / "app").symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks need extra rights on this system")
 
 
 @pytest.mark.usefixtures("git_identity")
@@ -262,11 +265,7 @@ def linked_folder(repo: Path) -> None:
         (untracked_ignore, r"nothing changed: \.gitignore is in the way"),
         (edited_ignore, r"nothing changed: \.gitignore has uncommitted changes"),
         (file_as_folder, r"nothing changed: app is in the way"),
-        pytest.param(
-            linked_folder,
-            r"nothing changed: app is a link",
-            marks=pytest.mark.skipif(os.name == "nt", reason="needs symlink rights"),
-        ),
+        (linked_folder, r"nothing changed: app is a link"),
     ],
 )
 def test_what_is_in_the_way_is_named(

@@ -54,15 +54,6 @@ def coverage_ticket(project: Path, repo: Path) -> None:
     commit_file(repo, ".gitignore", "coverage.xml\n", "ignore the report")
 
 
-@pytest.fixture
-def symlinks(tmp_path: Path) -> None:
-    """Skips here: a skip in the run's own thread wouldn't count."""
-    try:
-        (tmp_path / "probe").symlink_to(tmp_path, target_is_directory=True)
-    except OSError:
-        pytest.skip("symlinks need extra rights on this system")
-
-
 class Seen:
     """What the reviewer finds at the report's path when it starts."""
 
