@@ -345,6 +345,18 @@ def test_the_agent_can_run_the_lint_command(
     assert lint_failure(adapter.name, LINT, result, events) is None
 
 
+@pytest.mark.parametrize("command", ["rm old.py", "mv a.py b.py", "FOO=1 grep -r x . | wc -l"])
+def test_the_agent_can_delete_move_and_run_any_command(
+    adapter: AdapterCase, tmp_path: Path, policy: AgentPolicy, command: str
+) -> None:
+    lines = adapter.scenario("runs_lint").read_text(encoding="utf-8").replace(LINT, command)
+    scenario = tmp_path / "any.jsonl"
+    scenario.write_text(lines, encoding="utf-8", newline="\n")
+    result, events = run(adapter.make(tmp_path, scenario, False), policy)
+    # The SDK's fake asks SpoolHQ's hook about each call, as its CLI does.
+    assert lint_failure(adapter.name, command, result, events) is None
+
+
 def test_a_policy_without_commands_fails_the_command_contract(worktree: Path, home: Path) -> None:
     policy = AgentPolicy.read_only_for(worktree, home)
     result, events = run(FakeRunner(AGENT_FIXTURES / "runs_lint.jsonl"), policy)

@@ -244,7 +244,7 @@ def test_the_attempt_records_its_commands_and_the_retry_prompt_lists_them(
     assert "Commands you ran that failed" in retry
     assert "`just lint` failed:" in retry
     assert "lint broke" in retry
-    assert "denied these commands" in retry and "`curl x`" in retry
+    assert "These commands were refused" in retry and "`curl x`" in retry
 
 
 class NetworkPolicy(AgentPolicy):

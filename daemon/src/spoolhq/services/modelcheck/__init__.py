@@ -67,7 +67,7 @@ def check_model(backend: str, model: str | None, base_url: str | None, home: Pat
     with tempfile.TemporaryDirectory(dir=scratch, ignore_cleanup_errors=True) as folder:
         try:
             run_git(["init", "-q"], Path(folder)).check()  # Codex runs only in a repository
-            policy = AgentPolicy.for_worktree(Path(folder), {}, home, git_dir=Path(folder) / ".git")
+            policy = AgentPolicy.for_worktree(Path(folder), home, git_dir=Path(folder) / ".git")
             result = runner.run(
                 PROMPT,
                 policy,

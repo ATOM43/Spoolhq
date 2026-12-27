@@ -873,3 +873,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 867 · A changed version runs the lock command without approval, but not what it could bring along · docs/decisions/runloop.md
 868 · A first `Cargo.lock` is removed in SpoolHQ's own commit and costs no attempt · docs/decisions/runloop.md
 869 · An internal error pauses the run, and the same one twice in a row blocks the ticket · docs/decisions/runloop.md
+870 · Git is read-only for the implementer, and the worktree's `.git` is checked before SpoolHQ uses it again · docs/decisions/agents.md
+871 · `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` is no longer set; the sandbox's own list hides Claude Code's credentials (replaces 98, 172, parts of 93 and 104) · docs/decisions/agents.md
+872 · An implementer runs any command inside the sandbox (replaces 89 and part of 265) · docs/decisions/agents.md
+873 · Cloud logins are denied to agents and gates · docs/decisions/agents.md

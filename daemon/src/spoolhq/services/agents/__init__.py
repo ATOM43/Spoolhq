@@ -2,8 +2,8 @@
 
 A runner runs one coding-agent session in a worktree under an ``AgentPolicy`` and
 returns a ``RunResult``. ``ClaudeCliRunner`` drives the user's own ``claude`` CLI;
-the policy is enforced by Claude Code (restricted mode, an allowlist, the OS sandbox
-and a scrubbed environment) and verified from its stream. ``CodexCliRunner`` drives
+the policy is enforced by Claude Code (restricted mode, no tool but the listed ones, the OS
+sandbox and a scrubbed environment) and verified from its stream. ``CodexCliRunner`` drives
 ``codex exec`` under a per-run permission profile and refuses what Codex can't enforce.
 ``AgentSdkRunner`` runs the Claude Agent SDK with an API key, the same policy layers
 and a ``PreToolUse`` hook. ``FakeRunner`` replays recorded transcripts for tests. This
@@ -11,7 +11,6 @@ package imports no other service. See
 ``docs/agents.md``.
 """
 
-from spoolhq.core.agent_policy import READ_ONLY_GIT
 from spoolhq.services.agents.agent_sdk import AgentSdkRunner
 from spoolhq.services.agents.backends import (
     READ_ONLY_SHELL,
@@ -57,7 +56,6 @@ __all__ = [
     "reads_with_shell",
     "ENDPOINT_NAME",
     "MIN_VERSION",
-    "READ_ONLY_GIT",
     "READ_ONLY_SHELL",
     "AgentEvent",
     "AgentPolicy",

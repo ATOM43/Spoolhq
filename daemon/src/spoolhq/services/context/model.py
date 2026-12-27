@@ -192,7 +192,7 @@ class PreviousAttempt:
     """``commands.lint``, named for a ``format`` failure when no format command is set."""
     denied: tuple[str, ...] = ()
     """Commands a backend reported refusing in a structured field (T98): untrusted agent
-    text. Only a backend with a per-command allowlist (Claude Code, the Agent SDK) has any."""
+    text. A command that asks to leave the sandbox, for one."""
     failed_commands: tuple[FailedCommand, ...] = ()
     interrupted_commands: tuple[InterruptedCommand, ...] = ()
     """Commands the last attempt's agent ran that failed (T98): untrusted output."""

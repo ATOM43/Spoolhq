@@ -35,7 +35,7 @@ A notes file the ticket itself changes is left out, with a line saying so, since
 --allowedTools Read Glob Grep
 ```
 
-No `Bash(…)` rules, no `Edit`, no `Write`. Everything else is as for the implementer ([agents](agents.md)): `--restricted`, `dontAsk` with `--permission-prompts none`, the sandbox settings and the scrubbed environment. Claude Code's `init` message must list **exactly** `Read`, `Glob` and `Grep`: any other tool, or a missing one, stops the run with outcome `error` and `policy not enforced: …`.
+No `Bash`, no `Edit`, no `Write`. Everything else is as for the implementer ([agents](agents.md)): `--restricted`, `dontAsk` with `--permission-prompts none`, the sandbox settings and the scrubbed environment. Claude Code's `init` message must list **exactly** `Read`, `Glob` and `Grep`: any other tool, or a missing one, stops the run with outcome `error` and `policy not enforced: …`.
 
 ## The answer
 

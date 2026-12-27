@@ -104,11 +104,11 @@ def test_codex_shows_what_it_enforces_per_role(
     assert lines[4].startswith("  policy     no: Codex's deny rules for credential files")
     assert lines[5:9] == [
         "  planner      read-only yes, approvals never asked yes, network off yes, "
-        "denied reads no, the shell allowlist no",
+        "denied reads no, commands only inside the sandbox no",
         "  implementer  writes confined to the worktree yes, approvals never asked yes, "
-        "network off yes, denied reads no, the shell allowlist no",
+        "network off yes, denied reads no, commands only inside the sandbox no",
         "  reviewer     read-only yes, approvals never asked yes, network off yes, "
-        "denied reads no, the shell allowlist no",
+        "denied reads no, commands only inside the sandbox no",
         "  warning    as reviewer or planner it can run read-only shell commands",
     ]
     # The test home is under pytest's temp folder.

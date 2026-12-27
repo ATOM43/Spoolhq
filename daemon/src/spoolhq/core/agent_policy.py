@@ -6,7 +6,7 @@ They live in ``core`` because those packages must not import another service.
 
 from collections.abc import Collection, Mapping
 
-# The git commands an agent may run: they read the repository and change nothing.
+# The git commands the prompt names: they read the repository, and git is read-only.
 READ_ONLY_GIT: tuple[str, ...] = ("git status", "git diff", "git log", "git show")
 
 # The environment variables a child process (the agent, a gate) may inherit.

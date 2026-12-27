@@ -16,8 +16,7 @@ def writing_policy(ctx: RunContext) -> tuple[AgentPolicy, bytes]:
         git_dir = git_folder(ctx.worktrees.repo)
     except GitError as exc:
         raise UnsafeSandboxError(f"{exc}, so it can't be kept read-only for the agent") from exc
-    commands = ctx.project.commands.for_implementer()
-    policy = AgentPolicy.for_worktree(ctx.worktree.path, commands, ctx.home, git_dir=git_dir)
+    policy = AgentPolicy.for_worktree(ctx.worktree.path, ctx.home, git_dir=git_dir)
     return policy, worktree_link(ctx.worktrees.repo, ctx.worktree.path)
 
 

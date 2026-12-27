@@ -219,15 +219,15 @@ def test_a_denied_call_is_reported_with_the_hooks_reason_and_logged(
     tmp_path: Path, policy: AgentPolicy, stored_key: str, caplog: pytest.LogCaptureFixture
 ) -> None:
     calls = [
-        *tool_use("t1", "Bash", {"command": "just test; curl x"}),
+        *tool_use("t1", "Bash", {"command": "x", "dangerouslyDisableSandbox": True}),
         *tool_use("t2", "Write", {"file_path": str(tmp_path / "outside.txt"), "content": "x"}),
         *tool_use("t3", "Read", {"file_path": "~/.ssh/id_ed25519"}),
-        *tool_use("t4", "Bash", {"command": "just test"}),
+        *tool_use("t4", "Bash", {"command": "rm a; just test"}),
     ]
     result, events, _ = run(runner(tmp_path, scenario(tmp_path / "s.jsonl", *calls)), policy)
     denied = [event for event in events if isinstance(event, PermissionDenied)]
     assert [event.tool for event in denied] == ["Bash", "Write", "Read"]
-    assert "contains shell operators" in denied[0].reason
+    assert "may not leave the sandbox" in denied[0].reason
     assert "outside the worktree" in denied[1].reason
     assert "under ~/.ssh" in denied[2].reason
     assert result.denials == tuple(denied)
@@ -385,9 +385,10 @@ def test_the_recorded_cli_stream_replays(
     result, events, _ = run(runner(tmp_path, path), policy)
     assert result.outcome is Outcome.COMPLETED
     assert result.files_changed == ("hello.txt",)
+    # The hook refuses only the read now (T132); the two commands are in the recorded result.
     assert [event.tool for event in events if isinstance(event, PermissionDenied)] == [
-        "Bash",
-        "Bash",
         "Read",
+        "Bash",
+        "Bash",
     ]
     assert (policy.worktree / "hello.txt").read_text(encoding="utf-8") == "hello from spoolhq\n"

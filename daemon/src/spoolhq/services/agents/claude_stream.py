@@ -34,9 +34,8 @@ logger = logging.getLogger(__name__)
 
 BACKEND_NAME = "claude-code-cli"
 CLAUDE_TOOLS: tuple[str, ...] = ("Read", "Edit", "Write", "Glob", "Grep", "Bash")
-"""The built-in tools a Claude Code agent gets (``--tools``)."""
-FILE_TOOLS: tuple[str, ...] = ("Read", "Edit", "Write", "Glob", "Grep")
-"""The tools approved as a whole (``--allowedTools``); Bash only through command rules."""
+"""The built-in tools a Claude Code agent gets (``--tools``), all approved as
+a whole (``--allowedTools``): what bounds Bash is the sandbox."""
 READ_ONLY_TOOLS: tuple[str, ...] = ("Read", "Glob", "Grep")
 """The only tools a read-only agent (the reviewer) gets, all approved as a whole."""
 PERMISSION_MODE = "dontAsk"

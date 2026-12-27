@@ -24,6 +24,4 @@ def user_home(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def policy(worktree: Path, home: Path) -> AgentPolicy:
-    return AgentPolicy.for_worktree(
-        worktree, STACK_COMMANDS, home, git_dir=worktree.parent / "main" / ".git"
-    )
+    return AgentPolicy.for_worktree(worktree, home, git_dir=worktree.parent / "main" / ".git")

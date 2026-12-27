@@ -597,9 +597,7 @@ def test_exit_without_result_reports_code_and_stderr(tmp_path: Path, policy: Age
 @pytest.mark.integration
 def test_worktree_overlapping_the_home_is_refused(tmp_path: Path, home: Path) -> None:
     user_home = tmp_path / "user-home"
-    policy = AgentPolicy.for_worktree(
-        user_home, {"test": "just test"}, home, git_dir=home.parent / "main" / ".git"
-    )
+    policy = AgentPolicy.for_worktree(user_home, home, git_dir=home.parent / "main" / ".git")
     with pytest.raises(PolicyError, match="must not contain the home folder"):
         run(runner(tmp_path, user_home=user_home), policy)
     assert not (tmp_path / "record.json").exists()

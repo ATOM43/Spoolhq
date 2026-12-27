@@ -2,7 +2,7 @@
 
 The SDK drives the Claude Code CLI it bundles. SpoolHQ starts that CLI with the same
 policy layers as the ``claude-code-cli`` adapter (``claude_config``: restricted mode, the
-allowlist, the OS sandbox, a scrubbed environment), plus ``--bare`` and no setting
+tool list, the OS sandbox, a scrubbed environment), plus ``--bare`` and no setting
 sources, so neither a stored claude.ai login nor the user's ``~/.claude`` settings and
 hooks are read. On top, a ``PreToolUse`` hook (``check_tool``) checks every tool call on
 its parsed arguments and denies what the role may not do. The key comes from
@@ -12,7 +12,6 @@ See ``docs/agents.md``.
 
 import logging
 import os
-import shlex
 import shutil
 import sys
 import tempfile
@@ -51,7 +50,6 @@ from spoolhq.services.agents.endpoint import KEYRING_SERVICE, endpoint_token, mi
 from spoolhq.services.agents.images import prompt_with_images
 from spoolhq.services.agents.login import probe
 from spoolhq.services.agents.model import (
-    FORBIDDEN_COMMAND_CHARS,
     AgentPolicy,
     BackendInfo,
     Budget,
@@ -128,8 +126,8 @@ def check_tool(policy: AgentPolicy, home: Path, name: str, tool_input: Any) -> s
     """Why the agent under ``policy`` may not make this tool call, or None if it may.
 
     File tools must stay inside the worktree and off the denied paths (reads too);
-    Bash runs only an allowlisted command, checked on its parsed argument list. Anything
-    else (web, MCP, subagents) is refused.
+    Bash runs any command, but never outside the sandbox. Anything else (web, MCP,
+    subagents) is refused.
     """
     if name not in requested_tools(policy):
         return f"{name} is not allowed for the {policy.role}"
@@ -138,7 +136,8 @@ def check_tool(policy: AgentPolicy, home: Path, name: str, tool_input: Any) -> s
     if name == "Bash":
         if tool_input.get("dangerouslyDisableSandbox"):
             return "commands may not leave the sandbox"
-        return check_command(policy, tool_input.get("command"))
+        command = tool_input.get("command")
+        return None if isinstance(command, str) and command.strip() else "the command is empty"
     if name == "Glob":
         pattern = tool_input.get("pattern")
         if not isinstance(pattern, str) or not relative_pattern(pattern):
@@ -173,25 +172,6 @@ def check_path(policy: AgentPolicy, home: Path, raw: str) -> str | None:
     if path != worktree and worktree not in path.parents:
         return f"{raw} is outside the worktree"
     return None
-
-
-def check_command(policy: AgentPolicy, command: Any) -> str | None:
-    """Why ``command`` isn't one of the policy's commands (plus arguments), or None."""
-    if not isinstance(command, str) or not command.strip():
-        return "the command is empty"
-    if any(char in FORBIDDEN_COMMAND_CHARS for char in command):
-        return f"{command!r} contains shell operators or wildcards"
-    try:
-        argv = shlex.split(command)
-    except ValueError:
-        return f"{command!r} cannot be parsed"
-    for allowed in policy.commands:
-        prefix = shlex.split(allowed)
-        if argv[: len(prefix)] == prefix:
-            if prefix[0] == "git" and any(arg.startswith("--output") for arg in argv):
-                return f"{command!r} would write a file"
-            return None
-    return f"{command!r} is not on the allowlist: {', '.join(policy.commands) or 'nothing'}"
 
 
 def make_hook(policy: AgentPolicy, home: Path, on_denied: Denied) -> HookMatcher:

@@ -78,7 +78,7 @@ Each run works in its own git worktree, `~/.spoolhq/worktrees/<project>/<ticket>
 uv run --directory daemon spool worktrees list my-app      # ticket, branch, path, state (ok, missing folder, ...)
 ```
 
-Agents run through your own installed [Claude Code](https://code.claude.com/docs/en/setup) CLI (2.1.259 or newer, logged in with `claude auth login`), confined to the ticket's worktree by Claude Code's restricted mode, an allowlist of the project's commands, the OS sandbox with no network and a scrubbed environment ([agents](docs/agents.md)). Native Windows is not supported (use WSL2); on Linux the sandbox needs `bubblewrap` and `socat` (`sudo dnf install bubblewrap socat` on Fedora). To check:
+Agents run through your own installed [Claude Code](https://code.claude.com/docs/en/setup) CLI (2.1.259 or newer, logged in with `claude auth login`), confined to the ticket's worktree by Claude Code's restricted mode, the OS sandbox with no network and read-only git, and a scrubbed environment ([agents](docs/agents.md)). Native Windows is not supported (use WSL2); on Linux the sandbox needs `bubblewrap` and `socat` (`sudo dnf install bubblewrap socat` on Fedora). To check:
 
 ```sh
 uv run --directory daemon spool agents      # installed, version, login and billing, policy enforceable

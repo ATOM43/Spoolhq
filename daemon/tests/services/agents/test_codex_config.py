@@ -11,12 +11,12 @@ import pytest
 from spoolhq.core.denied_paths import CREDENTIAL_PATHS
 from spoolhq.services.agents import AgentPolicy
 from spoolhq.services.agents.codex_config import (
-    ALLOWLIST,
     APPROVALS,
     DENIED_READS,
     EXTRA_FEATURES_OFF,
     NETWORK,
     READ_ONLY,
+    SANDBOXED,
     WRITES,
     build_argv,
     child_env,
@@ -177,7 +177,7 @@ def test_paths_are_quoted_for_toml(tmp_path: Path) -> None:
     # Quotes and backslashes come through CODEX_HOME; Windows folder names can't hold quotes.
     worktree = tmp_path / "tree with spaces"
     worktree.mkdir()
-    policy = AgentPolicy.for_worktree(worktree, {}, tmp_path / "spool-home")
+    policy = AgentPolicy.for_worktree(worktree, tmp_path / "spool-home")
     odd = with_codex_home(policy, {"CODEX_HOME": 'C:\\Users\\me\\"codex"'}, **ELSEWHERE)
     profile = profile_of(build_argv(["codex"], odd))
     assert profile["filesystem"]['C:\\Users\\me\\"codex"'] == "deny"
@@ -226,7 +226,7 @@ def test_a_read_only_profile_can_read_codex_itself(
     release = str(install_dir(exe))
     profile = profile_of(build_argv([exe], AgentPolicy.read_only_for(worktree, home)))
     assert profile["filesystem"][release] == "read"
-    writing = profile_of(build_argv([exe], AgentPolicy.for_worktree(worktree, {}, home)))
+    writing = profile_of(build_argv([exe], AgentPolicy.for_worktree(worktree, home)))
     assert release not in writing["filesystem"]
 
 
@@ -258,9 +258,9 @@ def test_child_env_is_an_allowlist() -> None:
 def test_every_part_is_enforced_with_the_sandbox() -> None:
     parts = policy_parts(sandbox=True, denied_reads=True)
     assert parts == {
-        "planner": dict.fromkeys((READ_ONLY, APPROVALS, NETWORK, DENIED_READS, ALLOWLIST), True),
-        "implementer": dict.fromkeys((WRITES, APPROVALS, NETWORK, DENIED_READS, ALLOWLIST), True),
-        "reviewer": dict.fromkeys((READ_ONLY, APPROVALS, NETWORK, DENIED_READS, ALLOWLIST), True),
+        "planner": dict.fromkeys((READ_ONLY, APPROVALS, NETWORK, DENIED_READS, SANDBOXED), True),
+        "implementer": dict.fromkeys((WRITES, APPROVALS, NETWORK, DENIED_READS, SANDBOXED), True),
+        "reviewer": dict.fromkeys((READ_ONLY, APPROVALS, NETWORK, DENIED_READS, SANDBOXED), True),
     }
 
 
@@ -278,7 +278,7 @@ def test_a_missing_part_is_refused_by_name(
     sandbox: bool, denied_reads: bool, role: str, part: str, worktree: Path, home: Path
 ) -> None:
     if role == "implementer":
-        policy = AgentPolicy.for_worktree(worktree, {}, home)
+        policy = AgentPolicy.for_worktree(worktree, home)
     else:
         policy = AgentPolicy.read_only_for(worktree, home, role=role)
     parts = policy_parts(sandbox=sandbox, denied_reads=denied_reads)
@@ -289,7 +289,7 @@ def test_a_missing_part_is_refused_by_name(
 
 
 def test_each_part_is_checked(policy: AgentPolicy) -> None:
-    for part in (WRITES, APPROVALS, NETWORK, DENIED_READS, ALLOWLIST):
+    for part in (WRITES, APPROVALS, NETWORK, DENIED_READS, SANDBOXED):
         parts = policy_parts(sandbox=True, denied_reads=True)
         parts["implementer"][part] = False
         message = refusal(policy, parts)
@@ -398,3 +398,10 @@ def test_an_endpoint_wins_over_a_base_url(policy: AgentPolicy) -> None:
     argv = build_argv(["codex"], policy, base_url="http://localhost:1/v1", endpoint=ENDPOINT)
     assert 'model_provider="spoolhq"' not in argv
     assert 'model_provider="spoolhq_local-llm"' in argv
+
+
+def test_cloud_logins_are_denied(policy: AgentPolicy) -> None:
+    text = " ".join(build_argv(["codex"], policy))
+    for name in ("~/.config/gcloud", "~/.azure", "~/.okta", "~/.vault-token", "~/.terraformrc"):
+        assert f'{json.dumps(name)}="deny"' in text
+    assert '"~/.terraform.d/credentials.tfrc.json"="deny"' in text

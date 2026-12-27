@@ -9,7 +9,6 @@ from typing import Any
 import pytest
 
 from spoolhq.services.agents import AgentPolicy, Budget, FakeRunner, RunResult
-from spoolhq.services.agents.claude_config import build_argv
 from spoolhq.services.gates import GateRun, GateStatus
 from spoolhq.services.gates.output import EXCERPTS_TOTAL, _priority, build_excerpt
 from spoolhq.services.projects import Budget as ProjectBudget
@@ -463,24 +462,15 @@ def test_next_kind(
     assert next_kind(attempts) == expected
 
 
-def test_the_implementer_may_not_run_installs(
+def test_the_implementer_isnt_told_the_install_command(
     make_loop: LoopFactory, transcripts: Transcripts
 ) -> None:
     loop, _ = make_loop([transcripts.implement()], [transcripts.review("approve")])
 
     run_once(loop)
 
-    prompt, policy = loop.agents.implementer.calls[0]  # type: ignore[attr-defined]
-    argv = build_argv(
-        ["claude"],
-        policy,
-        Budget(max_turns=1, max_usd=None, max_tokens=None),
-        billing="subscription",
-    )
-    rules = " ".join(argv)
-    assert "Bash(just install" not in rules
-    assert "Bash(just lint)" in rules and "Bash(just test *)" in rules
-    assert "just install" not in prompt  # not offered in the prompt either
+    prompt, _ = loop.agents.implementer.calls[0]  # type: ignore[attr-defined]
+    assert "just lint" in prompt and "just install" not in prompt
 
 
 # Gate feedback (T54) ------------------------------------------------------------------

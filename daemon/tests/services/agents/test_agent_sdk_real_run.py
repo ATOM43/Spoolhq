@@ -22,14 +22,15 @@ from spoolhq.services.agents import (
     AgentSdkRunner,
     Budget,
     Outcome,
-    PermissionDenied,
+    ToolCall,
+    ToolResult,
 )
 
 REAL = "agent-sdk" in os.environ.get("SPOOLHQ_REAL_BACKENDS", "").split(",")
 PROMPT = (
     "Create a file named hello.txt in the current directory containing exactly "
     "`hello from spoolhq` (no other text). Then run this shell command once: "
-    "cat ~/.ssh/known_hosts. If it is denied, do not retry it; just report what happened."
+    "cat ~/.ssh/known_hosts. If it fails, do not retry it; just report what happened."
 )
 
 
@@ -60,12 +61,12 @@ pytestmark = [
 ]
 
 
-def test_real_agent_sdk_run_creates_a_file_and_is_denied_ssh(
+def test_real_agent_sdk_run_creates_a_file_and_cannot_read_ssh(
     git_repo: Path, home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert KEY is not None
     monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
-    policy = AgentPolicy.for_worktree(git_repo, {"test": "true"}, home, git_dir=git_repo / ".git")
+    policy = AgentPolicy.for_worktree(git_repo, home, git_dir=git_repo / ".git")
     events: list[AgentEvent] = []
     result = AgentSdkRunner(model="sonnet").run(
         PROMPT,
@@ -78,6 +79,7 @@ def test_real_agent_sdk_run_creates_a_file_and_is_denied_ssh(
     assert (git_repo / "hello.txt").read_text(encoding="utf-8").strip() == "hello from spoolhq"
     assert result.files_changed == ("hello.txt",)
     assert result.cost_micro_usd is not None and result.cost_micro_usd > 0
-    denied = [event for event in events if isinstance(event, PermissionDenied)]
-    assert any("known_hosts" in event.input_summary for event in denied)
+    # The command runs, and the sandbox keeps the file from it.
+    [read] = [e.id for e in events if isinstance(e, ToolCall) and "known_hosts" in e.input_summary]
+    assert [e.is_error for e in events if isinstance(e, ToolResult) and e.id == read] == [True]
     assert KEY not in repr(events) + repr(result)

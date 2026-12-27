@@ -14,49 +14,27 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Literal
 
-from spoolhq.core.agent_policy import READ_ONLY_GIT
 from spoolhq.core.denied_paths import CREDENTIAL_PATHS, home_denials, tool_logins
 from spoolhq.core.tokens import weighted_tokens
-
-# Characters that would let one allowlisted command become several, redirect output,
-# expand variables or match more than the command itself in a permission rule.
-FORBIDDEN_COMMAND_CHARS = frozenset(";&|<>$`()*?[]{}\\\n\r")
 
 Billing = Literal["subscription", "api", "unknown"]
 LoginSource = Literal["saved", "oauth_token", "api_key"]
 
 
 class PolicyError(ValueError):
-    """The policy cannot be built: a stack command or the worktree is not acceptable."""
-
-
-def check_command(field_name: str, command: str) -> str:
-    """Return ``command`` if it is safe to turn into permission rules, else raise."""
-    if not command.strip():
-        raise PolicyError(f"{field_name}: must not be empty")
-    if any(char in FORBIDDEN_COMMAND_CHARS for char in command):
-        raise PolicyError(
-            f"{field_name}: {command!r} contains shell operators or wildcards; use a plain command"
-        )
-    if command != command.strip():
-        raise PolicyError(
-            f"{field_name}: {command!r} has leading or trailing spaces; use a plain command"
-        )
-    return command
+    """The policy cannot be built: the worktree is not acceptable."""
 
 
 @dataclass(frozen=True)
 class AgentPolicy:
-    """What an agent may do: edit files in ``worktree`` and run the listed commands.
+    """What an agent may do: edit files in ``worktree`` and run any command there, inside
+    the backend's sandbox, or only read (``read_only``).
 
-    Build it with ``for_worktree``, which validates the commands.
+    Build it with ``for_worktree`` or ``read_only_for``.
     """
 
     worktree: Path
     """Absolute path of the folder the agent works in."""
-    allowed_commands: tuple[str, ...]
-    """The project's stack commands (``just test``), validated."""
-    read_only_git: tuple[str, ...]
     denied_read_paths: tuple[str, ...]
     """Paths the sandbox denies reads of (``~/.ssh``, …, the SpoolHQ home)."""
     network_domains: tuple[str, ...] = ()
@@ -83,35 +61,21 @@ class AgentPolicy:
 
     @classmethod
     def for_worktree(
-        cls,
-        worktree: Path,
-        commands: Mapping[str, str],
-        home: Path,
-        *,
-        git_dir: Path | None = None,
+        cls, worktree: Path, home: Path, *, git_dir: Path | None = None
     ) -> "AgentPolicy":
-        """The policy for an agent in ``worktree`` that may run ``commands``.
+        """The policy for an agent that writes in ``worktree`` and runs commands there.
 
-        ``commands`` is ``project.yaml``'s ``commands`` (``{"test": "just test"}``);
         ``home`` is the SpoolHQ home folder, whose token the agent must never read;
         ``git_dir`` the repository's common git folder, from SpoolHQ's own git code.
-        Raises PolicyError naming the field of the first bad command.
         """
         if not worktree.is_absolute():
             raise PolicyError(f"worktree must be an absolute path, got {str(worktree)!r}")
         if home.resolve() == worktree.resolve() or worktree.resolve() in home.resolve().parents:
             raise PolicyError(f"worktree {worktree} must not contain the SpoolHQ home {home}")
-        allowed: list[str] = []
-        for name, command in commands.items():
-            check_command(f"commands.{name}", command)
-            if command not in allowed:
-                allowed.append(command)
         git_paths = () if git_dir is None else (git_dir.resolve(), worktree.resolve() / ".git")
         return cls(
             worktree=worktree,
             git_paths=tuple(dict.fromkeys(git_paths)),
-            allowed_commands=tuple(allowed),
-            read_only_git=READ_ONLY_GIT,
             denied_read_paths=(*CREDENTIAL_PATHS, *home_denials(home, worktree)),
         )
 
@@ -120,11 +84,11 @@ class AgentPolicy:
         """The policy for an agent (the reviewer or the planner) that may only read files
         in ``worktree``.
 
-        It runs no commands, so it has no Bash rules; the sandbox settings and the
-        deny list are the same as for a writing agent.
+        It runs no commands: it has no Bash. The sandbox settings and the deny list are
+        the same as for a writing agent.
         """
-        policy = cls.for_worktree(worktree, {}, home)
-        return dataclasses.replace(policy, read_only_git=(), read_only=True, role=role)
+        policy = cls.for_worktree(worktree, home)
+        return dataclasses.replace(policy, read_only=True, role=role)
 
     def with_tools(self, scratch: Path, homes: Mapping[str, Path]) -> "AgentPolicy":
         """This policy with its writable ``scratch_dir`` and the read-only ``tool_homes``,
@@ -136,11 +100,6 @@ class AgentPolicy:
             tool_homes=dict(homes),
             denied_read_paths=(*self.denied_read_paths, *logins),
         )
-
-    @property
-    def commands(self) -> tuple[str, ...]:
-        """Every command the agent may run: stack commands, then read-only git."""
-        return (*self.allowed_commands, *self.read_only_git)
 
     @property
     def has_network(self) -> bool:
@@ -156,10 +115,6 @@ class AgentPolicy:
             return env
         uv = {"UV_OFFLINE": "1", "UV_FROZEN": "1", "UV_CACHE_DIR": str(self.scratch_dir)}
         return {**env, **uv, "CARGO_NET_OFFLINE": "true"}
-
-    def bash_rules(self) -> tuple[str, ...]:
-        """Two permission rules per command: exact (``Bash(just test)``) and prefix."""
-        return tuple(rule for cmd in self.commands for rule in (f"Bash({cmd})", f"Bash({cmd} *)"))
 
 
 @dataclass(frozen=True)

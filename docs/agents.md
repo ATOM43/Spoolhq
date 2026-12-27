@@ -105,7 +105,7 @@ Without its own credential, an agent CLI pointed at a custom `base_url` would se
   custom endpoint https://llm.example.com needs its own token; run spool secrets set endpoint:claude-code-cli
   ```
 
-For Claude Code the token becomes `ANTHROPIC_AUTH_TOKEN`, which outranks the saved claude.ai login; Claude Code keeps that login on the machine but doesn't send it ([authentication precedence](https://code.claude.com/docs/en/authentication#authentication-precedence), [subscriptions and gateways](https://code.claude.com/docs/en/llm-gateway#subscriptions-and-gateways)). `ANTHROPIC_API_KEY` is never passed with a custom endpoint, and `claude auth status` isn't consulted: the login line of `detect()` reads `endpoint token` and billing is `unknown`. `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` keeps the token out of the agent's commands.
+For Claude Code the token becomes `ANTHROPIC_AUTH_TOKEN`, which outranks the saved claude.ai login; Claude Code keeps that login on the machine but doesn't send it ([authentication precedence](https://code.claude.com/docs/en/authentication#authentication-precedence), [subscriptions and gateways](https://code.claude.com/docs/en/llm-gateway#subscriptions-and-gateways)). `ANTHROPIC_API_KEY` is never passed with a custom endpoint, and `claude auth status` isn't consulted: the login line of `detect()` reads `endpoint token` and billing is `unknown`. The sandbox keeps the token out of the agent's commands.
 
 `spool agents` ends with a `graphify` block: whether Graphify, which builds the code map, is installed and its version, with a warning for a version other than the tested 0.9.92 ([code graph](codegraph.md)). `spool agents --project <name>` prints the backend, model and endpoint of each role, then `ready` or `not ready:` with [the problem](#is-a-role-ready):
 
@@ -237,13 +237,13 @@ Never edit the GGUF. The patched template belongs with the server's configuratio
 | Layer | What it does | Enforced by |
 | --- | --- | --- |
 | 1. `--restricted` | Removes the command-running tools unless `--tools` names them, confines the built-in file tools to the worktree, loads only managed settings and `--settings` (a repository's `.claude/settings.json` and its hooks are never loaded), refuses `bypassPermissions`. | Claude Code |
-| 2. An allowlist | `--permission-mode dontAsk` with `--permission-prompts none`: nothing that isn't pre-approved runs, and denials are reported as `permission_denied` messages and in the result's `permission_denials`. `--disallowedTools WebFetch WebSearch mcp__*` and `--strict-mcp-config` remove web and MCP tools. | Claude Code |
-| 3. The OS sandbox | Bash commands run in bubblewrap (Linux) or Seatbelt (macOS): writes only to the worktree, a temp folder and the main repository's `.git` (not its `hooks/` or `config`), no network, and the credential files below denied. | The operating system, configured by Claude Code |
-| 4. A scrubbed environment | The `claude` process gets only allowlisted variables, plus `SPOOLHQ_IN_RUN=1`; Claude Code removes its own credentials from the commands it runs. | SpoolHQ (`child_env`) and Claude Code |
+| 2. A tool list | `--permission-mode dontAsk` with `--permission-prompts none`: no tool that isn't pre-approved runs, and denials are reported as `permission_denied` messages and in the result's `permission_denials`. `--disallowedTools WebFetch WebSearch mcp__*` and `--strict-mcp-config` remove web and MCP tools. | Claude Code |
+| 3. The OS sandbox | Bash commands run in bubblewrap (Linux) or Seatbelt (macOS): writes only to the worktree and the temp folders below, [git read-only](#git-is-read-only), no network, and the credential files below denied. It is the only limit on which commands run. | The operating system, configured by Claude Code |
+| 4. A scrubbed environment | The `claude` process gets only allowlisted variables, plus `SPOOLHQ_IN_RUN=1`; the sandbox removes Claude Code's own credentials from the commands it runs (`sandbox.credentials.envVars`). | SpoolHQ (`child_env`) and Claude Code |
 
 SpoolHQ never passes `--dangerously-skip-permissions` or `bypassPermissions`; a test fails if either appears in `services/agents/` outside comments and docstrings.
 
-**Checking it took effect.** The first message of every run is `system`/`init`. If it lists any tool that wasn't requested (anything outside `--tools`, any `mcp__*`, `WebFetch` or `WebSearch`) or a permission mode other than `dontAsk`, the parser raises `PolicyViolation` and the adapter stops the run with outcome `error` and `policy not enforced: …`. A message before `init` is a violation too. One exception: with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`, Claude Code 2.1.302 forces and reports the `default` mode; with `--permission-prompts none` every call that would prompt there is denied as in `dontAsk`, so the adapter also accepts `default` (DECISIONS 98), but only when that variable is `1` in the environment actually passed to `claude` and `--permission-prompts none` is on its command line (`permission_modes(env, argv)`); otherwise `default` is a violation too. Every other mode stops the run.
+**Checking it took effect.** The first message of every run is `system`/`init`. If it lists any tool that wasn't requested (anything outside `--tools`, any `mcp__*`, `WebFetch` or `WebSearch`) or a permission mode other than `dontAsk`, the parser raises `PolicyViolation` and the adapter stops the run with outcome `error` and `policy not enforced: …`. A message before `init` is a violation too.
 
 ### The command line
 
@@ -253,7 +253,7 @@ Built as a list (`build_argv`), in this order; the prompt goes on stdin, never i
 claude -p --output-format stream-json --verbose --restricted --setting-sources=
   --permission-mode dontAsk --permission-prompts none
   --tools Read,Edit,Write,Glob,Grep,Bash
-  --allowedTools Read Edit Write Glob Grep <Bash rules…>
+  --allowedTools Read Edit Write Glob Grep Bash
   --disallowedTools WebFetch WebSearch mcp__*
   --strict-mcp-config --no-session-persistence
   --max-turns <n> [--max-budget-usd <x>, API billing only] [--model <m>]
@@ -266,15 +266,18 @@ claude -p --output-format stream-json --verbose --restricted --setting-sources=
 {"sandbox": {"enabled": true, "failIfUnavailable": true, "allowUnsandboxedCommands": false,
              "autoAllowBashIfSandboxed": false,
              "network": {"allowedDomains": [], "strictAllowlist": true},
-             "credentials": {"files": [{"path": "~/.ssh", "mode": "deny"}, …]}},
+             "credentials": {"files": [{"path": "~/.ssh", "mode": "deny"}, …],
+                             "envVars": [{"name": "ANTHROPIC_API_KEY", "mode": "deny"}, …]},
+             "filesystem": {"allowWrite": ["<per-run cache folder>"],
+                            "denyWrite": ["<repository>/.git", "<worktree>/.git"]}},
  "disableAllHooks": true}
 ```
 
-`autoAllowBashIfSandboxed` defaults to `true` in Claude Code, which would approve every sandboxed command whether or not it is on the allowlist, so it is set to `false`.
+`autoAllowBashIfSandboxed` defaults to `true` in Claude Code; it is set to `false`, so commands are approved by the plain `Bash` rule of a writing role and by nothing else. There are no `excludedCommands`, which would run outside the sandbox.
 
 ## Read-only policies
 
-The reviewer ([review](review.md)) and the planner ([planner](planner.md)) read code but must not change it or run anything; the planner's working folder is the project's repository. `AgentPolicy.read_only_for(worktree, home)` builds a policy with `read_only=True`, no stack commands and no git commands; the deny list is the same. For it the adapter passes `--tools Read,Glob,Grep` and `--allowedTools Read Glob Grep`, with no `Bash(…)` rules, no `Edit` and no `Write`, and `init` must list exactly those three tools: any other, or a missing one, is a policy violation (`policy not enforced: …`). `--restricted`, `dontAsk`, the sandbox settings and the scrubbed environment stay as for a writing policy, whose command line is unchanged.
+The reviewer ([review](review.md)) and the planner ([planner](planner.md)) read code but must not change it or run anything; the planner's working folder is the project's repository. `AgentPolicy.read_only_for(worktree, home)` builds a policy with `read_only=True`, no commands at all; the deny list is the same. For it the adapter passes `--tools Read,Glob,Grep` and `--allowedTools Read Glob Grep`, with no `Bash`, no `Edit` and no `Write`, and `init` must list exactly those three tools: any other, or a missing one, is a policy violation (`policy not enforced: …`). `--restricted`, `dontAsk`, the sandbox settings (but for `denyWrite`) and the scrubbed environment stay as for a writing policy.
 
 ## Reference images
 
@@ -309,20 +312,43 @@ SPOOLHQ_REAL_BACKENDS=claude uv run --directory daemon pytest --no-cov -s tests/
 SPOOLHQ_REAL_BACKENDS=agent-sdk uv run --directory daemon pytest --no-cov -s tests/services/agents/test_real_images.py
 ```
 
-## The allowlist
+## Any command, inside the sandbox
 
-The implementer may run the project's stack commands from `project.yaml` except `install` (`lint`, `test` and any others it defines) and read-only git. Installs run only in the gates, outside the sandbox, where the network is available (`Commands.for_implementer()`); its prompt doesn't list `install` either. The read-only git commands are `git status`, `git diff`, `git log`, `git show`. Each becomes two permission rules: exact (`Bash(just test)`) and prefix (`Bash(just test *)`, which allows `just test -k foo`). The file tools `Read`, `Edit`, `Write`, `Glob` and `Grep` are allowed as a whole; layer 1 confines them to the worktree.
+An implementer may run any command: search, move and delete files, one test, a small script, a pipe. Until T132 Claude Code and the Agent SDK compared each command with a list (the project's commands and four git ones). That was no boundary, since `just test` runs code the agent wrote, and it cost turns and left deleted files behind as empty ones. Now the plain rule `Bash` is in `--allowedTools` and the sandbox decides what a command can do, as with Codex. Read-only roles have no Bash.
 
-A stack command is refused with `PolicyError` if it contains any of `; & | < > $ ` ( ) * ? [ ] { } \`, a newline, or leading or trailing spaces, because it would widen the rules:
+The policy part is called `commands only inside the sandbox` on every backend, and one that can't enforce it is refused. The project's own commands are still checked where they are set: `project.yaml` refuses shell syntax in them ([gates](gates.md)).
 
-```text
-commands.test: 'just test; rm -rf ~' contains shell operators or wildcards; use a plain command
-commands.lint: ' just lint' has leading or trailing spaces; use a plain command
+| A command can | A command can't |
+| --- | --- |
+| write, move and delete in the worktree | write anywhere else but the temp folders below: not your home folder, not the main repository's files |
+| read most of the disk | read the [denied logins](#the-credential-deny-list) and the SpoolHQ home, or see Claude Code's key or token |
+| read git: `status`, `diff`, `log`, `show` | commit, stage, stash, or make or move a branch |
+| use the project's installed packages, offline | reach the network, `localhost` of your machine included |
+
+**What it doesn't protect against.** A command can read files that aren't on the deny list and copy them into the worktree, where they show up in the diff ([known limits](#known-limits)). It can also delete or break anything in the worktree itself, such as installed packages; the gates install again and judge the result. What an attempt deletes is caught as before: a deleted test by the [test guard](gates.md#test-guard), acceptance cases by [their gate's rules](gates.md) and notes files by the [diff guard](integration.md#the-diff-guard).
+
+### Git is read-only
+
+Claude Code's sandbox lets commands write the main repository's git folder by default when the agent works in a linked worktree. Its documentation warns about that (["Git data written inside the sandbox"](https://code.claude.com/docs/en/sandbox-reference.md), [sandboxing](https://code.claude.com/docs/en/sandboxing.md)): a command could move `main`, or leave configuration that git later runs outside the sandbox. So a writing role's settings have `denyWrite` for two absolute paths, links resolved: the repository's common git folder and the worktree's own `.git` file. A deny wins over every allowed folder. SpoolHQ commits what the attempt left, deletions and moves included.
+
+- The common folder comes from SpoolHQ's own git code (`git_folder`), asked of the main repository before the agent starts, never from the worktree. If it can't be found no agent starts and the run pauses with the reason; the adapters themselves refuse a writing policy without it.
+- After each attempt, on every backend, SpoolHQ checks the worktree's `.git` before it runs any git command there: a regular file, not a link, with the content it had. If not, the attempt ends, the ticket blocks with `The worktree's .git was changed: …` and no git command runs in that folder; discard the ticket to start again. A run that goes on after a pause or a crash is checked first too: `.git` must lead to the folder the repository keeps for this worktree, and that folder back to it (`services/git/link.py`, `runloop/gitlink.py`).
+
+### Why not Claude Code's own scrub
+
+Until T132 SpoolHQ set `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` to keep Claude Code's key and token from the agent's commands. On Linux that variable also changes the sandbox: 2.1.316 and 2.1.358 then mount all of `/home`, `/tmp` and `/run` writable, so a command could write in your home folder and in the main repository. Denying those folders instead makes the worktree read-only as well. So the variable is not set, and `sandbox.credentials.envVars` removes `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_AUTH_TOKEN` from the commands. Checked with 2.1.259, 2.1.316 and 2.1.358: none of them is in a command's environment or in `/proc`, and `init` reports `dontAsk`, the only mode SpoolHQ accepts.
+
+### The real check
+
+`tests/services/agents/test_real_sandbox.py` lets a real model run fourteen commands in a linked worktree of a throwaway repository, with a throwaway home folder and a fake login. `rm`, `mv`, `FOO=bar …`, a pipe, a Python script, `git status` and `git diff` must work. Writing in the home folder and in the main repository, `git commit`, `git update-ref` on `main`, deleting `.git`, a network request and reading the fake login must fail, and the main repository and its `.git` must be byte for byte the same afterwards. It passed on 2026-12-27 with Claude Code 2.1.358 on Linux, in one model run. macOS and the Agent SDK with a real key have not been checked.
+
+```sh
+SPOOLHQ_REAL_BACKENDS=claude uv run --directory daemon pytest --no-cov -s tests/services/agents/test_real_sandbox.py
 ```
 
 ## The sandbox is required
 
-Because the agent writes the tests that `just test` runs, the allowlist alone is not a boundary: an allowed command runs whatever code the agent put in the worktree. The OS sandbox is. So:
+The OS sandbox is the boundary for every command the agent runs. So:
 
 - **Native Windows is refused**: Claude Code's sandbox is not available there. `detect()` reports `policy enforceable: no` with a message pointing to WSL2; run SpoolHQ inside WSL2.
 - **Linux needs bubblewrap and socat.** Without `bwrap` or `socat` on `PATH` the backend is refused with an install hint:
@@ -337,9 +363,9 @@ The worktree must not be, or contain, the user's home folder or the SpoolHQ home
 
 ## The project's own commands
 
-The implementer may run the project's lint and test commands (and read-only git) in the worktree, and its prompt says so: it names them, says the packages are already installed and that there is no network (T55). What makes that work offline:
+The implementer checks its work with the project's lint and test commands in the worktree, and its prompt says so: it names them, says the packages are already installed and that there is no network (T55). What makes that work offline:
 
-- **Dependencies are installed first**, by the run loop, outside the agent's sandbox but in the [gates' one](gates.md#sandbox), before the first implement ([run loop](run-loop.md#the-state-machine)). The implementer itself never runs `commands.install` and still can't download anything.
+- **Dependencies are installed first**, by the run loop, outside the agent's sandbox but in the [gates' one](gates.md#sandbox), before the first implement ([run loop](run-loop.md#the-state-machine)). The implementer isn't told `commands.install` and can't download anything.
 - **uv works offline against the installed `.venv`.** Each implement gets a fresh per-run folder in the system temp folder (`spoolhq-cache-*`, never in the repository, removed after the run). The agent's environment gets `UV_OFFLINE=1`, `UV_FROZEN=1` and `UV_CACHE_DIR=<that folder>`, and the folder is the one path added to the sandbox's writable set: `sandbox.filesystem.allowWrite` for Claude Code and the Agent SDK, `"<folder>"="write"` in Codex's profile (writing roles only). uv writes its cache (a lock, interpreter info) even when the `.venv` is complete, and fails with `Could not acquire lock` when it can't; offline, it fails at once with `Network connectivity is disabled, but the requested data wasn't found in the cache` instead of on a DNS timeout.
 - **pnpm** works offline with a read-only home when `node_modules` is installed and `npm_config_verify_deps_before_run=false`. When the [gates' sandbox](gates.md#sandbox) is on, all three backends also get `PNPM_HOME=<gate cache>/data/pnpm`, where the install put the pnpm version the project pins (T118). The agent can read that folder but not write it, and gets none of the gates' `XDG_*` variables. Known limit, older than T118: a project that pins another pnpm version than the installed one still fails with `lock the package-manager engine store … Read-only file system`, because pnpm takes a lock in `XDG_RUNTIME_DIR`, which is read-only for the agent.
 - **cargo** finds the crates the install fetched: with the gates' sandbox on, all three backends get `CARGO_HOME=<gate cache>/data/cargo`, readable and not writable, and always `CARGO_NET_OFFLINE=true`, so a missing crate fails at once with cargo's own message (T128). With the gates' sandbox off `CARGO_HOME` isn't set, and gates and agent both use your own `~/.cargo`. The build goes to `target` in the worktree; a `target-dir` in a cargo config that points elsewhere fails, for the gates too. If cargo rewrites `Cargo.lock`, [SpoolHQ puts it back](run-loop.md#dependencies).
@@ -352,7 +378,7 @@ The contract suite checks it for every adapter (`test_the_agent_can_run_the_lint
 
 ## The environment allowlist
 
-One helper, `core.agent_policy.allowed_env`, builds the environment for every subprocess SpoolHQ scrubs: the agent CLIs (Claude Code, Codex, the Agent SDK's CLI), the gate commands and Graphify. Git inherits the daemon's environment, without `CLAUDE_CODE_OAUTH_TOKEN`. The `claude` process gets only these variables from the daemon's environment: `PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_*`, `TMPDIR`, `TMP`, `TEMP`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS`, `CLAUDE_CONFIG_DIR`, `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, `https_proxy`, `http_proxy`, `no_proxy`, `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, and on Windows `SYSTEMROOT`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `COMSPEC`, `PATHEXT`. It always adds `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` and `DISABLE_AUTOUPDATER=1`, and `ANTHROPIC_BASE_URL` with `ANTHROPIC_AUTH_TOKEN` when the backend has a `base_url` ([roles](#roles-and-backends)).
+One helper, `core.agent_policy.allowed_env`, builds the environment for every subprocess SpoolHQ scrubs: the agent CLIs (Claude Code, Codex, the Agent SDK's CLI), the gate commands and Graphify. Git inherits the daemon's environment, without `CLAUDE_CODE_OAUTH_TOKEN`. The `claude` process gets only these variables from the daemon's environment: `PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_*`, `TMPDIR`, `TMP`, `TEMP`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS`, `CLAUDE_CONFIG_DIR`, `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, `https_proxy`, `http_proxy`, `no_proxy`, `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, and on Windows `SYSTEMROOT`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `COMSPEC`, `PATHEXT`. It always adds `DISABLE_AUTOUPDATER=1`, never `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` ([why](#why-not-claude-codes-own-scrub)), and `ANTHROPIC_BASE_URL` with `ANTHROPIC_AUTH_TOKEN` when the backend has a `base_url` ([roles](#roles-and-backends)).
 
 ### Claude Code's login
 
@@ -366,7 +392,7 @@ One helper, `core.agent_policy.allowed_env`, builds the environment for every su
 
 - An empty variable counts as not set. Neither is passed when a login before it was found: with the key in its environment, Claude Code would bill the API instead of the subscription.
 - Neither is ever passed with a custom `base_url`, or to Codex, the gates or git. The Agent SDK gets only [its own key](#the-api-key-and-never-a-subscription-login).
-- Claude Code removes the token from the agent's commands (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`). **A command's shell still loads your shell profile.** If `~/.bashrc` contains the token itself, every command gets it back; a line that fetches it from the keyring yields an empty value, since the sandbox can't reach the keyring. `claude auth login` avoids the question.
+- The sandbox removes the token from the agent's commands (`sandbox.credentials.envVars`). **A command's shell still loads your shell profile.** If `~/.bashrc` contains the token itself, every command gets it back; a line that fetches it from the keyring yields an empty value, since the sandbox can't reach the keyring. `claude auth login` avoids the question.
 - SpoolHQ never reads `~/.bashrc` or Claude Code's credential files. A variable set only for interactive shells isn't in the environment of a daemon started from the desktop.
 - **Check again** in Settings → Agents asks the daemon again, so a new saved login needs no restart. A new variable does: a process's environment is fixed when it starts.
 
@@ -386,7 +412,7 @@ Tokens such as `GITHUB_TOKEN`, `CLICKUP_TOKEN` and `SPOOLHQ_TOKEN` never reach t
 
 ## The credential deny list
 
-Sandboxed commands may not read: `~/.ssh`, `~/.aws`, `~/.config/gh`, `~/.gnupg`, `~/.netrc`, `~/.docker/config.json`, `~/.kube`, `~/.git-credentials`, `~/.config/git/credentials`, `~/.npmrc`, `~/.pypirc`, `~/.local/share/keyrings`, cargo's logins (`~/.cargo/credentials.toml` and `~/.cargo/credentials`, and the same two files in the gates' cargo folder), Claude Code's own `~/.claude` and `~/.claude.json` (and the `CLAUDE_CONFIG_DIR` folder when that variable is set in the environment passed to `claude`), and the SpoolHQ home folder, which holds the API token.
+Sandboxed commands may not read: `~/.ssh`, `~/.aws`, `~/.config/gh`, `~/.gnupg`, `~/.netrc`, `~/.docker/config.json`, `~/.kube`, the cloud tools' logins (`~/.config/gcloud`, `~/.azure`, `~/.okta`, `~/.vault-token`, `~/.terraform.d/credentials.tfrc.json`, `~/.terraformrc`), `~/.git-credentials`, `~/.config/git/credentials`, `~/.npmrc`, `~/.pypirc`, `~/.local/share/keyrings`, cargo's logins (`~/.cargo/credentials.toml` and `~/.cargo/credentials`, and the same two files in the gates' cargo folder), Claude Code's own `~/.claude` and `~/.claude.json` (and the `CLAUDE_CONFIG_DIR` folder when that variable is set in the environment passed to `claude`), and the SpoolHQ home folder, which holds the API token.
 
 Worktrees live inside the SpoolHQ home by default (`~/.spoolhq/worktrees/<project>/<ticket>`), and denying the whole folder would deny the worktree too. Then the list holds the token file plus every entry of the home except the folders on the way down to the worktree (`config.toml`, `logs/`, other projects' worktrees, …).
 
@@ -397,7 +423,7 @@ Worktrees live inside the SpoolHQ home by default (`~/.spoolhq/worktrees/<projec
 - **Limits**: `max_turns` and (API billing) `max_usd` are Claude Code's; `max_tokens` is counted by the runner from the parsed usage and stops the run with `budget_exhausted`; `timeout_s` gives `timed_out`; setting `cancel` gives `cancelled`.
 - **Stopping**: SIGINT to the process group (Claude Code ends the turn), 10 s, then SIGTERM (it exits and kills running Bash children), 5 s, then SIGKILL. On Windows: `terminate()`, 5 s, then `kill()`.
 - **Teardown always runs**: whatever happens, the process is stopped, anything left in its process group is killed, and the pipes are closed.
-- **Scrub stubs are removed.** With `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`, Claude Code 2.1.302 creates empty placeholders in its working folder (`.env`, `.env.local` and the other `.env.*` files, `.gitmodules`, `.npmrc`, `.yarnrc`, `.yarnrc.yml`, `bunfig.toml`, `package.json`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `.claude/agents/`, `.claude/commands/`, `node_modules/.bin/`) and leaves them behind; existing files are not touched. After a run, the adapter removes each of these that wasn't in the worktree before and is still empty, so they never reach the diff. `detect()` runs `claude --version` and `claude auth status` in a throwaway temp folder, because `auth status` creates them too.
+- **Empty placeholders are removed.** To write-protect files that don't exist, Claude Code's sandbox can create empty ones and leave them behind: in the worktree mostly `.claude/` (older versions also `.env*`, `.gitmodules`, `.npmrc`, `.yarnrc`, `package.json`, lockfiles, `node_modules/.bin/`), and in the repository's git folder `config.worktree`, `worktrees/<ticket>/config.worktree` and `objects/info/alternates`. Existing files are not touched. After a run, the adapter removes each of these that wasn't there before and is still empty. `detect()` runs `claude --version` and `claude auth status` in a throwaway temp folder for the same reason.
 
 ## Usage limits
 
@@ -471,9 +497,9 @@ On Linux, Codex's network-off sandbox is a seccomp filter that refuses `sendto` 
 | Approvals never asked | all | `approval_policy="never"`: nothing waits for a person and no command is escalated outside the sandbox. |
 | Network off | all | `network={enabled=false}` for the agent's commands (the implementer on Linux: the [deny-all proxy](#the-network-proxy-and-the-egress-check), checked each session), `web_search="disabled"`, apps (connectors), plugins and multi-agent off; MCP servers come only from the config files SpoolHQ doesn't load, and an `mcp_tool_call` or `web_search` item stops the run. |
 | Denied reads | all | Every denied path is `deny` (no reads, no writes) in the profile, enforced by the same OS sandbox. |
-| The shell allowlist | all | Codex has no per-command allowlist. The OS sandbox with network off and denied reads stands in for it (below). |
+| Commands only inside the sandbox | all | Every command runs in the OS sandbox with network off and denied reads, and `approval_policy="never"` lets none out. |
 
-**Why the sandbox stands in for the allowlist.** For Claude Code the allowlist isn't the boundary either: the implementer may run `just test`, which runs whatever tests the agent wrote, so the OS sandbox is what keeps it in ([the sandbox is required](#the-sandbox-is-required)). Codex's sandbox gives the same boundary: writes only to the worktree and temp folders, no network, the credential files unreadable; installs, lint and tests still run in the gates, outside the agent, before anything merges. The difference: a Codex implementer can run any command in that sandbox, not only the stack commands, and a Codex reviewer or planner can run read-only commands where Claude Code's has no shell at all. Neither can write outside the worktree, reach the network or read the denied files.
+**Same boundary, one difference.** Like a Claude Code implementer, a Codex one may run any command: it writes only to the worktree and temp folders, has no network and can't read the credential files; installs, lint and tests still run in the gates, outside the agent, before anything merges. The difference is in the read-only roles: a Codex reviewer or planner can run read-only commands where Claude Code's has no shell at all. It can't write, reach the network or read the denied files.
 
 **A warning for a Codex reviewer or planner.** Because of that difference, `spool agents` prints a `warning` line under `codex-cli`, `spool agents --project <name>` prints one on stderr for each read-only role set to `codex-cli`, and each run logs it as a warning when it starts:
 
@@ -493,9 +519,9 @@ backend 'codex-cli' can't enforce denied reads; choose another backend for the i
 
 | When | Parts not enforced |
 | --- | --- |
-| Linux without `bwrap` on `PATH` (Codex would fall back to a bundled helper that needs unprivileged user namespaces) | writes, read-only, network off, denied reads, the shell allowlist |
+| Linux without `bwrap` on `PATH` (Codex would fall back to a bundled helper that needs unprivileged user namespaces) | writes, read-only, network off, denied reads, commands only inside the sandbox |
 | `/etc/codex/config.toml` sets `sandbox_mode` or `[sandbox_workspace_write]` (Codex then ignores permission profiles), or can't be read | the same |
-| Native Windows: the deny rules depend on a Windows sandbox setup SpoolHQ can't check; run inside WSL2 | denied reads, the shell allowlist |
+| Native Windows: the deny rules depend on a Windows sandbox setup SpoolHQ can't check; run inside WSL2 | denied reads, commands only inside the sandbox |
 | Any other OS | the sandbox parts |
 | The worktree (symlinks resolved) is inside `/tmp`, `/var/tmp`, `$TMPDIR` or Python's `tempfile.gettempdir()`, where the sandbox lets the agent write anywhere | the whole run: `backend 'codex-cli' can't run in a worktree under /tmp: its sandbox can write anywhere there; set worktrees_dir outside temp folders`; `spool agents` checks `worktrees_dir` the same way (`worktrees  ok (…)` or `worktrees  no: …`) |
 | Codex older than 0.166.0 | refused as too old: `Codex CLI 0.150.2 is too old; SpoolHQ needs 0.166.0 or newer (run: codex update)` |
@@ -533,7 +559,7 @@ backend 'codex-cli' can't enforce denied reads; choose another backend for the i
 
 ### Codex: known limits
 
-- **Codex reports no denials.** It has no per-command allowlist and no structured refusal: what its sandbox stops shows up, if at all, as a failed command with an exit code, and Codex 0.166.0 leaves commands stopped on the file system (a write outside the worktree, a `~/.ssh` read) out of `--json` entirely. Codex 0.179.0 also replaces some commands' output with `Command denied by sandbox` by its own keyword heuristic, which hides a real failure's output. SpoolHQ records every one as a failure (decision 678); the sandbox still blocks what it blocks.
+- **Codex reports no denials.** It has no structured refusal: what its sandbox stops shows up, if at all, as a failed command with an exit code, and Codex 0.166.0 leaves commands stopped on the file system (a write outside the worktree, a `~/.ssh` read) out of `--json` entirely. Codex 0.179.0 also replaces some commands' output with `Command denied by sandbox` by its own keyword heuristic, which hides a real failure's output. SpoolHQ records every one as a failure (decision 678); the sandbox still blocks what it blocks.
 - **The token budget can't stop a turn.** Codex reports usage only when its turn ends, and `codex exec` runs one turn, so `budget_per_ticket.tokens` stops further attempts (the ticket is blocked) but not the current one. The timeout (`timeout_s`) and cancel are what stop a run mid-way.
 - **Only the standalone install was checked.** The real check used Codex from the standalone installer (`~/.codex/packages/…`). A Codex installed with npm runs a native binary from another package folder; whether a read-only profile can start it is unchecked.
 
@@ -547,7 +573,7 @@ backend 'codex-cli' can't enforce denied reads; choose another backend for the i
 
 ### The API key, and never a subscription login
 
-- The key comes from `ANTHROPIC_API_KEY` in the daemon's environment, else the OS keychain (`spool secrets set anthropic`: hidden prompt, service `spoolhq`, key `anthropic`). It is never read from a file or argv and is put only into the environment of that run's CLI process; `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` keeps it from the agent's commands.
+- The key comes from `ANTHROPIC_API_KEY` in the daemon's environment, else the OS keychain (`spool secrets set anthropic`: hidden prompt, service `spoolhq`, key `anthropic`). It is never read from a file or argv and is put only into the environment of that run's CLI process; the sandbox keeps it from the agent's commands.
 - Without one, nothing starts:
 
   ```text
@@ -564,16 +590,16 @@ Every part is enforced by Claude Code's own options (as for `claude-code-cli`) a
 
 | Role | Tools (`--tools`, exact in `init`) | Writes | Bash |
 | --- | --- | --- | --- |
-| implementer | Read, Edit, Write, Glob, Grep, Bash | inside the worktree only | the stack commands except `install`, and `git status/diff/log/show`, with arguments |
+| implementer | Read, Edit, Write, Glob, Grep, Bash | inside the worktree only | any command, inside the sandbox |
 | reviewer, planner | Read, Glob, Grep | none | none |
 
 **The hook** (`check_tool`, registered for every tool with `HookMatcher(matcher=None)`) returns `permissionDecision: "deny"` with a reason, or nothing, in which case Claude Code's own rules still decide (it never returns `allow`). It denies:
 
 - any tool outside the role's list (web fetch and search, MCP tools, subagents);
 - a file tool whose path (absolute, `~/…` or relative to the worktree, symlinks resolved) is under a denied path (`~/.ssh`, the credential folders, `~/.claude*`, the SpoolHQ home: reads too) or outside the worktree; a `Glob` pattern that is absolute or has `..`;
-- a Bash command with any of `; & | < > $ ` ( ) * ? [ ] { } \` or a newline (so `just test; curl x` is denied), one that `shlex` can't split, or whose argument list doesn't start with an allowed command's (`just test -k x` passes, `just tests` doesn't); `git … --output…`; and any call asking for `dangerouslyDisableSandbox`.
+- a Bash call without a command, and any that asks to run outside the sandbox (`dangerouslyDisableSandbox`). Which command it is doesn't matter (T132).
 
-If the check itself raises, the call is denied. Each denial goes through the parser: a `PermissionDenied` event with the hook's reason, a warning in the log, and an entry in `denials` (Claude Code then also lists it in the result's `permission_denials`, counted once). Checked against real 2.1.316 with a local stand-in API that scripted the model's calls: `just test; curl x`, `cat ~/.ssh/known_hosts` and a `Read` of `/etc/hostname` were denied by the hook, the `Write` of `hello.txt` and `just test` ran, and a reviewer's `init` listed exactly Glob, Grep and Read. That stream is `daemon/tests/fixtures/agents/claude/recorded/agent_sdk_run.jsonl`.
+If the check itself raises, the call is denied. Each denial goes through the parser: a `PermissionDenied` event with the hook's reason, a warning in the log, and an entry in `denials` (Claude Code then also lists it in the result's `permission_denials`, counted once). Checked before T132 against real 2.1.316 with a local stand-in API that scripted the model's calls: `just test; curl x`, `cat ~/.ssh/known_hosts` and a `Read` of `/etc/hostname` were denied by the hook, the `Write` of `hello.txt` and `just test` ran, and a reviewer's `init` listed exactly Glob, Grep and Read. That stream is `daemon/tests/fixtures/agents/claude/recorded/agent_sdk_run.jsonl`.
 
 ### Usage, budget and errors
 
@@ -625,9 +651,9 @@ codex-cli
   installed  yes (0.166.0)
   login      yes (chatgpt, subscription)
   policy     yes (enforceable)
-  planner      read-only yes, approvals never asked yes, network off yes, denied reads yes, the shell allowlist yes
-  implementer  writes confined to the worktree yes, approvals never asked yes, network off yes, denied reads yes, the shell allowlist yes
-  reviewer     read-only yes, approvals never asked yes, network off yes, denied reads yes, the shell allowlist yes
+  planner      read-only yes, approvals never asked yes, network off yes, denied reads yes, commands only inside the sandbox yes
+  implementer  writes confined to the worktree yes, approvals never asked yes, network off yes, denied reads yes, commands only inside the sandbox yes
+  reviewer     read-only yes, approvals never asked yes, network off yes, denied reads yes, commands only inside the sandbox yes
 ```
 
 For the Agent SDK it shows the SDK and Claude Code versions, whether a key is set (never the key) and the parts per role:
@@ -637,9 +663,9 @@ claude-agent-sdk
   installed  yes (0.2.176, bundled Claude Code 2.1.316)
   login      yes (api key from keychain, api)
   policy     yes (enforceable)
-  planner      read-only yes, approvals never asked yes, network off yes, denied reads yes, the shell allowlist yes
-  implementer  writes confined to the worktree yes, approvals never asked yes, network off yes, denied reads yes, the shell allowlist yes
-  reviewer     read-only yes, approvals never asked yes, network off yes, denied reads yes, the shell allowlist yes
+  planner      read-only yes, approvals never asked yes, network off yes, denied reads yes, commands only inside the sandbox yes
+  implementer  writes confined to the worktree yes, approvals never asked yes, network off yes, denied reads yes, commands only inside the sandbox yes
+  reviewer     read-only yes, approvals never asked yes, network off yes, denied reads yes, commands only inside the sandbox yes
 ```
 
 Without a key the login line reads `no (run: spool secrets set anthropic)`.
@@ -679,7 +705,7 @@ Checked by hand with Claude Code 2.1.328 and no model (the base URL pointed at a
 - **Codex itself may write under `CODEX_HOME`** (refreshing its login, its own state); SpoolHQ never does.
 
 - **Sandboxed commands can still read files not on the deny list.** The sandbox restricts writes and network, not reads in general; a test the agent writes can read other files in your home folder. It cannot send them anywhere (no network) or write them outside the worktree and the temp folder, but it could copy them into the worktree, where they would end up in the diff. Docker isolation (later phase) closes this.
-- **`files_changed` comes from the file tools.** A file changed by a command (`just install` writing a lockfile, a code generator) is not in it; the run loop takes the files changed from git instead.
-- **Scrub stubs at the top of the worktree.** During a run the placeholders above exist in the worktree (Claude Code probably uses them to write-protect those files for sandboxed commands; not verified). An agent that legitimately creates one of these as an empty file loses it at cleanup.
-- **The temp folder is writable.** Sandboxed commands may write to the system temp folder, which other processes can read.
+- **`files_changed` comes from the file tools.** A file changed, moved or deleted by a command is not in it, and has no edit event in the live view; the run loop takes the files changed from git instead.
+- **Placeholders during a run.** While a command runs, `git status` in the sandbox can list files that aren't in the worktree (`.bashrc`, `.gitconfig`, `.vscode`, …): Claude Code mounts them to write-protect those names. Of the names above, one the agent legitimately creates as an empty file is lost at cleanup.
+- **A temp folder is writable.** Sandboxed commands may write to Claude Code's temp folder (`$TMPDIR` in the sandbox, `/tmp/claude-<uid>`), which other processes of yours can read, and to the per-run cache folder.
 - Claude Code's `permission_denied` messages are best-effort; the result's `permission_denials` is the complete list, and the parser reports a denial found only there too.

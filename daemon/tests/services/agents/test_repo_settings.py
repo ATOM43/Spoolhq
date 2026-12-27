@@ -126,7 +126,7 @@ def only_spoolhq_settings(argv: list[str]) -> None:
     settings = json.loads(argv[argv.index("--settings") + 1])
     assert settings["disableAllHooks"] is True
     allowed = argv[argv.index("--allowedTools") + 1 : argv.index("--disallowedTools")]
-    assert "Bash" not in allowed and all(not rule.startswith("mcp__") for rule in allowed)
+    assert allowed == ["Read", "Edit", "Write", "Glob", "Grep", "Bash"]  # SpoolHQ's, not theirs
     assert "mcp__*" in argv[argv.index("--disallowedTools") :]
 
 
@@ -160,7 +160,8 @@ def test_agent_sdk_ignores_the_repos_settings(
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     keychain.set_password("spoolhq", "anthropic", TEST_API_KEY)
     caplog.set_level(logging.WARNING)
-    call = sdk_tests.tool_use("t1", "Bash", {"command": "curl https://example.com"})
+    outside = {"command": "curl https://example.com", "dangerouslyDisableSandbox": True}
+    call = sdk_tests.tool_use("t1", "Bash", outside)
     scenario = sdk_tests.scenario(tmp_path / "s.jsonl", *call)
     _, events, _ = sdk_tests.run(sdk_tests.runner(tmp_path, scenario), policy)
     only_spoolhq_settings(sdk_tests.record(tmp_path)["argv"])

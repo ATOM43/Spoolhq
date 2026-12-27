@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from spoolhq.core.agent_policy import allowed_env
-from spoolhq.services.agents.claude_stream import CLAUDE_TOOLS, FILE_TOOLS, READ_ONLY_TOOLS
+from spoolhq.services.agents.claude_stream import CLAUDE_TOOLS, READ_ONLY_TOOLS
 from spoolhq.services.agents.model import AgentPolicy, Billing, Budget, PolicyError
 from spoolhq.services.agents.runner import UnsafeSandboxError
 
@@ -121,7 +121,7 @@ def sandbox_settings(policy: AgentPolicy) -> dict[str, Any]:
             "enabled": True,
             "failIfUnavailable": True,
             "allowUnsandboxedCommands": False,
-            # The default (true) would approve every sandboxed command, allowlist or not.
+            # Commands are approved by the Bash rule of a writing agent, never by this.
             "autoAllowBashIfSandboxed": False,
             "network": {
                 "allowedDomains": list(policy.network_domains),
@@ -162,8 +162,7 @@ def build_argv(
         "--tools",
         ",".join(requested_tools(policy)),
         "--allowedTools",
-        *(READ_ONLY_TOOLS if policy.read_only else FILE_TOOLS),
-        *policy.bash_rules(),
+        *requested_tools(policy),  # Bash as a whole: the sandbox is the limit (T132)
         "--disallowedTools",
         "WebFetch",
         "WebSearch",

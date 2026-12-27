@@ -198,9 +198,9 @@ def test_a_dependency_is_locked_outside_the_sandbox_in_spoolhqs_own_commit(
     assert agent_author == "SpoolHQ Tests <tests@example.invalid>"
     assert agent_subject == "spool: T01 attempt 1"
     assert LOCK not in agent_files and MANIFEST in agent_files
-    # The agent never had the lock command; SpoolHQ ran it before the gates.
-    _, policy = loop.agents.implementer.calls[0]  # type: ignore[attr-defined]
-    assert lock not in policy.allowed_commands
+    # The agent was never told the lock command; SpoolHQ ran it before the gates.
+    prompt, _ = loop.agents.implementer.calls[0]  # type: ignore[attr-defined]
+    assert lock not in prompt
     seen = phases(log, run.id)
     assert seen.index("implement") < seen.index("lock") < seen.index("gates")
     assert len(gates.calls) == 1

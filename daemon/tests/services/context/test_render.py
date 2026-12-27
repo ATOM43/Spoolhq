@@ -431,7 +431,7 @@ def test_a_claude_code_retry_lists_its_denials_as_staying_denied() -> None:
     previous = gate_retry(gate_failures=(), denied=("curl x",), failure_class="lint")
     text = retry_section(build_implementer_prompt(fixture_inputs(previous=previous)).text)
 
-    assert "denied these commands" in text and "will stay denied" in text
+    assert "These commands were refused and will stay refused" in text
     assert "`curl x`" in text
     assert "failed" not in text.split("### What failed, in short")[1].replace("What failed", "")
 
@@ -489,3 +489,14 @@ def test_without_network_the_agent_knows_which_tests_it_cant_run() -> None:
     start = both.index(said)
     end = both.index("\n", start)
     assert both[: start - 1] + both[end + 1 :] == before
+
+
+def test_the_agent_may_run_any_command_and_git_is_read_only() -> None:
+    text = build_implementer_prompt(fixture_inputs()).text
+    assert "Run any command you need in your working directory" in text
+    assert "Run only the commands" not in text
+    assert "Delete a file the ticket removes. Never leave it empty" in text
+    for command in ("add", "rm", "mv", "commit", "checkout", "stash"):
+        assert f"`git {command}`" in text
+    assert "deletions and moves too" in text
+    assert "There is no network" in text and "Don't delete the installed packages" in text

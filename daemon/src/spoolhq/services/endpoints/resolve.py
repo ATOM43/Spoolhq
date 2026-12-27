@@ -156,7 +156,7 @@ def needs_model(agents: "Agents") -> bool:
 def _unavailable(info: BackendInfo, role: "Role") -> str | None:
     """Why the detected backend can't run ``role``. One that reports policy parts is judged
     on the role's own, so another role's missing part doesn't count."""
-    policy = AgentPolicy(Path(), (), (), (), read_only=role != "implementer", role=role)
+    policy = AgentPolicy(Path(), (), read_only=role != "implementer", role=role)
     refused = policy_refusal(policy, info.policy_parts, info.name) if info.policy_parts else None
     enforced = refused is None if info.policy_parts else info.policy_enforceable
     if info.installed and info.logged_in and enforced:

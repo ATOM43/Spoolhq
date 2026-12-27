@@ -130,6 +130,32 @@ def test_a_cargo_login_is_denied_at_home_and_in_the_cache_after_its_mount(
     assert ("--ro-bind", str(user / ".cargo" / "credentials")) in mounts
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        ".config/gcloud",
+        ".azure",
+        ".okta",
+        ".vault-token",
+        ".terraform.d/credentials.tfrc.json",
+        ".terraformrc",
+    ],
+)
+def test_cloud_logins_are_denied_unless_the_project_allows_one(
+    user: Path, worktree: Path, name: str
+) -> None:
+    login = user / name
+    login.parent.mkdir(parents=True, exist_ok=True)
+    login.write_text("fake", encoding="utf-8")
+    sandbox = Bubblewrap(user / "h", user / "c")
+    args = sandbox.arguments(worktree, {}, user, network=False)
+    assert args[args.index(str(login)) - 2 :][:2] == ["--ro-bind", "/dev/null"]
+    allowed = Bubblewrap(user / "h", user / "c", read_paths=(Path(f"~/{name}"),))
+    args = allowed.arguments(worktree, {}, user, network=False)
+    last = len(args) - 1 - args[::-1].index(str(login))  # the later mount wins
+    assert args[last - 2 : last] == ["--ro-bind", str(login)]
+
+
 def test_a_worktree_that_holds_a_denied_path_is_refused(user: Path) -> None:
     (user / ".ssh").mkdir()
     with pytest.raises(SandboxError, match=r"contains .*\.ssh, which a gate may not read"):

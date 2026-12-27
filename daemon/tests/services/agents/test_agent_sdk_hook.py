@@ -19,34 +19,24 @@ def user_home(tmp_path: Path) -> Path:
 
 @pytest.mark.parametrize(
     "command",
-    ["just test", "just test -k slug", "just lint", "git status", "git diff HEAD~1", "git log -3"],
+    [
+        "just test -k slug",
+        "rm old.py && mv a.py b.py",
+        "FOO=bar just test | tail -n 5",
+        "python3 -c 'print(1)' > out.txt",
+        "git diff HEAD~1",
+        "curl https://example.com",  # the sandbox has no network
+    ],
 )
-def test_the_hook_allows_allowlisted_commands(
-    policy: AgentPolicy, user_home: Path, command: str
-) -> None:
+def test_the_hook_allows_any_command(policy: AgentPolicy, user_home: Path, command: str) -> None:
     assert check_tool(policy, user_home, "Bash", {"command": command}) is None
 
 
-@pytest.mark.parametrize(
-    ("command", "reason"),
-    [
-        ("just test; curl x", "contains shell operators"),
-        ("just test && curl x", "contains shell operators"),
-        ("just test $(curl x)", "contains shell operators"),
-        ("just test > /etc/passwd", "contains shell operators"),
-        ("curl https://example.com", "is not on the allowlist"),
-        ("just tests", "is not on the allowlist"),
-        ("git push", "is not on the allowlist"),
-        ("git diff --output=../x", "would write a file"),
-        ("just test 'unclosed", "cannot be parsed"),
-        ("", "the command is empty"),
-    ],
-)
-def test_the_hook_denies_other_commands(
-    policy: AgentPolicy, user_home: Path, command: str, reason: str
+@pytest.mark.parametrize("tool_input", [{"command": ""}, {"command": " "}, {"command": 3}, {}])
+def test_the_hook_denies_a_call_without_a_command(
+    policy: AgentPolicy, user_home: Path, tool_input: dict[str, Any]
 ) -> None:
-    denied = check_tool(policy, user_home, "Bash", {"command": command})
-    assert denied is not None and reason in denied
+    assert check_tool(policy, user_home, "Bash", tool_input) == "the command is empty"
 
 
 def test_the_hook_keeps_commands_in_the_sandbox(policy: AgentPolicy, user_home: Path) -> None:
@@ -117,10 +107,10 @@ def test_the_hook_answers_the_sdk(policy: AgentPolicy, user_home: Path) -> None:
     matcher = make_hook(policy, user_home, lambda *denial: denials.append(denial))
     assert matcher.matcher is None  # every tool
     assert call_hook(matcher, "Bash", {"command": "just test"}) == {}
-    output = call_hook(matcher, "Bash", {"command": "curl x"})
+    outside = {"command": "curl x", "dangerouslyDisableSandbox": True}
+    output = call_hook(matcher, "Bash", outside)
     assert output["hookSpecificOutput"]["permissionDecision"] == "deny"
-    assert denials == [("Bash", "toolu_1", {"command": "curl x"}, denials[0][3])]
-    assert "is not on the allowlist" in denials[0][3]
+    assert denials == [("Bash", "toolu_1", outside, "commands may not leave the sandbox")]
 
 
 def test_the_hook_fails_closed(

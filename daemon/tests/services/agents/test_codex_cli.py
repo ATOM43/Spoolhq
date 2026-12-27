@@ -51,14 +51,14 @@ ALL_PARTS = {
         "approvals never asked",
         "network off",
         "denied reads",
-        "the shell allowlist",
+        "commands only inside the sandbox",
     ],
     "implementer": [
         "writes confined to the worktree",
         "approvals never asked",
         "network off",
         "denied reads",
-        "the shell allowlist",
+        "commands only inside the sandbox",
     ],
 }
 
@@ -370,7 +370,7 @@ def test_worktree_overlapping_codex_home_is_refused(
     worktree = codex_home / "wt"
     worktree.mkdir(parents=True)
     monkeypatch.setenv("CODEX_HOME", str(codex_home))
-    policy = AgentPolicy.for_worktree(worktree, {}, home, git_dir=home.parent / "main" / ".git")
+    policy = AgentPolicy.for_worktree(worktree, home, git_dir=home.parent / "main" / ".git")
     with pytest.raises(ValueError, match="overlaps"):
         run(runner(tmp_path), policy)
 
@@ -408,7 +408,7 @@ def test_a_worktree_in_a_temp_folder_is_refused(
     with pytest.raises(BackendUnavailableError) as raised:
         run(
             agent,
-            AgentPolicy.for_worktree(worktree, {}, home, git_dir=home.parent / "main" / ".git"),
+            AgentPolicy.for_worktree(worktree, home, git_dir=home.parent / "main" / ".git"),
         )
     assert str(raised.value) == refused_message(temps[where])
     assert not (tmp_path / "record.json").exists()  # no codex process started
@@ -428,7 +428,7 @@ def test_a_symlink_into_a_temp_folder_is_refused(
     with pytest.raises(BackendUnavailableError) as raised:
         run(
             runner(tmp_path, allow_temp_worktree=False),
-            AgentPolicy.for_worktree(link, {}, home, git_dir=home.parent / "main" / ".git"),
+            AgentPolicy.for_worktree(link, home, git_dir=home.parent / "main" / ".git"),
         )
     assert str(raised.value) == refused_message(temps["tmpdir"])
     assert not (tmp_path / "record.json").exists()
@@ -442,7 +442,7 @@ def test_a_worktree_outside_temp_folders_runs(
     worktree.mkdir(parents=True)
     result, _ = run(
         runner(tmp_path, allow_temp_worktree=False),
-        AgentPolicy.for_worktree(worktree, {}, home, git_dir=home.parent / "main" / ".git"),
+        AgentPolicy.for_worktree(worktree, home, git_dir=home.parent / "main" / ".git"),
     )
     assert result.outcome is Outcome.COMPLETED
     assert read_record(tmp_path)["argv"]

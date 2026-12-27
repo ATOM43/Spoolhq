@@ -58,21 +58,20 @@ READ_ONLY = "read-only"
 APPROVALS = "approvals never asked"
 NETWORK = "network off"
 DENIED_READS = "denied reads"
-ALLOWLIST = "the shell allowlist"
+SANDBOXED = "commands only inside the sandbox"
 ROLES = ("planner", "implementer", "reviewer")
 
 
 def required_parts(read_only: bool) -> tuple[str, ...]:
-    return (READ_ONLY if read_only else WRITES, APPROVALS, NETWORK, DENIED_READS, ALLOWLIST)
+    return (READ_ONLY if read_only else WRITES, APPROVALS, NETWORK, DENIED_READS, SANDBOXED)
 
 
 def policy_parts(*, sandbox: bool, denied_reads: bool) -> dict[str, dict[str, bool]]:
     """Role -> part -> whether Codex enforces it here.
 
     ``sandbox``: the OS sandbox runs Codex's permission profile (bubblewrap on Linux,
-    Seatbelt on macOS). ``denied_reads``: its deny rules can be relied on here. Codex has
-    no per-command allowlist; the OS sandbox with network off and denied reads stands in
-    for it (DECISIONS), so the allowlist holds exactly when those do.
+    Seatbelt on macOS). ``denied_reads``: its deny rules can be relied on here. Commands run
+    only inside the sandbox when that sandbox works, with its denied reads.
     """
     enforced = {
         WRITES: sandbox,
@@ -81,7 +80,7 @@ def policy_parts(*, sandbox: bool, denied_reads: bool) -> dict[str, dict[str, bo
         NETWORK: sandbox,
         DENIED_READS: sandbox and denied_reads,
     }
-    enforced[ALLOWLIST] = sandbox and denied_reads
+    enforced[SANDBOXED] = sandbox and denied_reads
     return {
         role: {part: enforced[part] for part in required_parts(role != "implementer")}
         for role in ROLES

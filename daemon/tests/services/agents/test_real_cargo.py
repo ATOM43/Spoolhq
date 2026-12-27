@@ -58,9 +58,7 @@ def test_cargo_test_passes_offline_with_the_implementers_environment(
     login.write_text("fake", encoding="utf-8")
     scratch = tmp_path / "scratch"
     scratch.mkdir()
-    policy = AgentPolicy.for_worktree(
-        worktree, {"test": "cargo test"}, home, git_dir=home.parent / "main" / ".git"
-    )
+    policy = AgentPolicy.for_worktree(worktree, home, git_dir=worktree / ".git")
     policy = policy.with_tools(scratch, homes)
     assert str(login) in policy.denied_read_paths
     env = {**child_env(os.environ, platform="linux"), **policy.tool_env()}

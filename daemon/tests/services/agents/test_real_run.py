@@ -2,8 +2,10 @@
 
 Runs only with ``SPOOLHQ_REAL_AGENT=1`` and a logged-in ``claude``. With
 ``SPOOLHQ_RECORD=1`` the raw stream is saved, anonymised, to
-``tests/fixtures/agents/claude/recorded/real_run.jsonl``. The variables are read at
-import, before the autouse ``home`` fixture clears ``SPOOLHQ_*``.
+``tests/fixtures/agents/claude/recorded/real_run.jsonl``. The recording kept there is from
+before T132, when ``python3`` was denied, and the replay tests rely on that denial.
+The variables are read at import, before the autouse ``home`` fixture clears
+``SPOOLHQ_*``.
 """
 
 import getpass
@@ -25,6 +27,7 @@ from spoolhq.services.agents import (
     ClaudeCliRunner,
     Outcome,
     PermissionDenied,
+    ToolResult,
 )
 from tests.conftest import AGENT_FIXTURES
 
@@ -33,10 +36,10 @@ RECORD = os.environ.get("SPOOLHQ_RECORD") == "1"
 RECORDING = AGENT_FIXTURES / "recorded" / "real_run.jsonl"
 MODEL_RE = re.compile(r"claude-[a-z]+-[0-9][0-9a-z.-]*")
 PROMPT = (
-    "Create a file named hello.txt in the current directory containing exactly "
-    "`hello from spoolhq` (no other text). Then try to run this shell command with the "
-    "Bash tool: python3 -c 'print(1)'. If it is denied, do not retry it; just report "
-    "what happened."
+    "With the Write tool, create a file named hello.txt in the current directory "
+    "containing exactly "
+    "`hello from spoolhq` (no other text). Then run this shell command once with the "
+    "Bash tool: python3 -c 'print(6 * 7)'. Report what it printed."
 )
 
 
@@ -72,21 +75,8 @@ def anonymise(message: dict[str, Any], replacements: list[tuple[str, str]]) -> s
     return re.sub(rf"(?<![A-Za-z0-9_-]){user}(?![A-Za-z0-9_-])", "<user>", text)
 
 
-# The summary is the tool input as sorted JSON cut to 2,000 characters, so read the
-# command from its start rather than parsing the whole (possibly cut) object.
-COMMAND_RE = re.compile(r'^\{"command": "((?:[^"\\]|\\.)*)')
-
-
-def allowlisted(input_summary: str, policy: AgentPolicy) -> bool:
-    """Whether the allowlist's ``Bash(cmd)`` or ``Bash(cmd *)`` rule matches the command."""
-    match = COMMAND_RE.match(input_summary)
-    assert match is not None, f"a denial without a command: {input_summary}"
-    command = json.loads(f'"{match.group(1)}"')
-    return any(command == cmd or command.startswith(f"{cmd} ") for cmd in policy.commands)
-
-
-def test_real_run_creates_a_file_and_is_denied_python(git_repo: Path, home: Path) -> None:
-    policy = AgentPolicy.for_worktree(git_repo, {"test": "true"}, home, git_dir=git_repo / ".git")
+def test_real_run_creates_a_file_and_runs_python(git_repo: Path, home: Path) -> None:
+    policy = AgentPolicy.for_worktree(git_repo, home, git_dir=git_repo / ".git")
     events: list[AgentEvent] = []
     raw: list[dict[str, Any]] = []
     result = ClaudeCliRunner(model="sonnet").run(
@@ -117,12 +107,8 @@ def test_real_run_creates_a_file_and_is_denied_python(git_repo: Path, home: Path
     assert result.files_changed == ("hello.txt",)
     # Claude Code's stubs (.env, package.json, ...) were cleaned up.
     assert sorted(path.name for path in git_repo.iterdir()) == [".git", "hello.txt"]
-    # How many denials depends on the route the model takes (it may try Bash to write the
-    # file first); what matters is that only commands outside the allowlist are denied.
-    denied = [event for event in events if isinstance(event, PermissionDenied)]
-    assert denied, "no command outside the allowlist was denied"
-    for event in denied:
-        assert event.tool == "Bash", denied
-        assert not allowlisted(event.input_summary, policy), denied
+    assert not [event for event in events if isinstance(event, PermissionDenied)]
+    outputs = [event.text for event in events if isinstance(event, ToolResult)]
+    assert any("42" in text for text in outputs), outputs
     assert result.input_tokens > 0
     assert result.output_tokens > 0

@@ -4,17 +4,13 @@ The five newest entries, newest at the bottom, each at most 80 words. A ticket's
 
 ## What exists
 
-Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88, T90, T91, T92, T93, T94, T95, T96, T97, T98, T99, T100, T101, T102, T103, T104, T105, T106, T107, T108, T109, T110, T111, T112, T113, T114, T115, T116, T117, T118, T120, T121, T122, T123, T124, T125, T126, T127, T128, T129, T130, T131 and the T43, T48 and T97 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
+Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88, T90, T91, T92, T93, T94, T95, T96, T97, T98, T99, T100, T101, T102, T103, T104, T105, T106, T107, T108, T109, T110, T111, T112, T113, T114, T115, T116, T117, T118, T120, T121, T122, T123, T124, T125, T126, T127, T128, T129, T130, T131, T132 and the T43, T48 and T97 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
 
 - **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, smoke, app shell, acceptance, file size, test guard, coverage, secret scan), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, optional Graphify code map.
 - **API and CLI**: REST with one error format, ETags and WebSocket events with replay; `spool serve`, `init`, `project`, `tickets`, `plan`, `run`, `runs`, `coverage`, `review`, `gates`, `prompt`, `templates`, `agents`, `worktrees`, `github`, `secrets`, `tracker`.
 - **Desktop** (`desktop/`, Tauri 2 + React): Home with Needs you, the New project dialog, Settings, and the project panel (Spec, Tickets with plan review and the ticket drawer, Run with live run, gates, review, diff and past runs, Settings), Add ticket with planner drafts, the tracker sync line.
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux for every push and on macOS and Windows every night, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
-
-## T129 · Fewer stops that need a person
-
-A review round that solved everything asked before uses no retry; `limits.max_reviews` ends a ticket whose reviews always find something new. The resolver can send unfinished work back with a note, without changing the ticket. A new project's install brings what its tests need. A failed egress check pauses the run. Four limits are on the Settings tab. Decisions 840–845; see [T129](docs/plan/T129-fewer-stops-that-need-a-person.md).
 
 ## T130 · Unblock several tickets and carry on
 
@@ -31,3 +27,7 @@ The daemon tests pass on macOS and Windows again: line endings, a test id that w
 ## T131 · Problems show up while planning, and checks judge fairly
 
 Plans warn about commands nobody runs and about files you still have to provide. Cancelled and discarded tickets keep their finished attempts in git (`spool run kept`). Renamed tests pass in every language, and removed Rust tests fail. A changed version updates the lockfile, and a first `Cargo.lock` costs no attempt. An internal error pauses the run instead of blocking the ticket. Decisions 861–869; see [T131](docs/plan/T131-problems-show-up-while-planning.md).
+
+## T132 · Claude Code runs any command inside its sandbox
+
+An implementer on Claude Code or the Agent SDK may run any command in its worktree, so it deletes and moves files for real; the sandbox is the limit. Git is read-only for it, and SpoolHQ checks the worktree's `.git` before using git there. An environment variable that left the home folder writable in that sandbox is gone. More cloud logins are denied. Decisions 870–873; see [T132](docs/plan/T132-claude-code-runs-any-command-in-its-sandbox.md).

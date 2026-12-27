@@ -87,7 +87,7 @@ def test_the_backend_runs_the_lint_command_and_sees_its_exit_code(
     subprocess.run([uv, "sync", "--quiet"], cwd=git_repo, check=True, timeout=300)  # noqa: S603
     scratch = tmp_path / "scratch"
     scratch.mkdir()
-    policy = AgentPolicy.for_worktree(git_repo, {"lint": LINT}, home, git_dir=git_repo / ".git")
+    policy = AgentPolicy.for_worktree(git_repo, home, git_dir=git_repo / ".git")
     events: list[AgentEvent] = []
     result = runner.run(
         PROMPT.format(command=LINT),
@@ -113,9 +113,7 @@ def test_the_backend_builds_and_tests_a_rust_project_offline(name: str, home: Pa
         if problem := rust_project(worktree, homes["CARGO_HOME"]):
             pytest.skip(problem)
         run_git(worktree, "init", "-q")
-        policy = AgentPolicy.for_worktree(
-            worktree, {"test": "just test"}, home, git_dir=home.parent / "main" / ".git"
-        )
+        policy = AgentPolicy.for_worktree(worktree, home, git_dir=worktree / ".git")
         events: list[AgentEvent] = []
         result = runner.run(
             PROMPT.format(command="just test"),
