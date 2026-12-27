@@ -59,7 +59,7 @@ class Evil:
         at.mkdir(parents=True, exist_ok=True)
         run_git(at, "init", "--quiet", "-b", "main")
         set_identity(at)
-        (at / "b").write_text("b\n", encoding="utf-8", newline="\n")
+        (at / "b").write_text("initial\n", encoding="utf-8", newline="\n")
         run_git(at, "add", "b")
         run_git(at, "commit", "--quiet", "-m", "b")
         if fsmonitor:
@@ -67,7 +67,8 @@ class Evil:
         else:
             run_git(at, "config", "filter.x.clean", self.command())
             (at / ".gitattributes").write_text("b filter=x\n", encoding="utf-8", newline="\n")
-        # Another size than in the index, so git has to read it again.
+        # The size in the index, so git has to read it again: an older git reports another size
+        # as changed without running the filter.
         (at / "b").write_text("changed\n", encoding="utf-8", newline="\n")
 
 
