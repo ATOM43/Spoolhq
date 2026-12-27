@@ -35,8 +35,8 @@ class PlanProblemView(BaseModel):
     ``invalid_ticket``, ``invalid_check``, ``stack_changed``, ``setup_ticket``,
     ``unknown_screen``, ``ui_spec_invalid`` or, as warnings only, ``unanchored_criteria``,
     ``undeclared_interface``, ``unvalidated_checks``, ``ui_spec``, ``uncovered_screens``,
-    ``ui_shell``, ``ui_spec_edited``, ``small_tickets``, ``unmatched_deletions`` and
-    ``unrunnable_command``."""
+    ``ui_shell``, ``ui_spec_edited``, ``small_tickets``, ``unmatched_deletions``,
+    ``unrunnable_command``, ``uncovered_part`` and ``untested_interface``."""
     message: str
     ticket_ids: list[str]
     """The tickets it is about; a cycle's members in work order."""
@@ -123,6 +123,17 @@ class MissingInput(BaseModel):
     ticket_ids: list[str]
 
 
+class NotBuiltPart(BaseModel):
+    part: str
+    """Its number in the task, like ``S12``."""
+    text: str
+    """The task's own words, one line (untrusted)."""
+    why: str
+    """``person`` or ``out_of_scope``."""
+    note: str
+    """The planner's reason, one line (untrusted)."""
+
+
 class PlanView(BaseModel):
     state: PlanState
     generated_at: str | None
@@ -135,11 +146,13 @@ class PlanView(BaseModel):
     """``unanchored_criteria`` and ``undeclared_interface`` per ticket, one
     ``unvalidated_checks``, ``ui_spec`` and ``uncovered_screens``, and ``ui_shell`` per ticket
     or for the plan, ``ui_spec_edited`` per file, one ``small_tickets``, and
-    ``unmatched_deletions`` and ``unrunnable_command`` per ticket: shown, never blocking
-    approval."""
+    ``unmatched_deletions``, ``unrunnable_command`` and ``untested_interface`` per ticket, and
+    ``uncovered_part`` per part of the task: shown, never blocking approval."""
     missing_inputs: list[MissingInput]
     """The files the drafts need and the default branch doesn't have, once per path; read
     again with each request. Approving is possible all the same."""
+    not_built: list[NotBuiltPart]
+    """The parts of the task that the draft plan leaves out."""
 
     stack: PlanStackView | None
     """Set while a draft made for a chosen template or a new stack waits for approval."""
@@ -159,6 +172,10 @@ class PlanView(BaseModel):
             missing_inputs=[
                 MissingInput(path=i.path, state=i.state, ticket_ids=list(i.ticket_ids))
                 for i in plan.missing_inputs
+            ],
+            not_built=[
+                NotBuiltPart(part=p.part, text=p.text, why=p.why, note=p.note)
+                for p in plan.not_built
             ],
             stack=PlanStackView.of(plan.stack, plan.setup_ticket)
             if plan.stack is not None

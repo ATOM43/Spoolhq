@@ -179,7 +179,7 @@ def make_runner(project: str) -> AgentRunner:
 
 def _problem_lines(project: str, listing: TicketListing) -> list[str]:
     """The plan's problems, then, unindented, a note on items with no check and one for each
-    warning about the UI, the plan's size and its deletions."""
+    warning about the UI and from ``draft_warnings``, then what the plan leaves out."""
     projects_dir = settings().projects_dir
     try:
         loaded = load_project(project, projects_dir=projects_dir)
@@ -204,7 +204,17 @@ def _problem_lines(project: str, listing: TicketListing) -> list[str]:
         ),
     )
     notes = [f"note: {warning.message}" for warning in warnings]
-    return ([f"  {problem}" for problem in problems] or ["  none"]) + notes + _missing(project)
+    return ([f"  {problem}" for problem in problems] or ["  none"]) + notes + _left_out(project)
+
+
+WHY_NOT_BUILT = {"person": "only a person can do it", "out_of_scope": "out of scope"}
+
+
+def _left_out(project: str) -> list[str]:
+    """The parts of the task that the plan doesn't build, then the missing files."""
+    parts = plan_overview(project, projects_dir=settings().projects_dir).not_built
+    lines = [f"  {p.part} ({WHY_NOT_BUILT.get(p.why, p.why)}): {p.text}: {p.note}" for p in parts]
+    return (["Not built by this plan:", *lines] if parts else []) + _missing(project)
 
 
 def _missing(project: str) -> list[str]:

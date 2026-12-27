@@ -457,11 +457,29 @@ def dashboard_without_commands(path: Path) -> Path:
     return path
 
 
+def answered(plan: dict[str, Any], spec: str | None = None) -> dict[str, Any]:
+    """``plan`` with what the planner is asked about when it is missing: an entry for each part
+    of ``spec`` (the dashboard's by default) and each ticket's size."""
+    from spoolhq.services.planner.task_parts import split_task
+
+    parts = split_task(spec or (PLANNER_FIXTURES / "CONTEXT.md").read_text(encoding="utf-8"))
+    coverage = [{"part": part.id, "items": [], "why": "context"} for part in parts]
+    tickets = [{"expected_lines": 400, **ticket} for ticket in plan["tickets"]]
+    return {"coverage": coverage, **plan, "tickets": tickets}
+
+
 def plan_transcript(
-    path: Path, plan: dict[str, Any] | str, tokens: int = 1000, reads: Sequence[str] = ()
+    path: Path,
+    plan: dict[str, Any] | str,
+    tokens: int = 1000,
+    reads: Sequence[str] = (),
+    spec: str | None = None,
 ) -> Path:
     """A read-only planner run whose final message is ``plan`` (JSON in a ``<plan>`` block,
-    or the text as given), after a Read of each file in ``reads``."""
+    or the text as given), after a Read of each file in ``reads``. A plan is
+    ``answered`` for ``spec``."""
+    if isinstance(plan, dict) and isinstance(plan.get("tickets"), list):
+        plan = answered(plan, spec)
     text = plan if isinstance(plan, str) else f"Planned.\n<plan>{json.dumps(plan)}</plan>"
     usage = {
         "input_tokens": tokens,

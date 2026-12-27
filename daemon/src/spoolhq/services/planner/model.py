@@ -6,14 +6,15 @@ characters before it reaches a ticket file.
 """
 
 import unicodedata
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from spoolhq.core.ids import TICKET_ID_RE, TICKET_ID_RULE
 from spoolhq.services.agents import Outcome
-from spoolhq.services.scheduler import PlanProblem
+from spoolhq.services.scheduler import PlanProblem, ProblemCode
 from spoolhq.services.tickets import clean_paths, glob_problem, path_problems
 
 MIN_ESTIMATE_H = 0.5
@@ -121,6 +122,9 @@ class PlannedTicket(BaseModel):
     them and ``ui_shell``."""
     ui_shell: bool = False
     """The ticket builds or changes the app's shell."""
+    expected_lines: Any = None
+    """Changed lines without tests, lockfiles and generated files. Read by ``task_checks``, so
+    that a missing or wrong one is asked about instead of failing the plan."""
 
     @field_validator("id")
     @classmethod
@@ -186,6 +190,44 @@ class PlanOutput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
     tickets: tuple[PlannedTicket, ...] = Field(min_length=1)
+    coverage: Any = None
+    """One entry per part of the task, read by ``task_parts.check_coverage`` for the same
+    reason."""
+
+
+@dataclass(frozen=True)
+class PlanNote:
+    """Something to ask the planner about once, and to show as a warning if it stays."""
+
+    code: ProblemCode
+    ticket: str | None
+    """None when it is about the whole plan."""
+    message: str
+    text: str = ""
+    """The task's own words it is about (untrusted)."""
+    count: int = 1
+    """How many problems it stands for, when two answers are compared."""
+
+
+@dataclass(frozen=True)
+class NotBuilt:
+    """A part of the task that the plan leaves out, with the planner's reason."""
+
+    part: str
+    text: str
+    why: str
+    """``person`` or ``out_of_scope``."""
+    note: str
+
+
+@dataclass(frozen=True)
+class PlanNotes:
+    """What the checks against the task found, kept in ``plan.json`` for the review."""
+
+    warnings: tuple[PlanNote, ...] = ()
+    not_built: tuple[NotBuilt, ...] = ()
+    lines: Mapping[str, int] = field(default_factory=dict)
+    """Ticket id → its ``expected_lines``."""
 
 
 @dataclass(frozen=True)

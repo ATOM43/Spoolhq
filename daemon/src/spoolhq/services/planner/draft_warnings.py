@@ -1,15 +1,25 @@
-"""Warnings about a draft plan's size, its ``allow_deletions`` and the commands its items name:
-never blocking approval."""
+"""Warnings about a draft plan's size, its ``allow_deletions``, the commands its items name and
+what the comparison with the task found: never blocking approval."""
 
 import json
 from collections.abc import Collection, Sequence
 from pathlib import Path
+from typing import Any
 
 from spoolhq.services.planner.commands import unrunnable_warnings
-from spoolhq.services.planner.store import PLAN_FILE, UNMATCHED
+from spoolhq.services.planner.model import NotBuilt
+from spoolhq.services.planner.store import (
+    NOT_BUILT,
+    PLAN_FILE,
+    UNMATCHED,
+    WARNINGS,
+    recorded_hashes,
+    sha256,
+)
 from spoolhq.services.projects import Commands
 from spoolhq.services.scheduler import PlanProblem
 from spoolhq.services.tickets import Ticket
+from spoolhq.services.tickets.errors import TICKETS_DIR
 
 SMALL_TICKET_H = 4
 FEW_TICKETS = 3
@@ -46,6 +56,57 @@ def _unmatched_deletions(drafts: Sequence[Ticket], workspace: Path) -> list[Plan
     return warnings
 
 
+def _stored(
+    drafts: Sequence[Ticket], workspace: Path, key: str, fields: Collection[str]
+) -> list[dict[str, Any]]:
+    """The list ``plan.json`` has under ``key``, while one of its tickets is a draft; an entry
+    with other ``fields`` is left out."""
+    if not {ticket.id for ticket in drafts} & recorded_hashes(workspace).keys():
+        return []
+    try:
+        found = json.loads((workspace / PLAN_FILE).read_text(encoding="utf-8")).get(key)
+    except (OSError, ValueError, AttributeError):
+        return []
+    entries = found if isinstance(found, list) else []
+    return [e for e in entries if isinstance(e, dict) and e.keys() == set(fields)]
+
+
+def _unedited(drafts: Sequence[Ticket], workspace: Path) -> set[str]:
+    """The drafts that are still as the planner wrote them."""
+    recorded = recorded_hashes(workspace)
+    found = set()
+    for ticket in drafts:
+        try:
+            current = sha256((workspace / TICKETS_DIR / ticket.file_name).read_bytes())
+        except OSError:
+            continue
+        if recorded.get(ticket.id) == current:
+            found.add(ticket.id)
+    return found
+
+
+def _task_warnings(drafts: Sequence[Ticket], workspace: Path) -> list[PlanProblem]:
+    """What the comparison with the task left; a ticket's own goes when the user edits it."""
+    stored = _stored(drafts, workspace, WARNINGS, ("code", "ticket", "message", "text"))
+    unedited = _unedited(drafts, workspace) if stored else set()
+    return [
+        PlanProblem(
+            entry["code"],
+            (entry["ticket"],) if entry["ticket"] else (),
+            f'{entry["message"]}: "{entry["text"]}"' if entry["text"] else entry["message"],
+        )
+        for entry in stored
+        if entry["ticket"] is None or entry["ticket"] in unedited
+    ]
+
+
+def not_built(tickets: Sequence[Ticket], workspace: Path) -> tuple[NotBuilt, ...]:
+    """The parts of the task that the draft plan leaves out, with the planner's reasons."""
+    drafts = [ticket for ticket in tickets if ticket.meta.status == "draft"]
+    fields = ("part", "text", "why", "note")
+    return tuple(NotBuilt(**entry) for entry in _stored(drafts, workspace, NOT_BUILT, fields))
+
+
 def draft_warnings(
     tickets: Sequence[Ticket], workspace: Path, setup: str | None, commands: Commands
 ) -> list[PlanProblem]:
@@ -55,4 +116,5 @@ def draft_warnings(
         *_small_tickets(drafts, setup),
         *_unmatched_deletions(drafts, workspace),
         *unrunnable_warnings(drafts, commands),
+        *_task_warnings(drafts, workspace),
     ]

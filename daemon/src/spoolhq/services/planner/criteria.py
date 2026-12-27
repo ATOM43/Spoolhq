@@ -34,9 +34,9 @@ _INTERFACE_RE = re.compile(
 )
 NO_INTERFACE = "No external interface."
 """The item a draft's ``## Interface`` section carries when the planner declared none."""
-_HTTP_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
+HTTP_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 # A word that stands for a value in a declared command: <dir>, [--flag X], {id}, ….
-_PLACEHOLDER_RE = re.compile(r"[<\[{…]|\.\.\.")
+PLACEHOLDER_RE = re.compile(r"[<\[{…]|\.\.\.")
 # A declared response that is a list: ``→ [...]`` or ``→ 200 [...]``.
 _LIST_RE = re.compile(r"\s*(?:\d{3}\s*)?\[")
 # A number the ticket fixes as an id: in a path (``/api/x/15``) or after ``id`` (``id 15``).
@@ -137,9 +137,9 @@ def interface_commands(ticket: Ticket) -> DeclaredCommands:
     for span in _interface_spans(ticket):
         command = re.split(r"→|->", span)[0].strip()
         words = command.split()
-        if len(words) < 2 or words[0] in _HTTP_METHODS:
+        if len(words) < 2 or words[0] in HTTP_METHODS:
             continue
-        if _PLACEHOLDER_RE.search(command):
+        if PLACEHOLDER_RE.search(command):
             unusable.append((command, f"`{command}` has a placeholder; {EXACT_NEEDED}"))
             continue
         try:
@@ -157,24 +157,25 @@ def list_routes(ticket: Ticket) -> list[tuple[str, str]]:
     for span in _interface_spans(ticket):
         route, *returns = re.split(r"→|->", span, maxsplit=1)
         words = route.split()
-        if len(words) >= 2 and words[0] in _HTTP_METHODS and _LIST_RE.match("".join(returns)):
+        if len(words) >= 2 and words[0] in HTTP_METHODS and _LIST_RE.match("".join(returns)):
             routes.append((words[0], words[1].split("?")[0]))
     return routes
 
 
+def route_matches(declared: str, path: str) -> bool:
+    """Whether ``path`` is the ``declared`` one, a declared segment with a placeholder
+    (``{id}``, ``<id>``, ``:id``) matching any one segment."""
+    segments, actual = declared.split("/"), path.split("/")
+    return len(segments) == len(actual) and all(
+        d == a or d.startswith(":") or PLACEHOLDER_RE.search(d)
+        for d, a in zip(segments, actual, strict=True)
+    )
+
+
 def returns_list(routes: Sequence[tuple[str, str]], method: str, path: str) -> bool:
-    """Whether ``method path`` (a case's step) is one of ``routes``, a declared segment
-    with a placeholder (``{id}``, ``<id>``, ``:id``) matching any one segment."""
-    actual = path.split("?")[0].split("/")
-    for declared_method, declared in routes:
-        segments = declared.split("/")
-        if declared_method == method and len(segments) == len(actual):
-            if all(
-                d == a or d.startswith(":") or _PLACEHOLDER_RE.search(d)
-                for d, a in zip(segments, actual, strict=True)
-            ):
-                return True
-    return False
+    """Whether ``method path`` (a case's step) is one of ``routes``."""
+    path = path.split("?")[0]
+    return any(m == method and route_matches(declared, path) for m, declared in routes)
 
 
 def interface_warnings(tickets: Sequence[Ticket]) -> list[PlanProblem]:

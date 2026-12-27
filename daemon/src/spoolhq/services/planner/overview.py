@@ -13,7 +13,8 @@ from spoolhq.services.git import GitError
 from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.planner.checks import declared_gates, unvalidated_warning
 from spoolhq.services.planner.criteria import criteria_warnings, interface_warnings
-from spoolhq.services.planner.draft_warnings import draft_warnings
+from spoolhq.services.planner.draft_warnings import draft_warnings, not_built
+from spoolhq.services.planner.model import NotBuilt
 from spoolhq.services.planner.store import (
     PLAN_FILE,
     plan_problems,
@@ -46,9 +47,9 @@ class PlanOverview:
     ``unvalidated_checks`` for items with no check, one ``ui_spec`` for what to look at in
     a draft's UI spec, one ``uncovered_screens``, ``ui_shell`` for who builds the app's
     shell, ``ui_spec_edited`` per committed file that approving replaces, one
-    ``small_tickets``, ``unmatched_deletions`` per ticket, and ``unrunnable_command`` per
-    command that an item names and nobody runs: shown in the banner, never
-    blocking approval."""
+    ``small_tickets``, ``unmatched_deletions`` per ticket, ``unrunnable_command`` per
+    command that an item names and nobody runs, and what the comparison with the task left
+    (``task_checks``): shown in the banner, never blocking approval."""
     stack: PlannedStack | None = None
     """What approving the drafts applies: a template, or a new stack."""
     setup_ticket: str | None = None
@@ -57,6 +58,8 @@ class PlanOverview:
     """What approving the drafts commits for the UI."""
     missing_inputs: tuple[InputProblem, ...] = ()
     """The drafts' ``inputs`` that aren't committed, or are empty: read again each time."""
+    not_built: tuple[NotBuilt, ...] = ()
+    """The parts of the task that the draft plan doesn't build."""
 
 
 def generated_at(workspace: Path) -> str | None:
@@ -123,4 +126,5 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
         setup_ticket=waiting.setup if waiting else None,
         ui_commit=ui.commit,
         missing_inputs=missing_inputs(drafts, settings, workspace, template=waiting is not None),
+        not_built=not_built(listing.tickets, workspace),
     )

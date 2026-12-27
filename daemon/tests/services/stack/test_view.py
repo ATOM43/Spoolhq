@@ -22,6 +22,7 @@ from spoolhq.services.stack import (
 from spoolhq.services.stack.choice import write_choice
 from tests.conftest import DASHBOARD_PLAN, commit_file, plan_transcript, run_git
 
+SPEC = "A reading list.\n"
 FORM = "frontend/src/features/create-item/ui/CreateItemForm.tsx"
 WRONG = "frontend/src/features/item*/**"
 RIGHT = "frontend/src/features/create-item/**"
@@ -37,7 +38,7 @@ def stack(git_repo: Path, projects_dir: Path) -> PlannedStack:
     """``demo``, still empty, with the real ``fastapi-react`` chosen."""
     settings = {"context": {"ui_spec": False}}
     workspace = init_project("demo", git_repo, projects_dir=projects_dir, extra=settings).path
-    (workspace / "CONTEXT.md").write_text("A reading list.\n", encoding="utf-8")
+    (workspace / "CONTEXT.md").write_text(SPEC, encoding="utf-8")
     return chosen("fastapi-react", projects_dir)
 
 
@@ -72,7 +73,7 @@ def answer(path: Path, *globs: str, **fields: Any) -> Path:
         "allow_deletions": list(globs),
         **fields,
     }
-    return plan_transcript(path, {"tickets": [ticket]})
+    return plan_transcript(path, {"tickets": [ticket]}, spec=SPEC)
 
 
 @pytest.mark.usefixtures("git_identity")
@@ -259,6 +260,7 @@ def test_an_existing_repository_is_checked_by_its_tracked_files(
 ) -> None:
     (git_repo / "tests").mkdir()
     (git_repo / "tests" / "test_a.py").write_text("", encoding="utf-8")
+    (plan_project / "CONTEXT.md").write_text(SPEC, encoding="utf-8")
     runner = FakeRunner(answer(tmp_path / "a.jsonl", "tests/*.py"))
 
     def attempts() -> int:

@@ -257,6 +257,7 @@ describe("ticket drawer", () => {
             problems: [],
             warnings: [],
             missing_inputs: [],
+            not_built: [],
           });
         case "/api/projects/{name}/runs/{run_id}":
           return ok({
@@ -381,6 +382,7 @@ describe("ticket drawer", () => {
               ],
               warnings: [],
               missing_inputs: [],
+              not_built: [],
             })
           : original(path, init))(GET.getMockImplementation() as Handler),
     );

@@ -63,6 +63,7 @@ const PLAN: Plan = {
   problems: [],
   warnings: [],
   missing_inputs: [],
+  not_built: [],
   stack: null,
   ui_commit: null,
   run: null,
@@ -408,6 +409,7 @@ describe("Tickets tab", () => {
       ],
       warnings: [],
       missing_inputs: [],
+      not_built: [],
       stack: null,
       ui_commit: null,
       run: null,
@@ -634,6 +636,56 @@ describe("Tickets tab", () => {
     );
     await userEvent.click(deletions.getByRole("button", { name: /src\/item/ }));
     expect(onOpen).toHaveBeenLastCalledWith("T02");
+    expect(screen.getByRole("button", { name: "Approve plan" })).toBeEnabled();
+  });
+
+  it("shows what the comparison with the task found, and what isn't built", async () => {
+    tickets = [ticket("T01", "draft"), ticket("T02", "draft")];
+    plan = {
+      ...plan,
+      state: "draft",
+      ticket_count: 2,
+      total_h: 4,
+      warnings: [
+        {
+          code: "uncovered_part",
+          message: 'S3 isn\'t in coverage: "Export <b>loans</b>"',
+          ticket_ids: [],
+        },
+        {
+          code: "untested_interface",
+          message: "T02: no item uses status= of GET /api/loans",
+          ticket_ids: ["T02"],
+        },
+      ],
+      not_built: [
+        {
+          part: "S7",
+          text: "Publish it",
+          why: "person",
+          note: "Needs an account",
+        },
+        { part: "S8", text: "Fax", why: "out_of_scope", note: "Not asked yet" },
+      ],
+    };
+    show();
+
+    const parts = await screen.findByRole("list", {
+      name: "Parts of the task without a check",
+    });
+    expect(parts).toHaveTextContent(
+      'S3 isn\'t in coverage: "Export <b>loans</b>"',
+    );
+    expect(within(parts).queryByRole("button")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /status=/ }));
+    expect(onOpen).toHaveBeenLastCalledWith("T02");
+    const left = within(
+      screen.getByRole("list", { name: "Not built by this plan" }),
+    ).getAllByRole("listitem");
+    expect(left.map((item) => item.textContent)).toEqual([
+      "Only a person can do it · Publish it · Needs an account",
+      "Out of scope · Fax · Not asked yet",
+    ]);
     expect(screen.getByRole("button", { name: "Approve plan" })).toBeEnabled();
   });
 

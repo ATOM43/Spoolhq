@@ -7787,6 +7787,34 @@
         ],
         "title": "NoUiScreens"
       },
+      "NotBuiltPart": {
+        "properties": {
+          "part": {
+            "type": "string",
+            "title": "Part"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "why": {
+            "type": "string",
+            "title": "Why"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "part",
+          "text",
+          "why",
+          "note"
+        ],
+        "title": "NotBuiltPart"
+      },
       "Note": {
         "properties": {
           "note": {
@@ -8171,6 +8199,13 @@
             "type": "array",
             "title": "Missing Inputs"
           },
+          "not_built": {
+            "items": {
+              "$ref": "#/components/schemas/NotBuiltPart"
+            },
+            "type": "array",
+            "title": "Not Built"
+          },
           "stack": {
             "anyOf": [
               {
@@ -8211,6 +8246,7 @@
           "problems",
           "warnings",
           "missing_inputs",
+          "not_built",
           "stack",
           "ui_commit",
           "run"

@@ -18,7 +18,7 @@ from spoolhq.core.ids import TICKET_ID_RE, id_key
 from spoolhq.services.notes import ROOT, NotesHome
 from spoolhq.services.planner.checks import item_problems
 from spoolhq.services.planner.commands import unrunnable_items
-from spoolhq.services.planner.model import InvalidPlan, PlannedTicket, PlanOutput
+from spoolhq.services.planner.model import InvalidPlan, PlannedTicket, PlanNotes, PlanOutput
 from spoolhq.services.planner.screens import assign_screens, uncovered_error
 from spoolhq.services.planner.setup import setup_errors
 from spoolhq.services.planner.store import (
@@ -27,6 +27,7 @@ from spoolhq.services.planner.store import (
     draft_file_name,
     render_draft,
 )
+from spoolhq.services.planner.task_checks import Task, ask, check_task
 from spoolhq.services.scheduler import validate_plan
 from spoolhq.services.stack import NewStack, setup_scope
 from spoolhq.services.tickets import Ticket, TicketValidationError, parse_ticket, unmatched_globs
@@ -93,9 +94,16 @@ class CheckedPlan:
     """What ``assign_screens`` changed, one line each."""
     asked: tuple[str, ...] = ()
     """What to ask about once, in a plan that is fine otherwise: screens that no ticket
-    names, ``unmatched``, and items that name a command nobody runs."""
+    names, ``unmatched``, items that name a command nobody runs, and ``notes``."""
     unmatched: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     """Ticket id → its ``allow_deletions`` that match no file."""
+    notes: PlanNotes = field(default_factory=PlanNotes)
+    """What the comparison with the task found."""
+
+    @property
+    def left(self) -> int:
+        """How many problems it has that are only asked about."""
+        return len(self.asked) + sum(note.count - 1 for note in self.notes.warnings)
 
 
 def _id_errors(output: PlanOutput, existing: Existing) -> list[str]:
@@ -138,6 +146,7 @@ def check_plan(
     ui_spec: UiSpec | None = None,
     files: Sequence[str] | None = None,
     commands: Iterable[str] | None = None,
+    task: Task | None = None,
 ) -> CheckedPlan:
     """Check ``output`` against the tickets that exist; raises InvalidPlan listing every
     problem but the items' checks, which ``rejected`` lists for a project with ``gates``.
@@ -146,7 +155,8 @@ def check_plan(
     SpoolHQ's fixed scope, and every other one must depend on it. ``kept_setup`` is a kept
     ticket that does it already. The tickets' screens are checked against ``ui_spec``, and
     their ``allow_deletions`` against ``files``, None when those aren't known. ``commands`` are
-    the project's declared ones, for the items that name one (None: not checked)."""
+    the project's declared ones, for the items that name one (None: not checked). The plan is
+    compared with ``task`` when it is given."""
     errors = _id_errors(output, existing)
     drafts: dict[str, str] = {}
     tickets: list[Ticket] = []
@@ -171,6 +181,8 @@ def check_plan(
             for planned in ordered
             for problem in unrunnable_items([item.text for item in planned.done_when], declared)
         ]
+    notes = check_task(task, output, ordered, existing.kept, test_command) if task else PlanNotes()
+    asked += map(ask, notes.warnings)
     # Listed with the other errors, since only one more answer is asked for.
     late_errors = [*assigned.errors, *asked]
     if new_stack and kept_setup is None:
@@ -208,5 +220,12 @@ def check_plan(
         for problem in item_problems(done_when_items(planned, test_command), gates, home)
     ]
     return CheckedPlan(
-        drafts, tuple(tickets), tuple(rejected), setup, assigned.fixed, tuple(asked), unmatched
+        drafts,
+        tuple(tickets),
+        tuple(rejected),
+        setup,
+        assigned.fixed,
+        tuple(asked),
+        unmatched,
+        notes,
     )

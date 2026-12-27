@@ -139,6 +139,7 @@ const PLAN: Plan = {
   problems: [],
   warnings: [],
   missing_inputs: [],
+  not_built: [],
   stack: null,
   ui_commit: null,
   run: null,

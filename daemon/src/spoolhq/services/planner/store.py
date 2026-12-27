@@ -15,7 +15,7 @@ import logging
 import re
 import threading
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -24,7 +24,7 @@ from spoolhq.core.ids import TICKET_ID_RE, id_key, slugify
 from spoolhq.services.notes import ROOT, NotesHome
 from spoolhq.services.planner.checks import GATE, check_problems, marker
 from spoolhq.services.planner.criteria import NO_INTERFACE, unanchored
-from spoolhq.services.planner.model import PlannedTicket, PlannerError
+from spoolhq.services.planner.model import PlannedTicket, PlannerError, PlanNotes
 from spoolhq.services.planner.setup import setup_problems
 from spoolhq.services.projects import Project, project_dir
 from spoolhq.services.projects.yaml_io import dump, to_node
@@ -60,6 +60,10 @@ UNMATCHED = "unmatched_deletions"
 """In ``plan.json``: ticket id → its ``allow_deletions`` that matched no file."""
 TEMPLATE_FILES = "template_files"
 """In ``plan.json``: path → size of each file that only the chosen template brings."""
+WARNINGS = "warnings"
+"""In ``plan.json``: the ``PlanNote``s that stayed."""
+NOT_BUILT = "not_built"
+"""In ``plan.json``: the ``NotBuilt`` parts of the task."""
 STACK_CHANGED = (
     "The repository or project.yaml changed since the plan was made. Generate the plan again"
 )
@@ -135,7 +139,7 @@ class Existing:
     """Drafts the planner wrote and nobody edited since."""
 
 
-def _recorded(workspace: Path) -> dict[str, str]:
+def recorded_hashes(workspace: Path) -> dict[str, str]:
     """The hashes in ``plan.json``; a missing or unreadable file records nothing."""
     try:
         data = json.loads((workspace / PLAN_FILE).read_text(encoding="utf-8"))
@@ -149,7 +153,7 @@ def _recorded(workspace: Path) -> dict[str, str]:
 
 def _split(project: str, listing: TicketListing, projects_dir: Path) -> Existing:
     folder = tickets_dir(project, projects_dir=projects_dir)
-    recorded = _recorded(project_dir(project, projects_dir))
+    recorded = recorded_hashes(project_dir(project, projects_dir))
     kept: list[Ticket] = []
     replaceable: list[Ticket] = []
     for ticket in listing.tickets:
@@ -258,6 +262,7 @@ def write_plan(
     ui_spec: bool = False,
     unmatched: Mapping[str, Sequence[str]] | None = None,
     template_files: Mapping[str, int] | None = None,
+    notes: PlanNotes | None = None,
 ) -> Written | None:
     """Write ``drafts`` (file name → text) against the tickets there are now, read again under
     ``ticket_files_lock``: the drafts the planner wrote and nobody edited since are replaced,
@@ -265,7 +270,8 @@ def write_plan(
     The new hashes go to ``plan.json``, with the stack the plan waits for (``choice``) and
     the ticket that sets a new one up (``setup``), and that the plan has a UI spec
     (``ui_spec``), and each ticket's ``allow_deletions`` that matched no file (``unmatched``),
-    and the files that only the template brings (``template_files``, with their sizes).
+    the files that only the template brings (``template_files``, with their sizes), and what the
+    comparison with the task found (``notes``).
     None, with nothing changed, if ``cancel`` is set."""
     workspace = project_dir(project, projects_dir)
     try:
@@ -274,12 +280,33 @@ def write_plan(
             if cancel is not None and cancel.is_set():
                 return None
             at = now or datetime.now(UTC)
-            notes = {UNMATCHED: unmatched or {}, TEMPLATE_FILES: template_files or {}}
+            files = {UNMATCHED: unmatched or {}, TEMPLATE_FILES: template_files or {}}
+            notes = notes or PlanNotes()
             return _write_plan(
-                project, drafts, used, projects_dir, at, choice, setup, ui_spec, notes
+                project, drafts, used, projects_dir, at, choice, setup, ui_spec, files, notes
             )
     except (OSError, TicketError, SchedulerError) as exc:
         raise PlannerError(f"cannot write the plan; nothing changed: {exc}") from exc
+
+
+def _notes_record(notes: PlanNotes, renamed: Mapping[str, str]) -> dict[str, object]:
+    """``notes`` for ``plan.json``, with the tickets' final ids; the task's words stay."""
+    record: dict[str, object] = {}
+    if notes.warnings:
+        record[WARNINGS] = [
+            {
+                "code": note.code,
+                "ticket": renamed.get(note.ticket, note.ticket) if note.ticket else None,
+                "message": rename_ids(note.message, renamed),
+                "text": note.text,
+            }
+            for note in notes.warnings
+        ]
+    if notes.not_built:
+        record[NOT_BUILT] = [
+            asdict(part) | {"note": rename_ids(part.note, renamed)} for part in notes.not_built
+        ]
+    return record
 
 
 def _write_plan(
@@ -291,7 +318,8 @@ def _write_plan(
     choice: Choice | None,
     setup: str | None,
     ui_spec: bool,
-    notes: Mapping[str, Mapping[str, Any]],
+    globs_and_files: Mapping[str, Mapping[str, Any]],
+    notes: PlanNotes,
 ) -> Written:
     workspace = project_dir(project, projects_dir)
     folder = tickets_dir(project, projects_dir=projects_dir)
@@ -326,10 +354,11 @@ def _write_plan(
     if ui_spec:  # a ticket that is done by now builds none of its screens
         done = [ticket.id for ticket in existing.kept if ticket.meta.status == "done"]
         record["ui_spec"] = {"done": done}
-    if unmatched := notes[UNMATCHED]:
+    if unmatched := globs_and_files[UNMATCHED]:
         record[UNMATCHED] = {renamed.get(i, i): list(globs) for i, globs in unmatched.items()}
-    if notes[TEMPLATE_FILES]:
-        record[TEMPLATE_FILES] = dict(notes[TEMPLATE_FILES])
+    if globs_and_files[TEMPLATE_FILES]:
+        record[TEMPLATE_FILES] = dict(globs_and_files[TEMPLATE_FILES])
+    record |= _notes_record(notes, renamed)
     writes = {folder / name: text for name, text in files.items()}
     writes[workspace / PLAN_FILE] = json.dumps(record, indent=2) + "\n"
     replace_all(writes, [folder / ticket.file_name for ticket in gone])

@@ -15,50 +15,11 @@ import { ConfirmDialog, ReasonButton, showToast } from "@/shared/ui";
 
 import { approvalSummary, hours } from "../model/groups";
 import { MissingFileList, MissingFiles } from "./MissingFiles";
+import { NotBuilt, TaskWarnings, WarningList } from "./TaskWarnings";
 import { ReadUiSpec, UiSpecLink } from "./UiSpecView";
 
 const plural = (n: number, word: string) =>
   `${String(n)} ${word}${n === 1 ? "" : "s"}`;
-
-/** A never-blocking warning list: one link per ticket, opening its drawer. */
-function WarningList({
-  label,
-  intro,
-  warnings,
-  onOpen,
-}: {
-  label: string;
-  intro: string;
-  warnings: Plan["warnings"];
-  onOpen: (id: string) => void;
-}) {
-  if (warnings.length === 0) {
-    return null;
-  }
-  return (
-    <>
-      <p className="mt-2">{intro}</p>
-      <ul aria-label={label} className="mt-1 flex flex-col gap-1">
-        {warnings.map((warning) => (
-          <li key={warning.message}>
-            <button
-              type="button"
-              onClick={() => {
-                const first = warning.ticket_ids[0];
-                if (first) {
-                  onOpen(first);
-                }
-              }}
-              className="text-left text-accent underline"
-            >
-              {warning.message}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
 
 const LANGUAGES: Record<string, string> = {
   python: "Python",
@@ -295,6 +256,8 @@ export function PlanBanner({
           warnings={unrunnable}
           onOpen={onOpen}
         />
+        <TaskWarnings warnings={plan.warnings} onOpen={onOpen} />
+        <NotBuilt parts={plan.not_built} />
         {wholePlan.map((warning) => (
           <p key={warning.message} className="mt-2 break-words">
             {warning.message}{" "}

@@ -132,6 +132,7 @@ def test_plan_summary_none_draft_and_approved(
         "stack": None,
         "ui_commit": None,
         "missing_inputs": [],
+        "not_built": [],
         "run": None,
     }
     response = plan_client.post("/api/projects/demo/plan/generate", headers=auth(token))

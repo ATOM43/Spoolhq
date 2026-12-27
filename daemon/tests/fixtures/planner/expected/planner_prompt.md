@@ -65,7 +65,8 @@ A criterion about behaviour can only be checked, and built the same way by whoev
   - A CLI command: the command with its arguments and the shape of its output, like `uv run sim import <dir> → prints "imported N samples", exit 0`.
   - `[]` when the ticket exposes no external interface (models, migrations, internal refactors, documentation, UI-only layout). That is a legitimate answer, not a gap.
 - Where the spec doesn't fix a path, a command or a field name, choose one and state it. Later tickets and their criteria use the names you chose. The repository not having the route yet is expected: creating it is the ticket's job.
-- Name the declared route or command in the "Done when" items that check it.
+- Every route and command you declare is named by at least one "Done when" item of the same ticket, written as declared: the method and the path, with a value or a placeholder for each `{…}`, or the command's words. Each query parameter of the route is used in one of these items as `name=value`. SpoolHQ checks this.
+- Only what stands before `→` declares something. Write one line for a route that only gets another field too: it needs an item like any other.
 - A ticket that leaves out `interface` is flagged for the user.
 
 Worked example of each:

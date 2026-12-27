@@ -6,8 +6,9 @@ it (``stack.planner_files``), with Read, Glob and Grep only. Its
 (never the previous output), and a second invalid answer fails with nothing written,
 unless all that is wrong is items' checks: then the plan is written with those items as
 they are, and approval stays blocked until the user fixes them. A screen of the UI spec
-that no ticket builds, an ``allow_deletions`` entry that matches no file, and an item that
-names a command nobody runs are asked about once too, but never cost a plan that is fine otherwise.
+that no ticket builds, an ``allow_deletions`` entry that matches no file, an item that
+names a command nobody runs, and what the comparison with the task finds (``task_checks``)
+are asked about once too, but never cost a plan that is fine otherwise.
 """
 
 import dataclasses
@@ -43,6 +44,8 @@ from spoolhq.services.planner.store import (
     waiting_stack,
     write_plan,
 )
+from spoolhq.services.planner.task_checks import Task
+from spoolhq.services.planner.task_parts import split_task
 from spoolhq.services.planner.validate import CheckedPlan, check_plan, parse_plan
 from spoolhq.services.projects import (
     NO_TEST_COMMAND,
@@ -140,6 +143,7 @@ def generate_plan(
     used = len(spec) + (min(len(code_map), context.code_map_chars) if code_map else 0)
     used += len(ui_spec_block(ui_spec)["text"] or "") if ui_spec else 0
     evidence_chars = max(0, min(context.evidence_chars, context.max_chars - used))
+    task = Task(split_task(spec))
     limit = settings.agents.budget_per_ticket
     results: list[RunResult] = []
     errors: list[str] = []
@@ -182,6 +186,7 @@ def generate_plan(
             ui_spec=spec_parts is not None,
             unmatched=checked.unmatched,
             template_files=added,
+            notes=checked.notes,
         )
         if written is None:
             cancelled = finish("planner run ended: cancelled")
@@ -247,6 +252,7 @@ def generate_plan(
                 template_pending=stack is not None,
                 new_stack=describe_new_stack(new_stack, settings.commands) if new_stack else None,
                 setup_ticket=kept_setup,
+                parts=task.parts,
             )
             result = runner.run(
                 prompt,
@@ -275,6 +281,7 @@ def generate_plan(
                     ui_spec=spec_parts,
                     files=files.names,
                     commands=commands,
+                    task=task,
                 )
             except InvalidPlan as exc:
                 if usable:
@@ -285,7 +292,8 @@ def generate_plan(
                 errors = [*checked.rejected, *checked.asked]
                 usable = None if checked.rejected else checked
                 continue
-            # Items to fix by hand are worse than a warning.
-            return write(usable if usable and checked.rejected else checked)
+            # Items to fix by hand are worse than a warning, and so are more warnings.
+            worse = usable is not None and (checked.rejected or checked.left > usable.left)
+            return write(usable if usable and worse else checked)
 
         return finish("planner output invalid: " + "; ".join(errors))

@@ -385,6 +385,26 @@ def test_show_lists_the_drafts_and_the_problems(
     assert note.startswith("note: T19: some 'Done when' items say nothing about how")
 
 
+def test_show_names_what_the_plan_leaves_out(
+    plan_project: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (plan_project / "CONTEXT.md").write_text("- Publish it\n- Fax it\n", encoding="utf-8")
+    coverage = [
+        {"part": "S1", "items": [], "why": "person", "note": "Needs an account"},
+        {"part": "S2", "items": [], "why": "out_of_scope", "note": "Not now"},
+    ]
+    plan = {"tickets": dashboard_plan()["tickets"][:1], "coverage": coverage}
+    use_planner(monkeypatch, plan_transcript(tmp_path / "plan.jsonl", plan))
+    runner.invoke(app, ["plan", "generate", "demo"])
+
+    lines = runner.invoke(app, ["plan", "show", "demo"]).stdout.splitlines()
+    assert lines[-3:] == [
+        "Not built by this plan:",
+        "  S1 (only a person can do it): Publish it: Needs an account",
+        "  S2 (out of scope): Fax it: Not now",
+    ]
+
+
 def test_approve_moves_the_drafts_then_has_nothing_to_approve(
     plan_project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

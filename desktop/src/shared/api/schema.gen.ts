@@ -2519,6 +2519,17 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** NotBuiltPart */
+        NotBuiltPart: {
+            /** Part */
+            part: string;
+            /** Text */
+            text: string;
+            /** Why */
+            why: string;
+            /** Note */
+            note: string;
+        };
         /** Note */
         Note: {
             /** Note */
@@ -2656,6 +2667,8 @@ export interface components {
             warnings: components["schemas"]["PlanProblemView"][];
             /** Missing Inputs */
             missing_inputs: components["schemas"]["MissingInput"][];
+            /** Not Built */
+            not_built: components["schemas"]["NotBuiltPart"][];
             stack: components["schemas"]["PlanStackView"] | null;
             ui_commit: components["schemas"]["PlanUiCommit"] | null;
             run: components["schemas"]["PlanRunView"] | null;

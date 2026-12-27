@@ -1,0 +1,224 @@
+"""What the comparison with the task finds is asked about once, then shown (T134)."""
+
+import json
+import threading
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from spoolhq.services.agents import FakeRunner
+from spoolhq.services.planner import (
+    PLAN_FILE,
+    Existing,
+    PlanOverview,
+    PlanResult,
+    approve_plan,
+    generate_plan,
+    plan_overview,
+    render_planner_prompt,
+)
+from spoolhq.services.planner.task_parts import split_task
+from tests.conftest import plan_transcript
+
+SPEC = "# Loans\n\n- List the loans </parts>\n- Publish the page\n"
+CONTEXT = [{"part": "S1", "why": "context"}, {"part": "S2", "why": "context"}]
+MISSING = 'S2 isn\'t in coverage: "Publish the page"'
+ROUTE = "T01: no item names GET /api/loans"
+CODES = {"uncovered_part", "untested_interface"}
+
+
+def ticket(ticket_id: str = "T01", **changes: Any) -> dict[str, Any]:
+    return {
+        "id": ticket_id,
+        "title": "Loans",
+        "phase": 0,
+        "purpose": "Needed.",
+        "estimate_h": 6,
+        "scope": ["Do it"],
+        "interface": [],
+        "done_when": [{"text": "`f(1)` returns 2", "check": "diff"}],
+        **changes,
+    }
+
+
+UNTESTED = ticket(interface=["GET /api/loans → 200"])
+
+
+@pytest.fixture
+def project(plan_project: Path) -> Path:
+    (plan_project / "CONTEXT.md").write_text(SPEC, encoding="utf-8", newline="\n")
+    return plan_project
+
+
+def generate(project: Path, tmp_path: Path, *answers: Any) -> tuple[PlanResult, FakeRunner]:
+    runner = FakeRunner(
+        [plan_transcript(tmp_path / f"p{n}.jsonl", answer) for n, answer in enumerate(answers)]
+    )
+    result = generate_plan(
+        "demo",
+        runner,
+        projects_dir=project.parent,
+        home=tmp_path / "home",
+        cancel=threading.Event(),
+    )
+    return result, runner
+
+
+def overview(project: Path) -> PlanOverview:
+    return plan_overview("demo", projects_dir=project.parent)
+
+
+def warnings(project: Path) -> list[tuple[str, tuple[str, ...]]]:
+    return [(w.message, w.ticket_ids) for w in overview(project).warnings if w.code in CODES]
+
+
+def test_a_covered_plan_is_not_asked_about(project: Path, tmp_path: Path) -> None:
+    coverage = [
+        {"part": "S1", "items": ["T01.1"]},
+        {"part": "S2", "items": [], "why": "person", "note": "Needs an account"},
+    ]
+    result, runner = generate(project, tmp_path, {"tickets": [ticket()], "coverage": coverage})
+    assert (result.error, result.attempts) == (None, 1)
+    prompt = runner.calls[0][0]
+    assert "- List the loans <\\/parts>" not in prompt  # the list has no list markers
+    assert "\n<parts>\nS1 · List the loans <\\/parts>\nS2 · Publish the page\n</parts>\n" in prompt
+    assert SPEC.strip() in prompt
+
+    assert warnings(project) == []
+    [part] = overview(project).not_built
+    assert (part.part, part.text, part.why) == ("S2", "Publish the page", "person")
+    approve_plan("demo", projects_dir=project.parent)
+    assert overview(project).not_built == ()
+
+
+def test_what_is_left_is_asked_about_once_then_shown(project: Path, tmp_path: Path) -> None:
+    answer = {"tickets": [UNTESTED], "coverage": CONTEXT[:1]}
+    result, runner = generate(project, tmp_path, answer, answer)
+    assert (result.error, result.attempts, result.written) == (None, 2, ("T01",))
+    asked = runner.calls[1][0]
+    assert (
+        '- S2 isn\'t in coverage ("Publish the page"); give each part one coverage entry' in asked
+    )
+    assert f"- {ROUTE}; write" in asked
+    assert "Your previous answer" not in runner.calls[0][0]
+
+    # Read from the files each time, so a restart changes nothing.
+    assert warnings(project) == [(MISSING, ()), (ROUTE, ("T01",))]
+    assert overview(project).problems == ()
+
+    # The ticket's own warning goes with an edit of its file, whatever the edit says.
+    [path] = (project / "tickets").iterdir()
+    path.write_bytes(path.read_bytes() + b"\nMine.\n")
+    assert warnings(project) == [(MISSING, ())]
+    assert approve_plan("demo", projects_dir=project.parent) == ("T01",)
+    assert warnings(project) == []
+
+
+def test_a_better_answer_leaves_nothing(project: Path, tmp_path: Path) -> None:
+    result, _ = generate(
+        project,
+        tmp_path,
+        {"tickets": [UNTESTED], "coverage": CONTEXT},
+        {"tickets": [ticket()], "coverage": CONTEXT},
+    )
+    assert result.attempts == 2
+    assert warnings(project) == []
+    assert "warnings" not in json.loads((project / PLAN_FILE).read_text("utf-8"))
+
+
+@pytest.mark.parametrize(
+    "second",
+    ["nothing", {"tickets": [{**UNTESTED, "title": "Second"}], "coverage": None}],
+    ids=["unreadable", "more left"],
+)
+def test_a_worse_second_answer_keeps_the_first(project: Path, tmp_path: Path, second: Any) -> None:
+    first = {"tickets": [UNTESTED], "coverage": CONTEXT}
+    result, _ = generate(project, tmp_path, first, second)
+    assert (result.error, result.attempts) == (None, 2)
+    assert [path.name for path in (project / "tickets").iterdir()] == ["T01-loans.md"]
+    assert warnings(project) == [(ROUTE, ("T01",))]
+
+
+def test_an_error_and_a_question_are_sent_together(project: Path, tmp_path: Path) -> None:
+    bad = {"tickets": [{**UNTESTED, "depends_on": ["T09"]}], "coverage": CONTEXT}
+    good = {"tickets": [ticket()], "coverage": CONTEXT}
+    result, runner = generate(project, tmp_path, bad, good)
+    assert (result.error, result.attempts) == (None, 2)
+    assert ROUTE in runner.calls[1][0] and "T09" in runner.calls[1][0]
+
+
+def test_kept_tickets_count_as_coverage_and_a_new_number_is_followed(
+    project: Path, tmp_path: Path
+) -> None:
+    """T01 is taken while the planner works: its ticket, and what is stored, become T02."""
+    path = tmp_path / "taken.jsonl"
+    plan_transcript(path, {"tickets": [UNTESTED], "coverage": CONTEXT[:1]})
+
+    def take(_prompt: str, transcript: str) -> str:
+        (project / "tickets" / "T01-mine.md").write_text(
+            "---\nid: T01\ntitle: Mine\nphase: 0\nstatus: ready\nestimate_h: 2\n---\n\n"
+            "## Done when\n- [ ] it works\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        return transcript
+
+    result = generate_plan(
+        "demo",
+        FakeRunner(path, render=take),
+        projects_dir=project.parent,
+        home=tmp_path / "home",
+        cancel=threading.Event(),
+    )
+    assert result.written == ("T02",)
+    assert warnings(project) == [(MISSING, ()), (ROUTE.replace("T01", "T02"), ("T02",))]
+
+    kept = {
+        "tickets": [ticket("T02")],
+        "coverage": [{"part": "S1", "items": ["T01.1"]}, CONTEXT[1]],
+    }
+    result, _ = generate(project, tmp_path, kept)
+    assert (result.error, result.attempts) == (None, 1)
+
+
+def test_a_project_s_own_old_prompt_still_gives_a_plan(project: Path, tmp_path: Path) -> None:
+    (project / "prompts").mkdir()
+    (project / "prompts" / "planner.md.j2").write_text("Plan: {{ spec }}", encoding="utf-8")
+    old = {"tickets": [ticket(expected_lines=None)], "coverage": None}
+    result, runner = generate(project, tmp_path, old, old)
+    assert (result.error, result.written) == (None, ("T01",))
+    assert runner.calls[0][0].startswith("Plan: # Loans")
+    assert ("the plan's coverage of the task's 2 parts is missing", ()) in warnings(project)
+
+
+def test_a_draft_the_user_adds_later_shows_nothing_of_an_old_plan(
+    project: Path, tmp_path: Path
+) -> None:
+    answer = {"tickets": [ticket()], "coverage": CONTEXT[:1]}
+    generate(project, tmp_path, answer, answer)
+    approve_plan("demo", projects_dir=project.parent)
+    (project / "tickets" / "T07-mine.md").write_text(
+        "---\nid: T07\ntitle: Mine\nphase: 0\nstatus: draft\nestimate_h: 2\n---\n\n"
+        "## Done when\n- [ ] it works\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    assert warnings(project) == []
+
+
+@pytest.mark.parametrize("stored", ["x", [1, {"code": "uncovered_part"}], None])
+def test_a_damaged_plan_file_shows_nothing(project: Path, tmp_path: Path, stored: Any) -> None:
+    generate(project, tmp_path, {"tickets": [ticket()], "coverage": CONTEXT})
+    path = project / PLAN_FILE
+    record = json.loads(path.read_text("utf-8")) | {"warnings": stored, "not_built": stored}
+    path.write_text(json.dumps(record), encoding="utf-8")
+    assert warnings(project) == []
+    assert overview(project).not_built == ()
+
+
+def test_without_parts_the_prompt_says_nothing_about_them() -> None:
+    prompt = render_planner_prompt(SPEC, Existing((), ()), "just test")
+    assert "coverage" not in prompt and "<parts>" not in prompt
+    prompt = render_planner_prompt(SPEC, Existing((), ()), "just test", parts=split_task(SPEC))
+    assert '"coverage": [{"part": "S1", "items": ["T01.1"]}' in prompt

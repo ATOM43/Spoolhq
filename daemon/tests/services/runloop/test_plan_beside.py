@@ -29,6 +29,7 @@ from tests.conftest import design_answer, plan_transcript, with_screens
 from tests.services.runloop.conftest import Hooked, LoopFactory, Transcripts, write_ticket
 
 NEW = NewTicket(title="Mine", done_when="- [ ] it works")
+SPEC = "# Objective\nMore hellos.\n"
 NO_UI = "# UI spec\n\n## No UI\nA command-line tool.\n"
 
 Act = Callable[[AgentPolicy], object]
@@ -56,7 +57,7 @@ def plans(
 ) -> Iterator[Callable[..., PlanJobs]]:
     """``plans(plan, …)``: jobs whose agent gives these answers in turn; ``acts`` are called
     as each of its runs starts. The design run is off unless ``ui``."""
-    (project / "CONTEXT.md").write_text("# Objective\nMore hellos.\n", encoding="utf-8")
+    (project / "CONTEXT.md").write_text(SPEC, encoding="utf-8")
     made: list[PlanJobs] = []
 
     def make(
@@ -69,7 +70,9 @@ def plans(
         settings.context.ui_spec = ui
         save_project(settings, projects_dir=projects_dir)
         files = [
-            plan_transcript(tmp_path / f"p{len(made)}-{n}.jsonl", answer, reads=["README.md"])
+            plan_transcript(
+                tmp_path / f"p{len(made)}-{n}.jsonl", answer, reads=["README.md"], spec=SPEC
+            )
             for n, answer in enumerate(answers)
         ]
         todo = list(acts)
@@ -507,7 +510,7 @@ def test_what_code_changed_in_the_plan_is_in_the_runs_events(
     runner = FakeRunner(
         [
             plan_transcript(tmp_path / "design.jsonl", design_answer()),
-            plan_transcript(tmp_path / "plan.jsonl", answer),
+            plan_transcript(tmp_path / "plan.jsonl", answer, spec=SPEC),
         ]
     )
     run = go(plans(ui=True, runner=runner), registry)

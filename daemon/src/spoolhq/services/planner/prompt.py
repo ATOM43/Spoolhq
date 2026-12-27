@@ -23,6 +23,7 @@ from spoolhq.services.notes import ROOT, NotesHome
 from spoolhq.services.planner.evidence import Source, trim_evidence
 from spoolhq.services.planner.model import one_line
 from spoolhq.services.planner.store import Existing
+from spoolhq.services.planner.task_parts import SHOWN, Part
 from spoolhq.services.planner.ui_routes import MAX_ROUTES
 from spoolhq.services.planner.validate import next_id
 from spoolhq.services.scheduler import UiScreens
@@ -202,6 +203,7 @@ def render_planner_prompt(
     template_pending: bool = False,
     new_stack: str | None = None,
     setup_ticket: str | None = None,
+    parts: Sequence[Part] = (),
 ) -> str:
     """The planner's prompt; ``override_dir`` is the workspace's ``prompts/`` folder.
     ``gates`` are the project's declared gates (``checks.declared_gates``),
@@ -213,7 +215,8 @@ def render_planner_prompt(
     ``ui_spec`` (untrusted): the plan's UI spec, or None without a UI.
     ``template_pending``: the template is chosen, and applied when the plan is approved.
     ``new_stack`` (untrusted): the stack the plan's first ticket sets up, when no template
-    fits; ``setup_ticket`` a kept ticket that does it already."""
+    fits; ``setup_ticket`` a kept ticket that does it already.
+    ``parts`` (untrusted): the spec's parts, which the plan's ``coverage`` answers."""
     variables: dict[str, Any] = {
         "spec": escape_closing_tag(spec, "spec"),
         "template": (
@@ -234,6 +237,10 @@ def render_planner_prompt(
         "notes": home,
         "ui_spec": ui_spec_block(ui_spec) if ui_spec else None,
         "shell_reads": shell_reads,
+        "parts": [
+            {"id": part.id, "text": escape_closing_tag(one_line(part.text)[:SHOWN], "parts")}
+            for part in parts
+        ],
     }
     text, _ = render_template(PLANNER_TEMPLATE, variables, override_dir=override_dir)
     return text
