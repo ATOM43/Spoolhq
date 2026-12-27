@@ -13,7 +13,7 @@ reason = "The gates' sandbox is bubblewrap, which exists only on Linux; macOS fo
 # Opt-in: a real agent, model or GitHub repository. Never run in CI.
 
 [[daemon]]
-test = "tests/services/agents/test_agent_sdk_real_run.py::test_real_agent_sdk_run_creates_a_file_and_is_denied_ssh"
+test = "tests/services/agents/test_agent_sdk_real_run.py::test_real_agent_sdk_run_creates_a_file_and_cannot_read_ssh"
 platforms = ["linux", "darwin", "win32"]
 reason = "Calls a real model through the Agent SDK: it needs an API key and costs credit. Run by hand with SPOOLHQ_REAL_BACKENDS=agent-sdk."
 
@@ -43,9 +43,14 @@ platforms = ["linux", "darwin", "win32"]
 reason = "Runs the real Codex CLI against a real model: it needs a login. Run by hand with SPOOLHQ_REAL_BACKENDS=codex and SPOOLHQ_CODEX_MODEL."
 
 [[daemon]]
-test = "tests/services/agents/test_real_run.py::test_real_run_creates_a_file_and_is_denied_python"
+test = "tests/services/agents/test_real_run.py::test_real_run_creates_a_file_and_runs_python"
 platforms = ["linux", "darwin", "win32"]
 reason = "Runs the real claude CLI against a real model: it needs a logged-in account and costs tokens. Run by hand with SPOOLHQ_REAL_AGENT=1."
+
+[[daemon]]
+test = "tests/services/agents/test_real_sandbox.py::test_any_command_runs_and_none_gets_out"
+platforms = ["linux", "darwin", "win32"]
+reason = "Runs the real claude CLI against a real model: it needs a logged-in account. Run by hand with SPOOLHQ_REAL_BACKENDS=claude."
 
 [[daemon]]
 test = "tests/services/planner/test_real_run.py::test_real_plan_for_a_small_cli_tool_validates"
