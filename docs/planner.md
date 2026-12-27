@@ -12,11 +12,20 @@ The code is `services/planner/`: the plan schema in `model.py`, parsing and chec
 | A template description | `--template-description FILE` (the API's `template_description`); without one, the workspace's `TEMPLATE.md`, written by `spool init --template` ([templates](templates.md)); otherwise none | no |
 | The kept tickets | Every ticket the plan must not touch (see [re-planning](#re-planning)), with its body | no |
 | A code map | The Graphify summary of the project's checkout, built through the daemon's plan jobs when Graphify is installed and `context.code_map_chars` isn't 0, cut to that cap ([code graph](codegraph.md)); `spool plan generate` without the daemon has none | no |
-| Evidence | Concrete values from the project's own files, from `collect_evidence` (`services/planner/evidence.py`), most useful first: each file under `context.sample_data_dir` when it is set (path, headers or top-level keys, row or record count, the first and last three records; nothing is guessed when it isn't), then, for a repo not made from a template that has a test command, the assertion lines with a number or quoted string in its tracked test files (`gates.test_paths`). Capped at `context.evidence_chars` and at what the spec and code map leave of `context.max_chars`; whole sources are dropped from the end, and a note names them (`[trimmed: kept the first 2 of 5 evidence sources; left out: …]`). No sources is an empty inventory and no block | no |
+| Evidence | Concrete values from the project's own files, from `collect_evidence` (`services/planner/evidence.py`), most useful first: each file of the [sample data](#the-sample-data) (path, headers or top-level keys, row or record count, the first and last three records, and each numeric column's smallest and largest value) after its totals, then, for a repo not made from a template that has a test command, the assertion lines with a number or quoted string in its tracked test files (`gates.test_paths`). Capped at `context.evidence_chars` and at what the spec and code map leave of `context.max_chars`; whole sources are dropped from the end, and a note names them (`[trimmed: kept the first 2 of 5 evidence sources; left out: …]`). No sources is an empty inventory and no block | no |
 | The planning rules | The prompt template | yes |
 | The test command | `commands.test` in `project.yaml` | yes |
 
 Untrusted text is only ever a variable in the sandboxed template, never template source, and sits in its own tag block (`<spec>`, `<template>`, `<kept_tickets>`, `<code_map>`, `<evidence>`) with its closing tag escaped inside it, as for the implementer ([context](context.md#untrusted-text)). A spec containing `{{ 7*7 }}` or `</spec>` renders as plain text.
+
+### The sample data
+
+`context.sample_data_dir` names its folder. Without it, the planner gets the top-level folders that the spec names with a slash (`data/`, also in `data/2024/a.csv`) and that hold committed CSV, TSV, JSON or JSONL files, at most three, in the order the spec names them (T134). Only files committed on the default branch count, and a link is never followed. At most 50 files per folder and 5 MB per file are read.
+
+- **Totals** come first: how many data files the folder has, and the rows in all its CSV and TSV files.
+- **The smallest and the largest value** of each numeric column of a CSV or TSV file, each with its whole row, so that a peak in the middle isn't missed. A column is numeric when every cell that isn't empty (or `n/a`, `null` and the like) is a number. A file gets at most 4,000 characters of them and says when columns are left out; a line is cut at 240 characters like any other.
+
+The [acceptance cases](gates.md#acceptance) are written from the same evidence.
 
 Invalid ticket files stop the planner before it starts (`some ticket files are invalid; fix them first (spool plan check): …`), since it can't tell which tickets to keep.
 
@@ -152,6 +161,11 @@ A fresh `claude` process with the reviewer's read-only policy (`AgentPolicy.read
 - A command of a task runner (`just …`, `make …`, `task …`, `npm run …`, `pnpm run …`, `yarn run …`) belongs in a "Done when" item only when it is one of the project's declared commands, with or without further arguments. The prompt lists them.
 - Every ticket gives exactly one of two things. Either a "Done when" item stating a concrete expected value, written as an assertion and taken from `<evidence>` or the spec's worked examples, never invented. Or a non-empty `needs_examples`: one line saying why no value applies, for example that the ticket has no data-dependent behaviour, or which values are missing. The prompt has a worked example of each, plus one more anchored item and two counter-examples from dogfood run 2. `needs_examples` is stored in the ticket's frontmatter.
 - An item states what it expects in its own words and values and never points elsewhere for them, as in "from the spec" or "as described". A list of up to ten entries is written out in the ticket's Scope, and the item refers to that. Not `docs/assumptions.md lists the 5 open domain-expert questions from the spec`, but the 5 questions in the Scope and `docs/assumptions.md lists the 5 questions written out in this ticket's Scope` (T114). Nothing checks this in code.
+- Every declared route, query parameter and command is [named by an item](#the-plan-against-the-task) of its ticket.
+- A ticket that reads data files has an item with a number from them that the spec doesn't give.
+- A rule that can be read in two ways gets an example in which the wrong reading gives another result. The prompt names the cases: a comparison of two things that aren't neighbours, in both directions, a value that rounding moves across a limit, a value exactly on a limit, an order where 10 comes after 9, and a tie.
+- No ticket plans what only a person or another account can do (publishing, sending, buying, looking at the running app) or what needs a browser or a server on the agent's side.
+- The examples are about a library's loans. No prompt may hold a value of the [benchmark](benchmarks/README.md), since an example would then give an answer away; a test lists the words.
 - Every "Done when" item says how it is checked: `"check": "diff"` (reading the change and the repository shows it) or `"check": "gate:<name>"` (a gate the project declares proves it; the prompt lists them). There is no third value. The prompt names what never qualifies: text in `PROGRESS.md`, `DECISIONS.md` or `docs/decisions/` (SpoolHQ writes them at merge; with its notes in [`docs/spoolhq`](integration.md#notes-files), the files there instead), the agent's run note or report, anything only a person can see in the running app, and state outside the repository, with one rewrite example. See [checks](#each-item-says-how-it-is-checked).
 - With a template, its setup counts as done and the plan starts at the real work. While it waits for approval, the planner is told to read its files first, to take every path from a real file, and to plan the change of a template test or smoke check in the ticket whose work breaks it.
 - The ids to use: the kept tickets' ids are taken, the replaced drafts' ids may be reused, and new ids continue from the first number after every existing ticket.
@@ -173,6 +187,7 @@ A project can override the prompt with `<workspace>/prompts/planner.md.j2`, rend
 | `template_pending` | `True` when approval applies the stack: the template's files are then in the planner's [view](#what-the-planner-reads), not in the repository |
 | `new_stack`, `setup_ticket` | `None`, or the [new stack](#a-new-stack) the first ticket sets up, and the id of a kept ticket that does it already |
 | `ui_spec` | `None`, or `text` (the [UI spec](#the-design-run)) and `note` (why it was cut, or `None`) |
+| `parts` | The [spec's parts](#the-plan-against-the-task), each with `id` and `text` (its first 80 characters). An own prompt without them, or that doesn't ask for `coverage`, still gives a plan: it is asked about once, then one warning says so |
 | `gates` | The gates the project declares, in run order (`install`, `format`, `lint`, `test`, `smoke`, `acceptance`, `file_size`, `test_guard`, `secret_scan`, as configured) |
 
 ## The output
@@ -196,6 +211,11 @@ The final message must end with one `<plan>…</plan>` block holding JSON; with 
         {"text": "`just test` passes", "check": "gate:test"}
       ]
     }
+  ],
+  "coverage": [
+    {"part": "S1", "items": [], "why": "context"},
+    {"part": "S2", "items": ["T01.1"]},
+    {"part": "S3", "items": [], "why": "person", "note": "Publishing needs your account"}
   ]
 }
 ```
@@ -214,9 +234,10 @@ With a UI spec, the [screens and the app shell](#screens-and-the-app-shell) are 
 
 6. **The deletion lists**: each `allow_deletions` entry must match a file the planner could see, in its [view](#what-the-planner-reads) or among the repository's tracked files. One that matches none is [asked about once](#warnings-about-size-deletions-and-commands).
 7. **Commands in items**: a code span of a "Done when" item that starts with a task runner must be a declared command. Another one is [asked about once](#warnings-about-size-deletions-and-commands).
-8. **Each item's check** ([below](#each-item-says-how-it-is-checked)): missing, not `diff` or `gate:<name>`, a gate the project doesn't declare, or an item naming what no change can show. These are listed apart from the other errors.
+8. **The plan against the task** ([below](#the-plan-against-the-task)): asked about once.
+9. **Each item's check** ([below](#each-item-says-how-it-is-checked)): missing, not `diff` or `gate:<name>`, a gate the project doesn't declare, or an item naming what no change can show. These are listed apart from the other errors.
 
-**Invalid output is retried once.** The retry is a fresh run with the same prompt plus a "Your previous answer was invalid:" section listing the exact errors; the previous output is never included. A second invalid answer fails with `planner output invalid: <errors>` and writes nothing, unless all that is still wrong is items' checks: then the plan is written with those items as they are (a missing check as an empty `<!-- check:  -->`), `spool plan generate` and the run's reason say how many items need fixing, and approval is blocked by an `invalid_check` problem for each until you fix them in the ticket file. The planner never runs a third time. A run that doesn't complete (`usage_limited`, `max_turns`, `timed_out`, `cancelled`, `error`, `budget_exhausted`) fails with `planner run ended: <outcome>[: <error>]` and writes nothing, except after a first answer in which only [screens were missing](#screens-and-the-app-shell) or [deletions matched nothing](#warnings-about-size-deletions-and-commands).
+**Invalid output is retried once.** The retry is a fresh run with the same prompt plus a "Your previous answer was invalid:" section listing the exact errors; the previous output is never included. A second invalid answer fails with `planner output invalid: <errors>` and writes nothing, unless all that is still wrong is items' checks: then the plan is written with those items as they are (a missing check as an empty `<!-- check:  -->`), `spool plan generate` and the run's reason say how many items need fixing, and approval is blocked by an `invalid_check` problem for each until you fix them in the ticket file. The planner never runs a third time. A run that doesn't complete (`usage_limited`, `max_turns`, `timed_out`, `cancelled`, `error`, `budget_exhausted`) fails with `planner run ended: <outcome>[: <error>]` and writes nothing, except after a first answer in which only [screens were missing](#screens-and-the-app-shell) [deletions matched nothing](#warnings-about-size-deletions-and-commands) or the [comparison with the task](#the-plan-against-the-task) found something.
 
 ## Screens and the app shell
 
@@ -256,6 +277,22 @@ Three more warnings of a draft plan, from `services/planner/draft_warnings.py`. 
 - **`small_tickets`**, one for the plan: `14 tickets, 2.7 h on average. Fewer, larger tickets cost less: each one pays for its own session, checks and review`. It shows when more than 3 drafts have an average estimate under 4 h; a new stack's setup ticket doesn't count. The planner isn't asked again because of it.
 - **`unmatched_deletions`**, per ticket: an entry of `allow_deletions` matched no file when the plan was made. The planner is asked about it once, with the other errors, and may keep a file that an earlier ticket creates. Like a missing screen it never costs a plan that is fine otherwise: the first answer is written when the second is worse. What is left is stored in `plan.json` (`"unmatched_deletions": {"T05": ["frontend/src/item*/**"]}`), since the view is gone by then. The warning goes when you remove or correct the entry; the correction itself is checked against the repository's files [when it is saved](ticket-format.md#allow_deletions).
 - **`unrunnable_command`**, per item (`services/planner/commands.py`): `T07 item 3 names "just screenshots", which no gate runs and the implementer may not run; name what a test or the diff can show instead`. Only text in backticks is read, and only `just <recipe>`, `make <target>`, `task <name>` and `npm run`, `pnpm run`, `yarn run` with a name; other commands, such as `uv run sim import`, can be run by a test. A command is fine when it is one of `project.yaml`'s, a chosen template's or a new stack's setup ticket's commands, also with further arguments. It is asked about once, like the deletions, and never costs the plan. The warning is worked out from the ticket files each time, so correcting the item or declaring the command clears it.
+
+## The plan against the task
+
+Code compares each answer with the spec (`services/planner/task_checks.py`, T134). It counts and looks names up; it never judges what a text means, so whether an item really proves its part stays the planner's claim and your review.
+
+**The parts.** Code splits the spec into `S1`, `S2` and so on (`task_parts.py`): each list item, with everything indented under it, a nested list included, and each paragraph. Headings and code blocks of their own are no parts. Above 200, neighbours under the same heading are joined. The prompt shows the spec unchanged and then the parts, each with its first 80 characters.
+
+**`coverage`** has exactly one entry per part. `items` names what proves it: `T01.2` is the second "Done when" item of T01, a kept ticket's too, never the test command. Without items, `why` is `context` (nothing to build), `person` (only a person can do it) or `out_of_scope`; the last two need a one-line `note`. These two are listed with the draft plan as **Not built by this plan**, in the app and in `spool plan show`.
+
+| Warning | When |
+| --- | --- |
+| `uncovered_part` | A part without an entry, with several, with a ticket or an item that doesn't exist, with the test command, or without a valid reason. One warning when the whole `coverage` is missing |
+| `untested_interface` | A route, query parameter or command of a ticket's `interface` that none of its items names (`interface_items.py`). A placeholder matches any one segment: `GET /api/loans/{id}` is named by `GET /api/loans/7`. A query parameter has to appear as `name=`, a command with its words before the first placeholder. Only the part before `→` declares something, and a line may declare several routes; a line with neither a code span nor an arrow is read as prose |
+| `no_data_value` | A ticket whose `inputs` name a file or folder of the [sample data](#the-sample-data) has no item with a number that is in those files or counts their files or rows, and that the spec doesn't give (`data_values.py`). `1,440` and `1440` are the same, and signs don't matter. A `needs_examples` excuses it. With `context.evidence_chars: 0` nothing is checked |
+
+All of it is asked about once, together with the other questions, and never costs a plan that is fine otherwise. The first answer is written when the second is invalid, has items to fix by hand, or has more left to ask about. What stays is stored in `plan.json` (`warnings` and `not_built`, with the tickets' final numbers) and shown in the banner and as `note:` lines. A ticket's own warning goes as soon as its file isn't as the planner wrote it; the ones about parts stay until the plan is approved or made again.
 
 ## Files the user has to provide
 

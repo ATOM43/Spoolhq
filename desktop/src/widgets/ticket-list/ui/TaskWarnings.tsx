@@ -70,6 +70,12 @@ export function TaskWarnings({
         warnings={of("untested_interface")}
         onOpen={onOpen}
       />
+      <WarningList
+        label="No value from the data"
+        intro="Some tickets read data files, but no Done when item has a number from them. You can still approve; add one, such as a row count:"
+        warnings={of("no_data_value")}
+        onOpen={onOpen}
+      />
     </>
   );
 }

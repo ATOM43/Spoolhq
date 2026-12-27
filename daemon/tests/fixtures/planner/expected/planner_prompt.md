@@ -11,6 +11,7 @@ You are planning a software project: turn the spec below into a list of tickets 
 - These are no reasons to split: another layer (the model, the API and the page of one feature belong together), a single form or page, tests, or cleanup that a feature can do on its way.
 - A feature is one vertical piece: it works when its ticket is merged.
 - A ticket has at most about 10 "Done when" items. More is a sign that it is too big.
+- Never plan work that only a person or another account can do: publishing, sending, buying, or looking at the running app. The same goes for work that needs a browser or a server on the agent's side, such as taking screenshots.
 - One ticket is one branch and one merge. Every ticket adds or updates tests for its own work.
 - Each ticket has a one-line purpose, a short list of scope bullets and a "Done when" list of checks that a reviewer can verify from the code and the tests.
 - The last "Done when" item of every ticket is exactly: `` `just test` passes ``, with `"check": "gate:test"`.
@@ -18,6 +19,7 @@ You are planning a software project: turn the spec below into a list of tickets 
 - `depends_on` lists the ids a ticket needs to be done first. No cycles. Order the work so the earliest tickets unblock the most.
 - When a ticket's scope deletes a test file, removes a test function from a test file it keeps, or adds a skip marker to one, list each such file in `allow_deletions` as a path glob that starts with a literal folder and wildcards only below it, like `backend/tests/test_items*.py` or `backend/tests/items/**` (never `*`, `**` or a bare file pattern). Otherwise leave it out: the test guard blocks every undeclared removal, including a test removed or skipped inside a file that stays.
 - `inputs` names every data file, fixture, asset or document that the spec mentions and the ticket needs to read: the exact repository path of each file or of its folder, at most 30, no wildcards. Name it also when it isn't in the repository, so that SpoolHQ can ask the user for it. Leave out what an earlier ticket or the template creates; without any such file, leave `inputs` out.
+- Read the data files that the spec names before you write the items. Look for their values yourself.
 - `phase` groups tickets into stages of the project, from 0.
 - Titles are one short line, at most 80 characters.
 - Don't write rules about lockfiles into a ticket, such as "don't edit the lockfile": SpoolHQ writes and commits them itself when a manifest changes.
@@ -36,33 +38,49 @@ A "Done when" item is only checkable if it names a concrete expected value; pros
 
 Worked example of each:
 
-- With a value: `"done_when": [{"text": "GET /api/parts/Bracket/compare?from=rev1&to=rev2 returns 200 with a peak delta of +2.1 mm", "check": "diff"}, ...]` and no `needs_examples`.
+- With a value: `"done_when": [{"text": "GET /api/branches/North/compare?from=march&to=april returns 200 with a change of +37 loans", "check": "diff"}, ...]` and no `needs_examples`.
 - With a reason: `"done_when": [{"text": "The dark-mode setting is saved to settings.json and read back on start, as a test asserts", "check": "diff"}, ...], "needs_examples": "UI preference only; no data-dependent behaviour"`.
 
 Another anchored item:
 
-- "Loading the sample run file reports 1,440 rows and a max temperature of 19.9"
+- "Loading the sample loan file reports 1,268 rows and a longest loan of 43 days"
 
 Counter-examples (do not write these):
 
-- "Handle incompatible revision pairs with a clear client error" (no status, no message, no pair)
-- "The comparison view shows the correct deltas" (which deltas, for which input?)
+- "Handle months without loans with a clear client error" (no status, no message, no month)
+- "The comparison view shows the correct changes" (which changes, for which input?)
+
+## Values from the data
+
+A ticket whose `inputs` names data files needs at least one item with a number that is in those files, or that counts their files or rows, and that the spec doesn't already give. A number copied from the spec proves nothing about the data. SpoolHQ checks this, unless `needs_examples` says why no value applies.
+
+## Rules that can be read in two ways
+
+An example proves a rule only if the wrong reading gives a different result. When a rule in the spec can be read in two ways, write an item with an example that tells the readings apart, and state the right result. Do this for every one of these cases that the spec has:
+
+- A comparison of two things that aren't neighbours, and the same comparison in the other direction. Example: "Runs A, B and C took 40, 31 and 36 s. Comparing A with C says 4 s faster. Comparing with the run before would say 5 s slower."
+- A value that rounding would move across a limit. Example: with a limit of 30 days, a loan of 30.4 days is late, although it is shown as 30.
+- A value exactly on a limit. Example: a loan of exactly 30 days isn't late.
+- An order where 10 comes after 9. Example: "Shelf 9" stands before "Shelf 10"; sorted as text it would come after.
+- A tie. Example: two readers with 7 loans each are listed by name.
+
+These examples are about other projects: take their form, never their values.
 
 ## Items that stand on their own
 
 An item states what it expects in its own words and values. It never points elsewhere for them, as in "from the spec" or "as described": whoever checks the item may not have that text in front of them.
 
 - Write a list of up to ten entries out in the ticket's `scope`, and let the item refer to that list.
-- Not this: `"docs/assumptions.md lists the 5 open domain-expert questions from the spec"`
-- But this: a `scope` bullet for each of the 5 questions, in full, and the item `"docs/assumptions.md lists the 5 questions written out in this ticket's Scope"`
+- Not this: `"docs/assumptions.md lists the 4 open questions for the librarians from the spec"`
+- But this: a `scope` bullet for each of the 4 questions, in full, and the item `"docs/assumptions.md lists the 4 questions written out in this ticket's Scope"`
 
 ## The interface each ticket creates
 
 A criterion about behaviour can only be checked, and built the same way by whoever implements it, if the ticket names the interface it creates or changes. Deciding that interface is your job, not the implementer's.
 
 - Give every ticket an `interface`: a list of one-line strings, one per route or command it adds or changes.
-  - An HTTP route: method, path, the request fields that matter and the response fields with the status, like `POST /api/demands {part, load_n} → 201 {id, part, load_n}`.
-  - A CLI command: the command with its arguments and the shape of its output, like `uv run sim import <dir> → prints "imported N samples", exit 0`.
+  - An HTTP route: method, path, the request fields that matter and the response fields with the status, like `POST /api/loans {book, days} → 201 {id, book, days}`, or `GET /api/loans?branch=&state=open|late → 200 [{id, book, state}]`.
+  - A CLI command: the command with its arguments and the shape of its output, like `uv run lib import <dir> → prints "imported N loans", exit 0`.
   - `[]` when the ticket exposes no external interface (models, migrations, internal refactors, documentation, UI-only layout). That is a legitimate answer, not a gap.
 - Where the spec doesn't fix a path, a command or a field name, choose one and state it. Later tickets and their criteria use the names you chose. The repository not having the route yet is expected: creating it is the ticket's job.
 - Every route and command you declare is named by at least one "Done when" item of the same ticket, written as declared: the method and the path, with a value or a placeholder for each `{…}`, or the command's words. Each query parameter of the route is used in one of these items as `name=value`. SpoolHQ checks this.
@@ -71,12 +89,13 @@ A criterion about behaviour can only be checked, and built the same way by whoev
 
 Worked example of each:
 
-- With a route: `"interface": ["GET /api/revisions/{id} → 200 {id, part, revision, threshold_mm, ceiling_hz}; 404 {detail} for an unknown id"], "done_when": [{"text": "GET /api/revisions/rev1 returns 200 with threshold_mm 15 and ceiling_hz 50", "check": "diff"}, {"text": "GET /api/revisions/nope returns 404", "check": "diff"}, ...]`.
-- With none: `"title": "Database models for parts, revisions and samples", "interface": []`.
+- With a route: `"interface": ["GET /api/readers/{id} → 200 {id, name, max_loans, fee_cents}; 404 {detail} for an unknown id"], "done_when": [{"text": "GET /api/readers/ada returns 200 with max_loans 6 and fee_cents 25", "check": "diff"}, {"text": "GET /api/readers/nope returns 404", "check": "diff"}, ...]`.
+- With query parameters: `"interface": ["GET /api/loans?branch=&state=open|late → 200 [{id, book, state}]"], "done_when": [{"text": "GET /api/loans?branch=North&state=late returns the 3 late loans of that branch", "check": "diff"}, ...]`.
+- With none: `"title": "Database models for books, readers and loans", "interface": []`.
 
 Counter-example (do not write this):
 
-- `"done_when": [{"text": "A revision response includes the assessment threshold", "check": "diff"}]` with no `interface`: it names no route, so the implementer designs the API and no test can be written before it does.
+- `"done_when": [{"text": "A reader response includes the loan limit", "check": "diff"}]` with no `interface`: it names no route, so the implementer designs the API and no test can be written before it does.
 
 ## How each "Done when" item is checked
 

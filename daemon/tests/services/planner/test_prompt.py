@@ -1,8 +1,10 @@
 import os
+import re
 from pathlib import Path
 
 import pytest
 
+from spoolhq.services import context
 from spoolhq.services.context import PromptTemplateError
 from spoolhq.services.planner import Existing, render_planner_prompt
 from spoolhq.services.tickets import parse_ticket
@@ -85,3 +87,24 @@ def test_only_a_chosen_template_is_not_there_yet() -> None:
     )
     assert "already been applied" not in chosen and "no ticket sets it up" in chosen
     assert "\n## The chosen template\n" in chosen
+
+
+BENCHMARK = ("bracket", "rev1", "rev2", "2.1 mm", "threshold_mm", "ceiling_hz", "15", "50", "19.9")
+"""Values of the benchmark: an example with one of them would give an answer away."""
+
+
+def benchmark_values(text: str) -> list[str]:
+    return [
+        word
+        for word in BENCHMARK
+        if re.search(rf"(?<![a-z0-9.]){re.escape(word)}(?:\.0+)?(?![a-z0-9]|\.\d)", text.lower())
+    ]
+
+
+def test_no_prompt_has_a_value_of_the_benchmark() -> None:
+    assert benchmark_values("+2.1 mm, 15.0, Bracket_id 19.9") == ["bracket", "2.1 mm", "15", "19.9"]
+    assert benchmark_values("0.15, 150, 1.50, T15") == []
+    prompts = sorted(Path(context.__file__).parent.glob("prompts/*.j2"))
+    assert len(prompts) >= 8
+    found = {path.name: benchmark_values(path.read_text("utf-8")) for path in prompts}
+    assert {name: words for name, words in found.items() if words} == {}

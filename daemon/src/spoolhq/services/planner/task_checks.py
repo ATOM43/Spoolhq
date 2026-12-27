@@ -1,11 +1,14 @@
-"""A plan compared with its task: every part is covered and every declared route has an item.
+"""A plan compared with its task: every part is covered, every declared route has an item,
+and tickets that read the data have a value from it.
 
 Whatever fails is asked about once and then shown (``PlanNote``); it never costs a plan.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from spoolhq.services.planner.data_values import lacks_data_value
+from spoolhq.services.planner.evidence import DataFile
 from spoolhq.services.planner.interface_items import untested_interface
 from spoolhq.services.planner.model import PlannedTicket, PlanNote, PlanNotes, PlanOutput
 from spoolhq.services.planner.store import done_when_items
@@ -18,6 +21,10 @@ HINTS = {
         " items and a why: context, person or out_of_scope, the last two with a note"
     ),
     "untested_interface": 'write a "Done when" item that uses it, such as `GET /path?name=value`',
+    "no_data_value": (
+        "name one, such as a row count or a column's smallest or largest value, or say in"
+        " needs_examples why none applies"
+    ),
 }
 
 
@@ -25,13 +32,16 @@ HINTS = {
 class Task:
     """What a plan is compared with."""
 
+    spec: str
     parts: tuple[Part, ...]
+    files: Mapping[str, DataFile]
+    """The sample data the planner was shown."""
 
 
 def ask(note: PlanNote) -> str:
-    """The note as the question to the planner."""
-    about = f' ("{note.text}")' if note.text else ""
-    return f"{note.message}{about}; {HINTS[note.code]}"
+    """The note as the question to the planner, without the task's untrusted words: the prompt
+    has them in its data blocks."""
+    return f"{note.message}; {HINTS[note.code]}"
 
 
 def check_task(
@@ -52,5 +62,8 @@ def check_task(
             PlanNote("untested_interface", ticket.id, f"{ticket.id}: {problem}")
             for problem in untested_interface(ticket.interface or (), own)
         ]
+        if data := lacks_data_value(ticket, own, task.files, task.spec):
+            message = f"{ticket.id} reads {data}, but no item has a number from there"
+            notes.append(PlanNote("no_data_value", ticket.id, f"{message} that the task lacks"))
     uncovered, not_built = check_coverage(output.coverage, task.parts, items, test_item)
     return PlanNotes((*uncovered, *notes), tuple(not_built))

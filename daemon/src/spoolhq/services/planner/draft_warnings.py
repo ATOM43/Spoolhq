@@ -25,6 +25,15 @@ SMALL_TICKET_H = 4
 FEW_TICKETS = 3
 
 
+def _plan(workspace: Path) -> dict[str, Any]:
+    """``plan.json``; empty when it can't be read."""
+    try:
+        plan = json.loads((workspace / PLAN_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return plan if isinstance(plan, dict) else {}
+
+
 def _small_tickets(drafts: Sequence[Ticket], setup: str | None) -> list[PlanProblem]:
     """One ``small_tickets`` for a plan of many small tickets; ``setup`` doesn't count."""
     hours = [ticket.meta.estimate_h for ticket in drafts if ticket.id != setup]
@@ -41,9 +50,8 @@ def _unmatched_deletions(drafts: Sequence[Ticket], workspace: Path) -> list[Plan
     """An ``unmatched_deletions`` for each draft that still has an entry which matched no
     file when the plan was made (``plan.json``)."""
     try:
-        plan = json.loads((workspace / PLAN_FILE).read_text(encoding="utf-8"))
-        found: dict[str, Collection[str]] = dict(plan.get(UNMATCHED) or {})
-    except (OSError, ValueError, AttributeError, TypeError):
+        found: dict[str, Collection[str]] = dict(_plan(workspace).get(UNMATCHED) or {})
+    except (ValueError, TypeError):
         return []
     warnings = []
     for ticket in drafts:
@@ -63,10 +71,7 @@ def _stored(
     with other ``fields`` is left out."""
     if not {ticket.id for ticket in drafts} & recorded_hashes(workspace).keys():
         return []
-    try:
-        found = json.loads((workspace / PLAN_FILE).read_text(encoding="utf-8")).get(key)
-    except (OSError, ValueError, AttributeError):
-        return []
+    found = _plan(workspace).get(key)
     entries = found if isinstance(found, list) else []
     return [e for e in entries if isinstance(e, dict) and e.keys() == set(fields)]
 

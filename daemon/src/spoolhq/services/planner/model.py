@@ -6,8 +6,8 @@ characters before it reaches a ticket file.
 """
 
 import unicodedata
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -122,9 +122,6 @@ class PlannedTicket(BaseModel):
     them and ``ui_shell``."""
     ui_shell: bool = False
     """The ticket builds or changes the app's shell."""
-    expected_lines: Any = None
-    """Changed lines without tests, lockfiles and generated files. Read by ``task_checks``, so
-    that a missing or wrong one is asked about instead of failing the plan."""
 
     @field_validator("id")
     @classmethod
@@ -191,8 +188,8 @@ class PlanOutput(BaseModel):
 
     tickets: tuple[PlannedTicket, ...] = Field(min_length=1)
     coverage: Any = None
-    """One entry per part of the task, read by ``task_parts.check_coverage`` for the same
-    reason."""
+    """One entry per part of the task. Read by ``task_parts.check_coverage``, so that a missing
+    or wrong one is asked about instead of failing the plan."""
 
 
 @dataclass(frozen=True)
@@ -226,8 +223,6 @@ class PlanNotes:
 
     warnings: tuple[PlanNote, ...] = ()
     not_built: tuple[NotBuilt, ...] = ()
-    lines: Mapping[str, int] = field(default_factory=dict)
-    """Ticket id → its ``expected_lines``."""
 
 
 @dataclass(frozen=True)

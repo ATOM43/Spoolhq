@@ -12,7 +12,7 @@ from spoolhq.services.agents import FakeRunner
 from spoolhq.services.planner import Existing, evidence, generate_plan, render_planner_prompt
 from spoolhq.services.planner.evidence import Source, collect_evidence, trim_evidence
 from spoolhq.services.projects import load_project, save_project
-from tests.conftest import DASHBOARD_PLAN, commit_file
+from tests.conftest import DASHBOARD_PLAN, commit_file, run_git
 from tests.services.planner.test_prompt import SPEC, assert_snapshot
 
 NONE = Existing((), ())
@@ -65,6 +65,7 @@ def test_declared_sample_data_is_inventoried_and_reaches_the_prompt(
 
     parts = texts(collect_evidence(load_project("demo", projects_dir=projects_dir)))
     assert list(parts) == [
+        "data totals",
         "data/blob.bin",
         "data/events.jsonl",
         "data/nested/limits.json",
@@ -76,6 +77,7 @@ def test_declared_sample_data_is_inventoried_and_reaches_the_prompt(
     assert "- headers: part, rev, peak_mm\n- rows: 10\n" in revs
     assert "  - Bracket, rev1, 1.5\n" in revs and "  - Bracket, rev10, 10.5" in revs
     assert "rev5" not in revs  # only the first and last three rows
+    assert parts["data totals"].endswith("- data files: 4\n- rows in all CSV and TSV files: 10")
     assert "- keys of the first record: mass_g, name\n- records: 2" in parts["data/parts.json"]
     assert '{"name": "Bracket", "mass_g": 19.9}' in parts["data/parts.json"]
     assert "- top-level keys: max_mm, unit" in parts["data/nested/limits.json"]
@@ -108,7 +110,112 @@ def test_nothing_is_guessed_without_a_declared_folder(
     plan_project: Path, git_repo: Path, projects_dir: Path
 ) -> None:
     sample_data(git_repo)
-    assert collect_evidence(load_project("demo", projects_dir=projects_dir)) == []
+    project = load_project("demo", projects_dir=projects_dir)
+    assert collect_evidence(project) == []
+    # Named, but not committed.
+    assert collect_evidence(project, "Read `data/`.") == []
+
+
+def rows(text: str) -> list[str]:
+    return [line for line in text.splitlines() if line.startswith(("- smallest", "- largest"))]
+
+
+@pytest.fixture
+def inputs(git_repo: Path, git_identity: None) -> Path:
+    """Nine committed CSV files in ``Inputs/``, and two folders that the task doesn't name."""
+    for month in range(1, 10):
+        body = f"1,4,North,\n2,9{month},South,7\n3,-3.5,West,n/a\n4,6,East,x\n5,6,E,\n"
+        text = f"day,loans,branch,note\n{body}"
+        commit_file(git_repo, f"Inputs/2024/m{month}.csv", text, "in")
+    commit_file(git_repo, "Inputs/README.md", "text\n", "readme")
+    commit_file(git_repo, "other/a.csv", "a\n1\n", "other")
+    commit_file(git_repo, "src/data/b.csv", "a\n1\n", "unnamed")
+    return git_repo
+
+
+def test_a_folder_that_the_task_names_needs_no_setting(
+    plan_project: Path, inputs: Path, projects_dir: Path
+) -> None:
+    project = load_project("demo", projects_dir=projects_dir)
+    assert project.context.sample_data_dir is None
+    spec = "Import the CSV files in `Inputs/`, not docs/other/ or another/ or other."
+    parts = texts(collect_evidence(project, spec))
+    files = [f"Inputs/2024/m{month}.csv" for month in range(1, 10)]
+    assert list(parts) == ["Inputs totals", *files]
+    assert parts["Inputs totals"] == (
+        "### Totals of the sample data: Inputs\n"
+        "- data files: 9\n- rows in all CSV and TSV files: 45"
+    )
+    # The largest value is in the middle; `note` has text, so it isn't a number.
+    assert [line.rstrip() for line in rows(parts["Inputs/2024/m3.csv"])] == [
+        "- smallest day: 1 in: 1, 4, North,",
+        "- largest day: 5 in: 5, 6, E,",
+        "- smallest loans: -3.5 in: 3, -3.5, West, n/a",
+        "- largest loans: 93 in: 2, 93, South, 7",
+    ]
+    assert collect_evidence(project, "Import the CSV files.") == []
+
+    # The declared folder still wins.
+    configure(projects_dir, sample_data_dir="other")
+    project = load_project("demo", projects_dir=projects_dir)
+    assert list(texts(collect_evidence(project, spec))) == ["other totals", "other/a.csv"]
+
+
+def test_at_most_three_named_folders_in_the_task_s_order(
+    plan_project: Path, git_repo: Path, projects_dir: Path, git_identity: None
+) -> None:
+    for name in "abcd":
+        commit_file(git_repo, f"{name}/x.csv", "n\n1\n", name)
+    project = load_project("demo", projects_dir=projects_dir)
+    found = texts(collect_evidence(project, "Read d/, ./c/x.csv, b/ and a/."))
+    assert [name for name in found if "totals" not in name] == ["d/x.csv", "c/x.csv", "b/x.csv"]
+
+
+def test_links_in_a_named_folder_are_not_followed(
+    plan_project: Path, git_repo: Path, projects_dir: Path, tmp_path: Path, git_identity: None
+) -> None:
+    (tmp_path / "secret.csv").write_text("token\n1\n", encoding="utf-8")
+    commit_file(git_repo, "data/real.csv", "n\n1\n", "real")
+    commit_file(git_repo, "data/later.csv", "n\n1\n", "later")
+    commit_file(git_repo, "folder/a.csv", "n\n1\n", "folder")
+    (git_repo / "data" / "later.csv").unlink()
+    (tmp_path / "away").mkdir()
+    (tmp_path / "away" / "a.csv").write_text("token\n1\n", encoding="utf-8")
+    try:
+        os.symlink(tmp_path / "secret.csv", git_repo / "data" / "link.csv")
+        os.symlink(tmp_path / "secret.csv", git_repo / "data" / "later.csv")
+        os.symlink(tmp_path / "away", git_repo / "linked", target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks are not available")
+    run_git(git_repo, "add", "data/link.csv", "linked")
+    run_git(git_repo, "commit", "--quiet", "--no-verify", "-m", "links")
+    (git_repo / "folder" / "a.csv").unlink()
+    (git_repo / "folder").rmdir()
+    os.symlink(tmp_path / "away", git_repo / "folder", target_is_directory=True)
+
+    project = load_project("demo", projects_dir=projects_dir)
+    found = collect_evidence(project, "Read data/, linked/ and folder/.")
+    assert list(texts(found)) == ["data totals", "data/real.csv"]
+    assert "token" not in "".join(source.text for source in found)
+
+
+def test_a_broken_or_wide_table_costs_no_other_file(
+    plan_project: Path, git_repo: Path, projects_dir: Path
+) -> None:
+    data = git_repo / "data"
+    data.mkdir()
+    (data / "a.csv").write_text("n\n" + "1" * 200_000 + "\n", encoding="utf-8")
+    header = ",".join(f"c{n}" for n in range(300))
+    (data / "b.csv").write_text(f"{header}\n{','.join(['1'] * 300)}\n", encoding="utf-8")
+    (data / "c.csv").write_text("\ufeffn\n1_0\ninf\n", encoding="utf-8")
+    (data / "d.csv").write_text("", encoding="utf-8")
+    configure(projects_dir, sample_data_dir="data")
+    parts = texts(collect_evidence(load_project("demo", projects_dir=projects_dir)))
+    assert "- lines: 2" in parts["data/a.csv"]
+    assert parts["data/b.csv"].endswith("- the other numeric columns are left out")
+    assert len(parts["data/b.csv"]) < 6_000
+    assert "- headers: n\n" in parts["data/c.csv"] and rows(parts["data/c.csv"]) == []
+    assert parts["data/d.csv"].endswith("- empty")
 
 
 def test_an_existing_repo_s_asserted_literals_are_collected(

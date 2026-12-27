@@ -657,6 +657,11 @@ describe("Tickets tab", () => {
           message: "T02: no item uses status= of GET /api/loans",
           ticket_ids: ["T02"],
         },
+        {
+          code: "no_data_value",
+          message: "T01 reads data, but no item has a number from there",
+          ticket_ids: ["T01"],
+        },
       ],
       not_built: [
         {
@@ -679,6 +684,9 @@ describe("Tickets tab", () => {
     expect(within(parts).queryByRole("button")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: /status=/ }));
     expect(onOpen).toHaveBeenLastCalledWith("T02");
+    const data = screen.getByRole("list", { name: "No value from the data" });
+    await userEvent.click(within(data).getByRole("button"));
+    expect(onOpen).toHaveBeenLastCalledWith("T01");
     const left = within(
       screen.getByRole("list", { name: "Not built by this plan" }),
     ).getAllByRole("listitem");

@@ -257,8 +257,8 @@ def author_cases(
 ) -> Authored:
     """Run the pass for ``ticket``: read-only, in the project's repository, with the spec
     and T69's evidence inventory."""
-    found = sample_identifiers(settings)
-    evidence = [*([found] if found else []), *collect_evidence(settings)]
+    found = sample_identifiers(settings, spec)
+    evidence = [*([found] if found else []), *collect_evidence(settings, spec)]
     # The ticket's declared commands are allowed too, exactly (``check_answer``).
     commands = list(settings.commands.for_implementer().values())
     has_start = bool(settings.gates.acceptance.start or settings.commands.start)

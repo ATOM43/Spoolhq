@@ -878,3 +878,9 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 872 · An implementer runs any command inside the sandbox (replaces 89 and part of 265) · docs/decisions/agents.md
 873 · Cloud logins are denied to agents and gates · docs/decisions/agents.md
 874 · A git repository made during a run loses its `.git`; one that was there before must be unchanged · docs/decisions/agents.md
+875 · Every part of the task has an entry in the plan's `coverage`, and code only counts · docs/decisions/projects-tickets.md
+876 · A declared route, query parameter and command must be named by an item of its ticket · docs/decisions/projects-tickets.md
+877 · What the comparison with the task finds is asked about once, then stored with the plan · docs/decisions/projects-tickets.md
+878 · Data folders that the task names are evidence without a setting · docs/decisions/projects-tickets.md
+879 · A ticket that reads the data needs a number that the task doesn't give · docs/decisions/projects-tickets.md
+880 · No prompt holds a value of the benchmark, and a test lists the words · docs/decisions/projects-tickets.md

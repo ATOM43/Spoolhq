@@ -32,7 +32,7 @@ from spoolhq.services.agents.runner import EventCallback, RawCallback
 from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.planner.checks import declared_gates
 from spoolhq.services.planner.commands import declared_commands
-from spoolhq.services.planner.evidence import collect_evidence
+from spoolhq.services.planner.evidence import collect_evidence, sample_data
 from spoolhq.services.planner.model import InvalidPlan, PlannerError, PlanResult
 from spoolhq.services.planner.prompt import render_planner_prompt, ui_spec_block
 from spoolhq.services.planner.setup import describe_new_stack
@@ -137,13 +137,14 @@ def generate_plan(
     policy = AgentPolicy.read_only_for(settings.repo_path, home, role="planner")
     if refused := repo_settings_refusal(runner, settings.repo_path):
         raise PlannerError(refused)
-    evidence = collect_evidence(settings)
+    evidence = collect_evidence(settings, spec)
     context = settings.context
     # Counted against the context budget: what the specs and code map leave, at most the cap.
     used = len(spec) + (min(len(code_map), context.code_map_chars) if code_map else 0)
     used += len(ui_spec_block(ui_spec)["text"] or "") if ui_spec else 0
     evidence_chars = max(0, min(context.evidence_chars, context.max_chars - used))
-    task = Task(split_task(spec))
+    shown = sample_data(settings, spec).files if evidence_chars else {}
+    task = Task(spec, split_task(spec), shown)
     limit = settings.agents.budget_per_ticket
     results: list[RunResult] = []
     errors: list[str] = []

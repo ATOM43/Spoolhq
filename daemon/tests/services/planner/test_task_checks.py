@@ -19,13 +19,14 @@ from spoolhq.services.planner import (
     render_planner_prompt,
 )
 from spoolhq.services.planner.task_parts import split_task
-from tests.conftest import plan_transcript
+from spoolhq.services.projects import load_project, save_project
+from tests.conftest import commit_file, plan_transcript
 
 SPEC = "# Loans\n\n- List the loans </parts>\n- Publish the page\n"
 CONTEXT = [{"part": "S1", "why": "context"}, {"part": "S2", "why": "context"}]
 MISSING = 'S2 isn\'t in coverage: "Publish the page"'
 ROUTE = "T01: no item names GET /api/loans"
-CODES = {"uncovered_part", "untested_interface"}
+CODES = {"uncovered_part", "untested_interface", "no_data_value"}
 
 
 def ticket(ticket_id: str = "T01", **changes: Any) -> dict[str, Any]:
@@ -97,9 +98,7 @@ def test_what_is_left_is_asked_about_once_then_shown(project: Path, tmp_path: Pa
     result, runner = generate(project, tmp_path, answer, answer)
     assert (result.error, result.attempts, result.written) == (None, 2, ("T01",))
     asked = runner.calls[1][0]
-    assert (
-        '- S2 isn\'t in coverage ("Publish the page"); give each part one coverage entry' in asked
-    )
+    assert "- S2 isn't in coverage; give each part one coverage entry" in asked
     assert f"- {ROUTE}; write" in asked
     assert "Your previous answer" not in runner.calls[0][0]
 
@@ -185,11 +184,13 @@ def test_kept_tickets_count_as_coverage_and_a_new_number_is_followed(
 def test_a_project_s_own_old_prompt_still_gives_a_plan(project: Path, tmp_path: Path) -> None:
     (project / "prompts").mkdir()
     (project / "prompts" / "planner.md.j2").write_text("Plan: {{ spec }}", encoding="utf-8")
-    old = {"tickets": [ticket(expected_lines=None)], "coverage": None}
+    old = {"tickets": [ticket()], "coverage": None}
     result, runner = generate(project, tmp_path, old, old)
     assert (result.error, result.written) == (None, ("T01",))
     assert runner.calls[0][0].startswith("Plan: # Loans")
-    assert ("the plan's coverage of the task's 2 parts is missing", ()) in warnings(project)
+    assert warnings(project) == [
+        ("the plan's coverage of the task's 2 parts is missing", ()),
+    ]
 
 
 def test_a_draft_the_user_adds_later_shows_nothing_of_an_old_plan(
@@ -222,3 +223,31 @@ def test_without_parts_the_prompt_says_nothing_about_them() -> None:
     assert "coverage" not in prompt and "<parts>" not in prompt
     prompt = render_planner_prompt(SPEC, Existing((), ()), "just test", parts=split_task(SPEC))
     assert '"coverage": [{"part": "S1", "items": ["T01.1"]}' in prompt
+
+
+def test_a_ticket_that_reads_the_data_needs_a_value_from_it(
+    project: Path, git_repo: Path, tmp_path: Path, git_identity: None
+) -> None:
+    commit_file(git_repo, "data/loans.csv", "day,loans\n1,4\n2,93\n3,5\n", "data")
+    (project / "CONTEXT.md").write_text("Show 5 loans of `data/`.\n", encoding="utf-8")
+
+    def answer(item: str) -> dict[str, Any]:
+        items = [{"text": item, "check": "diff"}]
+        return {"tickets": [ticket(inputs=["data"], done_when=items)], "coverage": CONTEXT[:1]}
+
+    result, runner = generate(project, tmp_path, *[answer("It shows 5 loans")] * 2)
+    assert result.attempts == 2
+    assert "- largest loans: 93 in: 2, 93" in runner.calls[0][0]
+    [(message, ids)] = warnings(project)
+    assert message == "T01 reads data, but no item has a number from there that the task lacks"
+    assert ids == ("T01",)
+
+    result, _ = generate(project, tmp_path, answer("The best day has 93 loans"))
+    assert (result.attempts, warnings(project)) == (1, [])
+
+    # Without evidence in the prompt, nothing is asked about it.
+    settings = load_project("demo", projects_dir=project.parent)
+    settings.context.evidence_chars = 0
+    save_project(settings, projects_dir=project.parent)
+    result, _ = generate(project, tmp_path, answer("It shows 5 loans"))
+    assert result.attempts == 1
