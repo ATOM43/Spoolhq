@@ -58,7 +58,7 @@ def test_at_most_thirty_and_each_once() -> None:
 
 
 @pytest.fixture
-def files(git_repo: Path) -> Path:
+def files(git_repo: Path, git_identity: None) -> Path:
     commit_file(git_repo, "data/a.csv", "1\n", "a")
     commit_file(git_repo, "data/empty.csv", "", "empty")
     commit_file(git_repo, "kept/.gitkeep", "", "keep")

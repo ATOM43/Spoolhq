@@ -430,7 +430,7 @@ def test_the_draft_shows_its_stack_until_it_is_approved(
 
 
 def test_missing_files_show_until_they_are_committed(
-    plan_client: TestClient, token: str, plan_project: Path, git_repo: Path
+    plan_client: TestClient, token: str, plan_project: Path, git_repo: Path, git_identity: None
 ) -> None:
     commit_file(git_repo, "docs/a.md", "# A\n", "docs")
     (plan_project / "tickets").mkdir(exist_ok=True)
