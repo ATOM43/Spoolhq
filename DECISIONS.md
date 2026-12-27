@@ -877,3 +877,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 871 · `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` is no longer set; the sandbox's own list hides Claude Code's credentials (replaces 98, 172, parts of 93 and 104) · docs/decisions/agents.md
 872 · An implementer runs any command inside the sandbox (replaces 89 and part of 265) · docs/decisions/agents.md
 873 · Cloud logins are denied to agents and gates · docs/decisions/agents.md
+874 · A git repository made during a run loses its `.git`; one that was there before must be unchanged · docs/decisions/agents.md

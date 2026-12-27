@@ -128,6 +128,15 @@ def command_error(result: GitResult) -> GitError:
     return GitError(message, command=result.args, returncode=result.returncode, stderr=stderr)
 
 
+def without_dirty_submodules(arguments: tuple[str, ...], cwd: Path) -> tuple[str, ...]:
+    """In a linked worktree, where agents work, ``status`` and ``diff`` never look inside a
+    submodule, so its config runs nothing (T133). Only on the command line does this win over
+    a ``.gitmodules``. A submodule at another commit still shows."""
+    if arguments[:1] in (("status",), ("diff",)) and (cwd / ".git").is_file():
+        return (arguments[0], "--ignore-submodules=dirty", *arguments[1:])
+    return arguments
+
+
 _git_path: str | None = None
 
 
@@ -224,7 +233,8 @@ def run_git(
     empty. Call ``.check()`` on the result to raise on a non-zero exit too.
     """
     arguments = tuple(args)
-    command = [git_executable(), *GLOBAL_OPTIONS, *hook_and_signing_options(), *arguments]
+    options = (*GLOBAL_OPTIONS, *hook_and_signing_options())
+    command = [git_executable(), *options, *without_dirty_submodules(arguments, cwd)]
     env = git_env()
     if remote:
         env = remote_env(env, cwd)

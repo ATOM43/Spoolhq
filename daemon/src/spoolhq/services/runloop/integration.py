@@ -23,6 +23,7 @@ from spoolhq.services.git import (
     GitError,
     RepoNotReadyError,
     Worktree,
+    WorktreeLinkError,
     WorktreeManager,
     advance,
     branch_sha,
@@ -61,6 +62,7 @@ from spoolhq.services.notes import (
 from spoolhq.services.projects import Project
 from spoolhq.services.runloop.approval import approval_message, decide, read_artifact
 from spoolhq.services.runloop.artifacts import stored_problems
+from spoolhq.services.runloop.gitlink import check_worktree, sweep
 from spoolhq.services.runloop.integrator import IntegrationResult, IntegrationStatus
 from spoolhq.services.runloop.kept import forget
 from spoolhq.services.runloop.model import Merged, RunContext
@@ -233,6 +235,11 @@ class LocalIntegrator:
             undoable = state in (IntegrationState.MERGING, IntegrationState.COMMITTED)
             if undoable and branch_sha(repo, branch) == main_sha:
                 try:
+                    sweep(ctx)  # the gates may have been cut off
+                except WorktreeLinkError:  # no git there, and the ticket blocks
+                    self._abandon(ctx, journal, restore=False)
+                    raise
+                try:
                     self._abandon(ctx, journal, restore=True)
                 except GitError:
                     logger.exception("cannot restore the worktree", extra={"ticket_id": tid})
@@ -261,6 +268,7 @@ class LocalIntegrator:
             try:
                 gate_run = run_gates(ctx, approved, f"{tid} · integrate")
             except SandboxError:
+                sweep(ctx)
                 undo_merge(path)  # else the resumed integration finds main merged: no gates
                 raise
             if not gate_run.passed:
@@ -470,10 +478,14 @@ def recover_integrations(
                 "check git status there before retrying"
             )
         path = manager.path_for(tid)
+        status = RunStatus.AWAITING_APPROVAL
         if run_branch is not None and path.is_dir():
-            restore_branch(path, run_branch)
-        apply_transition(project.name, tid, "awaiting_approval", projects_dir=projects_dir)
-        _set_run(run_log, journal.run_id, RunStatus.AWAITING_APPROVAL, reason)
+            if unsafe := check_worktree(run_log, journal.run_id, repo, path):
+                status, reason = RunStatus.BLOCKED, unsafe
+            else:
+                restore_branch(path, run_branch)
+        apply_transition(project.name, tid, status.value, projects_dir=projects_dir)
+        _set_run(run_log, journal.run_id, status, reason)
         set_integration_state(run_log, journal.id, IntegrationState.ABANDONED)
         actions.append(f"{tid}: {reason}")
     return actions

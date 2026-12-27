@@ -334,6 +334,18 @@ Claude Code's sandbox lets commands write the main repository's git folder by de
 - The common folder comes from SpoolHQ's own git code (`git_folder`), asked of the main repository before the agent starts, never from the worktree. If it can't be found no agent starts and the run pauses with the reason; the adapters themselves refuse a writing policy without it.
 - After each attempt, on every backend, SpoolHQ checks the worktree's `.git` before it runs any git command there: a regular file, not a link, with the content it had. If not, the attempt ends, the ticket blocks with `The worktree's .git was changed: …` and no git command runs in that folder; discard the ticket to start again. A run that goes on after a pause or a crash is checked first too: `.git` must lead to the folder the repository keeps for this worktree, and that folder back to it (`services/git/link.py`, `runloop/gitlink.py`).
 
+### A repository inside the worktree
+
+An agent, or a check that runs its code, can make a git repository in a subfolder (T133). `git add -A` takes such a folder as a submodule, and the next `git status` or `git diff` runs programs from that repository's own config (`filter.<name>.clean`, `core.fsmonitor`), outside any sandbox. So SpoolHQ looks for `.git` entries below the worktree's root itself, without git and without following links, in ignored folders too and in any case.
+
+- **Before the run's first agent** it lists what is there: submodules and installed packages. The list is stored with that attempt. Later attempts keep using it, because their install step may already run what an agent wrote.
+- **It looks again** after the agent, after the gates and every other project command (install, lock, format, acceptance), after the review, and before a paused, crashed or unblocked run goes on, each time before the next git command there.
+- **A new entry is removed**, and only the entry: a link as a link, the files around it stay and are committed as normal files. The attempt goes on; the run log and the Run tab name what was removed.
+- **An entry that was there before** must be unchanged: its link or `.git` file, and the `config`, `config.worktree` and `commondir` of the folder it leads to. If one changed, or an entry can't be read or removed, the attempt ends, the ticket blocks with the path, the resolver isn't asked and no git command runs in that folder. Put it right and unblock the ticket, or discard it.
+- **Second guard**: in a linked worktree SpoolHQ's own `git status` and `git diff` pass `--ignore-submodules=dirty`, which wins over a `.gitmodules`. A submodule at another commit still shows; edits inside one don't. It isn't enough alone: `git add -A` looks into a submodule it already knows and has no such option.
+
+The code is in `services/git/nested.py` and `runloop/gitlink.py`.
+
 ### Why not Claude Code's own scrub
 
 Until T132 SpoolHQ set `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` to keep Claude Code's key and token from the agent's commands. On Linux that variable also changes the sandbox: 2.1.316 and 2.1.358 then mount all of `/home`, `/tmp` and `/run` writable, so a command could write in your home folder and in the main repository. Denying those folders instead makes the worktree read-only as well. So the variable is not set, and `sandbox.credentials.envVars` removes `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_AUTH_TOKEN` from the commands. Checked with 2.1.259, 2.1.316 and 2.1.358: none of them is in a command's environment or in `/proc`, and `init` reports `dontAsk`, the only mode SpoolHQ accepts.

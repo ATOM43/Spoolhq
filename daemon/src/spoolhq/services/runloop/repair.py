@@ -11,6 +11,7 @@ from typing import Any
 
 from spoolhq.services.gates import exact_command, try_command
 from spoolhq.services.git import run_git
+from spoolhq.services.runloop.gitlink import sweep
 from spoolhq.services.runloop.model import RunContext
 from spoolhq.services.runs import Attempt, append_transcript
 
@@ -47,6 +48,7 @@ def run_format(ctx: RunContext, attempt: Attempt, gate_ran: bool) -> dict[str, A
             ctx.flags.cancel,
             sandbox=ctx.sandbox,
         )
+        sweep(ctx)
         record = {"command": requested, "status": result.status.value, "files": _changed(ctx)}
     append_transcript(attempt, {"type": "spoolhq_repair", **record})
     return record

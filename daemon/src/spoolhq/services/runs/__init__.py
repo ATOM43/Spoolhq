@@ -35,6 +35,7 @@ from spoolhq.services.runs.failures import (
     record_failure,
     record_lock,
     record_repair,
+    record_warning,
 )
 from spoolhq.services.runs.files import (
     ARTIFACT_NAMES,
@@ -109,6 +110,7 @@ from spoolhq.services.runs.queue import (
 from spoolhq.services.runs.recovery import INTERRUPTED_REASON, recover_interrupted
 from spoolhq.services.runs.redaction import redact_attempt
 from spoolhq.services.runs.registry import RunRegistry, WorkspaceRuns
+from spoolhq.services.runs.repositories import record_repositories, recorded_repositories
 from spoolhq.services.runs.rows import MAX_PAYLOAD_BYTES
 from spoolhq.services.runs.totals import (
     Mark,
@@ -205,6 +207,9 @@ __all__ = [
     "save_session",
     "redact_attempt",
     "record_failure",
+    "record_warning",
+    "record_repositories",
+    "recorded_repositories",
     "record_prompt",
     "record_lock",
     "record_repair",

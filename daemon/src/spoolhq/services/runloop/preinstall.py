@@ -15,6 +15,7 @@ from spoolhq.services.gates import GateResult, GateStatus, Sandbox, run_gates
 from spoolhq.services.git import run_git
 from spoolhq.services.projects import LOCKFILES
 from spoolhq.services.runloop.dependencies import is_manifest
+from spoolhq.services.runloop.gitlink import sweep
 from spoolhq.services.runloop.lock_commits import is_lockfile, restore, uncommitted
 from spoolhq.services.runloop.locking import manifest_problem, recover_install
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
@@ -52,7 +53,7 @@ def stamp_text(worktree: Path, command: str, sandbox: Sandbox) -> str:
 
 
 def _install(ctx: RunContext, attempt: Attempt, command: str) -> GateResult:
-    return run_gates(
+    result = run_gates(
         ctx.worktree.path,
         {"install": command},
         ctx.project.gates.timeouts.model_dump(),
@@ -60,6 +61,8 @@ def _install(ctx: RunContext, attempt: Attempt, command: str) -> GateResult:
         sandbox=ctx.sandbox,
         log_root=ctx.workspace.resolve(),
     ).results[0]
+    sweep(ctx)
+    return result
 
 
 def install_worktree(ctx: RunContext, attempt: Attempt, label: str) -> Step | None:

@@ -5,6 +5,7 @@ carries the coverage that landed. See ``docs/gates.md``."""
 import dataclasses
 import json
 from collections.abc import Collection
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -22,8 +23,9 @@ from spoolhq.services.gates import (
     read_total,
     scan_secrets,
 )
-from spoolhq.services.git import run_git, status_entries
+from spoolhq.services.git import run_git
 from spoolhq.services.runloop.acceptance import acceptance_gate
+from spoolhq.services.runloop.gitlink import sweep, swept_status
 from spoolhq.services.runloop.guards import ticket_changes
 from spoolhq.services.runloop.model import RunContext, record_phase, record_step
 from spoolhq.services.runloop.pages import due_ui
@@ -107,6 +109,7 @@ def builtin_gates(
     coverage check, and the high-entropy values the secret scan found (to redact from
     the attempt's records)."""
     acceptance = acceptance_gate(ctx, commands)
+    sweep(ctx)  # its cases run the app
     settings = ctx.project.gates
     changes = ticket_changes(ctx)
     sizes = check_file_sizes(
@@ -213,9 +216,10 @@ def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
         on_gate=started,
         log_root=ctx.workspace.resolve(),  # attempt_dir is resolved too
         smoke_enabled=ctx.project.gates.smoke.enabled,
-        status=status_entries,
+        status=partial(swept_status, ctx),
         ui_pages=due.pages,
     )
+    sweep(ctx)
     pages = check_ui_shell(due, gate_run, required=ctx.project.gates.smoke.ui_report)
     built_in, coverage, found = builtin_gates(ctx, gate_run)
     report = ctx.project.gates.coverage_report

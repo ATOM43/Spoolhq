@@ -1,5 +1,6 @@
 """services/git: the runner, branch names and the main-repository checks."""
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from spoolhq.services.git import (
     slugify,
 )
 from spoolhq.services.git.repo import status_entries
-from tests.conftest import commit_file, patch_module, run_git
+from tests.conftest import commit_file, patch_module, run_git, set_identity
 
 # Runner -------------------------------------------------------------------------------
 
@@ -388,3 +389,29 @@ def test_default_branch_sha_outside_a_repo(tmp_path: Path) -> None:
     folder.mkdir()
     with pytest.raises(GitError, match=r"git rev-parse failed \(exit 128\)"):
         default_branch_sha(folder, "main")
+
+
+def test_a_worktree_never_looks_inside_a_submodule_but_shows_its_commit(
+    wt_repo: Path, tmp_path: Path
+) -> None:
+    sub = wt_repo / "sub"
+    sub.mkdir()
+    run_git(sub, "init", "--quiet", "-b", "main")
+    set_identity(sub)
+    commit_file(sub, "b", "b\n", "b")
+    run_git(wt_repo, "add", "sub")
+    text = '[submodule "sub"]\n\tpath = sub\n\turl = ./sub\n\tignore = none\n'
+    commit_file(wt_repo, ".gitmodules", text, "a submodule")
+    worktree = tmp_path / "linked"
+    run_git(wt_repo, "worktree", "add", "--quiet", str(worktree), "-b", "side")
+    (worktree / "sub").rmdir()
+    shutil.copytree(sub, worktree / "sub")
+    (worktree / "sub" / "b").write_text("longer\n", encoding="utf-8", newline="\n")
+    (sub / "b").write_text("longer\n", encoding="utf-8", newline="\n")
+    diff = ("diff", "--name-only")
+    assert status_entries(worktree) == []
+    assert runner.run_git(diff, worktree).stdout == ""
+    assert status_entries(wt_repo) == [" M sub"]  # the user's own checkout: as before
+    run_git(worktree / "sub", "commit", "--quiet", "-am", "c")
+    assert status_entries(worktree) == [" M sub"]
+    assert runner.run_git(diff, worktree).stdout == "sub\n"

@@ -7,6 +7,7 @@ from typing import Any
 
 from spoolhq.services.runs.log import RunLog
 from spoolhq.services.runs.model import Attempt, EventKind
+from spoolhq.services.runs.rows import Transaction
 
 
 def record_failure(run_log: RunLog, attempt: Attempt, failure: Mapping[str, Any]) -> None:
@@ -28,10 +29,30 @@ def record_repair(run_log: RunLog, attempt: Attempt, repair: Mapping[str, Any]) 
 
 
 def record_commands(run_log: RunLog, attempt: Attempt, commands: Mapping[str, Any]) -> None:
-    """Store the agent's failed and genuinely denied commands (T98) on the attempt."""
+    """Store the agent's failed and genuinely denied commands (T98) on the attempt, after the
+    warnings it already has."""
     with run_log.transaction() as tx:
+        if warnings := [*_warnings(tx, attempt), *commands.get("warnings", ())]:
+            commands = {**commands, "warnings": list(dict.fromkeys(warnings))}
         tx.conn.execute(
             "UPDATE attempts SET commands = ? WHERE id = ?", (json.dumps(commands), attempt.id)
+        )
+
+
+def _warnings(tx: Transaction, attempt: Attempt) -> list[str]:
+    [text] = tx.conn.execute("SELECT commands FROM attempts WHERE id = ?", (attempt.id,)).fetchone()
+    return list(json.loads(text or "{}").get("warnings", ()))
+
+
+def record_warning(run_log: RunLog, attempt: Attempt, text: str) -> None:
+    """Add a warning to the attempt, once, which the Run tab and ``spool runs`` show (T133)."""
+    with run_log.transaction() as tx:
+        warnings = json.dumps(list(dict.fromkeys([*_warnings(tx, attempt), text])))
+        empty = json.dumps({"failed": [], "interrupted": [], "denied": []})
+        tx.conn.execute(
+            "UPDATE attempts SET commands = json_set(coalesce(commands, ?), '$.warnings', json(?)) "
+            "WHERE id = ?",
+            (empty, warnings, attempt.id),
         )
 
 

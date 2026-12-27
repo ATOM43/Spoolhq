@@ -43,6 +43,7 @@ from spoolhq.services.runloop.dependencies import (
     unreadable_manifests,
 )
 from spoolhq.services.runloop.failures import Failure, FailureClass, send_back
+from spoolhq.services.runloop.gitlink import sweep
 from spoolhq.services.runloop.guards import merge_base
 from spoolhq.services.runloop.lock_commits import (
     git,
@@ -348,9 +349,11 @@ def _run_lock(
 
 def _run(ctx: RunContext, command: str, timeout: float) -> GateResult:
     """``command`` as an install: in the gates' sandbox, with the network."""
-    return try_command(
+    result = try_command(
         "install", command, ctx.worktree.path, timeout, ctx.flags.cancel, sandbox=ctx.sandbox
     )
+    sweep(ctx)
+    return result
 
 
 def missing_recipe(ctx: RunContext, argv: list[str], result: GateResult) -> str | None:

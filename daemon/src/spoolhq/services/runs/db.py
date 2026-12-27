@@ -191,8 +191,13 @@ _V16 = """
 ALTER TABLE attempts ADD COLUMN commands TEXT;
 """
 
+# Repositories (T133): the ``.git`` entries in the worktree before the run's first agent, as JSON.
+_V17 = """
+ALTER TABLE attempts ADD COLUMN repositories TEXT;
+"""
+
 MIGRATIONS: tuple[str, ...] = (
-    _V1, _V2, _V3, _V4, _V5, _V6, _V7, _V8, _V9, _V10, _V11, _V12, _V13, _V14, _V15, _V16,
+    _V1, _V2, _V3, _V4, _V5, _V6, _V7, _V8, _V9, _V10, _V11, _V12, _V13, _V14, _V15, _V16, _V17,
 )  # fmt: skip
 """Migration ``n`` (1-based) takes the database from version ``n - 1`` to ``n``."""
 

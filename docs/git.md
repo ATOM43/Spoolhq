@@ -107,7 +107,7 @@ A `-c` on the command line wins over the repository's, the user's and the system
 
 **What this does not cover:**
 
-- **git config filters** (`filter.<driver>.clean` / `smudge`, set through `.gitattributes`) and similar config-driven programs. They are not hooks, so `core.hooksPath` does not stop them.
+- **git config filters** (`filter.<driver>.clean` / `smudge`, set through `.gitattributes`) and similar config-driven programs. They are not hooks, so `core.hooksPath` does not stop them. What a repository made inside the worktree could set this way is [handled before git runs there](agents.md#a-repository-inside-the-worktree).
 - **The agent's own git commands.** What the agent may run, git included, is decided by its permission policy (T09), not by `run_git`.
 
 ## Teardown

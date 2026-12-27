@@ -24,7 +24,7 @@ from spoolhq.services.gates import (
 )
 from spoolhq.services.gates import sandbox as gate_sandboxes
 from spoolhq.services.projects import load_project, save_project
-from spoolhq.services.runloop import LocalIntegrator, RunLoop, RunLoopError, sandbox
+from spoolhq.services.runloop import LocalIntegrator, RunLoop, RunLoopError, locking, sandbox
 from spoolhq.services.runloop.locking import missing_recipe
 from spoolhq.services.runloop.machine import retries_used
 from spoolhq.services.runloop.preinstall import stamp_path
@@ -161,7 +161,10 @@ def test_every_project_command_of_a_run_goes_through_the_sandbox(
     assert ran.count("install yes") >= 3  # preinstall, gates, merge
 
 
-def test_the_lock_probe_goes_through_the_sandbox(repo: Path) -> None:
+def test_the_lock_probe_goes_through_the_sandbox(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(locking, "sweep", lambda ctx: None)  # this ctx has no run
     spy = Spy("spy")
     ctx: Any = SimpleNamespace(
         worktree=SimpleNamespace(path=repo), sandbox=spy, flags=SimpleNamespace(cancel=None)
