@@ -74,7 +74,9 @@ def test_two_roles_on_one_backend_get_their_own_model_on_the_command_line(
     }
     agents = parse_project("demo", data).agents
     budget = Budget(max_turns=5, max_usd=None, max_tokens=None)
-    policy = AgentPolicy.for_worktree(git_repo, {"test": "just test"}, home)
+    policy = AgentPolicy.for_worktree(
+        git_repo, {"test": "just test"}, home, git_dir=git_repo / ".git"
+    )
     for role, model in (("planner", "claude-opus-x"), ("implementer", "claude-haiku-x")):
         runner = agents.runner_for(role)  # type: ignore[arg-type]
         assert runner.name == "claude-code-cli"

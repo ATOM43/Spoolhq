@@ -147,7 +147,7 @@ class RunLoop:
             workspace=workspace,
             projects_dir=self.projects_dir,
             home=self.home,
-            ticket=as_judged(ticket, settings, worktree.path, run_log, run.id),
+            ticket=as_judged(ticket, settings, settings.repo_path, run_log, run.id),
             run=run,
             run_log=run_log,
             worktrees=manager,

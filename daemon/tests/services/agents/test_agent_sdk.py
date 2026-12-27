@@ -187,7 +187,10 @@ def test_the_key_stays_out_of_argv_logs_events_and_files(
     seen = record(tmp_path)
     # The key reached the CLI's environment, and only there.
     assert seen["api_key_sha256"] == hashlib.sha256(stored_key.encode()).hexdigest()
-    assert seen["env"]["CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"] == "1"  # not to the agent's commands
+    assert seen["env"]["CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"] is None
+    hidden = json.loads(seen["argv"][seen["argv"].index("--settings") + 1])
+    names = [entry["name"] for entry in hidden["sandbox"]["credentials"]["envVars"]]
+    assert "ANTHROPIC_API_KEY" in names  # not to the agent's commands
     assert stored_key not in json.dumps(seen)
     assert stored_key not in caplog.text
     assert stored_key not in repr(events) + repr(result) + json.dumps(raw)

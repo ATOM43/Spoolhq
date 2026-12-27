@@ -26,7 +26,6 @@ from spoolhq.services.agents.claude_config import (
     check_worktree,
     child_env,
     existing_stubs,
-    permission_modes,
     remove_new_stubs,
     requested_tools,
     with_config_dir,
@@ -327,16 +326,15 @@ class ClaudeCliRunner:
             billing=info.billing,
             requested_tools=requested_tools(policy),
             exact_tools=policy.read_only,
-            permission_modes=permission_modes(env, argv),
             backend_version=info.version or "",
         )
-        stubs = existing_stubs(policy.worktree)
+        stubs = existing_stubs(policy)
         session = Session(argv, policy.worktree, env, prompt)
         try:
             result = session.drive(parser, budget, on_event, on_raw, cancel)
         finally:
             session.close()
-            remove_new_stubs(policy.worktree, stubs)
+            remove_new_stubs(policy, stubs)
         token = env.get(OAUTH_TOKEN_VAR)
         if not token:
             return result

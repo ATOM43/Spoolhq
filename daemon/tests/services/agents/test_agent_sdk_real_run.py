@@ -65,7 +65,7 @@ def test_real_agent_sdk_run_creates_a_file_and_is_denied_ssh(
 ) -> None:
     assert KEY is not None
     monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
-    policy = AgentPolicy.for_worktree(git_repo, {"test": "true"}, home)
+    policy = AgentPolicy.for_worktree(git_repo, {"test": "true"}, home, git_dir=git_repo / ".git")
     events: list[AgentEvent] = []
     result = AgentSdkRunner(model="sonnet").run(
         PROMPT,

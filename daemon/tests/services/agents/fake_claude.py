@@ -17,8 +17,7 @@ Codex's endpoint token, stdin and pid to ``--record``, writes ``--write <name>``
 (``--spawn-child`` first starts a child process that sleeps too, and records its pid)
 and exits with ``--exit-code``. ``--ignore-sigint`` and ``--ignore-sigterm`` make the
 run ignore those signals (POSIX), to test the adapter's stop sequence. With ``--stubs``,
-every mode first creates empty stub files and folders in its cwd, as the real CLI does
-with the env scrub on.
+every mode first creates empty stub files and folders in its cwd, as the real CLI can.
 """
 
 import json
@@ -47,7 +46,7 @@ FLAGS = {
     "--ignore-sigint",
     "--ignore-sigterm",
 }
-# What Claude Code 2.1.302 leaves in its cwd with CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1.
+# What Claude Code can leave in its cwd.
 ENDPOINT_KEY = "SPOOLHQ_ENDPOINT_KEY_"
 STUB_FILES = (".env", ".env.local", ".npmrc", "package.json", "yarn.lock")
 STUB_DIRS = (".claude/agents", ".claude/commands", "node_modules/.bin")

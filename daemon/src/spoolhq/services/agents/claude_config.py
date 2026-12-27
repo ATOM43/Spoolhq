@@ -2,44 +2,41 @@
 
 ``build_argv`` and ``sandbox_settings`` turn an ``AgentPolicy`` into Claude Code's flags
 and ``--settings`` object, ``child_env`` builds the allowlisted environment, and
-``check_worktree`` refuses a worktree the sandbox could not protect. The scrub stubs
-Claude Code leaves in its working folder are cleaned up here too. See ``docs/agents.md``.
+``check_worktree`` refuses a worktree the sandbox could not protect. The empty stubs
+Claude Code leaves behind are cleaned up here too. See ``docs/agents.md``.
 """
 
 import dataclasses
 import json
 import os
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from spoolhq.core.agent_policy import allowed_env
 from spoolhq.services.agents.claude_stream import CLAUDE_TOOLS, FILE_TOOLS, READ_ONLY_TOOLS
 from spoolhq.services.agents.model import AgentPolicy, Billing, Budget, PolicyError
+from spoolhq.services.agents.runner import UnsafeSandboxError
 
 API_KEY_VAR = "ANTHROPIC_API_KEY"
 OAUTH_TOKEN_VAR = "CLAUDE_CODE_OAUTH_TOKEN"  # noqa: S105 - a variable name
 AUTH_TOKEN_VAR = "ANTHROPIC_AUTH_TOKEN"  # noqa: S105 - a variable name
 BASE_URL_VAR = "ANTHROPIC_BASE_URL"
+SECRET_VARS = (API_KEY_VAR, OAUTH_TOKEN_VAR, AUTH_TOKEN_VAR)
+"""The credentials ``child_env`` can pass to ``claude``; its sandbox removes them from the
+commands the agent runs. Never with ``CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1``: on Linux that
+makes all of /home, /tmp and /run writable in the sandbox (2.1.316 and 2.1.358, T132)."""
 ENV_SET = {
-    # Claude Code removes its own credentials from the environment of the commands
-    # the agent runs.
-    "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1",  # SCRUB_VAR
     "DISABLE_AUTOUPDATER": "1",
     # pnpm 10 would otherwise try to install from the network before each `pnpm run`;
     # the deps come from the gates' install.
     "npm_config_verify_deps_before_run": "false",
 }
-# With CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1, Claude Code 2.1.302 reports (and uses) the
-# "default" mode instead of dontAsk. With --permission-prompts none, every call that
-# would prompt there is denied, as in dontAsk; any other mode stops the run.
-PERMISSION_MODES = frozenset({"dontAsk", "default"})
-SCRUB_VAR = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"
 
-# Empty files and folders Claude Code 2.1.302 creates in its working folder when
-# CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 is set (mount points that write-protect them in the
-# sandbox), and leaves behind. Removed after a run if they are new and still empty.
-SCRUB_STUBS = (
+# Empty files and folders Claude Code can create in its working folder (mount points that
+# write-protect them in the sandbox), and leaves behind. Removed after a run if they are new
+# and still empty. ``.claude`` is the usual one; 2.1.302 made all of them with the env scrub.
+STUBS = (
     ".env",
     ".env.development",
     ".env.development.local",
@@ -112,7 +109,13 @@ def requested_tools(policy: AgentPolicy) -> tuple[str, ...]:
 
 def sandbox_settings(policy: AgentPolicy) -> dict[str, Any]:
     """The ``--settings`` object: a required OS sandbox, no network, no hooks."""
-    writable = [str(policy.scratch_dir)] if policy.scratch_dir is not None else []
+    filesystem = {
+        # Besides the worktree and Claude Code's own $TMPDIR (T55).
+        "allowWrite": [str(policy.scratch_dir)] if policy.scratch_dir is not None else [],
+    }
+    if policy.git_paths:
+        # Claude Code lets commands write the main repository's .git otherwise; a deny wins.
+        filesystem["denyWrite"] = [str(path) for path in policy.git_paths]
     return {
         "sandbox": {
             "enabled": True,
@@ -125,10 +128,10 @@ def sandbox_settings(policy: AgentPolicy) -> dict[str, Any]:
                 "strictAllowlist": True,
             },
             "credentials": {
-                "files": [{"path": path, "mode": "deny"} for path in policy.denied_read_paths]
+                "files": [{"path": path, "mode": "deny"} for path in policy.denied_read_paths],
+                "envVars": [{"name": name, "mode": "deny"} for name in SECRET_VARS],
             },
-            # Besides the worktree and Claude Code's own $TMPDIR (T55).
-            "filesystem": {"allowWrite": writable},
+            "filesystem": filesystem,
         },
         "disableAllHooks": True,
     }
@@ -178,33 +181,30 @@ def build_argv(
     return argv
 
 
-def permission_modes(env: Mapping[str, str], argv: Sequence[str]) -> frozenset[str]:
-    """The ``init`` permission modes a run accepts: ``dontAsk``, plus ``default`` only
-    when the child environment really has ``CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`` and
-    the command line has ``--permission-prompts none``."""
-    prompts_none = any(
-        flag == "--permission-prompts" and value == "none"
-        for flag, value in zip(argv, argv[1:], strict=False)
-    )
-    if env.get(SCRUB_VAR) == "1" and prompts_none:
-        return PERMISSION_MODES
-    return frozenset({"dontAsk"})
+def _stubs(policy: AgentPolicy) -> Iterator[tuple[str, Path]]:
+    """(name, path) of every stub Claude Code can leave: in the worktree, and in the
+    repository's git folder, whose files its sandbox protects one by one."""
+    yield from ((name, policy.worktree / name) for name in STUBS)
+    if policy.git_paths:
+        common = policy.git_paths[0]
+        for folder in (common, *sorted(common.glob("worktrees/*"))):
+            yield ".git/config.worktree", folder / "config.worktree"
+        yield ".git/objects/info/alternates", common / "objects" / "info" / "alternates"
 
 
-def existing_stubs(folder: Path) -> frozenset[str]:
-    return frozenset(name for name in SCRUB_STUBS if os.path.lexists(folder / name))
+def existing_stubs(policy: AgentPolicy) -> frozenset[Path]:
+    return frozenset(path for _, path in _stubs(policy) if os.path.lexists(path))
 
 
-def remove_new_stubs(folder: Path, existed: frozenset[str]) -> list[str]:
-    """Remove the scrub stubs that weren't in ``folder`` before and are still empty.
+def remove_new_stubs(policy: AgentPolicy, existed: frozenset[Path]) -> list[str]:
+    """Remove the stubs that weren't there before and are still empty.
 
     A stub with content, or a folder with any file in it, is the agent's work and kept.
     Returns the names removed.
     """
     removed: list[str] = []
-    for name in SCRUB_STUBS:
-        path = folder / name
-        if name in existed or path.is_symlink():
+    for name, path in _stubs(policy):
+        if path in existed or path.is_symlink():
             continue
         try:
             if path.is_file() and path.stat().st_size == 0:
@@ -236,8 +236,13 @@ def check_worktree(policy: AgentPolicy, home: Path) -> None:
     """Refuse a worktree that would let the agent write the home folder or a denied path.
 
     Sandboxed commands may write anywhere in the worktree, so it must not be the home
-    folder, contain it, or overlap a path whose reads are denied.
+    folder, contain it, or overlap a path whose reads are denied. A writing agent also needs
+    the git folder named: Claude Code's sandbox would let it write there.
     """
+    if not policy.read_only and not policy.git_paths:
+        raise UnsafeSandboxError(
+            "the repository's git folder isn't known, so it can't be kept read-only for the agent"
+        )
     worktree = policy.worktree.resolve()
     home = home.resolve()
     if worktree == home or worktree in home.parents:

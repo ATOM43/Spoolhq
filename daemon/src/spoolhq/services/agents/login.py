@@ -11,7 +11,7 @@ from typing import NamedTuple
 DETECT_TIMEOUT_S = 15.0
 OUTPUT_CHARS = 200
 BWRAP_MESSAGE = "bubblewrap is required"
-"""Claude Code's own words when its env scrub finds no usable ``bwrap``."""
+"""Claude Code's own words when it finds no usable ``bwrap``."""
 
 # Over-matches on purpose: a long path or id in the CLI's output is no loss.
 _PRIVATE = re.compile(r"\S*@\S+|\b(?:sk|pk|rk)-\S+|[A-Za-z0-9_+/=.~-]{20,}")
@@ -26,7 +26,7 @@ class Probed(NamedTuple):
 
 def probe(argv: Sequence[str], env: Mapping[str, str]) -> Probed | None:
     """What ``argv`` answered in a throwaway folder; None if it can't be started."""
-    # In a throwaway folder: `claude auth status` leaves scrub stubs in its cwd.
+    # In a throwaway folder: `claude auth status` can leave empty files in its cwd.
     try:
         with tempfile.TemporaryDirectory(
             prefix="spoolhq-detect-", ignore_cleanup_errors=True

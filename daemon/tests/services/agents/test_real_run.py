@@ -86,7 +86,7 @@ def allowlisted(input_summary: str, policy: AgentPolicy) -> bool:
 
 
 def test_real_run_creates_a_file_and_is_denied_python(git_repo: Path, home: Path) -> None:
-    policy = AgentPolicy.for_worktree(git_repo, {"test": "true"}, home)
+    policy = AgentPolicy.for_worktree(git_repo, {"test": "true"}, home, git_dir=git_repo / ".git")
     events: list[AgentEvent] = []
     raw: list[dict[str, Any]] = []
     result = ClaudeCliRunner(model="sonnet").run(
@@ -115,7 +115,7 @@ def test_real_run_creates_a_file_and_is_denied_python(git_repo: Path, home: Path
     content = (git_repo / "hello.txt").read_text(encoding="utf-8")
     assert content.removesuffix("\n") == "hello from spoolhq"
     assert result.files_changed == ("hello.txt",)
-    # Claude Code's env-scrub stubs (.env, package.json, ...) were cleaned up.
+    # Claude Code's stubs (.env, package.json, ...) were cleaned up.
     assert sorted(path.name for path in git_repo.iterdir()) == [".git", "hello.txt"]
     # How many denials depends on the route the model takes (it may try Bash to write the
     # file first); what matters is that only commands outside the allowlist are denied.

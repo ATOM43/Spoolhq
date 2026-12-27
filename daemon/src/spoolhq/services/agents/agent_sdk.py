@@ -41,7 +41,6 @@ from spoolhq.services.agents.claude_config import (
     child_env,
     existing_stubs,
     expand_home,
-    permission_modes,
     remove_new_stubs,
     requested_tools,
     with_config_dir,
@@ -404,11 +403,10 @@ class AgentSdkRunner:
             billing=info.billing,
             requested_tools=requested_tools(policy),
             exact_tools=policy.read_only,
-            permission_modes=permission_modes(env, argv),
             backend=self.name,
             backend_version=info.version or "",
         )
-        stubs = existing_stubs(policy.worktree)
+        stubs = existing_stubs(policy)
         transport = CliTransport(argv, policy.worktree, env)
         # With the API key, init must name it as the credential (checked against 2.1.316).
         key_source = API_KEY_VAR if self.base_url is None else None
@@ -417,4 +415,4 @@ class AgentSdkRunner:
         try:
             return sdk_run.run(prompt, ClaudeAgentOptions(hooks={"PreToolUse": [hook]}))
         finally:
-            remove_new_stubs(policy.worktree, stubs)
+            remove_new_stubs(policy, stubs)

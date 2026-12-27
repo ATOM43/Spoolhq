@@ -405,7 +405,10 @@ def test_each_adapter_gets_the_offline_settings_and_their_folders(
         assert "features.network_proxy=true" in argv
     else:
         settings = json.loads(argv[argv.index("--settings") + 1])
-        assert settings["sandbox"]["filesystem"] == {"allowWrite": [str(scratch)]}
+        assert settings["sandbox"]["filesystem"] == {
+            "allowWrite": [str(scratch)],
+            "denyWrite": [str(path) for path in policy.git_paths],
+        }
         assert settings["sandbox"]["network"] == {"allowedDomains": [], "strictAllowlist": True}
         denied = [entry["path"] for entry in settings["sandbox"]["credentials"]["files"]]
         assert set(logins) <= set(denied) and str(cargo) not in denied

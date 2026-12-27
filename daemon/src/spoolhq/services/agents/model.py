@@ -71,6 +71,10 @@ class AgentPolicy:
     tool_homes: Mapping[str, Path] = field(default_factory=dict)
     """Variable -> the folder where the gates' install keeps that tool's downloads
     (``PNPM_HOME``, ``CARGO_HOME``), read-only here (T118, T128). Set it with ``with_tools``."""
+    git_paths: tuple[Path, ...] = ()
+    """What a writing agent's commands may read but never write: the repository's common git
+    folder, then the worktree's own ``.git`` (T132). Without them no command can commit or
+    move a branch. Empty when the folder isn't known: Claude Code is refused then."""
     images: tuple[Path, ...] = ()
     """Absolute paths of the reference images the agent gets, in order (T101). Read-only
     roles only; set them with ``images.with_images``."""
@@ -78,11 +82,19 @@ class AgentPolicy:
     """The repo-relative folder ``images`` must be in, so that a run can check it again."""
 
     @classmethod
-    def for_worktree(cls, worktree: Path, commands: Mapping[str, str], home: Path) -> "AgentPolicy":
+    def for_worktree(
+        cls,
+        worktree: Path,
+        commands: Mapping[str, str],
+        home: Path,
+        *,
+        git_dir: Path | None = None,
+    ) -> "AgentPolicy":
         """The policy for an agent in ``worktree`` that may run ``commands``.
 
         ``commands`` is ``project.yaml``'s ``commands`` (``{"test": "just test"}``);
-        ``home`` is the SpoolHQ home folder, whose token the agent must never read.
+        ``home`` is the SpoolHQ home folder, whose token the agent must never read;
+        ``git_dir`` the repository's common git folder, from SpoolHQ's own git code.
         Raises PolicyError naming the field of the first bad command.
         """
         if not worktree.is_absolute():
@@ -94,8 +106,10 @@ class AgentPolicy:
             check_command(f"commands.{name}", command)
             if command not in allowed:
                 allowed.append(command)
+        git_paths = () if git_dir is None else (git_dir.resolve(), worktree.resolve() / ".git")
         return cls(
             worktree=worktree,
+            git_paths=tuple(dict.fromkeys(git_paths)),
             allowed_commands=tuple(allowed),
             read_only_git=READ_ONLY_GIT,
             denied_read_paths=(*CREDENTIAL_PATHS, *home_denials(home, worktree)),

@@ -31,8 +31,8 @@ class BackendUnavailableError(RuntimeError):
 
 
 class UnsafeSandboxError(BackendUnavailableError):
-    """The egress check before a session let something out or couldn't run, so no agent
-    started; the message says which."""
+    """The sandbox wouldn't hold, so no agent started: the egress check let something out or
+    couldn't run, or the git folder to protect isn't known. The message says which."""
 
 
 class AgentRunner(Protocol):

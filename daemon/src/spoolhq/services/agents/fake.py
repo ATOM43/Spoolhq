@@ -14,7 +14,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from spoolhq.services.agents.claude_config import ENV_SET, permission_modes, requested_tools
+from spoolhq.services.agents.claude_config import requested_tools
 from spoolhq.services.agents.claude_stream import ClaudeStreamParser, PolicyViolation
 from spoolhq.services.agents.images import check_images
 from spoolhq.services.agents.model import (
@@ -104,8 +104,6 @@ class FakeRunner:
             billing="subscription",
             requested_tools=requested_tools(policy),
             exact_tools=policy.read_only,
-            # The environment and flags the real adapter always passes.
-            permission_modes=permission_modes(ENV_SET, ("--permission-prompts", "none")),
             backend=self.name,
             backend_version=FAKE_VERSION,
         )

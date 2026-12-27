@@ -11,7 +11,7 @@ import pytest
 
 from spoolhq.services.agents import AgentPolicy, ClaudeStreamParser, CodexStreamParser
 from spoolhq.services.projects import load_project, save_project
-from spoolhq.services.runloop import RunLoop, machine
+from spoolhq.services.runloop import RunLoop, gitlink
 from spoolhq.services.runloop.commands import agent_commands
 from spoolhq.services.runloop.transcript import Recorder
 from spoolhq.services.runs import Attempt, RunLog, RunRegistry
@@ -251,8 +251,8 @@ class NetworkPolicy(AgentPolicy):
     """A sandbox whose commands may reach a network: only the setting differs."""
 
     @classmethod
-    def for_worktree(cls, worktree: Path, commands: Any, home: Path) -> AgentPolicy:
-        policy = AgentPolicy.for_worktree(worktree, commands, home)
+    def for_worktree(cls, *args: Any, **kwargs: Any) -> AgentPolicy:
+        policy = AgentPolicy.for_worktree(*args, **kwargs)
         return dataclasses.replace(policy, network_domains=("example.com",))
 
 
@@ -269,7 +269,7 @@ def test_smoke_is_offered_only_when_the_sandbox_has_a_network(
     settings.commands.start = "just start"
     save_project(settings, projects_dir=projects_dir)
     if network:
-        monkeypatch.setattr(machine, "AgentPolicy", NetworkPolicy)
+        monkeypatch.setattr(gitlink, "AgentPolicy", NetworkPolicy)
     loop, _ = make_loop([transcripts.implement()], [transcripts.review("approve")])
 
     run_once(loop)

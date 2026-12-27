@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import Any
 
 from spoolhq.services.agents import (
-    AgentPolicy,
     BackendUnavailableError,
     Budget,
     Outcome,
@@ -24,6 +23,8 @@ from spoolhq.services.agents import (
 )
 from spoolhq.services.gates import GateRun, SandboxError
 from spoolhq.services.git import (
+    WorktreeLinkError,
+    check_link,
     conclude_merge,
     conflict_files,
     merge_head,
@@ -45,6 +46,7 @@ from spoolhq.services.runloop.failures import (
     review_failure,
     send_back,
 )
+from spoolhq.services.runloop.gitlink import broken_link, link_lost, writing_policy
 from spoolhq.services.runloop.guards import (
     attempt_message,
     merge_base,
@@ -212,10 +214,9 @@ def agent_lost(
 
 
 def implement(ctx: RunContext, attempt: Attempt) -> tuple[RunResult, str]:
-    """Run the implementer with the writing policy; its result and full final text."""
-    policy = AgentPolicy.for_worktree(
-        ctx.worktree.path, ctx.project.commands.for_implementer(), ctx.home
-    )
+    """Run the implementer with the writing policy; its result and full final text.
+    WorktreeLinkError if the worktree's ``.git`` isn't what it was before."""
+    policy, link = writing_policy(ctx)
     prompt = implementer_prompt(ctx, attempt, network=policy.has_network)
     record_prompt(ctx.run_log, attempt, prompt)
     budget = ctx.project.agents.budget_per_ticket
@@ -256,6 +257,7 @@ def implement(ctx: RunContext, attempt: Attempt) -> tuple[RunResult, str]:
     )
     checks = [c for c in (ctx.project.commands.lint, ctx.project.commands.test) if c]
     record_commands(ctx.run_log, attempt, agent_commands(ctx.run_log, attempt, checks))
+    check_link(ctx.worktree.path, link)
     return result, final[-1] if final else result.summary
 
 
@@ -376,6 +378,8 @@ def implement_step(ctx: RunContext, attempt: Attempt, label: str) -> Step | None
         result, final_text = implement(ctx, attempt)
     except BackendUnavailableError as exc:
         return agent_lost(ctx, attempt, "implementer", exc)
+    except WorktreeLinkError as exc:  # before any git command there
+        return interrupted(ctx, attempt) or link_lost(ctx, attempt, exc)
     if resolving and result.outcome in (Outcome.COMPLETED, *EARLY_STOPS):
         # Committing would conclude the merge, so the markers are checked first.
         if ending := check_resolved(ctx, attempt, conflicted):
@@ -475,7 +479,7 @@ def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:
 def drive(ctx: RunContext, kind: AttemptKind | None) -> Ending:
     """Run attempts from ``kind`` until the run ends; ``None`` starts at the integration."""
     try:
-        return _drive(ctx, kind)
+        return broken_link(ctx) or _drive(ctx, kind)
     except SandboxError as exc:
         attempt = running_attempt(ctx)
         return interrupted(ctx, attempt) or sandbox_lost(ctx, attempt, exc)

@@ -34,6 +34,7 @@ from spoolhq.services.planner.criteria import interface_commands
 from spoolhq.services.projects import Project, ProjectError, load_project, spec_text
 from spoolhq.services.review import trim_diff
 from spoolhq.services.runloop.artifacts import item_result
+from spoolhq.services.runloop.gitlink import broken_link
 from spoolhq.services.runloop.guards import edited_cases, merge_base, off_limits, reviewed_change
 from spoolhq.services.runloop.lock_commits import head, restore, spoolhq_commit, uncommitted
 from spoolhq.services.runloop.machine import drive, next_kind
@@ -97,7 +98,7 @@ def _cases_at(path: Path, ref: str, file: str, ticket_id: str) -> tuple[str | No
 def as_judged(
     ticket: Ticket,
     settings: Project,
-    worktree: Path,
+    repo: Path,
     run_log: RunLog | None = None,
     run_id: int | None = None,
 ) -> Ticket:
@@ -108,7 +109,7 @@ def as_judged(
     file = case_path(settings.gates.acceptance_dir, ticket.id)
     refs = (*commits[-1:], settings.default_branch)
     try:
-        shown = (_cases_at(worktree, ref, file, ticket.id) for ref in refs)
+        shown = (_cases_at(repo, ref, file, ticket.id) for ref in refs)
         resolved = next((cases.resolved for text, cases in shown if text is not None), [])
     except CaseError:
         return ticket
@@ -179,7 +180,7 @@ def drive_ticket(ctx: RunContext, kind: AttemptKind | None) -> Ending:
     final block's reason, or that it had no turn left for this block."""
     while True:
         ending = drive(ctx, kind)
-        if ending.kind is not EndKind.BLOCKED:
+        if ending.kind is not EndKind.BLOCKED or broken_link(ctx):
             return ending
         used_up = _used_up(ctx)  # before it is asked: its answer can take the last turn
         if resolve(ctx, ending.reason or "blocked"):
@@ -394,7 +395,9 @@ def resolve(ctx: RunContext, block: str) -> bool:
     together = bool(_only_problems_open(ctx, attempt))
     note = {"resolver_note": note_for(done.changes, together=together)}
     record_unblock(ctx.run_log, ctx.run.id, "unblocked by SpoolHQ's resolver", note, reset=True)
-    ctx.ticket = as_judged(_ticket(ctx), ctx.project, ctx.worktree.path, ctx.run_log, ctx.run.id)
+    ctx.ticket = as_judged(
+        _ticket(ctx), ctx.project, ctx.project.repo_path, ctx.run_log, ctx.run.id
+    )
     return True
 
 

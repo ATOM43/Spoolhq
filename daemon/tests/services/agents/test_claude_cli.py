@@ -292,7 +292,8 @@ def test_environment_is_scrubbed(
     run(runner(tmp_path), policy)
     names = {name.upper() for name in read_record(tmp_path)["env"]}
     assert not set(AGENT_SECRETS) & names
-    assert {"PATH", "HOME", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", "DISABLE_AUTOUPDATER"} <= names
+    assert {"PATH", "HOME", "DISABLE_AUTOUPDATER"} <= names
+    assert "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB" not in names
 
 
 @pytest.mark.integration
@@ -490,23 +491,17 @@ def test_unexpected_tool_in_init_stops_the_run(tmp_path: Path, policy: AgentPoli
 
 
 @pytest.mark.integration
-def test_default_permission_mode_from_env_scrub_is_accepted(
-    tmp_path: Path, policy: AgentPolicy
+@pytest.mark.parametrize("mode", ["default", "acceptEdits"])
+def test_any_other_permission_mode_stops_the_run(
+    tmp_path: Path, policy: AgentPolicy, mode: str
 ) -> None:
-    # Claude Code 2.1.302 reports "default" when CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1.
-    scenario = tmp_path / "default-mode.jsonl"
-    lines = SUCCESS.read_text(encoding="utf-8").splitlines()
-    first = json.loads(lines[0])
-    scenario.write_text(
-        "\n".join([json.dumps({**first, "permissionMode": "default"}), *lines[1:]]),
-        encoding="utf-8",
-    )
-    assert run(runner(tmp_path, scenario=scenario), policy).outcome is Outcome.COMPLETED
-    first["permissionMode"] = "acceptEdits"
-    scenario.write_text("\n".join([json.dumps(first), *lines[1:]]), encoding="utf-8")
+    scenario = tmp_path / "mode.jsonl"
+    first, *rest = SUCCESS.read_text(encoding="utf-8").splitlines()
+    changed = json.dumps({**json.loads(first), "permissionMode": mode})
+    scenario.write_text("\n".join([changed, *rest]), encoding="utf-8")
     result = run(runner(tmp_path, scenario=scenario), policy)
     assert result.outcome is Outcome.ERROR
-    assert "permission mode 'acceptEdits'" in (result.error or "")
+    assert f"permission mode '{mode}'" in (result.error or "")
 
 
 @pytest.mark.integration
@@ -602,7 +597,9 @@ def test_exit_without_result_reports_code_and_stderr(tmp_path: Path, policy: Age
 @pytest.mark.integration
 def test_worktree_overlapping_the_home_is_refused(tmp_path: Path, home: Path) -> None:
     user_home = tmp_path / "user-home"
-    policy = AgentPolicy.for_worktree(user_home, {"test": "just test"}, home)
+    policy = AgentPolicy.for_worktree(
+        user_home, {"test": "just test"}, home, git_dir=home.parent / "main" / ".git"
+    )
     with pytest.raises(PolicyError, match="must not contain the home folder"):
         run(runner(tmp_path, user_home=user_home), policy)
     assert not (tmp_path / "record.json").exists()
@@ -628,7 +625,7 @@ def test_policy_fields_are_untouched_by_credentials_list(policy: AgentPolicy) ->
     assert policy.denied_read_paths[: len(CREDENTIAL_PATHS)] == CREDENTIAL_PATHS
 
 
-# --- scrub stubs ---------------------------------------------------------------------
+# --- stubs ---------------------------------------------------------------------
 
 
 @pytest.mark.integration

@@ -39,7 +39,7 @@ FILE_TOOLS: tuple[str, ...] = ("Read", "Edit", "Write", "Glob", "Grep")
 """The tools approved as a whole (``--allowedTools``); Bash only through command rules."""
 READ_ONLY_TOOLS: tuple[str, ...] = ("Read", "Glob", "Grep")
 """The only tools a read-only agent (the reviewer) gets, all approved as a whole."""
-EXPECTED_PERMISSION_MODES = frozenset({"dontAsk"})
+PERMISSION_MODE = "dontAsk"
 # Tools that must never show up, even if a future default slipped them in.
 FORBIDDEN_TOOLS = frozenset({"WebFetch", "WebSearch"})
 EDIT_TOOL_PATH_KEYS = {
@@ -179,7 +179,6 @@ class ClaudeStreamParser:
         billing: Billing,
         requested_tools: Iterable[str] = CLAUDE_TOOLS,
         exact_tools: bool = False,
-        permission_modes: Iterable[str] = EXPECTED_PERMISSION_MODES,
         backend: str = BACKEND_NAME,
         backend_version: str = "",
     ) -> None:
@@ -187,7 +186,6 @@ class ClaudeStreamParser:
         self._billing = billing
         self._requested = frozenset(requested_tools)
         self._exact_tools = exact_tools
-        self._modes = frozenset(permission_modes)
         self._backend = backend
         self.backend_version = backend_version
         self.model = ""
@@ -282,9 +280,10 @@ class ClaudeStreamParser:
         if self._exact_tools and missing:
             raise PolicyViolation(f"init is missing requested tools: {missing}")
         mode = message.get("permissionMode")
-        if mode not in self._modes:
-            expected = " or ".join(sorted(self._modes))
-            raise PolicyViolation(f"init reports permission mode {mode!r}, expected {expected}")
+        if mode != PERMISSION_MODE:
+            raise PolicyViolation(
+                f"init reports permission mode {mode!r}, expected {PERMISSION_MODE}"
+            )
         self._initialised = True
         self.model = str(message.get("model", ""))
         version = message.get("claude_code_version")

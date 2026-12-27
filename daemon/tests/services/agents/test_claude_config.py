@@ -6,16 +6,23 @@ from pathlib import Path
 
 import pytest
 
-from spoolhq.services.agents import AgentPolicy, Budget, PolicyError, claude_config
+from spoolhq.services.agents import (
+    AgentPolicy,
+    Budget,
+    PolicyError,
+    UnsafeSandboxError,
+    claude_config,
+)
 from spoolhq.services.agents.claude_config import (
     build_argv,
     check_worktree,
     child_env,
-    permission_modes,
+    existing_stubs,
+    remove_new_stubs,
     sandbox_settings,
 )
-from spoolhq.services.agents.claude_stream import ClaudeStreamParser, PolicyViolation
-from tests.conftest import AGENT_PROMPT, AGENT_SECRETS
+from spoolhq.services.git import git_folder
+from tests.conftest import AGENT_PROMPT, AGENT_SECRETS, run_git
 
 BUDGET = Budget(max_turns=30, max_usd=None, max_tokens=None)
 
@@ -150,7 +157,9 @@ def test_claude_config_dir_is_denied_when_set(policy: AgentPolicy) -> None:
 def test_worktree_inside_the_claude_folder_is_refused(tmp_path: Path, home: Path) -> None:
     user_home = tmp_path / "user-home"
     worktree = user_home / ".claude" / "projects" / "x"
-    policy = AgentPolicy.for_worktree(worktree, {"test": "just test"}, home)
+    policy = AgentPolicy.for_worktree(
+        worktree, {"test": "just test"}, home, git_dir=home.parent / "main" / ".git"
+    )
     with pytest.raises(PolicyError, match="overlaps ~/.claude, which agents may not read"):
         check_worktree(policy, user_home)
 
@@ -182,7 +191,6 @@ def test_child_env_is_an_allowlist() -> None:
         "LC_ALL": "C.UTF-8",
         "XDG_RUNTIME_DIR": "/run/user/1000",
         "HTTPS_PROXY": "http://proxy:3128",
-        "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1",
         "DISABLE_AUTOUPDATER": "1",
         "npm_config_verify_deps_before_run": "false",
         "SPOOLHQ_IN_RUN": "1",
@@ -242,18 +250,22 @@ def test_worktree_must_not_be_or_contain_the_home(tmp_path: Path, home: Path) ->
         (user_home / ".ssh" / "inner", "overlaps ~/.ssh"),
         (user_home / ".config", "overlaps ~/.config/gh"),
     ]:
-        policy = AgentPolicy.for_worktree(worktree, {"test": "just test"}, home)
+        policy = AgentPolicy.for_worktree(
+            worktree, {"test": "just test"}, home, git_dir=home.parent / "main" / ".git"
+        )
         with pytest.raises(PolicyError, match=message):
             check_worktree(policy, user_home)
-    fine = AgentPolicy.for_worktree(user_home / "code", {"test": "just test"}, home)
+    fine = AgentPolicy.for_worktree(
+        user_home / "code", {"test": "just test"}, home, git_dir=home.parent / "main" / ".git"
+    )
     check_worktree(fine, user_home)
 
 
-# --- scrub stubs ---------------------------------------------------------------------
+# --- stubs ---------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("package", ["a-first", "left-pad", "zz-last"])
-def test_stubs_with_content_are_kept(tmp_path: Path, package: str) -> None:
+def test_stubs_with_content_are_kept(tmp_path: Path, home: Path, package: str) -> None:
     # The package's name decides whether the walk sees it before or after .bin.
     folder = tmp_path / "wt"
     (folder / "node_modules" / ".bin").mkdir(parents=True)
@@ -262,7 +274,9 @@ def test_stubs_with_content_are_kept(tmp_path: Path, package: str) -> None:
     (folder / ".claude" / "agents").mkdir(parents=True)
     (folder / ".env").write_text("KEY=1\n", encoding="utf-8")
     (folder / ".npmrc").touch()
-    removed = claude_config.remove_new_stubs(folder, frozenset())
+    removed = claude_config.remove_new_stubs(
+        AgentPolicy.for_worktree(folder, {}, home), frozenset()
+    )
     assert removed == [".npmrc", ".claude"]
     assert sorted(path.name for path in folder.iterdir()) == [".env", "node_modules"]
     assert (folder / "node_modules" / ".bin").is_dir()
@@ -278,12 +292,16 @@ def test_read_only_argv_has_only_the_read_tools(worktree: Path, home: Path) -> N
     assert not any("Bash(" in arg or arg in ("Edit", "Write") for arg in argv)
     assert "Edit" not in argv[argv.index("--tools") + 1]
     # The other layers are unchanged.
-    writing = build_argv(["claude"], AgentPolicy.for_worktree(worktree, {}, home), BUDGET,
-                         billing="subscription")  # fmt: skip
+    other = AgentPolicy.for_worktree(worktree, {}, home, git_dir=home.parent / "main" / ".git")
+    writing = build_argv(["claude"], other, BUDGET, billing="subscription")
     for flag in ("--restricted", "--strict-mcp-config", "--no-session-persistence"):
         assert flag in argv
     assert argv[argv.index("--permission-mode") + 1] == "dontAsk"
-    assert argv[-1] == writing[-1]  # the same sandbox settings
+    # The same sandbox settings, but for the git folder its missing Bash can't write anyway.
+    ours, theirs = json.loads(argv[-1]), json.loads(writing[-1])
+    assert "denyWrite" not in ours["sandbox"]["filesystem"]
+    assert theirs["sandbox"]["filesystem"].pop("denyWrite")
+    assert ours == theirs
 
 
 def test_read_only_policy_has_no_commands(worktree: Path, home: Path) -> None:
@@ -291,39 +309,81 @@ def test_read_only_policy_has_no_commands(worktree: Path, home: Path) -> None:
     assert policy.read_only
     assert policy.commands == ()
     assert policy.bash_rules() == ()
-    writing = AgentPolicy.for_worktree(worktree, {}, home)
+    writing = AgentPolicy.for_worktree(worktree, {}, home, git_dir=home.parent / "main" / ".git")
     assert policy.denied_read_paths == writing.denied_read_paths
 
 
-# --- init permission mode -------------------------------------------------------------
-
-INIT = {
-    "type": "system",
-    "subtype": "init",
-    "tools": ["Bash", "Edit", "Glob", "Grep", "Read", "Write"],
-    "model": "m",
-    "permissionMode": "default",
-}
+# --- git is read-only (T132) ----------------------------------------------------------
 
 
-def test_default_mode_needs_the_scrub_variable_and_no_prompts(
-    policy: AgentPolicy, worktree: Path
+def linked(repo: Path, where: Path) -> Path:
+    run_git(repo, "worktree", "add", "--quiet", "-b", "spool/T01", str(where))
+    return where
+
+
+@pytest.mark.integration
+def test_the_git_folder_and_the_worktrees_git_file_cant_be_written(
+    git_repo: Path, tmp_path: Path, home: Path
 ) -> None:
-    argv = build_argv(["claude"], policy, BUDGET, billing="subscription")
-    env = child_env({"PATH": "/usr/bin"}, billing="subscription", platform="linux")
-    no_prompts_flag = [arg for arg in argv if arg not in ("--permission-prompts", "none")]
+    worktree = linked(git_repo, tmp_path / "wt")
+    policy = AgentPolicy.for_worktree(worktree, {}, home, git_dir=git_folder(git_repo))
+    denied = sandbox_settings(policy)["sandbox"]["filesystem"]["denyWrite"]
+    assert denied == [str((git_repo / ".git").resolve()), str(worktree.resolve() / ".git")]
 
-    assert permission_modes(env, argv) == {"dontAsk", "default"}
-    assert permission_modes({**env, "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "0"}, argv) == {"dontAsk"}
-    assert permission_modes({"PATH": "/usr/bin"}, argv) == {"dontAsk"}
-    assert permission_modes(env, no_prompts_flag) == {"dontAsk"}
 
-    accepting = ClaudeStreamParser(
-        worktree, billing="subscription", permission_modes=permission_modes(env, argv)
+@pytest.mark.integration
+@pytest.mark.usefixtures("symlinks")
+def test_a_repository_reached_through_a_link_gives_the_real_paths(
+    git_repo: Path, tmp_path: Path, home: Path
+) -> None:
+    worktree = linked(git_repo, tmp_path / "wt")
+    (tmp_path / "repo-link").symlink_to(git_repo, target_is_directory=True)
+    (tmp_path / "wt-link").symlink_to(worktree, target_is_directory=True)
+    policy = AgentPolicy.for_worktree(
+        tmp_path / "wt-link", {}, home, git_dir=git_folder(tmp_path / "repo-link")
     )
-    assert accepting.feed(INIT)[0].kind == "started"
-    refusing = ClaudeStreamParser(
-        worktree, billing="subscription", permission_modes=permission_modes({}, argv)
+    denied = sandbox_settings(policy)["sandbox"]["filesystem"]["denyWrite"]
+    assert denied == [str((git_repo / ".git").resolve()), str(worktree.resolve() / ".git")]
+
+
+def test_a_writing_agent_without_a_known_git_folder_is_refused(
+    worktree: Path, home: Path, user_home: Path
+) -> None:
+    with pytest.raises(UnsafeSandboxError, match="git folder isn't known"):
+        check_worktree(AgentPolicy.for_worktree(worktree, {}, home), user_home)
+    check_worktree(AgentPolicy.read_only_for(worktree, home), user_home)  # it has no Bash
+
+
+def test_the_logins_claude_gets_never_reach_its_commands(policy: AgentPolicy) -> None:
+    hidden = sandbox_settings(policy)["sandbox"]["credentials"]["envVars"]
+    assert hidden == [
+        {"name": name, "mode": "deny"}
+        for name in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN")
+    ]
+    # Its own way to hide them opens /home, /tmp and /run for writing (T132).
+    env = child_env(
+        {**parent_env(), "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"}, billing="api", platform="linux"
     )
-    with pytest.raises(PolicyViolation, match="permission mode 'default', expected dontAsk"):
-        refusing.feed(INIT)
+    assert "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB" not in env
+
+
+@pytest.mark.integration
+def test_empty_files_left_in_the_git_folder_are_removed_and_content_stays(
+    git_repo: Path, tmp_path: Path, home: Path
+) -> None:
+    worktree = linked(git_repo, tmp_path / "wt")
+    common = git_repo / ".git"
+    policy = AgentPolicy.for_worktree(worktree, {}, home, git_dir=common)
+    own = common / "worktrees" / "wt" / "config.worktree"
+    own.write_text("", encoding="utf-8")  # empty, but was there
+    before = existing_stubs(policy)
+    (common / "config.worktree").touch()
+    alternates = common / "objects" / "info" / "alternates"
+    alternates.touch()
+    assert remove_new_stubs(policy, before) == [
+        ".git/config.worktree",
+        ".git/objects/info/alternates",
+    ]
+    assert own.exists() and not alternates.exists()
+    alternates.write_text("/elsewhere\n", encoding="utf-8", newline="\n")
+    assert remove_new_stubs(policy, before) == []

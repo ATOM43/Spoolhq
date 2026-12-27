@@ -484,13 +484,6 @@ def test_other_permission_modes_are_violations(worktree: Path, mode: str | None)
         parser.feed({**INIT, "permissionMode": mode})
 
 
-def test_accepted_modes_can_be_widened_by_the_adapter(worktree: Path) -> None:
-    parser = ClaudeStreamParser(
-        worktree, billing="subscription", permission_modes={"dontAsk", "default"}
-    )
-    assert isinstance(parser.feed({**INIT, "permissionMode": "default"})[0], Started)
-
-
 def test_acting_before_init_is_a_violation(worktree: Path) -> None:
     parser = ClaudeStreamParser(worktree, billing="subscription")
     with pytest.raises(PolicyViolation, match="before its init message"):
