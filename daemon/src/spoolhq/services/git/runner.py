@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from spoolhq.core.config import disabled_hooks_path, ensure_home
+from spoolhq.services.git.sparse import sparse_options
 
 logger = logging.getLogger(__name__)
 
@@ -228,13 +229,14 @@ def run_git(
 
     ``remote`` marks a call that talks to another machine (fetch, push, clone): ssh then
     runs in batch mode (see ``remote_env``). ``index`` is used instead of the repository's.
+    A command that writes a ticket's worktree keeps the plan away from its disk (``sparse.py``).
 
     Raises GitError if git is not on PATH, cannot start in ``cwd`` (a missing folder),
     does not finish within ``timeout`` seconds, or the disabled-hooks folder is not
     empty. Call ``.check()`` on the result to raise on a non-zero exit too.
     """
     arguments = tuple(args)
-    options = (*GLOBAL_OPTIONS, *hook_and_signing_options())
+    options = (*GLOBAL_OPTIONS, *hook_and_signing_options(), *sparse_options(arguments, cwd))
     command = [git_executable(), *options, *without_dirty_submodules(arguments, cwd)]
     env = git_env()
     if remote:

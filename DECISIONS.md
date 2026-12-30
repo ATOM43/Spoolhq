@@ -928,3 +928,8 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 922 · `spool init` opens a repository that has a plan, and `POST /api/projects` refuses it · docs/decisions/projects-tickets.md
 923 · An unconfirmed change pauses the run before the next ticket, attended or not · docs/decisions/runloop.md
 924 · After the confirmation only an unattended run goes on by itself · docs/decisions/runloop.md
+925 · A ticket's worktree leaves the plan out with git's sparse checkout, set only on the command line · docs/decisions/git-github.md
+926 · The plan's index entries are set again after every agent and command, also when the folder is empty · docs/decisions/git-github.md
+927 · Whether the base commit has a plan is one read-only `git ls-tree` per new worktree, in every project · docs/decisions/git-github.md
+928 · The temporary worktree for SpoolHQ's own commits switches sparse checkout off, and adds with `--force` · docs/decisions/git-github.md
+929 · What is written to `.spoolhq/` in a worktree that hides it is removed with a warning, not sent back · docs/decisions/runloop.md

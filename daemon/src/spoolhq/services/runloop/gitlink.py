@@ -1,7 +1,8 @@
 """Git is SpoolHQ's, never the agent's (T132): the implementer's policy names the git folder
 its commands may only read. Before SpoolHQ runs a git command where an agent or a project
-command worked, the worktree's ``.git`` is checked and every repository made there since is
-taken apart (T133). See ``docs/agents.md#git-is-read-only``.
+command worked, the worktree's ``.git`` is checked, every repository made there since is
+taken apart (T133), and what is in the plan's hidden folder is removed (T157). See
+``docs/agents.md#git-is-read-only``.
 """
 
 import os
@@ -11,9 +12,13 @@ from spoolhq.services.agents import AgentPolicy, UnsafeSandboxError
 from spoolhq.services.git import (
     GitError,
     NestedGitError,
+    PlanFolderError,
     WorktreeLinkError,
     check_link,
+    empty_plan_folder,
     git_folder,
+    hide_plan,
+    hides_plan,
     remove_new,
     repositories,
     status_entries,
@@ -58,7 +63,8 @@ def check_after_agent(ctx: RunContext, link: bytes) -> None:
 
 def sweep(ctx: RunContext) -> None:
     """After anything that runs the project's code, before the next git command: remove each
-    ``.git`` made since the first agent started. NestedGitError when no git may run there."""
+    ``.git`` made since the first agent started, and what is in the plan's folder where the
+    worktree hides it. WorktreeLinkError when no git may run there."""
     _sweep(ctx.run_log, ctx.run.id, ctx.worktree.path)
 
 
@@ -69,6 +75,19 @@ def swept_status(ctx: RunContext, worktree: Path) -> list[str]:
 
 
 def _sweep(run_log: RunLog, run_id: int, worktree: Path) -> None:
+    if written := empty_plan_folder(worktree):
+        text = f"removed {_shown(written)}: the plan is SpoolHQ's; what was written there is gone"
+        attempts, ticket_id = run_log.list_attempts(run_id), run_log.get_run(run_id).ticket_id
+        last = attempts[-1] if attempts else None
+        record_phase(run_log, run_id, "git", f"{ticket_id} · git · {text}", last)
+        if last is not None:
+            record_warning(run_log, last, text)
+    _sweep_repositories(run_log, run_id, worktree)
+    if hides_plan(worktree):  # also with nothing there: it may have been, for a while
+        hide_plan(worktree)
+
+
+def _sweep_repositories(run_log: RunLog, run_id: int, worktree: Path) -> None:
     before, attempts = recorded_repositories(run_log, run_id), run_log.list_attempts(run_id)
     if before is None:
         if any(attempt.agent_started for attempt in attempts) and (found := repositories(worktree)):
@@ -119,11 +138,18 @@ def link_lost(ctx: RunContext, attempt: Attempt | None, exc: WorktreeLinkError) 
 
 
 def _reason(exc: GitError) -> str:
+    if isinstance(exc, PlanFolderError):
+        return (
+            f"The plan's folder in the worktree can't be cleared: {exc}. SpoolHQ runs no git "
+            "command there; delete it and unblock the ticket, or discard it to start again"
+        )
     if isinstance(exc, NestedGitError):
         return (
             f"A git repository inside the worktree isn't safe to use: {exc}. SpoolHQ runs no git "
             "command there; put it right and unblock the ticket, or discard it to start again"
         )
+    if exc.command:  # hiding the plan again, the one git command here
+        return f"The plan can't be kept out of the worktree: {exc}. Put it right and unblock"
     return (
         f"The worktree's .git was changed: {exc}. SpoolHQ runs no git command there; "
         "discard the ticket to start again"

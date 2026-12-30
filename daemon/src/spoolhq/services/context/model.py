@@ -259,6 +259,8 @@ class ContextInputs:
     the prompt says SpoolHQ runs it after the attempt (T98)."""
     offline: bool = False
     """The sandbox has no network, so no server or browser starts there (T129)."""
+    plan_hidden: bool = False
+    """The repository has a plan, and the worktree doesn't show it (T157)."""
 
     def __post_init__(self) -> None:
         if self.max_chars < 1:

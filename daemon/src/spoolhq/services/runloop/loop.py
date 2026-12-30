@@ -221,6 +221,9 @@ class RunLoop:
             raise RunLoopError(reason) from exc
         ctx = self._context(settings, workspace, run_log, ticket, run, manager, worktree)
         ctx.phase("worktree", f"{tid} · worktree · {worktree.path}")
+        if worktree.plan_stays:
+            why = "the repository uses sparse checkout itself, so .spoolhq/ stays in the worktree"
+            ctx.phase("worktree", f"{tid} · worktree · {why}")
         record_step(run_log, run.id, "worktree", "passed")
         return ctx
 

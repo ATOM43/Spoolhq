@@ -7,9 +7,9 @@ from typing import Any, Union, get_args, get_origin
 from pydantic import BaseModel, ValidationError
 from pydantic_core import ErrorDetails
 
+from spoolhq.services.git.sparse import PLAN_DIR as PLAN_DIR
+
 FILE_NAME = "project.yaml"
-PLAN_DIR = ".spoolhq"
-"""A plan in the repository lies in this folder of it."""
 SHARED_FILE = f"{PLAN_DIR}/{FILE_NAME}"
 
 

@@ -26,6 +26,7 @@ from spoolhq.services.git.repo import (
     ensure_no_operation_in_progress,
 )
 from spoolhq.services.git.runner import GitError, GitResult, command_error, run_git
+from spoolhq.services.git.sparse import PLAN_DIR, write_patterns
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +59,8 @@ class Worktree:
     """The default branch's commit the branch started from."""
     run_id: str
     """The run that created the branch (its SpoolHQ marker)."""
+    plan_stays: bool = False
+    """Just created with ``.spoolhq/`` on disk: the repository uses sparse checkout itself."""
 
 
 @dataclass(frozen=True)
@@ -243,7 +246,8 @@ class WorktreeManager:
         Refuses a repository with uncommitted changes or an operation in progress, a
         ticket that already has a worktree and a branch SpoolHQ didn't create. A stale
         SpoolHQ branch checked out nowhere is deleted and recreated. If anything fails
-        after ``git worktree add``, what was created is removed again.
+        after ``git worktree add``, what was created is removed again. A plan in the
+        repository isn't on the worktree's disk (``sparse.py``).
         """
         run = str(run_id).strip()
         if not run:
@@ -262,19 +266,28 @@ class WorktreeManager:
         self._clear_stale_branch(ticket_id, branch, entries)
 
         self.project_root.mkdir(parents=True, exist_ok=True)
-        added = self._git("worktree", "add", "-b", branch, str(path), base_sha)
+        plan = self._git("ls-tree", "--full-tree", "-d", base_sha, PLAN_DIR).check().stdout
+        own_sparse = bool(plan) and self._uses_sparse_checkout()
+        hide = bool(plan) and not own_sparse
+        options = ["--no-checkout"] if hide else []
+        added = self._git("worktree", "add", *options, "-b", branch, str(path), base_sha)
         if added.returncode != 0:
             self._undo_create(ticket_id, path, branch)
             raise command_error(added)
         try:
+            if hide:
+                write_patterns(path)
+                self._git("read-tree", "-mu", "HEAD", cwd=path).check()
             self._git("config", "--local", marker_key(branch), run).check()
         except BaseException:
             self._undo_create(ticket_id, path, branch)
             raise
         self._log("created worktree", ticket_id, path=str(path), branch=branch, run_id=run)
-        return Worktree(
-            ticket_id=ticket_id, branch=branch, path=path, base_sha=base_sha, run_id=run
-        )
+        return Worktree(ticket_id, branch, path, base_sha, run, plan_stays=own_sparse)
+
+    def _uses_sparse_checkout(self) -> bool:
+        found = self._git("config", "--type=bool", "--get", "core.sparseCheckout")
+        return found.stdout.strip() == "true"
 
     def _clear_stale_branch(
         self, ticket_id: str, branch: str, entries: list[RegisteredWorktree]

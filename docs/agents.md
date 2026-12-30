@@ -346,6 +346,17 @@ An agent, or a check that runs its code, can make a git repository in a subfolde
 
 The code is in `services/git/nested.py` and `runloop/gitlink.py`.
 
+### The plan's folder in the worktree
+
+A ticket's worktree [doesn't have `.spoolhq/`](git.md#a-worktree-without-the-plan) (T157). At every place where SpoolHQ looks for new repositories, it looks there first, without git and without following a link:
+
+- **What is there is removed**, a link as a link. The run log and a warning on the attempt name it: `removed .spoolhq/new.md: the plan is SpoolHQ's; what was written there is gone`. The attempt goes on and isn't sent back.
+- **The plan's index entries are put back** to the branch's last commit and hidden again, also when nothing is on disk.
+- **What can't be removed blocks the ticket** with its path (`cannot remove .spoolhq/new.md: Permission denied`), and the resolver isn't asked. Put it right and unblock the ticket, or discard it.
+- **A plan change that is in the branch anyway**, for example one that a person pushed to the pull request, is taken out by SpoolHQ in a commit of its own, with a warning. The agent isn't asked.
+
+The code is in `services/git/plan_folder.py`, `runloop/gitlink.py` and `take_out_plan` in `runloop/lock_commits.py`.
+
 ### Why not Claude Code's own scrub
 
 Until T132 SpoolHQ set `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` to keep Claude Code's key and token from the agent's commands. On Linux that variable also changes the sandbox: 2.1.316 and 2.1.358 then mount all of `/home`, `/tmp` and `/run` writable, so a command could write in your home folder and in the main repository. Denying those folders instead makes the worktree read-only as well. So the variable is not set, and `sandbox.credentials.envVars` removes `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_AUTH_TOKEN` from the commands. Checked with 2.1.259, 2.1.316 and 2.1.358: none of them is in a command's environment or in `/proc`, and `init` reports `dontAsk`, the only mode SpoolHQ accepts.

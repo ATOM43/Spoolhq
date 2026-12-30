@@ -54,7 +54,7 @@ from spoolhq.services.runloop.guards import (
     refused_settings,
 )
 from spoolhq.services.runloop.integrator import IntegrationStatus
-from spoolhq.services.runloop.lock_commits import head
+from spoolhq.services.runloop.lock_commits import head, take_out_plan
 from spoolhq.services.runloop.locking import (
     lock_approved,
     lock_dependencies,
@@ -267,6 +267,7 @@ def commit(ctx: RunContext, attempt: Attempt, label: str) -> None:
     sha = ctx.worktrees.commit_all(ctx.worktree, message)
     if sha is None and merge_head(ctx.worktree.path):  # a resolved merge with no change
         sha = conclude_merge(ctx.worktree.path, message)
+    take_out_plan(ctx, attempt)
     files = _git(ctx, "diff", "--name-only", before, sha).splitlines() if sha else []
     text = f"{sha[:7]} ({len(files)} files)" if sha else "no changes"
     ctx.phase("commit", f"{label} · commit · {text}", attempt)
@@ -346,10 +347,9 @@ def repair_format(ctx: RunContext, attempt: Attempt, label: str, gate_run: GateR
         commit(ctx, attempt, f"{label} · format")
         gate_run = run_gates(ctx, attempt, label)
     record_repair(ctx.run_log, attempt, {**repair, "gates_passed": gate_run.passed})
-    files = len(repair.get("files", []))
     after = "✓ passed" if gate_run.passed else "✗ still failing"
-    text = f"{label} · repair · {repair['command']} · {files} files · {after}"
-    ctx.phase("repair", text, attempt)
+    text = f"{label} · repair · {repair['command']} · {len(repair.get('files', []))} files"
+    ctx.phase("repair", f"{text} · {after}", attempt)
     return gate_run
 
 

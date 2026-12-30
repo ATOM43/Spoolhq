@@ -17,9 +17,25 @@ Many projects check or format every file, for example with `prettier --check .`.
 
 Done when:
 
-- [ ] A project whose checks and formatter look at every file delivers tickets with its plan in the repository
-- [ ] No step of a ticket brings a plan file to the disk, and every commit keeps the plan complete
-- [ ] What an agent writes there disappears with a warning, costs no attempt and never reaches main
-- [ ] No git config changes
-- [ ] Projects without a plan in the repository work as before
-- [ ] `just lint` and `just test` pass locally, and the work is pushed
+- [x] A project whose checks and formatter look at every file delivers tickets with its plan in the repository
+- [x] No step of a ticket brings a plan file to the disk, and every commit keeps the plan complete
+- [x] What an agent writes there disappears with a warning, costs no attempt and never reaches main
+- [x] No git config changes
+- [x] Projects without a plan in the repository work as before
+- [x] `just lint` and `just test` pass locally, and the work is pushed
+
+## Progress
+
+Done on 2026-12-30.
+
+- `services/git/sparse.py` has the pattern file and the options; it runs no git. `services/git/plan_folder.py` empties the folder, sets its index entries again and settles a merge conflict in it.
+- `WorktreeManager.create` makes the worktree without the folder; `run_git` adds the options to the commands that write one.
+- `runloop/gitlink.py` clears the folder wherever it looks for new repositories. `take_out_plan` in `runloop/lock_commits.py` takes a plan change out of the branch.
+- `tests/services/git/test_plan_folder.py` has each git step on its own; `tests/services/runloop/test_plan_not_in_worktree.py` has the whole runs. Both also pass with git 2.36.0.
+- The tests of T137's guards now run in a repository that uses sparse checkout itself, the case in which the plan is still on disk.
+
+Limits: a project without a plan runs one more git command per worktree, a read-only `git ls-tree`. A worktree made before main had a `.spoolhq/` shows the folder once main is merged in. In a repository with its own sparse checkout, tools still meet the plan's files.
+
+For T159: a move adds `.spoolhq/` to main, so a ticket whose worktree is older keeps the behaviour from before.
+
+Decisions 925–929.

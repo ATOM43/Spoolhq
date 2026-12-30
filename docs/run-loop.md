@@ -98,14 +98,16 @@ A failure without gate output (a review, an agent error, a policy denial, a lock
 
 ## The plan in the repository
 
-No agent changes `.spoolhq/` in the repository's root. That holds in every project, also when [its plan is on this machine](project-yaml.md#a-plan-in-the-repository-two-files). An attempt that adds, changes, deletes or moves something there goes back with `The agent changed the plan: <files>; put them back`.
+No agent changes `.spoolhq/` in the repository's root. That holds in every project, also when [its plan is on this machine](project-yaml.md#a-plan-in-the-repository-two-files). A ticket's worktree [doesn't have the folder](git.md#a-worktree-without-the-plan), and what an agent or a command writes there is [removed with a warning](agents.md#the-plans-folder-in-the-worktree), so tools that look at every file never meet the plan.
+
+Where the worktree does show it (a repository that uses sparse checkout itself, or a worktree from before T157), and for any other spelling, the guards decide. An attempt that adds, changes, deletes or moves something there goes back with `The agent changed the plan: <files>; put them back`.
 
 - Only changes since the merge base with the default branch count, so a plan commit that a merge brought in is never the agent's. Throwing it away while solving a conflict is.
 - Every spelling that some system takes for the folder counts: `.SpoolHQ/`, `.spoolhq./`, or with characters that can't be seen.
-- The implementer's prompt says so, and `.spoolhq/` is among the paths that the reviewer and the block resolver know they can't ask for.
+- The implementer's prompt says so where the folder is on disk, and `.spoolhq/` is among the paths that the reviewer and the block resolver know they can't ask for.
 - The [diff guard](integration.md#the-diff-guard) looks again before the merge, for what came in after this check.
 
-A formatter that rewrites Markdown or YAML everywhere would change the plan too, and its tickets then block at the merge. Exclude `.spoolhq/` in its settings, for example in `.prettierignore`.
+In a repository that uses sparse checkout itself, a formatter that rewrites Markdown or YAML everywhere would change the plan too, and its tickets then block at the merge. Exclude `.spoolhq/` in its settings, for example in `.prettierignore`.
 
 ## The approved UI spec
 

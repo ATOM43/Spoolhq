@@ -23,7 +23,7 @@ from spoolhq.services.context import (
     read_repo_docs,
 )
 from spoolhq.services.gates import CaseError, case_path, excerpt_summary, fit_excerpts
-from spoolhq.services.git import conflict_files, run_git
+from spoolhq.services.git import conflict_files, hides_plan, run_git
 from spoolhq.services.projects import Project, spec_text
 from spoolhq.services.runloop.acceptance import worktree_cases
 from spoolhq.services.runloop.artifacts import item_result
@@ -274,6 +274,7 @@ def implementer_prompt(ctx: RunContext, attempt: Attempt, *, network: bool) -> s
         repo_docs=read_repo_docs(repo, ctx.project.context.decisions_lines, ctx.notes_home),
         commands=ctx.project.commands.for_implementer(network=network),
         offline=not network,
+        plan_hidden=hides_plan(repo),
         smoke_by_spoolhq=not network and bool(ctx.project.commands.smoke),
         previous=previous,
         max_chars=ctx.project.context.max_chars,

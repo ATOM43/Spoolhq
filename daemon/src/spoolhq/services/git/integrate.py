@@ -17,8 +17,10 @@ from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path, PureWindowsPath
 
+from spoolhq.services.git.plan_folder import take_merged_plan
 from spoolhq.services.git.repo import branch_sha, ensure_clean, ensure_no_operation_in_progress
 from spoolhq.services.git.runner import command_error, run_git
+from spoolhq.services.git.sparse import PLAN_DIR
 from spoolhq.services.git.worktrees import _IDENTITY_ERRORS, IdentityError
 
 SUBJECT_MAX = 72
@@ -125,12 +127,16 @@ def conflict_files(worktree: Path) -> tuple[str, ...]:
 
 
 def merge_in(worktree: Path, branch: str) -> MergeIn:
-    """``git merge --no-ff --no-commit <branch>`` in the run's worktree."""
+    """``git merge --no-ff --no-commit <branch>`` in the run's worktree. A conflict in the plan,
+    which no ticket changes, is settled with ``branch``'s side."""
     result = run_git(["merge", "--no-ff", "--no-commit", f"refs/heads/{branch}"], worktree)
     if result.returncode != 0:
         files = conflict_files(worktree)
         if not files:
             raise command_error(result)
+        if any(path.startswith(f"{PLAN_DIR}/") for path in files):
+            take_merged_plan(worktree)
+            files = conflict_files(worktree)
         return MergeIn(changed=True, conflicts=files)
     return MergeIn(changed=merge_head(worktree))
 

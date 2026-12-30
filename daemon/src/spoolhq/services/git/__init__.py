@@ -57,6 +57,7 @@ from spoolhq.services.git.own import (
     publish,
     take_back,
 )
+from spoolhq.services.git.plan_folder import PlanFolderError, empty_plan_folder, hide_plan
 from spoolhq.services.git.recovery import (
     RecoveryAction,
     RecoveryEntry,
@@ -102,6 +103,7 @@ from spoolhq.services.git.runner import (
     check_git_version,
     run_git,
 )
+from spoolhq.services.git.sparse import hides_plan
 from spoolhq.services.git.ticket_tags import (
     TAG_PREFIX,
     TicketTags,
@@ -121,6 +123,10 @@ from spoolhq.services.git.worktrees import (
 )
 
 __all__ = [
+    "PlanFolderError",
+    "empty_plan_folder",
+    "hide_plan",
+    "hides_plan",
     "NestedGitError",
     "WorktreeLinkError",
     "remove_new",

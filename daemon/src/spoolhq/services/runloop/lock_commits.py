@@ -1,10 +1,10 @@
 """SpoolHQ's own commits on a ticket's branch, and putting files back (T97)."""
 
-from spoolhq.services.git import run_git
-from spoolhq.services.projects import LOCKFILES
-from spoolhq.services.runloop.guards import attempt_message
+from spoolhq.services.git import hide_plan, hides_plan, run_git
+from spoolhq.services.projects import LOCKFILES, PLAN_DIR
+from spoolhq.services.runloop.guards import attempt_message, edited_plan, merge_base
 from spoolhq.services.runloop.model import RunContext
-from spoolhq.services.runs import Attempt
+from spoolhq.services.runs import Attempt, record_warning
 
 SPOOLHQ_AUTHOR = "SpoolHQ <spoolhq@localhost>"
 """The author of SpoolHQ's own commits on a ticket's branch; the committer stays the user."""
@@ -40,6 +40,12 @@ def spoolhq_commit(
     present = [p for p in paths if p in indexed or (ctx.worktree.path / p).exists()]
     if present:
         git(ctx, "add", "-A", "--", *present)
+    return _commit_staged(ctx, attempt, what, author, body)
+
+
+def _commit_staged(
+    ctx: RunContext, attempt: Attempt, what: str, author: str = SPOOLHQ_AUTHOR, body: str = ""
+) -> str | None:
     if run_git(("diff", "--cached", "--quiet"), ctx.worktree.path).returncode == 0:
         return None
     message = f"{attempt_message(ctx.ticket_id, attempt.number)} · {what} by SpoolHQ"
@@ -55,6 +61,20 @@ def spoolhq_commit(
         *(("-m", body) if body else ()),
     )
     return head(ctx)
+
+
+def take_out_plan(ctx: RunContext, attempt: Attempt) -> None:
+    """Undo a committed change to the plan in a worktree that hides it, where the agent can't:
+    one a person made on a pull request, say. Everything else is committed already."""
+    path = ctx.worktree.path
+    if not hides_plan(path):
+        return
+    if files := [file for file in edited_plan(ctx) if file.startswith(f"{PLAN_DIR}/")]:
+        hide_plan(path, merge_base(ctx))
+        _commit_staged(ctx, attempt, "plan put back")
+        text = f"put back {', '.join(files)}: the plan is SpoolHQ's"
+        ctx.phase("commit", f"{ctx.ticket_id} · commit · {text}", attempt)
+        record_warning(ctx.run_log, attempt, text)
 
 
 def restore(ctx: RunContext, source: str, paths: list[str]) -> None:

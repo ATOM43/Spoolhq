@@ -101,7 +101,10 @@ def test_the_integrations_merge_takes_nothing_new_from_the_folder(git_repo: Path
 def place(
     request: pytest.FixtureRequest, project: Path, repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> str:
-    """Where the plan is; ``.spoolhq/`` is in the repository either way."""
+    """Where the plan is; ``.spoolhq/`` is in the repository either way, and in the worktree
+    too, because the repository uses sparse checkout itself (``test_plan_not_in_worktree.py``
+    has the usual worktree, without it)."""
+    run_git(repo, "config", "core.sparseCheckout", "true")
     commit_file(repo, "README.md", "# demo\n\nMore.\n", "more")
     commit_plan(repo, {"features/F01-greet.md": "Greet.\n"})
     if request.param == "repository":

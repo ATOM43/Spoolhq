@@ -20,6 +20,9 @@ from spoolhq.services.git.runner import GitError, run_git
 
 logger = logging.getLogger(__name__)
 
+# Also in a repository whose own sparse checkout leaves some of them out.
+_ALL_FILES = ("-c", "core.sparseCheckout=false")
+
 
 def commit_file(repo: Path, branch: str, path: str, data: bytes, message: str) -> str | None:
     """``commit_files`` for one file."""
@@ -56,7 +59,8 @@ def commit_files(
     ensure_main_ready(repo, branch)
     with tempfile.TemporaryDirectory(prefix="spoolhq-commit-", ignore_cleanup_errors=True) as tmp:
         worktree = Path(tmp) / "wt"
-        run_git(["worktree", "add", "--detach", "--quiet", str(worktree), old], repo).check()
+        add = ["worktree", "add", "--detach", "--quiet", str(worktree), old]
+        run_git([*_ALL_FILES, *add], repo).check()
         try:
             for path, data in files.items():
                 target = worktree / path
@@ -66,7 +70,9 @@ def commit_files(
                 else:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(data)
-            run_git(["add", "--", *files], worktree).check()
+            # Forced: a `.gitignore` may cover the plan. Literal: only these files, no pattern.
+            exact = ["--literal-pathspecs", "add", "--force", "--", *files]
+            run_git([*_ALL_FILES, *exact], worktree).check()
             if run_git(["diff", "--cached", "--quiet"], worktree).returncode == 0:
                 return None
             sha = commit_staged(worktree, message)

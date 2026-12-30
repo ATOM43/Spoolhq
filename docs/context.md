@@ -64,6 +64,7 @@ A project can replace the template with `<workspace>/prompts/implementer.md.j2` 
 | `smoke_by_spoolhq` | True when the sandbox has no network: `smoke` is left out of `commands` and SpoolHQ runs it after the attempt (T98) |
 | `offline` | True when the sandbox has no network: the prompt says which tests the agent can't run and that SpoolHQ runs them all afterwards (T129) |
 | `markers` | `None`, or `screens`, `with_parameter` (ids) and `builds_shell`: the marks the [page check](gates.md#pages-and-the-app-shell) looks for. An override without it leaves the implementer untold |
+| `plan_hidden` | True when the worktree [doesn't have `.spoolhq/`](git.md#a-worktree-without-the-plan): the prompt says that SpoolHQ keeps the plan, instead of naming the folder as one to leave alone (T157) |
 | `setup` | `None`, or for the [setup ticket](run-loop.md#the-setup-ticket) `dependencies` (a line per language), `installed` and `output` (what a failed install printed) |
 | `not_installed` | empty, or for any other ticket the manifest problem that made install fail before this attempt, with install's output (T126) |
 | `acceptance` | `None`, or `file` and `folder`: the ticket's case file and `gates.acceptance_dir`, repo-relative |

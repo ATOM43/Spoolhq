@@ -65,6 +65,7 @@ DEFAULT_LABEL = "default"
 
 LEFT_TAG = "left_by_reviews"
 ASKED_TAG = "asked_before"
+_AS_THEY_ARE = ("markers", "smoke_by_spoolhq", "offline", "plan_hidden")
 _TEMPLATE_NAME_RE = re.compile(r"[a-z][a-z0-9_-]*\.md\.j2")
 _FIT_ATTEMPTS = 3
 CHANGED_TESTS_MAX = 20
@@ -376,7 +377,6 @@ def build_implementer_prompt(
     variables: dict[str, Any] = {
         "ticket": _ticket_vars(inputs),
         "ui_spec": ui_block(inputs.ui, ()),
-        "markers": inputs.markers,
         "previous": _previous_vars(inputs.previous),
         "left_problems": product_vars(inputs.left_problems, LEFT_TAG),
         "asked_before": product_vars(inputs.asked_before, ASKED_TAG),
@@ -385,8 +385,7 @@ def build_implementer_prompt(
             for name, command in inputs.commands.items()
         ],
         "read_only_git": list(READ_ONLY_GIT),
-        "smoke_by_spoolhq": inputs.smoke_by_spoolhq,
-        "offline": inputs.offline,
+        **{name: getattr(inputs, name) for name in _AS_THEY_ARE},
         "setup": (
             {
                 "dependencies": inputs.setup.dependencies,

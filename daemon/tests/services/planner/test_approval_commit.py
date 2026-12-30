@@ -318,6 +318,24 @@ def test_a_failed_plan_commit_takes_the_template_back(world: World, builtin_fixt
     ]
 
 
+def test_a_gitignore_that_covers_the_plan_stops_neither_approving_nor_editing(
+    world: World,
+) -> None:
+    (world.repo / ".gitignore").write_text(".*\n", encoding="utf-8", newline="\n")
+    world.git("add", "--force", ".gitignore")
+    world.git("commit", "--quiet", "-m", "chore: ignore")
+    if world.bare is not None:
+        world.git("push", "--quiet", str(world.bare), "main")
+    assert world.approve() == ("T01", "T02")
+    ticket = load_ticket("demo", "T01", projects_dir=world.projects_dir)
+    meta = ticket.meta.model_copy(update={"title": "Mine"})
+    edit_ticket("demo", "T01", meta, ticket.body, projects_dir=world.projects_dir)
+    assert world.subjects() == ["docs: edit T01", APPROVED, "chore: ignore"]
+    assert "title: Mine" in world.show("tickets/T01-greet.md")
+    assert world.show("CONTEXT.md") == SPEC
+    assert world.git("status", "--porcelain") == ""
+
+
 # --- someone else pushed ------------------------------------------------------------------
 
 

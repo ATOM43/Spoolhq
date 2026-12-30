@@ -2,7 +2,7 @@
 
 Every run of a ticket works in a disposable git worktree of the project's repository, on its own branch. The main working copy is never touched: SpoolHQ only reads it, adds and removes worktrees, creates and deletes its own branches, and keeps one config entry per branch. Fetches and pushes to `git.remote` are in `remote.py` ([GitHub delivery](github.md)). Integration ([integration.md](integration.md), `integrate.py`) merges main into a run's worktree and builds the squash commit there; in the main checkout it only fast-forwards the default branch (`merge --ff-only` or `update-ref`) and adds the tag. The run loop ([run-loop.md](run-loop.md)) drives these APIs.
 
-The code is `services/git/`: the git runner in `runner.py`, branch names in `naming.py`, main-repository checks in `repo.py`, `WorktreeManager` in `worktrees.py`, crash recovery in `recovery.py`, the integration mechanics in `integrate.py` and fetch and push in `remote.py`. It imports no other service package (an import-linter contract checks this); what it needs from the run log is passed in as a callable.
+The code is `services/git/`: the git runner in `runner.py`, branch names in `naming.py`, main-repository checks in `repo.py`, `WorktreeManager` in `worktrees.py`, crash recovery in `recovery.py`, the integration mechanics in `integrate.py`, the worktree without the plan in `sparse.py` and `plan_folder.py`, and fetch and push in `remote.py`. It imports no other service package (an import-linter contract checks this); what it needs from the run log is passed in as a callable.
 
 ## One worktree per run
 
@@ -78,7 +78,34 @@ SpoolHQ deletes or recreates **only branches that carry this marker**. `git bran
 
 - **The default branch exists.** `git rev-parse --verify --quiet refs/heads/<branch>^{commit}`, else `default branch 'main' not found in /home/u/code/x`.
 
-Then `git worktree add -b <branch> <path> <base_sha>` creates the worktree and the marker is set. If anything fails after `worktree add`, the worktree, its folder and the new branch are removed again before the error is raised.
+Then `git worktree add -b <branch> <path> <base_sha>` creates the worktree and the marker is set. When the base commit has a `.spoolhq/`, the files are checked out in a second step, [without the plan](#a-worktree-without-the-plan). If anything fails after `worktree add`, the worktree, its folder and the new branch are removed again before the error is raised.
+
+## A worktree without the plan
+
+Many projects check or format every file (`prettier --check .`). With a plan in `.spoolhq/` such a check would fail on files that the agent may not change, and a formatter would rewrite them. So a ticket's worktree has no `.spoolhq/` on disk, while its index and every commit keep it (T157). This is git's sparse checkout:
+
+1. `create` asks `git ls-tree -d <base_sha> .spoolhq`. If the commit has no such folder, everything is as without this section. It doesn't matter whether the project's own plan is in the repository or on this machine.
+2. `git worktree add --no-checkout`, then the pattern file `info/sparse-checkout` in the worktree's own folder inside the repository's git folder:
+
+   ```text
+   # SpoolHQ
+   /*
+   !/.spoolhq/
+   ```
+
+3. `git -c core.sparseCheckout=true -c core.sparseCheckoutCone=false read-tree -mu HEAD` writes the files. A failure is undone like any other.
+
+**No git config is written.** `run_git` adds the two options by itself to `checkout`, `switch`, `restore`, `reset`, `merge`, `read-tree`, `stash`, `rebase` and `cherry-pick` when it runs in a worktree whose pattern file starts with `# SpoolHQ`. `git add` never gets them: with them it fails on a new file in the folder. Agents can't write the pattern file, because [the git folder is read-only for them](agents.md#git-is-read-only).
+
+**The trap.** An index entry that isn't on disk has a mark (`skip-worktree`), so git doesn't report it as deleted. When a file turns up at its path, git drops the mark, and once the file is gone the next `git add -A` would commit the plan's file as deleted. So SpoolHQ sets the entries and their marks again after every agent and project command, also when nothing is on disk: [what turns up there](agents.md#the-plans-folder-in-the-worktree). During a merge the entries come from `MERGE_HEAD`, so main's changes to the plan stay in the merge.
+
+**Where the plan stays on disk:**
+
+- A repository that uses sparse checkout itself (`core.sparseCheckout`). SpoolHQ doesn't mix its patterns into the user's; the run log says so once.
+- A worktree from before T157, or made before main had a `.spoolhq/`.
+- The temporary worktrees in which SpoolHQ commits the plan. They switch sparse checkout off, also the user's.
+
+`commit_files` adds with `--force`, so a `.gitignore` that covers `.spoolhq/` doesn't stop the plan. It names the exact files, never a folder.
 
 ## Commits
 
@@ -180,7 +207,7 @@ SpoolHQ needs **git 2.36 or newer**, the first with `git worktree list --porcela
 Every call goes through `run_git(args, cwd, timeout=60)` in `runner.py`:
 
 - An argument list (`subprocess.run([git, ...])`), never a shell. `git` is found once with `shutil.which`; if it is missing: `git not found on PATH`.
-- `-c core.quotepath=off -c core.fsmonitor=false` before every subcommand, so paths come back unescaped and no fsmonitor daemon is started, plus the hook and signing overrides from [Hooks and signing](#hooks-and-signing).
+- `-c core.quotepath=off -c core.fsmonitor=false` before every subcommand, so paths come back unescaped and no fsmonitor daemon is started, plus the hook and signing overrides from [Hooks and signing](#hooks-and-signing). In a worktree without the plan, also [the two sparse checkout options](#a-worktree-without-the-plan).
 - The environment is a copy of the daemon's with `GIT_TERMINAL_PROMPT=0` (never prompt), `GIT_OPTIONAL_LOCKS=0` (reads don't take the index lock), `LC_ALL=C` and `LANGUAGE=C` (stable messages). Variables that point git at another repository (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, …) are removed, and stdin is empty.
 - Output is decoded as UTF-8 with `errors="replace"`.
 - A failure raises `GitError` with the arguments, the exit code and the last 20 lines of stderr: `git worktree add failed (exit 128): fatal: …`.
