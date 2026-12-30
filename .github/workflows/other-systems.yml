@@ -1,7 +1,7 @@
 name: Other systems
 
 # macOS and Windows, which a push to main doesn't wait for: every night if main changed
-# since the last green run, and by hand with `just ci-others` (docs/architecture.md, CI).
+# since the last finished run, green or red, and by hand with `just ci-others` (docs/architecture.md, CI).
 on:
   schedule:
     - cron: "17 2 * * *"
@@ -24,8 +24,9 @@ jobs:
     outputs:
       run: ${{ steps.compare.outputs.run }}
     steps:
-      # No earlier green run, or no answer: `last` stays empty and everything runs.
-      - name: Compare with the last green run
+      # A cancelled run tested nothing, so it doesn't count. No finished run, or no answer:
+      # `last` stays empty and everything runs.
+      - name: Compare with the last finished run
         id: compare
         env:
           EVENT: ${{ github.event_name }}
@@ -35,11 +36,12 @@ jobs:
         run: |
           last=""
           if [ "$EVENT" = schedule ]; then
-            last=$(gh run list --workflow other-systems.yml --status success --limit 1 \
-              --json headSha --jq '.[0].headSha // ""') || last=""
+            last=$(gh run list --workflow other-systems.yml --status completed --limit 20 \
+              --json headSha,conclusion \
+              --jq 'map(select(.conclusion != "cancelled"))[0].headSha // ""') || last=""
           fi
           if [ "$last" = "$SHA" ]; then run=false; else run=true; fi
-          echo "last green: ${last:-none}, this commit: $SHA, run: $run"
+          echo "last finished: ${last:-none}, this commit: $SHA, run: $run"
           echo "run=$run" >> "$GITHUB_OUTPUT"
 
   daemon:

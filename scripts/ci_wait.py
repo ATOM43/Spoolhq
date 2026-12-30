@@ -151,10 +151,19 @@ def last_push(gh: Gh) -> int:
 
 
 def last_others(gh: Gh) -> str:
-    """One line about the last finished "Other systems" run; never raises on a bad answer."""
-    query = ["--workflow", OTHERS, "--status", "completed", "--limit", "1", "--json", RUN_FIELDS]
+    """One line about the last "Other systems" run that tested something; never raises on a bad
+    answer. A cancelled run says nothing. A night whose commit the run before it had already
+    tested skipped its jobs, which GitHub calls a success even when that run was red."""
+    query = ["--workflow", OTHERS, "--status", "completed", "--limit", "100"]
     try:
-        runs = json.loads(gh(["run", "list", *query]))
+        found = json.loads(gh(["run", "list", *query, "--json", f"{RUN_FIELDS},event"]))
+        runs = [run for run in found if run["conclusion"] != "cancelled"]
+        while (
+            len(runs) > 1
+            and (runs[0]["event"], runs[0]["conclusion"]) == ("schedule", "success")
+            and runs[0]["headSha"] == runs[1]["headSha"]
+        ):
+            del runs[0]
         if not runs:
             return "Other systems: no finished run yet"
         return outcome(gh, "Other systems", runs[0])

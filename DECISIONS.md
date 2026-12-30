@@ -891,3 +891,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 885 · A ticket's size is `expected_lines`, kept in `plan.json` · docs/decisions/projects-tickets.md
 886 · A ticket above 800 lines is asked about once, then shown · docs/decisions/projects-tickets.md
 887 · A worktree's `.git` with content that names no path blocks the ticket like any other change · docs/decisions/agents.md
+888 · A night whose commit was already tested is skipped, also when that run was red · docs/decisions/core.md

@@ -1078,8 +1078,19 @@ class FakeOthers:
 
 
 def _last(conclusion: str) -> str:
-    run = {"databaseId": 2, "conclusion": conclusion, "headSha": CI_SHA}
-    return json.dumps([{**run, "createdAt": "2026-12-24T02:17:09Z"}])
+    return _nights(conclusion)
+
+
+def _nights(*conclusions: str) -> str:
+    """Nightly runs on one commit, newest first; the last one is run 2."""
+    run = {"headSha": CI_SHA, "createdAt": "2026-12-24T02:17:09Z", "event": "schedule"}
+    numbers = range(len(conclusions) + 1, 1, -1)
+    return json.dumps(
+        [
+            {**run, "databaseId": i, "conclusion": c}
+            for i, c in zip(numbers, conclusions, strict=True)
+        ]
+    )
 
 
 @pytest.mark.parametrize(
@@ -1093,6 +1104,11 @@ def _last(conclusion: str) -> str:
         (_last("success"), "Other systems: passed at c2f56aa on 2026-12-24 (run 2)"),
         ("[]", "Other systems: no finished run yet"),
         ("<html>", "Other systems: the last run could not be read (JSONDecodeError)"),
+        (
+            _nights("cancelled", "success", "success", "failure"),
+            "Other systems: failed at c2f56aa on 2026-12-24 (run 2): "
+            "daemon / daemon tests (windows-latest)",
+        ),
         ('[{"databaseId": 2}]', "Other systems: the last run could not be read (KeyError)"),
     ],
 )
@@ -1391,10 +1407,14 @@ def test_other_systems_calls_the_four_workflows_without_secrets() -> None:
     assert set(workflow["on"]) == {"schedule", "workflow_dispatch"}
     assert workflow["permissions"] == {"contents": "read"}
     calls = {name: job for name, job in workflow["jobs"].items() if "uses" in job}
+    [compare] = workflow["jobs"]["changed"]["steps"]
+    assert "--status completed" in compare["run"]  # a red commit isn't tested again at night
+    assert 'if [ "$EVENT" = schedule ]' in compare["run"]  # by hand everything runs
     assert set(workflow["jobs"]) - set(calls) == {"changed"}
     called = sorted(job["uses"] for job in calls.values())
     assert called == sorted(f"./.github/workflows/{name}" for name in MATRIX_WORKFLOWS)
     for job in calls.values():
+        assert job["if"] == "needs.changed.outputs.run == 'true'"
         assert job["needs"] == "changed"  # side by side: none waits for another
         assert "secrets" not in job
     text = (REPO / ".github" / "workflows" / "other-systems.yml").read_text(encoding="utf-8")
