@@ -9,6 +9,7 @@ Split off from T139, which got too big. Always possible while no run is active, 
 - Blocked and ready tickets keep their status and tracker reference in the state file. Run history, transcripts and kept work stay.
 - The machine's `project.yaml` keeps only local settings and gets `plan: repository`. The old plan files go to `<workspace>/.spoolhq/before-move/`, replaced by the next move.
 - **Back to the machine:** the same the other way, one commit that removes `.spoolhq/`. Every ticket's file gets its status again, `done` included. The question before it says that teammates then no longer see the plan.
+- Before the move, the project's format check and lint run once on a copy with the plan in it, when the commands are confirmed. If they pass without the plan and fail with it, the question says: "Your own checks complain about .spoolhq/. Exclude that folder in their settings, or your CI may fail." It doesn't stop the move.
 - The question before a move into the repository says what will be committed, and: "If this repository is public, everyone can read the tickets and the spec."
 - **A stop at any point:** the project loads, and moving again finishes it without a second commit. The plan is never in neither place.
 - The move confirms the commands when they were the user's own (T139's rule for the user's changes): the values of a plan on the machine are.
