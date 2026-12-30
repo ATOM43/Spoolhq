@@ -6,7 +6,7 @@ characters before it reaches a ticket file.
 """
 
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -190,6 +190,8 @@ class PlanOutput(BaseModel):
     coverage: Any = None
     """One entry per part of the task. Read by ``task_parts.check_coverage``, so that a missing
     or wrong one is asked about instead of failing the plan."""
+    understood: Any = None
+    """How the planner read the task. Read by ``understood.check_understood``, likewise."""
 
 
 @dataclass(frozen=True)
@@ -218,11 +220,25 @@ class NotBuilt:
 
 
 @dataclass(frozen=True)
+class Understood:
+    """One thing the planner read in the task, or chose where the task leaves it open."""
+
+    text: str
+    kind: str
+    """``stated`` or ``assumed``."""
+    parts: Mapping[str, str]
+    """The task's parts it rests on, like ``S12``, each with its first words (untrusted)."""
+
+
+@dataclass(frozen=True)
 class PlanNotes:
     """What the checks against the task found, kept in ``plan.json`` for the review."""
 
     warnings: tuple[PlanNote, ...] = ()
     not_built: tuple[NotBuilt, ...] = ()
+    understood: tuple[Understood, ...] = ()
+    misread: tuple[PlanNote, ...] = ()
+    """What is wrong with the answer's ``understood``: only asked about, never kept."""
 
 
 @dataclass(frozen=True)

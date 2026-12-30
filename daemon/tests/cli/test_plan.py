@@ -249,7 +249,8 @@ def test_generate_prints_the_summary(plan_project: Path, monkeypatch: pytest.Mon
     lines = result.stdout.splitlines()
     assert lines[0] == "wrote 18 draft tickets (39.5h)"
     assert lines[1].startswith("critical path: T01 → T02 → T04 → T07 → T08")
-    assert lines[2:4] == ["problems:", "  none"]
+    assert lines[2] == "What the planner understood:"
+    assert "problems:\n  none\n" in result.stdout
     assert lines[-1] == "review the drafts (spool plan show demo), then: spool plan approve demo"
 
 
@@ -403,6 +404,33 @@ def test_show_names_what_the_plan_leaves_out(
         "  S1 (only a person can do it): Publish it: Needs an account",
         "  S2 (out of scope): Fax it: Not now",
     ]
+
+
+def test_generate_and_show_say_what_the_planner_understood(
+    plan_project: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (plan_project / "CONTEXT.md").write_text("- List loans\n- Fax it\n", encoding="utf-8")
+    understood = [
+        {"text": "All loans are listed.", "kind": "stated", "parts": ["S1"]},
+        {"text": "The newest loan is first.", "kind": "assumed", "parts": ["S1", "S2"]},
+        {"text": "A fax has one page.", "kind": "assumed", "parts": ["S2"]},
+    ]
+    plan = {"tickets": dashboard_plan()["tickets"][:1], "understood": understood}
+    spec = "- List loans\n- Fax it\n"
+    use_planner(monkeypatch, plan_transcript(tmp_path / "plan.jsonl", plan, spec=spec))
+    block = """What the planner understood:
+  Assumed:
+    The newest loan is first. (S1: List loans; S2: Fax it)
+    A fax has one page. (S2: Fax it)
+  Stated in the task:
+    All loans are listed. (S1: List loans)
+  Something wrong? Correct the task and run: spool plan generate demo
+problems:
+"""
+    assert block in runner.invoke(app, ["plan", "generate", "demo"]).stdout
+    assert block in runner.invoke(app, ["plan", "show", "demo"]).stdout
+    runner.invoke(app, ["plan", "approve", "demo"])
+    assert "understood" not in runner.invoke(app, ["plan", "show", "demo"]).stdout
 
 
 def test_approve_moves_the_drafts_then_has_nothing_to_approve(

@@ -2669,6 +2669,8 @@ export interface components {
             missing_inputs: components["schemas"]["MissingInput"][];
             /** Not Built */
             not_built: components["schemas"]["NotBuiltPart"][];
+            /** Understood */
+            understood: components["schemas"]["UnderstoodEntry"][];
             stack: components["schemas"]["PlanStackView"] | null;
             ui_commit: components["schemas"]["PlanUiCommit"] | null;
             run: components["schemas"]["PlanRunView"] | null;
@@ -3204,6 +3206,13 @@ export interface components {
             /** Field */
             field: string | null;
         };
+        /** TaskPart */
+        TaskPart: {
+            /** Part */
+            part: string;
+            /** Text */
+            text: string;
+        };
         /** TemplateCommandsView */
         TemplateCommandsView: {
             /** Install */
@@ -3574,6 +3583,15 @@ export interface components {
              * @enum {string}
              */
             then: "run_all" | "stop";
+        };
+        /** UnderstoodEntry */
+        UnderstoodEntry: {
+            /** Text */
+            text: string;
+            /** Kind */
+            kind: string;
+            /** Parts */
+            parts: components["schemas"]["TaskPart"][];
         };
         /**
          * UnverifiedView

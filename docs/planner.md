@@ -161,6 +161,7 @@ A fresh `claude` process with the reviewer's read-only policy (`AgentPolicy.read
 - A command of a task runner (`just …`, `make …`, `task …`, `npm run …`, `pnpm run …`, `yarn run …`) belongs in a "Done when" item only when it is one of the project's declared commands, with or without further arguments. The prompt lists them.
 - Every ticket gives exactly one of two things. Either a "Done when" item stating a concrete expected value, written as an assertion and taken from `<evidence>` or the spec's worked examples, never invented. Or a non-empty `needs_examples`: one line saying why no value applies, for example that the ticket has no data-dependent behaviour, or which values are missing. The prompt has a worked example of each, plus one more anchored item and two counter-examples from dogfood run 2. `needs_examples` is stored in the ticket's frontmatter.
 - An item states what it expects in its own words and values and never points elsewhere for them, as in "from the spec" or "as described". A list of up to ten entries is written out in the ticket's Scope, and the item refers to that. Not `docs/assumptions.md lists the 5 open domain-expert questions from the spec`, but the 5 questions in the Scope and `docs/assumptions.md lists the 5 questions written out in this ticket's Scope` (T114). Nothing checks this in code.
+- Before the tickets, the plan says [how it read the task](#what-the-planner-understood), and no ticket contradicts it.
 - Every declared route, query parameter and command is [named by an item](#the-plan-against-the-task) of its ticket.
 - A ticket that reads data files has an item with a number from them that the spec doesn't give.
 - A rule that can be read in two ways gets an example in which the wrong reading gives another result. The prompt names the cases: a comparison of two things that aren't neighbours, in both directions, a value that rounding moves across a limit, a value exactly on a limit, an order where 10 comes after 9, and a tie.
@@ -187,7 +188,7 @@ A project can override the prompt with `<workspace>/prompts/planner.md.j2`, rend
 | `template_pending` | `True` when approval applies the stack: the template's files are then in the planner's [view](#what-the-planner-reads), not in the repository |
 | `new_stack`, `setup_ticket` | `None`, or the [new stack](#a-new-stack) the first ticket sets up, and the id of a kept ticket that does it already |
 | `ui_spec` | `None`, or `text` (the [UI spec](#the-design-run)) and `note` (why it was cut, or `None`) |
-| `parts` | The [spec's parts](#the-plan-against-the-task), each with `id` and `text` (its first 80 characters). An own prompt without them, or that doesn't ask for `coverage`, still gives a plan: it is asked about once, then one warning says so |
+| `parts` | The [spec's parts](#the-plan-against-the-task), each with `id` and `text` (its first 80 characters). An own prompt without them, or that doesn't ask for `coverage`, still gives a plan: it is asked about once, then one warning says so. The same goes for [`understood`](#what-the-planner-understood) |
 | `gates` | The gates the project declares, in run order (`install`, `format`, `lint`, `test`, `smoke`, `acceptance`, `file_size`, `test_guard`, `secret_scan`, as configured) |
 
 ## The output
@@ -211,6 +212,9 @@ The final message must end with one `<plan>…</plan>` block holding JSON; with 
         {"text": "`just test` passes", "check": "gate:test"}
       ]
     }
+  ],
+  "understood": [
+    {"text": "The checks run on every push, not only on the default branch.", "kind": "assumed", "parts": ["S2"]}
   ],
   "coverage": [
     {"part": "S1", "items": [], "why": "context"},
@@ -293,6 +297,26 @@ Code compares each answer with the spec (`services/planner/task_checks.py`, T134
 | `no_data_value` | A ticket whose `inputs` name a file or folder of the [sample data](#the-sample-data) has no item with a number that is in those files or counts their files or rows, and that the spec doesn't give (`data_values.py`). `1,440` and `1440` are the same, and signs don't matter. A `needs_examples` excuses it. With `context.evidence_chars: 0` nothing is checked |
 
 All of it is asked about once, together with the other questions, and never costs a plan that is fine otherwise. The first answer is written when the second is invalid, has items to fix by hand, or has more left to ask about. What stays is stored in `plan.json` (`warnings` and `not_built`, with the tickets' final numbers) and shown in the banner and as `note:` lines. A ticket's own warning goes as soon as its file isn't as the planner wrote it; the ones about parts stay until the plan is approved or made again.
+
+## What the planner understood
+
+A rule that the plan misreads is built, tested and reviewed the wrong way, since every ticket follows the plan. So the plan says how it read the task, and you see it before you approve (`services/planner/understood.py`, T135). `understood` has 3 to 10 entries:
+
+```json
+{"text": "A loan is late from the day after its last day, not on the last day itself.", "kind": "assumed", "parts": ["S12"]}
+```
+
+- `text`: one line, at most 200 characters.
+- `kind`: `stated` when the task says it, `assumed` when the task leaves it open and the planner chose.
+- `parts`: the [task's parts](#the-plan-against-the-task) it rests on, at least one.
+
+The prompt asks for it before the tickets, which may not contradict it. It names what would make the result wrong if it were misread: what is compared with what and in which direction, limits and their edge, units and rounding, what counts as the same thing, what happens to old data, and what the product leaves out.
+
+**Code checks the form only**: the number of entries, the length, the kind, and that the parts exist. It never judges whether an entry is right. What fails is asked about once with the other questions. When two answers are compared, this counts only if everything else is equal, so a better list never brings in worse tickets. After that, broken entries are left out and the good ones stay, also when there are fewer than 3 or more than 10 (at most 30). With none left there is no block, and the `not_understood` warning says so. So does a plan from a project's own prompt that doesn't ask for `understood`.
+
+**Where it shows**: in the banner above the warnings, in `spool plan show`, after `spool plan generate` and in the API, the assumed entries first, each with the first words of its parts. In the app the stated ones are folded, and a link opens the Spec tab. When something is wrong, correct the task and plan again. It never blocks approval, and nothing waits for it.
+
+It is stored in `plan.json` (`understood`), with the tickets' final numbers. It shows until the plan is approved or replaced. Approval writes no record of the whole plan, so the entries stay in `plan.json` after it, until the next plan. Nothing goes into the repository.
 
 ## Files the user has to provide
 
@@ -414,8 +438,8 @@ Tickets drafted from a request (Add ticket) don't ask for checks yet; their item
 
 | Command | What it does |
 | --- | --- |
-| `spool plan generate <project> [--template-description FILE]` | [Chooses the stack](#choosing-the-stack) of an empty project and prints it with its reason, a new stack with its dependencies. Runs the [design run](#the-design-run) when one is needed, then the planner (with the stored `TEMPLATE.md` when no file is given) and prints the number of drafts written with their hours, the kept and deleted tickets, the critical path and any plan problems. Exits 1 with the error if the plan fails. |
-| `spool plan show <project>` | The drafts with their estimates, dependencies and, with a UI, their screens, the total, and the plan problems (or `none`). |
+| `spool plan generate <project> [--template-description FILE]` | [Chooses the stack](#choosing-the-stack) of an empty project and prints it with its reason, a new stack with its dependencies. Runs the [design run](#the-design-run) when one is needed, then the planner (with the stored `TEMPLATE.md` when no file is given) and prints the number of drafts written with their hours, the kept and deleted tickets, the critical path, what the planner understood and any plan problems. Exits 1 with the error if the plan fails. |
+| `spool plan show <project>` | The drafts with their estimates, dependencies and, with a UI, their screens, the total, [what the planner understood](#what-the-planner-understood), and the plan problems (or `none`). |
 | `spool plan approve <project> [--yes]` | Names [files that aren't ready](#files-the-user-has-to-provide) and asks first. Commits the plan's [UI spec](#approving-a-plan-with-a-ui) and new reference images and prints both commits. Puts a chosen template into the repository, or approves a new stack's dependencies for its setup ticket, and prints what it set. Moves every draft to `ready` and writes the generated tickets' acceptance cases, or exits 1 naming every problem. |
 
 They run locally; the daemon is not needed. `generate` uses your logged-in `claude`, like `spool review`.

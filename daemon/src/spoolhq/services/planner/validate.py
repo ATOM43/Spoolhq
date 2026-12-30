@@ -101,9 +101,12 @@ class CheckedPlan:
     """What the comparison with the task found."""
 
     @property
-    def left(self) -> int:
-        """How many problems it has that are only asked about."""
-        return len(self.asked) + sum(note.count - 1 for note in self.notes.warnings)
+    def left(self) -> tuple[int, int]:
+        """How many problems it has that are only asked about: those of the tickets first, so
+        that a poor ``understood`` never costs the better tickets."""
+        misread = self.notes.misread
+        extra = sum(note.count - 1 for note in self.notes.warnings)
+        return len(self.asked) - len(misread) + extra, sum(note.count for note in misread)
 
 
 def _id_errors(output: PlanOutput, existing: Existing) -> list[str]:
@@ -182,7 +185,7 @@ def check_plan(
             for problem in unrunnable_items([item.text for item in planned.done_when], declared)
         ]
     notes = check_task(task, output, ordered, existing.kept, test_command) if task else PlanNotes()
-    asked += map(ask, notes.warnings)
+    asked += map(ask, (*notes.warnings, *notes.misread))
     # Listed with the other errors, since only one more answer is asked for.
     late_errors = [*assigned.errors, *asked]
     if new_stack and kept_setup is None:

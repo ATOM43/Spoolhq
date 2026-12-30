@@ -64,6 +64,7 @@ const PLAN: Plan = {
   warnings: [],
   missing_inputs: [],
   not_built: [],
+  understood: [],
   stack: null,
   ui_commit: null,
   run: null,
@@ -410,6 +411,7 @@ describe("Tickets tab", () => {
       warnings: [],
       missing_inputs: [],
       not_built: [],
+      understood: [],
       stack: null,
       ui_commit: null,
       run: null,
@@ -637,6 +639,60 @@ describe("Tickets tab", () => {
     await userEvent.click(deletions.getByRole("button", { name: /src\/item/ }));
     expect(onOpen).toHaveBeenLastCalledWith("T02");
     expect(screen.getByRole("button", { name: "Approve plan" })).toBeEnabled();
+  });
+
+  it("shows what the planner understood, its own assumptions open", async () => {
+    tickets = [ticket("T01", "draft")];
+    const part = { part: "S1", text: "Show the late loans" };
+    const assumed = "A loan is <b>late</b> from the next day.";
+    plan = {
+      ...PLAN,
+      state: "draft",
+      ticket_count: 1,
+      understood: [
+        { text: assumed, kind: "assumed", parts: [part] },
+        { text: "Only late loans show.", kind: "stated", parts: [part] },
+      ],
+    };
+    show();
+
+    const block = await screen.findByRole("region", {
+      name: "What the planner understood",
+    });
+    expect(within(block).getByText(assumed)).toBeVisible();
+    expect(
+      within(block).getByRole("list", { name: "Assumed" }),
+    ).toHaveTextContent("S1: Show the late loans");
+    const stated = within(block).getByText("Only late loans show.");
+    expect(stated).not.toBeVisible();
+    await userEvent.click(within(block).getByText("Stated in the task (1)"));
+    expect(stated).toBeVisible();
+    expect(
+      within(block)
+        .getByText("Assumed")
+        .compareDocumentPosition(within(block).getByText(/^Stated/)),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    await userEvent.click(
+      within(block).getByRole("button", { name: "Open Spec" }),
+    );
+    expect(onOpenSpec).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Approve plan" })).toBeEnabled();
+  });
+
+  it("shows no such block without entries, only the note", async () => {
+    tickets = [ticket("T01", "draft")];
+    const message = "The planner didn't say how it understood the task.";
+    plan = {
+      ...PLAN,
+      state: "draft",
+      ticket_count: 1,
+      warnings: [{ code: "not_understood", message, ticket_ids: [] }],
+    };
+    show();
+
+    expect(await screen.findByText(message)).toBeVisible();
+    expect(screen.queryByText("What the planner understood")).toBeNull();
   });
 
   it("shows what the comparison with the task found, and what isn't built", async () => {

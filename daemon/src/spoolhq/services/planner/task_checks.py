@@ -1,5 +1,5 @@
 """A plan compared with its task: every part is covered, every declared route has an item,
-and tickets that read the data have a value from it.
+tickets that read the data have a value from it, and the plan says how it read the task.
 
 Whatever fails is asked about once and then shown (``PlanNote``); it never costs a plan.
 """
@@ -13,6 +13,7 @@ from spoolhq.services.planner.interface_items import untested_interface
 from spoolhq.services.planner.model import PlannedTicket, PlanNote, PlanNotes, PlanOutput
 from spoolhq.services.planner.store import done_when_items
 from spoolhq.services.planner.task_parts import Part, check_coverage
+from spoolhq.services.planner.understood import check_understood
 from spoolhq.services.tickets import Ticket
 
 HINTS = {
@@ -24,6 +25,10 @@ HINTS = {
     "no_data_value": (
         "name one, such as a row count or a column's smallest or largest value, or say in"
         " needs_examples why none applies"
+    ),
+    "not_understood": (
+        "give 3 to 10 entries, each with a text of one line and at most 200 characters, the kind"
+        " stated or assumed, and the parts it rests on"
     ),
 }
 
@@ -66,4 +71,5 @@ def check_task(
             message = f"{ticket.id} reads {data}, but no item has a number from there"
             notes.append(PlanNote("no_data_value", ticket.id, f"{message} that the task lacks"))
     uncovered, not_built = check_coverage(output.coverage, task.parts, items, test_item)
-    return PlanNotes((*uncovered, *notes), tuple(not_built))
+    misread, understood = check_understood(output.understood, task.parts)
+    return PlanNotes((*uncovered, *notes), tuple(not_built), understood, misread)

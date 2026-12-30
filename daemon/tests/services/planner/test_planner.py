@@ -90,7 +90,7 @@ def test_the_hashes_of_the_drafts_are_recorded(
     plan(FakeRunner(DASHBOARD_PLAN), projects_dir, home)
 
     record = json.loads((plan_project / PLAN_FILE).read_text(encoding="utf-8"))
-    assert set(record) == {"generated_at", "tickets"}
+    assert set(record) == {"generated_at", "tickets", "understood"}
     files = {p.name[:3]: p for p in (plan_project / "tickets").iterdir()}
     assert record["tickets"] == {
         ticket_id: hashlib.sha256(path.read_bytes()).hexdigest()

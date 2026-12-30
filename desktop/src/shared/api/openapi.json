@@ -8206,6 +8206,13 @@
             "type": "array",
             "title": "Not Built"
           },
+          "understood": {
+            "items": {
+              "$ref": "#/components/schemas/UnderstoodEntry"
+            },
+            "type": "array",
+            "title": "Understood"
+          },
           "stack": {
             "anyOf": [
               {
@@ -8247,6 +8254,7 @@
           "warnings",
           "missing_inputs",
           "not_built",
+          "understood",
           "stack",
           "ui_commit",
           "run"
@@ -9925,6 +9933,24 @@
         ],
         "title": "StepView"
       },
+      "TaskPart": {
+        "properties": {
+          "part": {
+            "type": "string",
+            "title": "Part"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "part",
+          "text"
+        ],
+        "title": "TaskPart"
+      },
       "TemplateCommandsView": {
         "properties": {
           "install": {
@@ -11142,6 +11168,32 @@
         ],
         "title": "UnblockSeveral",
         "description": "The blocked tickets to go on with, all with the same note."
+      },
+      "UnderstoodEntry": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/TaskPart"
+            },
+            "type": "array",
+            "title": "Parts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "kind",
+          "parts"
+        ],
+        "title": "UnderstoodEntry"
       },
       "UnverifiedView": {
         "properties": {

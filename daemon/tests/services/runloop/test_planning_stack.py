@@ -155,4 +155,4 @@ def test_a_project_with_commands_has_no_stack_step(
     plans.wait("demo", 30)
     assert "stack" not in {step[0] for step in steps(registry, run.id)}
     record = json.loads((plan_project / ".spoolhq" / "plan.json").read_text(encoding="utf-8"))
-    assert set(record) == {"generated_at", "tickets"}
+    assert set(record) == {"generated_at", "tickets", "understood"}

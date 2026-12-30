@@ -885,3 +885,6 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 879 · A ticket that reads the data needs a number that the task doesn't give · docs/decisions/projects-tickets.md
 880 · No prompt holds a value of the benchmark, and a test lists the words · docs/decisions/projects-tickets.md
 881 · The documented example of a UI spec is a library app, and the word test covers the benchmark's subject · docs/decisions/projects-tickets.md
+882 · The plan says how it read the task, and code checks only the form · docs/decisions/projects-tickets.md
+883 · `understood` counts last when two answers are compared · docs/decisions/projects-tickets.md
+884 · After approval the entries stay in `plan.json` · docs/decisions/projects-tickets.md

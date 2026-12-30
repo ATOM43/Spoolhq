@@ -207,6 +207,24 @@ def _problem_lines(project: str, listing: TicketListing) -> list[str]:
     return ([f"  {problem}" for problem in problems] or ["  none"]) + notes + _left_out(project)
 
 
+UNDERSTOOD = {"assumed": "Assumed", "stated": "Stated in the task"}
+
+
+def _understood(project: str) -> list[str]:
+    """How the planner read the task, its own assumptions first."""
+    found = plan_overview(project, projects_dir=settings().projects_dir).understood
+    if not found:
+        return []
+    lines = ["What the planner understood:"]
+    for kind, label in UNDERSTOOD.items():
+        entries = [e for e in found if e.kind == kind]
+        lines += [f"  {label}:"] if entries else []
+        for entry in entries:
+            about = "; ".join(f"{part}: {text}" for part, text in entry.parts.items())
+            lines.append(f"    {entry.text} ({about})")
+    return [*lines, f"  Something wrong? Correct the task and run: spool plan generate {project}"]
+
+
 WHY_NOT_BUILT = {"person": "only a person can do it", "out_of_scope": "out of scope"}
 
 
@@ -249,7 +267,12 @@ def describe_plan(project: str, result: PlanResult, listing: TicketListing) -> l
     if result.rejected:
         lines.append(f"{len(result.rejected)} items still fail the check rules after a re-ask;")
         lines.append("fix them in the ticket files before approving (listed under problems)")
-    lines += [_path_line(listing), "problems:", *_problem_lines(project, listing)]
+    lines += [
+        _path_line(listing),
+        *_understood(project),
+        "problems:",
+        *_problem_lines(project, listing),
+    ]
     return lines
 
 
@@ -359,8 +382,7 @@ def show_command(project: ProjectArg) -> None:
         typer.echo(f"\n{len(drafts)} drafts, {hours(total)}")
     else:
         typer.echo("no draft tickets")
-    typer.echo("problems:")
-    for line in _problem_lines(project, listing):
+    for line in [*_understood(project), "problems:", *_problem_lines(project, listing)]:
         typer.echo(line)
 
 

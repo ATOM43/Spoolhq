@@ -17,6 +17,7 @@ import { approvalSummary, hours } from "../model/groups";
 import { MissingFileList, MissingFiles } from "./MissingFiles";
 import { NotBuilt, TaskWarnings, WarningList } from "./TaskWarnings";
 import { ReadUiSpec, UiSpecLink } from "./UiSpecView";
+import { Understood } from "./Understood";
 
 const plural = (n: number, word: string) =>
   `${String(n)} ${word}${n === 1 ? "" : "s"}`;
@@ -69,6 +70,7 @@ export function PlanBanner({
   planning,
   tickets,
   onOpen,
+  onOpenSpec,
   onOpenUiSpec,
 }: {
   project: string;
@@ -77,6 +79,7 @@ export function PlanBanner({
   planning: boolean;
   tickets: readonly Ticket[];
   onOpen: (id: string) => void;
+  onOpenSpec: () => void;
   onOpenUiSpec: () => void;
 }) {
   const [confirm, setConfirm] = useState<"approve" | "replan" | null>(null);
@@ -114,6 +117,7 @@ export function PlanBanner({
         "ui_shell",
         "ui_spec_edited",
         "small_tickets",
+        "not_understood",
       ].includes(w.code) && w.ticket_ids.length === 0,
   );
   const count = plural(plan.ticket_count, "ticket");
@@ -220,6 +224,7 @@ export function PlanBanner({
             No problems. Review the tickets, then approve to make them Ready.
           </p>
         )}
+        <Understood entries={plan.understood} onOpenSpec={onOpenSpec} />
         <WarningList
           label="Unanchored criteria"
           intro={`${plural(unanchored.length, "ticket")} with no concrete expected value in Done when. You can still approve; add values while you review:`}

@@ -62,6 +62,7 @@ const PLANNING: Plan = {
   warnings: [],
   missing_inputs: [],
   not_built: [],
+  understood: [],
   stack: null,
   ui_commit: null,
   run: PLAN_RUN,

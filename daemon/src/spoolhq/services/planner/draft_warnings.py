@@ -7,10 +7,11 @@ from pathlib import Path
 from typing import Any
 
 from spoolhq.services.planner.commands import unrunnable_warnings
-from spoolhq.services.planner.model import NotBuilt
+from spoolhq.services.planner.model import NotBuilt, Understood
 from spoolhq.services.planner.store import (
     NOT_BUILT,
     PLAN_FILE,
+    UNDERSTOOD,
     UNMATCHED,
     WARNINGS,
     recorded_hashes,
@@ -64,12 +65,17 @@ def _unmatched_deletions(drafts: Sequence[Ticket], workspace: Path) -> list[Plan
     return warnings
 
 
+def _current(drafts: Sequence[Ticket], workspace: Path) -> bool:
+    """Whether one of the plan's tickets is still a draft."""
+    return not recorded_hashes(workspace).keys().isdisjoint(ticket.id for ticket in drafts)
+
+
 def _stored(
     drafts: Sequence[Ticket], workspace: Path, key: str, fields: Collection[str]
 ) -> list[dict[str, Any]]:
     """The list ``plan.json`` has under ``key``, while one of its tickets is a draft; an entry
     with other ``fields`` is left out."""
-    if not {ticket.id for ticket in drafts} & recorded_hashes(workspace).keys():
+    if not _current(drafts, workspace):
         return []
     found = _plan(workspace).get(key)
     entries = found if isinstance(found, list) else []
@@ -112,6 +118,25 @@ def not_built(tickets: Sequence[Ticket], workspace: Path) -> tuple[NotBuilt, ...
     return tuple(NotBuilt(**entry) for entry in _stored(drafts, workspace, NOT_BUILT, fields))
 
 
+def understood(tickets: Sequence[Ticket], workspace: Path) -> tuple[Understood, ...]:
+    """How the planner read the task of the draft plan, its own assumptions first."""
+    drafts = [ticket for ticket in tickets if ticket.meta.status == "draft"]
+    entries = [
+        Understood(**entry)
+        for entry in _stored(drafts, workspace, UNDERSTOOD, ("text", "kind", "parts"))
+        if isinstance(entry["parts"], dict)
+    ]
+    return tuple(sorted(entries, key=lambda entry: entry.kind != "assumed"))
+
+
+def _not_understood(drafts: Sequence[Ticket], workspace: Path) -> list[PlanProblem]:
+    """A note when the planner was asked how it read the task and gave nothing usable."""
+    if _plan(workspace).get(UNDERSTOOD) != [] or not _current(drafts, workspace):
+        return []
+    message = "The planner didn't say how it understood the task. Check the tickets against it"
+    return [PlanProblem("not_understood", (), message)]
+
+
 def draft_warnings(
     tickets: Sequence[Ticket], workspace: Path, setup: str | None, commands: Commands
 ) -> list[PlanProblem]:
@@ -122,4 +147,5 @@ def draft_warnings(
         *_unmatched_deletions(drafts, workspace),
         *unrunnable_warnings(drafts, commands),
         *_task_warnings(drafts, workspace),
+        *_not_understood(drafts, workspace),
     ]

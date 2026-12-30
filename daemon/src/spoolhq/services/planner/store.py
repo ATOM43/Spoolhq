@@ -64,6 +64,9 @@ WARNINGS = "warnings"
 """In ``plan.json``: the ``PlanNote``s that stayed."""
 NOT_BUILT = "not_built"
 """In ``plan.json``: the ``NotBuilt`` parts of the task."""
+UNDERSTOOD = "understood"
+"""In ``plan.json``: the ``Understood`` entries, empty when none was usable. They stay there
+after approval."""
 STACK_CHANGED = (
     "The repository or project.yaml changed since the plan was made. Generate the plan again"
 )
@@ -305,6 +308,10 @@ def _notes_record(notes: PlanNotes, renamed: Mapping[str, str]) -> dict[str, obj
     if notes.not_built:
         record[NOT_BUILT] = [
             asdict(part) | {"note": rename_ids(part.note, renamed)} for part in notes.not_built
+        ]
+    if notes.understood or notes.misread:
+        record[UNDERSTOOD] = [
+            asdict(entry) | {"text": rename_ids(entry.text, renamed)} for entry in notes.understood
         ]
     return record
 

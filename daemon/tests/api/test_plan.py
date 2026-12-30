@@ -133,6 +133,7 @@ def test_plan_summary_none_draft_and_approved(
         "ui_commit": None,
         "missing_inputs": [],
         "not_built": [],
+        "understood": [],
         "run": None,
     }
     response = plan_client.post("/api/projects/demo/plan/generate", headers=auth(token))
@@ -142,6 +143,16 @@ def test_plan_summary_none_draft_and_approved(
     draft = get_plan(plan_client, token)
     assert (draft["state"], draft["ticket_count"], draft["problems"]) == ("draft", 18, [])
     assert isinstance(draft["generated_at"], str)
+    assert draft["understood"][0] == {
+        "text": "A result without a demand gets no verdict.",
+        "kind": "assumed",
+        "parts": [
+            {
+                "part": "S4",
+                "text": "Give each result a pass, warn or fail verdict against its demand.",
+            }
+        ],
+    }
     assert draft["total_h"] == sum(
         float(line.split(":")[1])
         for path in (plan_project / "tickets").iterdir()

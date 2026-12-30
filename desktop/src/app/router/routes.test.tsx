@@ -105,6 +105,7 @@ const BODIES: Record<string, string> = {
     warnings: [],
     missing_inputs: [],
     not_built: [],
+    understood: [],
   }),
 };
 

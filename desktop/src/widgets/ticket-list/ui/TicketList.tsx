@@ -147,6 +147,7 @@ export function TicketList({
             tickets={tickets.data.tickets}
             add={add}
             onOpen={onOpen}
+            onOpenSpec={onOpenSpec}
             onOpenUiSpec={onOpenUiSpec}
           />
           <FollowUps project={project.name} onOpen={onOpen} />
@@ -177,6 +178,7 @@ function Board({
   tickets,
   add,
   onOpen,
+  onOpenSpec,
   onOpenUiSpec,
 }: {
   project: ProjectDetail;
@@ -185,6 +187,7 @@ function Board({
   tickets: Ticket[];
   add: ReactNode;
   onOpen: (id: string) => void;
+  onOpenSpec: () => void;
   onOpenUiSpec: () => void;
 }) {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
@@ -210,6 +213,7 @@ function Board({
           planning={planning}
           tickets={tickets}
           onOpen={onOpen}
+          onOpenSpec={onOpenSpec}
           onOpenUiSpec={onOpenUiSpec}
         />
       ) : null}

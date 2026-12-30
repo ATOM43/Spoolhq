@@ -459,12 +459,13 @@ def dashboard_without_commands(path: Path) -> Path:
 
 def answered(plan: dict[str, Any], spec: str | None = None) -> dict[str, Any]:
     """``plan`` with what the planner is asked about when it is missing: an entry for each part
-    of ``spec`` (the dashboard's by default)."""
+    of ``spec`` (the dashboard's by default), and what the planner understood."""
     from spoolhq.services.planner.task_parts import split_task
 
     parts = split_task(spec or (PLANNER_FIXTURES / "CONTEXT.md").read_text(encoding="utf-8"))
     coverage = [{"part": part.id, "items": [], "why": "context"} for part in parts]
-    return {"coverage": coverage, **plan}
+    entry = {"text": "Loans are late.", "kind": "stated", "parts": ["S1"]}
+    return {"understood": [entry] * 3 if parts else [], "coverage": coverage, **plan}
 
 
 def plan_transcript(

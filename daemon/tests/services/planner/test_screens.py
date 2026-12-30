@@ -504,6 +504,7 @@ def test_without_a_ui_spec_the_fields_are_cleared(
     assert files() == plain and warnings(projects_dir) == []
     assert set(json.loads((ui_project / PLAN_FILE).read_text("utf-8"))) == {
         "generated_at",
+        "understood",
         "tickets",
     }
 

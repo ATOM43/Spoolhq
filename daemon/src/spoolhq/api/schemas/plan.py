@@ -36,8 +36,8 @@ class PlanProblemView(BaseModel):
     ``unknown_screen``, ``ui_spec_invalid`` or, as warnings only, ``unanchored_criteria``,
     ``undeclared_interface``, ``unvalidated_checks``, ``ui_spec``, ``uncovered_screens``,
     ``ui_shell``, ``ui_spec_edited``, ``small_tickets``, ``unmatched_deletions``,
-    ``unrunnable_command``, ``uncovered_part``, ``untested_interface``
-    and ``no_data_value``."""
+    ``unrunnable_command``, ``uncovered_part``, ``untested_interface``,
+    ``no_data_value`` and ``not_understood``."""
     message: str
     ticket_ids: list[str]
     """The tickets it is about; a cycle's members in work order."""
@@ -135,6 +135,22 @@ class NotBuiltPart(BaseModel):
     """The planner's reason, one line (untrusted)."""
 
 
+class TaskPart(BaseModel):
+    part: str
+    """Its number in the task, like ``S12``."""
+    text: str
+    """Its first words, one line (untrusted)."""
+
+
+class UnderstoodEntry(BaseModel):
+    text: str
+    """What the planner understood, one line (untrusted)."""
+    kind: str
+    """``assumed`` (the task leaves it open and the planner chose) or ``stated``."""
+    parts: list[TaskPart]
+    """The parts of the task it rests on."""
+
+
 class PlanView(BaseModel):
     state: PlanState
     generated_at: str | None
@@ -155,6 +171,8 @@ class PlanView(BaseModel):
     again with each request. Approving is possible all the same."""
     not_built: list[NotBuiltPart]
     """The parts of the task that the draft plan leaves out."""
+    understood: list[UnderstoodEntry]
+    """How the planner read the task, the assumed entries first; empty once approved."""
 
     stack: PlanStackView | None
     """Set while a draft made for a chosen template or a new stack waits for approval."""
@@ -178,6 +196,14 @@ class PlanView(BaseModel):
             not_built=[
                 NotBuiltPart(part=p.part, text=p.text, why=p.why, note=p.note)
                 for p in plan.not_built
+            ],
+            understood=[
+                UnderstoodEntry(
+                    text=e.text,
+                    kind=e.kind,
+                    parts=[TaskPart(part=part, text=text) for part, text in e.parts.items()],
+                )
+                for e in plan.understood
             ],
             stack=PlanStackView.of(plan.stack, plan.setup_ticket)
             if plan.stack is not None

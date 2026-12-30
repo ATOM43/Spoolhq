@@ -13,8 +13,8 @@ from spoolhq.services.git import GitError
 from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.planner.checks import declared_gates, unvalidated_warning
 from spoolhq.services.planner.criteria import criteria_warnings, interface_warnings
-from spoolhq.services.planner.draft_warnings import draft_warnings, not_built
-from spoolhq.services.planner.model import NotBuilt
+from spoolhq.services.planner.draft_warnings import draft_warnings, not_built, understood
+from spoolhq.services.planner.model import NotBuilt, Understood
 from spoolhq.services.planner.store import (
     PLAN_FILE,
     plan_problems,
@@ -49,7 +49,7 @@ class PlanOverview:
     shell, ``ui_spec_edited`` per committed file that approving replaces, one
     ``small_tickets``, ``unmatched_deletions`` per ticket, ``unrunnable_command`` per
     command that an item names and nobody runs, and what the comparison with the task left
-    (``task_checks``): shown in the banner, never blocking approval."""
+    (``task_checks``), ``not_understood`` among it: shown in the banner, never blocking approval."""
     stack: PlannedStack | None = None
     """What approving the drafts applies: a template, or a new stack."""
     setup_ticket: str | None = None
@@ -60,6 +60,8 @@ class PlanOverview:
     """The drafts' ``inputs`` that aren't committed, or are empty: read again each time."""
     not_built: tuple[NotBuilt, ...] = ()
     """The parts of the task that the draft plan doesn't build."""
+    understood: tuple[Understood, ...] = ()
+    """How the planner read the task, its own assumptions first."""
 
 
 def generated_at(workspace: Path) -> str | None:
@@ -127,4 +129,5 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
         ui_commit=ui.commit,
         missing_inputs=missing_inputs(drafts, settings, workspace, template=waiting is not None),
         not_built=not_built(listing.tickets, workspace),
+        understood=understood(listing.tickets, workspace),
     )
