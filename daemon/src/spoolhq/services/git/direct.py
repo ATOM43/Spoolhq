@@ -9,7 +9,7 @@ remote the commit is pushed before the branch moves (``own.py``).
 import logging
 import os
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path, PurePosixPath
 
 from spoolhq.services.git.integrate import advance, ensure_main_ready
@@ -35,11 +35,13 @@ def commit_files(
     base: str | None = None,
     remote: str | None = None,
     what: str = "",
+    check: Callable[[str], None] | None = None,
 ) -> str | None:
     """Commit ``files`` (repo-relative POSIX path → content, None to delete a tracked file)
     on ``branch``; the new commit, or ``None`` when that changes nothing. With a ``remote``,
     which must have ``base``, it is pushed first (``what`` names it in errors); when the
-    local branch can't follow then, the next ``catch_up`` moves it.
+    local branch can't follow then, the next ``catch_up`` moves it. ``check`` gets the commit
+    before anything has it; what it raises stops everything.
 
     Raises GitError (a RepoNotReadyError for a dirty checkout of ``branch``, a
     BranchMovedError when it isn't at ``base`` any more or moves meanwhile) and refuses a
@@ -68,6 +70,8 @@ def commit_files(
             if run_git(["diff", "--cached", "--quiet"], worktree).returncode == 0:
                 return None
             sha = commit_staged(worktree, message)
+            if check is not None:
+                check(sha)
             if remote is not None:
                 publish(repo, remote, branch, sha, old, what)
                 _follow(repo, branch, sha, old)

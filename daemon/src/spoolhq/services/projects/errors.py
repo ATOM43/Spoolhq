@@ -25,11 +25,11 @@ class ProjectValidationError(ProjectError):
         self.errors = errors
 
 
-class PlanReadOnly(ProjectError):
-    """The plan is in the repository, where nothing changes it yet."""
+class PlanStays(ProjectError):
+    """``plan`` was changed, and nothing moves the plan's files yet."""
 
     def __init__(self) -> None:
-        super().__init__("Changing a plan in the repository isn't supported yet")
+        super().__init__("Moving a plan into the repository, or out of it, isn't supported yet")
 
 
 def split_error(line: str) -> tuple[str | None, str]:

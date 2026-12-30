@@ -1,5 +1,7 @@
 """``apply_stack()``: the chosen template goes into the repository and ``project.yaml``, all
-of it or nothing. A new stack only gets its commands and ``setup.json``.
+of it or nothing. A new stack only gets its commands and ``setup.json``. With the plan in the
+repository only the template's files go there here; ``stack_files`` are the rest, for the
+commit that has the approved tickets.
 
 It works in the user's checkout, on the default branch. Every refusal comes before the
 first write, and every change records how to take it back before the next one starts.
@@ -24,11 +26,23 @@ from spoolhq.services.git import (
     run_git,
     unstage,
 )
-from spoolhq.services.projects import ProjectError, open_plan, run_data_dir, save_project
+from spoolhq.services.projects import (
+    Plan,
+    ProjectError,
+    open_plan,
+    run_data_dir,
+    save_project,
+    shared_change,
+)
 from spoolhq.services.projects.errors import FILE_NAME
-from spoolhq.services.projects.workspace import TEMPLATE_FILE
+from spoolhq.services.projects.folders import SETUP_NAME, TEMPLATE_FILE
 from spoolhq.services.projects.yaml_io import write_atomic
-from spoolhq.services.stack.choice import PlannedStack, StackError, tracked_files
+from spoolhq.services.stack.choice import (
+    PlannedStack,
+    StackError,
+    template_message,
+    tracked_files,
+)
 from spoolhq.services.stack.setup import SETUP_FILE, Setup
 from spoolhq.services.templates import TemplateError, check_safe, open_template, render
 
@@ -169,7 +183,7 @@ def _commit_template(stack: PlannedStack, undo: Undo, remote: str | None, what: 
     paths = [*new, *ignores]
     if paths:
         undo.append(("git's index", lambda: unstage(repo, old, paths)))
-        message = f"chore: generate from {stack.choice.template} {spoolhq.__version__}"
+        message = template_message(stack.choice.template or "") + spoolhq.__version__
         commit = commit_paths(repo, paths, message)
         back = ["update-ref", f"refs/heads/{branch}", f"{commit}^", commit]
         undo.append((branch, lambda: run_git(back, repo).check()))
@@ -178,11 +192,28 @@ def _commit_template(stack: PlannedStack, undo: Undo, remote: str | None, what: 
             undo.append((f"{branch} on GitHub", _stays))
 
 
+def _setup(stack: PlannedStack, ticket: str | None) -> Setup | None:
+    new = stack.choice.stack
+    return Setup.of(new, ticket) if new and ticket else None
+
+
+def stack_files(stack: PlannedStack, setup_ticket: str | None, plan: Plan) -> dict[str, bytes]:
+    """What approving ``stack`` changes in a plan in the repository, for ``change_plan``."""
+    files = shared_change(stack.settings, plan)
+    if stack.description is not None:
+        files[TEMPLATE_FILE] = stack.description.encode("utf-8")
+    if (setup := _setup(stack, setup_ticket)) is not None:
+        files[SETUP_NAME] = setup.as_text().encode("utf-8")
+    return files
+
+
 def _apply(stack: PlannedStack, setup: Setup | None, projects_dir: Path, undo: Undo) -> None:
     if stack.choice.template is not None:
         _add_template(stack, undo)
     workspace = run_data_dir(stack.settings.name, projects_dir)
     plan = open_plan(stack.settings.name, projects_dir=projects_dir)
+    if plan.in_repository:
+        return
     undo.append((FILE_NAME, plan.keep_settings()))
     save_project(stack.settings, projects_dir=projects_dir)
     if stack.description is not None:
@@ -190,7 +221,7 @@ def _apply(stack: PlannedStack, setup: Setup | None, projects_dir: Path, undo: U
         write_atomic(workspace / TEMPLATE_FILE, stack.description)
     if setup is not None:
         undo.append(_restore(workspace / SETUP_FILE))
-        write_atomic(workspace / SETUP_FILE, setup.model_dump_json(indent=2) + "\n")
+        write_atomic(workspace / SETUP_FILE, setup.as_text())
 
 
 def _take_back(undo: Undo) -> list[str]:
@@ -214,12 +245,9 @@ def apply_stack(
     ``project.yaml``, ``TEMPLATE.md`` and ``setup.json`` are put back. ``setup_ticket`` is
     the ticket that sets a new stack up. The caller holds the project's edit
     lock and has checked ``can_choose``. Raises StackError saying what failed."""
-    open_plan(stack.settings.name, projects_dir=projects_dir).check_writable()
     undo: Undo = []
-    new = stack.choice.stack
-    setup = Setup.of(new, setup_ticket) if new and setup_ticket else None
     try:
-        _apply(stack, setup, projects_dir, undo)
+        _apply(stack, _setup(stack, setup_ticket), projects_dir, undo)
         yield
     except BaseException as exc:
         left = _take_back(undo)

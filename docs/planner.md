@@ -9,7 +9,7 @@ The code is `services/planner/`: the plan schema in `model.py`, parsing and chec
 | Input | Where from | Trusted |
 | --- | --- | --- |
 | The spec | `<workspace>/CONTEXT.md`; missing is an error: `no CONTEXT.md in …: write the spec there first` | no |
-| A template description | `--template-description FILE` (the API's `template_description`); without one, the workspace's `TEMPLATE.md`, written by `spool init --template` ([templates](templates.md)); otherwise none | no |
+| A template description | `--template-description FILE` (the API's `template_description`); without one, the plan's `TEMPLATE.md`, written by `spool init --template` ([templates](templates.md)); otherwise none | no |
 | The kept tickets | Every ticket the plan must not touch (see [re-planning](#re-planning)), with its body | no |
 | A code map | The Graphify summary of the project's checkout, built through the daemon's plan jobs when Graphify is installed and `context.code_map_chars` isn't 0, cut to that cap ([code graph](codegraph.md)); `spool plan generate` without the daemon has none | no |
 | Evidence | Concrete values from the project's own files, from `collect_evidence` (`services/planner/evidence.py`), most useful first: each file of the [sample data](#the-sample-data) (path, headers or top-level keys, row or record count, the first and last three records, and each numeric column's smallest and largest value) after its totals, then, for a repo not made from a template that has a test command, the assertion lines with a number or quoted string in its tracked test files (`gates.test_paths`). Capped at `context.evidence_chars` and at what the spec and code map leave of `context.max_chars`; whole sources are dropped from the end, and a note names them (`[trimmed: kept the first 2 of 5 evidence sources; left out: …]`). No sources is an empty inventory and no block | no |
@@ -426,6 +426,26 @@ Tickets [can't change the files](run-loop.md#the-approved-ui-spec).
 **A plan made for a new stack** leaves the repository as it is. After the same checks, `project.yaml` gets the commands, and `<workspace>/.spoolhq/setup.json` the setup ticket's id, the languages and the dependencies: approving the plan approves those for that ticket. Then the drafts become `ready`. `setup.json` is the only source of the [setup ticket's rules](run-loop.md#the-setup-ticket), and no later ticket gets its id.
 
 If a step fails, the repository, `project.yaml`, `TEMPLATE.md`, `setup.json` and the tickets are put back, and the error says what failed: `cannot apply fastapi-react; nothing changed: …`. The UI spec's commits stay, and so does a template that is already on GitHub: the error then says `couldn't put back main on GitHub`, and approving again goes on from there. The template's commands don't run here; the first ticket's gates run them.
+
+### Approving a plan in the repository
+
+With [`plan: repository`](project-yaml.md#a-plan-in-the-repository-two-files) (in development), approving makes one commit, `docs: approve T04 to T09` (`services/planner/approval_commit.py`). In this order:
+
+1. Every check, those of the [changed plan](project-yaml.md#changing-the-plan) included, before anything is written.
+2. New reference images and a chosen template, each as its own commit, as above.
+3. The new tickets' entries in `ticket-state.json`: `ready`, with the draft's tracker reference.
+4. One commit with the tickets (without `status` and `tracker_ref`), the drafted spec, the UI spec's files, the shared settings that the stack brings, `TEMPLATE.md` and `setup.json`.
+5. The drafts, the drafted spec and `stack.json` leave the workspace.
+
+If a step fails, everything goes back, except committed reference images and a template that is already on GitHub, as above. If SpoolHQ is stopped, the project still loads, and approving again finishes the job without a second commit of the same content:
+
+| Stopped after | What is there | Approving again |
+| --- | --- | --- |
+| 1 | Nothing changed | Starts over |
+| 2 | The images' or template's commit | Finds them there and goes on |
+| 3 | Also state entries, which count for nothing while the tickets are drafts | Writes them again |
+| 4 | The plan is approved; the drafts are leftovers and ignored | Removes the leftovers |
+| 5 | Everything | `nothing to approve` |
 
 ## Each item says how it is checked
 

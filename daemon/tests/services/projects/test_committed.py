@@ -5,9 +5,9 @@ from pathlib import Path
 import pytest
 
 from spoolhq.services.git import runner as git_runner
-from spoolhq.services.planner import PlannerError, approve_plan
-from spoolhq.services.projects import ProjectError
+from spoolhq.services.projects import ProjectError, load_project, template_description
 from spoolhq.services.projects.committed import read_committed
+from spoolhq.services.stack import Setup, read_setup
 from tests.conftest import patch_module, run_git, set_identity
 from tests.repo_plan import (
     LINK,
@@ -16,10 +16,10 @@ from tests.repo_plan import (
     commit_plan,
     commit_special,
     make_repo_project,
-    snapshot,
     ticket_text,
 )
 
+SETUP = Setup(ticket="T01", languages=("python",), dependencies={"python": ()})
 GIT_COMMANDS = ("show-ref", "ls-tree", "cat-file", "rev-parse")
 
 
@@ -149,15 +149,31 @@ def test_a_plan_that_is_too_large_as_a_whole_is_not_read(
         plan.read("CONTEXT.md")
 
 
-def test_approving_is_refused_before_anything_is_written(
-    git_repo: Path, projects_dir: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("name", ["TEMPLATE.md", "setup.json"])
+def test_a_damaged_extra_only_fails_itself(
+    repo: Path, projects_dir: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
     monkeypatch.setenv(REPO_PLAN_ENV, "1")
-    workspace = make_repo_project(git_repo, projects_dir, {"project.yaml": ""})
-    text = ticket_text("T01", extra="status: draft\n")
-    (workspace / "tickets" / "T01-a.md").write_text(text, encoding="utf-8", newline="\n")
-    before, tip = snapshot(workspace, git_repo), run_git(git_repo, "rev-parse", "main")
-    with pytest.raises(PlannerError, match="Changing a plan in the repository isn't supported"):
-        approve_plan("demo", projects_dir=projects_dir)
-    assert snapshot(workspace, git_repo) == before
-    assert run_git(git_repo, "rev-parse", "main") == tip
+    workspace = make_repo_project(repo, projects_dir, {"project.yaml": "", name: b"\xff"})
+    assert load_project("demo", projects_dir=projects_dir).name == "demo"
+    assert read_setup(workspace) is None
+    if name == "TEMPLATE.md":
+        with pytest.raises(ProjectError, match=r"\.spoolhq/TEMPLATE\.md: not UTF-8"):
+            template_description("demo", projects_dir=projects_dir)
+    commit_special(repo, f".spoolhq/{name}", LINK, "../elsewhere")
+    assert load_project("demo", projects_dir=projects_dir).name == "demo"
+    assert read_setup(workspace) is None
+
+
+def test_the_template_and_the_setup_come_from_the_commit(
+    repo: Path, projects_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(REPO_PLAN_ENV, "1")
+    workspace = make_repo_project(repo, projects_dir, {"TEMPLATE.md": "Ours.\n"})
+    (workspace / "TEMPLATE.md").write_text("mine", encoding="utf-8")
+    assert template_description("demo", projects_dir=projects_dir) == "Ours.\n"
+    assert read_setup(workspace) is None
+    text = SETUP.model_dump_json()
+    commit_plan(repo, {"setup.json": text, "TEMPLATE.md": None})
+    assert read_setup(workspace) == SETUP
+    assert template_description("demo", projects_dir=projects_dir) is None

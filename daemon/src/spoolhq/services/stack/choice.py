@@ -1,6 +1,6 @@
 """When a template is chosen, the stored choice, and the settings it leads to."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Self
@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 from spoolhq.services.git import GitError, branch_sha, checked_out, run_git
 from spoolhq.services.projects import (
     NO_TEST_COMMAND,
+    PLAN_DIR,
     Commands,
     Project,
     ProjectError,
@@ -50,6 +51,13 @@ def _is_empty_projects(path: str) -> bool:
     return "/" not in path and path.startswith(("README", "LICENSE"))
 
 
+def _is_empty(settings: Project, paths: Iterable[str]) -> bool:
+    """Whether a project that tracks only ``paths`` has nothing yet; its own plan in the
+    repository doesn't count."""
+    plan = f"{PLAN_DIR}/" if settings.plan == "repository" else None
+    return all(_is_empty_projects(p) or (plan is not None and p.startswith(plan)) for p in paths)
+
+
 def tracked_files(repo: Path) -> list[str]:
     listed = run_git(["ls-files", "-z"], repo).check().stdout
     return [path for path in listed.split("\0") if path]
@@ -68,7 +76,7 @@ def can_choose(settings: Project) -> bool:
             not inside
             and checked_out(repo, branch)
             and branch_sha(repo, branch) is not None
-            and all(_is_empty_projects(path) for path in tracked_files(repo))
+            and _is_empty(settings, tracked_files(repo))
         )
     except GitError:
         return False
@@ -128,6 +136,32 @@ def write_choice(workspace: Path, choice: Choice) -> None:
         write_atomic(path, choice.model_dump_json(indent=2) + "\n")
     except OSError as exc:
         raise StackError(f"cannot write {STACK_FILE}: {exc}") from exc
+
+
+def template_message(template: str) -> str:
+    """How the subject of a template's commit starts; the version follows."""
+    return f"chore: generate from {template} "
+
+
+def template_is_there(settings: Project, choice: Choice) -> bool:
+    """Whether an approval stopped after it committed the chosen template and before the plan:
+    the project was empty before that commit, and got nothing else since."""
+    if settings.plan != "repository" or choice.template is None or settings.template is not None:
+        return False
+    if any(settings.commands.model_dump().values()):
+        return False
+    repo, branch = settings.repo_path, settings.default_branch
+    try:
+        log = run_git(["log", "-n", "20", "--format=%H %s", branch], repo).check().stdout
+        for sha, _, subject in (line.partition(" ") for line in log.splitlines()):
+            if subject.startswith(template_message(choice.template)):
+                before = run_git(["ls-tree", "-r", "-z", "--name-only", f"{sha}^"], repo)
+                since = run_git(["diff", "-z", "--name-only", sha, branch], repo)
+                paths = (before.check().stdout + since.check().stdout).split("\0")
+                return _is_empty(settings, filter(None, paths))
+    except GitError:
+        pass
+    return False
 
 
 # --- the settings after approval --------------------------------------------------------

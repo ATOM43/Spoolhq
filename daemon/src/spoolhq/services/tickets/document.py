@@ -9,7 +9,7 @@ and line endings of everything else survive byte for byte.
 
 import copy
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from io import StringIO
 from typing import Any
@@ -112,23 +112,41 @@ def parse_yaml(frontmatter: str, source: str, *, untrusted: bool = False) -> Any
 # Updating the frontmatter -------------------------------------------------------------
 
 
-def update_frontmatter(text: TicketText, changes: Mapping[str, Any]) -> str:
-    """The frontmatter with ``changes`` applied, rewriting only the changed keys' lines.
+def same_but(one: str, other: str, keys: Collection[str]) -> bool:
+    """Whether two ticket files say the same apart from ``keys``, whatever their layout; False
+    when one can't be parsed."""
+    try:
+        parts = [split(text.replace("\r\n", "\n"), "") for text in (one, other)]
+        data = [to_plain(part.doc) for part in parts]
+    except TicketValidationError:
+        return False
+    first, second = ({k: v for k, v in dict(d or {}).items() if k not in keys} for d in data)
+    return first == second and parts[0].body == parts[1].body
+
+
+def update_frontmatter(
+    text: TicketText, changes: Mapping[str, Any], drop: Collection[str] = ()
+) -> str:
+    """The frontmatter with ``changes`` applied and without the keys in ``drop``, rewriting
+    only the changed keys' lines.
 
     Keys not yet in the file are appended. If the result would not read back as the
     intended values (for example a frontmatter written as one flow mapping), the whole
     frontmatter is re-rendered by ruamel instead, which still keeps comments.
     """
-    if not changes:
+    changes = {key: value for key, value in changes.items() if key not in drop}
+    drop = [key for key in drop if key in text.doc]
+    if not changes and not drop:
         return text.frontmatter
     expected = {**to_plain(text.doc), **to_plain(dict(changes))}
+    expected = {key: value for key, value in expected.items() if key not in drop}
     try:
-        spliced = _splice(text, changes)
+        spliced = _splice(text, changes, drop)
         if to_plain(loader().load(spliced)) == expected:
             return spliced
     except (YAMLError, ValueError):
         pass
-    return _redump(text.doc, changes, text.newline)
+    return _redump(text.doc, changes, drop, text.newline)
 
 
 def _indent(line: str) -> int:
@@ -141,7 +159,7 @@ def _is_gap(line: str, key_col: int) -> bool:
     return not stripped or (stripped.startswith("#") and _indent(line) <= key_col)
 
 
-def _splice(text: TicketText, changes: Mapping[str, Any]) -> str:
+def _splice(text: TicketText, changes: Mapping[str, Any], drop: Collection[str]) -> str:
     doc = text.doc
     if not isinstance(doc, CommentedMap) or doc.fa.flow_style():
         raise ValueError("frontmatter is not a block mapping")
@@ -158,10 +176,11 @@ def _splice(text: TicketText, changes: Mapping[str, Any]) -> str:
         spans[key] = (start, end)
 
     # Replace from the bottom up so earlier line numbers stay valid.
-    present = sorted((key for key in changes if key in doc), key=lambda k: -spans[k][0])
+    present = sorted((key for key in [*changes, *drop] if key in doc), key=lambda k: -spans[k][0])
     for key in present:
         start, end = spans[key]
-        lines[start:end] = _render_entry(text, key, changes[key], lines[start:end])
+        old = lines[start:end]
+        lines[start:end] = [] if key in drop else _render_entry(text, key, changes[key], old)
     added = [key for key in changes if key not in doc]
     # The frontmatter always ends with a line break: the closing '---' is on its own line.
     for key in added:
@@ -261,11 +280,13 @@ def _node(value: Any, old: Any) -> Any:
     return _styled(value, old)
 
 
-def _redump(doc: Any, changes: Mapping[str, Any], newline: str) -> str:
+def _redump(doc: Any, changes: Mapping[str, Any], drop: Collection[str], newline: str) -> str:
     """The whole frontmatter re-rendered by ruamel, with ``changes`` applied."""
     doc = copy.deepcopy(doc) if isinstance(doc, CommentedMap) else CommentedMap()
     for key, value in changes.items():
         doc[key] = _node(value, doc.get(key))
+    for key in drop:
+        doc.pop(key, None)
     stream = StringIO()
     dumper().dump(doc, stream)
     return stream.getvalue().replace("\n", newline)

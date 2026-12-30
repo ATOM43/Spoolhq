@@ -3,10 +3,24 @@
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
-from spoolhq.services.projects import edit_lock, plan_in
+from spoolhq.services.projects import (
+    ProjectError,
+    change_plan,
+    edit_lock,
+    load_project,
+    plan_in,
+)
 from spoolhq.services.projects.yaml_io import write_atomic
 from spoolhq.services.tickets.errors import TicketError
-from spoolhq.services.tickets.store import Ticket, project_run_data, ticket_source, tickets_dir
+from spoolhq.services.tickets.store import (
+    Ticket,
+    approved_path,
+    check_approved,
+    drop_leftovers,
+    project_run_data,
+    ticket_source,
+    tickets_dir,
+)
 
 
 class TicketConflict(TicketError):
@@ -35,6 +49,29 @@ def change_if_match(
             raise TicketConflict(source.etag, source.parse())
         change()
         return ticket_source(project, ticket_id, projects_dir=projects_dir).etag
+
+
+def commit_ticket(project: str, ticket: Ticket, text: str, *, projects_dir: Path) -> None:
+    """Make ``text`` the file of an approved ticket in the repository, as one commit.
+    ``ticket`` is as it was read when the edit began: refused when it changed since. Hold the
+    project's edit lock, and not ``tickets_lock``: it fetches and pushes."""
+    run_data = project_run_data(project, projects_dir=projects_dir)
+    path, name = approved_path(ticket.file_name), ticket.file_name
+    try:
+        remote = load_project(project, projects_dir=projects_dir).git.remote
+        # Now, while they still say the same: after the edit they would be another ticket.
+        drop_leftovers(run_data)
+        change_plan(
+            project,
+            plan_in(run_data),
+            {path: text.encode("utf-8")},
+            f"docs: edit {ticket.id}",
+            remote=remote,
+            seen={path: ticket.source.encode("utf-8")},
+            check=lambda plan: check_approved(plan, [name]),
+        )
+    except ProjectError as exc:
+        raise TicketError(str(exc)) from exc
 
 
 def needs_approval(project: str, *, projects_dir: Path) -> bool:

@@ -24,10 +24,12 @@ from spoolhq.services.scheduler import (
     TicketEditError,
     apply_transition,
     create_ticket,
+    save_ticket_text,
     save_warnings,
 )
 from spoolhq.services.tickets import (
     TICKET_STATUSES,
+    ApprovedEdit,
     Ticket,
     TicketError,
     TicketValidationError,
@@ -231,18 +233,56 @@ def new_command(
     typer.echo(f"Added {ticket.id} ({ticket.meta.status}): tickets/{ticket.file_name}")
 
 
+def _keep(edit: ApprovedEdit) -> str:
+    """What happened to an edit that wasn't committed; an untouched copy is removed."""
+    if edit.is_changed():
+        return f"Nothing changed in the repository. Your edit is in {edit.path}"
+    edit.finish()
+    return "Nothing changed."
+
+
+def _edit_approved(project: str, edit: ApprovedEdit, projects_dir: Path) -> None:
+    """Edit the copy and commit it. Whatever stops that keeps the copy and names it."""
+    try:
+        while True:
+            if status := edit.open_editor():
+                typer.echo(f"warning: the editor exited with status {status}", err=True)
+            try:
+                ticket = edit.check()
+                break
+            except TicketValidationError as exc:
+                typer.echo("\n".join(exc.errors), err=True)
+                if not typer.confirm("The ticket is invalid. Reopen the editor?", default=True):
+                    fail(_keep(edit))
+        known = screens_for(project, [ticket.meta], projects_dir=projects_dir)
+        save_ticket_text(project, edit.opened, edit.text(), projects_dir=projects_dir, known=known)
+    except (OSError, ProjectError, TicketError, SchedulerError) as exc:
+        fail(f"error: {exc}\n{_keep(edit)}")
+    except (typer.Abort, KeyboardInterrupt):
+        typer.echo(_keep(edit), err=True)
+        raise
+    edit.finish()
+    for warning in ticket.warnings:
+        typer.echo(f"warning: {warning}", err=True)
+    typer.echo(f"Saved {edit.name}.")
+
+
 @tickets_app.command("edit")
 def edit_command(project: ProjectArg, ticket_id: TicketIdArg) -> None:
     """Open a ticket in $VISUAL / $EDITOR, then check it.
 
     If the edited file is invalid, you can reopen the editor or restore the previous
-    version.
+    version. An approved ticket of a plan in the repository opens as a copy, and saving it is
+    a commit there.
     """
     projects_dir = settings().projects_dir
     try:
         edit = start_edit(project, ticket_id, projects_dir=projects_dir)
     except TicketError as exc:
         fail(f"error: {exc}")
+    if isinstance(edit, ApprovedEdit):
+        _edit_approved(project, edit, projects_dir)
+        return
 
     try:
         while True:

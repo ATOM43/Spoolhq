@@ -95,6 +95,7 @@ SpoolHQ also commits its plan to the default branch, outside any ticket's work. 
 | A reference image added, replaced or removed in the Spec tab | At once | Written straight to the branch |
 | New reference images in the folder | Approving a plan | Committed in the checkout |
 | A chosen template's files | Approving a plan | Committed in the checkout |
+| A plan [in the repository](project-yaml.md#changing-the-plan): an approval, an edited ticket, the spec, shared settings | At once | Written straight to the branch |
 
 Each starts with the push guard and the [fetch](#fetch-first) of a delivery (`catch_up`): local `main` behind the remote is fast-forwarded, and with commits that the remote lacks nothing is committed. Whose a commit is never matters, and its message and author aren't looked at: only the commit just made is pushed, and only when its parent is a commit the remote has.
 

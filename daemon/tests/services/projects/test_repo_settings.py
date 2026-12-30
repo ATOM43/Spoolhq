@@ -8,7 +8,8 @@ import pytest
 from pydantic import BaseModel
 
 from spoolhq.services.projects import (
-    PlanReadOnly,
+    Commands,
+    PlanStays,
     ProjectError,
     ProjectValidationError,
     has_spec,
@@ -16,6 +17,7 @@ from spoolhq.services.projects import (
     load_project,
     open_plan,
     save_project,
+    save_spec,
     spec_text,
 )
 from spoolhq.services.projects.model import LOCAL_KEYS, SHARED_KEYS, GatesSettings, Project
@@ -283,20 +285,62 @@ def test_a_broken_local_file_can_be_repaired(
     assert load(projects_dir) == project
 
 
-@pytest.mark.parametrize("change", ["shared", "gates", "plan"])
-def test_a_shared_setting_is_not_saved(
-    workspace: Path, git_repo: Path, projects_dir: Path, change: str
+def commits(repo: Path) -> list[str]:
+    return run_git(repo, "log", "--format=%B%x00", "main").replace("\n", "").split("\0")[:-1]
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_each_setting_is_saved_where_it_belongs(
+    workspace: Path, git_repo: Path, projects_dir: Path, newline: str
+) -> None:
+    commit_plan(git_repo, {"project.yaml": SHARED.replace("\n", newline) + f"notes: {{}}{newline}"})
+    before = commits(git_repo)
+    project = load(projects_dir)
+    project.run = RunSettings(integration="hold")
+    project.commands.test = "just check"
+    project.gates = GatesSettings(max_file_lines=7)
+    save_project(project, projects_dir=projects_dir)
+    assert commits(git_repo) == ["docs: edit the shared settings", *before]
+    shared = SHARED.replace("just test", "just check") + "notes: {}\ngates:\n  max_file_lines: 7\n"
+    text = run_git(git_repo, "show", "main:.spoolhq/project.yaml")
+    assert text == shared.replace("\n", newline) or text == shared  # git's output may be text
+    saved = parse((workspace / "project.yaml").read_text(encoding="utf-8"))
+    assert saved == local_settings(git_repo, run={"integration": "hold"})
+    assert load(projects_dir) == project
+    save_project(project, projects_dir=projects_dir)
+    assert len(commits(git_repo)) == len(before) + 1  # the same again
+
+
+def test_the_first_shared_setting_makes_the_file(git_repo: Path, projects_dir: Path) -> None:
+    make_repo_project(git_repo, projects_dir, {"features/F01.md": "later"})
+    project = load(projects_dir)
+    project.commands = Commands(test="just test")
+    save_project(project, projects_dir=projects_dir)
+    text = run_git(git_repo, "show", "main:.spoolhq/project.yaml")
+    assert parse(text) == {"commands": {"test": "just test"}}
+
+
+def test_when_the_shared_part_fails_nothing_is_saved(
+    workspace: Path, git_repo: Path, projects_dir: Path
+) -> None:
+    project = load(projects_dir)
+    project.run.integration = "hold"
+    project.commands.test = "true"
+    (git_repo / "mine.txt").write_text("x", encoding="utf-8")
+    before, tip = snapshot(workspace, git_repo), run_git(git_repo, "rev-parse", "main")
+    with pytest.raises(ProjectError, match="cannot change the plan: .*uncommitted changes"):
+        save_project(project, projects_dir=projects_dir)
+    assert snapshot(workspace, git_repo) == before
+    assert run_git(git_repo, "rev-parse", "main") == tip
+
+
+def test_the_plan_does_not_move_with_a_save(
+    workspace: Path, git_repo: Path, projects_dir: Path
 ) -> None:
     before = snapshot(workspace, git_repo)
     project = load(projects_dir)
-    project.run.integration = "hold"  # not half of it either
-    if change == "shared":
-        project.commands.test = "true"
-    elif change == "gates":
-        project.gates.max_file_lines = 7
-    else:
-        project.plan = "machine"
-    with pytest.raises(PlanReadOnly, match="Changing a plan in the repository isn't"):
+    project.plan = "machine"
+    with pytest.raises(PlanStays, match="Moving a plan into the repository, or out of it"):
         save_project(project, projects_dir=projects_dir)
     assert snapshot(workspace, git_repo) == before
 
@@ -310,15 +354,44 @@ def test_a_plan_on_the_machine_does_not_move_with_a_save(
     assert "\nplan:" not in (folder / "project.yaml").read_text(encoding="utf-8")
     project = load(projects_dir)
     project.plan = "repository"
-    with pytest.raises(PlanReadOnly):
+    with pytest.raises(PlanStays):
         save_project(project, projects_dir=projects_dir)
     assert [path.name for path in list_workspaces(projects_dir)] == ["demo"]
 
 
-def test_the_spec_is_not_written(workspace: Path, git_repo: Path, projects_dir: Path) -> None:
-    before = snapshot(workspace, git_repo)
+def test_an_approved_spec_is_saved_with_a_commit(
+    workspace: Path, git_repo: Path, projects_dir: Path
+) -> None:
+    before = commits(git_repo)
+    starter = (workspace / "CONTEXT.md").read_bytes()
+    assert open_plan("demo", projects_dir=projects_dir).spec_place == str(
+        git_repo / ".spoolhq" / "CONTEXT.md"
+    )
+    for _ in range(2):  # the same again is no commit
+        save_spec("demo", "# New\n\nWave.\n", projects_dir=projects_dir)
+        assert commits(git_repo) == ["docs: edit the spec", *before]
+    assert spec_text("demo", projects_dir=projects_dir) == "# New\n\nWave.\n"
+    assert (workspace / "CONTEXT.md").read_bytes() == starter
+
+
+def test_before_the_first_approval_the_spec_is_a_draft(git_repo: Path, projects_dir: Path) -> None:
+    workspace = make_repo_project(git_repo, projects_dir, {"project.yaml": SHARED})
+    before = commits(git_repo)
+    assert not has_spec("demo", projects_dir=projects_dir)  # the starter
+    save_spec("demo", SPEC, projects_dir=projects_dir)
     plan = open_plan("demo", projects_dir=projects_dir)
-    assert plan.spec_place == str(git_repo / ".spoolhq" / "CONTEXT.md")
-    with pytest.raises(PlanReadOnly):
-        plan.write_spec("new")
+    assert plan.spec_place == str(workspace / "CONTEXT.md")
+    assert plan.read_spec() == SPEC.encode() == (workspace / "CONTEXT.md").read_bytes()
+    assert has_spec("demo", projects_dir=projects_dir) and commits(git_repo) == before
+    (workspace / "CONTEXT.md").unlink()
+    assert not has_spec("demo", projects_dir=projects_dir)
+
+
+def test_a_result_that_would_not_load_is_never_committed(
+    workspace: Path, git_repo: Path, projects_dir: Path
+) -> None:
+    before, tip = snapshot(workspace, git_repo), run_git(git_repo, "rev-parse", "main")
+    with pytest.raises(ProjectError, match=r"\.spoolhq/CONTEXT\.md: is over 1 MB"):
+        save_spec("demo", "x" * (1024 * 1024 + 1), projects_dir=projects_dir)
     assert snapshot(workspace, git_repo) == before
+    assert run_git(git_repo, "rev-parse", "main") == tip

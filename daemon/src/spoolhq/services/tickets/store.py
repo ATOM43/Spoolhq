@@ -1,7 +1,7 @@
 """Reading and saving the tickets of a project: ``<workspace>/tickets/<id>-<slug>.md``."""
 
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -12,7 +12,6 @@ from pydantic import ValidationError
 from spoolhq.core.ids import check_ticket_id
 from spoolhq.services.projects import (
     Plan,
-    PlanReadOnly,
     ProjectError,
     etag_of,
     plan_in,
@@ -35,11 +34,14 @@ from spoolhq.services.tickets.model import (
     DoneItem,
     TicketMeta,
 )
-from spoolhq.services.tickets.state import TicketState, read_states, write_state
+from spoolhq.services.tickets.state import STATE_FILE, TicketState, read_states, write_states
 
 FILE_NAME_RE = re.compile(r"(?P<prefix>[^-]+)-(?P<slug>.+)\.md")
 FILE_NAME_RULE = "file name must be <id>-<slug>.md, like T04-project-workspace.md"
 LOCAL_FIELDS = ("status", "tracker_ref")
+NOT_COMPARED = (*LOCAL_FIELDS, "unanchored_criteria")
+"""What may differ between an approved ticket and the draft it was: the flag is worked out
+again at the approval."""
 NOT_SHARED = "belongs only on this machine, not in the repository"
 ONLY_DRAFTS = "must be draft: approved tickets are in the repository's .spoolhq/tickets/"
 
@@ -199,6 +201,15 @@ def render_ticket(ticket: Ticket) -> str:
     return ticket._text.join(frontmatter=frontmatter, body=ticket.body)
 
 
+def render_approved(ticket: Ticket) -> str:
+    """The file of a draft as it goes into the repository: what is only this machine's is left
+    out."""
+    current = ticket.meta.model_dump()
+    changes = {key: value for key, value in current.items() if ticket._loaded.get(key) != value}
+    frontmatter = document.update_frontmatter(ticket._text, changes, LOCAL_FIELDS)
+    return ticket._text.join(frontmatter=frontmatter, body=ticket.body)
+
+
 def project_run_data(project: str, *, projects_dir: Path) -> Path:
     """The project's run data, whose locks every ticket change takes; the project must
     exist."""
@@ -243,7 +254,7 @@ class _TicketFile:
         if not self.approved or self.plan.committed is None:
             return _source(self.name, self.path, partial(self.plan.read_ticket, self.name))
         try:
-            data = self.plan.committed.read(f"{TICKETS_DIR}/{self.name}")
+            data = self.plan.committed.read(approved_path(self.name))
         except ProjectError as exc:
             raise TicketError(str(exc)) from exc
         return TicketSource(self.name, data or b"", states.get(self.id or "", TicketState()))
@@ -268,8 +279,58 @@ def _ticket_files(run_data: Path) -> tuple[list[_TicketFile], dict[str, TicketSt
             raise TicketError("\n".join(problems))
     except ProjectError as exc:
         raise TicketError(str(exc)) from exc
-    approved = [_TicketFile(plan, name, approved=True) for name in committed.ticket_names()]
-    return approved + files, read_states(run_data)
+    left = _leftovers(plan)
+    return (
+        _approved_files(plan) + [file for file in files if file.name not in left],
+        read_states(run_data),
+    )
+
+
+def _approved_files(plan: Plan) -> list[_TicketFile]:
+    names = plan.committed.ticket_names() if plan.committed is not None else []
+    return [_TicketFile(plan, name, approved=True) for name in names]
+
+
+def _leftovers(plan: Plan) -> dict[str, str]:
+    """The drafts that say what an approved ticket says (file name → id): an approval stopped
+    before it removed them. They are no tickets of their own."""
+    approved = {file.id: file for file in _approved_files(plan) if file.id}
+    found = {}
+    for draft in (_TicketFile(plan, name) for name in plan.ticket_names()):
+        if draft.id is None or draft.id not in approved:
+            continue
+        try:
+            texts = [f.read({}).data.decode("utf-8") for f in (draft, approved[draft.id])]
+        except (TicketError, UnicodeDecodeError):
+            continue
+        if document.same_but(texts[0], texts[1], NOT_COMPARED):
+            found[draft.name] = draft.id
+    return found
+
+
+def drop_leftovers(run_data: Path) -> list[str]:
+    """Remove the drafts that are approved by now; their ids. Hold ``ticket_files_lock``, or
+    the project's edit lock while an approved ticket changes."""
+    plan = plan_in(run_data)
+    left = _leftovers(plan)
+    for name in left:
+        (run_data / TICKETS_DIR / name).unlink(missing_ok=True)
+    return sorted(left.values(), key=_id_sort_key)
+
+
+def approved_path(file_name: str) -> str:
+    """The path in ``.spoolhq/`` of an approved ticket."""
+    return f"{TICKETS_DIR}/{file_name}"
+
+
+def check_approved(plan: Plan, file_names: Collection[str]) -> None:
+    """TicketError unless each of these approved tickets can be read and its id is its own."""
+    files = _approved_files(plan)
+    for file in (file for file in files if file.name in file_names):
+        ticket_id = file.load({}).id
+        same = [other for other in files if other.id == ticket_id]
+        if len(same) > 1:
+            raise TicketError(_same_id(ticket_id, same))
 
 
 def _find(
@@ -293,13 +354,11 @@ def _same_id(ticket_id: str, files: Sequence[_TicketFile]) -> str:
     return f"more than one file for {ticket_id}: {names}"
 
 
-def find_ticket_file(project: str, ticket_id: str, *, projects_dir: Path) -> Path:
+def find_ticket_file(project: str, ticket_id: str, *, projects_dir: Path) -> Path | None:
     """The file to change for ``ticket_id`` (by file-name prefix, so an invalid file is found
-    too); refused for an approved ticket in the repository."""
+    too); None for an approved ticket in the repository."""
     file, _ = _find(project, ticket_id, projects_dir=projects_dir)
-    if file.approved:
-        raise TicketError(str(PlanReadOnly()))
-    return file.path
+    return None if file.approved else file.path
 
 
 def ticket_source(project: str, ticket_id: str, *, projects_dir: Path) -> TicketSource:
@@ -358,17 +417,28 @@ def load_ticket(project: str, ticket_id: str, *, projects_dir: Path) -> Ticket:
     return file.load(states)
 
 
+def is_changed(ticket: Ticket) -> bool:
+    """Whether more than the status and the tracker's reference differs from the file."""
+    now = ticket.meta.model_dump()
+    changed = {key for key, value in now.items() if ticket._loaded.get(key) != value}
+    return bool(changed - {*LOCAL_FIELDS}) or ticket.body != ticket._text.body
+
+
+def check_stays_approved(ticket: Ticket, status: str) -> None:
+    """A ticket in the repository is approved for everyone, so it can't become a draft."""
+    if ticket.approved and status == "draft":
+        raise TicketError(f"{ticket.id} is approved and in the repository; edit it instead")
+
+
 def _save_approved(run_data: Path, ticket: Ticket) -> Path:
-    """Save the status and the tracker's reference on this machine; any other change is one
-    to the plan in the repository, which is refused."""
-    changed = {k for k, v in ticket.meta.model_dump().items() if ticket._loaded.get(k) != v}
-    status = ticket.meta.status
-    if changed - {*LOCAL_FIELDS} or ticket.body != ticket._text.body or status == "draft":
-        raise TicketError(str(PlanReadOnly()))
-    state = TicketState(status=status, tracker_ref=ticket.meta.tracker_ref)
-    path = write_state(run_data, ticket.id, state)
+    """Save the status and the tracker's reference on this machine."""
+    check_stays_approved(ticket, ticket.meta.status)
+    if is_changed(ticket):
+        raise TicketError(f"{ticket.id} is in the repository; its text changes with a commit")
+    state = TicketState.model_validate(ticket.meta.model_dump(include={*LOCAL_FIELDS}))
+    write_states(run_data, {ticket.id: state})
     ticket._loaded = ticket.meta.model_dump()
-    return path
+    return run_data / STATE_FILE
 
 
 def save_ticket(project: str, ticket: Ticket, *, projects_dir: Path) -> Path:
@@ -379,13 +449,14 @@ def save_ticket(project: str, ticket: Ticket, *, projects_dir: Path) -> Path:
     ticket writes the same bytes it was read from.
 
     Of an approved ticket in the repository only a new status or tracker reference is saved,
-    in the state file. Hold ``ticket_files_lock``. A draft can't become approved here.
+    in the state file (``commit_ticket`` changes the rest). Hold ``ticket_files_lock``. A draft
+    can't become approved here.
     """
     run_data = project_run_data(project, projects_dir=projects_dir)
     if ticket.approved:
         return _save_approved(run_data, ticket)
     if ticket.meta.status != "draft" and plan_in(run_data).in_repository:
-        raise TicketError(str(PlanReadOnly()))
+        raise TicketError(f"{ticket.id} is a draft; approving the plan makes it ready")
     path = tickets_dir(project, projects_dir=projects_dir) / ticket.file_name
     if not path.parent.is_dir():
         raise TicketError(f"no tickets folder in project {project!r}: {path.parent}")

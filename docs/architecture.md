@@ -76,6 +76,8 @@ A project is one workspace folder plus the git repository it works on. Workspace
 
 A plan usually lies in the workspace, as above. With `plan: repository` (in development, see [project-yaml.md](project-yaml.md#a-plan-in-the-repository-two-files)) the shared settings, the spec and the approved tickets are read from `.spoolhq/` in the last commit of the default branch (`services/projects/committed.py`): one git call finds the commit, and what was read is cached per commit. The status of those tickets is in the workspace, in `.spoolhq/ticket-state.json`; `list_tickets`, `load_ticket` and `save_ticket` put the two together, so no other code knows where the plan is.
 
+Everything that changes such a plan calls `change_plan` in `services/projects/change.py`: it works the change out for the branch's newest commit, reads the result back and commits it with `services/git`. Approving puts its parts together in `services/planner/approval_commit.py`.
+
 `spool init <name> --repo <path>` creates it; `spool project validate <name>` checks it. The `project.yaml` format and its error messages are in [project-yaml.md](project-yaml.md).
 
 `spool project delete <name>` and the app (the project's card on Home, or its Settings tab) delete a project: its worktrees and the branches marked as SpoolHQ's, its run log, its workspace and its gate cache. The repository stays unless the user asks for it too. The workspace is renamed to `.<name>.<8 hex>.deleted` first, so a deletion cut short is no longer a project, and the daemon's next start finishes it. The rules are in [api.md](api.md#deleting-a-project); the code is `services/deletion/`, and `services/runloop/deleting.py` keeps work from starting meanwhile.

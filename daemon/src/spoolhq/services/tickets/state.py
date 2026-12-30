@@ -7,6 +7,7 @@ ticket change takes: a change reads the whole file and writes it again.
 """
 
 import json
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -66,11 +67,14 @@ def read_states(run_data: Path) -> dict[str, TicketState]:
     raise DamagedState(path, why)
 
 
-def write_state(run_data: Path, ticket_id: str, state: TicketState) -> Path:
-    """Set the entry of ``ticket_id``, atomically."""
-    states = {**read_states(run_data), ticket_id: state}
+def write_states(run_data: Path, new: Mapping[str, TicketState]) -> Callable[[], object]:
+    """Set the entry of each ticket in ``new``, all of them at once; how to take it back."""
+    states = {**read_states(run_data), **new}
     path = run_data / STATE_FILE
+    before = path.read_bytes() if path.exists() else None
     path.parent.mkdir(exist_ok=True)
     text = _StateFile(tickets=dict(sorted(states.items()))).model_dump_json(indent=2)
     write_atomic(path, text + "\n")
-    return path
+    if before is None:
+        return lambda: path.unlink(missing_ok=True)
+    return lambda: path.write_bytes(before)

@@ -904,3 +904,10 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 898 · SpoolHQ's own commits are pushed before anything after them counts, also with Always pull request · docs/decisions/git-github.md
 899 · A template that is on GitHub is not taken back there · docs/decisions/git-github.md
 900 · No agent changes `.spoolhq/` in a repository, wherever the project's plan is · docs/decisions/agents.md
+901 · A changed plan is read back from its own commit before the branch moves · docs/decisions/projects-tickets.md
+902 · The comparison with someone else's change is per file, against what the user opened · docs/decisions/projects-tickets.md
+903 · The state entries are written before the approval's commit · docs/decisions/projects-tickets.md
+904 · A draft that equals an approved ticket is a leftover, not an error · docs/decisions/projects-tickets.md
+905 · An edit of an approved ticket commits without the tickets lock · docs/decisions/projects-tickets.md
+906 · The CLI edits an approved ticket in a copy outside the repository, and keeps it when saving fails · docs/decisions/projects-tickets.md
+907 · With the plan in the repository, `.spoolhq/` alone doesn't make a repository non-empty · docs/decisions/projects-tickets.md

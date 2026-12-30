@@ -6,12 +6,19 @@ is described in ``docs/ticket-format.md``.
 """
 
 from spoolhq.services.tickets.checklist import parse_done_when, replace_item
-from spoolhq.services.tickets.editor import TicketEdit, editor_command, run_editor, start_edit
+from spoolhq.services.tickets.editor import (
+    ApprovedEdit,
+    TicketEdit,
+    editor_command,
+    run_editor,
+    start_edit,
+)
 from spoolhq.services.tickets.errors import TicketError, TicketValidationError
 from spoolhq.services.tickets.files import (
     TicketConflict,
     add_ticket_files,
     change_if_match,
+    commit_ticket,
     needs_approval,
     replace_all,
     ticket_path,
@@ -30,25 +37,34 @@ from spoolhq.services.tickets.model import (
     path_problems,
     unmatched_globs,
 )
-from spoolhq.services.tickets.state import DamagedState
+from spoolhq.services.tickets.state import DamagedState, TicketState, write_states
 from spoolhq.services.tickets.store import (
+    LOCAL_FIELDS,
     InvalidTicket,
     Ticket,
     TicketListing,
+    approved_path,
+    check_approved,
+    check_stays_approved,
+    drop_leftovers,
     find_ticket_file,
+    is_changed,
     list_tickets,
     load_ticket,
     parse_ticket,
     project_run_data,
     read_ticket,
+    render_approved,
     render_ticket,
     save_ticket,
     tickets_dir,
 )
 
 __all__ = [
+    "ApprovedEdit",
     "DamagedState",
     "ALLOW_DELETIONS",
+    "LOCAL_FIELDS",
     "MAX_ESTIMATE_H",
     "TICKET_STATUSES",
     "DoneItem",
@@ -59,14 +75,21 @@ __all__ = [
     "TicketError",
     "TicketListing",
     "TicketMeta",
+    "TicketState",
     "TicketStatus",
     "TicketValidationError",
     "add_ticket_files",
+    "approved_path",
     "change_if_match",
+    "check_approved",
+    "check_stays_approved",
     "clean_paths",
+    "commit_ticket",
+    "drop_leftovers",
     "editor_command",
     "find_ticket_file",
     "glob_problem",
+    "is_changed",
     "list_tickets",
     "load_ticket",
     "parse_done_when",
@@ -76,6 +99,7 @@ __all__ = [
     "path_problems",
     "project_run_data",
     "read_ticket",
+    "render_approved",
     "render_ticket",
     "replace_all",
     "replace_item",
@@ -86,4 +110,5 @@ __all__ = [
     "ticket_with_etag",
     "tickets_dir",
     "unmatched_globs",
+    "write_states",
 ]

@@ -1,4 +1,5 @@
-"""Editing a ticket file in the user's editor, with a backup to restore.
+"""Editing a ticket file in the user's editor, with a backup to restore. An approved ticket in
+the repository is edited as a copy (``ApprovedEdit``).
 
 The editor comes from ``$VISUAL`` or ``$EDITOR`` (``nano`` on POSIX, ``notepad`` on
 Windows otherwise). The setting is split with ``shlex`` and run as an argument list,
@@ -9,12 +10,20 @@ import os
 import shlex
 import shutil
 import subprocess
+import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 from spoolhq.services.tickets.errors import TicketError, TicketValidationError, source_name
-from spoolhq.services.tickets.store import Ticket, find_ticket_file, read_ticket
+from spoolhq.services.tickets.state import TicketState
+from spoolhq.services.tickets.store import (
+    Ticket,
+    find_ticket_file,
+    parse_ticket,
+    read_ticket,
+    ticket_source,
+)
 
 EDITOR_VARIABLES = ("VISUAL", "EDITOR")
 
@@ -97,19 +106,65 @@ class TicketEdit:
         self.backup.unlink(missing_ok=True)
 
 
+@dataclass
+class ApprovedEdit:
+    """One editing session for an approved ticket in the repository: a copy of its file in a
+    temporary folder. ``scheduler.save_ticket_text`` commits it."""
+
+    path: Path
+    opened: Ticket
+    """The ticket as it was when the edit began."""
+    command: list[str]
+
+    @property
+    def name(self) -> str:
+        """The file, for messages."""
+        return source_name(self.path.name, approved=True)
+
+    def open_editor(self) -> int:
+        """Run the editor on the copy; returns its exit status."""
+        return run_editor(self.command, self.path)
+
+    def text(self) -> str:
+        """The copy's text; TicketValidationError when it isn't UTF-8."""
+        try:
+            return self.path.read_bytes().decode("utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise TicketValidationError([f"{self.name}: cannot read {self.path}: {exc}"]) from exc
+
+    def check(self) -> Ticket:
+        """Validate the copy; raises TicketValidationError listing every problem."""
+        return parse_ticket(self.text(), self.path.name, TicketState())
+
+    def is_changed(self) -> bool:
+        """Whether the copy holds an edit that would be lost with it."""
+        return not self.path.exists() or self.path.read_bytes() != self.opened.source.encode()
+
+    def finish(self) -> None:
+        """Remove the copy."""
+        shutil.rmtree(self.path.parent, ignore_errors=True)
+
+
 def start_edit(
     project: str,
     ticket_id: str,
     *,
     projects_dir: Path,
     environ: Mapping[str, str] | None = None,
-) -> TicketEdit:
+) -> TicketEdit | ApprovedEdit:
     """Find the ticket's file (valid or not) and back it up before editing.
 
-    The backup is ``tickets/.<file>.bak``, a hidden file that listing ignores.
+    The backup is ``tickets/.<file>.bak``, a hidden file that listing ignores. An approved
+    ticket in the repository must be valid; its copy is outside the repository.
     """
     path = find_ticket_file(project, ticket_id, projects_dir=projects_dir)
     command = editor_command(environ)
+    if path is None:
+        source = ticket_source(project, ticket_id, projects_dir=projects_dir)
+        opened = source.parse()
+        copy = Path(tempfile.mkdtemp(prefix="spoolhq-edit-")) / source.file_name
+        copy.write_bytes(source.data)
+        return ApprovedEdit(path=copy, opened=opened, command=command)
     backup = path.with_name(f".{path.name}.bak")
     shutil.copy2(path, backup)
     return TicketEdit(path=path, backup=backup, command=command)

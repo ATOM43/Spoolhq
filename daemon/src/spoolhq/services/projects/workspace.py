@@ -16,14 +16,15 @@ from pydantic import ValidationError
 from ruamel.yaml.comments import CommentedMap
 
 from spoolhq.services.projects import two_files, yaml_io
+from spoolhq.services.projects.change import change_plan
 from spoolhq.services.projects.errors import (
     FILE_NAME,
-    PlanReadOnly,
+    PlanStays,
     ProjectError,
     ProjectValidationError,
     format_errors,
 )
-from spoolhq.services.projects.folders import CONTEXT_FILE, project_dir
+from spoolhq.services.projects.folders import CONTEXT_FILE, TEMPLATE_FILE, project_dir
 from spoolhq.services.projects.model import (
     FOLDER_NAME_CONTEXT,
     SKIP_REPO_CONTEXT,
@@ -32,8 +33,6 @@ from spoolhq.services.projects.model import (
 )
 from spoolhq.services.projects.plan import CONTEXT_TEMPLATE, plan_in, repo_folder
 
-# The applied template's description, which the planner reads (docs/templates.md).
-TEMPLATE_FILE = "TEMPLATE.md"
 WORKSPACE_DIRS = ("tickets", "runs")
 REPO_NOTES = ("PROGRESS.md", "DECISIONS.md", "CLAUDE.md")
 PLACEHOLDER_COMMANDS = {"install": "just install", "lint": "just lint", "test": "just test"}
@@ -104,8 +103,8 @@ def save_project(project: Project, *, projects_dir: Path) -> Path:
     """Write ``project`` to its ``project.yaml``, keeping the user's comments.
 
     Only values that changed are rewritten; settings the user left out stay out. With the
-    plan in the repository only the local settings can change (PlanReadOnly otherwise). Where
-    the plan is never changes here.
+    plan in the repository a changed shared setting is a commit there, made first: when it
+    fails, nothing is saved. Where the plan is never changes here (PlanStays).
     """
     folder = project_dir(project.name, projects_dir)
     if not folder.is_dir():
@@ -115,22 +114,44 @@ def save_project(project: Project, *, projects_dir: Path) -> Path:
 
     plan = plan_in(folder)
     if plan.in_repository != (project.plan == "repository"):
-        raise PlanReadOnly
+        raise PlanStays
     data = project.model_dump(mode="json", exclude_unset=True)
+    shared: dict[str, bytes] = {}
     if plan.in_repository:
-        data = two_files.local_part(project, plan)
+        data = two_files.local_part(project)
+        shared = two_files.shared_change(project, plan)
     path = folder / FILE_NAME
     doc = yaml_io.read(path) if path.exists() else None
     if not isinstance(doc, CommentedMap):
         doc = CommentedMap()
     yaml_io.merge(doc, data)
-    yaml_io.write_atomic(path, yaml_io.dump(doc))
+    text = yaml_io.dump(doc)
+    if shared:
+        message = "docs: edit the shared settings"
+        change_plan(project.name, plan, shared, message, remote=project.git.remote)
+    yaml_io.write_atomic(path, text)
     return path
 
 
+def save_spec(name: str, text: str, *, projects_dir: Path) -> None:
+    """Write the spec: with one in the repository as a commit there, else on this machine."""
+    plan = plan_in(project_dir(name, projects_dir))
+    if not plan.in_repository or plan.spec_is_draft:
+        plan.write_spec(text)
+        return
+    remote = load_project(name, projects_dir=projects_dir).git.remote
+    change_plan(
+        name, plan, {CONTEXT_FILE: text.encode("utf-8")}, "docs: edit the spec", remote=remote
+    )
+
+
 def template_description(name: str, *, projects_dir: Path) -> str | None:
-    """The workspace's ``TEMPLATE.md`` (the applied template's description), if any."""
-    path = project_dir(name, projects_dir) / TEMPLATE_FILE
+    """The plan's ``TEMPLATE.md`` (the applied template's description), if any."""
+    folder = project_dir(name, projects_dir)
+    if (committed := plan_in(folder).committed) is not None:
+        text = committed.read(TEMPLATE_FILE)
+        return None if text is None else text.decode("utf-8")
+    path = folder / TEMPLATE_FILE
     try:
         return path.read_text(encoding="utf-8")
     except FileNotFoundError:

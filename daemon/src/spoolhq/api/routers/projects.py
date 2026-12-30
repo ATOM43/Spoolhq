@@ -48,6 +48,7 @@ from spoolhq.services.projects import (
     parse_project,
     plan_in,
     save_project,
+    save_spec,
     split_error,
     write_if_match,
 )
@@ -302,7 +303,7 @@ def put_settings(
         try:
             response.headers["ETag"] = write_if_match(
                 folder,
-                plan_in(folder).read_settings,
+                lambda: plan_in(folder).read_settings(),  # again after a commit
                 expected,
                 lambda: save_project(project, projects_dir=settings(request).projects_dir),
             )
@@ -330,13 +331,15 @@ def put_spec(
     if_match: IfMatch = None,
 ) -> SpecFile:
     folder = workspace(request, name)
-    plan = plan_in(folder)
+    projects_dir = settings(request).projects_dir
     expected = require_if_match(if_match)
     with service_errors():
-        plan.check_writable()
         try:
             response.headers["ETag"] = write_if_match(
-                folder, plan.read_spec, expected, lambda: plan.write_spec(body.content)
+                folder,
+                lambda: plan_in(folder).read_spec(),
+                expected,
+                lambda: save_spec(name, body.content, projects_dir=projects_dir),
             )
         except EditConflict as exc:
             current = SpecFile(content=exc.data.decode("utf-8", errors="replace"))

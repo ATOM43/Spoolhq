@@ -6,7 +6,7 @@ link or submodule is followed, a file that is too large or isn't text isn't read
 nothing is read of a folder that is too large as a whole.
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from math import ceil
@@ -22,20 +22,28 @@ from spoolhq.services.git.commit_folder import (
     tree_entries,
 )
 from spoolhq.services.projects.errors import FILE_NAME, PLAN_DIR, ProjectError
-from spoolhq.services.projects.folders import CONTEXT_FILE, TICKETS_DIR
+from spoolhq.services.projects.folders import (
+    CONTEXT_FILE,
+    SETUP_NAME,
+    TEMPLATE_FILE,
+    TICKETS_DIR,
+)
 
 MB = 1024 * 1024
 MAX_BYTES = MB
 MAX_FILES = 2_000
 MAX_TOTAL_BYTES = 50 * MB
 KEPT_COMMITS = 16
+EXTRAS = (TEMPLATE_FILE, SETUP_NAME)
+"""A project loads without them, so one that can't be read only fails itself."""
+PLAN_FILES = (FILE_NAME, CONTEXT_FILE, *EXTRAS)
 
 
 @dataclass(frozen=True)
 class CommittedPlan:
     commit: str
     files: Mapping[str, bytes]
-    """Path in ``.spoolhq/`` → content: the settings, the spec and ``tickets/*.md``."""
+    """Path in ``.spoolhq/`` → content: ``PLAN_FILES`` and ``tickets/*.md``."""
     refused: Mapping[str, str]
     """Path in ``.spoolhq/`` (``""``: the folder itself) → why it isn't read."""
 
@@ -49,7 +57,8 @@ class CommittedPlan:
 
     def problems(self) -> list[str]:
         """Why the plan as a whole can't be read; a refused ticket only fails itself."""
-        return [self._problem(path) for path in sorted(self.refused) if "/" not in path]
+        whole = [path for path in sorted(self.refused) if "/" not in path and path not in EXTRAS]
+        return [self._problem(path) for path in whole]
 
     def ticket_names(self) -> list[str]:
         """Every file in ``tickets/``, refused ones too."""
@@ -74,9 +83,39 @@ def read_committed(repo: Path, branch: str) -> CommittedPlan:
 
 @lru_cache(maxsize=KEPT_COMMITS)
 def _read(repo: Path, commit: str) -> CommittedPlan:
+    entries = tree_entries(repo, commit, PLAN_DIR)
+    return _plan(commit, entries, lambda wanted: read_blobs(repo, list(wanted.values())))
+
+
+def read_commit(repo: Path, commit: str) -> CommittedPlan:
+    """The plan in ``commit``, whatever branch has it. Raises GitError."""
+    return _read(repo, commit)
+
+
+def with_files(repo: Path, plan: CommittedPlan, files: Mapping[str, bytes | None]) -> CommittedPlan:
+    """What ``plan`` would be with ``files`` (None: deleted). ProjectError when git can't read
+    it."""
+    try:
+        entries = tree_entries(repo, plan.commit, PLAN_DIR)
+    except GitError as exc:
+        raise ProjectError(f"cannot read the plan in the repository: {exc}") from exc
+    for path, data in files.items():
+        full = f"{PLAN_DIR}/{path}"
+        entries.pop(full, None)
+        if data is not None:
+            entries[full] = TreeEntry("100644", "", len(data))
+    there = {**plan.files, **{path: data for path, data in files.items() if data is not None}}
+    return _plan(plan.commit, entries, lambda wanted: [there.get(path, b"") for path in wanted])
+
+
+def _plan(
+    commit: str,
+    entries: Mapping[str, TreeEntry],
+    read: Callable[[Mapping[str, str]], Sequence[bytes]],
+) -> CommittedPlan:
+    """The plan of these ``entries``; ``read`` gives the contents of path → blob."""
     wanted: dict[str, str] = {}
     refused: dict[str, str] = {}
-    entries = tree_entries(repo, commit, PLAN_DIR)
     if why := _too_large(entries):
         return CommittedPlan(commit, {}, {"": why})
     for full, entry in entries.items():
@@ -85,9 +124,9 @@ def _read(repo: Path, commit: str) -> CommittedPlan:
             continue
         if why := _refusal(path, entry):
             refused[path] = why
-        elif path in (FILE_NAME, CONTEXT_FILE) or path.endswith(".md"):
+        elif path in PLAN_FILES or path.endswith(".md"):
             wanted[path] = entry.sha
-    files = dict(zip(wanted, read_blobs(repo, list(wanted.values())), strict=True))
+    files = dict(zip(wanted, read(wanted), strict=True))
     for path, data in files.items():
         try:
             data.decode("utf-8")
@@ -110,7 +149,7 @@ def _is_ours(path: str) -> bool:
     """``features/``, ``bugs/`` and anything else unknown is ignored, like a hidden file."""
     folder, _, name = path.partition("/")
     if folder != TICKETS_DIR:
-        return path in ("", FILE_NAME, CONTEXT_FILE)
+        return path in ("", *PLAN_FILES)
     return "/" not in name and not name.startswith(".")
 
 

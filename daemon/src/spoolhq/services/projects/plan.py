@@ -1,7 +1,8 @@
 """A project's plan: its settings, the spec and the tickets, wherever they live.
 
 It lives in the run data on this machine, or with ``plan: repository`` in ``.spoolhq/`` of
-the repository's default branch, where it can only be read (``committed.py``).
+the repository's default branch: ``committed.py`` reads it, ``change.py`` changes it. Until
+the first approval commits it, the spec is a draft in the run data then.
 
 ``Plan`` hands out the files' bytes and says where they are. Only ``services/tickets`` turns
 tickets into objects, and only this package turns ``project.yaml`` into settings.
@@ -14,7 +15,7 @@ from pathlib import Path
 
 from spoolhq.services.projects import yaml_io
 from spoolhq.services.projects.committed import CommittedPlan, read_committed
-from spoolhq.services.projects.errors import FILE_NAME, PLAN_DIR, PlanReadOnly, ProjectError
+from spoolhq.services.projects.errors import FILE_NAME, PLAN_DIR, ProjectError
 from spoolhq.services.projects.folders import CONTEXT_FILE, TICKETS_DIR, run_data_dir
 from spoolhq.services.projects.model import REPO_PLAN_OFF, repo_plan_allowed
 
@@ -45,6 +46,19 @@ What exists already, who it is for, and anything the reader needs to know first.
 def _universal(text: str) -> str:
     """``text`` with the line endings ``Path.read_text`` gives."""
     return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def same_text(one: bytes | None, other: bytes | None) -> bool:
+    """Equal but for line endings, which git may change in a commit."""
+    if one is None or other is None:
+        return one is other
+    return one.replace(b"\r\n", b"\n") == other.replace(b"\r\n", b"\n")
+
+
+def _is_starter(text: str, name: str) -> bool:
+    """Blank, or what ``init`` wrote."""
+    text = _universal(text).strip()
+    return text in ("", CONTEXT_TEMPLATE.format(name=name).strip())
 
 
 @dataclass(frozen=True)
@@ -82,10 +96,11 @@ class Plan:
             raise ProjectError(f"{FILE_NAME}: repo: names no folder to read the plan from")
         return read_committed(self.place.repo, self.place.branch)
 
-    def check_writable(self) -> None:
-        """PlanReadOnly for a plan in the repository. Call it before anything is written."""
-        if self.in_repository:
-            raise PlanReadOnly
+    def at(self, committed: CommittedPlan) -> "Plan":
+        """This plan as ``committed`` has it."""
+        plan = Plan(self.run_data, self.place)
+        plan.__dict__["committed"] = committed  # where cached_property keeps it
+        return plan
 
     @property
     def settings_place(self) -> str:
@@ -104,7 +119,7 @@ class Plan:
     def spec_place(self) -> str:
         """Where the spec is, for people."""
         folder = self.run_data
-        if self.place is not None and self.place.repo is not None:
+        if self.place is not None and self.place.repo is not None and not self.spec_is_draft:
             folder = self.place.repo / PLAN_DIR
         return str(folder / CONTEXT_FILE)
 
@@ -125,17 +140,43 @@ class Plan:
 
     # The spec -------------------------------------------------------------------------
 
+    @property
+    def spec_is_draft(self) -> bool:
+        """The plan is in the repository and has no spec there yet."""
+        try:
+            return self.committed is not None and self.committed.read(CONTEXT_FILE) is None
+        except ProjectError:
+            return False
+
     def read_spec(self) -> bytes:
         if self.committed is not None:
-            return self.committed.read(CONTEXT_FILE) or b""
+            spec = self.committed.read(CONTEXT_FILE)
+            return self._drafted_spec() if spec is None else spec
         return (self.run_data / CONTEXT_FILE).read_bytes()
+
+    def _drafted_spec(self) -> bytes:
+        try:
+            return (self.run_data / CONTEXT_FILE).read_bytes()
+        except FileNotFoundError:
+            return b""
+
+    def spec_to_approve(self, name: str) -> dict[str, bytes]:
+        """The drafted spec as a file of ``change_plan``; empty without one."""
+        data = self._drafted_spec() if self.spec_is_draft else b""
+        return {} if _is_starter(data.decode("utf-8", "replace"), name) else {CONTEXT_FILE: data}
+
+    def drop_spec_draft(self) -> None:
+        """Remove the draft that is in the repository by now. Another one stays."""
+        spec = self.committed.read(CONTEXT_FILE) if self.committed is not None else None
+        if spec is not None and same_text(self._drafted_spec(), spec):
+            (self.run_data / CONTEXT_FILE).unlink(missing_ok=True)
 
     def spec_text(self) -> str:
         """The spec, the starter included; UnicodeDecodeError when it isn't UTF-8."""
         return _universal(self.read_spec().decode("utf-8"))
 
     def write_spec(self, text: str) -> None:
-        self.check_writable()
+        """Write the spec on this machine (``workspace.save_spec`` says where it goes)."""
         yaml_io.write_atomic(self.run_data / CONTEXT_FILE, text)
 
     # The tickets ----------------------------------------------------------------------
@@ -208,4 +249,4 @@ def spec_text(name: str, *, projects_dir: Path) -> str | None:
     except (OSError, ProjectError):
         return None
     text = _universal(data.decode("utf-8", "replace"))
-    return None if text.strip() in ("", CONTEXT_TEMPLATE.format(name=name).strip()) else text
+    return None if _is_starter(text, name) else text

@@ -20,6 +20,10 @@ logger = logging.getLogger(__name__)
 
 CONTEXT_FILE = "CONTEXT.md"
 TICKETS_DIR = "tickets"
+# The applied template's description, which the planner reads (docs/templates.md).
+TEMPLATE_FILE = "TEMPLATE.md"
+SETUP_NAME = "setup.json"
+"""A new stack's setup ticket and packages (``services/stack/setup.py``)."""
 _SHORT_NAME = re.compile(r"\.?spoolh?~\d+|sp[0-9a-f]{4}~\d+")
 """What Windows may also call the plan's folder (``SPOOLH~1``)."""
 

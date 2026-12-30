@@ -12,7 +12,7 @@ This package may import ``services.agents``, ``services.context``, ``services.ga
 ``services.git``, ``services.projects`` and ``services.templates``. See ``docs/planner.md``.
 """
 
-from spoolhq.services.stack.apply import apply_stack
+from spoolhq.services.stack.apply import apply_stack, stack_files
 from spoolhq.services.stack.choice import (
     STACK_FILE,
     Choice,
@@ -23,6 +23,7 @@ from spoolhq.services.stack.choice import (
     no_commands_reason,
     planned_stack,
     read_choice,
+    template_is_there,
 )
 from spoolhq.services.stack.choose import STACK_MAX_TURNS, StackResult, StackStep, ensure_stack
 from spoolhq.services.stack.new_stack import (
@@ -61,4 +62,6 @@ __all__ = [
     "read_choice",
     "read_setup",
     "setup_scope",
+    "stack_files",
+    "template_is_there",
 ]

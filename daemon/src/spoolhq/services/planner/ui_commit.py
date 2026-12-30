@@ -8,7 +8,7 @@ from checked screen ids, and ``commit_files`` refuses links.
 
 import hashlib
 import json
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -277,6 +277,46 @@ def _commit_images(settings: Project, images: Sequence[str]) -> str:
         raise PlannerError(f"{exc}. Nothing changed") from exc
 
 
+def spec_changes(settings: Project, spec: UiSpec) -> dict[str, bytes | None]:
+    """The spec's files that differ from the default branch as it is now, for a commit that
+    has more than them. Raises UiFilesError and GitError."""
+    return _files(settings, spec).changes
+
+
+def commit_new_images(settings: Project, report: Callable[[str], None]) -> bool:
+    """Commit the new reference images, if there are any. PlannerError when it can't."""
+    try:
+        images = _new_images(settings)
+        if images:
+            _report_images(settings, images, _commit_images(settings, images), report)
+    except (GitError, OSError, PlannerError) as exc:
+        raise PlannerError(f"cannot commit the UI spec: {exc}") from exc
+    return bool(images)
+
+
+def _report_images(
+    settings: Project, images: Sequence[str], sha: str, report: Callable[[str], None]
+) -> None:
+    folder = settings.context.ui_references_dir
+    report(f"committed {plural(len(images), 'image')} from {folder} ({sha[:7]})")
+
+
+def record_committed(
+    settings: Project, workspace: Path, at: str | None, wanted: Collection[str] | None = None
+) -> None:
+    """Remember the hashes of the spec's files as git stored them in ``at``, which can change
+    line endings; without ``wanted`` of every file that is SpoolHQ's. Raises GitError and
+    OSError."""
+    there = committed_ui(settings.repo_path, at) if at else {}
+    if wanted is None:
+        wanted = [path for path, text in there.items() if text is not None and is_ours(text)]
+    record = read_record(workspace)
+    record["committed"] = {path: _digest(there.get(path)) for path in wanted}
+    (workspace / RECORD_FILE).parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(record, indent=2, ensure_ascii=False) + "\n"
+    write_atomic(workspace / RECORD_FILE, text)
+
+
 def _commit_spec(settings: Project, spec: UiSpec) -> tuple[str | None, str | None, _Files]:
     """The new commit, None without a change; the commit that has the files; and the files."""
     repo, branch, remote = settings.repo_path, settings.default_branch, settings.git.remote
@@ -304,18 +344,11 @@ def commit_ui(
         if images := _new_images(settings):
             sha = _commit_images(settings, images)
             done = ". The reference images are already committed"
-            folder = settings.context.ui_references_dir
-            report(f"committed {plural(len(images), 'image')} from {folder} ({sha[:7]})")
+            _report_images(settings, images, sha, report)
         new, at, files = _commit_spec(settings, spec)
         if new is not None:
             report(f"committed the UI spec to docs/ui ({new[:7]})")
         done = f". {COMMITTED}"
-        # As git stored them, which can change line endings.
-        there = committed_ui(settings.repo_path, at) if at else {}
-        record = read_record(workspace)
-        record["committed"] = {path: _digest(there.get(path)) for path in files.wanted}
-        (workspace / RECORD_FILE).parent.mkdir(parents=True, exist_ok=True)
-        text = json.dumps(record, indent=2, ensure_ascii=False) + "\n"
-        write_atomic(workspace / RECORD_FILE, text)
+        record_committed(settings, workspace, at, files.wanted)
     except (GitError, OSError, PlannerError) as exc:
         raise PlannerError(f"cannot commit the UI spec: {exc}{done}") from exc

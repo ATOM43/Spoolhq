@@ -43,6 +43,7 @@ from spoolhq.services.stack import (
     planned_stack,
     read_choice,
     read_setup,
+    template_is_there,
 )
 from spoolhq.services.tickets import (
     InvalidTicket,
@@ -406,6 +407,15 @@ def template_files(workspace: Path) -> dict[str, int]:
     return {path: size for path, size in found.items() if isinstance(size, int)}
 
 
+def _is_applied(settings: Project, choice: Choice, workspace: Path) -> bool:
+    """Whether an approval that commits the plan stopped right after that commit."""
+    if settings.plan != "repository":
+        return False
+    if choice.template is None:
+        return read_setup(workspace) is not None
+    return settings.template is not None and settings.template.name == choice.template
+
+
 def waiting_stack(settings: Project, workspace: Path) -> WaitingStack | None:
     """The stored choice while the plan in ``plan.json`` waits for it, else None."""
     choice = read_choice(workspace)
@@ -417,7 +427,10 @@ def waiting_stack(settings: Project, workspace: Path) -> WaitingStack | None:
     if choice is None or (template is None and stack is None):
         return None
     chosen = choice.stack.model_dump(mode="json") if choice.stack else None
-    same = (template, stack) == (choice.template, chosen) and can_choose(settings)
+    if _is_applied(settings, choice, workspace):  # only its removal is left
+        return None
+    possible = can_choose(settings) or template_is_there(settings, choice)
+    same = (template, stack) == (choice.template, chosen) and possible
     if not same or (chosen is not None and not isinstance(setup, str)):
         return WaitingStack(planned_stack(settings, choice), STACK_CHANGED)
     return WaitingStack(planned_stack(settings, choice), None, setup if chosen else None)

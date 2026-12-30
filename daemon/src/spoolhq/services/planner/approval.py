@@ -1,5 +1,6 @@
 """Approving a plan: its UI spec and its stack go into the repository, then every draft
-becomes ``ready``."""
+becomes ``ready``. With the plan in the repository the tickets go there too: see
+``approval_commit.py``."""
 
 import logging
 from collections.abc import Callable
@@ -7,12 +8,13 @@ from contextlib import nullcontext
 from pathlib import Path
 
 from spoolhq.services.notes import FolderFiles, notes_home
+from spoolhq.services.planner.approval_commit import approve_in_repository, finish_approval
 from spoolhq.services.planner.checks import declared_gates
 from spoolhq.services.planner.criteria import ticket_unanchored
 from spoolhq.services.planner.model import PlanInvalid, PlannerError
 from spoolhq.services.planner.store import plan_problems, waiting_stack
 from spoolhq.services.planner.ui_commit import COMMITTED, check_ui, commit_ui
-from spoolhq.services.projects import Project, ProjectError, load_project, open_plan, run_data_dir
+from spoolhq.services.projects import Project, ProjectError, load_project, run_data_dir
 from spoolhq.services.scheduler import (
     SchedulerError,
     TicketLockedError,
@@ -52,7 +54,6 @@ def approve_plan(
         with ticket_files_lock(project_run_data(project, projects_dir=projects_dir)):
             # Read under the lock: applying a template writes the settings back.
             settings = load_project(project, projects_dir=projects_dir)
-            open_plan(project, projects_dir=projects_dir).check_writable()
             return _approve(project, settings, projects_dir, report)
     except (TicketError, ProjectError, TicketLockedError) as exc:
         raise PlannerError(str(exc)) from exc
@@ -62,6 +63,9 @@ def _approve(
     project: str, settings: Project, projects_dir: Path, report: Callable[[str], None]
 ) -> tuple[str, ...]:
     workspace = run_data_dir(project, projects_dir)
+    in_repository = settings.plan == "repository"
+    if in_repository and (approved := finish_approval(settings, projects_dir)):
+        return approved
     waiting = waiting_stack(settings, workspace)
     if waiting is not None:
         settings = waiting.stack.settings
@@ -86,13 +90,17 @@ def _approve(
         raise PlannerError("cannot approve the plan: " + "; ".join(refused))
     if waiting is not None and waiting.problem:
         raise PlannerError(waiting.problem)
+    for ticket in drafts:
+        # Recomputed so the flag on the approved ticket reflects the user's edits.
+        ticket.meta.unanchored_criteria = ticket_unanchored(ticket)
+    if in_repository:
+        approve_in_repository(settings, drafts, waiting, ui.spec, projects_dir, report)
+        return tuple(ticket.id for ticket in drafts)
     if ui.spec is not None:
         commit_ui(settings, workspace, ui.spec, report)
     writes: dict[Path, str] = {}
     for ticket in drafts:
         ticket.meta.status = "ready"
-        # Recomputed so the flag on the approved ticket reflects the user's edits.
-        ticket.meta.unanchored_criteria = ticket_unanchored(ticket)
         path = ticket_path(project, ticket.file_name, projects_dir=projects_dir)
         writes[path] = render_ticket(ticket)
     applied = (

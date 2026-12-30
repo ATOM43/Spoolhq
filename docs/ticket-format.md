@@ -159,8 +159,11 @@ With [`plan: repository`](project-yaml.md#a-plan-in-the-repository-two-files) (i
 - An approved ticket's file has no `status` and no `tracker_ref`. One that has is invalid: `.spoolhq/tickets/T04-x.md: status: belongs only on this machine, not in the repository`. It may not use YAML aliases either.
 - Both are kept in `<workspace>/.spoolhq/ticket-state.json`, as `{"tickets": {"T04": {"status": "done", "tracker_ref": null}}}`. An approved ticket without an entry is `ready`. An entry whose ticket is gone is kept and ignored.
 - A damaged state file is an error that names it, and no ticket of the project is listed or started. SpoolHQ never takes it for empty, since finished tickets would start again.
-- A file in the workspace's `tickets/` can only be a `draft`, and so is every new ticket. An id that is both a draft and approved is an error that names both files.
-- Changing an approved ticket, setting it back to `draft` and approving a draft are refused with "Changing a plan in the repository isn't supported yet".
+- A file in the workspace's `tickets/` can only be a `draft`, and so is every new ticket. An id that is both a draft and approved is an error that names both files. The one exception is a leftover of an approval that was cut short: a draft that equals the approved ticket, apart from `status`, `tracker_ref`, `unanchored_criteria` and line endings. It is ignored, and removed at the next change.
+- [Approving the plan](planner.md#approving-a-plan-in-the-repository) commits the drafts and makes them `ready`; a single draft can't be set to `ready`.
+- Editing an approved ticket, in the app or with `spool tickets edit`, is one commit, `docs: edit T04`, also while another ticket runs. A ticket that runs or waits for approval is locked, as always. A new status or tracker reference goes only to the state file; an edit that changes both commits first.
+- Back to `draft` is refused: `T04 is approved and in the repository; edit it instead`.
+- What can refuse the commit is in [Changing the plan](project-yaml.md#changing-the-plan).
 
 ## Commands
 
@@ -185,3 +188,5 @@ Before the editor opens, the file is copied to a hidden backup, `tickets/.<file>
 - **Invalid**: the errors are printed and you are asked whether to reopen the editor. Answer `n` (or press Ctrl-C) to restore the previous version from the backup.
 
 An invalid ticket can be opened with `edit` too, to fix it.
+
+An approved ticket [in the repository](#a-plan-in-the-repository) is edited in a temporary copy outside the repository, and saving commits it. If the result is invalid or can't be committed, the copy stays and the message says where: `Nothing changed in the repository. Your edit is in <path>`. It has no `status` and `tracker_ref`, and adding one makes it invalid.

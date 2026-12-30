@@ -225,8 +225,22 @@ The list is `SHARED_KEYS` and `LOCAL_KEYS` in `services/projects/model.py`; a te
 - A key in the wrong file is an error, never ignored: `.spoolhq/project.yaml: agents: belongs only on this machine`, or `project.yaml: limits: belongs in the repository's .spoolhq/project.yaml`. The problems of both files are listed together.
 - The shared file and `CONTEXT.md` are read from the commit at the tip of `default_branch`. An uncommitted edit, another checked-out branch or an agent's worktree changes nothing. Without a file, its defaults hold.
 - The texts are untrusted. A link, a submodule, a file over 1 MB and text that isn't UTF-8 are refused with their path, for example `.spoolhq/CONTEXT.md: is a link, and links are not followed`. A `.spoolhq/` with more than 2,000 files or 50 MB, files that SpoolHQ doesn't read included, is refused as a whole before any content is read: `.spoolhq/: has 2,001 files, at most 2,000`. The shared file may not use YAML aliases.
-- Local settings can be saved. Saving a shared one, the spec or `plan` itself, approving a plan, changing an approved ticket and applying a template are refused with "Changing a plan in the repository isn't supported yet", before anything is written.
+- Saving puts each setting where it belongs: the local ones in the workspace's file, the shared ones in one commit, `docs: edit the shared settings`. The shared ones go first, and if they can't be committed, nothing is saved. Comments, key order and line endings of the shared file stay. `plan` itself can't be changed yet: "Moving a plan into the repository, or out of it, isn't supported yet".
+- The spec is a draft in the workspace's `CONTEXT.md` until the first approval commits it. After that, saving it is one commit, `docs: edit the spec`.
+- `TEMPLATE.md` and `setup.json` are read from `.spoolhq/` too, under the same rules. A damaged one stops only what needs it: a damaged `setup.json` gives no ticket special rules.
+- How a change is committed, and what refuses it, is in [Changing the plan](#changing-the-plan).
 - Approved tickets come from the same commit, their status from this machine ([ticket format](ticket-format.md#a-plan-in-the-repository)).
+
+### Changing the plan
+
+Every change to `.spoolhq/` goes through one function, `change_plan` in `services/projects/change.py`. It makes one commit on the default branch, and with `git.remote` that commit is [pushed first](github.md#spoolhqs-own-commits).
+
+- **Checked first.** The commit is read back before the branch moves: the limits, UTF-8, the settings and every changed ticket. A plan that SpoolHQ couldn't load is never committed: `SpoolHQ couldn't read the changed plan again: .spoolhq/: has 2,001 files, at most 2,000`.
+- **Nobody's change is lost.** The change is worked out again for every new state of the branch. If someone else changed the same file since you opened it: `.spoolhq/tickets/T04-x.md was changed in the repository meanwhile; reload it`. A change to another file is no problem.
+- **All or nothing.** Uncommitted changes in the checkout, a protected branch, a failed push and a branch that moved three times are refused with git's or SpoolHQ's message, and files, index, commits, drafts and state stay as they were. Without a change there is no commit.
+- **The message** is one of `docs: approve T04 to T09`, `docs: edit T04`, `docs: edit the spec` and `docs: edit the shared settings`. It never holds text from a ticket, the spec or a setting.
+
+Agents [can't change the folder](run-loop.md#the-plan-in-the-repository), in any project.
 
 ## How the file is read and written
 

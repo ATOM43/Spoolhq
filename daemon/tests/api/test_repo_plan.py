@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from spoolhq.services.projects import init_project
+from tests.conftest import run_git
 from tests.repo_plan import (
     REPO_PLAN_ENV,
     SPEC,
@@ -15,8 +16,6 @@ from tests.repo_plan import (
     snapshot,
     ticket_text,
 )
-
-READ_ONLY = "Changing a plan in the repository isn't supported yet"
 
 
 @pytest.fixture
@@ -46,48 +45,68 @@ def test_settings_and_spec_can_be_read(
     assert second.headers["ETag"] != first.headers["ETag"]
 
 
-def test_only_local_settings_can_be_saved(
+def subjects(repo: Path) -> list[str]:
+    return run_git(repo, "log", "--format=%s", "main").splitlines()
+
+
+def test_settings_are_saved_together_or_not_at_all(
     workspace: Path, git_repo: Path, client: TestClient, auth: dict[str, str]
 ) -> None:
     url = "/api/projects/demo/settings"
     read = client.get(url, headers=auth)
     headers = {**auth, "If-Match": read.headers["ETag"]}
     settings: dict[str, Any] = read.json()["settings"]
+    both = {**settings, "commands": {"test": "true"}, "run": {"integration": "hold"}}
+    (git_repo / "mine.txt").write_text("x", encoding="utf-8")
     before = snapshot(workspace, git_repo)
-    shared = {**settings, "commands": {"test": "true"}}
-    refused = client.put(url, headers=headers, json={"settings": shared})
-    assert (refused.status_code, refused.json()["error"]["message"]) == (409, READ_ONLY)
+    refused = client.put(url, headers=headers, json={"settings": both})
+    assert refused.status_code == 409
+    assert "uncommitted changes" in refused.json()["error"]["message"]
     assert snapshot(workspace, git_repo) == before
-    local = {**settings, "run": {"integration": "hold"}}
-    saved = client.put(url, headers=headers, json={"settings": local})
+    (git_repo / "mine.txt").unlink()
+
+    saved = client.put(url, headers=headers, json={"settings": both})
     assert saved.status_code == 200, saved.text
     assert saved.json()["settings"]["run"] == {"integration": "hold"}
-    assert "just test" not in (workspace / "project.yaml").read_text(encoding="utf-8")
+    assert saved.json()["settings"]["commands"] == {"test": "true"}
+    assert subjects(git_repo)[0] == "docs: edit the shared settings"
+    assert saved.headers["ETag"] == client.get(url, headers=auth).headers["ETag"]
+    assert client.put(url, headers=headers, json={"settings": both}).status_code == 412
 
 
-def test_the_spec_cannot_be_saved(
+def test_the_spec_is_saved_with_a_commit(
     workspace: Path, git_repo: Path, client: TestClient, auth: dict[str, str]
 ) -> None:
     url = "/api/projects/demo/spec"
     headers = {**auth, "If-Match": client.get(url, headers=auth).headers["ETag"]}
-    before = snapshot(workspace, git_repo)
-    refused = client.put(url, headers=headers, json={"content": "new"})
-    assert (refused.status_code, refused.json()["error"]["message"]) == (409, READ_ONLY)
-    assert snapshot(workspace, git_repo) == before
+    saved = client.put(url, headers=headers, json={"content": "new\n"})
+    assert saved.status_code == 200, saved.text
+    assert subjects(git_repo)[0] == "docs: edit the spec"
+    again = client.get(url, headers=auth)
+    assert again.json() == {"content": "new\n"}
+    assert again.headers["ETag"] == saved.headers["ETag"]
+    assert client.put(url, headers=headers, json={"content": "old"}).status_code == 412
 
 
-def test_tickets_can_be_read_but_not_edited(
+def test_an_approved_ticket_is_edited_with_a_commit(
     workspace: Path, git_repo: Path, client: TestClient, auth: dict[str, str]
 ) -> None:
     url = "/api/projects/demo/tickets/T01"
     read = client.get(url, headers=auth)
-    assert read.json()["meta"]["status"] == "ready"
-    before = snapshot(workspace, git_repo)
-    meta = {**read.json()["meta"], "title": "Other"}
+    body = {"meta": {**read.json()["meta"], "title": "Other"}, "body": read.json()["body"]}
     headers = {**auth, "If-Match": read.headers["ETag"]}
-    refused = client.put(url, headers=headers, json={"meta": meta, "body": read.json()["body"]})
-    assert (refused.status_code, refused.json()["error"]["message"]) == (409, READ_ONLY)
-    assert snapshot(workspace, git_repo) == before
+    saved = client.put(url, headers=headers, json=body)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["meta"]["title"] == "Other"
+    assert subjects(git_repo)[0] == "docs: edit T01"
+    assert saved.headers["ETag"] == client.get(url, headers=auth).headers["ETag"]
+    assert client.put(url, headers=headers, json=body).status_code == 412
+
+    headers["If-Match"] = saved.headers["ETag"]
+    body["meta"]["status"] = "draft"
+    refused = client.put(url, headers=headers, json=body)
+    message = "T01 is approved and in the repository; edit it instead"
+    assert (refused.status_code, refused.json()["error"]["message"]) == (409, message)
 
 
 def test_a_project_that_cannot_be_read_says_so_and_others_load(

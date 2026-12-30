@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
+from spoolhq.services.projects import edit_lock
 from spoolhq.services.scheduler.create import (
     NO_UI,
     UiScreens,
@@ -16,14 +17,21 @@ from spoolhq.services.scheduler.errors import TicketEditError, TicketLockedError
 from spoolhq.services.scheduler.graph import validate_plan
 from spoolhq.services.scheduler.schedule import waiting_on
 from spoolhq.services.tickets import (
+    LOCAL_FIELDS,
     TICKET_STATUSES,
     Ticket,
     TicketMeta,
+    TicketState,
     TicketStatus,
+    check_stays_approved,
+    commit_ticket,
+    is_changed,
     list_tickets,
     load_ticket,
     parse_done_when,
+    parse_ticket,
     project_run_data,
+    render_approved,
     save_ticket,
 )
 from spoolhq.services.tickets.errors import source_name
@@ -145,17 +153,50 @@ def edit_ticket(
     when" items, or changed screens aren't in ``known`` (TicketEditError
     naming the field); nothing is written then. Only what the edit changes is checked, so an
     old ticket can still be fixed one part at a time. The caller holds the project's edit
-    lock; an approved ticket in the repository shares its state file with the others, so
-    ``tickets_lock`` is taken for it too."""
+    lock. An approved ticket in the repository is changed with a commit there; a new status
+    or tracker reference comes after it, in the state file."""
     ticket = load_ticket(project, ticket_id, projects_dir=projects_dir)
+    before = (ticket.meta.status, ticket.meta.tracker_ref)
+    _apply_edit(project, ticket, meta, body, projects_dir=projects_dir, known=known)
     if not ticket.approved:
-        return _edit(project, ticket, meta, body, projects_dir=projects_dir, known=known)
-    with tickets_lock(project_run_data(project, projects_dir=projects_dir)):
-        ticket = load_ticket(project, ticket_id, projects_dir=projects_dir)
-        return _edit(project, ticket, meta, body, projects_dir=projects_dir, known=known)
+        save_ticket(project, ticket, projects_dir=projects_dir)
+        return ticket
+    if is_changed(ticket):
+        commit_ticket(project, ticket, render_approved(ticket), projects_dir=projects_dir)
+    if (meta.status, meta.tracker_ref) != before:
+        with tickets_lock(project_run_data(project, projects_dir=projects_dir)):
+            now = load_ticket(project, ticket_id, projects_dir=projects_dir)
+            _check_unlocked(now)  # it may have started during the commit
+            check_transition(now, meta.status, _others(project, ticket_id, projects_dir))
+            now.meta.status, now.meta.tracker_ref = meta.status, meta.tracker_ref
+            save_ticket(project, now, projects_dir=projects_dir)
+    return load_ticket(project, ticket_id, projects_dir=projects_dir)
 
 
-def _edit(
+def save_ticket_text(
+    project: str, opened: Ticket, text: str, *, projects_dir: Path, known: UiScreens = NO_UI
+) -> None:
+    """Commit ``text`` as the file of an approved ticket in the repository, with the checks of
+    ``edit_ticket``. ``opened`` is the ticket that ``text`` was made from."""
+    with edit_lock(project_run_data(project, projects_dir=projects_dir)):
+        ticket = load_ticket(project, opened.id, projects_dir=projects_dir)
+        state = TicketState.model_validate(ticket.meta.model_dump(include={*LOCAL_FIELDS}))
+        new = parse_ticket(text, opened.file_name, state)
+        _apply_edit(project, ticket, new.meta, new.body, projects_dir=projects_dir, known=known)
+        commit_ticket(project, opened, text, projects_dir=projects_dir)
+
+
+def _check_unlocked(ticket: Ticket) -> None:
+    if ticket.meta.status in LOCKED:
+        raise TicketLockedError(f"{ticket.id} is locked while {LOCKED[ticket.meta.status]}")
+
+
+def _others(project: str, ticket_id: str, projects_dir: Path) -> list[Ticket]:
+    listing = list_tickets(project, projects_dir=projects_dir)
+    return [ticket for ticket in listing.tickets if ticket.id != ticket_id]
+
+
+def _apply_edit(
     project: str,
     ticket: Ticket,
     meta: TicketMeta,
@@ -163,13 +204,12 @@ def _edit(
     *,
     projects_dir: Path,
     known: UiScreens,
-) -> Ticket:
+) -> None:
+    """Check the edit and make it in ``ticket``, which isn't saved."""
     ticket_id = ticket.id
-    if ticket.meta.status in LOCKED:
-        raise TicketLockedError(f"{ticket_id} is locked while {LOCKED[ticket.meta.status]}")
-    plan = [
-        t for t in list_tickets(project, projects_dir=projects_dir).tickets if t.id != ticket_id
-    ]
+    _check_unlocked(ticket)
+    check_stays_approved(ticket, meta.status)
+    plan = _others(project, ticket_id, projects_dir)
     if meta.status != ticket.meta.status:
         check_transition(ticket, meta.status, plan)
     deps_changed = meta.depends_on != ticket.meta.depends_on
@@ -191,5 +231,3 @@ def _edit(
     for problem in validate_plan([*plan, ticket]) if deps_changed else []:
         if problem.code == "cycle" and ticket_id in problem.ticket_ids:
             raise TicketEditError(problem.message, "meta.depends_on")
-    save_ticket(project, ticket, projects_dir=projects_dir)
-    return ticket

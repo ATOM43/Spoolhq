@@ -7,9 +7,10 @@ from spoolhq.services.projects.agent_settings import (
     Role,
     RoleSettings,
 )
+from spoolhq.services.projects.change import change_plan, check_change
 from spoolhq.services.projects.errors import (
     PLAN_DIR,
-    PlanReadOnly,
+    PlanStays,
     ProjectError,
     ProjectValidationError,
     split_error,
@@ -46,6 +47,7 @@ from spoolhq.services.projects.model import (
     Tracker,
 )
 from spoolhq.services.projects.plan import Plan, has_spec, open_plan, plan_in, spec_text
+from spoolhq.services.projects.two_files import shared_change
 from spoolhq.services.projects.workspace import (
     InitResult,
     init_project,
@@ -53,6 +55,7 @@ from spoolhq.services.projects.workspace import (
     parse_project,
     project_repo,
     save_project,
+    save_spec,
     template_description,
 )
 
@@ -78,7 +81,7 @@ __all__ = [
     "NO_TEST_COMMAND",
     "PLAN_DIR",
     "Plan",
-    "PlanReadOnly",
+    "PlanStays",
     "Project",
     "Role",
     "RoleSettings",
@@ -87,6 +90,8 @@ __all__ = [
     "TICKETS_DIR",
     "TemplateInfo",
     "Tracker",
+    "change_plan",
+    "check_change",
     "has_spec",
     "hide_workspace",
     "init_project",
@@ -101,6 +106,8 @@ __all__ = [
     "project_repo",
     "run_data_dir",
     "save_project",
+    "save_spec",
+    "shared_change",
     "spec_text",
     "split_error",
     "template_description",

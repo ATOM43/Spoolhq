@@ -281,7 +281,7 @@ def test_unexpected_splice_falls_back_to_full_render(
 ) -> None:
     tickets = make_project(projects_dir, {FILE_NAME: ticket_text().replace("\n", "\r\n")})
     ticket = load_ticket("demo", "T04", projects_dir=projects_dir)
-    monkeypatch.setattr(ticket_document, "_splice", lambda text, changes: "id: [broken\n")
+    monkeypatch.setattr(ticket_document, "_splice", lambda text, changes, drop: "id: [broken\n")
     ticket.meta.status = "done"
     save_ticket("demo", ticket, projects_dir=projects_dir)
     raw = (tickets / FILE_NAME).read_bytes().decode("utf-8")

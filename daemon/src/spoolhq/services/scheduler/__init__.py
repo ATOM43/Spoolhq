@@ -63,6 +63,7 @@ from spoolhq.services.scheduler.transitions import (
     check_transition,
     edit_ticket,
     parse_status,
+    save_ticket_text,
 )
 
 __all__ = [
@@ -104,6 +105,7 @@ __all__ = [
     "next_ready",
     "parse_status",
     "remaining_hours",
+    "save_ticket_text",
     "screen_problems",
     "summary",
     "ticket_files_lock",

@@ -6,13 +6,13 @@ from collections.abc import Collection, Mapping
 from typing import Any
 
 from pydantic import ValidationError
+from ruamel.yaml.comments import CommentedMap
 
 from spoolhq.services.projects import yaml_io
 from spoolhq.services.projects.committed import CommittedPlan
 from spoolhq.services.projects.errors import (
     FILE_NAME,
     SHARED_FILE,
-    PlanReadOnly,
     ProjectError,
     ProjectValidationError,
     format_errors,
@@ -116,16 +116,32 @@ def load(name: str, local: dict[str, Any], plan: Plan) -> Project:
         raise ProjectValidationError(format_errors(exc, Project)) from exc
 
 
-def local_part(project: Project, plan: Plan) -> dict[str, Any]:
-    """The settings of ``project`` that belong in the workspace's file. PlanReadOnly when a
-    shared one differs from the repository's."""
+def shared_problems(name: str, plan: Plan) -> list[str]:
+    """What is wrong with the shared settings, or with the plan as a whole."""
+    return _shared(name, plan)[1]
+
+
+def shared_change(project: Project, plan: Plan) -> dict[str, bytes]:
+    """The shared file with the settings of ``project``, for ``change_plan``; empty when every
+    shared setting is as it was. Comments, key order and line endings stay."""
     data, problems = _shared(project.name, plan)
-    if problems:
+    if problems or plan.committed is None:
         raise ProjectValidationError(problems)
     now = Project.model_validate(
         {**_stand_ins(project.name, plan), **data}, context={SKIP_REPO_CONTEXT: True}
     )
     before, after = (without(p.model_dump(mode="json"), LOCAL_KEYS) for p in (now, project))
-    if before != after:
-        raise PlanReadOnly
+    if before == after:
+        return {}
+    text = (plan.committed.read(FILE_NAME) or b"").decode("utf-8")
+    doc = yaml_io.parse(text.replace("\r\n", "\n"), SHARED_FILE, untrusted=True)
+    if not isinstance(doc, CommentedMap):
+        doc = CommentedMap()
+    yaml_io.merge(doc, without(project.model_dump(mode="json", exclude_unset=True), LOCAL_KEYS))
+    dumped = yaml_io.dump(doc)
+    return {FILE_NAME: dumped.replace("\n", "\r\n" if "\r\n" in text else "\n").encode("utf-8")}
+
+
+def local_part(project: Project) -> dict[str, Any]:
+    """The settings of ``project`` that belong in the workspace's file."""
     return without(project.model_dump(mode="json", exclude_unset=True), SHARED_KEYS)

@@ -2,15 +2,16 @@
 machine, drafts in the workspace (T136)."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
 
 from spoolhq.services.git import runner as git_runner
-from spoolhq.services.planner import PlannerError, approve_plan
-from spoolhq.services.projects import committed
+from spoolhq.services.projects import committed, edit_lock
 from spoolhq.services.scheduler import (
     NewTicket,
+    TicketLockedError,
     apply_transition,
     create_ticket,
     edit_ticket,
@@ -19,12 +20,12 @@ from spoolhq.services.scheduler import (
 from spoolhq.services.tickets import (
     TicketError,
     TicketValidationError,
+    commit_ticket,
     list_tickets,
     load_ticket,
     save_ticket,
     ticket_with_etag,
 )
-from spoolhq.services.tickets.editor import start_edit
 from tests.conftest import patch_module, run_git
 from tests.repo_plan import (
     LINK,
@@ -37,7 +38,6 @@ from tests.repo_plan import (
     ticket_text,
 )
 
-READ_ONLY = "Changing a plan in the repository isn't supported yet"
 STATE = Path(".spoolhq") / "ticket-state.json"
 
 
@@ -55,9 +55,9 @@ def workspace(git_repo: Path, projects_dir: Path, monkeypatch: pytest.MonkeyPatc
     return make_repo_project(git_repo, projects_dir, files)
 
 
-def draft(workspace: Path, name: str, status: str = "draft") -> None:
+def draft(workspace: Path, name: str, status: str = "draft", more: str = "") -> None:
     ticket_id = name.split("-")[0]
-    text = ticket_text(ticket_id, extra=f"status: {status}\n")
+    text = ticket_text(ticket_id, extra=f"status: {status}\n") + more
     (workspace / "tickets" / name).write_text(text, encoding="utf-8", newline="\n")
 
 
@@ -161,7 +161,7 @@ def test_an_approved_file_may_not_say_what_is_local(
 
 
 def test_the_same_id_as_draft_and_approved_names_both(workspace: Path, projects_dir: Path) -> None:
-    draft(workspace, "T01-other.md")
+    draft(workspace, "T01-other.md", more="- [ ] It waves\n")
     names = ".spoolhq/tickets/T01-greet.md, tickets/T01-other.md"
     assert invalid(projects_dir) == {"T01-other.md": [f"more than one file for T01: {names}"]}
     listing = list_tickets("demo", projects_dir=projects_dir)
@@ -294,34 +294,112 @@ def test_a_draft_can_be_edited(workspace: Path, projects_dir: Path) -> None:
     assert load_ticket("demo", "T05", projects_dir=projects_dir).meta.title == "Better"
 
 
-@pytest.mark.parametrize(
-    "change", ["title", "body", "to draft", "in the editor", "draft to ready", "approve"]
-)
-def test_a_change_to_the_plan_is_refused_and_changes_nothing(
+def edit(projects_dir: Path, ticket_id: str = "T01", body: str = "", **meta: object) -> None:
+    ticket = load_ticket("demo", ticket_id, projects_dir=projects_dir)
+    new = ticket.meta.model_copy(update=meta)
+    edit_ticket("demo", ticket_id, new, ticket.body + body, projects_dir=projects_dir)
+
+
+def last_commit(repo: Path) -> tuple[str, list[str]]:
+    """Its message and files."""
+    out = run_git(repo, "show", "--format=%B%x00", "--name-only", "main")
+    message, _, files = out.partition("\0")
+    return message.strip(), files.split()
+
+
+@pytest.mark.parametrize("change", ["title", "body", "both"])
+def test_an_edit_is_one_commit_of_that_file(
+    workspace: Path, git_repo: Path, projects_dir: Path, change: str
+) -> None:
+    text = ticket_text("T01").replace("phase: 2\n", "phase: 2   # mine\n").replace("\n", "\r\n")
+    tip = commit_plan(git_repo, {"tickets/T01-greet.md": text})
+    evil = "Greet\nCo-authored-by: Eve <eve@example.invalid>"
+    body = "" if change == "title" else "- [ ] It waves\r\n"
+    edit(projects_dir, body=body, **({} if change == "body" else {"title": evil}))
+    assert run_git(git_repo, "rev-parse", "main^").strip() == tip
+    assert last_commit(git_repo) == ("docs: edit T01", [".spoolhq/tickets/T01-greet.md"])
+    ticket = load_ticket("demo", "T01", projects_dir=projects_dir)
+    assert ticket.meta.title == ("Greet T01" if change == "body" else evil)
+    assert "phase: 2   # mine\r\n" in ticket.source and "status" not in ticket.source
+    assert ticket.body.endswith(body or "says hello\r\n") and "\n" not in ticket.source.replace(
+        "\r\n", ""
+    )
+    assert run_git(git_repo, "status", "--porcelain") == ""
+    assert not (workspace / STATE).exists()
+    commit = run_git(git_repo, "rev-parse", "main")
+    edit(projects_dir)  # the same again
+    assert run_git(git_repo, "rev-parse", "main") == commit
+
+
+def test_a_new_status_or_reference_stays_out_of_the_commit(
+    workspace: Path, git_repo: Path, projects_dir: Path
+) -> None:
+    apply_transition("demo", "T01", "running", projects_dir=projects_dir)
+    apply_transition("demo", "T01", "blocked", projects_dir=projects_dir)
+    tip = run_git(git_repo, "rev-parse", "main")
+    edit(projects_dir, status="ready")
+    assert run_git(git_repo, "rev-parse", "main") == tip
+    edit(projects_dir, title="Better", tracker_ref="task-1")
+    assert run_git(git_repo, "rev-parse", "main^") == tip
+    ticket = load_ticket("demo", "T01", projects_dir=projects_dir)
+    assert (ticket.meta.title, ticket.meta.status) == ("Better", "ready")
+    assert ticket.meta.tracker_ref == "task-1" and "task-1" not in ticket.source
+
+
+@pytest.mark.parametrize("change", ["back to draft", "edit to draft", "draft to ready", "running"])
+def test_what_is_refused_changes_nothing(
     workspace: Path, git_repo: Path, projects_dir: Path, change: str
 ) -> None:
     draft(workspace, "T05-idea.md")
-    apply_transition("demo", "T02", "ready", projects_dir=projects_dir)
+    if change == "running":
+        apply_transition("demo", "T01", "running", projects_dir=projects_dir)
     before, tip = snapshot(workspace, git_repo), run_git(git_repo, "rev-parse", "main")
-    ticket = load_ticket("demo", "T01", projects_dir=projects_dir)
-    with pytest.raises((TicketError, PlannerError)) as caught:
-        if change == "title":
-            meta = ticket.meta.model_copy(update={"title": "x"})
-            edit_ticket("demo", "T01", meta, ticket.body, projects_dir=projects_dir)
-        elif change == "body":
-            body = ticket.body + "- [ ] more\n"
-            edit_ticket("demo", "T01", ticket.meta, body, projects_dir=projects_dir)
-        elif change == "to draft":
+    message = "^T01 is approved and in the repository; edit it instead$"
+    with pytest.raises((TicketError, TicketLockedError)) as caught:
+        if change == "back to draft":
             apply_transition("demo", "T01", "draft", projects_dir=projects_dir)
-        elif change == "in the editor":
-            start_edit("demo", "T01", projects_dir=projects_dir, environ={"EDITOR": "none"})
+        elif change == "edit to draft":
+            edit(projects_dir, title="x", status="draft")
         elif change == "draft to ready":
+            message = "^T05 is a draft; approving the plan makes it ready$"
             apply_transition("demo", "T05", "ready", projects_dir=projects_dir)
         else:
-            approve_plan("demo", projects_dir=projects_dir)
-    assert str(caught.value) == READ_ONLY
+            message = "^T01 is locked while running$"
+            edit(projects_dir, title="x")
+    assert re.search(message, str(caught.value))
     assert snapshot(workspace, git_repo) == before
     assert run_git(git_repo, "rev-parse", "main") == tip
+
+
+def test_an_edit_that_could_not_be_read_again_is_never_committed(
+    workspace: Path, git_repo: Path, projects_dir: Path
+) -> None:
+    before, tip = snapshot(workspace, git_repo), run_git(git_repo, "rev-parse", "main")
+    with pytest.raises(TicketError, match=r"T01-greet.md: is over 1 MB"):
+        edit(projects_dir, body="x" * (1024 * 1024))
+    assert snapshot(workspace, git_repo) == before
+    assert run_git(git_repo, "rev-parse", "main") == tip
+    # Someone's second T01 must not be joined by an edit of the first.
+    commit_plan(git_repo, {"tickets/T07-seven.md": ticket_text("T07")})
+    text = ticket_text("T07").encode("utf-8")
+    opened = load_ticket("demo", "T07", projects_dir=projects_dir)
+    commit_plan(git_repo, {"tickets/T07-also.md": text})
+    with edit_lock(workspace), pytest.raises(TicketError, match="more than one file for T07"):
+        commit_ticket("demo", opened, opened.source + "- [ ] x\n", projects_dir=projects_dir)
+
+
+def test_a_leftover_draft_counts_for_nothing_and_goes_at_the_next_change(
+    workspace: Path, git_repo: Path, projects_dir: Path
+) -> None:
+    left = ticket_text("T01", extra="tracker_ref: t-1\nstatus: draft\n").replace("\n", "\r\n")
+    path = workspace / "tickets" / "T01-greet.md"
+    path.write_bytes(left.encode("utf-8"))
+    draft(workspace, "T05-idea.md")
+    assert statuses(projects_dir) == {"T01": "ready", "T02": "ready", "T05": "draft"}
+    assert load_ticket("demo", "T01", projects_dir=projects_dir).approved and path.exists()
+    edit(projects_dir, title="Better")  # after this it would be another ticket
+    assert statuses(projects_dir) == {"T01": "ready", "T02": "ready", "T05": "draft"}
+    assert not path.exists() and (workspace / "tickets" / "T05-idea.md").exists()
 
 
 def test_a_status_edit_takes_the_lock_of_every_process(workspace: Path, projects_dir: Path) -> None:
