@@ -197,8 +197,11 @@ def commit_paths(repo: Path, paths: Sequence[str], message: str) -> str:
         return commit(repo, message, only=spec)
 
 
-def conclude_merge(worktree: Path, message: str) -> str:
-    _git(worktree, "add", "-A")
+def conclude_merge(worktree: Path, message: str, *, without: str | None = None) -> str:
+    """Commit the merge in progress with everything in the worktree. Of the folder ``without``
+    only what the merge itself staged is in it."""
+    left_out = ["--", ".", f":(top,exclude,icase){without}"] if without else []
+    _git(worktree, "add", "-A", *left_out)
     return commit(worktree, message)
 
 

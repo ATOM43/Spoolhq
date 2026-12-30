@@ -6,6 +6,9 @@ from pathlib import Path
 from typing import Any
 
 from spoolhq.services.projects import init_project
+from spoolhq.services.projects.model import LOCAL_KEYS, SHARED_KEYS
+from spoolhq.services.projects.two_files import without
+from spoolhq.services.projects.yaml_io import parse, to_plain
 from tests.conftest import run_git, set_identity
 
 REPO_PLAN_ENV = "SPOOLHQ_DEV_REPO_PLAN"
@@ -81,3 +84,21 @@ def snapshot(*folders: Path) -> dict[str, bytes]:
         for path in sorted(folder.rglob("*"))
         if path.is_file() and ".git" not in path.parts and not path.name.startswith(skipped)
     }
+
+
+def move_into_repo(workspace: Path, repo: Path) -> None:
+    """Give a project with its plan on the machine the same plan in the repository: ready
+    tickets become approved ones, drafts stay."""
+    data = to_plain(parse((workspace / "project.yaml").read_text(encoding="utf-8")))
+    shared = without(data, LOCAL_KEYS)
+    files: dict[str, str | bytes | None] = {"project.yaml": json.dumps(shared, indent=2) + "\n"}
+    spec = workspace / "CONTEXT.md"
+    files["CONTEXT.md"] = spec.read_bytes()
+    spec.unlink()
+    for path in sorted((workspace / "tickets").glob("*.md")):
+        text = path.read_bytes().decode("utf-8")
+        if "\nstatus: ready\n" in text:
+            files[f"tickets/{path.name}"] = text.replace("\nstatus: ready\n", "\n")
+            path.unlink()
+    write_local(workspace, {**without(data, SHARED_KEYS), "plan": "repository"})
+    commit_plan(repo, files)

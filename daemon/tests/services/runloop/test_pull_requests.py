@@ -17,9 +17,10 @@ from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runloop import Delivery, GitHubPoller, RunLoop, RunLoopError, ticket_runs
 from spoolhq.services.runs import RunLog, RunRegistry, RunStatus, last_integration
 from spoolhq.services.tickets import load_ticket, save_ticket
-from tests.conftest import GITHUB_URL, commit_file, make_github_remote, run_git
-from tests.services.runloop.conftest import LoopFactory, ManualClock, Transcripts
+from tests.conftest import GITHUB_URL, commit_file, fake_tool_cmd, make_github_remote, run_git
+from tests.services.runloop.conftest import PASSING, LoopFactory, ManualClock, Transcripts
 from tests.services.runloop.test_integration import hooked
+from tests.services.runloop.test_repair import FORMAT_FAILING
 from tests.services.runloop.test_resolver import ITEM_EDIT, REASONS, REJECT, answer
 from tests.services.runloop.test_unattended import configure
 
@@ -278,6 +279,39 @@ def test_requested_changes_start_an_attempt_that_pushes_to_the_same_branch(
     assert poller.sync("demo") == [f"T01: PR #1 merged as {merge[:7]}; tagged ticket/T01"]
     assert status(projects_dir) == "done"
     assert git(repo, "show", "main:hello.py") == "greeting = 1"
+
+
+@pytest.mark.integration
+def test_a_formatters_change_to_the_plan_never_reaches_the_pull_request(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    fake: FakeGitHub,
+    token: str,
+    clock: ManualClock,
+    registry: RunRegistry,
+    bare: Path,
+    projects_dir: Path,
+) -> None:
+    settings = load_project("demo", projects_dir=projects_dir)
+    settings.commands.format = fake_tool_cmd("append", ".spoolhq")  # a file by that name
+    settings.commands.format_check = fake_tool_cmd("pass")
+    save_project(settings, projects_dir=projects_dir)
+    loop, _ = make_loop(
+        [transcripts.implement(), transcripts.implement({"hello.py": "y = 1\n"})],
+        [transcripts.review("approve"), transcripts.review("approve")],
+        gates=[PASSING, FORMAT_FAILING, PASSING],
+        integrator=Delivery(clock=clock, github=fake.client),
+    )
+    loop.start("demo", "next")
+    loop.wait("demo")
+    first = git(bare, "rev-parse", BRANCH)
+    fake.request_changes(1, "Rename x.", [])
+    GitHubPoller(loop, registry, github=fake.client, clock=clock).sync("demo")
+    loop.wait("demo")
+    run = log_of(registry).list_runs()[0]
+    assert run.status is RunStatus.BLOCKED
+    assert "refusing to push a change to the plan: .spoolhq" in (run.reason or "")
+    assert git(bare, "rev-parse", BRANCH) == first
 
 
 @pytest.mark.integration

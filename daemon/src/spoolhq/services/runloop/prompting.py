@@ -161,7 +161,7 @@ def previous_attempt(
     elif gates.get("refused"):
         note = (
             f"SpoolHQ refused your last attempt: {gates['stopped']}. Your changes so far are "
-            "committed; continue from them, undo any change you made to the notes files, and "
+            "committed; continue from them, undo what it was refused for, and "
             "end with the run note."
         )
     elif "stopped" in gates:

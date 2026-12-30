@@ -36,16 +36,13 @@ from spoolhq.services.git import (
     fetch,
     is_ancestor,
     is_junk,
-    is_secret,
     merge_in,
     operation_in_progress,
-    outside_symlinks,
     push_tag,
     restore_branch,
     stage,
     start_squash,
     tag_exists,
-    too_large,
     tracked_in,
     undo_merge,
     unstage,
@@ -59,10 +56,11 @@ from spoolhq.services.notes import (
     notes_problems,
     write_notes,
 )
-from spoolhq.services.projects import Project
+from spoolhq.services.projects import PLAN_DIR, Project
 from spoolhq.services.runloop.approval import approval_message, decide, read_artifact
 from spoolhq.services.runloop.artifacts import stored_problems
 from spoolhq.services.runloop.gitlink import check_worktree, sweep
+from spoolhq.services.runloop.guards import refused_change
 from spoolhq.services.runloop.integrator import IntegrationResult, IntegrationStatus
 from spoolhq.services.runloop.kept import forget
 from spoolhq.services.runloop.model import Merged, RunContext
@@ -263,7 +261,8 @@ class LocalIntegrator:
                 f"merge conflict with main in: {', '.join(merged.conflicts)}",
             )
         if merged.changed:
-            conclude_merge(path, f"spool: merge {branch} into {ctx.worktree.branch}")
+            message = f"spool: merge {branch} into {ctx.worktree.branch}"
+            conclude_merge(path, message, without=PLAN_DIR)
             approved = ctx.run_log.list_attempts(ctx.run.id)[-1]
             try:
                 gate_run = run_gates(ctx, approved, f"{tid} · integrate")
@@ -304,21 +303,11 @@ class LocalIntegrator:
             )
             listed = ", ".join(junk[:5]) + (f" and {len(junk) - 5} more" if len(junk) > 5 else "")
             ctx.phase("integrate", f"{tid} · integrate · left out build files: {listed}")
-        if secrets := [p for p in kept if is_secret(p)]:
+        if refused := refused_change(path, main_sha, kept):
             self._abandon(ctx, journal, restore=True)
-            message = f"refusing to commit likely secrets: {', '.join(secrets)}"
-            return _result(IntegrationStatus.FAILED, message)
-        if links := outside_symlinks(path, main_sha):
-            self._abandon(ctx, journal, restore=True)
-            link, target = links[0]
-            message = (
-                f"refusing to commit a symlink that points outside the repo: {link} -> {target}"
-            )
-            return _result(IntegrationStatus.FAILED, message)
-        if big := too_large(path, kept):
-            self._abandon(ctx, journal, restore=True)
-            message = f"file too large to commit: {big[0]} ({big[1] / 2**20:.1f} MB)"
-            return _result(IntegrationStatus.FAILED, message)
+            if branch_sha(project.repo_path, branch) != main_sha:
+                return None  # what looks like the ticket's may be main's: merged in just now
+            return _result(IntegrationStatus.FAILED, refused)
         # The policy sees exactly what would land, less the notes SpoolHQ writes.
         ctx.step("policy", "running")
         mode = decide(ctx, main_sha)

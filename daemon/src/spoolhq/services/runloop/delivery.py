@@ -40,6 +40,7 @@ from spoolhq.services.github import (
     github_token,
 )
 from spoolhq.services.runloop.approval import read_artifact
+from spoolhq.services.runloop.guards import edited_plan
 from spoolhq.services.runloop.integration import Checkpoint, LocalIntegrator, waiting_message
 from spoolhq.services.runloop.integrator import IntegrationResult, IntegrationStatus
 from spoolhq.services.runloop.model import RunContext
@@ -221,6 +222,8 @@ class Delivery(LocalIntegrator):
         project, tid, run = ctx.project, ctx.ticket_id, ctx.run
         repo, remote, branch = project.repo_path, project.git.remote, run.pr_branch
         assert remote is not None and branch is not None  # noqa: S101 - checked by integrate
+        if plan := edited_plan(ctx):  # a formatter's, after the attempt's own check
+            return _failed(f"refusing to push a change to the plan: {', '.join(plan)}")
         sha = run_git(["rev-parse", "HEAD"], ctx.worktree.path).check().stdout.strip()
         try:
             pushed = push(repo, remote, sha, f"refs/heads/{branch}")

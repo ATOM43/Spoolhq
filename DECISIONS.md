@@ -903,3 +903,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 897 · An error about another file than `project.yaml` names that file, also in the app · docs/decisions/projects-tickets.md
 898 · SpoolHQ's own commits are pushed before anything after them counts, also with Always pull request · docs/decisions/git-github.md
 899 · A template that is on GitHub is not taken back there · docs/decisions/git-github.md
+900 · No agent changes `.spoolhq/` in a repository, wherever the project's plan is · docs/decisions/agents.md

@@ -6,10 +6,13 @@ else. ``scripts/check_plan_access.py`` keeps it so.
 """
 
 import logging
+import re
+import unicodedata
 import uuid
+from collections.abc import Iterable
 from pathlib import Path
 
-from spoolhq.services.projects.errors import FILE_NAME, ProjectError
+from spoolhq.services.projects.errors import FILE_NAME, PLAN_DIR, ProjectError
 from spoolhq.services.projects.files import edit_lock
 from spoolhq.services.projects.model import SLUG_RE, SLUG_RULE
 
@@ -17,6 +20,23 @@ logger = logging.getLogger(__name__)
 
 CONTEXT_FILE = "CONTEXT.md"
 TICKETS_DIR = "tickets"
+_SHORT_NAME = re.compile(r"\.?spoolh?~\d+|sp[0-9a-f]{4}~\d+")
+"""What Windows may also call the plan's folder (``SPOOLH~1``)."""
+
+
+def in_plan_dir(path: str) -> bool:
+    """Whether ``path`` in a repository is, or is in, the folder of a plan there, in any
+    spelling that some system takes for it: ``.SpoolHQ/x``, ``.spoolhq./x``."""
+    first = path.replace("\\", "/").split("/", 1)[0]
+    # macOS ignores characters that can't be seen, Windows dots and spaces at the end.
+    seen = "".join(c for c in first if unicodedata.category(c) != "Cf")
+    name = unicodedata.normalize("NFKC", seen).casefold().split(":", 1)[0].rstrip(". ")
+    return name == PLAN_DIR or _SHORT_NAME.fullmatch(name) is not None
+
+
+def plan_files(paths: Iterable[str]) -> list[str]:
+    """Those of ``paths`` that belong to a plan in the repository, sorted."""
+    return sorted(path for path in paths if path and in_plan_dir(path))
 
 
 def project_dir(name: str, projects_dir: Path) -> Path:

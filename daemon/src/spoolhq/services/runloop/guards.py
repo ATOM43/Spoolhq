@@ -1,14 +1,25 @@
 """Checks on what an attempt may touch: agent settings (blocked, a security issue), the
-notes files, acceptance cases and UI spec only SpoolHQ writes (sent back to the agent), and
+plan in ``.spoolhq/``, and the notes files, acceptance cases and UI spec only SpoolHQ writes
+(sent back to the agent), what no merge may bring (``refused_change``), and
 the ticket's changes the built-in gates check. All look at the whole branch against a merge
 base, so main moving meanwhile never counts.
 """
 
+from collections.abc import Sequence
+from pathlib import Path
+
 from spoolhq.services.agents import changed_settings, repo_settings_refusal
 from spoolhq.services.gates import FileChange, case_path
-from spoolhq.services.git import CommitFiles, changed_paths, run_git
+from spoolhq.services.git import (
+    CommitFiles,
+    changed_paths,
+    is_secret,
+    outside_symlinks,
+    run_git,
+    too_large,
+)
 from spoolhq.services.notes import NotesHome, is_notes_path
-from spoolhq.services.projects import Project
+from spoolhq.services.projects import PLAN_DIR, Project, plan_files
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.resolutions import resolver_commits
 from spoolhq.services.runs import Attempt, AttemptStatus
@@ -119,11 +130,35 @@ def edited_cases(ctx: RunContext) -> list[str]:
 
 
 def off_limits(files: CommitFiles, project: Project, home: NotesHome) -> tuple[str, ...]:
-    """What ``edited_notes``, ``edited_cases`` and ``edited_ui_spec`` refuse, for the agents
+    """What the ``edited_…`` functions refuse, for the agents
     that say what to fix (T126); ``files`` is the commit the change starts from."""
     notes = (home.progress, home.decisions, f"{home.progress_dir}/", f"{home.decisions_dir}/")
     ui = (SPEC_FILE, f"{SCREENS_DIR}/") if is_ours(files.read(SPEC_FILE) or "") else ()
-    return (*notes, *ui, f"{project.gates.acceptance_dir.strip('/')}/")
+    return (*notes, *ui, f"{project.gates.acceptance_dir.strip('/')}/", f"{PLAN_DIR}/")
+
+
+def edited_plan(ctx: RunContext) -> list[str]:
+    """The files of the plan in ``.spoolhq/`` that the branch adds, changes, deletes or moves,
+    measured like ``edited_cases``. It holds in every project, wherever its plan is: with the
+    plan on the machine, such files would wait there for the day it moves."""
+    since = f"{merge_base(ctx)}...HEAD"
+    return plan_files(_git(ctx, "diff", "--name-only", "--no-renames", "-z", since).split("\0"))
+
+
+def refused_change(worktree: Path, main_sha: str, files: Sequence[str]) -> str | None:
+    """Why the staged squash on ``main_sha``, which changes ``files``, can't be merged. The
+    last look: what a formatter, a lock command, the resolver or a solved conflict brought in
+    after the attempt's own checks is in it too."""
+    if plan := plan_files(files):
+        return f"refusing to merge a change to the plan: {', '.join(plan)}"
+    if secrets := [path for path in files if is_secret(path)]:
+        return f"refusing to commit likely secrets: {', '.join(secrets)}"
+    if links := outside_symlinks(worktree, main_sha):
+        link, target = links[0]
+        return f"refusing to commit a symlink that points outside the repo: {link} -> {target}"
+    if big := too_large(worktree, files):
+        return f"file too large to commit: {big[0]} ({big[1] / 2**20:.1f} MB)"
+    return None
 
 
 def edited_ui_spec(ctx: RunContext) -> list[str]:
@@ -139,7 +174,9 @@ def edited_ui_spec(ctx: RunContext) -> list[str]:
 
 def protected_edit(ctx: RunContext) -> str | None:
     """Why the attempt goes back to the agent for touching what only SpoolHQ or the user
-    writes (notes files, acceptance cases, the approved UI spec), or ``None``."""
+    writes (the plan, notes files, acceptance cases, the approved UI spec), or ``None``."""
+    if files := edited_plan(ctx):
+        return f"The agent changed the plan: {', '.join(files)}; put them back"
     if files := edited_notes(ctx):
         edited = f"The agent edited notes files: {', '.join(files)}"
         return f"{edited}; put progress and decisions in the run note instead"

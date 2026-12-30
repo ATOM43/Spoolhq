@@ -59,7 +59,7 @@ Every failed attempt gets one class from a closed list, stored in `attempts.fail
 | `agent_error` | the agent crashed, timed out, hit a turn or budget limit, or returned no run note |
 | `usage_limited` | a usage limit (the run pauses) |
 | `provider_overloaded` | the backend reported a provider overload in a structured field (the run pauses; [below](#provider-overload)) |
-| `policy_denied` | the agent was denied a command by policy and the run ended in error, it edited a notes file, an acceptance case or the [approved UI spec](#the-approved-ui-spec), or it added a dependency without an exact version (`unpinned <name>`) |
+| `policy_denied` | the agent was denied a command by policy and the run ended in error, it edited [the plan](#the-plan-in-the-repository), a notes file, an acceptance case or the [approved UI spec](#the-approved-ui-spec), or it added a dependency without an exact version (`unpinned <name>`) |
 | `lockfile_edited` | the attempt's commits touched a lockfile, which only the `lock` command writes (identifiers: the lockfiles) |
 | `merge_conflict` | a conflict retry left conflicts unresolved (identifiers: the files) |
 | `unknown` | anything else |
@@ -95,6 +95,17 @@ What changes by itself is replaced first:
 Expected and actual values stay: in a line that holds one (`left:`, `right:`, `expected …`, `assert …`, `- …`, `+ …`), durations, times and line numbers are left alone. Test names are compared as they are.
 
 A failure without gate output (a review, an agent error, a policy denial, a lockfile, a merge conflict) has no `detail`, and its fingerprint alone decides. A gate failure stored before T127 has none either, so it never counts as the same as a newer one. The [block resolver](#the-block-resolver) acts once per failure in the same sense: the same fingerprint and, for a gate failure, the same `detail` (T129).
+
+## The plan in the repository
+
+No agent changes `.spoolhq/` in the repository's root. That holds in every project, also when [its plan is on this machine](project-yaml.md#a-plan-in-the-repository-two-files). An attempt that adds, changes, deletes or moves something there goes back with `The agent changed the plan: <files>; put them back`.
+
+- Only changes since the merge base with the default branch count, so a plan commit that a merge brought in is never the agent's. Throwing it away while solving a conflict is.
+- Every spelling that some system takes for the folder counts: `.SpoolHQ/`, `.spoolhq./`, or with characters that can't be seen.
+- The implementer's prompt says so, and `.spoolhq/` is among the paths that the reviewer and the block resolver know they can't ask for.
+- The [diff guard](integration.md#the-diff-guard) looks again before the merge, for what came in after this check.
+
+A formatter that rewrites Markdown or YAML everywhere would change the plan too, and its tickets then block at the merge. Exclude `.spoolhq/` in its settings, for example in `.prettierignore`.
 
 ## The approved UI spec
 

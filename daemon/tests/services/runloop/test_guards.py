@@ -144,8 +144,8 @@ def test_what_is_off_limits_is_what_the_guards_refuse(git_repo: Path, home: Note
     # A repository's own page by that name is an ordinary file.
     base = commit_file(git_repo, SPEC_FILE, "# Our own\n", "own")
     files = CommitFiles(git_repo, base)
-    assert off_limits(files, project, home) == (*notes, "tests/cases/")
+    assert off_limits(files, project, home) == (*notes, "tests/cases/", ".spoolhq/")
     base = commit_file(git_repo, SPEC_FILE, f"{FIRST_LINE}\n# UI\n", "spec")
     files = CommitFiles(git_repo, base)
     ui = (SPEC_FILE, f"{SCREENS_DIR}/")
-    assert off_limits(files, project, home) == (*notes, *ui, "tests/cases/")
+    assert off_limits(files, project, home) == (*notes, *ui, "tests/cases/", ".spoolhq/")

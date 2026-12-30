@@ -27,6 +27,7 @@ from spoolhq.services.projects.folders import (
     is_name_taken,
     is_project,
     list_workspaces,
+    plan_files,
     run_data_dir,
 )
 from spoolhq.services.projects.model import (
@@ -95,6 +96,7 @@ __all__ = [
     "load_project",
     "open_plan",
     "parse_project",
+    "plan_files",
     "plan_in",
     "project_repo",
     "run_data_dir",
