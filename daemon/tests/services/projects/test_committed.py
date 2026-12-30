@@ -1,0 +1,120 @@
+"""``.spoolhq/`` as it is in the default branch's commit (T136)."""
+
+from pathlib import Path
+
+import pytest
+
+from spoolhq.services.git import runner as git_runner
+from spoolhq.services.planner import PlannerError, approve_plan
+from spoolhq.services.projects import ProjectError
+from spoolhq.services.projects.committed import read_committed
+from tests.conftest import patch_module, run_git, set_identity
+from tests.repo_plan import (
+    LINK,
+    REPO_PLAN_ENV,
+    SUBMODULE,
+    commit_plan,
+    commit_special,
+    make_repo_project,
+    snapshot,
+    ticket_text,
+)
+
+GIT_COMMANDS = ("show-ref", "ls-tree", "cat-file", "rev-parse")
+
+
+@pytest.fixture
+def repo(git_repo: Path) -> Path:
+    set_identity(git_repo)
+    return git_repo
+
+
+def test_only_the_plans_own_files_are_read(repo: Path) -> None:
+    files = {
+        "project.yaml": "limits: {}\n",
+        "CONTEXT.md": "spec\r\n",
+        "tickets/T02-b.md": ticket_text("T02"),
+        "tickets/T01-a.md": ticket_text("T01"),
+    }
+    others = {
+        "tickets/.T03-hidden.md": "x",
+        "tickets/notes.txt": "x",
+        "tickets/old/T04-deep.md": "x",
+        "features/F01-x.md": "x",
+        "bugs/B01-x.md": "x",
+    }
+    commit = commit_plan(repo, {**files, **others})
+    plan = read_committed(repo, "main")
+    assert plan.commit == commit
+    assert plan.files == {name: text.encode() for name, text in files.items()}
+    assert plan.refused == {}
+    assert plan.ticket_names() == ["T01-a.md", "T02-b.md"]
+
+
+@pytest.mark.parametrize(
+    ("content", "why"),
+    [
+        (b"x" * (1024 * 1024 + 1), "is over 1 MB"),
+        (b"ab\xff", "not UTF-8 text (invalid byte at offset 2)"),
+        (LINK, "is a link, and links are not followed"),
+        (SUBMODULE, "is a submodule, which is not read"),
+    ],
+    ids=["large", "not text", "link", "submodule"],
+)
+def test_a_refused_ticket_is_named_and_the_others_are_read(
+    repo: Path, content: bytes | str, why: str
+) -> None:
+    commit_plan(repo, {"tickets/T02-b.md": "fine"})
+    if isinstance(content, bytes):
+        commit_plan(repo, {"tickets/T01-a.md": content})
+    else:
+        commit_special(repo, ".spoolhq/tickets/T01-a.md", content, "../../../secret.md")
+    plan = read_committed(repo, "main")
+    assert plan.ticket_names() == ["T01-a.md", "T02-b.md"]
+    assert plan.problems() == []
+    assert plan.read("tickets/T02-b.md") == b"fine"
+    with pytest.raises(ProjectError) as caught:
+        plan.read("tickets/T01-a.md")
+    assert str(caught.value) == f".spoolhq/tickets/T01-a.md: {why}"
+
+
+def test_a_name_with_a_line_break_is_quoted(repo: Path) -> None:
+    commit_special(repo, ".spoolhq/tickets/T01-a\nb.md", LINK, "x")
+    with pytest.raises(ProjectError) as caught:
+        read_committed(repo, "main").read("tickets/T01-a\nb.md")
+    assert "\n" not in str(caught.value)
+
+
+def test_a_hundred_tickets_take_three_git_calls_and_then_one(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commit_plan(repo, {"project.yaml": ""})
+    read_committed(repo, "main")  # git's folder is asked for once per process and repository
+    commit_plan(repo, {f"tickets/T{n}-x.md": ticket_text(f"T{n}") for n in range(10, 110)})
+    calls: list[str] = []
+    real = git_runner.subprocess.run
+
+    def counting(command: list[str], **kwargs: object) -> object:
+        calls.append(next(arg for arg in command if arg in GIT_COMMANDS))
+        return real(command, **kwargs)  # type: ignore[call-overload]
+
+    patch_module(monkeypatch, git_runner, "subprocess", run=counting)
+    assert len(read_committed(repo, "main").ticket_names()) == 100
+    assert calls == ["show-ref", "ls-tree", "cat-file"]
+    calls.clear()
+    assert len(read_committed(repo, "main").ticket_names()) == 100
+    assert calls == ["show-ref"]
+
+
+def test_approving_is_refused_before_anything_is_written(
+    git_repo: Path, projects_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(REPO_PLAN_ENV, "1")
+    workspace = make_repo_project(git_repo, projects_dir, {"project.yaml": ""})
+    text = ticket_text("T01", extra="status: draft\n")
+    (workspace / "tickets" / "T01-a.md").write_text(text, encoding="utf-8", newline="\n")
+    before, tip = snapshot(workspace, git_repo), run_git(git_repo, "rev-parse", "main")
+    with pytest.raises(PlannerError, match="Changing a plan in the repository isn't supported"):
+        approve_plan("demo", projects_dir=projects_dir)
+    assert snapshot(workspace, git_repo) == before
+    assert run_git(git_repo, "rev-parse", "main") == tip

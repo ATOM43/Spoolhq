@@ -97,6 +97,7 @@ run:
 | `name` | yes | | Slug: `^[a-z0-9][a-z0-9-]{0,62}$` (lowercase letters, digits, hyphens; 1–63 characters). Must match the project's folder name. |
 | `repo` | yes | | Absolute path or a path starting with `~`. Must exist and be a git work tree. |
 | `default_branch` | no | `main` | A branch name (not a revision such as `main~1` or `main@{0}`) that exists in `repo` (with at least one commit). |
+| `plan` | no | `machine` | Where the plan lives: `machine`, or `repository` for `.spoolhq/` in the repository ([two files](#a-plan-in-the-repository-two-files)). Never written unless it is set. In development: `repository` is refused with "A plan in the repository isn't supported yet" unless `SPOOLHQ_DEV_REPO_PLAN=1` is set. |
 | `template.name` | with `template` | | The template's `name` from its `spoolhq-template.yaml`. The whole `template` block is written by `spool init --template` ([templates](templates.md)). |
 | `template.source` | with `template` | | What `--template` was given: a built-in name, a local folder or a git URL. |
 | `template.ref` | no | | The resolved commit for a git template (or a local git work tree), SpoolHQ's version for a built-in; left out for a plain folder. |
@@ -210,6 +211,22 @@ Every problem is reported at once, one line each, as `project.yaml: <dotted.path
 | Duplicate key | `project.yaml: line 2, column 1: found duplicate key "name" with value "again" (original value: "demo")` |
 
 `spool init` and `POST /api/projects` check the request first and report the first problem with its request field, for example `error: repo_path: Not a git repository` ([creating a project](api.md#creating-a-project)). They create nothing unless every check passes.
+
+## A plan in the repository: two files
+
+With `plan: repository`, two files make up the settings. What everyone shares is in `.spoolhq/project.yaml` in the repository; what names something on this machine, loosens its safety or sends data somewhere stays in the workspace's `project.yaml`:
+
+| In the repository (`.spoolhq/project.yaml`) | Only on the machine (the workspace's `project.yaml`) |
+| --- | --- |
+| `template`, `commands`, `limits`, `merge_policy`, `context`, `notes`, and `gates` without `sandbox` | `name`, `repo`, `default_branch`, `plan`, `agents`, `run`, `git`, `tracker`, `gates.sandbox` |
+
+The list is `SHARED_KEYS` and `LOCAL_KEYS` in `services/projects/model.py`; a test fails when a new setting is in neither.
+
+- A key in the wrong file is an error, never ignored: `.spoolhq/project.yaml: agents: belongs only on this machine`, or `project.yaml: limits: belongs in the repository's .spoolhq/project.yaml`. The problems of both files are listed together.
+- The shared file and `CONTEXT.md` are read from the commit at the tip of `default_branch`. An uncommitted edit, another checked-out branch or an agent's worktree changes nothing. Without a file, its defaults hold.
+- The texts are untrusted. A link, a submodule, a file over 1 MB and text that isn't UTF-8 are refused with their path, for example `.spoolhq/CONTEXT.md: is a link, and links are not followed`. The shared file may not use YAML aliases.
+- Local settings can be saved. Saving a shared one, the spec or `plan` itself, approving a plan and applying a template are refused with "Changing a plan in the repository isn't supported yet", before anything is written.
+- Tickets still come from the workspace ([T150](plan/T150-approved-tickets-come-from-the-repository.md)).
 
 ## How the file is read and written
 

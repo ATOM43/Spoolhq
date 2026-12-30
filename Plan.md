@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **144 tickets in 6 phases, about 399 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **145 tickets in 6 phases, about 401 hours** for one developer.
 
 **What v1 includes**
 
@@ -195,7 +195,7 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T134](docs/plan/T134-the-plan-covers-the-whole-task.md) | The plan covers the whole task and proves it with real values | 5 Release | T133 | 4 |
 | [T135](docs/plan/T135-the-planner-says-what-it-understood.md) | The planner says what it understood, and sizes tickets by lines | 5 Release | T134 | 3 |
 | [T136](docs/plan/T136-the-plan-has-one-layout.md) | The plan has one layout, in the repository or on the machine | 5 Release | T135 | 4 |
-| [T137](docs/plan/T137-approving-and-editing-commit-the-plan.md) | Approving and editing commit the plan, and agents can't change it | 5 Release | T136 | 4 |
+| [T137](docs/plan/T137-approving-and-editing-commit-the-plan.md) | Approving and editing commit the plan, and agents can't change it | 5 Release | T150 | 4 |
 | [T138](docs/plan/T138-done-comes-from-git-tags.md) | "Done" comes from git tags | 5 Release | T137 | 3 |
 | [T139](docs/plan/T139-commands-from-a-repository-are-confirmed.md) | Commands from a repository are confirmed, and a project can move its plan | 5 Release | T137 | 3 |
 | [T140](docs/plan/T140-open-project.md) | Open project | 5 Release | T138, T139 | 4 |
@@ -208,11 +208,12 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T147](docs/plan/T147-pictures-of-an-existing-app-for-the-design-run.md) | Pictures of an existing app for the design run | 5 Release | T141, T148 | 3 |
 | [T148](docs/plan/T148-the-reviewer-sees-the-pages.md) | The reviewer sees the pages, and smoke fails on broken ones | 5 Release | T106, T109 | 4 |
 | [T149](docs/plan/T149-small-improvements-and-leftover-faults.md) | Small improvements and leftover faults | 5 Release | T131 | 3.5 |
-|  | **Total** |  |  | **399** |
+| [T150](docs/plan/T150-approved-tickets-come-from-the-repository.md) | Approved tickets come from the repository | 5 Release | T136 | 2 |
+|  | **Total** |  |  | **401** |
 
-Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T47 → T82 → T78 → T84 → T79 → T115 → T101 → T102 → T103 → T111 → T121 → T122 → T123 → T125 → T131 → T132 → T133 → T134 → T135 → T136 → T137 → T138 → T140 → T141 → T143 → T145 → T146 → T26 (110 h).
+Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T47 → T82 → T78 → T84 → T79 → T115 → T101 → T102 → T103 → T111 → T121 → T122 → T123 → T125 → T131 → T132 → T133 → T134 → T135 → T136 → T150 → T137 → T138 → T140 → T141 → T143 → T145 → T146 → T26 (110 h).
 
-Order of work: T136 → T137 → T138 → T139 → (try it on a real project) → T140 → T141 → T142 → T143 → T145 → T146 → T144 → T148 → T147 → T149 → T74 → T53 → T119 → T26.
+Order of work: T136 → T150 → T137 → T138 → T139 → (try it on a real project) → T140 → T141 → T142 → T143 → T145 → T146 → T144 → T148 → T147 → T149 → T74 → T53 → T119 → T26.
 
 ## Phase 0 — Scaffolding
 

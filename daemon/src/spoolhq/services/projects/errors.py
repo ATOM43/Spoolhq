@@ -8,6 +8,9 @@ from pydantic import BaseModel, ValidationError
 from pydantic_core import ErrorDetails
 
 FILE_NAME = "project.yaml"
+PLAN_DIR = ".spoolhq"
+"""A plan in the repository lies in this folder of it."""
+SHARED_FILE = f"{PLAN_DIR}/{FILE_NAME}"
 
 
 class ProjectError(Exception):
@@ -22,9 +25,18 @@ class ProjectValidationError(ProjectError):
         self.errors = errors
 
 
+class PlanReadOnly(ProjectError):
+    """The plan is in the repository, where nothing changes it yet."""
+
+    def __init__(self) -> None:
+        super().__init__("Changing a plan in the repository isn't supported yet")
+
+
 def split_error(line: str) -> tuple[str | None, str]:
     """``project.yaml: a.b: message`` -> ``("a.b", "message")``; ``(None, message)`` for a
-    line about the whole file."""
+    line about the whole file. A line about a file in the repository keeps its name."""
+    if line.startswith(f"{PLAN_DIR}/"):
+        return None, line
     rest = line.removeprefix(f"{FILE_NAME}: ")
     field, sep, message = rest.partition(": ")
     return (field, message) if sep else (None, rest)

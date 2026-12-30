@@ -179,6 +179,7 @@ def apply_stack(
     ``project.yaml``, ``TEMPLATE.md`` and ``setup.json`` are put back. ``setup_ticket`` is
     the ticket that sets a new stack up. The caller holds the project's edit
     lock and has checked ``can_choose``. Raises StackError saying what failed."""
+    open_plan(stack.settings.name, projects_dir=projects_dir).check_writable()
     undo: Undo = []
     new = stack.choice.stack
     setup = Setup.of(new, setup_ticket) if new and setup_ticket else None

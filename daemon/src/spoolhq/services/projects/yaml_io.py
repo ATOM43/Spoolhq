@@ -15,6 +15,7 @@ from typing import Any
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 from ruamel.yaml.error import MarkedYAMLError, YAMLError
+from ruamel.yaml.events import AliasEvent
 
 from spoolhq.services.projects.errors import FILE_NAME, ProjectError
 
@@ -34,17 +35,31 @@ def dumper(*, sequence: int = 4, offset: int = 2) -> YAML:
     return yaml
 
 
-def parse(text: str) -> Any:
-    """Parse YAML text, reporting syntax errors with their line and column."""
+NO_ALIASES = "YAML aliases (*name) aren't allowed here"
+
+
+def has_aliases(text: str) -> bool:
+    """``text`` uses YAML aliases: a few lines of them can stand for more data than fits in
+    memory. Raises YAMLError for a text that isn't YAML."""
+    return "&" in text and any(isinstance(event, AliasEvent) for event in loader().parse(text))
+
+
+def parse(text: str, name: str = FILE_NAME, *, untrusted: bool = False) -> Any:
+    """Parse YAML text of the file ``name``, reporting syntax errors with their line and
+    column. An ``untrusted`` text may have no aliases."""
     try:
+        if untrusted and has_aliases(text):
+            raise ProjectError(f"{name}: {NO_ALIASES}")
         return loader().load(text)
+    except RecursionError as exc:
+        raise ProjectError(f"{name}: nested too deeply") from exc
     except MarkedYAMLError as exc:
         mark = exc.problem_mark or exc.context_mark
         problem = exc.problem or exc.context or "invalid YAML"
         where = f"line {mark.line + 1}, column {mark.column + 1}: " if mark else ""
-        raise ProjectError(f"{FILE_NAME}: {where}{problem}") from exc
+        raise ProjectError(f"{name}: {where}{problem}") from exc
     except YAMLError as exc:
-        raise ProjectError(f"{FILE_NAME}: invalid YAML: {exc}") from exc
+        raise ProjectError(f"{name}: invalid YAML: {exc}") from exc
 
 
 def read(path: Path) -> Any:

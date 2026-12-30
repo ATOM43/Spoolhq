@@ -12,7 +12,7 @@ from spoolhq.services.planner.criteria import ticket_unanchored
 from spoolhq.services.planner.model import PlanInvalid, PlannerError
 from spoolhq.services.planner.store import plan_problems, waiting_stack
 from spoolhq.services.planner.ui_commit import COMMITTED, check_ui, commit_ui
-from spoolhq.services.projects import Project, ProjectError, load_project, run_data_dir
+from spoolhq.services.projects import Project, ProjectError, load_project, open_plan, run_data_dir
 from spoolhq.services.scheduler import (
     SchedulerError,
     TicketLockedError,
@@ -52,6 +52,7 @@ def approve_plan(
         with ticket_files_lock(project_run_data(project, projects_dir=projects_dir)):
             # Read under the lock: applying a template writes the settings back.
             settings = load_project(project, projects_dir=projects_dir)
+            open_plan(project, projects_dir=projects_dir).check_writable()
             return _approve(project, settings, projects_dir, report)
     except (TicketError, ProjectError, TicketLockedError) as exc:
         raise PlannerError(str(exc)) from exc

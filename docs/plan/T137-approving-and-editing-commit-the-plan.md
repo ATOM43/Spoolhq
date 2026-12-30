@@ -1,6 +1,6 @@
 ### T137 · Approving and editing commit the plan, and agents can't change it
 
-Approved tickets reach everyone who pulls. *Depends on: T136 · 4 h*
+Approved tickets reach everyone who pulls. *Depends on: T150 · 4 h*
 
 - Drafts stay in the workspace. Approval commits tickets, `CONTEXT.md` and the UI spec in one commit. Plan, UI spec and reference images are one commit; a chosen template keeps its own. ([design](../design/open-project-and-the-plan-in-the-repository.md))
 - Editing or deleting an approved ticket makes one commit, also while another ticket runs.

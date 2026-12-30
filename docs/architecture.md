@@ -72,13 +72,17 @@ A project is one workspace folder plus the git repository it works on. Workspace
     state.db     # run log: runs, attempts, append-only events (SQLite)
 ```
 
+**The plan and the run data are two questions.** The plan is `project.yaml`, `CONTEXT.md` and `tickets/`; everything else in the folder is run data, which only this machine needs. Code asks `services/projects` for one of them: `run_data_dir(name, projects_dir)`, or `open_plan` / `plan_in` for a `Plan`, which hands out the settings, the spec and the tickets' texts and says where they are. Only `services/tickets` opens ticket files. `scripts/check_plan_access.py`, run by `just lint`, keeps it so.
+
+A plan usually lies in the workspace, as above. With `plan: repository` (in development, see [project-yaml.md](project-yaml.md#a-plan-in-the-repository-two-files)) the shared settings and the spec are read from `.spoolhq/` in the last commit of the default branch (`services/projects/committed.py`): one git call finds the commit, and what was read is cached per commit.
+
 `spool init <name> --repo <path>` creates it; `spool project validate <name>` checks it. The `project.yaml` format and its error messages are in [project-yaml.md](project-yaml.md).
 
 `spool project delete <name>` and the app (the project's card on Home, or its Settings tab) delete a project: its worktrees and the branches marked as SpoolHQ's, its run log, its workspace and its gate cache. The repository stays unless the user asks for it too. The workspace is renamed to `.<name>.<8 hex>.deleted` first, so a deletion cut short is no longer a project, and the daemon's next start finishes it. The rules are in [api.md](api.md#deleting-a-project); the code is `services/deletion/`, and `services/runloop/deleting.py` keeps work from starting meanwhile.
 
 **Code-facing notes live in the repository, not the workspace.** `PROGRESS.md`, `DECISIONS.md` and `CLAUDE.md` sit next to the code because agents read them with the code, and they travel with the repo. In a repo that already has notes files of its own, SpoolHQ keeps its notes in `docs/spoolhq/` instead ([notes files](integration.md#notes-files)). `spool init` never writes into the repository; it only says which of these files are missing.
 
-The code is `services/projects/` (the model in `model.py`, YAML handling in `yaml_io.py`, the workspace in `workspace.py`), with read-only repository checks in `services/git/`. Nothing outside `services/projects/` reads or writes YAML: callers use `load_project`, `save_project` and `init_project`. Because these are local file operations, the `spool init` and `spool project validate` commands call the service directly instead of going through the daemon.
+The code is `services/projects/` (the model in `model.py`, YAML handling in `yaml_io.py`, the workspace in `workspace.py`, the plan in `plan.py`, settings from two files in `two_files.py`), with read-only repository checks in `services/git/`. Nothing outside `services/projects/` reads or writes YAML: callers use `load_project`, `save_project` and `init_project`. Because these are local file operations, the `spool init` and `spool project validate` commands call the service directly instead of going through the daemon.
 
 ## Tickets
 

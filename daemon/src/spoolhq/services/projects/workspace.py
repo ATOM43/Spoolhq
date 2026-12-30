@@ -15,9 +15,10 @@ from typing import Any
 from pydantic import ValidationError
 from ruamel.yaml.comments import CommentedMap
 
-from spoolhq.services.projects import yaml_io
+from spoolhq.services.projects import two_files, yaml_io
 from spoolhq.services.projects.errors import (
     FILE_NAME,
+    PlanReadOnly,
     ProjectError,
     ProjectValidationError,
     format_errors,
@@ -27,8 +28,9 @@ from spoolhq.services.projects.model import (
     FOLDER_NAME_CONTEXT,
     SKIP_REPO_CONTEXT,
     Project,
+    repo_plan_allowed,
 )
-from spoolhq.services.projects.plan import CONTEXT_TEMPLATE
+from spoolhq.services.projects.plan import CONTEXT_TEMPLATE, plan_in, repo_folder
 
 # The applied template's description, which the planner reads (docs/templates.md).
 TEMPLATE_FILE = "TEMPLATE.md"
@@ -83,6 +85,9 @@ def load_project(name: str, *, projects_dir: Path) -> Project:
     if not folder.is_dir():
         raise ProjectError(f"no project {name!r} in {projects_dir}")
     data = yaml_io.read(folder / FILE_NAME)
+    plan = plan_in(folder)
+    if plan.in_repository and repo_plan_allowed():
+        return two_files.load(name, yaml_io.to_plain(data), plan)
     return _validate(data, folder_name=name, prefix=FILE_NAME)
 
 
@@ -90,18 +95,17 @@ def project_repo(name: str, *, projects_dir: Path) -> Path | None:
     """The repository folder ``project.yaml`` names, whatever is wrong with its other
     settings or with the folder; None if the file doesn't say."""
     try:
-        data = yaml_io.read(project_dir(name, projects_dir) / FILE_NAME)
-        repo = data.get("repo") if isinstance(data, Mapping) else None
-        path = Path(repo).expanduser() if isinstance(repo, str) and "\0" not in repo else None
-    except (ProjectError, RuntimeError):  # RuntimeError: no such user in ~user
+        return repo_folder(yaml_io.read(project_dir(name, projects_dir) / FILE_NAME))
+    except ProjectError:
         return None
-    return path if path is not None and path.is_absolute() else None
 
 
 def save_project(project: Project, *, projects_dir: Path) -> Path:
     """Write ``project`` to its ``project.yaml``, keeping the user's comments.
 
-    Only values that changed are rewritten; settings the user left out stay out.
+    Only values that changed are rewritten; settings the user left out stay out. With the
+    plan in the repository only the local settings can change (PlanReadOnly otherwise). Where
+    the plan is never changes here.
     """
     folder = project_dir(project.name, projects_dir)
     if not folder.is_dir():
@@ -109,11 +113,17 @@ def save_project(project: Project, *, projects_dir: Path) -> Path:
     # model_copy(update=...) skips validation, so check the values before writing them.
     _validate(project.model_dump(), folder_name=project.name, prefix=FILE_NAME)
 
+    plan = plan_in(folder)
+    if plan.in_repository != (project.plan == "repository"):
+        raise PlanReadOnly
+    data = project.model_dump(mode="json", exclude_unset=True)
+    if plan.in_repository:
+        data = two_files.local_part(project, plan)
     path = folder / FILE_NAME
     doc = yaml_io.read(path) if path.exists() else None
     if not isinstance(doc, CommentedMap):
         doc = CommentedMap()
-    yaml_io.merge(doc, project.model_dump(mode="json", exclude_unset=True))
+    yaml_io.merge(doc, data)
     yaml_io.write_atomic(path, yaml_io.dump(doc))
     return path
 
@@ -130,7 +140,8 @@ def template_description(name: str, *, projects_dir: Path) -> str | None:
 
 
 def _initial_yaml(project: Project) -> str:
-    doc = yaml_io.to_node(project.model_dump(mode="json", exclude_none=True))
+    unset = {"plan"} - project.model_fields_set  # written only when it is set
+    doc = yaml_io.to_node(project.model_dump(mode="json", exclude_none=True, exclude=unset))
     doc.yaml_set_start_comment(YAML_HEADER)
     commands = project.commands.model_dump(exclude_none=True)
     if not commands:

@@ -261,8 +261,10 @@ def _settings_data(name: str, request: Request) -> dict[str, Any]:
 @router.get("/{name}/settings")
 def get_settings(name: ProjectName, request: Request, response: Response) -> SettingsFile:
     plan = plan_in(workspace(request, name))
-    response.headers["ETag"] = etag_of(plan.read_settings())
-    return SettingsFile(settings=_settings_data(name, request))
+    data = _settings_data(name, request)
+    with service_errors():
+        response.headers["ETag"] = etag_of(plan.read_settings())
+    return SettingsFile(settings=data)
 
 
 @router.put("/{name}/settings")
@@ -293,7 +295,8 @@ def put_settings(
 
 @router.get("/{name}/spec")
 def get_spec(name: ProjectName, request: Request, response: Response) -> SpecFile:
-    data = plan_in(workspace(request, name)).read_spec()
+    with service_errors():
+        data = plan_in(workspace(request, name)).read_spec()
     response.headers["ETag"] = etag_of(data)
     return SpecFile(content=data.decode("utf-8", errors="replace"))
 
@@ -308,16 +311,16 @@ def put_spec(
 ) -> SpecFile:
     folder = workspace(request, name)
     plan = plan_in(folder)
-    try:
-        response.headers["ETag"] = write_if_match(
-            folder,
-            plan.read_spec,
-            require_if_match(if_match),
-            lambda: plan.write_spec(body.content),
-        )
-    except EditConflict as exc:
-        current = SpecFile(content=exc.data.decode("utf-8", errors="replace"))
-        raise edit_conflict(exc, current) from exc
+    expected = require_if_match(if_match)
+    with service_errors():
+        plan.check_writable()
+        try:
+            response.headers["ETag"] = write_if_match(
+                folder, plan.read_spec, expected, lambda: plan.write_spec(body.content)
+            )
+        except EditConflict as exc:
+            current = SpecFile(content=exc.data.decode("utf-8", errors="replace"))
+            raise edit_conflict(exc, current) from exc
     return body
 
 

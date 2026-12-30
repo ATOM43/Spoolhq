@@ -4,6 +4,7 @@ Every model forbids unknown keys, so a typo is an error rather than a silently i
 setting. Validation also checks the repository on disk (read-only git calls).
 """
 
+import os
 import re
 from pathlib import Path
 from typing import Annotated, Literal
@@ -330,10 +331,56 @@ class TemplateInfo(_Strict):
     """The resolved commit (git templates) or SpoolHQ's version (built-ins)."""
 
 
+SHARED_KEYS = (
+    "template",
+    "commands",
+    "limits",
+    "merge_policy",
+    "context",
+    "notes",
+    "gates.timeouts",
+    "gates.smoke",
+    "gates.acceptance",
+    "gates.acceptance_dir",
+    "gates.max_file_lines",
+    "gates.max_file_lines_exempt",
+    "gates.test_paths",
+    "gates.coverage_report",
+    "gates.coverage_tolerance",
+    "gates.coverage_window",
+    "gates.coverage_floor",
+    "gates.secret_scan_allow",
+)
+"""With ``plan: repository``: the settings in the repository's ``.spoolhq/project.yaml``."""
+LOCAL_KEYS = (
+    "name",
+    "repo",
+    "default_branch",
+    "plan",
+    "agents",
+    "run",
+    "git",
+    "tracker",
+    "gates.sandbox",
+)
+"""The settings that stay in the workspace's ``project.yaml``: they name something on this
+machine, loosen its safety or send data somewhere. A new setting goes into one of the two."""
+
+REPO_PLAN_ENV = "SPOOLHQ_DEV_REPO_PLAN"
+REPO_PLAN_OFF = "A plan in the repository isn't supported yet"
+
+
+def repo_plan_allowed() -> bool:
+    """For development only, until commands from a repository are confirmed (T139)."""
+    return os.environ.get(REPO_PLAN_ENV) == "1"
+
+
 class Project(_Strict):
     name: str
     repo: str
     default_branch: NonEmptyStr = Field(default="main", validate_default=True)
+    plan: Literal["machine", "repository"] = "machine"
+    """Where the plan lives: in the workspace, or in the repository's ``.spoolhq/``."""
     template: TemplateInfo | None = None
     commands: Commands = Field(default_factory=Commands)
     agents: Agents = Field(default_factory=Agents)
@@ -378,6 +425,13 @@ class Project(_Strict):
             raise ValueError(str(exc)) from exc
         if not work_tree:
             raise ValueError(f"not a git work tree: {path}")
+        return value
+
+    @field_validator("plan")
+    @classmethod
+    def _plan_is_supported(cls, value: str) -> str:
+        if value == "repository" and not repo_plan_allowed():
+            raise ValueError(REPO_PLAN_OFF)
         return value
 
     @field_validator("default_branch")

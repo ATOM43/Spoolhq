@@ -24,6 +24,7 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from spoolhq.core.config import disabled_hooks_path, ensure_home
 
@@ -257,21 +258,41 @@ def run_git(
     )
 
 
+def run_git_bytes(args: Sequence[str], cwd: Path, *, stdin: bytes) -> bytes:
+    """What ``git <args>`` prints when it is given ``stdin``, byte for byte: nothing is decoded
+    and no line ending changes. Raises GitError like ``run_git``, and when the command fails."""
+    arguments = tuple(args)
+    command = [git_executable(), *GLOBAL_OPTIONS, *hook_and_signing_options(), *arguments]
+    with repo_lock(cwd):
+        completed = _spawn(command, cwd, git_env(), DEFAULT_TIMEOUT_S, arguments, stdin)
+    if completed.returncode != 0:
+        stderr = completed.stderr.decode("utf-8", "replace")
+        raise command_error(GitResult(arguments, completed.returncode, "", stderr))
+    output: bytes = completed.stdout
+    return output
+
+
 def _spawn(
-    command: list[str], cwd: Path, env: dict[str, str], timeout: float, arguments: tuple[str, ...]
-) -> "subprocess.CompletedProcess[str]":
+    command: list[str],
+    cwd: Path,
+    env: dict[str, str],
+    timeout: float,
+    arguments: tuple[str, ...],
+    stdin: bytes | None = None,
+) -> "subprocess.CompletedProcess[Any]":
+    """With ``stdin`` the output is bytes, else text."""
+    # Nothing to read: git never waits on the daemon's terminal.
+    text = {"stdin": subprocess.DEVNULL, "encoding": "utf-8", "errors": "replace"}
+    streams: dict[str, Any] = text if stdin is None else {"input": stdin}
     try:
         return subprocess.run(  # noqa: S603 - fixed argument list, no shell
             command,
             cwd=cwd,
             env=env,
-            # Nothing to read: git never waits on the daemon's terminal.
-            stdin=subprocess.DEVNULL,
             capture_output=True,
-            encoding="utf-8",
-            errors="replace",
             timeout=timeout,
             check=False,
+            **streams,
         )
     except subprocess.TimeoutExpired as exc:
         raise GitError(

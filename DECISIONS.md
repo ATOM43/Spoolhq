@@ -892,3 +892,8 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 886 · A ticket above 800 lines is asked about once, then shown · docs/decisions/projects-tickets.md
 887 · A worktree's `.git` with content that names no path blocks the ticket like any other change · docs/decisions/agents.md
 888 · A night whose commit was already tested is skipped, also when that run was red · docs/decisions/core.md
+889 · The plan and the run data are asked for separately, and lint keeps it so · docs/decisions/projects-tickets.md
+890 · A plan in the repository is what the default branch's last commit says · docs/decisions/projects-tickets.md
+891 · Each setting is shared or local, and one in the wrong file is an error · docs/decisions/projects-tickets.md
+892 · The shared settings file may not use YAML aliases · docs/decisions/projects-tickets.md
+893 · A save never moves the plan · docs/decisions/projects-tickets.md

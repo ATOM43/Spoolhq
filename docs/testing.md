@@ -131,3 +131,7 @@ Four tests use the real `claude` CLI and a real model, all marked `real_agent`: 
 The transcripts are in `daemon/src/spoolhq/devtools/scenarios/`. Implementers write `backend/tests/test_spoolhq_fake.py` (the built-in `fastapi-react` layout) through the fake runner's worktree check, so the project's real gates run on a real change; on another stack the test gate won't fail as `gate-retry` and `blocked` expect. The reviewer's answer gets one result per "Done when" item from its prompt. Each role's transcripts cycle across tickets for as long as the daemon runs.
 
 The daemon refuses to start, with `SPOOLHQ_DEV_FAKE_RUNNER is for development only`, in a packaged build (`sys.frozen`) or for an unknown scenario. The packaged build leaves `spoolhq.devtools` out and its build fails if it gets in ([packaging.md](packaging.md)).
+
+## A plan in the repository
+
+`SPOOLHQ_DEV_REPO_PLAN=1` allows `plan: repository` in a project's `project.yaml` ([two files](project-yaml.md#a-plan-in-the-repository-two-files)). It is for development only, until commands from a repository are confirmed (T139); without it such a project doesn't load. Tests set it with `monkeypatch` and build the project with `tests/repo_plan.py`, which commits `.spoolhq/` with exact bytes and commits links without making one on disk, so they also run on Windows.

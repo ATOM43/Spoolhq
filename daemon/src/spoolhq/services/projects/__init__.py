@@ -7,7 +7,13 @@ from spoolhq.services.projects.agent_settings import (
     Role,
     RoleSettings,
 )
-from spoolhq.services.projects.errors import ProjectError, ProjectValidationError, split_error
+from spoolhq.services.projects.errors import (
+    PLAN_DIR,
+    PlanReadOnly,
+    ProjectError,
+    ProjectValidationError,
+    split_error,
+)
 from spoolhq.services.projects.files import (
     EditConflict,
     edit_lock,
@@ -69,7 +75,9 @@ __all__ = [
     "MANIFESTS",
     "MergePolicy",
     "NO_TEST_COMMAND",
+    "PLAN_DIR",
     "Plan",
+    "PlanReadOnly",
     "Project",
     "Role",
     "RoleSettings",
