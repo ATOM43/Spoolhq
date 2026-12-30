@@ -10,7 +10,7 @@ Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88
 - **API and CLI**: REST with one error format, ETags and WebSocket events with replay; `spool serve`, `init`, `project`, `tickets`, `plan`, `run`, `runs`, `coverage`, `review`, `gates`, `prompt`, `templates`, `agents`, `worktrees`, `github`, `secrets`, `tracker`.
 - **Desktop** (`desktop/`, Tauri 2 + React): Home with Needs you, the New project dialog, Settings, and the project panel (Spec, Tickets with plan review and the ticket drawer, Run with live run, gates, review, diff and past runs, Settings), Add ticket with planner drafts, the tracker sync line.
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux for every push and on macOS and Windows every night, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
-- **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
+- **Not built yet**: the tracker section and other project settings in the app (v0.2), the plan in the repository beyond reading and running it (T137–T139), Open project, Add feature and Report bug (T140–T147), pictures of the pages for the reviewer (T148), small improvements (T149), the dogfood run (T53), release docs (T26).
 
 ## T132 · Claude Code runs any command inside its sandbox
 

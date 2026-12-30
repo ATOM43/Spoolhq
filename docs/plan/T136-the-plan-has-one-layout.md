@@ -9,7 +9,7 @@ Separate the plan from the run data, so that the plan can live in the repository
 Done when:
 
 - [ ] Existing projects work unchanged
-- [ ] A project whose plan is in the repository can be read, planned and run
+- [ ] A project whose plan is in the repository can be read and run; approving and editing come with T137
 - [ ] A shared file with `base_url`, unattended mode or extra sandbox paths is refused
 - [ ] No link in `.spoolhq/` is followed
 - [ ] `just lint` and `just test` pass locally, and the work is pushed

@@ -277,7 +277,7 @@ Not estimated yet; each gets its own ticket plan after v0.1.0. The v1 interfaces
 
 **Open questions**
 
-- Should tickets live in the workspace folder (no commit noise) or inside the repo under `.orch/` (they travel with the code)? The plan assumes the workspace.
+- Answered: tickets can live in the repository under `.spoolhq/` or in the workspace, per project. See [the design page](docs/design/open-project-and-the-plan-in-the-repository.md#where-things-live).
 - Default merge policy: merge directly unless a rule triggers, or open a PR unless the ticket is marked trivial?
 - Should the reviewer use a different model from the implementer, to reduce shared blind spots?
 - Project and CLI name before the first public commit; `orch` is a placeholder.

@@ -36,7 +36,9 @@ In the repository, committed:
   tickets/T01-<slug>.md
 ```
 
-Only on the machine, in SpoolHQ's workspace: the repository's path, the choice of agents and models, `base_url` and endpoints, budgets, unattended mode and what it allows, the sandbox's extra paths and network, own prompts, drafts, run history, transcripts, and the state of a run. Logins stay in the keychain.
+Only on the machine, in SpoolHQ's workspace: the repository's path, the choice of agents and models, `base_url` and endpoints, budgets, unattended mode and what it allows, the sandbox's extra paths and network, own prompts, drafts, run history, transcripts, and the state of a run.
+
+In the workspace, `.spoolhq/` holds run data, not a plan. A plan kept on the machine lies directly in the workspace folder, as today. Logins stay where they are today.
 
 `docs/ui/`, `tests/acceptance/` and SpoolHQ's notes stay where they are.
 
@@ -44,7 +46,7 @@ Only on the machine, in SpoolHQ's workspace: the repository's path, the choice o
 - **"Done" comes from the ticket's git tag.** A ticket file in the repository has no status, so there are no status commits.
 - **Agents can't change `.spoolhq/`.**
 - **One runner per project.** Several people running tickets at once needs claims, which come later.
-- **"Keep the plan only on this machine"** is possible when a project is opened, for a repository that isn't the user's own, or a public one whose tickets shouldn't be readable by everyone. It is the same layout in another folder.
+- **"Keep the plan only on this machine"** is possible when a project is opened, for a repository that isn't the user's own, or a public one whose tickets shouldn't be readable by everyone. It has the same files, directly in the workspace folder.
 - Existing projects keep working and move only when the user asks for it.
 
 ## Security

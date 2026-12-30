@@ -5,6 +5,7 @@ A page that looks broken doesn't pass because its tests do. *Depends on: T106, T
 - The smoke check takes a picture of every page that the ticket touches. The reviewer gets it beside the reference image, when there is one.
 - Smoke fails on files that can't be loaded, on errors in the browser's console and on content cut off at 1440 px.
 - An image that is a copy of a reference image isn't accepted as a screenshot of the app.
+- The project's own smoke command opens the pages and takes the pictures. SpoolHQ still knows no browser.
 
 Done when:
 
