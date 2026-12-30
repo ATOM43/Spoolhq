@@ -5,7 +5,8 @@ works in its own worktree at ``<root>/<project>/<ticket_id>`` on the branch
 ``feat/<ticket_id>-<slug>`` (``WorktreeManager``); ``recover_worktrees`` cleans up what
 a stopped daemon left behind; ``integrate.py`` holds the integration mechanics (merge
 main into a worktree, squash, fast-forward main, tag); ``remote.py`` fetches and pushes
-(T17). This package imports no other service. See ``docs/git.md``.
+(T17); ``own.py`` brings SpoolHQ's own commits there. This package imports no other
+service. See ``docs/git.md``.
 """
 
 from spoolhq.core.ids import slugify
@@ -16,7 +17,7 @@ from spoolhq.services.git.diffstat import (
     parse_numstat,
     staged_changes,
 )
-from spoolhq.services.git.direct import BranchMovedError, commit_file, commit_files
+from spoolhq.services.git.direct import commit_file, commit_files
 from spoolhq.services.git.integrate import (
     MergeIn,
     advance,
@@ -48,6 +49,14 @@ from spoolhq.services.git.kept import KEPT_PREFIX, Kept, drop_refs, keep_branch,
 from spoolhq.services.git.link import WorktreeLinkError, check_link, git_folder, worktree_link
 from spoolhq.services.git.naming import BRANCH_PREFIX, branch_name
 from spoolhq.services.git.nested import NestedGitError, remove_new, repositories
+from spoolhq.services.git.own import (
+    BranchMovedError,
+    ahead_message,
+    catch_up,
+    commit_on,
+    publish,
+    take_back,
+)
 from spoolhq.services.git.recovery import (
     RecoveryAction,
     RecoveryEntry,
@@ -62,6 +71,7 @@ from spoolhq.services.git.remote import (
     delete_branch,
     fetch,
     github_repo,
+    is_protected,
     push,
     push_guard,
     push_tag,
@@ -117,6 +127,12 @@ __all__ = [
     "keep_branch",
     "kept_refs",
     "BranchMovedError",
+    "ahead_message",
+    "catch_up",
+    "commit_on",
+    "publish",
+    "take_back",
+    "is_protected",
     "commit_file",
     "commit_files",
     "ChangedFile",

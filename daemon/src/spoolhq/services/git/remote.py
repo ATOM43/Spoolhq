@@ -34,6 +34,8 @@ _GITHUB_PREFIX_RE = re.compile(
     re.IGNORECASE,
 )
 _REMOTE_URL_KEYS = r"^remote\..*\.(url|pushurl)$"
+# GitHub's refusals for a protected branch (GH006) or a ruleset (GH013).
+_PROTECTED_RE = re.compile(r"GH006|GH013|protected branch hook declined|repository rule violations")
 # `git push --porcelain` flags a ref git refused because the remote has moved on.
 _MOVED_RE = re.compile(r"\[rejected\] \((?:fetch first|non-fast-forward)\)")
 
@@ -144,6 +146,11 @@ def push(repo: Path, url: str, commit: str, ref: str) -> PushResult:
     # The refusal reason ("[remote rejected] (pre-receive hook declined)") is on stdout.
     refused = [line.split("\t")[-1] for line in result.stdout.splitlines() if line[:1] == "!"]
     raise command_error(replace(result, stderr="\n".join([result.stderr.strip(), *refused])))
+
+
+def is_protected(error: GitError) -> bool:
+    """Whether GitHub refused a ``push`` because of branch protection or a ruleset."""
+    return _PROTECTED_RE.search(str(error)) is not None
 
 
 def push_tag(repo: Path, url: str, tag: str) -> None:

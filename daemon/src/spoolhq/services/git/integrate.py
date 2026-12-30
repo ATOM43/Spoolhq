@@ -12,7 +12,7 @@ import re
 import tempfile
 import textwrap
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path, PureWindowsPath
@@ -290,24 +290,25 @@ def checked_out(repo: Path, branch: str) -> bool:
     return result.returncode == 0 and result.stdout.strip() == f"refs/heads/{branch}"
 
 
-def ensure_main_ready(repo: Path, branch: str) -> None:
+def ensure_main_ready(repo: Path, branch: str, *, besides: Collection[str] = ()) -> None:
     """If ``branch`` is checked out in ``repo``, it must be clean with nothing in progress.
+    The untracked files ``besides`` don't count.
 
     Raises RepoNotReadyError; reads only.
     """
     if checked_out(repo, branch):
         ensure_no_operation_in_progress(repo)
-        ensure_clean(repo)
+        ensure_clean(repo, besides=besides)
 
 
-def advance(repo: Path, branch: str, new: str, old: str) -> bool:
+def advance(repo: Path, branch: str, new: str, old: str, *, besides: Collection[str] = ()) -> bool:
     """Move ``branch`` from ``old`` to ``new``; False if it no longer points at ``old``.
 
-    Checked out: clean required, then ``merge --ff-only``. Otherwise ``update-ref`` with
-    ``old`` as the expected value, so a moved branch is never overwritten.
+    Checked out: clean required (but for ``besides``), then ``merge --ff-only``. Otherwise
+    ``update-ref`` with ``old`` as the expected value, so a moved branch is never overwritten.
     """
     if checked_out(repo, branch):
-        ensure_main_ready(repo, branch)
+        ensure_main_ready(repo, branch, besides=besides)
         if _git(repo, "rev-parse", "HEAD").strip() != old:
             return False
         result = run_git(["merge", "--ff-only", "--quiet", new], repo)

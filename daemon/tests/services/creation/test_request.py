@@ -233,7 +233,8 @@ def test_presets_decide_as_recorded() -> None:
         (
             "https://github.com/acme/demo",
             "always_pr",
-            "Every ticket opens a pull request against main on acme/demo.",
+            "Every ticket opens a pull request against main on acme/demo. "
+            "SpoolHQ's plan, such as acceptance cases, is pushed straight to main.",
         ),
     ],
 )

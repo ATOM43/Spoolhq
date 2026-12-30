@@ -2,9 +2,11 @@
 
 The files are written and committed in a throwaway detached worktree, then the branch is
 moved with ``advance`` (``merge --ff-only`` when it is checked out, so the user's
-checkout follows; ``update-ref`` otherwise). The main checkout is never written to.
+checkout follows; ``update-ref`` otherwise). The main checkout is never written to. With a
+remote the commit is pushed before the branch moves (``own.py``).
 """
 
+import logging
 import os
 import tempfile
 from collections.abc import Mapping
@@ -12,12 +14,11 @@ from pathlib import Path, PurePosixPath
 
 from spoolhq.services.git.integrate import advance, ensure_main_ready
 from spoolhq.services.git.integrate import commit as commit_staged
+from spoolhq.services.git.own import BranchMovedError, publish
 from spoolhq.services.git.repo import branch_sha
 from spoolhq.services.git.runner import GitError, run_git
 
-
-class BranchMovedError(GitError):
-    """The branch got another commit in the meantime; nothing was committed."""
+logger = logging.getLogger(__name__)
 
 
 def commit_file(repo: Path, branch: str, path: str, data: bytes, message: str) -> str | None:
@@ -32,9 +33,13 @@ def commit_files(
     message: str,
     *,
     base: str | None = None,
+    remote: str | None = None,
+    what: str = "",
 ) -> str | None:
     """Commit ``files`` (repo-relative POSIX path → content, None to delete a tracked file)
-    on ``branch``; the new commit, or ``None`` when that changes nothing.
+    on ``branch``; the new commit, or ``None`` when that changes nothing. With a ``remote``,
+    which must have ``base``, it is pushed first (``what`` names it in errors); when the
+    local branch can't follow then, the next ``catch_up`` moves it.
 
     Raises GitError (a RepoNotReadyError for a dirty checkout of ``branch``, a
     BranchMovedError when it isn't at ``base`` any more or moves meanwhile) and refuses a
@@ -63,11 +68,25 @@ def commit_files(
             if run_git(["diff", "--cached", "--quiet"], worktree).returncode == 0:
                 return None
             sha = commit_staged(worktree, message)
-            if not advance(repo, branch, sha, old):
+            if remote is not None:
+                publish(repo, remote, branch, sha, old, what)
+                _follow(repo, branch, sha, old)
+            elif not advance(repo, branch, sha, old):
                 raise BranchMovedError(moved)
             return sha
         finally:
             run_git(["worktree", "remove", "--force", str(worktree)], repo)
+
+
+def _follow(repo: Path, branch: str, sha: str, old: str) -> None:
+    """Move the local branch to the pushed ``sha``, if it can."""
+    try:
+        moved = advance(repo, branch, sha, old)
+    except GitError as exc:
+        logger.info("pushed, but the checkout can't follow yet", extra={"error": str(exc)})
+        return
+    if not moved:
+        logger.info("pushed, but the local branch moved", extra={"branch": branch})
 
 
 def _check_links(worktree: Path, path: str) -> None:

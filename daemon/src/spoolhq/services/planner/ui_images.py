@@ -28,12 +28,11 @@ from spoolhq.services.agents.images import (
     symlink_in,
 )
 from spoolhq.services.git import (
-    BranchMovedError,
     CommitFiles,
     GitError,
-    branch_sha,
     checked_out,
     commit_files,
+    commit_on,
 )
 from spoolhq.services.planner.model import PlannerError, one_line
 from spoolhq.services.planner.ui_spec import MAX_SHOWS, reference_files
@@ -43,7 +42,6 @@ from spoolhq.services.projects.yaml_io import write_atomic
 ABOUT_FILE = ".spoolhq/ui-images.json"
 ADDED = "docs: add UI reference {}"
 REMOVED = "docs: remove UI reference {}"
-TRIES = 3
 NOT_AN_IMAGE = "not a PNG or JPEG"
 _NAME_RE = re.compile(r"[A-Za-z0-9 _-][A-Za-z0-9 ._-]{0,99}")
 NAME_RULE = (
@@ -178,18 +176,24 @@ def _checked(name: str, content: str) -> bytes:
     return data
 
 
-def _on_branch(settings: Project, commit: Callable[[str | None], object]) -> None:
-    """``commit(base)`` on the default branch, again when that moved in between."""
-    repo, branch = settings.repo_path, settings.default_branch
+def _on_branch(
+    settings: Project,
+    path: PurePosixPath,
+    message: str,
+    change: Callable[[], Mapping[str, bytes | None]],
+) -> None:
+    """Commit what ``change()`` says about ``path`` to the default branch, asking again when
+    that moved in between. With ``git.remote`` the commit is pushed first."""
+    repo, branch, remote = settings.repo_path, settings.default_branch, settings.git.remote
     if not checked_out(repo, branch):  # the design run reads the checkout
         raise UiImageError(f"{branch} is not checked out in {repo}; check it out first")
-    for _ in range(TRIES):
-        try:
-            commit(branch_sha(repo, branch))
-            return
-        except BranchMovedError:  # a ticket merged
-            continue
-    raise UiImageError(f"{branch} moved {TRIES} times while SpoolHQ was committing; try again")
+    what = f"the reference image {path.name}"
+
+    def commit(base: str | None) -> None:
+        if files := change():
+            commit_files(repo, branch, files, message, base=base, remote=remote, what=what)
+
+    commit_on(repo, branch, remote, commit, what)
 
 
 def _refuse_link(repo: Path, path: Path) -> None:
@@ -209,10 +213,10 @@ def add_ui_image(
     """Commit the base64 ``content`` as the image ``name``. A new image gets ``about``, a
     replaced one only the fields that were set. Raises UiImageError."""
     data = _checked(name, content)
-    repo, branch, path = settings.repo_path, settings.default_branch, _folder(settings) / name
+    repo, path = settings.repo_path, _folder(settings) / name
     existed = False
 
-    def commit(base: str | None) -> None:
+    def change() -> Mapping[str, bytes | None]:
         nonlocal existed
         _refuse_link(repo, repo / path)
         names = _image_names(settings)
@@ -225,10 +229,10 @@ def add_ui_image(
             raise UiImageError(f"{name} is there already", "exists")
         if not existed and len(names) >= MAX_IMAGES:
             raise UiImageError(f"there are {len(names)} images already, at most {MAX_IMAGES}")
-        commit_files(repo, branch, {path.as_posix(): data}, ADDED.format(name), base=base)
+        return {path.as_posix(): data}
 
     with _refusals():
-        _on_branch(settings, commit)
+        _on_branch(settings, path, ADDED.format(name), change)
     try:
         if not existed:
             _store_about(workspace, name, None)  # a removed image had this name
@@ -244,12 +248,12 @@ def remove_ui_image(settings: Project, workspace: Path, name: str) -> None:
     with _refusals():
         _known(settings, name)
         if path.as_posix() in CommitFiles(repo, "HEAD").files():
-            message = REMOVED.format(one_line(name))
-            files = {path.as_posix(): None}
-            _on_branch(
-                settings,
-                lambda base: commit_files(repo, settings.default_branch, files, message, base=base),
-            )
+
+            def change() -> Mapping[str, bytes | None]:
+                there = path.as_posix() in CommitFiles(repo, "HEAD").files()
+                return {path.as_posix(): None} if there else {}  # gone with a fetch
+
+            _on_branch(settings, path, REMOVED.format(one_line(name)), change)
         else:
             _refuse_link(repo, (repo / path).parent)
             (repo / path).unlink(missing_ok=True)

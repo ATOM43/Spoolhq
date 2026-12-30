@@ -175,10 +175,10 @@ def test_a_branch_that_moves_is_tried_again_three_times(
 ) -> None:
     real, moves = ui_images.commit_files, [1]
 
-    def moving(repo: Path, branch: str, files: Any, message: str, *, base: str | None) -> Any:
+    def moving(*args: Any, **kwargs: Any) -> Any:
         if moves:
             commit_file(images.repo, f"t{moves.pop()}.txt", "x", "T01: merged")
-        return real(repo, branch, files, message, base=base)
+        return real(*args, **kwargs)
 
     monkeypatch.setattr(ui_images, "commit_files", moving)
     assert images.put("a.png").status_code == 200

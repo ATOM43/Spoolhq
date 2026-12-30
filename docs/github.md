@@ -2,7 +2,7 @@
 
 A project with `git.remote` in `project.yaml` delivers approved tickets to GitHub. Without it, nothing changes: tickets merge into the local default branch as in [integration](integration.md).
 
-The code is in three parts. The git mechanics are `services/git/remote.py` (fetch, compare, push, push a tag, delete a remote branch, parse `owner/repo`). The GitHub REST API is `services/github/` (the client with the token, headers, timeouts, rate limits and redaction; pull requests and their reviews; the token lookup), which imports no other service. The orchestration is `services/runloop/`: `delivery.py` (`Delivery`, on top of T14's `LocalIntegrator` in `integration.py`, which also holds crash recovery), `pr_body.py` (the pull request's text) and `polling.py` (`GitHubPoller`).
+The code is in three parts. The git mechanics are `services/git/remote.py` (fetch, compare, push, push a tag, delete a remote branch, parse `owner/repo`) and `services/git/own.py` ([SpoolHQ's own commits](#spoolhqs-own-commits), and the fetch both share). The GitHub REST API is `services/github/` (the client with the token, headers, timeouts, rate limits and redaction; pull requests and their reviews; the token lookup), which imports no other service. The orchestration is `services/runloop/`: `delivery.py` (`Delivery`, on top of T14's `LocalIntegrator` in `integration.py`, which also holds crash recovery), `pr_body.py` (the pull request's text) and `polling.py` (`GitHubPoller`).
 
 ## Which mode
 
@@ -50,7 +50,10 @@ Before integrating, SpoolHQ fetches the remote's default branch and compares it 
 ```text
 local main has commits that are not on https://github.com/acme/demo; push or reset them first:
   3f2a9c1 my own work
+If they are SpoolHQ's own, push them once with git push
 ```
+
+The last line is for a project whose `main` got ahead before T156, when SpoolHQ didn't push [its own commits](#spoolhqs-own-commits).
 
 SpoolHQ never pushes your own unpushed commits: the squash commit's parent is always a commit the remote already has, and this is checked again just before the push.
 
@@ -63,7 +66,7 @@ Nothing is pushed unless you set `git.remote`. The New project dialog leaves the
 | no remote | `Nothing is pushed. Tickets merge into main on this computer.` |
 | `direct_unless_risky` | `Tickets are pushed to main on acme/demo. Risky ones open a pull request.` |
 | `always_direct` | `Tickets are pushed to main on acme/demo, whatever their size or files. Only ones that need your review open a pull request.` |
-| `always_pr` | `Every ticket opens a pull request against main on acme/demo.` |
+| `always_pr` | `Every ticket opens a pull request against main on acme/demo. SpoolHQ's plan, such as acceptance cases, is pushed straight to main.` |
 
 SpoolHQ never changes a saved `git.remote`. To stop pushing, remove it from `project.yaml`.
 
@@ -80,6 +83,35 @@ Creating a project with such a remote is refused. A guard added later blocks the
 `url.<base>.insteadOf` and `pushInsteadOf` are git's own rewrites and apply to a push by URL as usual; the guard compares the values as written, before any rewrite.
 
 **Limit:** an SSH host alias (`git@github-work:acme/demo.git`) isn't recognised as GitHub. As a remote's `url` it gives no guard; as its `pushurl` it counts as pointing elsewhere, so the remote is guarded.
+
+## SpoolHQ's own commits
+
+SpoolHQ also commits its plan to the default branch, outside any ticket's work. With `git.remote` each of these commits is on GitHub before anything after it counts as done, so the next ticket finds local `main` equal to the remote's:
+
+| Commit | When | How |
+| --- | --- | --- |
+| A ticket's acceptance cases | After an approval, or before the ticket's first run | Written straight to the branch |
+| The UI spec's files | Approving a plan | Written straight to the branch |
+| A reference image added, replaced or removed in the Spec tab | At once | Written straight to the branch |
+| New reference images in the folder | Approving a plan | Committed in the checkout |
+| A chosen template's files | Approving a plan | Committed in the checkout |
+
+Each starts with the push guard and the [fetch](#fetch-first) of a delivery (`catch_up`): local `main` behind the remote is fast-forwarded, and with commits that the remote lacks nothing is committed. Whose a commit is never matters, and its message and author aren't looked at: only the commit just made is pushed, and only when its parent is a commit the remote has.
+
+- **Written straight to the branch:** the commit is built in a temporary worktree and pushed, and only then do local `main` and the checkout move. When the push fails, nothing has changed on this machine. When only the last step fails, because the checkout got dirty meanwhile or SpoolHQ was stopped, the next fetch catches up and nothing is committed twice.
+- **Committed in the checkout:** when the push fails, the commit is taken back, the files are as they were before, and the message says that nothing changed. If a step after a template's push fails, this machine is put back, the message says `couldn't put back main on GitHub`, and approving again uses the files that are there.
+- **The remote moved meanwhile:** all of it starts again with a new fetch, at most 3 times. Then `main moved 3 times while SpoolHQ was committing …; try again`.
+- **No network, no permission, a hook:** git's error, as for a ticket. A ticket whose cases can't be pushed is blocked, as when they can't be committed. A missing network or unpushed commits of yours are found before an agent writes the cases.
+
+**Always pull request** is about tickets. These commits go straight to `main` in every preset, because a ticket's worktree starts from them.
+
+**Limit: a protected `main`.** GitHub refuses these commits then, also with Always pull request. There is no second attempt:
+
+```text
+main is protected on GitHub, and SpoolHQ has to commit T01's acceptance cases there. Allow your account to push to main, or remove the GitHub remote
+```
+
+**Limit: SpoolHQ killed between a commit in the checkout and its push.** Local `main` is then ahead by that commit, and the message above names it: push it once with `git push`.
 
 ## Direct mode: push before advancing
 
@@ -126,6 +158,7 @@ A review is answered once: the attempt records the review's id. A new attempt wa
 | Main checkout dirty, or a rebase/merge in progress there | Waits in `awaiting_approval`; `spool run integrate` continues. |
 | Local `main` has commits the remote doesn't | Blocked, with the commits listed. |
 | The fetch fails (no network, no access) | Blocked: `cannot fetch main from <remote>: <git error>`. |
+| A ticket's acceptance cases can't be pushed | Blocked: `cannot commit T01's acceptance cases: …` ([SpoolHQ's own commits](#spoolhqs-own-commits)). |
 | The push is refused because main moved, 3 times | Blocked: `main kept moving during integration`. |
 | The repo's push URL points elsewhere | Blocked, before the fetch ([the guard](#a-push-url-that-points-elsewhere-blocks-pushing)). |
 | The push fails for any other reason | Blocked, with git's error. |
@@ -154,6 +187,6 @@ A pull request's row is `pr_open` once it is opened, so recovery leaves it alone
 
 ## Tests
 
-`tests/services/git/test_remote.py` and `tests/services/runloop/test_delivery.py` use a local bare repository as the remote: `url.<bare>.insteadOf https://github.com/acme/demo` in the test repository's config makes git use it, so no network is involved. `tests/services/runloop/test_pull_requests.py` adds `FakeGitHub`, an `httpx.MockTransport` that serves the pull request API and merges through the bare repository. Tests never read the real keychain: an autouse fixture installs an in-memory one (and `PYTHON_KEYRING_BACKEND` points subprocesses at keyring's null backend).
+`tests/services/git/test_remote.py`, `tests/services/git/test_own.py`, `tests/services/runloop/test_delivery.py` and `tests/services/runloop/test_own_commits.py` use a local bare repository as the remote: `url.<bare>.insteadOf https://github.com/acme/demo` in the test repository's config makes git use it, so no network is involved. `tests/services/runloop/test_pull_requests.py` adds `FakeGitHub`, an `httpx.MockTransport` that serves the pull request API and merges through the bare repository. Tests never read the real keychain: an autouse fixture installs an in-memory one (and `PYTHON_KEYRING_BACKEND` points subprocesses at keyring's null backend).
 
 `tests/services/runloop/test_github_real.py` (`integration`, opt-in) pushes one ticket directly and opens one pull request (then closes it) against a real throwaway repository: set `SPOOLHQ_GITHUB_TEST_REPO=https://github.com/<you>/<repo>` and `SPOOLHQ_GITHUB_TEST_TOKEN`, with git able to push there through your own credential helper or SSH agent.

@@ -9,7 +9,7 @@ Before a generated ticket's worktree exists, ``prepare_cases`` makes sure its fi
 there, writing it then if approval didn't. Items the pass declines are recorded in the
 file and reported ``not_checked``; the ticket runs. Only a failed pass (the backend, or
 an answer that never parsed) or an invalid file on main holds the ticket in
-``awaiting_approval``; approving it (``release_held``) puts it back to ``ready``.
+``awaiting_approval``; approving it (``approval.release_held``) puts it back to ``ready``.
 ``acceptance_gate`` runs the cases after ``smoke``. A case the rules in
 ``planner/case_rules.py`` refuse is withdrawn for the run (``withdraw``, T94): it doesn't
 run, its item goes to the reviewer, and the file stays as it is.
@@ -47,7 +47,7 @@ from spoolhq.services.gates import (
     run_acceptance,
     written_by_spoolhq,
 )
-from spoolhq.services.git import GitError, commit_file, run_git
+from spoolhq.services.git import GitError, commit_files, commit_on, run_git
 from spoolhq.services.planner import Authored, author_cases, case_refusal
 from spoolhq.services.planner.criteria import interface_commands, is_test_item
 from spoolhq.services.projects import Project, plan_in, run_data_dir
@@ -62,6 +62,7 @@ from spoolhq.services.tickets import Ticket, TicketError, list_tickets
 logger = logging.getLogger(__name__)
 
 COMMIT_MESSAGE = "spool: {ticket} acceptance cases"
+NOT_COMMITTED = "cannot commit {ticket}'s acceptance cases: {error}"
 HELD = (
     "{ticket}'s acceptance cases couldn't be written: {reason}. Edit its Done when, or write "
     "{path} on {branch} yourself, then approve it to try again"
@@ -215,6 +216,12 @@ def _hold(settings: Project, run_log: RunLog, run: Run, ticket: Ticket, why: str
     return reason
 
 
+def _block(settings: Project, run_log: RunLog, run: Run, error: str, *, projects_dir: Path) -> str:
+    run_log.set_run_status(run.id, RunStatus.BLOCKED, error)
+    apply_transition(settings.name, run.ticket_id, "blocked", projects_dir=projects_dir)
+    return error
+
+
 _locks: dict[tuple[str, str], threading.Lock] = {}
 _locks_mutex = threading.Lock()
 
@@ -254,10 +261,16 @@ def ensure_cases(
     cancel: threading.Event | None = None,
 ) -> Ensured:
     """Write and commit ``ticket``'s cases unless its file is on the default branch; with
-    ``replace_text``, also replace a file that still reads exactly that."""
-    with _ticket_lock(settings, ticket.id):
+    ``replace_text``, also replace a file that still reads exactly that. With ``git.remote``
+    the commit is pushed first."""
+    repo, branch, remote = settings.repo_path, settings.default_branch, settings.git.remote
+
+    def is_there() -> bool:
         found = main_cases(settings, ticket.id)
-        if found is not None and (replace_text is None or found.text != replace_text):
+        return found is not None and (replace_text is None or found.text != replace_text)
+
+    with _ticket_lock(settings, ticket.id):
+        if is_there():
             return Ensured()
         try:
             authored = author_cases(
@@ -274,15 +287,38 @@ def ensure_cases(
             return Ensured(authored, error=authored.error)
         path = case_path(settings.gates.acceptance_dir, ticket.id)
         text = dump_cases(ticket.id, authored.cases, authored.declined, authored.items)
-        data = text.encode("utf-8")
-        message = COMMIT_MESSAGE.format(ticket=ticket.id)
+        files = {path: text.encode("utf-8")}
+        message, what = COMMIT_MESSAGE.format(ticket=ticket.id), f"{ticket.id}'s acceptance cases"
+        arrived = False
+
+        def commit(base: str | None) -> str | None:
+            nonlocal arrived
+            if arrived := is_there():  # with a fetch, or by hand meanwhile
+                return None
+            return commit_files(repo, branch, files, message, base=base, remote=remote, what=what)
+
         try:
-            sha = commit_file(settings.repo_path, settings.default_branch, path, data, message)
+            sha = commit_on(repo, branch, remote, commit, what)
         except GitError as exc:
-            return Ensured(authored, error=f"cannot commit {ticket.id}'s acceptance cases: {exc}")
+            return Ensured(authored, error=NOT_COMMITTED.format(ticket=ticket.id, error=exc))
+        if arrived:
+            return Ensured(authored)
         declined = f", {len(authored.declined)} items declined" if authored.declined else ""
         text = f"{len(authored.cases)} cases{declined} committed to {settings.default_branch}"
         return Ensured(authored, committed=f"{text} ({(sha or '')[:7]})")
+
+
+def _behind(settings: Project) -> str | None:
+    """With ``git.remote``, bring the default branch up to date before an agent writes cases:
+    they may be there already, pushed by another machine or just before a crash. The error
+    when that fails, since nothing could be committed then either."""
+    repo, branch, remote = settings.repo_path, settings.default_branch, settings.git.remote
+    if remote is not None:
+        try:  # commits nothing; tried again when another ticket's cases land meanwhile
+            commit_on(repo, branch, remote, lambda _base: None, "acceptance cases")
+        except GitError as exc:
+            return str(exc)
+    return None
 
 
 def prepare_cases(
@@ -303,6 +339,12 @@ def prepare_cases(
     else ``None``."""
     tid = ticket.id
     found = main_cases(settings, tid)
+    wanted = _wanted(workspace, ticket)
+    if found is None and wanted:
+        if behind := _behind(settings):
+            error = NOT_COMMITTED.format(ticket=tid, error=behind)
+            return _block(settings, run_log, run, error, projects_dir=projects_dir)
+        found = main_cases(settings, tid)
     if found is not None and found.error is not None:
         why = f"{found.path} on {settings.default_branch} is invalid ({found.error})"
         reason = _hold(settings, run_log, run, ticket, why)
@@ -311,7 +353,7 @@ def prepare_cases(
     if found is not None:
         record_withdrawn(run_log, run.id, tid, main_withdrawn(settings, ticket, found))
         return None
-    if not _wanted(workspace, ticket):
+    if not wanted:
         return None
     record_phase(run_log, run.id, "acceptance", f"{tid} · acceptance · writing cases")
     runner = (agents.planner or agents.implementer) if agents else None
@@ -329,9 +371,7 @@ def prepare_cases(
     if ensured.error is None:
         return None
     if authored is not None and authored.error is None:  # written, but the commit failed
-        run_log.set_run_status(run.id, RunStatus.BLOCKED, ensured.error)
-        apply_transition(settings.name, tid, "blocked", projects_dir=projects_dir)
-        return ensured.error
+        return _block(settings, run_log, run, ensured.error, projects_dir=projects_dir)
     reason = _hold(settings, run_log, run, ticket, ensured.error)
     apply_transition(settings.name, tid, "awaiting_approval", projects_dir=projects_dir)
     return reason
@@ -381,11 +421,17 @@ def author_plan(
     a ticket that fails here gets another try when it first runs. ``report`` gets one
     line per ticket."""
     done = PlanCases()
+    behind = _behind(settings) if any(_wanted(workspace, t) for t in tickets) else None
     for ticket in tickets:
         if cancel.is_set():
             report("acceptance · cancelled")
             break
         if not _wanted(workspace, ticket):
+            continue
+        if behind is not None:
+            done.failed += 1
+            error = NOT_COMMITTED.format(ticket=ticket.id, error=behind)
+            report(f"{ticket.id} · acceptance · {error}")
             continue
         found = main_cases(settings, ticket.id)
         if found is not None and not found.written:
@@ -405,14 +451,6 @@ def author_plan(
         what = ensured.error or ensured.committed or "already on main"
         report(f"{ticket.id} · acceptance · {what}")
     return done
-
-
-def release_held(run_log: RunLog, run: Run, settings: Project, *, projects_dir: Path) -> Run:
-    """Approve a ticket the authoring pass held (it has no attempts): back to ``ready``, so
-    the next run writes its cases again, or uses the file the user committed."""
-    record_phase(run_log, run.id, "released", f"{run.ticket_id} · released for another try")
-    apply_transition(settings.name, run.ticket_id, "ready", projects_dir=projects_dir)
-    return run_log.set_run_status(run.id, RunStatus.CANCELLED, "approved: back to ready")
 
 
 def acceptance_gate(ctx: RunContext, commands: GateRun) -> GateResult:

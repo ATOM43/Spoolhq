@@ -409,6 +409,8 @@ What that pass writes is kept as written, emoji and accents included. A characte
 
 If a commit fails, no ticket changes and the message says why. If a later step fails, the commits stay, the message ends with `The UI spec is already committed`, and approving again makes no second commit. `ui-spec.json` records the SHA-256 of each committed file under `committed`; that is how the next draft knows that you changed one on the default branch (`docs/ui/screens/demands.md was changed after SpoolHQ wrote it. Approving replaces it`). A plan with `No UI` commits nothing and leaves committed files as they are. The approve dialog says beforehand what is committed, and `spool plan approve` prints each commit.
 
+With `git.remote` both commits are [pushed first](github.md#spoolhqs-own-commits). If the push of the images fails, they are untracked again and the message ends with `Nothing changed`.
+
 Tickets [can't change the files](run-loop.md#the-approved-ui-spec).
 
 ### Approving a plan with a stack
@@ -417,13 +419,13 @@ Tickets [can't change the files](run-loop.md#the-approved-ui-spec).
 
 1. The plan and the [conditions](#choosing-the-stack) are checked again. If the project changed: `The repository or project.yaml changed since the plan was made. Generate the plan again` (`stack_changed` in the plan's problems).
 2. The template is rendered into a temp folder, and every file is checked before one is written. A file that is already tracked stays as it is; only `.gitignore` gets the lines it lacks. An untracked file in the way, a `.gitignore` with uncommitted changes and a path through a link are refused by name.
-3. The files are copied and committed as `chore: generate from <template> <version>`. The commit holds only these files: whatever else is staged, changed or untracked stays so.
+3. The files are copied and committed as `chore: generate from <template> <version>`. The commit holds only these files: whatever else is staged, changed or untracked stays so. With `git.remote` SpoolHQ fetches first and [pushes the commit](github.md#spoolhqs-own-commits) before the next step.
 4. `project.yaml` gets the commands, `template`, the coverage settings and the acceptance folder, as when a project is [created from the template](templates.md#what-spool-init---template-does), and the description becomes `TEMPLATE.md`. What you set yourself stays.
 5. The drafts become `ready` and `stack.json` goes. Only then are the acceptance cases written.
 
 **A plan made for a new stack** leaves the repository as it is. After the same checks, `project.yaml` gets the commands, and `<workspace>/.spoolhq/setup.json` the setup ticket's id, the languages and the dependencies: approving the plan approves those for that ticket. Then the drafts become `ready`. `setup.json` is the only source of the [setup ticket's rules](run-loop.md#the-setup-ticket), and no later ticket gets its id.
 
-If a step fails, the repository, `project.yaml`, `TEMPLATE.md`, `setup.json` and the tickets are put back, and the error says what failed: `cannot apply fastapi-react; nothing changed: …`. The UI spec's commits stay. The template's commands don't run here; the first ticket's gates run them.
+If a step fails, the repository, `project.yaml`, `TEMPLATE.md`, `setup.json` and the tickets are put back, and the error says what failed: `cannot apply fastapi-react; nothing changed: …`. The UI spec's commits stay, and so does a template that is already on GitHub: the error then says `couldn't put back main on GitHub`, and approving again goes on from there. The template's commands don't run here; the first ticket's gates run them.
 
 ## Each item says how it is checked
 
@@ -491,6 +493,6 @@ The answer is a `<drafts>` block with `{"drafts": [...]}`. If its shape can't be
 
 ## Known limits
 
-- **A daemon killed in the middle of an approval puts nothing back.** If the template's commit is there but `project.yaml` has no commands, undo the commit or set the commands.
+- **A daemon killed in the middle of an approval puts nothing back.** If the template's commit is there but `project.yaml` has no commands, undo the commit or set the commands. With `git.remote`, a commit of images or a template that wasn't pushed yet needs one `git push`.
 - **The spec isn't trimmed.** The whole `CONTEXT.md` goes into the prompt; a very large spec costs tokens on every turn.
 - **Ids are not renumbered.** A plan with an id below the next free one is retried, not fixed.

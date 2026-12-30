@@ -10,11 +10,12 @@ user's note. Like ``polling.py``, the requests use the run loop's own helpers. S
 """
 
 import json
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from spoolhq.services.git import staged_changes
+from spoolhq.services.projects import Project
 from spoolhq.services.runloop import inputs, kept, roles
-from spoolhq.services.runloop.acceptance import release_held
 from spoolhq.services.runloop.dependencies import added_dependencies
 from spoolhq.services.runloop.lock import refuse_deleted
 from spoolhq.services.runloop.locking import approved_names, unapproved_names
@@ -55,12 +56,21 @@ from spoolhq.services.runs import (
     record_lock,
     record_policy,
 )
+from spoolhq.services.scheduler import apply_transition
 from spoolhq.services.tickets import load_ticket
 
 if TYPE_CHECKING:
     from spoolhq.services.runloop.loop import RunLoop
 
 NOTE_REQUIRED = "say what should change with --note"
+
+
+def release_held(run_log: RunLog, run: Run, settings: Project, *, projects_dir: Path) -> Run:
+    """Approve a ticket the authoring pass held (it has no attempts): back to ``ready``, so
+    the next run writes its cases again, or uses the file the user committed."""
+    record_phase(run_log, run.id, "released", f"{run.ticket_id} · released for another try")
+    apply_transition(settings.name, run.ticket_id, "ready", projects_dir=projects_dir)
+    return run_log.set_run_status(run.id, RunStatus.CANCELLED, "approved: back to ready")
 
 
 def read_artifact(ctx: RunContext, attempt: Attempt, name: ArtifactName) -> dict[str, Any]:

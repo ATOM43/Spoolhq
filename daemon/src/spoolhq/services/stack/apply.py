@@ -14,7 +14,16 @@ from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
 import spoolhq
-from spoolhq.services.git import GitError, branch_sha, commit_paths, run_git, unstage
+from spoolhq.services.git import (
+    BranchMovedError,
+    GitError,
+    branch_sha,
+    commit_on,
+    commit_paths,
+    publish,
+    run_git,
+    unstage,
+)
 from spoolhq.services.projects import ProjectError, open_plan, run_data_dir, save_project
 from spoolhq.services.projects.errors import FILE_NAME
 from spoolhq.services.projects.workspace import TEMPLATE_FILE
@@ -125,6 +134,28 @@ def template_changes(
 
 
 def _add_template(stack: PlannedStack, undo: Undo) -> None:
+    """Commit the template's files, on the remote's default branch when there is one. Starts
+    over when that moved; nothing else is in ``undo`` yet."""
+    repo, branch = stack.settings.repo_path, stack.settings.default_branch
+    remote, what = stack.settings.git.remote, "the template's files"
+
+    def commit(base: str | None) -> None:
+        try:
+            _commit_template(stack, undo, remote, what)
+        except BranchMovedError as exc:
+            if left := _take_back(undo):
+                undo.extend((name, _stays) for name in left)  # so that the error names them
+                raise GitError(str(exc)) from exc
+            raise
+
+    commit_on(repo, branch, remote, commit, what)
+
+
+def _stays() -> None:
+    raise GitError("it can't be taken back")
+
+
+def _commit_template(stack: PlannedStack, undo: Undo, remote: str | None, what: str) -> None:
     repo, branch = stack.settings.repo_path, stack.settings.default_branch
     with template_changes(stack) as (new, ignores):
         for path, source in new.items():
@@ -140,8 +171,11 @@ def _add_template(stack: PlannedStack, undo: Undo) -> None:
         undo.append(("git's index", lambda: unstage(repo, old, paths)))
         message = f"chore: generate from {stack.choice.template} {spoolhq.__version__}"
         commit = commit_paths(repo, paths, message)
-        back = ["update-ref", f"refs/heads/{branch}", old, commit]
+        back = ["update-ref", f"refs/heads/{branch}", f"{commit}^", commit]
         undo.append((branch, lambda: run_git(back, repo).check()))
+        if remote is not None:
+            publish(repo, remote, branch, commit, old, what)
+            undo.append((f"{branch} on GitHub", _stays))
 
 
 def _apply(stack: PlannedStack, setup: Setup | None, projects_dir: Path, undo: Undo) -> None:
@@ -160,9 +194,10 @@ def _apply(stack: PlannedStack, setup: Setup | None, projects_dir: Path, undo: U
 
 
 def _take_back(undo: Undo) -> list[str]:
-    """Undo every change, the last one first; what couldn't be undone."""
+    """Undo every change, the last one first, and empty ``undo``; what couldn't be undone."""
     left = []
-    for name, step in reversed(undo):
+    while undo:
+        name, step = undo.pop()
         try:
             step()
         except (OSError, GitError) as exc:

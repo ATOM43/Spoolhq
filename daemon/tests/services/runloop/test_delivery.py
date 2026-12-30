@@ -297,7 +297,8 @@ def test_local_main_ahead_of_the_remote_blocks_and_pushes_nothing(
 
     assert log_of(registry).list_runs()[0].reason == (
         f"local main has commits that are not on {GITHUB_URL}; push or reset them first:\n"
-        f"  {mine[:7]} my own work"
+        f"  {mine[:7]} my own work\n"
+        "If they are SpoolHQ's own, push them once with git push"
     )
     assert status(projects_dir) == "blocked"
     assert git(bare, "rev-parse", "main") == remote_main

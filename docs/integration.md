@@ -1,6 +1,6 @@
 # Integration
 
-When the reviewer approves a ticket, SpoolHQ turns the run's branch into **one commit on the local default branch**, tagged `ticket/<id>`, with the ticket's progress entry and decisions written to the [notes files](#notes-files). With `git.remote` set, the commit is pushed to GitHub before `main` moves, or opened as a pull request: see [GitHub delivery](github.md).
+When the reviewer approves a ticket, SpoolHQ turns the run's branch into **one commit on the local default branch**, tagged `ticket/<id>`, with the ticket's progress entry and decisions written to the [notes files](#notes-files). With `git.remote` set, the commit is pushed to GitHub before `main` moves, or opened as a pull request: see [GitHub delivery](github.md). What SpoolHQ commits to `main` for the plan, such as acceptance cases, is pushed there too: [SpoolHQ's own commits](github.md#spoolhqs-own-commits).
 
 The code is in two parts. The git mechanics are `services/git/integrate.py`: plain values in, no other service. The orchestration is `services/runloop/integration.py`: `LocalIntegrator`, the journal, the gates rerun, the conflict hand-off and recovery. The journal table and its API live in `services/runs/journal.py`.
 

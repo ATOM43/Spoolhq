@@ -140,7 +140,7 @@ describe("Settings tab · Agents", () => {
     ],
     [
       { protected_paths: ["**"] },
-      "Every ticket opens a pull request against trunk on acme/demo.",
+      "Every ticket opens a pull request against trunk on acme/demo. SpoolHQ's plan, such as acceptance cases, is pushed straight to trunk.",
     ],
     [
       { max_diff_lines: 100_000, protected_paths: [] },

@@ -631,7 +631,7 @@ describe("New project from an existing repo", () => {
     ],
     [
       /Always pull request/,
-      "Every ticket opens a pull request against main on me/demo.",
+      "Every ticket opens a pull request against main on me/demo. SpoolHQ's plan, such as acceptance cases, is pushed straight to main.",
     ],
   ])("says what %s does with More collapsed", async (preset, line) => {
     await pick();

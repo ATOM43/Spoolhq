@@ -11,22 +11,22 @@ of it. Polling the pull requests is ``polling.py``. See ``docs/github.md``.
 """
 
 import logging
-import re
 from collections.abc import Callable
 from datetime import datetime
 
 from spoolhq.services.git import (
     BRANCH_PREFIX,
+    BranchMovedError,
     GitError,
     PushResult,
     RepoNotReadyError,
     advance,
-    check_push,
-    default_branch_sha,
+    ahead_message,
+    catch_up,
     delete_branch,
-    fetch,
     github_repo,
     is_ancestor,
+    is_protected,
     push,
     remote_ref,
     run_git,
@@ -58,8 +58,6 @@ from spoolhq.services.runs import (
 logger = logging.getLogger(__name__)
 
 PR_BRANCH_PREFIX = "spoolhq/"
-# GitHub's refusals for a protected branch (GH006) or a ruleset (GH013).
-_PROTECTED_RE = re.compile(r"GH006|GH013|protected branch hook declined|repository rule violations")
 PROTECTED_MESSAGE = "{branch} is protected on GitHub; use the Always pull request preset"
 GitHubFactory = Callable[[str], GitHubClient]
 """Makes the API client for a token; tests pass one with a fake transport."""
@@ -76,11 +74,6 @@ def _held(message: str) -> IntegrationResult:
 def pr_branch(run_branch: str) -> str:
     """``spoolhq/<id>-<slug>`` for the run branch ``feat/<id>-<slug>`` (T08's naming)."""
     return PR_BRANCH_PREFIX + run_branch.removeprefix(BRANCH_PREFIX)
-
-
-def ahead_message(branch: str, remote: str, commits: list[str]) -> str:
-    listed = "".join(f"\n  {line}" for line in commits)
-    return f"local {branch} has commits that are not on {remote}; push or reset them first:{listed}"
 
 
 class Delivery(LocalIntegrator):
@@ -108,24 +101,14 @@ class Delivery(LocalIntegrator):
         project, remote = ctx.project, ctx.project.git.remote
         if remote is None:
             return None
-        repo, branch = project.repo_path, project.default_branch
         try:
-            check_push(repo, remote)
-        except GitError as exc:
-            return _failed(str(exc))
-        try:
-            remote_sha = fetch(repo, remote, branch)
-        except GitError as exc:
-            return _failed(f"cannot fetch {branch} from {remote}: {exc}")
-        local = default_branch_sha(repo, branch)
-        if local == remote_sha:
-            return None
-        if not is_ancestor(repo, local, remote_sha):
-            return _failed(ahead_message(branch, remote, unpushed(repo, branch)))
-        try:
-            advance(repo, branch, remote_sha, local)
+            catch_up(project.repo_path, remote, project.default_branch)
+        except BranchMovedError:
+            pass  # ``_deliver`` checks again what main is at
         except RepoNotReadyError as exc:
             return _held(waiting_message(project, ctx.ticket_id, exc))
+        except GitError as exc:
+            return _failed(str(exc))
         return None
 
     def _deliver(
@@ -155,7 +138,7 @@ class Delivery(LocalIntegrator):
             pushed = push(repo, remote, sha, f"refs/heads/{branch}")
         except GitError as exc:
             self._abandon(ctx, journal, restore=True)
-            if _PROTECTED_RE.search(str(exc)):
+            if is_protected(exc):
                 return _failed(PROTECTED_MESSAGE.format(branch=branch))
             return _failed(f"cannot push to {remote}: {exc}")
         if pushed is PushResult.MOVED:

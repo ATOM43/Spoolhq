@@ -136,7 +136,8 @@ class Checked:
             "Risky ones open a pull request.",
             "always_direct": f"Tickets are pushed to {where}, whatever their size or files. "
             "Only ones that need your review open a pull request.",
-            "always_pr": f"Every ticket opens a pull request against {where}.",
+            "always_pr": f"Every ticket opens a pull request against {where}. "
+            f"SpoolHQ's plan, such as acceptance cases, is pushed straight to {branch}.",
         }[self.request.merge_preset]
 
 

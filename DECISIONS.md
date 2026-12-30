@@ -901,3 +901,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 895 · With the plan in the repository, the workspace holds drafts only · docs/decisions/projects-tickets.md
 896 · The plan as a whole has a limit too: 2,000 files and 50 MB · docs/decisions/projects-tickets.md
 897 · An error about another file than `project.yaml` names that file, also in the app · docs/decisions/projects-tickets.md
+898 · SpoolHQ's own commits are pushed before anything after them counts, also with Always pull request · docs/decisions/git-github.md
+899 · A template that is on GitHub is not taken back there · docs/decisions/git-github.md

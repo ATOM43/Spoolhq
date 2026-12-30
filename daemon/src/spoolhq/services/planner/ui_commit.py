@@ -15,16 +15,18 @@ from pathlib import Path
 
 from spoolhq.services.agents.images import SIGNATURES
 from spoolhq.services.git import (
-    BranchMovedError,
     CommitFiles,
     GitError,
     branch_sha,
     checked_out,
     commit_files,
+    commit_on,
     commit_paths,
     ensure_clean,
     ensure_no_operation_in_progress,
+    publish,
     run_git,
+    take_back,
     unstage,
 )
 from spoolhq.services.planner.model import PlannerError
@@ -49,8 +51,8 @@ from spoolhq.services.uispec import (
 
 IMAGES_MESSAGE = "docs: add UI reference images"
 SPEC_MESSAGE = "docs: UI spec for the approved plan"
+IMAGES, SPEC = "the UI reference images", "the UI spec"
 COMMITTED = "The UI spec is already committed"
-TRIES = 3
 
 
 class UiFilesError(PlannerError):
@@ -243,29 +245,52 @@ def check_ui(settings: Project, workspace: Path, tickets: Sequence[Ticket]) -> U
 
 
 def _commit_images(settings: Project, images: Sequence[str]) -> str:
-    repo = settings.repo_path
-    ensure_no_operation_in_progress(repo)
-    ensure_clean(repo, besides=images)
+    """Commit them in the checkout, where they are; taken back when the push fails."""
+    repo, branch, remote = settings.repo_path, settings.default_branch, settings.git.remote
+
+    def commit(base: str | None) -> str:
+        ensure_no_operation_in_progress(repo)
+        ensure_clean(repo, besides=images)
+        try:
+            sha = commit_paths(repo, images, IMAGES_MESSAGE)
+        except GitError:
+            unstage(repo, "HEAD", images)
+            raise
+        if remote is None or base is None:
+            return sha
+        try:
+            publish(repo, remote, branch, sha, base, IMAGES)
+        except GitError as exc:
+            try:
+                take_back(repo, branch, sha, images)
+            except GitError as error:
+                left = f"{branch} still has the commit {sha[:7]}: {error}"
+                raise PlannerError(f"{exc}; it couldn't be taken back, and {left}") from exc
+            raise
+        return sha
+
     try:
-        return commit_paths(repo, images, IMAGES_MESSAGE)
-    except GitError:
-        unstage(repo, "HEAD", images)
-        raise
+        return commit_on(repo, branch, remote, commit, IMAGES, besides=images)
+    except GitError as exc:
+        if remote is None:
+            raise
+        raise PlannerError(f"{exc}. Nothing changed") from exc
 
 
 def _commit_spec(settings: Project, spec: UiSpec) -> tuple[str | None, str | None, _Files]:
     """The new commit, None without a change; the commit that has the files; and the files."""
-    repo, branch = settings.repo_path, settings.default_branch
-    for _ in range(TRIES):
-        files = _files(settings, spec)
+    repo, branch, remote = settings.repo_path, settings.default_branch, settings.git.remote
+
+    def commit(_base: str | None) -> tuple[str | None, str | None, _Files]:
+        files = _files(settings, spec)  # compared with what is there now
         if not files.changes:
             return None, files.base, files
-        try:
-            sha = commit_files(repo, branch, files.changes, SPEC_MESSAGE, base=files.base)
-        except BranchMovedError:  # a ticket merged: compare with what is there now
-            continue
+        sha = commit_files(
+            repo, branch, files.changes, SPEC_MESSAGE, base=files.base, remote=remote, what=SPEC
+        )
         return sha, sha or files.base, files
-    raise PlannerError(f"{branch} moved {TRIES} times while SpoolHQ committed the UI spec")
+
+    return commit_on(repo, branch, remote, commit, SPEC)
 
 
 def commit_ui(

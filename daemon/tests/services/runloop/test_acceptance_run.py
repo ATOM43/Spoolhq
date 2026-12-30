@@ -361,10 +361,10 @@ def test_a_commit_that_fails_blocks_the_ticket(
 ) -> None:
     generated(project)
 
-    def refuse(*_args: object) -> str:
+    def refuse(*_args: object, **_kwargs: object) -> str:
         raise GitError("main checkout has uncommitted changes")
 
-    monkeypatch.setattr(acceptance, "commit_file", refuse)
+    monkeypatch.setattr(acceptance, "commit_files", refuse)
     loop, _ = make_loop([author(transcripts, GOOD)])
     run(loop)
     status, reason, _ = outcome(registry)
