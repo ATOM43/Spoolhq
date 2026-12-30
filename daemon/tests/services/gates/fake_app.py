@@ -57,6 +57,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self) -> None:
+        self._body()  # closing with unread data resets the connection: WinError 10053
         if self.path == "/api/items":
             self._send(200, ITEMS)
         elif self.path == "/api/things":
