@@ -423,3 +423,10 @@ A follow-up to [T95](T95-the-automatic-block-resolver.md).
 - **Dependencies:** T53 now also depends on T135 and T148; T26 also on T74, T144, T146, T147 and T149.
 - **`Plan.md`:** 144 tickets, about 399 hours, a critical path of 110 h computed from the table, and the order of work below it.
 - Documentation only: no code changed, and no decision was recorded, since each ticket writes its own.
+
+## The Windows night of 2026-12-30
+
+- **Result.** "Other systems" run 52721597521 tested `3d84824` (T134). macOS, Rust, the templates and the packages passed. The Windows daemon tests had 5 failures and 6 errors among 5,142 tests.
+- **Errors, tests only.** Three cases of `test_a_line_of_a_megabyte_is_read_at_once` had ids of a megabyte. pytest puts the id into an environment variable, which holds at most 32,767 characters there. Fixed in `948f7bd`.
+- **Failures.** Git for Windows hides a worktree's `.git`, and Windows refuses to open a hidden file for writing. Four tests stopped at that; the fifth found its run paused with an internal error instead of blocked. Fixed in `5738a2a`; `df5f1d3` also fixes a real fault next to it, a `.git` with junk in it that paused a run.
+- All of these fixes are newer than the tested commit. The next night shows whether Windows is green with them.

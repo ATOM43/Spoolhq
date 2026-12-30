@@ -31,6 +31,8 @@ In the repository, committed:
 .spoolhq/
   project.yaml          # shared settings: commands, gates, merge rules, limits
   CONTEXT.md
+  TEMPLATE.md           # what the applied template says about itself, for the planner
+  setup.json            # which ticket sets a new stack up, and its approved packages
   features/F01-<slug>.md
   bugs/B01-<slug>.md
   tickets/T01-<slug>.md
@@ -42,7 +44,7 @@ In the workspace, `.spoolhq/` holds run data, not a plan. A plan kept on the mac
 
 `docs/ui/`, `tests/acceptance/` and SpoolHQ's notes stay where they are.
 
-- **Approved means committed.** Drafts stay local. Approval commits the plan in one commit. Editing an approved ticket makes one commit.
+- **Approved means committed.** Drafts stay local. Approval commits the plan in one commit; new reference images and a chosen template keep their own, before it. Editing an approved ticket makes one commit.
 - **"Done" comes from the ticket's git tag.** A ticket file in the repository has no status, so there are no status commits.
 - **Agents can't change `.spoolhq/`.**
 - **One runner per project.** Several people running tickets at once needs claims, which come later.

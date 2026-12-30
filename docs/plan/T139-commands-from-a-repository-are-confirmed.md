@@ -2,7 +2,7 @@
 
 Someone else's commands never run unseen, and today's projects can move over. *Depends on: T137 · 3 h*
 
-- The first time, and whenever they change, the shared commands are shown and confirmed; until then no command, gate or agent starts. An unattended run pauses. ([design](../design/open-project-and-the-plan-in-the-repository.md))
+- The first time, and whenever they change, the shared commands are shown and confirmed; until then no command, gate or agent starts. An unattended run pauses. The confirmation covers `commands`, `gates.acceptance.start`, `merge_policy`, `gates.secret_scan_allow` and the packages in `setup.json`. ([design](../design/open-project-and-the-plan-in-the-repository.md))
 - "Move the plan into the repository" for a project from before: one commit, with a way back while nothing else was committed.
 - After this ticket, one real project is moved and used before T140 starts.
 
