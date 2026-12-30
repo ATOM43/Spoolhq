@@ -23,11 +23,11 @@ from tests.services.runloop.test_unattended import log_of, phases
 pytestmark = pytest.mark.integration
 
 EXAMPLE = (FIXTURES_DIR / "uispec" / "example.md").read_text("utf-8")
-REVISIONS = "docs/ui/screens/revisions.md"
-DEMANDS = "docs/ui/screens/demands.md"
-SHELL = "Left navigation: a new entry, Demands, after Compare."
-IN_REVISIONS = "A failed result gets a Create demand button."
-IN_DEMANDS = "A DataTable of demands"
+LOANS = "docs/ui/screens/loans.md"
+REMINDERS = "docs/ui/screens/reminders.md"
+SHELL = "Left navigation: a new entry, Reminders, after Readers."
+IN_LOANS = "An overdue loan gets a Send reminder button."
+IN_REMINDERS = "A DataTable of reminders"
 
 
 def names(
@@ -41,13 +41,13 @@ def names(
 
 @pytest.fixture
 def spec(repo: Path, project: Path) -> Path:
-    """The example spec committed on ``main``; T01 builds ``revisions``."""
+    """The example spec committed on ``main``; T01 builds ``loans``."""
     parsed = parse_ui_spec(EXAMPLE).spec
     assert parsed is not None
     (repo / "docs/ui/screens").mkdir(parents=True)
     for path, text in split_spec(parsed, {}).items():
         commit_file(repo, path, text, f"spec: {path}")
-    names(project, "T01", ["revisions"])
+    names(project, "T01", ["loans"])
     return repo
 
 
@@ -67,7 +67,7 @@ def clash(against: str, weight: str) -> dict[str, Any]:
         "file": "hello.py",
         "location": "hello",
         "against": {"file": against, "location": "Change"},
-        "problem": "No Create demand button.",
+        "problem": "No Send reminder button.",
         "fix": "Add it.",
         "weight": weight,
         "covered_by": None,
@@ -78,13 +78,13 @@ def test_both_agents_get_the_same_block_and_a_clash_is_fixed(
     spec: Path, project: Path, make_loop: LoopFactory, transcripts: Transcripts, registry: Any
 ) -> None:
     write_ticket(project, "T02", status="done")
-    names(project, "T02", ["revisions"])
-    names(project, "T03", ["demands", "revisions"])
+    names(project, "T02", ["loans"])
+    names(project, "T03", ["reminders", "loans"])
     shown = CliRunner().invoke(app, ["prompt", "show", "demo", "T01"]).stdout
     implementer = FakeRunner([transcripts.implement({"hello.py": f"x = {n}\n"}) for n in (1, 2)])
     reviewer = FakeRunner(
         [
-            transcripts.review("", product=[clash(REVISIONS, "main")]),
+            transcripts.review("", product=[clash(LOANS, "main")]),
             transcripts.review("approve", product=[]),
         ]
     )
@@ -99,7 +99,7 @@ def test_both_agents_get_the_same_block_and_a_clash_is_fixed(
     prompts = [prompt for prompt, _ in (*implementer.calls, *reviewer.calls)]
     assert len(prompts) == 4
     [found] = {block(text, "ui_spec") for text in (shown, *prompts)}
-    assert SHELL in found and IN_REVISIONS in found and IN_DEMANDS not in found
+    assert SHELL in found and IN_LOANS in found and IN_REMINDERS not in found
     assert found.endswith("same screens:\n\n- T03 · Say hello T03 (ready)")
     assert "It goes against the UI spec (contradicts)" in prompts[1]
     first = prompts[0]
@@ -114,7 +114,7 @@ def test_a_shell_ticket_gets_the_shared_sections_and_others_nothing(
     shell, missing = view(projects_dir, "T02")
     assert shell is not None and SHELL in shell.shared
     assert (shell.screens, shell.others, missing) == ((), (), ())
-    assert shell.files == {SPEC_FILE, REVISIONS, DEMANDS, "docs/ui/screens/compare.md"}
+    assert shell.files == {SPEC_FILE, LOANS, REMINDERS, "docs/ui/screens/readers.md"}
     assert view(projects_dir, "T03") == (None, ())
     settings = load_project("demo", projects_dir=projects_dir)
     settings.context.ui_spec = False
@@ -127,7 +127,7 @@ def test_a_copy_that_isnt_on_the_default_branch_changes_nothing(
 ) -> None:
     before = view(projects_dir)
     run_git(spec, "checkout", "--quiet", "-b", "feat/T01-x")
-    commit_file(spec, REVISIONS, "No button.\n", "reworded")
+    commit_file(spec, LOANS, "No button.\n", "reworded")
     (spec / SPEC_FILE).write_text("No shell.\n", encoding="utf-8")
     assert view(projects_dir) == before
 
@@ -135,24 +135,24 @@ def test_a_copy_that_isnt_on_the_default_branch_changes_nothing(
 def test_without_a_screen_that_is_unknown_missing_or_broken(
     spec: Path, project: Path, projects_dir: Path
 ) -> None:
-    names(project, "T02", ["demands", "nope"])
+    names(project, "T02", ["reminders", "nope"])
     found, missing = view(projects_dir, "T02")
-    assert found is not None and [file for file, _ in found.screens] == [DEMANDS]
+    assert found is not None and [file for file, _ in found.screens] == [REMINDERS]
     assert missing == ("the UI spec on main has no screen 'nope'",)
 
-    # `demands` is reached from `revisions`, whose file goes; only T01 loses something.
-    run_git(spec, "rm", "--quiet", REVISIONS)
+    # `reminders` is reached from `loans`, whose file goes; only T01 loses something.
+    run_git(spec, "rm", "--quiet", LOANS)
     run_git(spec, "commit", "--quiet", "-m", "gone")
     assert view(projects_dir, "T02") == (found, missing)
     lost, missing = view(projects_dir)
     assert lost is not None and SHELL in lost.shared and lost.screens == ()
-    assert missing == (f"{REVISIONS} on main can't be used: it is missing",)
+    assert missing == (f"{LOANS} on main can't be used: it is missing",)
 
-    text = (spec / DEMANDS).read_text("utf-8")
-    commit_file(spec, DEMANDS, text.replace("status: new", "status: planned"), "broken")
+    text = (spec / REMINDERS).read_text("utf-8")
+    commit_file(spec, REMINDERS, text.replace("status: new", "status: planned"), "broken")
     broken, missing = view(projects_dir, "T02")
     assert broken is not None and broken.screens == ()
-    assert missing[0].startswith(f"{DEMANDS} on main can't be used: status must be existing")
+    assert missing[0].startswith(f"{REMINDERS} on main can't be used: status must be existing")
 
 
 def test_a_spec_that_isnt_spoolhqs_gives_nothing(spec: Path, projects_dir: Path) -> None:

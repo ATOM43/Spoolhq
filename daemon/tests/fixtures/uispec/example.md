@@ -5,46 +5,46 @@ status: changed
 source: frontend/src/app/AppShell.tsx
 
 ### Today
-Header with the app name, a project selector and an import badge.
-Left navigation: Revisions, Compare.
+Header with the library's name, a branch selector and a search field.
+Left navigation: Loans, Readers.
 
 ### Change
-Left navigation: a new entry, Demands, after Compare.
+Left navigation: a new entry, Reminders, after Readers.
 
 ## Tokens
-Spacing in steps of 4 px. Text 14 px. Red and green only for verdicts.
+Spacing in steps of 4 px. Text 14 px. Red only for overdue loans.
 
 ## Components
-Button, Field, Panel, DataTable, VerdictBadge, FrequencyChart.
+Button, Field, Panel, DataTable, DueBadge, MonthCalendar.
 
 ## Flows
-Failed result -> Create demand -> Demands. A demand links back to its origin.
+Overdue loan -> Send reminder -> Reminders. A reminder links back to its loan.
 
 ## Assumptions
-- Only one project is open at a time.
+- Only one branch is open at a time.
 
-## Screen: revisions
-route: /revisions
+## Screen: loans
+route: /loans
 status: changed
-source: frontend/src/pages/revisions/ui/RevisionsPage.tsx
-reference: docs/ui/references/revisions.png (current)
+source: frontend/src/pages/loans/ui/LoansPage.tsx
+reference: docs/ui/references/loans.png (current)
 
 ### Today
-A table of revisions with their verdicts.
+A table of loans with their due dates.
 
 ### Change
-A failed result gets a Create demand button.
+An overdue loan gets a Send reminder button.
 
-## Screen: compare
-route: /compare
+## Screen: readers
+route: /readers
 status: existing
-source: frontend/src/pages/compare/ui/ComparePage.tsx
+source: frontend/src/pages/readers/ui/ReadersPage.tsx
 reference: none
 
-## Screen: demands
-route: /demands
+## Screen: reminders
+route: /reminders
 status: new
-from: revisions
-reference: docs/ui/references/demands.png (target)
+from: loans
+reference: docs/ui/references/reminders.png (target)
 
-A DataTable of demands: id, origin, owner, state. The empty state says how to create one.
+A DataTable of reminders: book, reader, date sent, state. The empty state says how to send one.

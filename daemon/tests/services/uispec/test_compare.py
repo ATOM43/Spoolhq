@@ -10,9 +10,11 @@ from tests.conftest import FIXTURES_DIR
 
 EXAMPLE = (Path(FIXTURES_DIR) / "uispec" / "example.md").read_text("utf-8")
 SHELL = "frontend/src/app/AppShell.tsx"
-COMPARE = "frontend/src/pages/compare/ui/ComparePage.tsx"
-COMPARE_SCREEN = EXAMPLE[EXAMPLE.index("## Screen: compare") : EXAMPLE.index("## Screen: demands")]
-BUILT = "status: existing\nsource: demands.tsx\nreference: none"
+READERS = "frontend/src/pages/readers/ui/ReadersPage.tsx"
+READERS_SCREEN = EXAMPLE[
+    EXAMPLE.index("## Screen: readers") : EXAMPLE.index("## Screen: reminders")
+]
+BUILT = "status: existing\nsource: reminders.tsx\nreference: none"
 
 
 def parsed(text: str) -> UiSpec:
@@ -29,26 +31,26 @@ def changes(new: str, files: Collection[str] = (), why: Collection[str] = ()) ->
     ("old", "new", "text"),
     [
         ("Left navigation", "Another text", None),
-        (COMPARE_SCREEN, "", "screen 'compare' (route /compare) is gone"),
+        (READERS_SCREEN, "", "screen 'readers' (route /readers) is gone"),
         (
-            COMPARE_SCREEN,
-            COMPARE_SCREEN
-            + COMPARE_SCREEN.replace("Screen: compare", "Screen: more").replace(
-                "/compare\n", "/m\n"
+            READERS_SCREEN,
+            READERS_SCREEN
+            + READERS_SCREEN.replace("Screen: readers", "Screen: more").replace(
+                "/readers\n", "/m\n"
             ),
             "screen 'more' is there for the first time",
         ),
-        ("/compare\n", "/diff\n", "screen 'compare' has the route /diff now, was /compare"),
+        ("/readers\n", "/diff\n", "screen 'readers' has the route /diff now, was /readers"),
         (
-            "status: new\nfrom: revisions\nreference: docs/ui/references/demands.png (target)",
+            "status: new\nfrom: loans\nreference: docs/ui/references/reminders.png (target)",
             BUILT,
-            "screen 'demands' has been built since",
+            "screen 'reminders' has been built since",
         ),
         (
-            f"source: {COMPARE}",
+            f"source: {READERS}",
             f"source: b.tsx\nsource: {SHELL}",
-            f"screen 'compare' has other source files, added: 'b.tsx', '{SHELL}'; "
-            f"no longer listed: '{COMPARE}'",
+            f"screen 'readers' has other source files, added: 'b.tsx', '{SHELL}'; "
+            f"no longer listed: '{READERS}'",
         ),
         (
             f"source: {SHELL}\n",
@@ -69,21 +71,21 @@ def test_each_kind_of_change(old: str, new: str, text: str | None) -> None:
 
 
 def test_a_gone_screen_whose_file_is_there_needs_a_reason() -> None:
-    gone = EXAMPLE.replace(COMPARE_SCREEN, "")
-    text = f"screen 'compare' (route /compare) is gone, its source file '{COMPARE}' is still there"
-    assert changes(gone, [COMPARE], ["/other", "are"]) == [Change(text, unexplained=True)]
-    for route in ("/compare", "compare"):
-        assert changes(gone, [COMPARE], [route]) == [Change(text)]
+    gone = EXAMPLE.replace(READERS_SCREEN, "")
+    text = f"screen 'readers' (route /readers) is gone, its source file '{READERS}' is still there"
+    assert changes(gone, [READERS], ["/other", "are"]) == [Change(text, unexplained=True)]
+    for route in ("/readers", "readers"):
+        assert changes(gone, [READERS], [route]) == [Change(text)]
     # A planned screen has no file, so it may go.
-    planned = EXAMPLE[: EXAMPLE.index("## Screen: demands")]
-    assert [change.unexplained for change in changes(planned, [COMPARE, SHELL])] == [False]
+    planned = EXAMPLE[: EXAMPLE.index("## Screen: reminders")]
+    assert [change.unexplained for change in changes(planned, [READERS, SHELL])] == [False]
 
 
 def test_a_nested_route_covers_the_whole_one() -> None:
-    long = EXAMPLE.replace("/compare\n", "/p/:id/compare\n")
-    gone = parsed(EXAMPLE.replace(COMPARE_SCREEN, ""))
-    [change] = compare_specs(parsed(long), gone, [COMPARE], ["compare"])
+    long = EXAMPLE.replace("/readers\n", "/p/:id/readers\n")
+    gone = parsed(EXAMPLE.replace(READERS_SCREEN, ""))
+    [change] = compare_specs(parsed(long), gone, [READERS], ["readers"])
     assert not change.unexplained
-    dialog = parsed(EXAMPLE.replace("route: /compare\n", "route: none\n"))
-    [change] = compare_specs(dialog, gone, [COMPARE], ["/compare"])
+    dialog = parsed(EXAMPLE.replace("route: /readers\n", "route: none\n"))
+    [change] = compare_specs(dialog, gone, [READERS], ["/readers"])
     assert change.unexplained and "(route none)" in change.text

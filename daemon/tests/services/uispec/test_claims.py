@@ -13,8 +13,8 @@ from tests.conftest import FIXTURES_DIR
 
 EXAMPLE = (FIXTURES_DIR / "uispec" / "example.md").read_text("utf-8")
 SHELL = "frontend/src/app/AppShell.tsx"
-REVISIONS = "frontend/src/pages/revisions/ui/RevisionsPage.tsx"
-COMPARE = "frontend/src/pages/compare/ui/ComparePage.tsx"
+LOANS = "frontend/src/pages/loans/ui/LoansPage.tsx"
+READERS = "frontend/src/pages/readers/ui/ReadersPage.tsx"
 
 
 def parsed(text: str = EXAMPLE) -> UiSpec:
@@ -24,8 +24,8 @@ def parsed(text: str = EXAMPLE) -> UiSpec:
 
 
 def test_sources_must_be_among_the_files() -> None:
-    assert check_sources(parsed(), [SHELL, REVISIONS, COMPARE, "README.md"]) == []
-    problems = check_sources(parsed(), [REVISIONS, COMPARE.replace("Page", "page")])
+    assert check_sources(parsed(), [SHELL, LOANS, READERS, "README.md"]) == []
+    problems = check_sources(parsed(), [LOANS, READERS.replace("Page", "page")])
     assert [(p.code, p.level, p.line, p.message) for p in problems] == [
         (
             "missing-source-file",
@@ -37,8 +37,8 @@ def test_sources_must_be_among_the_files() -> None:
             "missing-source-file",
             "error",
             41,
-            f"screen 'compare', line 41: the source '{COMPARE}' is not a tracked file (a link "
-            f"doesn't count); the file is called '{COMPARE.replace('Page', 'page')}'",
+            f"screen 'readers', line 41: the source '{READERS}' is not a tracked file (a link "
+            f"doesn't count); the file is called '{READERS.replace('Page', 'page')}'",
         ),
     ]
 
@@ -50,7 +50,7 @@ def test_no_ui_has_no_sources() -> None:
 @pytest.mark.parametrize(
     ("route", "part"),
     [
-        ("/compare", "compare"),
+        ("/readers", "readers"),
         ("/projects/:id/runs", "runs"),
         ("/p/:id", "p"),
         ("/a.*b/[slug]/{id}/<int:pk>/$id/*", "a.*b"),
@@ -60,15 +60,15 @@ def test_no_ui_has_no_sources() -> None:
     ],
 )
 def test_the_part_of_a_route_to_look_for(route: str, part: str | None) -> None:
-    spec = parsed(EXAMPLE.replace("route: /compare", f"route: {route}"))
-    assert route_parts(spec).get("compare") == part
-    assert "demands" not in route_parts(spec)  # new: nothing to find yet
+    spec = parsed(EXAMPLE.replace("route: /readers", f"route: {route}"))
+    assert route_parts(spec).get("readers") == part
+    assert "reminders" not in route_parts(spec)  # new: nothing to find yet
 
 
 def test_a_route_that_was_not_found_is_a_note() -> None:
-    assert check_routes(parsed(), {"revisions", "compare"}) == []
-    [problem] = check_routes(parsed(), {"revisions"})
+    assert check_routes(parsed(), {"loans", "readers"}) == []
+    [problem] = check_routes(parsed(), {"loans"})
     assert (problem.code, problem.level, problem.line) == ("route-not-found", "note", 38)
     assert problem.message == (
-        "screen 'compare', line 38: no UI file mentions 'compare' of the route '/compare'"
+        "screen 'readers', line 38: no UI file mentions 'readers' of the route '/readers'"
     )

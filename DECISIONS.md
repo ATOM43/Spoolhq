@@ -884,3 +884,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 878 · Data folders that the task names are evidence without a setting · docs/decisions/projects-tickets.md
 879 · A ticket that reads the data needs a number that the task doesn't give · docs/decisions/projects-tickets.md
 880 · No prompt holds a value of the benchmark, and a test lists the words · docs/decisions/projects-tickets.md
+881 · The documented example of a UI spec is a library app, and the word test covers the benchmark's subject · docs/decisions/projects-tickets.md

@@ -9,8 +9,8 @@ from tests.conftest import FIXTURES_DIR
 EXAMPLE = (FIXTURES_DIR / "uispec" / "example.md").read_text("utf-8")
 LONG = "x" * 200
 CUT = "x" * 79 + "…"
-SCREEN = "## Screen: extra\nroute: /extra\nstatus: new\nfrom: demands\nreference: none\n\nText.\n"
-SOURCE = "source: frontend/src/pages/compare/ui/ComparePage.tsx\n"
+SCREEN = "## Screen: extra\nroute: /extra\nstatus: new\nfrom: reminders\nreference: none\n\nText.\n"
+SOURCE = "source: frontend/src/pages/readers/ui/ReadersPage.tsx\n"
 ALLOWED = "Shell, Tokens, Components, Flows, Assumptions, 'Screen: <id>' or No UI"
 ID_RULE = (
     "the id must be lower-case letters, digits and hyphens, not start with a hyphen, "
@@ -40,15 +40,15 @@ def test_the_example_parses_without_a_problem() -> None:
         ("Flows", 20),
         ("Assumptions", 23),
     ]
-    revisions, compare, demands = spec.screens
-    assert (revisions.id, revisions.line, revisions.status) == ("revisions", 26, "changed")
-    assert revisions.sources == (Source("frontend/src/pages/revisions/ui/RevisionsPage.tsx", 29),)
+    loans, readers, reminders = spec.screens
+    assert (loans.id, loans.line, loans.status) == ("loans", 26, "changed")
+    assert loans.sources == (Source("frontend/src/pages/loans/ui/LoansPage.tsx", 29),)
     assert spec.shell == Shell("changed", (Source("frontend/src/app/AppShell.tsx", 5),))
-    assert (compare.status, compare.references) == ("existing", ())
-    assert (demands.route, demands.from_screens) == ("/demands", ("revisions",))
-    (reference,) = demands.references
+    assert (readers.status, readers.references) == ("existing", ())
+    assert (reminders.route, reminders.from_screens) == ("/reminders", ("loans",))
+    (reference,) = reminders.references
     assert (reference.path, reference.mark, reference.line) == (
-        "docs/ui/references/demands.png",
+        "docs/ui/references/reminders.png",
         "target",
         48,
     )
@@ -118,7 +118,7 @@ CASES = [
         "Shell, line 6: status is already on line 4",
     ),
     (
-        "Left navigation: a new entry, Demands, after Compare.",
+        "Left navigation: a new entry, Reminders, after Readers.",
         "",
         "missing-text",
         11,
@@ -132,47 +132,47 @@ CASES = [
         "Shell, line 3: must not be empty",
     ),
     (
-        "## Screen: compare",
-        "## Screen: Compare",
+        "## Screen: readers",
+        "## Screen: Readers",
         "bad-screen-id",
         38,
-        f"screen 'Compare'|{ID_RULE}",
+        f"screen 'Readers'|{ID_RULE}",
     ),
-    ("## Screen: compare", "## Screen:", "bad-screen-id", 38, f"screen ''|{ID_RULE}"),
+    ("## Screen: readers", "## Screen:", "bad-screen-id", 38, f"screen ''|{ID_RULE}"),
     (
-        "## Screen: compare",
-        "## Screen: revisions",
+        "## Screen: readers",
+        "## Screen: loans",
         "duplicate-screen",
         38,
-        "screen 'revisions'|is already on line 26",
+        "screen 'loans'|is already on line 26",
     ),
     (
-        "from: revisions\n",
-        "from: revisions\nA table.\n",
+        "from: loans\n",
+        "from: loans\nA table.\n",
         "not-a-field",
         48,
-        "screen 'demands'|'A table.' is not a field; text starts after a blank line",
+        "screen 'reminders'|'A table.' is not a field; text starts after a blank line",
     ),
     (
-        "from: revisions",
-        "from: revisions\nForm: revisions",
+        "from: loans",
+        "from: loans\nForm: loans",
         "unknown-field",
         48,
-        f"screen 'demands'|unknown field 'Form'; {FIELDS}",
+        f"screen 'reminders'|unknown field 'Form'; {FIELDS}",
     ),
     (
-        "from: revisions",
-        "from: revisions\nStatus: new",
+        "from: loans",
+        "from: loans\nStatus: new",
         "duplicate-field",
         48,
-        "screen 'demands'|status is already on line 46",
+        "screen 'reminders'|status is already on line 46",
     ),
     (
-        "from: revisions",
-        "from: revisions\nroute: /x",
+        "from: loans",
+        "from: loans\nroute: /x",
         "duplicate-field",
         48,
-        "screen 'demands'|route is already on line 45",
+        "screen 'reminders'|route is already on line 45",
     ),
     *(
         (
@@ -180,24 +180,25 @@ CASES = [
             "",
             "missing-field",
             44,
-            f"screen 'demands'|{key} is missing: add a '{key}: …' line directly under the heading",
+            f"screen 'reminders'|{key} is missing: "
+            f"add a '{key}: …' line directly under the heading",
         )
         for key, line in [
-            ("route", "route: /demands"),
+            ("route", "route: /reminders"),
             ("status", "status: new"),
-            ("reference", "reference: docs/ui/references/demands.png (target)"),
+            ("reference", "reference: docs/ui/references/reminders.png (target)"),
         ]
     ),
     *(
         (
-            "route: /demands",
+            "route: /reminders",
             f"route: {value}",
             "bad-route",
             45,
-            f"screen 'demands'|route must be a path like /projects/:id, or none, not '{shown}'",
+            f"screen 'reminders'|route must be a path like /projects/:id, or none, not '{shown}'",
         )
         for value, shown in [
-            ("demands", "demands"),
+            ("reminders", "reminders"),
             ("/a b", "/a b"),
             ("", ""),
             ("/a\x07", "/a\ufffd"),
@@ -208,52 +209,52 @@ CASES = [
         "status: planned",
         "bad-status",
         46,
-        "screen 'demands'|status must be existing, changed or new, not 'planned'",
+        "screen 'reminders'|status must be existing, changed or new, not 'planned'",
     ),
     (
         "reference: none",
         "reference: none (current)",
         "bad-reference",
         42,
-        f"screen 'compare'|{NOT_ALONE}",
+        f"screen 'readers'|{NOT_ALONE}",
     ),
     (
-        "from: revisions",
-        "from: revisions\nreference: none",
+        "from: loans",
+        "from: loans\nreference: none",
         "bad-reference",
         48,
-        f"screen 'demands'|{NOT_ALONE}",
+        f"screen 'reminders'|{NOT_ALONE}",
     ),
     (
         "reference: none",
         "reference: a.png (target)",
         "bad-mark",
         42,
-        "screen 'compare'|a reference of status existing needs (current) after 'a.png'",
+        "screen 'readers'|a reference of status existing needs (current) after 'a.png'",
     ),
     (
-        "revisions.png (current)",
-        "revisions.png",
+        "loans.png (current)",
+        "loans.png",
         "bad-mark",
         30,
-        "screen 'revisions'|a reference of status changed needs (current) or (target) after "
-        "'docs/ui/references/revisions.png'",
+        "screen 'loans'|a reference of status changed needs (current) or (target) after "
+        "'docs/ui/references/loans.png'",
     ),
     (
-        "demands.png (target)",
-        "demands.png (current)",
+        "reminders.png (target)",
+        "reminders.png (current)",
         "bad-mark",
         48,
-        "screen 'demands'|a reference of status new needs (target) or no mark after "
-        "'docs/ui/references/demands.png'",
+        "screen 'reminders'|a reference of status new needs (target) or no mark after "
+        "'docs/ui/references/reminders.png'",
     ),
     *(
         (
-            "from: revisions",
-            f"from: revisions\nreference: {path}",
+            "from: loans",
+            f"from: loans\nreference: {path}",
             "bad-path",
             48,
-            f"screen 'demands'|reference {why}",
+            f"screen 'reminders'|reference {why}",
         )
         for path, why in [
             ("", "'' is empty: it must be a path in the repository"),
@@ -265,60 +266,60 @@ CASES = [
         ]
     ),
     (
-        "source: frontend/src/pages/compare",
-        "source: ../compare",
+        "source: frontend/src/pages/readers",
+        "source: ../readers",
         "bad-path",
         41,
-        "screen 'compare'|source '../compare/ui/ComparePage.tsx' must not contain '..'",
+        "screen 'readers'|source '../readers/ui/ReadersPage.tsx' must not contain '..'",
     ),
     (
-        "from: revisions",
-        "from: demands",
+        "from: loans",
+        "from: reminders",
         "bad-from",
         47,
-        "screen 'demands'|from must name another screen, and 'demands' is this screen itself",
+        "screen 'reminders'|from must name another screen, and 'reminders' is this screen itself",
     ),
     (
-        "from: revisions",
-        "from: revision",
+        "from: loans",
+        "from: loan",
         "bad-from",
         47,
-        "screen 'demands'|from must name another screen, and 'revision' is not in the file",
+        "screen 'reminders'|from must name another screen, and 'loan' is not in the file",
     ),
     (
         SOURCE,
         "",
         "missing-source",
         40,
-        "screen 'compare'|status existing needs at least one 'source: …' line",
+        "screen 'readers'|status existing needs at least one 'source: …' line",
     ),
     (
-        "from: revisions",
-        "from: revisions\nsource: a.tsx",
+        "from: loans",
+        "from: loans\nsource: a.tsx",
         "unexpected-source",
         48,
-        "screen 'demands'|a new screen has no source",
+        "screen 'reminders'|a new screen has no source",
     ),
     (
         EXAMPLE[EXAMPLE.index("A DataTable") :],
         "",
         "missing-text",
         44,
-        "screen 'demands'|a new screen needs text after its fields and a blank line",
+        "screen 'reminders'|a new screen needs text after its fields and a blank line",
     ),
     (
-        "### Change\nA failed",
-        "#### Change\nA failed",
+        "### Change\nAn overdue",
+        "#### Change\nAn overdue",
         "missing-text",
         26,
-        "screen 'revisions'|a changed screen needs a '### Change' part with text",
+        "screen 'loans'|a changed screen needs a '### Change' part with text",
     ),
     (
-        "A table of revisions with their verdicts.",
+        "A table of loans with their due dates.",
         "",
         "missing-text",
         32,
-        "screen 'revisions'|a changed screen needs a '### Today' part with text",
+        "screen 'loans'|a changed screen needs a '### Today' part with text",
     ),
     (
         "## Tokens\n",
@@ -328,11 +329,11 @@ CASES = [
         "the file has no '## Tokens' section",
     ),
     (
-        "route: /demands",
-        "route: /compare",
+        "route: /reminders",
+        "route: /readers",
         "same-route",
         45,
-        "screen 'demands'|screen 'compare' has the same route '/compare'",
+        "screen 'reminders'|screen 'readers' has the same route '/readers'",
     ),
     (
         "# UI spec\n",
@@ -357,10 +358,10 @@ def test_one_mistake_is_one_problem(old: str, new: str, code: str, line: int, me
 def test_all_mistakes_are_reported_at_once_sorted_by_line() -> None:
     text = (
         EXAMPLE.replace("## Assumptions", "## Guesses")
-        .replace("### Change\nA failed", "A failed")
+        .replace("### Change\nAn overdue", "An overdue")
         .replace("status: existing", "status: old")
-        .replace("from: revisions", "from: nowhere")
-        .replace("route: /demands", "route: demands")
+        .replace("from: loans", "from: nowhere")
+        .replace("route: /reminders", "route: reminders")
     )
     assert [(code, line) for code, line, _ in found(text)] == [
         ("unknown-section", 23),
@@ -405,12 +406,12 @@ def test_the_shells_statuses(shell: str, problems: list[tuple[str, int, str]]) -
 def test_a_new_screen_needs_a_way_in_from_one_that_exists() -> None:
     def codes(*screens: tuple[str, str], text: str = EXAMPLE) -> list[tuple[str, str]]:
         for screen_id, leads in screens:
-            text += "\n" + SCREEN.replace("extra", screen_id).replace("from: demands\n", leads)
+            text += "\n" + SCREEN.replace("extra", screen_id).replace("from: reminders\n", leads)
         return [(p.code, p.section) for p in parse_ui_spec(text).problems]
 
     assert codes(("a", "")) == [("not-reachable", "screen 'a'")]
     # Over other new screens, in any order.
-    assert codes(("a", "from: b\n"), ("b", "from: demands\n")) == []
+    assert codes(("a", "from: b\n"), ("b", "from: reminders\n")) == []
     assert codes(("a", "from: b\n"), ("b", "from: a\n")) == [
         ("not-reachable", "screen 'a'"),
         ("not-reachable", "screen 'b'"),
@@ -418,7 +419,7 @@ def test_a_new_screen_needs_a_way_in_from_one_that_exists() -> None:
     # One wrong 'from' is one mistake, also for the screens behind it.
     assert codes(("a", "from: x\n"), ("b", "from: a\n")) == [("bad-from", "screen 'a'")]
     # Where nothing exists yet, 'from' is optional.
-    only_new = EXAMPLE[: EXAMPLE.index("## Screen: revisions")]
+    only_new = EXAMPLE[: EXAMPLE.index("## Screen: loans")]
     assert codes(("a", ""), ("b", ""), text=only_new) == []
 
 
@@ -432,24 +433,24 @@ def test_a_heading_in_a_code_fence_is_text() -> None:
     parsed = parse_ui_spec(EXAMPLE.replace("Button, Field", fenced + "Button, Field"))
     spec = spec_of(parsed)
     assert parsed.problems == ()
-    assert [screen.id for screen in spec.screens] == ["revisions", "compare", "demands"]
+    assert [screen.id for screen in spec.screens] == ["loans", "readers", "reminders"]
     assert fenced in spec.shared[2].text
 
 
 def test_names_and_keys_ignore_case_and_none_is_a_route() -> None:
     text = (
         EXAMPLE.replace("## Shell", "## SHELL")
-        .replace("## Screen: demands", "## screen: demands")
-        .replace("route: /demands", "Route: none")
-        .replace("route: /compare", "route: none")
+        .replace("## Screen: reminders", "## screen: reminders")
+        .replace("route: /reminders", "Route: none")
+        .replace("route: /readers", "route: none")
         .replace("### Today", "### today")
-        .replace("demands.png (target)", "demands.png")
+        .replace("reminders.png (target)", "reminders.png")
     )
     parsed = parse_ui_spec(text)
     assert parsed.problems == ()
     spec = spec_of(parsed)
     assert spec.shared[0].name == "Shell"
-    assert [screen.route for screen in spec.screens] == ["/revisions", None, None]
+    assert [screen.route for screen in spec.screens] == ["/loans", None, None]
     assert spec.screens[2].references[0].mark == "target"
 
 
@@ -484,7 +485,7 @@ def test_the_shared_limit(newline: str) -> None:
 def test_the_screen_limit() -> None:
     size = len(spec_of(parse_ui_spec(EXAMPLE)).screens[2].text)
     assert found(EXAMPLE + "x" * (5_000 - size)) == []
-    message = "screen 'demands', line 44: has 5001 characters, at most 5000"
+    message = "screen 'reminders', line 44: has 5001 characters, at most 5000"
     assert found(EXAMPLE + "x" * (5_001 - size)) == [("screen-too-long", 44, message)]
 
 
@@ -503,13 +504,13 @@ def test_no_ui() -> None:
         ("empty-no-ui", 1, "No UI, line 1: needs the reason why the task has no UI")
     ]
     alone = "No UI, line 3: can't stand next to any other section"
-    for other in ["## Shell\nA header.\n", SCREEN.replace("from: demands\n", "")]:
+    for other in ["## Shell\nA header.\n", SCREEN.replace("from: reminders\n", "")]:
         assert found(text + other) == [("no-ui-not-alone", 3, alone)]
 
 
 def test_fields_are_read_past_the_screen_limit_but_stray_lines_are_not_listed() -> None:
     stray = "a: \n" * 2_000
-    text = EXAMPLE.replace("route: /demands\n", stray + "route: demands\n")
+    text = EXAMPLE.replace("route: /reminders\n", stray + "route: reminders\n")
     codes = [code for code, _, _ in found(text)]
     assert codes == ["screen-too-long", *["unknown-field"] * 1_250, "bad-route"]
 

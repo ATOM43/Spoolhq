@@ -63,8 +63,8 @@ End your final message with exactly one `<cases>` block holding YAML: the items 
 items:
   - item: 1
     assertions:
-      - "the comparison of March and April identifies March"
-      - "the comparison of March and April identifies April"
+      - "the loan count of March and April names March"
+      - "the loan count of March and April names April"
   - item: 2
     assertions:
       - "the CLI lists Dune's length as 412 pages"
@@ -76,12 +76,12 @@ items:
     assertions:
       - "the README has a section on units"
 cases:
-  - name: compare identifies both months
+  - name: the loan count names both months
     item: 1
     asserts: [1, 2]
     http:
       method: GET
-      path: /api/compare?a=march&b=april
+      path: /api/loan-count?a=march&b=april
       status: 200
       json: {a: {month: march}, b: {month: april}}
   - name: an updated loan is returned

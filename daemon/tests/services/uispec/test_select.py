@@ -11,12 +11,12 @@ from spoolhq.services.uispec import (
 from tests.conftest import FIXTURES_DIR
 
 EXAMPLE = (FIXTURES_DIR / "uispec" / "example.md").read_text("utf-8")
-SHARED = EXAMPLE[EXAMPLE.index("## Shell") : EXAMPLE.index("## Screen: revisions")]
-REVISIONS = EXAMPLE[EXAMPLE.index("## Screen: revisions") : EXAMPLE.index("## Screen: compare")]
-DEMANDS = EXAMPLE[EXAMPLE.index("## Screen: demands") :]
+SHARED = EXAMPLE[EXAMPLE.index("## Shell") : EXAMPLE.index("## Screen: loans")]
+LOANS = EXAMPLE[EXAMPLE.index("## Screen: loans") : EXAMPLE.index("## Screen: readers")]
+REMINDERS = EXAMPLE[EXAMPLE.index("## Screen: reminders") :]
 FOLDER = "docs/ui/references"
-IMAGES = [f"{FOLDER}/revisions.png", f"{FOLDER}/demands.png"]
-NO_IMAGE = ("no-reference", 38, "screen 'compare', line 38: has no reference image")
+IMAGES = [f"{FOLDER}/loans.png", f"{FOLDER}/reminders.png"]
+NO_IMAGE = ("no-reference", 38, "screen 'readers', line 38: has no reference image")
 
 
 def parsed(text: str) -> UiSpec:
@@ -30,16 +30,16 @@ def checked(spec: UiSpec, images: list[str]) -> list[tuple[str, int, str]]:
 
 
 def test_a_ticket_gets_the_shared_sections_and_its_screen_only() -> None:
-    selected = select(parsed(EXAMPLE), ["demands"])
-    assert selected == SHARED + DEMANDS
-    assert "RevisionsPage" not in selected
-    assert "ComparePage" not in selected
+    selected = select(parsed(EXAMPLE), ["reminders"])
+    assert selected == SHARED + REMINDERS
+    assert "LoansPage" not in selected
+    assert "ReadersPage" not in selected
     assert shared_text(parsed(EXAMPLE)) == SHARED
 
 
 def test_screens_come_in_the_files_order() -> None:
-    selected = select(parsed(EXAMPLE), ["demands", "revisions"])
-    assert selected == SHARED + REVISIONS + DEMANDS
+    selected = select(parsed(EXAMPLE), ["reminders", "loans"])
+    assert selected == SHARED + LOANS + REMINDERS
 
 
 def test_no_ids_select_nothing() -> None:
@@ -48,9 +48,9 @@ def test_no_ids_select_nothing() -> None:
 
 def test_an_unknown_id_lists_the_known_ones() -> None:
     with pytest.raises(UnknownScreenError) as error:
-        select(parsed(EXAMPLE), ["demand", "compare"])
+        select(parsed(EXAMPLE), ["reminder", "readers"])
     assert str(error.value) == (
-        "unknown screen 'demand'; the spec has: revisions, compare, demands"
+        "unknown screen 'reminder'; the spec has: loans, readers, reminders"
     )
 
 
@@ -58,24 +58,26 @@ def test_a_task_without_a_ui_has_nothing_to_select() -> None:
     spec = parsed("## No UI\nA tool.\n")
     assert (shared_text(spec), select(spec, [])) == ("", "")
     with pytest.raises(UnknownScreenError, match="no screens"):
-        select(spec, ["demands"])
+        select(spec, ["reminders"])
 
 
 @pytest.mark.parametrize("newline", ["\n", "\r\n"])
 def test_the_selected_text_keeps_its_line_endings(newline: str) -> None:
     text = "\ufeff" + EXAMPLE.replace("\n", newline)
-    assert select(parsed(text), ["demands"]) == (SHARED + DEMANDS).replace("\n", newline)
+    assert select(parsed(text), ["reminders"]) == (SHARED + REMINDERS).replace("\n", newline)
 
 
 @pytest.mark.parametrize("newline", ["\n", "\r\n"])
 def test_a_last_section_without_a_line_ending_gets_one_before_the_next(newline: str) -> None:
     # The shared section stands last in the file, and first in the selection.
-    text = (
-        DEMANDS.replace("from: revisions\n", "") + "## Shell\nstatus: new\n\nA header."
-    ).replace("\n", newline)
-    demands = text[: text.index("## Shell")]
-    selected = select(parsed(text), ["demands"])
-    assert selected == f"## Shell{newline}status: new{newline}{newline}A header.{newline}" + demands
+    text = (REMINDERS.replace("from: loans\n", "") + "## Shell\nstatus: new\n\nA header.").replace(
+        "\n", newline
+    )
+    reminders = text[: text.index("## Shell")]
+    selected = select(parsed(text), ["reminders"])
+    assert (
+        selected == f"## Shell{newline}status: new{newline}{newline}A header.{newline}" + reminders
+    )
 
 
 def test_references_that_all_exist() -> None:
@@ -90,16 +92,16 @@ def test_a_missing_reference_is_an_error() -> None:
     ]
     assert (problems[1].line, problems[1].message) == (
         48,
-        f"screen 'demands', line 48: the reference '{IMAGES[1]}' doesn't exist",
+        f"screen 'reminders', line 48: the reference '{IMAGES[1]}' doesn't exist",
     )
 
 
 def test_a_reference_that_differs_in_case_names_the_right_file() -> None:
     message = (
-        f"screen 'demands', line 48: the reference '{IMAGES[1]}' doesn't exist; "
-        f"the file is called '{FOLDER}/Demands.PNG'"
+        f"screen 'reminders', line 48: the reference '{IMAGES[1]}' doesn't exist; "
+        f"the file is called '{FOLDER}/Reminders.PNG'"
     )
-    assert checked(parsed(EXAMPLE), [IMAGES[0], f"{FOLDER}/Demands.PNG"]) == [
+    assert checked(parsed(EXAMPLE), [IMAGES[0], f"{FOLDER}/Reminders.PNG"]) == [
         NO_IMAGE,
         ("missing-image", 48, message),
     ]

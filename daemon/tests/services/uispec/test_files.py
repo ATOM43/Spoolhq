@@ -18,13 +18,13 @@ EXAMPLE = (FIXTURES_DIR / "uispec" / "example.md").read_text("utf-8")
 FENCED = EXAMPLE.replace(
     "Button, Field", "```\n## Screens\n- [x](screens/x.md)\n## Tokens\n```\n\nButton, Field"
 )
-COMPARE = "docs/ui/screens/compare.md"
+READERS = "docs/ui/screens/readers.md"
 BUILT = EXAMPLE.replace(
     """status: existing
-source: frontend/src/pages/compare/ui/ComparePage.tsx
+source: frontend/src/pages/readers/ui/ReadersPage.tsx
 reference: none
 """,
-    "status: new\nfrom: revisions\nreference: none\n\nTwo tables.\n\nThey scroll together.\n",
+    "status: new\nfrom: loans\nreference: none\n\nTwo tables.\n\nThey scroll together.\n",
 )
 
 
@@ -60,22 +60,22 @@ def test_the_files() -> None:
     )
     assert files[SPEC_FILE].endswith(
         "## Screens\n\n"
-        "- [revisions](screens/revisions.md): `/revisions`, changed\n"
-        "- [compare](screens/compare.md): `/compare`, existing\n"
-        "- [demands](screens/demands.md): `/demands`, new\n"
+        "- [loans](screens/loans.md): `/loans`, changed\n"
+        "- [readers](screens/readers.md): `/readers`, existing\n"
+        "- [reminders](screens/reminders.md): `/reminders`, new\n"
     )
     assert not is_ours("# Our UI\n") and not is_ours("")
 
 
-IDS = ("revisions", "compare", "demands")
+IDS = ("loans", "readers", "reminders")
 
 
 def test_a_finished_screen_keeps_its_description() -> None:
     first = split_spec(parsed(BUILT), {})
     kept = split_spec(parsed(EXAMPLE), first)
-    head = EXAMPLE[EXAMPLE.index("## Screen: compare") : EXAMPLE.index("\n## Screen: demands")]
-    assert kept[COMPARE].endswith(f"-->\n\n{head}\nTwo tables.\n\nThey scroll together.\n\n")
-    assert "status: new" not in kept[COMPARE]
+    head = EXAMPLE[EXAMPLE.index("## Screen: readers") : EXAMPLE.index("\n## Screen: reminders")]
+    assert kept[READERS].endswith(f"-->\n\n{head}\nTwo tables.\n\nThey scroll together.\n\n")
+    assert "status: new" not in kept[READERS]
     assert split_spec(parsed(EXAMPLE), kept) == kept
     assert not [p for p in parse_ui_spec(join_spec(kept)).problems if p.level == "error"]
 
@@ -83,8 +83,8 @@ def test_a_finished_screen_keeps_its_description() -> None:
 def test_a_new_text_never_replaces_the_committed_description() -> None:
     first = split_spec(parsed(BUILT), {})
     three = "\nThree tables.\nSide by side.\nNo scrolling.\n"
-    new = re.sub(r"(ComparePage\.tsx\nreference: none\n)", rf"\1{three}", EXAMPLE)
+    new = re.sub(r"(ReadersPage\.tsx\nreference: none\n)", rf"\1{three}", EXAMPLE)
     files = split_spec(parsed(new), first)
-    assert "They scroll together." in files[COMPARE] and "Three tables." not in files[COMPARE]
-    assert "status: existing" in files[COMPARE]
-    assert "Three tables.\nSide by side." in split_spec(parsed(new), {})[COMPARE]
+    assert "They scroll together." in files[READERS] and "Three tables." not in files[READERS]
+    assert "status: existing" in files[READERS]
+    assert "Three tables.\nSide by side." in split_spec(parsed(new), {})[READERS]

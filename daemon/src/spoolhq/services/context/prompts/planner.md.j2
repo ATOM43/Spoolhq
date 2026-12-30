@@ -87,7 +87,7 @@ A "Done when" item is only checkable if it names a concrete expected value; pros
 
 Worked example of each:
 
-- With a value: `"done_when": [{"text": "GET /api/branches/North/compare?from=march&to=april returns 200 with a change of +37 loans", "check": "diff"}, ...]` and no `needs_examples`.
+- With a value: `"done_when": [{"text": "GET /api/branches/North/loan-count?from=march&to=april returns 200 with a change of +37 loans", "check": "diff"}, ...]` and no `needs_examples`.
 - With a reason: `"done_when": [{"text": "The dark-mode setting is saved to settings.json and read back on start, as a test asserts", "check": "diff"}, ...], "needs_examples": "UI preference only; no data-dependent behaviour"`.
 
 Another anchored item:
@@ -97,7 +97,7 @@ Another anchored item:
 Counter-examples (do not write these):
 
 - "Handle months without loans with a clear client error" (no status, no message, no month)
-- "The comparison view shows the correct changes" (which changes, for which input?)
+- "The statistics page shows the correct numbers" (which numbers, for which branch?)
 
 ## Values from the data
 
