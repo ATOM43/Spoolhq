@@ -55,6 +55,8 @@ If they are SpoolHQ's own, push them once with git push
 
 The last line is for a project whose `main` got ahead before T156, when SpoolHQ didn't push [its own commits](#spoolhqs-own-commits).
 
+The same fetch brings the remote's [ticket tags](#tags).
+
 SpoolHQ never pushes your own unpushed commits: the squash commit's parent is always a commit the remote already has, and this is checked again just before the push.
 
 ### Choosing a push target
@@ -123,7 +125,16 @@ main is protected on GitHub, and SpoolHQ has to commit T01's acceptance cases th
    - **Any other failure** (a pre-receive hook, no permission, no network) blocks the ticket with git's error: `cannot push to https://github.com/acme/demo: git push failed (exit 1): remote: … [remote rejected] (pre-receive hook declined)`. The message never holds credentials; git's output is cut to its last 20 lines.
    - **Journal: `pushed`.**
 3. Only now is local `main` fast-forwarded (`merge --ff-only` or `update-ref`, as T14). If it moved or the checkout got dirty in the meantime, it is left alone: the commit is already on GitHub, and the next integration's fetch catches `main` up. **Journal: `advanced`.**
-4. Tag `ticket/<id>` and push the tag. A failed tag push is logged, not blocking: the work is delivered, and the tag stays in the local repository. **Journal: `tagged`**, then `done` as in T14.
+4. Tag `ticket/<id>` and push [every ticket tag the remote lacks](#tags). A failed tag push doesn't block: the work is delivered, and the tag is pushed later. **Journal: `tagged`**, then `done` as in T14.
+
+## Tags
+
+A merged ticket's tag tells every clone that it is done, so tags travel both ways (T138; `services/git/ticket_tags.py`, `runloop/delivered.py`).
+
+- **In:** every fetch also brings the remote's `ticket/*` tags into `refs/spoolhq/tags/*`, and forgets there what the remote no longer has. Your own tags are never changed, moved or deleted, whatever `fetch.pruneTags` says. A tag counts from either place, but only with an exact ticket id: anyone who can push chooses the names.
+- **Out:** a local ticket tag that the remote lacks, and whose commit is in the remote's default branch, is pushed after every merge, and once in the background when SpoolHQ starts. Never with force, and never one of your other tags. This holds for every project with `git.remote`, wherever its plan is.
+- **Until then** the project's page says `The tag of T04 isn't on GitHub yet; SpoolHQ tries again after the next merge`. It compares with what was last fetched and never asks GitHub.
+- **A remote tag with the same name and another commit** stays, and so does yours. It is logged once.
 
 ## PR mode
 
@@ -143,7 +154,7 @@ While the daemon runs, it checks the open pull requests of every project every 6
 
 | GitHub says | What happens |
 | --- | --- |
-| Merged | Fetch; fast-forward local `main` if it is behind (a dirty main checkout **waits** for the next poll, untouched); tag `ticket/<id>` on the PR's merge commit and push the tag; delete the PR branch; ticket and run `done`; the journal row `done` with the merge commit (so `spool run status` shows it as last merged). The `PROGRESS.md` entry is already in the squash commit. |
+| Merged | Fetch; fast-forward local `main` if it is behind (a dirty main checkout **waits** for the next poll, untouched); tag `ticket/<id>` on the PR's merge commit and push [the tags](#tags); delete the PR branch; ticket and run `done`; the journal row `done` with the merge commit (so `spool run status` shows it as last merged). The `PROGRESS.md` entry is already in the squash commit. |
 | A `CHANGES_REQUESTED` review newer than the last attempt | A new attempt, of kind `pr_changes`, in a worktree recreated from the PR branch's head. Its prompt includes the review's body and its inline comments (file and line), as untrusted text in their own fenced block inside the escaped `<previous_attempt>` block ([context](context.md)). Then the gates and the reviewer as usual; once approved, the new commits are pushed on top of the same branch, a fast-forward, never forced, and the ticket waits again. The pull request stays open. If the branch moved on GitHub in the meantime, the ticket is blocked rather than forced. |
 | Closed without merging | Ticket and run `blocked`: `PR #12 was closed without merging`. |
 | Still open, nothing new | Nothing. |
@@ -163,7 +174,7 @@ A review is answered once: the attempt records the review's id. A new attempt wa
 | The push is refused because main moved, 3 times | Blocked: `main kept moving during integration`. |
 | The repo's push URL points elsewhere | Blocked, before the fetch ([the guard](#a-push-url-that-points-elsewhere-blocks-pushing)). |
 | The push fails for any other reason | Blocked, with git's error. |
-| The tag push fails | Logged; the ticket is done. |
+| The tag push fails | Logged and shown on the project's page; the ticket is done, and the next merge or start of SpoolHQ [tries again](#tags). |
 | PR mode without a GitHub token | Blocked, before anything is pushed. |
 | The PR branch already exists with other commits | Blocked. |
 | Opening the pull request fails | Blocked; the pushed branch is deleted again. |
@@ -188,6 +199,6 @@ A pull request's row is `pr_open` once it is opened, so recovery leaves it alone
 
 ## Tests
 
-`tests/services/git/test_remote.py`, `tests/services/git/test_own.py`, `tests/services/runloop/test_delivery.py` and `tests/services/runloop/test_own_commits.py` use a local bare repository as the remote: `url.<bare>.insteadOf https://github.com/acme/demo` in the test repository's config makes git use it, so no network is involved. `tests/services/runloop/test_pull_requests.py` adds `FakeGitHub`, an `httpx.MockTransport` that serves the pull request API and merges through the bare repository. Tests never read the real keychain: an autouse fixture installs an in-memory one (and `PYTHON_KEYRING_BACKEND` points subprocesses at keyring's null backend).
+`tests/services/git/test_remote.py`, `tests/services/git/test_own.py`, `tests/services/runloop/test_delivery.py`, `tests/services/runloop/test_own_commits.py` and `tests/services/runloop/test_done_everywhere.py` (several clones) use a local bare repository as the remote: `url.<bare>.insteadOf https://github.com/acme/demo` in the test repository's config makes git use it, so no network is involved. `tests/services/runloop/test_pull_requests.py` adds `FakeGitHub`, an `httpx.MockTransport` that serves the pull request API and merges through the bare repository. Tests never read the real keychain: an autouse fixture installs an in-memory one (and `PYTHON_KEYRING_BACKEND` points subprocesses at keyring's null backend).
 
 `tests/services/runloop/test_github_real.py` (`integration`, opt-in) pushes one ticket directly and opens one pull request (then closes it) against a real throwaway repository: set `SPOOLHQ_GITHUB_TEST_REPO=https://github.com/<you>/<repo>` and `SPOOLHQ_GITHUB_TEST_TOKEN`, with git able to push there through your own credential helper or SSH agent.

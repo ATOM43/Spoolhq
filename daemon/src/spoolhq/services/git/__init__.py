@@ -74,7 +74,7 @@ from spoolhq.services.git.remote import (
     is_protected,
     push,
     push_guard,
-    push_tag,
+    pushed_to,
     remote_ref,
     unpushed,
 )
@@ -101,6 +101,13 @@ from spoolhq.services.git.runner import (
     GitResult,
     check_git_version,
     run_git,
+)
+from spoolhq.services.git.ticket_tags import (
+    TAG_PREFIX,
+    TicketTags,
+    push_ticket_tags,
+    ticket_tags,
+    unpushed_tags,
 )
 from spoolhq.services.git.worktrees import (
     BranchConflictError,
@@ -177,7 +184,12 @@ __all__ = [
     "github_repo",
     "push_guard",
     "push",
-    "push_tag",
+    "pushed_to",
+    "TAG_PREFIX",
+    "TicketTags",
+    "push_ticket_tags",
+    "ticket_tags",
+    "unpushed_tags",
     "remote_ref",
     "unpushed",
     "MIN_GIT_VERSION",

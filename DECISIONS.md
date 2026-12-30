@@ -911,3 +911,12 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 905 · An edit of an approved ticket commits without the tickets lock · docs/decisions/projects-tickets.md
 906 · The CLI edits an approved ticket in a copy outside the repository, and keeps it when saving fails · docs/decisions/projects-tickets.md
 907 · With the plan in the repository, `.spoolhq/` alone doesn't make a repository non-empty · docs/decisions/projects-tickets.md
+908 · A ticket is done when its tag or its progress note is in the default branch's history · docs/decisions/projects-tickets.md
+909 · A progress note counts only where `notes_home` says SpoolHQ's notes are · docs/decisions/projects-tickets.md
+910 · Which tags are in the history is asked on every listing, in one git call · docs/decisions/projects-tickets.md
+911 · `done` can't be set by hand for a ticket in the repository · docs/decisions/projects-tickets.md
+912 · The remote's ticket tags are kept in `refs/spoolhq/tags/`, and SpoolHQ's fetch and push leave the user's tags out · docs/decisions/git-github.md
+913 · All missing tags go in one push, and only a project that has some asks its remote at the start · docs/decisions/git-github.md
+914 · A failed look at the remote blocks the ticket and ends the run, also unattended · docs/decisions/runloop.md
+915 · A ticket whose merge is gone from main stays `ready` and stops the run · docs/decisions/runloop.md
+916 · A ticket that someone else delivers during a run blocks that run, not the ticket · docs/decisions/runloop.md

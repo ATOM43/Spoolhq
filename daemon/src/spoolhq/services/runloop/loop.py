@@ -20,6 +20,7 @@ from spoolhq.services.git import ensure_no_operation_in_progress as ensure_no_op
 from spoolhq.services.projects import NO_TEST_COMMAND, Project, load_project, run_data_dir
 from spoolhq.services.runloop import (
     approval,
+    delivered,
     details,
     inputs,
     kept,
@@ -62,7 +63,6 @@ from spoolhq.services.runs import (
     utc_now,
 )
 from spoolhq.services.scheduler import (
-    apply_transition,
     explain_idle,
     next_ready,
     ticket_files_lock,
@@ -117,7 +117,7 @@ class RunLoop:
         )
 
     def _ticket_status(self, project: str, ticket_id: str, status: str) -> None:
-        apply_transition(project, ticket_id, status, projects_dir=self.projects_dir)
+        delivered.set_status(project, ticket_id, status, projects_dir=self.projects_dir)
 
     def active(self, project: str) -> bool:
         """Whether ``project`` has a running or paused run here."""
@@ -251,7 +251,9 @@ class RunLoop:
         ``all`` and ``queue`` take the tickets that wait to be unblocked first; ``enqueue``
         adds some, once nothing else can refuse the start."""
         mode = "ticket" if ticket_id is not None else mode
-        settings, workspace, run_log = self._project(project)
+        settings, _, _ = self._project(project)
+        behind = delivered.catch_up_plan(settings)  # waits for the network: not under the lock
+        settings, workspace, run_log = self._project(project)  # as the repository has it now
         if settings.commands.test is None:
             raise RunLoopError(NO_TEST_COMMAND)
         roles.check(self, settings)  # before a run row or worktree exists
@@ -276,7 +278,7 @@ class RunLoop:
                         raise RunLoopError(f"nothing to run in '{project}': {reason}")
                     ensure_no_operation(settings.repo_path)
                     ensure_clean(settings.repo_path)
-                    ticket = inputs.first_to_start(self, settings, run_log, ticket, mode)
+                    ticket = inputs.first_to_start(self, settings, run_log, ticket, mode, behind)
                     begin: Begin
                     where, kind = (settings, workspace, run_log), AttemptKind.INITIAL
                     if ticket.meta.status == "blocked":  # from the queue

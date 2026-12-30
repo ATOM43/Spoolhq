@@ -37,7 +37,7 @@ tracker_ref: null
 A ticket added by hand (Add ticket, `spool tickets new`) gets the number after the highest of:
 
 - the ticket files in `tickets/`, invalid ones included,
-- the repo's `ticket/TNN` tags (one per merged ticket),
+- the `ticket/TNN` tags (one per merged ticket), the repo's own and [the remote's](github.md#tags),
 - the ticket ids in the run log.
 
 So a number is never used twice, even after its ticket is deleted or merged, and a gap is never filled. The id is chosen and the file written under an OS lock on `<workspace>/.spoolhq/tickets.lock`, shared by the CLI and the daemon. If another process holds it for 10 seconds, adding fails with "Another SpoolHQ process is adding a ticket; try again".
@@ -157,8 +157,13 @@ If a frontmatter cannot be updated line by line (it is written as one `{...}` fl
 With [`plan: repository`](project-yaml.md#a-plan-in-the-repository-two-files) (in development), approved tickets come from `.spoolhq/tickets/` in the last commit of the default branch, and drafts stay in the workspace's `tickets/`.
 
 - An approved ticket's file has no `status` and no `tracker_ref`. One that has is invalid: `.spoolhq/tickets/T04-x.md: status: belongs only on this machine, not in the repository`. It may not use YAML aliases either.
-- Both are kept in `<workspace>/.spoolhq/ticket-state.json`, as `{"tickets": {"T04": {"status": "done", "tracker_ref": null}}}`. An approved ticket without an entry is `ready`. An entry whose ticket is gone is kept and ignored.
-- A damaged state file is an error that names it, and no ticket of the project is listed or started. SpoolHQ never takes it for empty, since finished tickets would start again.
+- Both are kept in `<workspace>/.spoolhq/ticket-state.json`, as `{"tickets": {"T04": {"status": "running", "tracker_ref": "86c1"}}}`. An approved ticket without an entry, or whose entry has no `status`, is `ready`. An entry whose ticket is gone is kept and ignored.
+- **The repository says which tickets are done** (`services/tickets/done.py`), so it is the same for everyone who has it, whatever the state file says. A ticket is `done` when one of these is in the history of the default branch, here or on the remote as last fetched:
+  - its tag: `ticket/T04`, the repository's own or [the remote's](github.md#tags), points to a commit in that history. A tag on another branch or on a commit that is gone, or a name like `ticket/T04-old`, doesn't count;
+  - its progress note: the branch's commit has `docs/progress/T04.md`, or `docs/spoolhq/progress/T04.md` when [SpoolHQ's notes are there](integration.md#notes-files). Your own `docs/progress/` doesn't count.
+- `done` is never written to the state file, and an old one there is ignored. When a ticket is delivered its status goes from the file and its tracker reference stays. It can't be set by hand: `T04 is done once its tag or its progress note is in main's history, not before`.
+- In a shallow clone git doesn't know the whole history, so an older tag may not count; the notes are enough.
+- A damaged state file is an error that names it, and no ticket of the project is listed or started. SpoolHQ never takes it for empty, since blocked and waiting tickets would start again.
 - A file in the workspace's `tickets/` can only be a `draft`, and so is every new ticket. An id that is both a draft and approved is an error that names both files. The one exception is a leftover of an approval that was cut short: a draft that equals the approved ticket, apart from `status`, `tracker_ref`, `unanchored_criteria` and line endings. It is ignored, and removed at the next change.
 - [Approving the plan](planner.md#approving-a-plan-in-the-repository) commits the drafts and makes them `ready`; a single draft can't be set to `ready`.
 - Editing an approved ticket, in the app or with `spool tickets edit`, is one commit, `docs: edit T04`, also while another ticket runs. A ticket that runs or waits for approval is locked, as always. A new status or tracker reference goes only to the state file; an edit that changes both commits first.

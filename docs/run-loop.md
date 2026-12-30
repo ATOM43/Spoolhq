@@ -280,6 +280,13 @@ The loop keeps a record of active runs (which also covers a paused run with no t
 
 The run records what it works through (`mode` in `runs/current`): `next` or `ticket` for one ticket, `all` for `run all`, `queue` for the unblock queue. After a pause, a restart or an interruption, a resumed run goes on in the same mode, so a resumed `run all` takes the next ticket when this one is merged.
 
+## Before a ticket starts
+
+A finished ticket is never built again (T138, `runloop/delivered.py`). Both checks come before a run, a worktree or an agent.
+
+- **Someone else may have delivered it.** With the plan [in the repository](ticket-format.md#a-plan-in-the-repository) and a `git.remote`, SpoolHQ first [fetches](github.md#fetch-first) and fast-forwards the default branch, then reads the tickets again. One that is done by now is passed over, and the run goes on with the next. If that fails, the ticket is `blocked`, as when its [acceptance cases](github.md#spoolhqs-own-commits) can't be committed, and the run ends: `cannot look whether someone else finished T04: …`. **Unblock** looks again.
+- **It was merged, and the merge is gone**, for example after you reset `main`: its tag is there, but its commit isn't in the default branch's history, here or on the remote. It stays `ready` and doesn't start, wherever the plan is: `T04 was merged before as abc1234, which isn't in main any more. Delete the tag ticket/T04 to build it again`. When the remote has the tag too, the text says to delete it there as well. `run all` stops before it and says so.
+
 ## Files a ticket reads
 
 Before a ticket starts, its [`inputs`](ticket-format.md#inputs) are looked up on the default branch (`runloop/inputs.py`). If one is missing, empty or not committed, the ticket doesn't start: `files it reads aren't ready: data/runs.csv (missing). Add the file and commit it, then unblock the ticket`. It is `blocked` with a run that has no attempt, no worktree and no tokens, and the [block resolver](#the-block-resolver) isn't asked. `run all` stops there; in [unattended mode](#unattended-mode) it goes on with the tickets that don't depend on it. **Unblock** checks again: it refuses with the same reason, or starts the ticket from the beginning, with your note for its first agent.

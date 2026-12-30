@@ -52,7 +52,7 @@ from spoolhq.services.projects import (
     split_error,
     write_if_match,
 )
-from spoolhq.services.runloop import RunLoop, RunLoopError
+from spoolhq.services.runloop import RunLoop, RunLoopError, tags_problem
 from spoolhq.services.runs import (
     RunLogError,
     RunRegistry,
@@ -269,6 +269,7 @@ def get_project(name: ProjectName, request: Request) -> ProjectDetail:
         unblock_queued=_waiting(name, tickets, request),
         idle=idle,
         agents_problem=_agents_problem(name, project, request),
+        tags_problem=tags_problem(project) if project else None,
         needs_model=project is not None and needs_model(project.agents),
     )
 

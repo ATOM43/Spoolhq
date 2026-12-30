@@ -47,10 +47,17 @@ def stops_before(
     reason = problem(loop, ctx.project)
     if reason is None:
         return False
-    ctx.phase("stopped", f"{ticket_id} · not started · {reason}. Fix it, then run again")
+    stop_before(ctx, session, ticket_id, reason, ". Fix it, then run again")
+    return True
+
+
+def stop_before(
+    ctx: RunContext, session: "Session | None", ticket_id: str, reason: str, hint: str = ""
+) -> None:
+    """Say on the last run and in the unattended summary why ``ticket_id`` isn't started."""
+    ctx.phase("stopped", f"{ticket_id} · not started · {reason}{hint}")
     if session is not None:
         session.not_started = (ticket_id, reason)
-    return True
 
 
 def auto_resume(loop: "RunLoop", project: str) -> None:

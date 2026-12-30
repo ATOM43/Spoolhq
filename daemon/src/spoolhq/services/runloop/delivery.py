@@ -28,6 +28,7 @@ from spoolhq.services.git import (
     is_ancestor,
     is_protected,
     push,
+    pushed_to,
     remote_ref,
     run_git,
     unpushed,
@@ -145,6 +146,7 @@ class Delivery(LocalIntegrator):
         if pushed is PushResult.MOVED:
             self._abandon(ctx, journal, restore=True)
             return None
+        pushed_to(repo, branch, sha, main_sha)
         journal = self._state(ctx, journal, IntegrationState.PUSHED)
         try:
             advanced = advance(repo, branch, sha, main_sha)

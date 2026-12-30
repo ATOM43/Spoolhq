@@ -50,6 +50,7 @@ from spoolhq.services.runloop import (
     PlanJobs,
     ProjectDeletions,
     RunLoop,
+    publish_at_start,
     restore_paused,
 )
 from spoolhq.services.runs import RunRegistry
@@ -119,6 +120,7 @@ def create_app(
                 agents=agents,
                 integrator=integrator,
             )
+            publish_at_start(registry.projects, settings.projects_dir)
             restore_paused(app.state.runloop)  # before the poller can start a run
             app.state.github = GitHubPoller(app.state.runloop, registry)
             app.state.github.start()

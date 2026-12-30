@@ -1,9 +1,10 @@
 """What this machine knows about approved tickets of a plan in the repository: their status
 and the tracker's reference, in ``<workspace>/.spoolhq/ticket-state.json``.
 
-A ticket without an entry is ``ready``. An entry whose ticket is gone is kept and ignored, so
-a ticket that comes back is what it was. Change the file only under the locks that every
-ticket change takes: a change reads the whole file and writes it again.
+A ticket without an entry is ``ready``. ``done`` is never written here, and ignored in a file
+from before T138: the repository says it (``done.py``). An entry whose ticket is gone is kept
+and ignored, so a ticket that comes back is what it was. Change the file only under the locks
+that every ticket change takes: a change reads the whole file and writes it again.
 """
 
 import json
@@ -39,6 +40,7 @@ class TicketState(BaseModel):
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
+    # "done" only in memory, and in an old file.
     status: Literal["ready", "running", "awaiting_approval", "blocked", "done"] = "ready"
     tracker_ref: str | None = None
 
@@ -51,13 +53,20 @@ class _StateFile(BaseModel):
     )
 
 
+def _not_done(states: Mapping[str, TicketState]) -> dict[str, TicketState]:
+    return {
+        ticket_id: TicketState(tracker_ref=s.tracker_ref) if s.status == "done" else s
+        for ticket_id, s in states.items()
+    }
+
+
 def read_states(run_data: Path) -> dict[str, TicketState]:
     """The entry of each ticket. A file that can't be read or is damaged is an error that
     names it: taking it for empty would start finished tickets again."""
     path = run_data / STATE_FILE
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        return _StateFile.model_validate(data).tickets
+        return _not_done(_StateFile.model_validate(data).tickets)
     except FileNotFoundError:
         return {}
     except ValidationError as exc:
@@ -69,12 +78,13 @@ def read_states(run_data: Path) -> dict[str, TicketState]:
 
 def write_states(run_data: Path, new: Mapping[str, TicketState]) -> Callable[[], object]:
     """Set the entry of each ticket in ``new``, all of them at once; how to take it back."""
-    states = {**read_states(run_data), **new}
+    states = {**read_states(run_data), **_not_done(new)}
+    states = {ticket_id: state for ticket_id, state in states.items() if state != TicketState()}
     path = run_data / STATE_FILE
     before = path.read_bytes() if path.exists() else None
     path.parent.mkdir(exist_ok=True)
-    text = _StateFile(tickets=dict(sorted(states.items()))).model_dump_json(indent=2)
-    write_atomic(path, text + "\n")
+    said = {name: s.model_dump(exclude_defaults=True) for name, s in sorted(states.items())}
+    write_atomic(path, json.dumps({"tickets": said}, indent=2, ensure_ascii=False) + "\n")
     if before is None:
         return lambda: path.unlink(missing_ok=True)
     return lambda: path.write_bytes(before)

@@ -7,14 +7,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 from spoolhq.services.projects import init_project
-from tests.conftest import run_git
+from tests.conftest import GITHUB_URL, run_git
 from tests.repo_plan import (
     REPO_PLAN_ENV,
     SPEC,
     commit_plan,
+    local_settings,
     make_repo_project,
     snapshot,
     ticket_text,
+    write_local,
 )
 
 
@@ -152,3 +154,19 @@ def test_a_project_that_cannot_be_read_says_so_and_others_load(
     run = client.post("/api/projects/demo/run/all", headers=auth)
     assert run.status_code == 409
     assert "isn't supported yet" in run.json()["error"]["message"]
+
+
+def test_the_project_says_which_tickets_are_done_and_which_tag_isnt_pushed(
+    workspace: Path, git_repo: Path, client: TestClient, auth: dict[str, str]
+) -> None:
+    write_local(workspace, local_settings(git_repo, git={"remote": GITHUB_URL}))
+    # As after a delivery whose tag GitHub refused; nothing here can reach a network.
+    run_git(git_repo, "tag", "ticket/T01")
+    run_git(git_repo, "update-ref", "refs/spoolhq/remote/main", "main")
+    shown = client.get("/api/projects/demo", headers=auth).json()
+    assert (shown["done"], shown["total"]) == (1, 1)
+    assert shown["tags_problem"] == (
+        "The tag of T01 isn't on GitHub yet; SpoolHQ tries again after the next merge"
+    )
+    run_git(git_repo, "update-ref", "refs/spoolhq/tags/T01", "ticket/T01")
+    assert client.get("/api/projects/demo", headers=auth).json()["tags_problem"] is None

@@ -2823,6 +2823,8 @@ export interface components {
             idle?: components["schemas"]["IdleView"] | null;
             /** Agents Problem */
             agents_problem?: string | null;
+            /** Tags Problem */
+            tags_problem?: string | null;
             /**
              * Needs Model
              * @default false

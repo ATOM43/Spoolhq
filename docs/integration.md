@@ -8,7 +8,7 @@ The code is in two parts. The git mechanics are `services/git/integrate.py`: pla
 
 For an approved run of T04, with `main` as the default branch:
 
-1. **Check the main checkout.** If `main` is checked out there, it must be clean, with no rebase or merge in progress. If it isn't, integration waits (see [A dirty main checkout](#a-dirty-main-checkout)). If the tag `ticket/T04` already exists, the run is blocked: `tag ticket/T04 already exists; delete it or rename the ticket`.
+1. **Check the main checkout.** If `main` is checked out there, it must be clean, with no rebase or merge in progress. If it isn't, integration waits (see [A dirty main checkout](#a-dirty-main-checkout)). If the tag `ticket/T04` already exists, the run is blocked: `tag ticket/T04 already exists; delete it or rename the ticket`. With the plan [in the repository](ticket-format.md#a-plan-in-the-repository) it is also blocked when someone else delivered the ticket meanwhile: `T04 was delivered by someone else during this run`. The ticket itself is `done` then.
 2. **Journal: `merging`**, with `main_sha`, the commit `main` points at now.
 3. **Merge main into the worktree:** `git merge --no-ff --no-commit main` in the run's worktree.
    - A conflict goes back to the implementer (see [Conflicts](#conflicts)).
@@ -20,7 +20,7 @@ For an approved run of T04, with `main` as the default branch:
    - Otherwise: `git update-ref refs/heads/main <commit> <main_sha>`, which fails if `main` moved.
    - If `main` moved, the worktree goes back to its branch and integration starts over at step 1. After 3 tries the run is blocked: `main kept moving during integration`.
    - **Journal: `advanced`.**
-6. **Tag** `ticket/T04`, lightweight. **Journal: `tagged`.**
+6. **Tag** `ticket/T04`, lightweight; with `git.remote` it is [pushed](github.md#tags). A ticket whose tag is there, but whose commit isn't in `main` any more, [doesn't start](run-loop.md#before-a-ticket-starts). **Journal: `tagged`.**
 7. **Finish:** the ticket and the run are `done`, the worktree and its branch are torn down, the event `integrate` records `{"commit", "tag"}`, plus the coverage of the landed `gates.json` (the rerun's, or the approved attempt's) and the new [high-water mark](gates.md#coverage) when that moves it, and the run prints `T04 · integrate · merged 3f2a9c1 · ticket/T04`. **Journal: `done`.**
 
 Each journal state is committed to `state.db` in its own transaction before the next step starts.

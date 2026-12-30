@@ -27,6 +27,7 @@ from spoolhq.services.runloop.artifacts import (
     review_report,
 )
 from spoolhq.services.runloop.deleting import ProjectDeletions
+from spoolhq.services.runloop.delivered import publish_at_start, tags_problem
 from spoolhq.services.runloop.delivery import Delivery
 from spoolhq.services.runloop.details import TicketGit, TicketRuns, ticket_runs
 from spoolhq.services.runloop.drafting import AgentNotReadyError, DraftJob, DraftJobs
@@ -186,7 +187,9 @@ __all__ = [
     "page_markers",
     "path_matches",
     "due_ui",
+    "publish_at_start",
     "recover_integrations",
+    "tags_problem",
     "reject",
     "restore_paused",
     "unblock",

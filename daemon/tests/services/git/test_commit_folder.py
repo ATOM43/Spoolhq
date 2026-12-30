@@ -6,7 +6,7 @@ from spoolhq.services.git import GitError
 from spoolhq.services.git.commit_folder import (
     LINK,
     SUBMODULE,
-    branch_tip,
+    branch_tips,
     read_blobs,
     tree_entries,
 )
@@ -46,7 +46,7 @@ def test_a_missing_folder_is_empty_and_a_missing_blob_an_error(wt_repo: Path) ->
 
 def test_only_a_branch_of_that_very_name_has_a_tip(wt_repo: Path) -> None:
     run_git(wt_repo, "tag", "v1")
-    assert branch_tip(wt_repo, "main") == run_git(wt_repo, "rev-parse", "main").strip()
+    assert branch_tips(wt_repo, "main") == (run_git(wt_repo, "rev-parse", "main").strip(), None)
     for name in ("v1", "main~0", "HEAD", "nope", "--all"):
         with pytest.raises(GitError):
-            branch_tip(wt_repo, name)
+            branch_tips(wt_repo, name)

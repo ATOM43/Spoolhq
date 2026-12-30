@@ -22,6 +22,7 @@ from spoolhq.services.projects.yaml_io import to_plain, write_atomic
 from spoolhq.services.tickets import document
 from spoolhq.services.tickets.checklist import parse_done_when
 from spoolhq.services.tickets.document import TicketText
+from spoolhq.services.tickets.done import check_done, with_done
 from spoolhq.services.tickets.errors import (
     TICKETS_DIR,
     TicketError,
@@ -282,7 +283,7 @@ def _ticket_files(run_data: Path) -> tuple[list[_TicketFile], dict[str, TicketSt
     left = _leftovers(plan)
     return (
         _approved_files(plan) + [file for file in files if file.name not in left],
-        read_states(run_data),
+        with_done(plan, read_states(run_data)),
     )
 
 
@@ -431,10 +432,13 @@ def check_stays_approved(ticket: Ticket, status: str) -> None:
 
 
 def _save_approved(run_data: Path, ticket: Ticket) -> Path:
-    """Save the status and the tracker's reference on this machine."""
+    """Save the status and the tracker's reference on this machine. ``done`` is only taken of a
+    ticket that is, and then not written: its status goes from the file."""
     check_stays_approved(ticket, ticket.meta.status)
     if is_changed(ticket):
         raise TicketError(f"{ticket.id} is in the repository; its text changes with a commit")
+    if ticket.meta.status == "done":
+        check_done(plan_in(run_data), ticket.id)
     state = TicketState.model_validate(ticket.meta.model_dump(include={*LOCAL_FIELDS}))
     write_states(run_data, {ticket.id: state})
     ticket._loaded = ticket.meta.model_dump()

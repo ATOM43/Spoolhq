@@ -124,7 +124,8 @@ def _apply(
             "run `spool plan check`"
         )
     check_transition(ticket, status, listing.tickets)
-    if status != previous:
+    # Done already, by the repository: what the state file still says has to go.
+    if status != previous or (ticket.approved and status == "done"):
         ticket.meta.status = status
         save_ticket(project, ticket, projects_dir=projects_dir)
     return TransitionResult(ticket, previous)

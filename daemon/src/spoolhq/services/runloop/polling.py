@@ -48,8 +48,9 @@ from spoolhq.services.github import (
 )
 from spoolhq.services.projects import Project
 from spoolhq.services.runloop import roles
+from spoolhq.services.runloop.delivered import publish_tags, set_status
 from spoolhq.services.runloop.delivery import GitHubFactory
-from spoolhq.services.runloop.integration import publish_tag, tag_name
+from spoolhq.services.runloop.integration import tag_name
 from spoolhq.services.runloop.kept import forget
 from spoolhq.services.runloop.lock import refuse_deleted
 from spoolhq.services.runloop.loop import RunLoop
@@ -69,7 +70,6 @@ from spoolhq.services.runs import (
     set_integration_state,
     utc_now,
 )
-from spoolhq.services.scheduler import apply_transition
 from spoolhq.services.tickets import load_ticket
 
 logger = logging.getLogger(__name__)
@@ -191,7 +191,7 @@ class GitHubPoller:
             reason = f"PR #{number} was closed without merging"
             record_phase(run_log, run.id, "blocked", f"{tid} · blocked · {reason}")
             run_log.set_run_status(run.id, RunStatus.BLOCKED, reason)
-            apply_transition(settings.name, tid, "blocked", projects_dir=self.loop.projects_dir)
+            set_status(settings.name, tid, "blocked", projects_dir=self.loop.projects_dir)
             if journal := pull_request_integration(run_log, run.id):
                 set_integration_state(run_log, journal.id, IntegrationState.ABANDONED)
             return f"{tid}: blocked, {reason}"
@@ -275,13 +275,13 @@ class GitHubPoller:
                     f"{repo}; waiting to fast-forward it"
                 )
         create_tag(repo, tag, merge)
-        publish_tag(settings, tid)
+        publish_tags(settings)
         if run.pr_branch is not None:
             try:
                 delete_branch(repo, remote, run.pr_branch)
             except GitError as exc:
                 logger.warning("cannot delete the PR branch", extra={"error": str(exc)})
-        apply_transition(settings.name, tid, "done", projects_dir=self.loop.projects_dir)
+        set_status(settings.name, tid, "done", projects_dir=self.loop.projects_dir)
         run_log.set_run_status(run.id, RunStatus.DONE)
         payload = {"commit": merge, "tag": tag, "pr": number}
         record_merge(run_log, run.id, tid, payload, settings.gates.coverage_window)

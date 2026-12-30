@@ -7,7 +7,7 @@ nothing is read of a folder that is too large as a whole.
 """
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from math import ceil
 from pathlib import Path
@@ -17,10 +17,11 @@ from spoolhq.services.git.commit_folder import (
     LINK,
     SUBMODULE,
     TreeEntry,
-    branch_tip,
+    branch_tips,
     read_blobs,
     tree_entries,
 )
+from spoolhq.services.projects.committed_notes import NOTE_PATHS, noted_tickets, to_read
 from spoolhq.services.projects.errors import FILE_NAME, PLAN_DIR, ProjectError
 from spoolhq.services.projects.folders import (
     CONTEXT_FILE,
@@ -46,6 +47,10 @@ class CommittedPlan:
     """Path in ``.spoolhq/`` → content: ``PLAN_FILES`` and ``tickets/*.md``."""
     refused: Mapping[str, str]
     """Path in ``.spoolhq/`` (``""``: the folder itself) → why it isn't read."""
+    notes: frozenset[str] = frozenset()
+    """The tickets with a progress note in the commit."""
+    remote: str | None = None
+    """The remote's default branch as last fetched; only of the plan at a branch's tip."""
 
     def read(self, path: str) -> bytes | None:
         """The file, None when there is none; ProjectError naming it, or the folder, when it
@@ -76,15 +81,26 @@ def read_committed(repo: Path, branch: str) -> CommittedPlan:
     """The plan at the tip of ``branch``: one git call, and two more for a new commit. No
     ``.spoolhq/`` is an empty plan. ProjectError when git can't read it."""
     try:
-        return _read(repo, branch_tip(repo, branch))
+        commit, remote = branch_tips(repo, branch)
+        return replace(_read(repo, commit), remote=remote)
     except GitError as exc:
         raise ProjectError(f"cannot read the plan in the repository: {exc}") from exc
 
 
 @lru_cache(maxsize=KEPT_COMMITS)
 def _read(repo: Path, commit: str) -> CommittedPlan:
-    entries = tree_entries(repo, commit, PLAN_DIR)
-    return _plan(commit, entries, lambda wanted: read_blobs(repo, list(wanted.values())))
+    entries = tree_entries(repo, commit, PLAN_DIR, *NOTE_PATHS)
+    others = {path: entries.pop(path) for path in [*entries] if path.split("/")[0] != PLAN_DIR}
+    notes = to_read(others)
+    texts: dict[str, bytes] = {}
+
+    def read(wanted: Mapping[str, str]) -> Sequence[bytes]:
+        blobs = read_blobs(repo, [*wanted.values(), *notes.values()])
+        texts.update(zip(notes, blobs[len(wanted) :], strict=True))
+        return blobs[: len(wanted)]
+
+    plan = _plan(commit, entries, read)
+    return replace(plan, notes=noted_tickets(others, texts))
 
 
 def read_commit(repo: Path, commit: str) -> CommittedPlan:

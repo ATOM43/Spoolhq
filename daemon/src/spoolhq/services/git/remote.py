@@ -3,13 +3,15 @@
 Every call goes through ``run_git`` with the user's own credential helper or SSH agent;
 SpoolHQ never puts credentials into a URL, argv or git config, and hooks stay disabled.
 A fetched branch is stored as ``refs/spoolhq/remote/<branch>`` in the main repository,
-so neither the user's remotes nor their remote-tracking branches change. Pushes are
+and the remote's ticket tags as ``refs/spoolhq/tags/<id>``, so neither the user's remotes,
+their remote-tracking branches nor their tags change. Pushes are
 plain pushes: never ``--force``. Pushing by URL would skip the user's ``pushurl``, so every
 write to a remote goes through ``_push``, which refuses a guarded one (``push_guard``).
 Plain values in and out. See ``docs/github.md``.
 """
 
 import re
+from collections.abc import Sequence
 from dataclasses import replace
 from enum import StrEnum
 from pathlib import Path
@@ -19,6 +21,7 @@ from spoolhq.services.git.runner import GitError, GitResult, command_error, run_
 NETWORK_TIMEOUT_S = 300.0
 LISTED_COMMITS = 20
 REMOTE_REF_PREFIX = "refs/spoolhq/remote/"
+REMOTE_TAGS = "refs/spoolhq/tags/"
 
 # GitHub's rules: an owner is 1-39 letters, digits or hyphens, not starting with a
 # hyphen; a repository is 1-100 letters, digits, '.', '_' or '-', not starting with
@@ -106,9 +109,14 @@ def remote_ref(branch: str) -> str:
 
 
 def fetch(repo: Path, url: str, branch: str) -> str:
-    """Fetch ``branch`` from ``url`` into ``remote_ref(branch)``; its commit."""
+    """Fetch ``branch`` from ``url`` into ``remote_ref(branch)``, and its ticket tags into
+    ``REMOTE_TAGS``, where those that the remote no longer has go; the branch's commit."""
     ref = remote_ref(branch)
-    args = ["fetch", "--quiet", "--no-tags", "--", url, f"+refs/heads/{branch}:{ref}"]
+    refspecs = [f"+refs/heads/{branch}:{ref}", f"+refs/tags/ticket/*:{REMOTE_TAGS}*"]
+    # --prune only looks at the refspecs' own targets; the user's fetch.pruneTags would add
+    # their tags to it.
+    options = ["--quiet", "--no-tags", "--prune", "--no-prune-tags"]
+    args = ["fetch", *options, "--", url, *refspecs]
     run_git(args, repo, timeout=NETWORK_TIMEOUT_S, remote=True).check()
     return run_git(["rev-parse", "--verify", f"{ref}^{{commit}}"], repo).check().stdout.strip()
 
@@ -128,24 +136,35 @@ def unpushed(repo: Path, branch: str) -> list[str]:
     return out.stdout.splitlines()
 
 
-def _push(repo: Path, url: str, refspec: str, option: str = "--quiet") -> GitResult:
+def _push(repo: Path, url: str, *refspecs: str, option: str = "--quiet") -> GitResult:
     """The one place SpoolHQ writes to a remote; PushBlockedError when it is guarded."""
     check_push(repo, url)
-    args = ["push", option, "--", url, refspec]
+    # The user's push.followTags would send their own tags along.
+    args = ["push", option, "--no-follow-tags", "--", url, *refspecs]
     return run_git(args, repo, timeout=NETWORK_TIMEOUT_S, remote=True)
 
 
 def push(repo: Path, url: str, commit: str, ref: str) -> PushResult:
     """``git push <url> <commit>:<ref>``, never forced. MOVED if the remote ref moved on;
     GitError (the trimmed git error) for any other refusal or failure."""
-    result = _push(repo, url, f"{commit}:{ref}", "--porcelain")
+    result = _push(repo, url, f"{commit}:{ref}", option="--porcelain")
     if result.returncode == 0:
         return PushResult.PUSHED
     if _MOVED_RE.search(result.stdout):
         return PushResult.MOVED
+    raise _refusal(result)
+
+
+def _refusal(result: GitResult) -> GitError:
     # The refusal reason ("[remote rejected] (pre-receive hook declined)") is on stdout.
     refused = [line.split("\t")[-1] for line in result.stdout.splitlines() if line[:1] == "!"]
-    raise command_error(replace(result, stderr="\n".join([result.stderr.strip(), *refused])))
+    return command_error(replace(result, stderr="\n".join([result.stderr.strip(), *refused])))
+
+
+def pushed_to(repo: Path, branch: str, sha: str, base: str) -> None:
+    """Remember that the remote's ``branch`` went from ``base`` to ``sha`` with our push.
+    Refused when another fetch moved the ref: that one is newer."""
+    run_git(["update-ref", remote_ref(branch), sha, base], repo)
 
 
 def is_protected(error: GitError) -> bool:
@@ -153,9 +172,19 @@ def is_protected(error: GitError) -> bool:
     return _PROTECTED_RE.search(str(error)) is not None
 
 
-def push_tag(repo: Path, url: str, tag: str) -> None:
-    ref = f"refs/tags/{tag}"
-    _push(repo, url, f"{ref}:{ref}").check()
+def push_tags(repo: Path, url: str, tags: Sequence[str]) -> None:
+    """Push ``ticket/<id>`` tags, never forced, and remember in ``REMOTE_TAGS`` those the
+    remote has now. GitError when it refused one."""
+    refs = [f"refs/tags/{tag}" for tag in tags]
+    result = _push(repo, url, *(f"{ref}:{ref}" for ref in refs), option="--porcelain")
+    for line in result.stdout.splitlines():
+        flag, _, rest = line.partition("\t")
+        ref = rest.partition(":")[0]
+        if flag in ("*", "=") and ref in refs:  # new there, or there already
+            kept = f"{REMOTE_TAGS}{ref.removeprefix('refs/tags/ticket/')}"
+            run_git(["update-ref", kept, ref], repo).check()
+    if result.returncode != 0:
+        raise _refusal(result)
 
 
 def delete_branch(repo: Path, url: str, branch: str) -> None:

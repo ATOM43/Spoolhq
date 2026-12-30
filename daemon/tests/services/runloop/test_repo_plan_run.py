@@ -156,5 +156,8 @@ def test_an_edit_while_another_ticket_runs_stays(
     merged, edited, *_ = subjects(repo)
     assert merged.startswith("T01: ") and edited == "docs: edit T02"
     assert load_ticket("hello", "T02", projects_dir=projects_dir).meta.title == "Wave"
+    # The repository says that T01 is done, and nothing is left to say on this machine.
     state = json.loads((projects_dir / "hello/.spoolhq/ticket-state.json").read_text("utf-8"))
-    assert {k: v["status"] for k, v in state["tickets"].items()} == {"T01": "done", "T02": "ready"}
+    assert state == {"tickets": {}}
+    listed = list_tickets("hello", projects_dir=projects_dir).tickets
+    assert {t.id: t.meta.status for t in listed} == {"T01": "done", "T02": "ready"}

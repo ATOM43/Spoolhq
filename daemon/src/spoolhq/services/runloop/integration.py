@@ -18,6 +18,7 @@ from pathlib import Path
 
 from spoolhq.services.gates import SandboxError
 from spoolhq.services.git import (
+    TAG_PREFIX,
     CommitFiles,
     DirtyRepoError,
     GitError,
@@ -38,7 +39,6 @@ from spoolhq.services.git import (
     is_junk,
     merge_in,
     operation_in_progress,
-    push_tag,
     restore_branch,
     stage,
     start_squash,
@@ -59,6 +59,7 @@ from spoolhq.services.notes import (
 from spoolhq.services.projects import PLAN_DIR, Project
 from spoolhq.services.runloop.approval import approval_message, decide, read_artifact
 from spoolhq.services.runloop.artifacts import stored_problems
+from spoolhq.services.runloop.delivered import merged_meanwhile, publish_tags, set_status
 from spoolhq.services.runloop.gitlink import check_worktree, sweep
 from spoolhq.services.runloop.guards import refused_change
 from spoolhq.services.runloop.integrator import IntegrationResult, IntegrationStatus
@@ -81,7 +82,6 @@ from spoolhq.services.runs import (
     start_integration,
     utc_now,
 )
-from spoolhq.services.scheduler import apply_transition
 
 logger = logging.getLogger(__name__)
 
@@ -96,7 +96,7 @@ Checkpoint = Callable[[str], None]
 
 
 def tag_name(ticket_id: str) -> str:
-    return f"ticket/{ticket_id}"
+    return f"{TAG_PREFIX}{ticket_id}"
 
 
 def last_merged(run_log: RunLog) -> Merged | None:
@@ -150,7 +150,7 @@ def finish(
     if sha is None:
         raise ValueError(f"integration {journal.id} has no commit")
     create_tag(manager.repo, tag, sha)
-    apply_transition(project.name, journal.ticket_id, "done", projects_dir=projects_dir)
+    set_status(project.name, journal.ticket_id, "done", projects_dir=projects_dir)
     # Detached during the squash, so git can't name the branch; it is passed in.
     path = manager.path_for(journal.ticket_id)
     if branch is not None:
@@ -162,17 +162,6 @@ def finish(
     record_merge(run_log, journal.run_id, journal.ticket_id, payload, window)
     set_integration_state(run_log, journal.id, IntegrationState.DONE)
     forget(run_log, manager.repo, journal.ticket_id)
-
-
-def publish_tag(project: Project, ticket_id: str) -> None:
-    """Push ``ticket/<id>`` to ``git.remote``, if set. A failure is only logged: the
-    commit is already on the remote, and the tag stays in the local repository."""
-    if project.git.remote is None:
-        return
-    try:
-        push_tag(project.repo_path, project.git.remote, tag_name(ticket_id))
-    except GitError as exc:
-        logger.warning("cannot push the tag", extra={"ticket_id": ticket_id, "error": str(exc)})
 
 
 class LocalIntegrator:
@@ -220,6 +209,8 @@ class LocalIntegrator:
             return _result(IntegrationStatus.FAILED, message)
         if early := self._prepare(ctx):
             return early
+        if merged := merged_meanwhile(project, tid, ctx.projects_dir):
+            return _result(IntegrationStatus.FAILED, merged)
         main_sha = default_branch_sha(repo, branch)
         journal = start_integration(ctx.run_log, ctx.run.id, tid, branch, main_sha)
         if self.checkpoint is not None:
@@ -352,10 +343,10 @@ class LocalIntegrator:
         return self._finish(ctx, journal, sha)
 
     def _finish(self, ctx: RunContext, journal: Integration, sha: str) -> IntegrationResult:
-        """Tag (and push the tag to ``git.remote``), then ``finish``."""
+        """Tag (and push the tags ``git.remote`` lacks), then ``finish``."""
         tid = ctx.ticket_id
         create_tag(ctx.project.repo_path, tag_name(tid), sha)
-        publish_tag(ctx.project, tid)
+        publish_tags(ctx.project)
         journal = self._state(ctx, journal, IntegrationState.TAGGED)
         finish(
             ctx.run_log,
@@ -448,7 +439,7 @@ def recover_integrations(
                 except RepoNotReadyError:
                     pass  # main catches up at the next integration's fetch
                 create_tag(repo, tag_name(tid), sha)
-                publish_tag(project, tid)
+                publish_tags(project)
                 finish(run_log, manager, project, projects_dir, journal, run_branch)
                 actions.append(f"{tid}: finished, pushed as {sha[:7]}")
                 continue
@@ -473,7 +464,7 @@ def recover_integrations(
                 status, reason = RunStatus.BLOCKED, unsafe
             else:
                 restore_branch(path, run_branch)
-        apply_transition(project.name, tid, status.value, projects_dir=projects_dir)
+        set_status(project.name, tid, status.value, projects_dir=projects_dir)
         _set_run(run_log, journal.run_id, status, reason)
         set_integration_state(run_log, journal.id, IntegrationState.ABANDONED)
         actions.append(f"{tid}: {reason}")

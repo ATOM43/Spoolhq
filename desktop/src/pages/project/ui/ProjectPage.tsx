@@ -34,6 +34,7 @@ import { ProjectHeader } from "./ProjectHeader";
 import { RunControls } from "./RunControls";
 import { RunTab } from "./RunTab";
 import { SettingsBar } from "./SettingsBar";
+import { TagsProblem } from "./TagsProblem";
 
 /** V2 · Project panel: header with run controls, tabs Spec · Tickets · Run · Settings. */
 export function ProjectPage() {
@@ -253,6 +254,7 @@ function Loaded({
         project={project.name}
         settingsLink={chosen !== "settings"}
       />
+      <TagsProblem problem={project.tags_problem ?? null} />
       <ConfirmDialog
         open={leaving !== null}
         title="Leave without saving?"

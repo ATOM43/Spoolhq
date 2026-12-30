@@ -18,6 +18,7 @@ from spoolhq.services.git.remote import (
     fetch,
     is_protected,
     push,
+    pushed_to,
     remote_ref,
     unpushed,
 )
@@ -109,8 +110,7 @@ def publish(repo: Path, url: str, branch: str, sha: str, base: str, what: str) -
     if pushed is PushResult.MOVED:
         raise BranchMovedError(f"{branch} moved on {url} while SpoolHQ was committing {what}")
     # A ticket's delivery that fetched before this push compares local main with this ref.
-    # Refused when another fetch moved it: that one is newer.
-    run_git(["update-ref", remote_ref(branch), sha, base], repo)
+    pushed_to(repo, branch, sha, base)
 
 
 def take_back(repo: Path, branch: str, sha: str, paths: Sequence[str]) -> None:

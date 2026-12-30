@@ -15,11 +15,11 @@ from spoolhq.services.git import (
     github_repo,
     push,
     push_guard,
-    push_tag,
     remote_ref,
     runner,
     unpushed,
 )
+from spoolhq.services.git.remote import push_tags
 from tests.conftest import (
     GITHUB_URL,
     commit_file,
@@ -80,7 +80,7 @@ def test_push_a_commit_then_a_tag(git_repo: Path, bare: Path) -> None:
     assert push(git_repo, GITHUB_URL, sha, "refs/heads/main") is PushResult.PUSHED
     assert git(bare, "rev-parse", "main") == sha
     git(git_repo, "tag", "ticket/T01", sha)
-    push_tag(git_repo, GITHUB_URL, "ticket/T01")
+    push_tags(git_repo, GITHUB_URL, ["ticket/T01"])
     assert git(bare, "rev-parse", "refs/tags/ticket/T01") == sha
 
 
@@ -235,7 +235,7 @@ def test_every_write_refuses_a_guarded_remote(git_repo: Path, bare: Path, action
         if action == "push":
             push(git_repo, GITHUB_URL, sha, "refs/heads/main")
         elif action == "tag":
-            push_tag(git_repo, GITHUB_URL, "ticket/T01")
+            push_tags(git_repo, GITHUB_URL, ["ticket/T01"])
         else:
             delete_branch(git_repo, GITHUB_URL, "x")
     assert str(caught.value) == (

@@ -90,30 +90,25 @@ def test_the_status_is_kept_on_this_machine(
 ) -> None:
     before = snapshot(git_repo)
     apply_transition("demo", "T01", "running", projects_dir=projects_dir)
-    apply_transition("demo", "T01", "done", projects_dir=projects_dir)
     ticket = load_ticket("demo", "T02", projects_dir=projects_dir)
     ticket.meta.tracker_ref = "task-2"
     save_ticket("demo", ticket, projects_dir=projects_dir)
     # Nothing is kept in memory, so this is what a restart reads.
-    assert statuses(projects_dir) == {"T01": "done", "T02": "ready"}
+    assert statuses(projects_dir) == {"T01": "running", "T02": "ready"}
     assert load_ticket("demo", "T02", projects_dir=projects_dir).meta.tracker_ref == "task-2"
     assert json.loads((workspace / STATE).read_text(encoding="utf-8")) == {
-        "tickets": {
-            "T01": {"status": "done", "tracker_ref": None},
-            "T02": {"status": "ready", "tracker_ref": "task-2"},
-        }
+        "tickets": {"T01": {"status": "running"}, "T02": {"tracker_ref": "task-2"}}
     }
     assert snapshot(git_repo) == before
 
 
 def test_an_entry_outlives_its_ticket(workspace: Path, git_repo: Path, projects_dir: Path) -> None:
     apply_transition("demo", "T01", "running", projects_dir=projects_dir)
-    apply_transition("demo", "T01", "done", projects_dir=projects_dir)
     commit_plan(git_repo, {"tickets/T01-greet.md": None})
     assert statuses(projects_dir) == {"T02": "ready"}
     apply_transition("demo", "T02", "ready", projects_dir=projects_dir)
     commit_plan(git_repo, {"tickets/T01-renamed.md": ticket_text("T01")})
-    assert statuses(projects_dir) == {"T01": "done", "T02": "ready"}
+    assert statuses(projects_dir) == {"T01": "running", "T02": "ready"}
 
 
 @pytest.mark.parametrize(
@@ -240,11 +235,13 @@ def test_only_the_default_branchs_commit_counts(
     assert statuses(projects_dir) == {"T01": "ready", "T02": "ready", "T03": "ready"}
 
 
-def test_a_hundred_tickets_take_three_git_calls_and_then_one(
+def test_a_hundred_tickets_take_four_git_calls_and_then_two(
     workspace: Path, git_repo: Path, projects_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     more = {f"tickets/T{n}-x.md": ticket_text(f"T{n}") for n in range(10, 108)}
     commit_plan(git_repo, more)
+    run_git(git_repo, "tag", "ticket/T10")
+    run_git(git_repo, "update-ref", "refs/spoolhq/remote/main", "main")
     calls: list[str] = []
     real = git_runner.subprocess.run
 
@@ -254,14 +251,14 @@ def test_a_hundred_tickets_take_three_git_calls_and_then_one(
 
     committed._read.cache_clear()
     patch_module(monkeypatch, git_runner, "subprocess", run=counting)
-    assert len(statuses(projects_dir)) == 100
-    assert calls == ["show-ref", "ls-tree", "cat-file"]
+    assert [k for k, v in statuses(projects_dir).items() if v == "done"] == ["T10"]
+    assert calls == ["for-each-ref", "ls-tree", "cat-file", "for-each-ref"]
     calls.clear()
     assert len(statuses(projects_dir)) == 100
-    assert calls == ["show-ref"]
+    assert calls == ["for-each-ref", "for-each-ref"]
 
 
-KNOWN = ("show-ref", "ls-tree", "cat-file", "rev-parse")
+KNOWN = ("for-each-ref", "ls-tree", "cat-file", "rev-parse")
 
 
 # Changing -------------------------------------------------------------------------------

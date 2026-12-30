@@ -20,7 +20,7 @@ from tests.repo_plan import (
 )
 
 SETUP = Setup(ticket="T01", languages=("python",), dependencies={"python": ()})
-GIT_COMMANDS = ("show-ref", "ls-tree", "cat-file", "rev-parse")
+GIT_COMMANDS = ("for-each-ref", "ls-tree", "cat-file", "rev-parse")
 
 
 def count_git(monkeypatch: pytest.MonkeyPatch) -> list[str]:
@@ -106,10 +106,10 @@ def test_a_hundred_tickets_take_three_git_calls_and_then_one(
     commit_plan(repo, {f"tickets/T{n}-x.md": ticket_text(f"T{n}") for n in range(10, 110)})
     calls = count_git(monkeypatch)
     assert len(read_committed(repo, "main").ticket_names()) == 100
-    assert calls == ["show-ref", "ls-tree", "cat-file"]
+    assert calls == ["for-each-ref", "ls-tree", "cat-file"]
     calls.clear()
     assert len(read_committed(repo, "main").ticket_names()) == 100
-    assert calls == ["show-ref"]
+    assert calls == ["for-each-ref"]
 
 
 def grow(repo: Path, files: dict[str, str | bytes], times: int) -> None:
@@ -144,7 +144,7 @@ def test_a_plan_that_is_too_large_as_a_whole_is_not_read(
     plan = read_committed(repo, "main")
     assert plan.problems() == [f".spoolhq/: {message}"]
     assert plan.files == {} and plan.ticket_names() == []
-    assert calls == ["show-ref", "ls-tree"]  # no content
+    assert calls == ["for-each-ref", "ls-tree"]  # no content
     with pytest.raises(ProjectError, match=message):
         plan.read("CONTEXT.md")
 

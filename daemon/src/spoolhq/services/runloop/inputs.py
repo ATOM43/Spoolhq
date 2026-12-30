@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 from spoolhq.services.git import ensure_clean, ensure_no_operation_in_progress
 from spoolhq.services.projects import Project
-from spoolhq.services.runloop import queue
+from spoolhq.services.runloop import delivered, queue
 from spoolhq.services.runloop.lock import take_run_lock
 from spoolhq.services.runloop.model import (
     Active,
@@ -53,11 +53,26 @@ def block(
 
 
 def first_to_start(
-    loop: "RunLoop", settings: Project, run_log: RunLog, ticket: Ticket, mode: Mode
+    loop: "RunLoop",
+    settings: Project,
+    run_log: RunLog,
+    ticket: Ticket,
+    mode: Mode,
+    behind: str | None,
 ) -> Ticket:
     """``ticket``, unless files it reads aren't ready: then it is blocked, and an unattended
-    ``run all`` takes the next one. InputsNotReadyError when none is left to start."""
-    while ticket.meta.status == "ready" and (why := not_ready(settings, ticket)):
+    ``run all`` takes the next one. InputsNotReadyError when none is left to start, or when
+    the repository couldn't be brought up to date (``behind``); then ``ticket`` is blocked. One
+    whose merge is gone from main is refused as it is."""
+    if behind is not None and ticket.meta.status == "ready":
+        stale = delivered.NOT_FRESH.format(ticket=ticket.id, error=behind)
+        block(loop, settings, run_log, ticket, mode, stale)
+        raise InputsNotReadyError(f"{ticket.id} is blocked: {stale}")
+    while ticket.meta.status == "ready":
+        if gone := delivered.merge_gone(settings, ticket.id):
+            raise InputsNotReadyError(gone)
+        if (why := not_ready(settings, ticket)) is None:
+            break
         block(loop, settings, run_log, ticket, mode, why)
         goes_on = settings.run.unattended and mode == "all"
         following = queue.next_ticket(loop, settings.name, run_log, mode) if goes_on else None
@@ -79,9 +94,14 @@ def begin_again(
 ) -> partial[RunContext]:
     """The blocked ``run``, which never started, running again: the call that starts its
     ticket from the beginning. InputsNotReadyError, with nothing changed, while files it reads
-    aren't ready."""
+    aren't ready, or when someone else delivered it."""
+    if behind := delivered.catch_up_plan(settings):
+        stale = delivered.NOT_FRESH.format(ticket=run.ticket_id, error=behind)
+        raise InputsNotReadyError(f"{run.ticket_id} stays blocked: {stale}")
     ticket = load_ticket(settings.name, run.ticket_id, projects_dir=loop.projects_dir)
-    if why := not_ready(settings, ticket):
+    if ticket.meta.status != "blocked":
+        raise InputsNotReadyError(f"{ticket.id} is {ticket.meta.status}, not blocked")
+    if why := delivered.merge_gone(settings, ticket.id) or not_ready(settings, ticket):
         raise InputsNotReadyError(f"{ticket.id} stays blocked: {why}")
     loop._ticket_status(settings.name, ticket.id, "running")
     run = run_log.reopen_run(run.id)

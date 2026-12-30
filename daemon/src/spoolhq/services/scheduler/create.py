@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from spoolhq.core.daemon_lock import LockHeld, acquire_lock
 from spoolhq.core.ids import TICKET_ID_RE, slugify
-from spoolhq.services.git import GitError, run_git
+from spoolhq.services.git import GitError, run_git, ticket_tags
 from spoolhq.services.projects import ProjectError, edit_lock, load_project
 from spoolhq.services.projects.yaml_io import dump, to_node
 from spoolhq.services.runs import RunLog, ticket_ids
@@ -39,7 +39,6 @@ from spoolhq.services.uispec import Screen, quote
 LOCK_FILE = ".spoolhq/tickets.lock"
 LOCK_WAIT_S = 10.0
 LOCK_BUSY = "Another SpoolHQ process is adding a ticket; try again"
-TAG_PREFIX = "ticket/"
 
 
 class NewTicket(BaseModel):
@@ -215,14 +214,13 @@ def ticket_files_lock(workspace: Path) -> Iterator[None]:
 
 
 def used_ids(project: str, workspace: Path, *, projects_dir: Path) -> list[str]:
-    """Ticket ids from the repo's ``ticket/TNN`` tags and the run log, and the setup ticket's,
-    whose rules no other ticket may inherit."""
+    """Ticket ids from the repo's and the remote's ``ticket/TNN`` tags and the run log, and
+    the setup ticket's, whose rules no other ticket may inherit."""
     setup = read_setup(workspace)
     used = [setup.ticket] if setup else []
     try:
         repo = load_project(project, projects_dir=projects_dir).repo_path
-        tags = run_git(["tag", "--list", f"{TAG_PREFIX}*"], repo).check().stdout
-        used += [line.strip().removeprefix(TAG_PREFIX) for line in tags.splitlines()]
+        used += ticket_tags(repo).all
     except (ProjectError, GitError):
         pass  # no readable settings or repo: nothing merged to count
     try:

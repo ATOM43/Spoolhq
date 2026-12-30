@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from spoolhq.services.git import ChangedFile, run_git, tag_exists
+from spoolhq.services.git import ChangedFile, run_git, ticket_tags
 from spoolhq.services.projects import LOCKFILES, ProjectError
 from spoolhq.services.projects.yaml_io import parse
 from spoolhq.services.runloop.dependencies import (
@@ -37,7 +37,6 @@ from spoolhq.services.runloop.dependencies import (
 from spoolhq.services.runloop.lock_text import SETTINGS
 from spoolhq.services.runloop.model import RunContext
 from spoolhq.services.runloop.policy import path_matches
-from spoolhq.services.scheduler.create import TAG_PREFIX
 from spoolhq.services.stack import Language, Setup, read_setup
 
 JUSTFILE = "justfile"
@@ -79,7 +78,7 @@ def setup_of(ctx: RunContext) -> Setup | None:
     setup = read_setup(ctx.workspace)
     if setup is None or setup.ticket != ctx.ticket_id:
         return None
-    merged = tag_exists(ctx.project.repo_path, f"{TAG_PREFIX}{ctx.ticket_id}")
+    merged = ctx.ticket_id in ticket_tags(ctx.project.repo_path).all
     return None if merged else setup
 
 

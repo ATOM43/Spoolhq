@@ -9,7 +9,7 @@ import logging
 from functools import partial
 from typing import TYPE_CHECKING
 
-from spoolhq.services.runloop import inputs, kept, queue, roles
+from spoolhq.services.runloop import delivered, inputs, kept, queue, roles
 from spoolhq.services.runloop.crash import internal_error
 from spoolhq.services.runloop.model import (
     Active,
@@ -85,8 +85,10 @@ def _following(
         first = _peek(loop, active, ctx)
         if first is None or roles.stops_before(loop, ctx, session, first.id):
             return None
+        behind = delivered.catch_up_plan(settings)
         with loop._mutex:
-            ticket = _peek(loop, active, ctx)  # the queue may have changed during the check
+            # The queue may have changed during the checks, and someone may have delivered one.
+            ticket = _peek(loop, active, ctx)
             if ticket is None:
                 return None
             if ticket.meta.status == "blocked":
@@ -99,6 +101,13 @@ def _following(
                         return None
                     continue
                 active.ticket_id, active.run_id = ticket.id, run.id
+            elif behind is not None:
+                stale = delivered.NOT_FRESH.format(ticket=ticket.id, error=behind)
+                inputs.block(loop, settings, run_log, ticket, active.mode, stale)
+                return None
+            elif gone := delivered.merge_gone(settings, ticket.id):
+                roles.stop_before(ctx, session, ticket.id, gone)
+                return None
             elif why := inputs.not_ready(settings, ticket):
                 inputs.block(loop, settings, run_log, ticket, active.mode, why)
                 if session is None:

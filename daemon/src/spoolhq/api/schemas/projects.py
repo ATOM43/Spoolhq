@@ -110,6 +110,8 @@ class ProjectDetail(ProjectSummary):
     agents_problem: str | None = None
     """Why one of its roles can't start, such as no model, by the check a run makes; null
     when all can. At most 20 s old."""
+    tags_problem: str | None = None
+    """Tags of merged tickets that aren't on the remote yet; null when all are."""
     needs_model: bool = False
     """A role on its default backend has no model, which the user's default
     (``/api/settings/agents``) can set."""

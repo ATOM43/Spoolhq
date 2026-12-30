@@ -4,17 +4,13 @@ The five newest entries, newest at the bottom, each at most 80 words. A ticket's
 
 ## What exists
 
-Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88, T90, T91, T92, T93, T94, T95, T96, T97, T98, T99, T100, T101, T102, T103, T104, T105, T106, T107, T108, T109, T110, T111, T112, T113, T114, T115, T116, T117, T118, T120, T121, T122, T123, T124, T125, T126, T127, T128, T129, T130, T131, T132, T133, T134, T135, T136, T137, T150, T156 and the T43, T48 and T97 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
+Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88, T90, T91, T92, T93, T94, T95, T96, T97, T98, T99, T100, T101, T102, T103, T104, T105, T106, T107, T108, T109, T110, T111, T112, T113, T114, T115, T116, T117, T118, T120, T121, T122, T123, T124, T125, T126, T127, T128, T129, T130, T131, T132, T133, T134, T135, T136, T137, T138, T150, T156 and the T43, T48 and T97 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
 
 - **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, smoke, app shell, acceptance, file size, test guard, coverage, secret scan), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, optional Graphify code map.
 - **API and CLI**: REST with one error format, ETags and WebSocket events with replay; `spool serve`, `init`, `project`, `tickets`, `plan`, `run`, `runs`, `coverage`, `review`, `gates`, `prompt`, `templates`, `agents`, `worktrees`, `github`, `secrets`, `tracker`.
 - **Desktop** (`desktop/`, Tauri 2 + React): Home with Needs you, the New project dialog, Settings, and the project panel (Spec, Tickets with plan review and the ticket drawer, Run with live run, gates, review, diff and past runs, Settings), Add ticket with planner drafts, the tracker sync line.
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux for every push and on macOS and Windows every night, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
-- **Not built yet**: the tracker section and other project settings in the app (v0.2), "done" from git tags and moving a plan into the repository (T138, T139), Open project and New work with its kinds Feature, Bug and Clean up (T140–T147, T151–T155), pictures of the pages for the reviewer (T148), small improvements (T149), the dogfood run (T53), release docs (T26).
-
-## The next 14 tickets are filed (2026-12-30)
-
-T136 to T149 are in the plan: the plan in the repository, Open project, Add feature and Report bug, pictures of the pages for the reviewer, and small improvements. T53 and T26 depend on more tickets. The plan now has 144 tickets and about 399 hours. No code changed; see [unticketed work](docs/plan/unticketed.md).
+- **Not built yet**: the tracker section and other project settings in the app (v0.2), confirming a repository's commands and moving a plan into it (T139), keeping the plan out of worktrees (T157), Open project and New work with its kinds Feature, Bug and Clean up (T140–T147, T151–T155), pictures of the pages for the reviewer (T148), small improvements (T149), the dogfood run (T53), release docs (T26).
 
 ## T136 · The plan has one layout, in the repository or on the machine
 
@@ -31,3 +27,7 @@ With a GitHub remote, every ticket with acceptance cases blocked, because SpoolH
 ## T137 · Approving and editing commit the plan, and agents can't change it
 
 For development only, approving a plan in the repository is one commit, and so is editing a ticket, the spec or shared settings. Each is read back before it counts, pushed first with GitHub, and refused by file name when someone else changed the same file. A stop during approval never locks the project. In every project, an agent's change to `.spoolhq/` goes back and never merges. Decisions 900–907; see [T137](docs/plan/T137-approving-and-editing-commit-the-plan.md).
+
+## T138 · "Done" comes from the repository
+
+For development only, a ticket of a plan in the repository is done when its tag or progress note is in main's history, so every clone shows the same and none builds it twice. SpoolHQ fetches before a ticket starts. In every project, a tag that couldn't be pushed is pushed later and shown until then, and a ticket whose merge is gone from main says why it doesn't start. Decisions 908–916; see [T138](docs/plan/T138-done-comes-from-git-tags.md).
