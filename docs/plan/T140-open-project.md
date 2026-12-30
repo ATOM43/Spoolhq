@@ -1,6 +1,6 @@
 ### T140 · Open project
 
-One entry for new, existing and shared projects. *Depends on: T138, T139 · 4 h*
+One entry for new, existing and shared projects. *Depends on: T138, T139, T157 · 4 h*
 
 - Picking a folder decides which of the three it is. The choice "Keep the plan only on this machine" is there, with a note for public repositories. ([design](../design/open-project-and-the-plan-in-the-repository.md))
 - The first commit of a newly created project is pushed when a remote is set. Today its tickets block until the user pushes once.

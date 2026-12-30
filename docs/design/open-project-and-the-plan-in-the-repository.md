@@ -45,7 +45,7 @@ In the workspace, `.spoolhq/` holds run data, not a plan. A plan kept on the mac
 `docs/ui/`, `tests/acceptance/` and SpoolHQ's notes stay where they are.
 
 - **Approved means committed.** Drafts stay local. Approval commits the plan in one commit; new reference images and a chosen template keep their own, before it. Editing an approved ticket makes one commit.
-- **"Done" comes from the ticket's git tag.** A ticket file in the repository has no status, so there are no status commits.
+- **"Done" comes from the ticket's git tag or its progress note** in the default branch's history. A ticket file in the repository has no status, so there are no status commits.
 - **Agents can't change `.spoolhq/`.**
 - **One runner per project.** Several people running tickets at once needs claims, which come later.
 - **"Keep the plan only on this machine"** is possible when a project is opened, for a repository that isn't the user's own, or a public one whose tickets shouldn't be readable by everyone. It has the same files, directly in the workspace folder.

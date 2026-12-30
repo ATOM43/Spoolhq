@@ -1,14 +1,19 @@
-### T138 · "Done" comes from git tags
+### T138 · "Done" comes from the repository
 
-A clone shows which tickets are done without status commits. *Depends on: T137 · 3 h*
+Everyone who has the repository sees the same finished tickets, and none is ever built twice. *Depends on: T137 · 3 h*
 
-- A ticket is done when its tag is in the default branch's history. Running, blocked and waiting are local. ([design](../design/open-project-and-the-plan-in-the-repository.md))
-- With a remote, the tag is pushed with the merge. A tag that couldn't be pushed is pushed again with the next merge and at the start of SpoolHQ, and shown until then.
-- When tags are missing, tickets that were merged are not offered to run again.
+- With `plan: repository`, a ticket is done when its tag or its progress note is in the default branch's history, here or on the remote as last fetched. Running, blocked and waiting stay on this machine. ([design](../design/open-project-and-the-plan-in-the-repository.md))
+- Every fetch of the default branch also brings the remote's ticket tags, into a place of SpoolHQ's own. The user's tags never change.
+- A tag that couldn't be pushed is pushed again after the next merge and when SpoolHQ starts, and the project's page says so until then.
+- With a remote, the repository is brought up to date before a ticket starts. One that someone else delivered meanwhile isn't started.
+- A ticket whose tag is there, but whose commit isn't in the default branch any more, doesn't start and says why.
 
 Done when:
 
-- [ ] A fresh clone shows the same done tickets
-- [ ] Without tags it says so and starts nothing twice
-- [ ] A tag on another branch doesn't count
+- [ ] A fresh clone shows the same done tickets, with tags or without
+- [ ] No finished ticket is ever started again, on any machine
+- [ ] A tag that isn't in main's history doesn't count, and the ticket says why it can't start
+- [ ] A tag that couldn't be pushed arrives later by itself and is shown until then
+- [ ] The user's own tags never change
+- [ ] Projects with their plan on the machine work as before
 - [ ] `just lint` and `just test` pass locally, and the work is pushed
