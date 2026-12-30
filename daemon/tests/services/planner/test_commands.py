@@ -39,7 +39,11 @@ def test_only_undeclared_task_runner_commands_in_code_spans(text: str, found: li
     assert unrunnable_commands(text, DECLARED) == found
 
 
-@pytest.mark.parametrize("text", ["`" * 1_000_000, "`" + "just a " * 150_000, "`a" * 500_000])
+@pytest.mark.parametrize(
+    "text",
+    ["`" * 1_000_000, "`" + "just a " * 150_000, "`a" * 500_000],
+    ids=["ticks", "commands", "spans"],
+)
 def test_a_line_of_a_megabyte_is_read_at_once(text: str) -> None:
     start = time.perf_counter()
     unrunnable_commands(text, DECLARED)

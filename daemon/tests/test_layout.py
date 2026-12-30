@@ -1366,6 +1366,12 @@ def test_the_event_chooses_the_systems(
     assert _systems(job["strategy"]["matrix"]["os"], event, ref_type) == systems
 
 
+def test_no_test_id_is_too_long_for_windows(request: pytest.FixtureRequest) -> None:
+    """pytest puts the id in an environment variable: at most 32,767 characters there."""
+    ids = {item.nodeid for item in request.session.items}
+    assert [name[:100] for name in ids if len(name) > 32_000] == []
+
+
 def test_no_two_workflows_share_a_concurrency_group() -> None:
     groups: dict[str, str] = {}
     for path in (REPO / ".github" / "workflows").glob("*.yml"):
