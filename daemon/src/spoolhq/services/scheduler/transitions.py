@@ -5,7 +5,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from spoolhq.services.scheduler.create import NO_UI, UiScreens, screen_problems, ticket_files_lock
+from spoolhq.services.scheduler.create import (
+    NO_UI,
+    UiScreens,
+    screen_problems,
+    ticket_files_lock,
+    tickets_lock,
+)
 from spoolhq.services.scheduler.errors import TicketEditError, TicketLockedError, TransitionError
 from spoolhq.services.scheduler.graph import validate_plan
 from spoolhq.services.scheduler.schedule import waiting_on
@@ -138,8 +144,27 @@ def edit_ticket(
     changed dependencies are unknown or make a cycle, a changed body has no "Done
     when" items, or changed screens aren't in ``known`` (TicketEditError
     naming the field); nothing is written then. Only what the edit changes is checked, so an
-    old ticket can still be fixed one part at a time."""
+    old ticket can still be fixed one part at a time. The caller holds the project's edit
+    lock; an approved ticket in the repository shares its state file with the others, so
+    ``tickets_lock`` is taken for it too."""
     ticket = load_ticket(project, ticket_id, projects_dir=projects_dir)
+    if not ticket.approved:
+        return _edit(project, ticket, meta, body, projects_dir=projects_dir, known=known)
+    with tickets_lock(project_run_data(project, projects_dir=projects_dir)):
+        ticket = load_ticket(project, ticket_id, projects_dir=projects_dir)
+        return _edit(project, ticket, meta, body, projects_dir=projects_dir, known=known)
+
+
+def _edit(
+    project: str,
+    ticket: Ticket,
+    meta: TicketMeta,
+    body: str,
+    *,
+    projects_dir: Path,
+    known: UiScreens,
+) -> Ticket:
+    ticket_id = ticket.id
     if ticket.meta.status in LOCKED:
         raise TicketLockedError(f"{ticket_id} is locked while {LOCKED[ticket.meta.status]}")
     plan = [

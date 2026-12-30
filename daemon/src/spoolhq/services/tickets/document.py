@@ -19,7 +19,7 @@ from ruamel.yaml.error import MarkedYAMLError, YAMLError
 from ruamel.yaml.reader import ReaderError
 from ruamel.yaml.scalarstring import DoubleQuotedScalarString, SingleQuotedScalarString
 
-from spoolhq.services.projects.yaml_io import dumper, loader, to_plain
+from spoolhq.services.projects.yaml_io import NO_ALIASES, dumper, has_aliases, loader, to_plain
 from spoolhq.services.tickets.errors import TicketValidationError
 
 DELIMITER = "---"
@@ -57,8 +57,9 @@ def _is_delimiter(line: str) -> bool:
     return line.rstrip() == DELIMITER
 
 
-def split(text: str, source: str) -> TicketText:
-    """Cut ``text`` into head, frontmatter, close and body, and parse the frontmatter."""
+def split(text: str, source: str, *, untrusted: bool = False) -> TicketText:
+    """Cut ``text`` into head, frontmatter, close and body, and parse the frontmatter; an
+    ``untrusted`` one may have no YAML aliases."""
     lines = split_lines(text)
     if not lines or not _is_delimiter(lines[0].removeprefix(BOM)):
         raise TicketValidationError(
@@ -76,14 +77,18 @@ def split(text: str, source: str) -> TicketText:
         close=lines[end],
         body="".join(lines[end + 1 :]),
         newline="\r\n" if lines[0].endswith("\r\n") else "\n",
-        doc=parse_yaml(frontmatter, source),
+        doc=parse_yaml(frontmatter, source, untrusted=untrusted),
     )
 
 
-def parse_yaml(frontmatter: str, source: str) -> Any:
+def parse_yaml(frontmatter: str, source: str, *, untrusted: bool = False) -> Any:
     """Parse the frontmatter; syntax errors give the line and column in the file."""
     try:
+        if untrusted and has_aliases(frontmatter):
+            raise TicketValidationError([f"{source}: {NO_ALIASES}"])
         return loader().load(frontmatter)
+    except RecursionError as exc:
+        raise TicketValidationError([f"{source}: nested too deeply"]) from exc
     except MarkedYAMLError as exc:
         mark = exc.problem_mark or exc.context_mark
         problem = exc.problem or exc.context or "invalid YAML"

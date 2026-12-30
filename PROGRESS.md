@@ -4,17 +4,13 @@ The five newest entries, newest at the bottom, each at most 80 words. A ticket's
 
 ## What exists
 
-Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88, T90, T91, T92, T93, T94, T95, T96, T97, T98, T99, T100, T101, T102, T103, T104, T105, T106, T107, T108, T109, T110, T111, T112, T113, T114, T115, T116, T117, T118, T120, T121, T122, T123, T124, T125, T126, T127, T128, T129, T130, T131, T132, T133, T134, T135, T136 and the T43, T48 and T97 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
+Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88, T90, T91, T92, T93, T94, T95, T96, T97, T98, T99, T100, T101, T102, T103, T104, T105, T106, T107, T108, T109, T110, T111, T112, T113, T114, T115, T116, T117, T118, T120, T121, T122, T123, T124, T125, T126, T127, T128, T129, T130, T131, T132, T133, T134, T135, T136, T150 and the T43, T48 and T97 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
 
 - **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, smoke, app shell, acceptance, file size, test guard, coverage, secret scan), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, optional Graphify code map.
 - **API and CLI**: REST with one error format, ETags and WebSocket events with replay; `spool serve`, `init`, `project`, `tickets`, `plan`, `run`, `runs`, `coverage`, `review`, `gates`, `prompt`, `templates`, `agents`, `worktrees`, `github`, `secrets`, `tracker`.
 - **Desktop** (`desktop/`, Tauri 2 + React): Home with Needs you, the New project dialog, Settings, and the project panel (Spec, Tickets with plan review and the ticket drawer, Run with live run, gates, review, diff and past runs, Settings), Add ticket with planner drafts, the tracker sync line.
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux for every push and on macOS and Windows every night, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
-- **Not built yet**: the tracker section and other project settings in the app (v0.2), the plan in the repository beyond its settings and spec (T150, T137–T139), Open project, Add feature and Report bug (T140–T147), pictures of the pages for the reviewer (T148), small improvements (T149), the dogfood run (T53), release docs (T26).
-
-## T133 · A git repository made by an agent never runs code
-
-A git repository that an agent or a check makes inside the worktree loses its `.git` before SpoolHQ's next git command there, so its config never runs code; its files are committed and the run goes on. The Run tab names what was removed. A submodule whose config changed, or an entry that can't be removed, blocks the ticket with the path. Decision 874; see [T133](docs/plan/T133-a-git-repository-made-by-an-agent-never-runs-code.md).
+- **Not built yet**: the tracker section and other project settings in the app (v0.2), changing a plan in the repository (T137–T139), Open project, Add feature and Report bug (T140–T147), pictures of the pages for the reviewer (T148), small improvements (T149), the dogfood run (T53), release docs (T26).
 
 ## T134 · The plan covers the whole task and proves it with real values
 
@@ -31,3 +27,7 @@ T136 to T149 are in the plan: the plan in the repository, Open project, Add feat
 ## T136 · The plan has one layout, in the repository or on the machine
 
 Code asks either for the plan or for the run data, and lint keeps it so; existing projects stay byte for byte. For development only, the settings and the spec can be read from the default branch's last commit, with each setting either shared or local and one in the wrong file refused by name. Approved tickets from the commit became T150, since this got too big. Decisions 889–893; see [T136](docs/plan/T136-the-plan-has-one-layout.md).
+
+## T150 · Approved tickets come from the repository
+
+For development only, a project whose plan is in the repository now takes its approved tickets from the default branch's last commit and runs them. Their status and tracker reference stay on this machine; drafts stay in the workspace. A `.spoolhq/` over 2,000 files or 50 MB is refused before anything of it is read. The app names the right file in settings errors. Decisions 894–897; see [T150](docs/plan/T150-approved-tickets-come-from-the-repository.md).

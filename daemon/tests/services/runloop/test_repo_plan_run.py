@@ -22,10 +22,10 @@ def test_a_ticket_merges_and_the_plan_in_the_repository_stays(
     files = {
         "project.yaml": "commands:\n  test: just test\ncontext:\n  ui_spec: false\n",
         "CONTEXT.md": SPEC,
+        "tickets/T01-greet.md": ticket_text("T01"),
+        "tickets/T02-again.md": ticket_text("T02", depends="T01"),
     }
     workspace = make_repo_project(repo, projects_dir, files, "hello")
-    ticket = workspace / "tickets" / "T01-greet.md"
-    ticket.write_text(ticket_text("T01", extra="status: ready\n"), encoding="utf-8", newline="\n")
     settings = (workspace / "project.yaml").read_bytes()
     plan, old = run_git(repo, "rev-parse", "main:.spoolhq"), run_git(repo, "rev-parse", "main")
 
@@ -38,8 +38,10 @@ def test_a_ticket_merges_and_the_plan_in_the_repository_stays(
     loop.wait("hello", 30)
 
     assert load_ticket("hello", "T01", projects_dir=projects_dir).meta.status == "done"
+    assert load_ticket("hello", "T02", projects_dir=projects_dir).meta.status == "ready"
     assert run_git(repo, "rev-parse", "main") != old
     assert (repo / "hello.py").is_file()
     assert run_git(repo, "rev-parse", "main:.spoolhq") == plan
     assert run_git(repo, "status", "--porcelain") == ""
     assert (workspace / "project.yaml").read_bytes() == settings
+    assert list((workspace / "tickets").iterdir()) == []

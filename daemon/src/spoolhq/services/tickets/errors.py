@@ -1,5 +1,6 @@
 """Ticket errors, in the ``project.yaml`` style: ``tickets/<file>: <field>: <message>``."""
 
+from spoolhq.services.projects import PLAN_DIR
 from spoolhq.services.projects import TICKETS_DIR as TICKETS_DIR
 
 
@@ -15,6 +16,9 @@ class TicketValidationError(TicketError):
         self.errors = errors
 
 
-def source_name(file_name: str) -> str:
-    """``T04-x.md`` -> ``tickets/T04-x.md``, the prefix of every message about the file."""
-    return f"{TICKETS_DIR}/{file_name}"
+def source_name(file_name: str, *, approved: bool = False) -> str:
+    """``T04-x.md`` -> ``tickets/T04-x.md``, the prefix of every message about the file;
+    ``.spoolhq/tickets/T04-x.md`` for an ``approved`` ticket in the repository. That name is
+    untrusted, so one with a line break is quoted."""
+    name = f"{PLAN_DIR}/{TICKETS_DIR}/{file_name}" if approved else f"{TICKETS_DIR}/{file_name}"
+    return name if name.isprintable() or not approved else repr(name)

@@ -61,7 +61,13 @@ from spoolhq.services.runs import (
 )
 from spoolhq.services.scheduler import PlanError, all_ready, explain_idle, remaining_hours
 from spoolhq.services.stack import can_choose
-from spoolhq.services.tickets import Ticket, TicketListing, list_tickets
+from spoolhq.services.tickets import (
+    DamagedState,
+    Ticket,
+    TicketError,
+    TicketListing,
+    list_tickets,
+)
 
 router = APIRouter(prefix="/api/projects", dependencies=[Security(bearer_scheme)])
 NEEDS_YOU = ("awaiting_approval", "blocked")
@@ -76,10 +82,12 @@ def _load(
     try:
         return load_project(name, projects_dir=settings(request).projects_dir), None
     except ProjectValidationError as exc:
-        field, message = split_error(exc.errors[0])
+        line = exc.errors[0]
+        field, message = split_error(line)
     except ProjectError as exc:
-        field, message = None, str(exc).removeprefix("project.yaml: ")  # the app adds it
-    return None, SettingsProblem(file=plan_in(folder).settings_place, field=field, message=message)
+        line = str(exc)
+        field, message = None, line.removeprefix("project.yaml: ")  # the app adds it
+    return None, SettingsProblem(file=plan_in(folder).place_of(line), field=field, message=message)
 
 
 def _creating(request: Request, name: str) -> ProjectSummary | None:
@@ -102,10 +110,22 @@ def _summary(request: Request, name: str) -> tuple[ProjectSummary, TicketListing
         totals = project_totals(log)
     except (RunLogError, sqlite3.Error):
         log, latest_seq, totals = None, 0, None
-    with service_errors():
-        listing = list_tickets(name, projects_dir=settings(request).projects_dir)
-    statuses = [ticket.meta.status for ticket in listing.tickets]
     project, problem = _load(folder, name, request)
+    with service_errors():
+        try:
+            listing = list_tickets(name, projects_dir=settings(request).projects_dir)
+        except TicketError as exc:
+            if not plan_in(folder).in_repository:
+                raise
+            # The plan or its state can't be read: this project says so, others still load.
+            listing = TicketListing(tickets=[], invalid=[])
+            if problem is None:
+                line = str(exc)
+                damaged = exc.path if isinstance(exc, DamagedState) else None
+                file = str(damaged or plan_in(folder).place_of(line))
+                problem = SettingsProblem(file=file, field=None, message=line)
+            project = None
+    statuses = [ticket.meta.status for ticket in listing.tickets]
     run, step, run_state = None, None, "idle"
     if project is not None:
         loop: RunLoop = request.app.state.runloop

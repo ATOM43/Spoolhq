@@ -92,6 +92,14 @@ class Plan:
         """Where the settings are, for people."""
         return str(self.run_data / FILE_NAME)
 
+    def place_of(self, problem: str) -> str:
+        """The file that a line of an error is about, for people."""
+        name = problem.partition(": ")[0]
+        if self.place is not None and self.place.repo is not None:
+            if name.startswith(f"{PLAN_DIR}/"):
+                return str(self.place.repo / name)
+        return self.settings_place
+
     @property
     def spec_place(self) -> str:
         """Where the spec is, for people."""
@@ -134,7 +142,8 @@ class Plan:
 
     def ticket_names(self) -> list[str]:
         """The names of the ticket files in the workspace: ``*.md``, without hidden ones
-        (``.T04-x.md.bak``). Tickets are read from there wherever the plan is, until T150.
+        (``.T04-x.md.bak``). With the plan in the repository these are the drafts, and
+        ``committed`` has the approved ones.
 
         Sorted as strings: ``Path`` ordering ignores case on Windows, which would order the
         files differently there.

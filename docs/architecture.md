@@ -74,7 +74,7 @@ A project is one workspace folder plus the git repository it works on. Workspace
 
 **The plan and the run data are two questions.** The plan is `project.yaml`, `CONTEXT.md` and `tickets/`; everything else in the folder is run data, which only this machine needs. Code asks `services/projects` for one of them: `run_data_dir(name, projects_dir)`, or `open_plan` / `plan_in` for a `Plan`, which hands out the settings, the spec and the tickets' texts and says where they are. Only `services/tickets` opens ticket files. `scripts/check_plan_access.py`, run by `just lint`, keeps it so.
 
-A plan usually lies in the workspace, as above. With `plan: repository` (in development, see [project-yaml.md](project-yaml.md#a-plan-in-the-repository-two-files)) the shared settings and the spec are read from `.spoolhq/` in the last commit of the default branch (`services/projects/committed.py`): one git call finds the commit, and what was read is cached per commit.
+A plan usually lies in the workspace, as above. With `plan: repository` (in development, see [project-yaml.md](project-yaml.md#a-plan-in-the-repository-two-files)) the shared settings, the spec and the approved tickets are read from `.spoolhq/` in the last commit of the default branch (`services/projects/committed.py`): one git call finds the commit, and what was read is cached per commit. The status of those tickets is in the workspace, in `.spoolhq/ticket-state.json`; `list_tickets`, `load_ticket` and `save_ticket` put the two together, so no other code knows where the plan is.
 
 `spool init <name> --repo <path>` creates it; `spool project validate <name>` checks it. The `project.yaml` format and its error messages are in [project-yaml.md](project-yaml.md).
 

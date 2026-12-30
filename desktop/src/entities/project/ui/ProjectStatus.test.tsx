@@ -102,6 +102,12 @@ describe("settingsErrorLine", () => {
   it.each([
     [null, "line 2, column 1: bad", "project.yaml: line 2, column 1: bad"],
     ["name", "unknown key", "project.yaml: name: unknown key"],
+    [
+      null,
+      ".spoolhq/project.yaml: agents: belongs only on this machine",
+      ".spoolhq/project.yaml: agents: belongs only on this machine",
+    ],
+    [null, "/w/project.yaml is damaged", "/w/project.yaml is damaged"],
   ])("names the file once (field %s)", (field, message, line) => {
     const settings_error = { file: "/w/project.yaml", field, message };
     expect(settingsErrorLine(project({ settings_error }))).toBe(line);

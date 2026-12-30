@@ -224,9 +224,9 @@ The list is `SHARED_KEYS` and `LOCAL_KEYS` in `services/projects/model.py`; a te
 
 - A key in the wrong file is an error, never ignored: `.spoolhq/project.yaml: agents: belongs only on this machine`, or `project.yaml: limits: belongs in the repository's .spoolhq/project.yaml`. The problems of both files are listed together.
 - The shared file and `CONTEXT.md` are read from the commit at the tip of `default_branch`. An uncommitted edit, another checked-out branch or an agent's worktree changes nothing. Without a file, its defaults hold.
-- The texts are untrusted. A link, a submodule, a file over 1 MB and text that isn't UTF-8 are refused with their path, for example `.spoolhq/CONTEXT.md: is a link, and links are not followed`. The shared file may not use YAML aliases.
-- Local settings can be saved. Saving a shared one, the spec or `plan` itself, approving a plan and applying a template are refused with "Changing a plan in the repository isn't supported yet", before anything is written.
-- Tickets still come from the workspace ([T150](plan/T150-approved-tickets-come-from-the-repository.md)).
+- The texts are untrusted. A link, a submodule, a file over 1 MB and text that isn't UTF-8 are refused with their path, for example `.spoolhq/CONTEXT.md: is a link, and links are not followed`. A `.spoolhq/` with more than 2,000 files or 50 MB, files that SpoolHQ doesn't read included, is refused as a whole before any content is read: `.spoolhq/: has 2,001 files, at most 2,000`. The shared file may not use YAML aliases.
+- Local settings can be saved. Saving a shared one, the spec or `plan` itself, approving a plan, changing an approved ticket and applying a template are refused with "Changing a plan in the repository isn't supported yet", before anything is written.
+- Approved tickets come from the same commit, their status from this machine ([ticket format](ticket-format.md#a-plan-in-the-repository)).
 
 ## How the file is read and written
 

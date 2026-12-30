@@ -26,6 +26,7 @@ from spoolhq.services.tickets import (
     clean_paths,
     glob_problem,
     list_tickets,
+    needs_approval,
     parse_done_when,
     parse_ticket,
     path_problems,
@@ -253,10 +254,10 @@ def create_ticket(
     is never shared or reused, even after a ticket is deleted; a gap is never filled.
 
     ``ready``, or ``draft`` while a draft plan waits for approval, so it is approved
-    with that plan. Refused before anything is written (TicketEditError naming the
-    field) for an unknown dependency, a dependency that sits in a cycle, no "Done
-    when" items, or a screen that isn't in ``known``. The id is
-    taken and the file written under the project's edit lock and the OS lock
+    with that plan, or while the plan is in the repository. Refused before anything is
+    written (TicketEditError naming the field) for an unknown dependency, a dependency
+    that sits in a cycle, no "Done when" items, or a screen that isn't in ``known``. The id
+    is taken and the file written under the project's edit lock and the OS lock
     ``.spoolhq/tickets.lock`` (TicketLockedError if another process holds it for
     ``LOCK_WAIT_S``).
     """
@@ -314,7 +315,9 @@ def _create(
                 field = f"tickets.{n}.{first.field}" if batch else first.field
                 raise TicketEditError(first.message, field)
 
-        status = "draft" if any(t.meta.status == "draft" for t in plan) else "ready"
+        waits = any(t.meta.status == "draft" for t in plan)
+        waits = waits or needs_approval(project, projects_dir=projects_dir)
+        status = "draft" if waits else "ready"
         default_phase = max((t.meta.phase for t in plan), default=0)
         files: dict[str, str] = {}
         tickets: list[Ticket] = []

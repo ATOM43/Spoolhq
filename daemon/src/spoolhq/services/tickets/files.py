@@ -3,7 +3,7 @@
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
-from spoolhq.services.projects import edit_lock, etag_of
+from spoolhq.services.projects import edit_lock, plan_in
 from spoolhq.services.projects.yaml_io import write_atomic
 from spoolhq.services.tickets.errors import TicketError
 from spoolhq.services.tickets.store import Ticket, project_run_data, ticket_source, tickets_dir
@@ -21,7 +21,7 @@ class TicketConflict(TicketError):
 def ticket_with_etag(project: str, ticket_id: str, *, projects_dir: Path) -> tuple[Ticket, str]:
     """The ticket and the ETag of the very bytes it was parsed from."""
     source = ticket_source(project, ticket_id, projects_dir=projects_dir)
-    return source.parse(), etag_of(source.data)
+    return source.parse(), source.etag
 
 
 def change_if_match(
@@ -31,10 +31,15 @@ def change_if_match(
     lock; returns the new ETag. Raises TicketConflict when it differs."""
     with edit_lock(project_run_data(project, projects_dir=projects_dir)):
         source = ticket_source(project, ticket_id, projects_dir=projects_dir)
-        if if_match.strip() != etag_of(source.data):
-            raise TicketConflict(etag_of(source.data), source.parse())
+        if if_match.strip() != source.etag:
+            raise TicketConflict(source.etag, source.parse())
         change()
-        return etag_of(ticket_source(project, ticket_id, projects_dir=projects_dir).data)
+        return ticket_source(project, ticket_id, projects_dir=projects_dir).etag
+
+
+def needs_approval(project: str, *, projects_dir: Path) -> bool:
+    """A new ticket can only be a draft: approving it is a change in the repository."""
+    return plan_in(project_run_data(project, projects_dir=projects_dir)).in_repository
 
 
 def ticket_path(project: str, file_name: str, *, projects_dir: Path) -> Path:

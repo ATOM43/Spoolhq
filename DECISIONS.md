@@ -897,3 +897,7 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 891 · Each setting is shared or local, and one in the wrong file is an error · docs/decisions/projects-tickets.md
 892 · The shared settings file may not use YAML aliases · docs/decisions/projects-tickets.md
 893 · A save never moves the plan · docs/decisions/projects-tickets.md
+894 · The status of an approved ticket in the repository is kept on this machine · docs/decisions/projects-tickets.md
+895 · With the plan in the repository, the workspace holds drafts only · docs/decisions/projects-tickets.md
+896 · The plan as a whole has a limit too: 2,000 files and 50 MB · docs/decisions/projects-tickets.md
+897 · An error about another file than `project.yaml` names that file, also in the app · docs/decisions/projects-tickets.md

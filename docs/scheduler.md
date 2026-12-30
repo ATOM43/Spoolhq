@@ -40,7 +40,7 @@ The table in `services/scheduler/transitions.py` (`TRANSITIONS`) is the only pla
 - Setting the status a ticket already has is a no-op, not an error.
 - An unknown status: `unknown status 'doing'; expected one of: draft, ready, running, awaiting_approval, blocked, done`.
 
-`apply_transition(project, id, new_status)` checks the move and saves it through the tickets store, so only the `status` line of the file changes. A no-op writes nothing. Starting a ticket is refused while any ticket file of the project is invalid, since its dependencies could not all be checked.
+`apply_transition(project, id, new_status)` checks the move and saves it through the tickets store, so only the `status` line of the file changes (for an approved ticket [in the repository](ticket-format.md#a-plan-in-the-repository), its entry in `ticket-state.json`). A no-op writes nothing. Starting a ticket is refused while any ticket file of the project is invalid, since its dependencies could not all be checked.
 
 ## Next ready ticket
 

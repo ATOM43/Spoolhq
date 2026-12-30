@@ -12,6 +12,7 @@ from spoolhq.services.tickets.files import (
     TicketConflict,
     add_ticket_files,
     change_if_match,
+    needs_approval,
     replace_all,
     ticket_path,
     ticket_with_etag,
@@ -29,6 +30,7 @@ from spoolhq.services.tickets.model import (
     path_problems,
     unmatched_globs,
 )
+from spoolhq.services.tickets.state import DamagedState
 from spoolhq.services.tickets.store import (
     InvalidTicket,
     Ticket,
@@ -45,6 +47,7 @@ from spoolhq.services.tickets.store import (
 )
 
 __all__ = [
+    "DamagedState",
     "ALLOW_DELETIONS",
     "MAX_ESTIMATE_H",
     "TICKET_STATUSES",
@@ -67,6 +70,7 @@ __all__ = [
     "list_tickets",
     "load_ticket",
     "parse_done_when",
+    "needs_approval",
     "parse_ticket",
     "path_problem",
     "path_problems",

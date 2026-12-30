@@ -224,7 +224,7 @@ def test_a_link_or_submodule_is_refused_with_its_path(
     commit_special(git_repo, f".spoolhq{path}", mode, "../elsewhere")
     (line,) = errors(projects_dir)
     kind = "link" if mode == LINK else "submodule"
-    assert line.startswith(f".spoolhq{path}: is a {kind}")
+    assert line.startswith(f".spoolhq{path or '/'}: is a {kind}")
     assert not has_spec("demo", projects_dir=projects_dir) or path in ("/tickets", "/project.yaml")
 
 

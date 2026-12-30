@@ -21,11 +21,20 @@ export interface ProjectState {
 const capitalize = (text: string) =>
   text.charAt(0).toUpperCase() + text.slice(1);
 
-/** `project.yaml: <field>: <message>`, the line Home and the panel show. */
+/**
+ * `project.yaml: <field>: <message>`, the line Home and the panel show. A message about
+ * another file, in the repository's `.spoolhq/` or the state of the tickets, names it itself.
+ */
 export function settingsErrorLine(project: ProjectSummary): string | null {
   const problem = project.settings_error;
   if (!problem) {
     return null;
+  }
+  if (
+    !problem.field &&
+    [".spoolhq/", problem.file].some((name) => problem.message.startsWith(name))
+  ) {
+    return problem.message;
   }
   return problem.field
     ? `project.yaml: ${problem.field}: ${problem.message}`

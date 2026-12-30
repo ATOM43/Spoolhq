@@ -152,6 +152,16 @@ Reading a ticket and saving it unchanged writes the same bytes. When SpoolHQ cha
 
 If a frontmatter cannot be updated line by line (it is written as one `{...}` flow mapping, say), SpoolHQ re-renders the whole frontmatter with ruamel.yaml instead; comments are kept, but spacing may change.
 
+## A plan in the repository
+
+With [`plan: repository`](project-yaml.md#a-plan-in-the-repository-two-files) (in development), approved tickets come from `.spoolhq/tickets/` in the last commit of the default branch, and drafts stay in the workspace's `tickets/`.
+
+- An approved ticket's file has no `status` and no `tracker_ref`. One that has is invalid: `.spoolhq/tickets/T04-x.md: status: belongs only on this machine, not in the repository`. It may not use YAML aliases either.
+- Both are kept in `<workspace>/.spoolhq/ticket-state.json`, as `{"tickets": {"T04": {"status": "done", "tracker_ref": null}}}`. An approved ticket without an entry is `ready`. An entry whose ticket is gone is kept and ignored.
+- A damaged state file is an error that names it, and no ticket of the project is listed or started. SpoolHQ never takes it for empty, since finished tickets would start again.
+- A file in the workspace's `tickets/` can only be a `draft`, and so is every new ticket. An id that is both a draft and approved is an error that names both files.
+- Changing an approved ticket, setting it back to `draft` and approving a draft are refused with "Changing a plan in the repository isn't supported yet".
+
 ## Commands
 
 | Command | What it does |

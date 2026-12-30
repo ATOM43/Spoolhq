@@ -23,6 +23,19 @@ from tests.repo_plan import (
 GIT_COMMANDS = ("show-ref", "ls-tree", "cat-file", "rev-parse")
 
 
+def count_git(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The git commands that run from now on."""
+    calls: list[str] = []
+    real = git_runner.subprocess.run
+
+    def counting(command: list[str], **kwargs: object) -> object:
+        calls.append(next(arg for arg in command if arg in GIT_COMMANDS))
+        return real(command, **kwargs)  # type: ignore[call-overload]
+
+    patch_module(monkeypatch, git_runner, "subprocess", run=counting)
+    return calls
+
+
 @pytest.fixture
 def repo(git_repo: Path) -> Path:
     set_identity(git_repo)
@@ -91,19 +104,49 @@ def test_a_hundred_tickets_take_three_git_calls_and_then_one(
     commit_plan(repo, {"project.yaml": ""})
     read_committed(repo, "main")  # git's folder is asked for once per process and repository
     commit_plan(repo, {f"tickets/T{n}-x.md": ticket_text(f"T{n}") for n in range(10, 110)})
-    calls: list[str] = []
-    real = git_runner.subprocess.run
-
-    def counting(command: list[str], **kwargs: object) -> object:
-        calls.append(next(arg for arg in command if arg in GIT_COMMANDS))
-        return real(command, **kwargs)  # type: ignore[call-overload]
-
-    patch_module(monkeypatch, git_runner, "subprocess", run=counting)
+    calls = count_git(monkeypatch)
     assert len(read_committed(repo, "main").ticket_names()) == 100
     assert calls == ["show-ref", "ls-tree", "cat-file"]
     calls.clear()
     assert len(read_committed(repo, "main").ticket_names()) == 100
     assert calls == ["show-ref"]
+
+
+def grow(repo: Path, files: dict[str, str | bytes], times: int) -> None:
+    """Commit ``files`` in ``times`` folders below ``.spoolhq/features/``, which isn't read."""
+    commit_plan(repo, {f"features/0/{name}": content for name, content in files.items()})
+    tree = run_git(repo, "rev-parse", "HEAD:.spoolhq/features/0").strip()
+    for n in range(1, times):
+        run_git(repo, "read-tree", f"--prefix=.spoolhq/features/{n}/", tree)
+    run_git(repo, "commit", "--quiet", "--no-verify", "-m", "more")
+    run_git(repo, "reset", "--quiet", "--hard")
+
+
+@pytest.mark.parametrize(
+    ("files", "times", "message"),
+    [
+        ({f"{n}.md": "x" for n in range(200)}, 10, "has 2,001 files, at most 2,000"),
+        ({"a.md": b"x" * (10 * 1024 * 1024)}, 5, "has 51 MB, at most 50 MB"),
+    ],
+    ids=["files", "size"],
+)
+def test_a_plan_that_is_too_large_as_a_whole_is_not_read(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    files: dict[str, str | bytes],
+    times: int,
+    message: str,
+) -> None:
+    grow(repo, files, times)
+    assert read_committed(repo, "main").problems() == []  # exactly the limit
+    commit_plan(repo, {"CONTEXT.md": "x"})
+    calls = count_git(monkeypatch)
+    plan = read_committed(repo, "main")
+    assert plan.problems() == [f".spoolhq/: {message}"]
+    assert plan.files == {} and plan.ticket_names() == []
+    assert calls == ["show-ref", "ls-tree"]  # no content
+    with pytest.raises(ProjectError, match=message):
+        plan.read("CONTEXT.md")
 
 
 def test_approving_is_refused_before_anything_is_written(
