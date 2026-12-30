@@ -67,6 +67,7 @@ Unit tests never use the network, a real model or the real home folder. Tests th
 - **Git identity:** runners have none. A test that commits uses `git_identity`; try it with `GIT_CONFIG_GLOBAL` set to an empty file.
 - **Local HTTP servers:** `http.server.HTTPServer` looks up its own host name, 35 s on a macOS runner. Override `server_bind` as `tests/services/gates/fake_app.py` does.
 - **Test ids:** pytest puts the id in an environment variable, at most 32,767 characters on Windows. Give a parameter with long data its own `ids`. `tests/test_layout.py` checks it.
+- **A worktree's `.git` file:** git for Windows hides it, and Windows refuses to open a hidden file for writing (`PermissionError`). Replace it with `write_git_file` from `tests/conftest.py`.
 - **Processes:** starting one is slow on Windows; most of the suite's time there is git.
 
 ### Expected skips

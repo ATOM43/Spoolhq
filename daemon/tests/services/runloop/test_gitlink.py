@@ -12,7 +12,7 @@ from spoolhq.services.agents import AgentPolicy, FakeRunner
 from spoolhq.services.git import GitError, runner
 from spoolhq.services.runloop import gitlink
 from spoolhq.services.runs import AttemptStatus, RunRegistry, RunStatus
-from tests.conftest import patch_module, run_git
+from tests.conftest import patch_module, run_git, write_git_file
 from tests.services.runloop.conftest import (
     Hooked,
     LoopFactory,
@@ -64,7 +64,7 @@ def other_repository(worktree: Path) -> None:
     evil = worktree / "evil"
     evil.mkdir()
     run_git(evil, "init", "--quiet", "-b", "main")
-    (worktree / ".git").write_text(f"gitdir: {evil / '.git'}\n", encoding="utf-8", newline="\n")
+    write_git_file(worktree, f"gitdir: {evil / '.git'}\n".encode())
 
 
 def tampering(

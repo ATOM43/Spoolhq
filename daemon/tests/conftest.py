@@ -170,6 +170,14 @@ def run_git(repo: Path, *args: str) -> str:
     return result.stdout
 
 
+def write_git_file(worktree: Path, content: bytes) -> None:
+    """Replace the ``.git`` file git made in ``worktree``. Git for Windows hides that file, and
+    Windows refuses to open a hidden file for writing, so it is deleted first."""
+    link = worktree / ".git"
+    link.unlink()
+    link.write_bytes(content)
+
+
 @pytest.fixture
 def git_repo(tmp_path: Path) -> Path:
     """A fresh repository with one commit on ``main``, independent of the user's git config."""

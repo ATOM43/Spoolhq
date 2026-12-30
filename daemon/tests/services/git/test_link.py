@@ -13,7 +13,7 @@ from spoolhq.services.git import (
     git_folder,
     worktree_link,
 )
-from tests.conftest import run_git
+from tests.conftest import run_git, write_git_file
 
 pytestmark = pytest.mark.integration
 
@@ -48,7 +48,7 @@ def test_relative_links_are_understood(git_repo: Path, worktree: Path) -> None:
     # What git writes with worktree.useRelativePaths.
     folder = git_repo / ".git" / "worktrees" / "wt"
     link = f"gitdir: {Path(os.path.relpath(folder, worktree)).as_posix()}\n"
-    (worktree / ".git").write_text(link, encoding="utf-8", newline="\n")
+    write_git_file(worktree, link.encode())
     back = Path(os.path.relpath(worktree / ".git", folder)).as_posix()
     (folder / "gitdir").write_text(f"{back}\n", encoding="utf-8", newline="\n")
     assert worktree_link(git_repo, worktree) == link.encode()
@@ -58,7 +58,7 @@ def tamper(worktree: Path, how: str) -> None:
     link = worktree / ".git"
     content = link.read_bytes()
     if how == "appended":
-        link.write_bytes(content + b"x\n")
+        write_git_file(worktree, content + b"x\n")
         return
     link.unlink()
     if how == "folder":
@@ -98,6 +98,6 @@ def test_the_folder_of_another_worktree_is_refused(
 ) -> None:
     other = tmp_path / "other"
     run_git(git_repo, "worktree", "add", "--quiet", "-b", "spool/T02", str(other))
-    shutil.copyfile(other / ".git", worktree / ".git")
+    write_git_file(worktree, (other / ".git").read_bytes())
     with pytest.raises(WorktreeLinkError, match="doesn't lead to the folder"):
         worktree_link(git_repo, worktree)
