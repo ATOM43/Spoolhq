@@ -33,8 +33,11 @@ def worktree_link(repo: Path, worktree: Path) -> bytes:
     """The content of ``worktree``'s ``.git`` file, once it leads to the folder ``repo``
     keeps for this worktree. Runs no git command in ``worktree``."""
     link, content = worktree / ".git", _read(worktree)
-    text = os.fsdecode(content).rstrip("\r\n")
-    target = (worktree / text.removeprefix(_PREFIX)).resolve()
+    try:  # strict UTF-8 on Windows; realpath, unlike resolve(), takes a link to itself
+        text = os.fsdecode(content).rstrip("\r\n")
+        target = Path(os.path.realpath(worktree / text.removeprefix(_PREFIX)))
+    except ValueError:  # no path at all
+        text, target = "", worktree
     if text.startswith(_PREFIX) and same_path(target.parent, git_folder(repo) / "worktrees"):
         try:
             back = (target / "gitdir").read_text(encoding="utf-8").strip()

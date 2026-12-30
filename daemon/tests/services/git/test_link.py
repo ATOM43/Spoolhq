@@ -81,6 +81,24 @@ def test_a_changed_link_is_an_error_both_ways(git_repo: Path, worktree: Path, ho
         worktree_link(git_repo, worktree)
 
 
+@pytest.mark.parametrize("target", [b"\xff", b"a\0b"])
+def test_a_target_that_is_no_path_is_an_error(
+    git_repo: Path, worktree: Path, target: bytes
+) -> None:
+    # Windows decodes a path as strict UTF-8, so there the first one can't even be read.
+    write_git_file(worktree, b"gitdir: " + target + b"\n")
+    with pytest.raises(WorktreeLinkError, match="doesn't lead to the folder"):
+        worktree_link(git_repo, worktree)
+
+
+@pytest.mark.usefixtures("symlinks")
+def test_a_target_that_is_a_link_to_itself_is_an_error(git_repo: Path, worktree: Path) -> None:
+    (worktree / "loop").symlink_to(worktree / "loop")
+    write_git_file(worktree, b"gitdir: loop\n")
+    with pytest.raises(WorktreeLinkError, match="doesn't lead to the folder"):
+        worktree_link(git_repo, worktree)
+
+
 @pytest.mark.usefixtures("symlinks")
 def test_a_symlink_is_never_followed(git_repo: Path, worktree: Path) -> None:
     before = worktree_link(git_repo, worktree)

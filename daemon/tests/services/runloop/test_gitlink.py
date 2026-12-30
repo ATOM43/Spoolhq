@@ -67,6 +67,10 @@ def other_repository(worktree: Path) -> None:
     write_git_file(worktree, f"gitdir: {evil / '.git'}\n".encode())
 
 
+def not_utf8(worktree: Path) -> None:
+    write_git_file(worktree, b"gitdir: \xff\n")
+
+
 def tampering(
     change: Callable[[Path], None], calls: GitCalls, transcripts: Transcripts
 ) -> tuple[Hooked, FakeRunner]:
@@ -139,12 +143,14 @@ def test_a_cancel_after_the_change_still_cancels(
     assert not (worktrees / "demo" / "T01").exists()
 
 
+@pytest.mark.parametrize("change", [other_repository, not_utf8])
 def test_a_run_goes_on_only_in_a_folder_whose_link_is_whole(
     make_loop: LoopFactory,
     transcripts: Transcripts,
     registry: RunRegistry,
     worktrees: Path,
     git_calls: GitCalls,
+    change: Callable[[Path], None],
 ) -> None:
     # A paused run whose folder changed since the last check, as after a crash.
     loop, _ = make_loop(
@@ -154,7 +160,7 @@ def test_a_run_goes_on_only_in_a_folder_whose_link_is_whole(
     log = registry.get("demo").run_log
     assert log.get_run(run.id).status is RunStatus.PAUSED
     folder = worktrees / "demo" / "T01"
-    other_repository(folder)
+    change(folder)
     git_calls.watch = folder.resolve()
     loop.resume("demo")
     loop.wait("demo")

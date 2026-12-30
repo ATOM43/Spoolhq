@@ -177,14 +177,20 @@ def test_links_in_a_named_folder_are_not_followed(
     (tmp_path / "secret.csv").write_text("token\n1\n", encoding="utf-8")
     commit_file(git_repo, "data/real.csv", "n\n1\n", "real")
     commit_file(git_repo, "data/later.csv", "n\n1\n", "later")
+    commit_file(git_repo, "data/loop.csv", "n\n1\n", "loop")
+    commit_file(git_repo, "tests/test_loop.py", "assert f(1) == 2\n", "a test")
     commit_file(git_repo, "folder/a.csv", "n\n1\n", "folder")
-    (git_repo / "data" / "later.csv").unlink()
+    loops = [git_repo / "data" / "loop.csv", git_repo / "tests" / "test_loop.py"]
+    for path in (git_repo / "data" / "later.csv", *loops):
+        path.unlink()
     (tmp_path / "away").mkdir()
     (tmp_path / "away" / "a.csv").write_text("token\n1\n", encoding="utf-8")
     try:
         os.symlink(tmp_path / "secret.csv", git_repo / "data" / "link.csv")
         os.symlink(tmp_path / "secret.csv", git_repo / "data" / "later.csv")
         os.symlink(tmp_path / "away", git_repo / "linked", target_is_directory=True)
+        for path in loops:  # a link to itself
+            os.symlink(path, path)
     except OSError:
         pytest.skip("symlinks are not available")
     run_git(git_repo, "add", "data/link.csv", "linked")

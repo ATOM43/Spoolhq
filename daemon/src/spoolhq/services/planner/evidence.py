@@ -13,6 +13,7 @@ it. An empty inventory is valid.
 import csv
 import json
 import math
+import os
 import re
 from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
@@ -170,7 +171,8 @@ def _describe(name: str, text: str, rows: list[list[str]] | None) -> list[str]:
 def _read(path: Path, base: Path) -> str | None:
     """The file's text, or None if it is outside ``base``, too big, binary or unreadable."""
     try:
-        if not path.resolve().is_relative_to(base) or path.stat().st_size > MAX_BYTES:
+        real = Path(os.path.realpath(path))  # resolve() raises for a link to itself
+        if not real.is_relative_to(base) or path.stat().st_size > MAX_BYTES:
             return None
         return path.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError):
@@ -222,7 +224,7 @@ def _named_folders(settings: Project, spec: str) -> list[DataFolder]:
     for top in [named[start] for start in sorted(named)][:MAX_FOLDERS]:
         # Committed as a file, but replaced by a link since.
         files = [repo / path for path in sorted(folders[top])]
-        files = [path for path in files if path.resolve() == path]
+        files = [p for p in files if not p.is_symlink() and os.path.realpath(p) == str(p)]
         result.append(DataFolder(top, tuple(files[:MAX_FILES]), len(files)))
     return result
 
