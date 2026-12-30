@@ -415,3 +415,11 @@ A follow-up to [T95](T95-the-automatic-block-resolver.md).
 - **Time.** The Windows job ran into its limit of 30 minutes and hid these failures. Fewer git starts, git without its launcher and a faster coverage core; macOS no longer waits for a name lookup. The limit is 45 minutes. Decision 860.
 - **Claude Code sessions.** The suite passes in one: a fixture clears the `CLAUDE*` and `ANTHROPIC_*` variables.
 - No product bug was found; the two product changes only ask git less often.
+
+## The next 14 tickets are filed (2026-12-30)
+
+- **Design page:** [Open project, Add feature, Report bug, and the plan in the repository](../design/open-project-and-the-plan-in-the-repository.md), built by T136 to T147.
+- **Tickets:** T136 to T139 put the plan into the repository, T140 to T147 add the new ways in, T148 shows the reviewer the pages, and T149 collects small improvements and leftover faults. Each ticket's full instructions come later, one at a time, because each changes the code that the next one reads.
+- **Dependencies:** T53 now also depends on T135 and T148; T26 also on T74, T144, T146, T147 and T149.
+- **`Plan.md`:** 144 tickets, about 399 hours, a critical path of 110 h computed from the table, and the order of work below it.
+- Documentation only: no code changed, and no decision was recorded, since each ticket writes its own.

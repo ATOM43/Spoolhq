@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux for every push and on macOS and Windows every night, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), the dogfood run (T53), release docs (T26).
 
-## T131 · Problems show up while planning, and checks judge fairly
-
-Plans warn about commands nobody runs and about files you still have to provide. Cancelled and discarded tickets keep their finished attempts in git (`spool run kept`). Renamed tests pass in every language, and removed Rust tests fail. A changed version updates the lockfile, and a first `Cargo.lock` costs no attempt. An internal error pauses the run instead of blocking the ticket. Decisions 861–869; see [T131](docs/plan/T131-problems-show-up-while-planning.md).
-
 ## T132 · Claude Code runs any command inside its sandbox
 
 An implementer on Claude Code or the Agent SDK may run any command in its worktree, so it deletes and moves files for real; the sandbox is the limit. Git is read-only for it, and SpoolHQ checks the worktree's `.git` before using git there. An environment variable that left the home folder writable in that sandbox is gone. More cloud logins are denied. Decisions 870–873; see [T132](docs/plan/T132-claude-code-runs-any-command-in-its-sandbox.md).
@@ -31,3 +27,7 @@ A plan says for every part of the task which "Done when" item proves it, or why 
 ## T135 · The planner says what it understood, and sizes tickets by lines
 
 A draft plan shows how the planner read the task before anyone approves it: what it assumed first, then what the task says, each with the parts it rests on. It never blocks anything. Tickets are sized by expected changed lines instead of hours; above 800 the planner is asked once to split. The UI spec's example is a library app instead of the benchmark's. Decisions 881–886; see [T135](docs/plan/T135-the-planner-says-what-it-understood.md).
+
+## The next 14 tickets are filed (2026-12-30)
+
+T136 to T149 are in the plan: the plan in the repository, Open project, Add feature and Report bug, pictures of the pages for the reviewer, and small improvements. T53 and T26 depend on more tickets. The plan now has 144 tickets and about 399 hours. No code changed; see [unticketed work](docs/plan/unticketed.md).

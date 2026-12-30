@@ -6,6 +6,7 @@ User and developer documentation will live here: architecture, the daemon API, t
 - [project-yaml.md](project-yaml.md): the `project.yaml` reference
 - [ticket-format.md](ticket-format.md): the ticket file format
 - [ui-spec.md](ui-spec.md): the UI spec format and its problem codes
+- [design/open-project-and-the-plan-in-the-repository.md](design/open-project-and-the-plan-in-the-repository.md): the design of Open project, Add feature, Report bug and the plan in the repository (T136 to T147, not built yet)
 - [plan/README.md](plan/README.md): SpoolHQ's own plan: `Plan.md` index and one file per ticket
 - [scheduler.md](scheduler.md): plan checks, status changes and scheduling
 - [planner.md](planner.md): from the spec to draft tickets, re-planning and approval
