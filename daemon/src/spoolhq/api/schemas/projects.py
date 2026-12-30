@@ -91,6 +91,31 @@ class IdleView(BaseModel):
     message: str
 
 
+class ConfirmChange(BaseModel):
+    """One value, as text with every invisible character written out (``\\u{202e}``)."""
+
+    name: str
+    before: str | None
+    """Null: it wasn't set, or nothing was confirmed before."""
+    after: str | None
+    """Null: it was removed."""
+
+
+class Confirmation(BaseModel):
+    """What the repository's plan makes this machine do, to be checked by the user."""
+
+    hash: str
+    """Send it back with ``POST /api/projects/{name}/confirm``."""
+    first: bool
+    """Nothing was confirmed before: ``changes`` has every value that is set."""
+    changes: list[ConfirmChange]
+
+
+class Confirm(BaseModel):
+    hash: str = Field(max_length=64)
+    """Of what was shown."""
+
+
 class ProjectDetail(ProjectSummary):
     repo: str | None
     """Null while ``settings_error`` is set (as are ``default_branch`` and ``remote``)."""
@@ -110,6 +135,8 @@ class ProjectDetail(ProjectSummary):
     agents_problem: str | None = None
     """Why one of its roles can't start, such as no model, by the check a run makes; null
     when all can. At most 20 s old."""
+    confirmation: Confirmation | None = None
+    """Set while the repository's commands aren't confirmed: nothing of the project runs."""
     tags_problem: str | None = None
     """Tags of merged tickets that aren't on the remote yet; null when all are."""
     needs_model: bool = False

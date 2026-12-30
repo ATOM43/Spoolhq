@@ -26,7 +26,13 @@ from spoolhq.services.git import (
     run_git,
 )
 from spoolhq.services.notes import notes_home
-from spoolhq.services.projects import Project, ProjectError, load_project, run_data_dir, spec_text
+from spoolhq.services.projects import (
+    Project,
+    ProjectError,
+    run_data_dir,
+    settings_to_run,
+    spec_text,
+)
 from spoolhq.services.review import (
     ItemVerdict,
     ProductProblem,
@@ -111,7 +117,7 @@ def review_command(
     """Review a ticket's committed work; exit 0 approved, 1 changes or human, 2 not finished."""
     projects_dir = settings().projects_dir
     try:
-        project_settings = load_project(project, projects_dir=projects_dir)
+        project_settings = settings_to_run(project, projects_dir=projects_dir)
         ticket = load_ticket(project, ticket_id, projects_dir=projects_dir)
     except TicketValidationError as exc:
         fail("error: " + "; ".join(exc.errors))

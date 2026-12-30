@@ -49,10 +49,10 @@ from spoolhq.services.creation import (
     check_request,
 )
 from spoolhq.services.creation.inspect import branch_notice, committed_notes_home
-from spoolhq.services.creation.request import MergePreset, Source
+from spoolhq.services.creation.request import MergePreset, Source, has_plan
 from spoolhq.services.github import github_token
 from spoolhq.services.notes import KEPT_IN_OWN_DIR, ROOT
-from spoolhq.services.projects import open_plan, run_data_dir
+from spoolhq.services.projects import ProjectError, open_plan, open_repository, run_data_dir
 from spoolhq.services.projects.workspace import REPO_NOTES
 from spoolhq.services.runloop import Agents
 from spoolhq.services.templates import TemplateError, load_contract, open_template
@@ -232,8 +232,11 @@ def init(
         str | None, typer.Option(help="GitHub URL of the repository (optional).")
     ] = None,
     merge_preset: Annotated[
-        MergePreset, typer.Option(help="When a ticket needs you before it merges.")
-    ] = "direct_unless_risky",
+        MergePreset | None,
+        typer.Option(
+            help="When a ticket needs you before it merges (default: direct_unless_risky)."
+        ),
+    ] = None,
     clickup_list: Annotated[
         str | None, typer.Option(help="ClickUp list id to sync tickets with (optional).")
     ] = None,
@@ -242,8 +245,22 @@ def init(
     repository or start an empty one, check the stack commands and make the first
     commit. A failed step undoes what was created. Same service as POST /api/projects,
     which takes built-in templates only; a folder or URL template passes the same
-    Copier safety check."""
+    Copier safety check. A repository that has a SpoolHQ plan is opened with it: only
+    the settings of this machine are asked for, and nothing runs."""
     settings = _settings()
+    if source in (None, "existing") and has_plan(repo.expanduser().absolute()):
+        shared = {
+            "--template": template,
+            "--template-ref": template_ref,
+            "--branch": branch,
+            "--install": install,
+            "--lint": lint,
+            "--test": test,
+            "--merge-preset": merge_preset,
+        }
+        if given := [option for option, value in shared.items() if value is not None]:
+            _fail(f"error: {', '.join(given)}: this repository's SpoolHQ plan sets that")
+        return _open(name, repo, remote, clickup_list, settings)
     commands = {"install": install, "lint": lint, "test": test}
     if template is not None and None in commands.values():
         # The template's own commands, unless given: what the app's dialog pre-fills.
@@ -261,7 +278,7 @@ def init(
             template=template,
             commands=StackCommands(**commands),
             git_remote=remote,
-            merge_preset=merge_preset,
+            merge_preset=merge_preset or "direct_unless_risky",
             clickup_list_id=clickup_list,
         )
         checked = check_request(
@@ -311,6 +328,46 @@ def init(
         typer.echo(f"note: {checked.repo} has no {', '.join(missing)} (agents read them there)")
     plan = open_plan(name, projects_dir=settings.projects_dir)
     typer.echo(f"Next: write your spec in {plan.spec_place}.")
+
+
+def _open(
+    name: str, repo: Path, remote: str | None, clickup_list: str | None, settings: Settings
+) -> None:
+    """``spool init`` for a repository that has a plan."""
+    try:
+        checked = check_request(
+            CreateProject(
+                name=name,
+                source="existing",
+                repo_path=str(repo.expanduser().absolute()),
+                git_remote=remote,
+                clickup_list_id=clickup_list,
+            ),
+            projects_dir=settings.projects_dir,
+            worktrees_dir=settings.worktrees_dir,
+            home=home_dir(),
+            local=Local(has_plan=True),
+            agents=settings.agents,
+        )
+        workspace = open_repository(
+            name,
+            checked.repo,
+            projects_dir=settings.projects_dir,
+            branch=checked.branch,
+            remote=remote,
+            extra=checked.settings(),
+        )
+    except ValidationError as exc:
+        _fail("\n".join(f"error: {error['msg']}" for error in exc.errors()))
+    except CreationError as exc:
+        _fail(f"error: {exc.field}: {exc.message}")
+    except ProjectError as exc:
+        _fail(f"error: {exc}")
+    typer.echo(f"Opened project '{name}' at {workspace}, with the plan in {checked.repo}")
+    if remote is None:
+        typer.echo(f"Nothing is pushed. Tickets merge into {checked.branch} on this computer.")
+    typer.echo("Its commands come from the repository, and nothing runs before you confirm them.")
+    typer.echo(f"Next: spool project confirm {name}")
 
 
 def _force_utf8_streams() -> None:

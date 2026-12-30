@@ -97,7 +97,7 @@ run:
 | `name` | yes | | Slug: `^[a-z0-9][a-z0-9-]{0,62}$` (lowercase letters, digits, hyphens; 1–63 characters). Must match the project's folder name. |
 | `repo` | yes | | Absolute path or a path starting with `~`. Must exist and be a git work tree. |
 | `default_branch` | no | `main` | A branch name (not a revision such as `main~1` or `main@{0}`) that exists in `repo` (with at least one commit). |
-| `plan` | no | `machine` | Where the plan lives: `machine`, or `repository` for `.spoolhq/` in the repository ([two files](#a-plan-in-the-repository-two-files)). Never written unless it is set. In development: `repository` is refused with "A plan in the repository isn't supported yet" unless `SPOOLHQ_DEV_REPO_PLAN=1` is set. |
+| `plan` | no | `machine` | Where the plan lives: `machine`, or `repository` for `.spoolhq/` in the repository ([two files](#a-plan-in-the-repository-two-files)). Never written unless it is set. `spool init` sets `repository` for a repository that has a plan; without one there the project doesn't load: "plan: repository, but the default branch has no .spoolhq/ with a plan". Moving a plan there comes with T159. |
 | `template.name` | with `template` | | The template's `name` from its `spoolhq-template.yaml`. The whole `template` block is written by `spool init --template` ([templates](templates.md)). |
 | `template.source` | with `template` | | What `--template` was given: a built-in name, a local folder or a git URL. |
 | `template.ref` | no | | The resolved commit for a git template (or a local git work tree), SpoolHQ's version for a built-in; left out for a plain folder. |
@@ -230,6 +230,23 @@ The list is `SHARED_KEYS` and `LOCAL_KEYS` in `services/projects/model.py`; a te
 - `TEMPLATE.md` and `setup.json` are read from `.spoolhq/` too, under the same rules. A damaged one stops only what needs it: a damaged `setup.json` gives no ticket special rules.
 - How a change is committed, and what refuses it, is in [Changing the plan](#changing-the-plan).
 - Approved tickets come from the same commit, their status from this machine ([ticket format](ticket-format.md#a-plan-in-the-repository)).
+
+### Confirming the commands
+
+Whoever can push to the repository writes its commands, so nothing of the project runs before you have seen them on this machine: no command, gate or agent, whether you start it or SpoolHQ does. Reading, editing, saving settings and approving a plan work; approving then writes no acceptance cases, and each ticket writes its own when it runs.
+
+- **What is confirmed**: the values that take effect of `commands`, `gates` (without `sandbox`), `merge_policy` and `limits`, defaults included, and the content of `setup.json`. A comment, the order of keys, a default that is written out, `context`, `notes` and `template` never ask. An update of SpoolHQ that adds such a setting or changes a default does.
+- **Where**: the project's page in the app, or `spool project confirm <name>`. The first time it shows every value that is set, after that only what changed, before and after. A line break, a direction character or anything else that can't be seen is written out, like `\u{202e}`. Without a terminal the command prints the values and a hash, and `--hash <hash>` confirms exactly those.
+- **It is about what you saw.** If the repository has other values by then: "The repository has other values by now. Check the new ones".
+- **It is kept** in `<workspace>/.spoolhq/confirmed.json`, with the values and their hash. A missing or damaged file means not confirmed. Nothing in the repository, no setting and no agent can give it.
+- **Your own changes** in SpoolHQ (shared settings, a plan that brings its stack) count as confirmed when what was there before was. Anyone else's ask again.
+- **During a run** it is checked again for each next ticket, against the commit that ticket will use; the ticket that is running keeps the settings it started with ([run loop](run-loop.md#commands-that-arent-confirmed)).
+
+In code there is one way to get settings for running something, `settings_to_run` in `services/projects`; `load_project` is for everything else.
+
+### Opening a repository that has a plan
+
+`spool init <name> --repo <path>` opens it with that plan when the checked-out branch has `.spoolhq/project.yaml`. The workspace gets only this machine's settings and `plan: repository`; nothing runs. `--remote` and `--clickup-list` work as always. An option for a shared setting is refused by name: `--test: this repository's SpoolHQ plan sets that`. A plan that doesn't load creates nothing. The app's New project dialog can't do this yet and says so.
 
 ### Changing the plan
 

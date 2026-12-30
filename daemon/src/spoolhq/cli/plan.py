@@ -32,7 +32,7 @@ from spoolhq.services.planner import (
     unvalidated_warning,
     waiting_stack,
 )
-from spoolhq.services.projects import ProjectError, load_project, run_data_dir
+from spoolhq.services.projects import ProjectError, load_project, run_data_dir, settings_to_run
 from spoolhq.services.runloop import author_plan, cases_to_write, ensure_ui_spec
 from spoolhq.services.scheduler import (
     WHAT_TO_DO,
@@ -168,7 +168,7 @@ def make_runner(project: str) -> AgentRunner:
     """The project's ``agents.planner`` backend, or one that only says why it can't run;
     tests replace it with a fake."""
     try:
-        settings_ = load_project(project, projects_dir=settings().projects_dir)
+        settings_ = settings_to_run(project, projects_dir=settings().projects_dir)
     except ProjectError as exc:
         fail(f"error: {exc}")
     agents = settings_.agents
@@ -300,7 +300,7 @@ def generate_command(
     typer.echo("planning… (this can take a few minutes)", err=True)
     runner = make_runner(project)
     try:
-        loaded, stack = load_project(project, projects_dir=projects_dir), None
+        loaded, stack = settings_to_run(project, projects_dir=projects_dir), None
         if loaded.commands.test is None:
             chosen = ensure_stack(
                 loaded,
@@ -421,9 +421,14 @@ def approve_command(
     tickets = cases_to_write(project, approved, projects_dir=projects_dir)
     if not tickets:
         return
+    try:
+        confirmed = settings_to_run(project, projects_dir=projects_dir)
+    except ProjectError as exc:
+        typer.echo(f"no acceptance cases yet; each ticket writes its own: {exc}", err=True)
+        return
     typer.echo(f"writing acceptance cases for {len(tickets)} tickets…", err=True)
     done = author_plan(
-        load_project(project, projects_dir=projects_dir),
+        confirmed,
         run_data_dir(project, projects_dir),
         tickets,
         make_runner(project),

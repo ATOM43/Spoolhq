@@ -174,6 +174,7 @@ def approve(loop: "RunLoop", project: str, ticket_id: str) -> Run:
         if not attempts:  # held by the acceptance authoring pass
             return release_held(run_log, latest, settings, projects_dir=loop.projects_dir)
         held = attempts[-1]
+        settings = loop._project(project, to_run=True)[0]
         if (held.lock or {}).get("status") == "awaiting_approval":  # before locking (T97)
             record_lock(
                 run_log, held, {**(held.lock or {}), "status": "approved", "approved_by": "user"}
@@ -196,7 +197,7 @@ def reject(loop: "RunLoop", project: str, ticket_id: str, note: str) -> Run:
     ``note`` as the user's note, then gates, reviewer and policy again."""
     if not note.strip():
         raise RunLoopError(NOTE_REQUIRED)
-    settings, workspace, run_log = loop._project(project)
+    settings, workspace, run_log = loop._project(project, to_run=True)
     roles.check(loop, settings)
     with loop._mutex:
         loop._check_free(project)
@@ -215,7 +216,7 @@ def unblock(
     started, for files its ticket reads, starts from the beginning (``inputs.unblock``)."""
     if not note.strip():
         raise RunLoopError(NOTE_REQUIRED)
-    settings, workspace, run_log = loop._project(project)
+    settings, workspace, run_log = loop._project(project, to_run=True)
     roles.check(loop, settings)
     with loop._mutex:
         loop._check_free(project)

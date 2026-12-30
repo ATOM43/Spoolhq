@@ -116,6 +116,16 @@ def load(name: str, local: dict[str, Any], plan: Plan) -> Project:
         raise ProjectValidationError(format_errors(exc, Project)) from exc
 
 
+def shared_settings(name: str, plan: Plan) -> Project:
+    """The shared settings alone, validated; ProjectValidationError lists what is wrong. What
+    only this machine says has a stand-in or its default."""
+    data, problems = _shared(name, plan)
+    if problems:
+        raise ProjectValidationError(problems)
+    context = {SKIP_REPO_CONTEXT: True}
+    return Project.model_validate({**_stand_ins(name, plan), **data}, context=context)
+
+
 def shared_problems(name: str, plan: Plan) -> list[str]:
     """What is wrong with the shared settings, or with the plan as a whole."""
     return _shared(name, plan)[1]
@@ -124,12 +134,9 @@ def shared_problems(name: str, plan: Plan) -> list[str]:
 def shared_change(project: Project, plan: Plan) -> dict[str, bytes]:
     """The shared file with the settings of ``project``, for ``change_plan``; empty when every
     shared setting is as it was. Comments, key order and line endings stay."""
-    data, problems = _shared(project.name, plan)
-    if problems or plan.committed is None:
-        raise ProjectValidationError(problems)
-    now = Project.model_validate(
-        {**_stand_ins(project.name, plan), **data}, context={SKIP_REPO_CONTEXT: True}
-    )
+    now = shared_settings(project.name, plan)
+    if plan.committed is None:
+        return {}
     before, after = (without(p.model_dump(mode="json"), LOCAL_KEYS) for p in (now, project))
     if before == after:
         return {}

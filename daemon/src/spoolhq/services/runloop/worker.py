@@ -9,7 +9,8 @@ import logging
 from functools import partial
 from typing import TYPE_CHECKING
 
-from spoolhq.services.runloop import delivered, inputs, kept, queue, roles
+from spoolhq.services.projects import ProjectError
+from spoolhq.services.runloop import confirming, delivered, inputs, kept, queue, roles
 from spoolhq.services.runloop.crash import internal_error
 from spoolhq.services.runloop.model import (
     Active,
@@ -71,25 +72,37 @@ def work(
     finally:
         if session is not None and isinstance(ctx, RunContext):
             session.finish(ctx, ending)
-        loop._release(project, active, keep=ending.kind is EndKind.PAUSED)
+        loop._release(project, active, keep=ending.kind is EndKind.PAUSED or active.waits)
+        if active.waits:
+            confirming.go_on(loop, project)  # confirmed while the run was stopping
 
 
 def _following(
     loop: "RunLoop", active: Active, ctx: RunContext, session: Session | None
 ) -> tuple[RunContext, AttemptKind] | None:
     """The next ticket, queued ones first, ready to be driven; None when the run ends. A
-    queued ticket that can't go on ends an attended run, like one that blocks."""
-    settings, workspace, run_log = ctx.project, ctx.workspace, ctx.run_log
-    where = (settings, workspace, run_log)
+    queued ticket that can't go on ends an attended run, like one that blocks. The settings
+    are read again for each ticket of a plan in the repository."""
+    settings, run_log = ctx.project, ctx.run_log
     while True:
         first = _peek(loop, active, ctx)
         if first is None or roles.stops_before(loop, ctx, session, first.id):
             return None
         behind = delivered.catch_up_plan(settings)
+        try:
+            fresh = confirming.next_settings(loop, settings)
+        except ProjectError as exc:
+            roles.stop_before(ctx, session, first.id, str(exc))
+            return None
+        settings = fresh or settings
+        where = (settings, ctx.workspace, run_log)
         with loop._mutex:
             # The queue may have changed during the checks, and someone may have delivered one.
             ticket = _peek(loop, active, ctx)
             if ticket is None:
+                return None
+            if fresh is None:
+                confirming.pause_before(loop, active, ctx, session, ticket)
                 return None
             if ticket.meta.status == "blocked":
                 try:

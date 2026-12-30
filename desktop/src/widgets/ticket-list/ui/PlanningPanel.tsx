@@ -21,7 +21,7 @@ import {
 } from "@/entities/plan";
 import type { ProjectDetail } from "@/entities/project";
 import { useRunEvents, type RunEvent } from "@/entities/run";
-import { OpenSettingsLink, useProjectAgentBlocker } from "@/features/settings";
+import { OpenSettingsLink, useStartBlocker } from "@/features/settings";
 import { cn, useNow } from "@/shared/lib";
 import { Button, ConfirmDialog, ReasonButton, showToast } from "@/shared/ui";
 
@@ -401,7 +401,7 @@ function PlanFailed({
   const key = `${project}/${runKey}`;
   const [hidden, setHidden] = useState(dismissed.has(key));
   const generate = useGeneratePlan(project);
-  const agent = useProjectAgentBlocker(project);
+  const agent = useStartBlocker(project);
   if (hidden) {
     return null;
   }

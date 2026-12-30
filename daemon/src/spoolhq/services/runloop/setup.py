@@ -37,7 +37,7 @@ from spoolhq.services.runloop.dependencies import (
 from spoolhq.services.runloop.lock_text import SETTINGS
 from spoolhq.services.runloop.model import RunContext
 from spoolhq.services.runloop.policy import path_matches
-from spoolhq.services.stack import Language, Setup, read_setup
+from spoolhq.services.stack import Language, Setup, confirmed_setup
 
 JUSTFILE = "justfile"
 PLAN = "plan"
@@ -75,7 +75,7 @@ _UV_KEYS = {
 
 def setup_of(ctx: RunContext) -> Setup | None:
     """The approved setup while the run's ticket is the one that does it."""
-    setup = read_setup(ctx.workspace)
+    setup = confirmed_setup(ctx.workspace)
     if setup is None or setup.ticket != ctx.ticket_id:
         return None
     merged = ctx.ticket_id in ticket_tags(ctx.project.repo_path).all

@@ -1,6 +1,6 @@
 ### T140 · Open project
 
-One entry for new, existing and shared projects. *Depends on: T138, T139, T157 · 4 h*
+One entry for new, existing and shared projects. *Depends on: T138, T139, T157, T159 · 4 h*
 
 - Picking a folder decides which of the three it is. The choice "Keep the plan only on this machine" is there, with a note for public repositories. ([design](../design/open-project-and-the-plan-in-the-repository.md))
 - A repository that has a plan opens with it. Until then only `spool init` can do that.

@@ -20,6 +20,9 @@ from spoolhq.api.params import (
 from spoolhq.api.schemas.projects import (
     CommandTest,
     CommandTestResult,
+    Confirm,
+    Confirmation,
+    ConfirmChange,
     CreateProject,
     IdleView,
     JobStarted,
@@ -41,6 +44,7 @@ from spoolhq.services.projects import (
     Project,
     ProjectError,
     ProjectValidationError,
+    confirm,
     etag_of,
     has_spec,
     list_workspaces,
@@ -49,10 +53,12 @@ from spoolhq.services.projects import (
     plan_in,
     save_project,
     save_spec,
+    settings_to_run,
     split_error,
+    unconfirmed,
     write_if_match,
 )
-from spoolhq.services.runloop import RunLoop, RunLoopError, tags_problem
+from spoolhq.services.runloop import RunLoop, RunLoopError, go_on, tags_problem
 from spoolhq.services.runs import (
     RunLogError,
     RunRegistry,
@@ -232,6 +238,17 @@ def _agents_problem(name: str, project: Project | None, request: Request) -> str
     return problems.of(name, project.agents, loop.home, loop.worktrees_dir)
 
 
+def _confirmation(name: str, request: Request) -> Confirmation | None:
+    try:
+        found = unconfirmed(name, plan_in(workspace(request, name)))
+    except ProjectError:  # it doesn't load, which ``settings_error`` says
+        return None
+    if found is None:
+        return None
+    changes = [ConfirmChange(name=c.name, before=c.before, after=c.after) for c in found.changes]
+    return Confirmation(hash=found.hash, first=found.first, changes=changes)
+
+
 @router.get("/{name}")
 def get_project(name: ProjectName, request: Request) -> ProjectDetail:
     if creating := _creating(request, name):
@@ -269,9 +286,19 @@ def get_project(name: ProjectName, request: Request) -> ProjectDetail:
         unblock_queued=_waiting(name, tickets, request),
         idle=idle,
         agents_problem=_agents_problem(name, project, request),
+        confirmation=_confirmation(name, request),
         tags_problem=tags_problem(project) if project else None,
         needs_model=project is not None and needs_model(project.agents),
     )
+
+
+@router.post("/{name}/confirm", status_code=status.HTTP_204_NO_CONTENT)
+def confirm_commands(name: ProjectName, body: Confirm, request: Request) -> None:
+    """Confirm the values with this hash, so that the project may run; an unattended run that
+    waited for it goes on. 409 when the repository has other values by now."""
+    with service_errors():
+        confirm(name, plan_in(workspace(request, name)), body.hash)
+    go_on(request.app.state.runloop, name)
 
 
 def _settings_data(name: str, request: Request) -> dict[str, Any]:
@@ -354,7 +381,7 @@ def try_stack_command(name: ProjectName, body: CommandTest, request: Request) ->
     environment and a 90 s timeout. It may change the checkout, as the gate would."""
     workspace(request, name)
     with service_errors():
-        project = load_project(name, projects_dir=settings(request).projects_dir)
+        project = settings_to_run(name, projects_dir=settings(request).projects_dir)
     result = try_command(
         body.gate,
         body.command,

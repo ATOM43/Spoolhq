@@ -38,20 +38,6 @@ def test_it_validates_the_shared_file(workspace: Path, git_repo: Path) -> None:
     assert ".spoolhq/project.yaml: run: belongs only on this machine" in refused.output
 
 
-def test_without_the_variable_nothing_runs(
-    workspace: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.delenv(REPO_PLAN_ENV)
-    for command in (
-        ["project", "validate", "demo"],
-        ["tickets", "list", "demo"],
-        ["plan", "approve", "demo"],
-    ):
-        result = runner.invoke(app, command)
-        assert result.exit_code == 1
-        assert "A plan in the repository isn't supported yet" in result.output
-
-
 EDITOR = """\
 import pathlib, sys
 path = pathlib.Path(sys.argv[-1])

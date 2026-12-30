@@ -13,7 +13,13 @@ from typing import Literal
 
 from spoolhq.core.repo_files import read_repo_text
 from spoolhq.services.agents.repo_settings import settings_files
-from spoolhq.services.creation.request import CreationError, current_branch, safe_path
+from spoolhq.services.creation.request import (
+    OPEN_WITH_INIT,
+    CreationError,
+    current_branch,
+    has_plan,
+    safe_path,
+)
 from spoolhq.services.git import (
     CommitFiles,
     GitError,
@@ -205,6 +211,8 @@ def inspect_repo(raw_path: str, *, own_folders: list[Path]) -> RepoInspection:
         home = committed_notes_home(repo)
     except GitError as exc:
         raise CreationError("repo_path", "git couldn't read the repository") from exc
+    if has_plan(repo):
+        raise CreationError("repo_path", OPEN_WITH_INIT)
     return RepoInspection(
         branch=branch,
         clean=not dirty,

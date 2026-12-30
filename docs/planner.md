@@ -429,7 +429,7 @@ If a step fails, the repository, `project.yaml`, `TEMPLATE.md`, `setup.json` and
 
 ### Approving a plan in the repository
 
-With [`plan: repository`](project-yaml.md#a-plan-in-the-repository-two-files) (in development), approving makes one commit, `docs: approve T04 to T09` (`services/planner/approval_commit.py`). In this order:
+With [`plan: repository`](project-yaml.md#a-plan-in-the-repository-two-files), approving makes one commit, `docs: approve T04 to T09` (`services/planner/approval_commit.py`). In this order:
 
 1. Every check, those of the [changed plan](project-yaml.md#changing-the-plan) included, before anything is written.
 2. New reference images and a chosen template, each as its own commit, as above.

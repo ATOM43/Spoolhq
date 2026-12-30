@@ -1,14 +1,18 @@
-"""`spool project`: check a project's settings, and delete a project.
+"""`spool project`: check a project's settings, confirm the commands its repository brings,
+and delete a project.
 
-Both are local file operations, so they call the services directly. Deleting needs the
+These are local file operations, so they call the services directly; a confirmation goes
+through the daemon when it runs, so that a waiting run goes on. Deleting needs the
 daemon to be stopped: only the daemon knows what works on a project, and it keeps the run
 log open. The daemon's lock is held meanwhile, so none starts.
 """
 
+import sys
 from typing import Annotated
 
 import typer
 
+from spoolhq.cli.client import ApiClient, ApiError, DaemonNotRunning
 from spoolhq.cli.common import fail, settings
 from spoolhq.core.config import ensure_home, home_dir
 from spoolhq.core.daemon_lock import DaemonAlreadyRunning, acquire_daemon_lock
@@ -20,7 +24,15 @@ from spoolhq.services.deletion import (
     delete_project,
     report,
 )
-from spoolhq.services.projects import ProjectError, list_workspaces, load_project
+from spoolhq.services.projects import (
+    ProjectError,
+    Unconfirmed,
+    confirm,
+    list_workspaces,
+    load_project,
+    open_plan,
+    unconfirmed,
+)
 
 project_app = typer.Typer(
     name="project",
@@ -39,6 +51,66 @@ def validate_project(
     except ProjectError as exc:
         fail(str(exc))
     typer.echo("valid")
+
+
+TRUST = "These commands run code from this repository, so confirm only a repository you trust."
+BOX = 100
+
+
+def _boxed(text: str, prefix: str) -> str:
+    """``text`` in lines of its own, so that a long one can't look like something else."""
+    parts = [text[at : at + BOX] for at in range(0, len(text), BOX)] or [""]
+    return "\n".join(prefix + part for part in parts)
+
+
+def _at_a_terminal() -> bool:
+    return sys.stdin.isatty()
+
+
+def _show(found: Unconfirmed) -> None:
+    typer.echo(
+        "This project's commands come from its repository. Check them before anything runs.\n"
+        + TRUST
+    )
+    for change in found.changes:
+        typer.echo("\n" + _boxed(change.name, ""))
+        if not found.first:
+            before = "not set" if change.before is None else change.before
+            typer.echo("  before\n" + _boxed(before, "  | "))
+            typer.echo("  after")
+        typer.echo(_boxed("removed" if change.after is None else change.after, "  | "))
+    typer.echo(f"\nhash: {found.hash}")
+
+
+@project_app.command("confirm")
+def confirm_command(
+    name: Annotated[str, typer.Argument(help="Project whose commands to confirm.")],
+    shown: Annotated[
+        str | None, typer.Option("--hash", help="The hash this command printed; doesn't ask.")
+    ] = None,
+) -> None:
+    """Show what the repository's plan makes this machine do, and confirm it."""
+    current = settings()
+    try:
+        found = unconfirmed(name, open_plan(name, projects_dir=current.projects_dir))
+        if found is None:
+            typer.echo("nothing to confirm")
+            return
+        if shown is None:
+            _show(found)
+            if not _at_a_terminal():
+                fail(f"error: to confirm, run: spool project confirm {name} --hash {found.hash}")
+            if not typer.confirm("Confirm?"):
+                fail("not confirmed; nothing runs")
+        body = {"hash": shown or found.hash}
+        try:
+            with ApiClient.from_settings(current) as client:
+                client.post(f"/api/projects/{name}/confirm", body)
+        except DaemonNotRunning:
+            confirm(name, open_plan(name, projects_dir=current.projects_dir), body["hash"])
+    except (ProjectError, ApiError) as exc:
+        fail(f"error: {exc}\nsee what it has now: spool project confirm {name}")
+    typer.echo("confirmed")
 
 
 def _describe(found: DeletionReport, delete_repo: bool) -> list[str]:

@@ -24,7 +24,7 @@ import {
   type Ticket,
   type TicketStatus,
 } from "@/entities/ticket";
-import { OpenSettingsLink, useProjectAgentBlocker } from "@/features/settings";
+import { OpenSettingsLink, useStartBlocker } from "@/features/settings";
 import {
   Button,
   EmptyState,
@@ -390,7 +390,7 @@ function Group({
 
 function NoPlan({ project, add }: { project: string; add: ReactNode }) {
   const generate = useGeneratePlan(project);
-  const agent = useProjectAgentBlocker(project);
+  const agent = useStartBlocker(project);
   const blocker = generate.isPending ? "Starting the planner…" : agent;
   return (
     <EmptyState

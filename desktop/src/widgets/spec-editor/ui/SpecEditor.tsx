@@ -15,7 +15,7 @@ import {
   useGeneratePlan,
   usePlan,
 } from "@/entities/plan";
-import { useProjectAgentBlocker } from "@/features/settings";
+import { useStartBlocker } from "@/features/settings";
 import { queryKeys } from "@/shared/api";
 import { Button, ConfirmDialog } from "@/shared/ui";
 
@@ -96,7 +96,7 @@ function Editor({
   const draft = useAutosave({ loaded, save, onDisk });
   const generate = useGeneratePlan(project.name);
   const plan = usePlan(project.name).data;
-  const agent = useProjectAgentBlocker(project.name);
+  const agent = useStartBlocker(project.name);
   const blocker = planBlocker(project, draft.text, draft.state) ?? agent;
   const failure =
     generate.error?.message ?? (generate.isPending ? null : planFailure(plan));

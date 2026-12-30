@@ -7,8 +7,9 @@ project's repository, not here, because agents read them alongside the code.
 
 import shutil
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,7 @@ from ruamel.yaml.comments import CommentedMap
 
 from spoolhq.services.projects import two_files, yaml_io
 from spoolhq.services.projects.change import change_plan
+from spoolhq.services.projects.confirmed import check_confirmed
 from spoolhq.services.projects.errors import (
     FILE_NAME,
     PlanStays,
@@ -29,9 +31,8 @@ from spoolhq.services.projects.model import (
     FOLDER_NAME_CONTEXT,
     SKIP_REPO_CONTEXT,
     Project,
-    repo_plan_allowed,
 )
-from spoolhq.services.projects.plan import CONTEXT_TEMPLATE, plan_in, repo_folder
+from spoolhq.services.projects.plan import CONTEXT_TEMPLATE, Plan, RepoPlace, plan_in, repo_folder
 
 WORKSPACE_DIRS = ("tickets", "runs")
 REPO_NOTES = ("PROGRESS.md", "DECISIONS.md", "CLAUDE.md")
@@ -74,20 +75,33 @@ def parse_project(name: str, data: Any) -> Project:
     return _validate(data, folder_name=name, prefix=FILE_NAME)
 
 
-def load_project(name: str, *, projects_dir: Path) -> Project:
-    """Load and validate ``<projects_dir>/<name>/project.yaml``.
-
-    Raises ProjectValidationError listing every problem, or ProjectError when the
-    project or its file cannot be read.
-    """
+def _load(name: str, projects_dir: Path) -> tuple[Project, Plan]:
     folder = project_dir(name, projects_dir)
     if not folder.is_dir():
         raise ProjectError(f"no project {name!r} in {projects_dir}")
     data = yaml_io.read(folder / FILE_NAME)
     plan = plan_in(folder)
-    if plan.in_repository and repo_plan_allowed():
-        return two_files.load(name, yaml_io.to_plain(data), plan)
-    return _validate(data, folder_name=name, prefix=FILE_NAME)
+    if plan.in_repository:
+        return two_files.load(name, yaml_io.to_plain(data), plan), plan
+    return _validate(data, folder_name=name, prefix=FILE_NAME), plan
+
+
+def settings_to_run(name: str, *, projects_dir: Path) -> Project:
+    """``load_project`` for running something of the project: a command, a gate or an agent.
+    The only way to get settings for that. NotConfirmed while the user hasn't confirmed what
+    these settings, from the same commit, say."""
+    project, plan = _load(name, projects_dir)
+    check_confirmed(name, plan)
+    return project
+
+
+def load_project(name: str, *, projects_dir: Path) -> Project:
+    """Load and validate ``<projects_dir>/<name>/project.yaml``.
+
+    Raises ProjectValidationError listing every problem, or ProjectError when the
+    project or its file cannot be read. To run something, use ``settings_to_run``.
+    """
+    return _load(name, projects_dir)[0]
 
 
 def project_repo(name: str, *, projects_dir: Path) -> Path | None:
@@ -224,7 +238,43 @@ def init_project(
         data["git"] = {"remote": remote}
     data.update(extra or {})
     project = _validate(data, folder_name=None, prefix=None, check_repo=check_repo)
+    target = _create(project, projects_dir, partial(_populate, description=template_description))
+    missing = [note for note in REPO_NOTES if not (project.repo_path / note).exists()]
+    return InitResult(project=project, path=target, missing_notes=missing)
 
+
+def open_repository(
+    name: str,
+    repo: Path,
+    *,
+    projects_dir: Path,
+    branch: str,
+    remote: str | None = None,
+    extra: Mapping[str, Any] | None = None,
+) -> Path:
+    """The workspace of a new project whose plan is in ``repo`` already: only local settings,
+    ``extra`` too. ProjectError, with nothing created, when the plan doesn't load. Nothing
+    runs, and nothing may before the user confirms the commands."""
+    data = {"name": name, "repo": str(repo), "default_branch": branch, "plan": "repository"}
+    local: dict[str, Any] = {**data, **(extra or {})}
+    if remote is not None:
+        local["git"] = {"remote": remote}
+    plan = Plan(project_dir(name, projects_dir), RepoPlace(repo, branch))
+    project = two_files.load(name, local, plan)
+
+    def populate(folder: Path, _: Project) -> None:
+        doc = yaml_io.to_node(local)
+        doc.yaml_set_start_comment(YAML_HEADER)
+        (folder / FILE_NAME).write_text(yaml_io.dump(doc), encoding="utf-8", newline="\n")
+        for sub in WORKSPACE_DIRS:
+            (folder / sub).mkdir()
+
+    return _create(project, projects_dir, populate)
+
+
+def _create(
+    project: Project, projects_dir: Path, populate: Callable[[Path, Project], None]
+) -> Path:
     target = project_dir(project.name, projects_dir)
     if target.exists() or target.is_symlink():
         raise ProjectError(f"project folder already exists: {target}")
@@ -232,13 +282,11 @@ def init_project(
     projects_dir.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=f".{project.name}.", suffix=".tmp", dir=projects_dir))
     try:
-        _populate(staging, project, template_description)
+        populate(staging, project)
         if target.exists():
             raise ProjectError(f"project folder already exists: {target}")
         staging.rename(target)
     except BaseException:
         shutil.rmtree(staging, ignore_errors=True)
         raise
-
-    missing = [note for note in REPO_NOTES if not (project.repo_path / note).exists()]
-    return InitResult(project=project, path=target, missing_notes=missing)
+    return target

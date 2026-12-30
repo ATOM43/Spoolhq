@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from spoolhq.services.projects import init_project
+from spoolhq.services.projects import confirm, init_project, open_plan, unconfirmed
 from spoolhq.services.projects.model import LOCAL_KEYS, SHARED_KEYS
 from spoolhq.services.projects.two_files import without
 from spoolhq.services.projects.yaml_io import parse, to_plain
@@ -55,6 +55,13 @@ def write_local(workspace: Path, settings: Mapping[str, Any]) -> None:
     (workspace / "project.yaml").write_text(text, encoding="utf-8", newline="\n")
 
 
+def confirm_now(projects_dir: Path, name: str = "demo") -> None:
+    """The user confirms what the repository says now."""
+    plan = open_plan(name, projects_dir=projects_dir)
+    if (found := unconfirmed(name, plan)) is not None:
+        confirm(name, plan, found.hash)
+
+
 def make_repo_project(
     repo: Path, projects_dir: Path, files: Mapping[str, str | bytes], name: str = "demo"
 ) -> Path:
@@ -102,3 +109,4 @@ def move_into_repo(workspace: Path, repo: Path) -> None:
             path.unlink()
     write_local(workspace, {**without(data, SHARED_KEYS), "plan": "repository"})
     commit_plan(repo, files)
+    confirm_now(workspace.parent, workspace.name)

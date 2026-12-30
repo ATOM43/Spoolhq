@@ -8,8 +8,16 @@ from spoolhq.services.projects.agent_settings import (
     RoleSettings,
 )
 from spoolhq.services.projects.change import change_plan, check_change
+from spoolhq.services.projects.confirmed import (
+    Unconfirmed,
+    confirm,
+    confirmed_values,
+    unconfirmed,
+)
 from spoolhq.services.projects.errors import (
+    NOT_CONFIRMED,
     PLAN_DIR,
+    NotConfirmed,
     PlanStays,
     ProjectError,
     ProjectValidationError,
@@ -52,10 +60,12 @@ from spoolhq.services.projects.workspace import (
     InitResult,
     init_project,
     load_project,
+    open_repository,
     parse_project,
     project_repo,
     save_project,
     save_spec,
+    settings_to_run,
     template_description,
 )
 
@@ -78,7 +88,9 @@ __all__ = [
     "LOCKFILES",
     "MANIFESTS",
     "MergePolicy",
+    "NOT_CONFIRMED",
     "NO_TEST_COMMAND",
+    "NotConfirmed",
     "PLAN_DIR",
     "Plan",
     "PlanStays",
@@ -90,8 +102,11 @@ __all__ = [
     "TICKETS_DIR",
     "TemplateInfo",
     "Tracker",
+    "Unconfirmed",
     "change_plan",
     "check_change",
+    "confirm",
+    "confirmed_values",
     "has_spec",
     "hide_workspace",
     "init_project",
@@ -100,6 +115,7 @@ __all__ = [
     "list_workspaces",
     "load_project",
     "open_plan",
+    "open_repository",
     "parse_project",
     "plan_files",
     "plan_in",
@@ -107,8 +123,10 @@ __all__ = [
     "run_data_dir",
     "save_project",
     "save_spec",
+    "settings_to_run",
     "shared_change",
     "spec_text",
     "split_error",
     "template_description",
+    "unconfirmed",
 ]

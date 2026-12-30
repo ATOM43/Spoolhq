@@ -233,11 +233,13 @@ class GitHubPoller:
         self, settings: Project, run_log: RunLog, run: Run, review: Review, feedback: str
     ) -> None:
         """Recreate the worktree from the PR branch and start a ``pr_changes`` attempt."""
-        assert settings.git.remote is not None and run.pr_branch is not None  # noqa: S101
+        assert run.pr_branch is not None  # noqa: S101
         loop, project, tid = self.loop, settings.name, run.ticket_id
-        roles.check(loop, settings)  # refused: nothing changes, and the next poll tries again
+        # Refused: nothing changes, and the next poll tries again.
+        settings, workspace, _ = loop._project(project, to_run=True)
+        roles.check(loop, settings)
+        assert settings.git.remote is not None  # noqa: S101
         head = fetch(settings.repo_path, settings.git.remote, run.pr_branch)
-        _, workspace, _ = loop._project(project)
         with loop._mutex:
             loop._check_free(project)
             manager = loop._manager(settings)

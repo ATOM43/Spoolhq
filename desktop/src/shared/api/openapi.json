@@ -193,6 +193,57 @@
         }
       }
     },
+    "/api/projects/{name}/confirm": {
+      "post": {
+        "summary": "Confirm Commands",
+        "description": "Confirm the values with this hash, so that the project may run; an unattended run that\nwaited for it goes on. 409 when the repository has other values by now.",
+        "operationId": "confirm_commands_api_projects__name__confirm_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Confirm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{name}/settings": {
       "get": {
         "summary": "Get Settings",
@@ -5519,6 +5570,85 @@
         ],
         "title": "CommandTestResult"
       },
+      "Confirm": {
+        "properties": {
+          "hash": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hash"
+        ],
+        "title": "Confirm"
+      },
+      "ConfirmChange": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "before",
+          "after"
+        ],
+        "title": "ConfirmChange",
+        "description": "One value, as text with every invisible character written out (``\\u{202e}``)."
+      },
+      "Confirmation": {
+        "properties": {
+          "hash": {
+            "type": "string",
+            "title": "Hash"
+          },
+          "first": {
+            "type": "boolean",
+            "title": "First"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ConfirmChange"
+            },
+            "type": "array",
+            "title": "Changes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hash",
+          "first",
+          "changes"
+        ],
+        "title": "Confirmation",
+        "description": "What the repository's plan makes this machine do, to be checked by the user."
+      },
       "ContextWindowInput": {
         "properties": {
           "model": {
@@ -8663,6 +8793,16 @@
               }
             ],
             "title": "Agents Problem"
+          },
+          "confirmation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Confirmation"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "tags_problem": {
             "anyOf": [

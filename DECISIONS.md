@@ -920,3 +920,11 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 914 · A failed look at the remote blocks the ticket and ends the run, also unattended · docs/decisions/runloop.md
 915 · A ticket whose merge is gone from main stays `ready` and stops the run · docs/decisions/runloop.md
 916 · A ticket that someone else delivers during a run blocks that run, not the ticket · docs/decisions/runloop.md
+917 · What is confirmed are the values that take effect, defaults included · docs/decisions/projects-tickets.md
+918 · `settings_to_run` is the one gate, and it checks the commit that its settings come from · docs/decisions/projects-tickets.md
+919 · The user's own change keeps a confirmation, and never gives one · docs/decisions/projects-tickets.md
+920 · The confirmation is a hash of what was shown · docs/decisions/projects-tickets.md
+921 · Names and values from the repository are shown with every invisible character written out · docs/decisions/projects-tickets.md
+922 · `spool init` opens a repository that has a plan, and `POST /api/projects` refuses it · docs/decisions/projects-tickets.md
+923 · An unconfirmed change pauses the run before the next ticket, attended or not · docs/decisions/runloop.md
+924 · After the confirmation only an unattended run goes on by itself · docs/decisions/runloop.md

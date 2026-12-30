@@ -53,6 +53,7 @@ from spoolhq.services.projects import (
     load_project,
     plan_in,
     run_data_dir,
+    settings_to_run,
 )
 from spoolhq.services.projects import template_description as stored_description
 from spoolhq.services.stack import PlannedStack, added_files, planner_files
@@ -121,7 +122,7 @@ def generate_plan(
     ``runner.run`` raises then; everything after the agent started is in the result.
     """
     try:
-        settings = stack.settings if stack else load_project(project, projects_dir=projects_dir)
+        settings = stack.settings if stack else settings_to_run(project, projects_dir=projects_dir)
         if template_description is None and stack is not None:
             template_description = stack.description
         if template_description is None:

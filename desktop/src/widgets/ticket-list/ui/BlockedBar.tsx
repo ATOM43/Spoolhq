@@ -2,7 +2,7 @@ import { OctagonX } from "lucide-react";
 import { useState } from "react";
 
 import { UnblockSeveralDialog } from "@/features/agent-note";
-import { OpenSettingsLink, useProjectAgentBlocker } from "@/features/settings";
+import { OpenSettingsLink, useStartBlocker } from "@/features/settings";
 import { runsOneTicket, useCurrentRun } from "@/entities/run";
 import type { Ticket } from "@/entities/ticket";
 import { ReasonButton } from "@/shared/ui";
@@ -24,7 +24,7 @@ export function BlockedBar({
 function Bar({ project, blocked }: { project: string; blocked: Ticket[] }) {
   const [open, setOpen] = useState(false);
   const current = useCurrentRun(project).data;
-  const agent = useProjectAgentBlocker(project);
+  const agent = useStartBlocker(project);
   const waiting = blocked.filter((t) => !t.unblock_queued);
   const reason = runsOneTicket(current)
     ? "A run is already going"

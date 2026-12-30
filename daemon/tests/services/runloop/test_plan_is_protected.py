@@ -14,7 +14,7 @@ from spoolhq.services.runloop import Delivery, LocalIntegrator, integration
 from spoolhq.services.runloop.guards import edited_plan, protected_edit
 from spoolhq.services.runs import RunRegistry, RunStatus
 from tests.conftest import GITHUB_URL, commit_file, fake_tool_cmd, make_github_remote, run_git
-from tests.repo_plan import REPO_PLAN_ENV, commit_plan, move_into_repo
+from tests.repo_plan import REPO_PLAN_ENV, commit_plan, confirm_now, move_into_repo
 from tests.services.runloop.conftest import (
     PASSING,
     Hooked,
@@ -228,6 +228,7 @@ def test_what_the_formatter_writes_there_is_refused_at_the_merge(
         shared = json.loads(run_git(repo, "show", "main:.spoolhq/project.yaml"))
         shared["commands"] |= formats
         commit_plan(repo, {"project.yaml": json.dumps(shared)})
+        confirm_now(projects_dir)
     if pull_request:
         make_github_remote(repo, tmp_path / "remote.git")
     before = run_git(repo, "rev-parse", "main")

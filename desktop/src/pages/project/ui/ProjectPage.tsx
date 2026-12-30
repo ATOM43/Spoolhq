@@ -29,6 +29,7 @@ import { NewTicketDrawer, TicketDrawer } from "@/widgets/ticket-drawer";
 import { TicketList } from "@/widgets/ticket-list";
 
 import { formatUsage, guidance, panelState, type Tab } from "../model/state";
+import { ConfirmCommands } from "./ConfirmCommands";
 import { CreatingPanel } from "./CreatingPanel";
 import { ProjectHeader } from "./ProjectHeader";
 import { RunControls } from "./RunControls";
@@ -242,6 +243,10 @@ function Loaded({
           />
         </div>
       </div>
+      <ConfirmCommands
+        project={project.name}
+        confirmation={project.confirmation ?? null}
+      />
       <SettingsBar
         project={project}
         reloading={reloading}

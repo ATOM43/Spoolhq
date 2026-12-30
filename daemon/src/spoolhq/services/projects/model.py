@@ -38,6 +38,7 @@ from spoolhq.services.git import (
 from spoolhq.services.projects.agent_settings import (
     Agents,
 )
+from spoolhq.services.projects.errors import PLAN_DIR
 from spoolhq.services.projects.run_settings import RunSettings
 from spoolhq.services.projects.sandbox_settings import SandboxSettings
 
@@ -367,11 +368,12 @@ LOCAL_KEYS = (
 machine, loosen its safety or send data somewhere. A new setting goes into one of the two."""
 
 REPO_PLAN_ENV = "SPOOLHQ_DEV_REPO_PLAN"
-REPO_PLAN_OFF = "A plan in the repository isn't supported yet"
+NO_REPO_PLAN = f"plan: repository, but the default branch has no {PLAN_DIR}/ with a plan"
 
 
 def repo_plan_allowed() -> bool:
-    """For development only, until commands from a repository are confirmed (T139)."""
+    """For development only, until a plan can be moved (T159): whether a project may start
+    with nothing in the repository."""
     return os.environ.get(REPO_PLAN_ENV) == "1"
 
 
@@ -425,13 +427,6 @@ class Project(_Strict):
             raise ValueError(str(exc)) from exc
         if not work_tree:
             raise ValueError(f"not a git work tree: {path}")
-        return value
-
-    @field_validator("plan")
-    @classmethod
-    def _plan_is_supported(cls, value: str) -> str:
-        if value == "repository" and not repo_plan_allowed():
-            raise ValueError(REPO_PLAN_OFF)
         return value
 
     @field_validator("default_branch")

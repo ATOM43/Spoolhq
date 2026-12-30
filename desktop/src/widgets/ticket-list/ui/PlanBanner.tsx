@@ -9,7 +9,7 @@ import {
   type Plan,
 } from "@/entities/plan";
 import type { Ticket } from "@/entities/ticket";
-import { OpenSettingsLink, useProjectAgentBlocker } from "@/features/settings";
+import { OpenSettingsLink, useStartBlocker } from "@/features/settings";
 import { formatTime, timeAgo } from "@/shared/lib";
 import { ConfirmDialog, ReasonButton, showToast } from "@/shared/ui";
 
@@ -86,7 +86,7 @@ export function PlanBanner({
   const approve = useApprovePlan(project);
   const generate = useGeneratePlan(project);
   const { refetch, isFetching } = usePlan(project);
-  const agent = useProjectAgentBlocker(project);
+  const agent = useStartBlocker(project);
   const problems = plan.problems;
   // Never blocking: criteria with no concrete value (T69), no interface (T83), or
   // items written before each said how it is checked.

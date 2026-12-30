@@ -1,6 +1,7 @@
 import { RotateCcw, Trash2 } from "lucide-react";
 import { useState } from "react";
 
+import { useConfirmBlocker } from "@/entities/project";
 import { ConfirmDialog, ReasonButton } from "@/shared/ui";
 
 import { useInterruptedRun } from "../model/actions";
@@ -19,6 +20,7 @@ export function ResumeOrDiscard({
   offline?: string | null;
 }) {
   const action = useInterruptedRun(project, runId, ticket);
+  const unconfirmed = useConfirmBlocker(project);
   const [confirming, setConfirming] = useState(false);
   const reason =
     offline ?? (action.isPending ? "Waiting for the daemon to answer" : null);
@@ -27,7 +29,7 @@ export function ResumeOrDiscard({
       <div className="flex gap-2">
         <ReasonButton
           size="sm"
-          reason={reason}
+          reason={unconfirmed ?? reason}
           onClick={() => {
             action.mutate("resume");
           }}

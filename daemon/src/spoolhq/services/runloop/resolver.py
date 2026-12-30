@@ -66,6 +66,7 @@ from spoolhq.services.runloop.resolver_answer import (
 )
 from spoolhq.services.runloop.retries import over_budget, record_unblock
 from spoolhq.services.runs import (
+    UNBLOCKED_BY_USER,
     ArtifactName,
     Attempt,
     AttemptKind,
@@ -128,6 +129,8 @@ def _allowed(ctx: RunContext) -> tuple[Project, Attempt] | None:
         settings = load_project(ctx.project.name, projects_dir=ctx.projects_dir)
     except ProjectError:
         return None
+    if settings.plan == "repository":  # shared, so what the run started with counts
+        settings = settings.model_copy(update={"limits": ctx.project.limits})
     if not (settings.run.unattended and settings.run.resolve_blocks):
         return None
     attempts = ctx.run_log.list_attempts(ctx.run.id)
@@ -199,13 +202,25 @@ def _joined(parts: list[str]) -> str:
 
 
 def resume_kind(run_log: RunLog, run_id: int) -> AttemptKind | None:
-    """``next_kind``, except that a run stopped between a resolution and its attempt goes on
-    with that attempt."""
+    """``next_kind``, except that a run stopped between a resolution, or an unblock, and its
+    attempt goes on with that attempt."""
     attempts, found = run_log.list_attempts(run_id), run_resolutions(run_log, run_id)
     if attempts and found and found[-1].status == "applied":
         if found[-1].attempt == attempts[-1].number:
             return AttemptKind.PR_CHANGES
+    if attempts and _unblocked_since(run_log, run_id, attempts[-1]):
+        return AttemptKind.PR_CHANGES
     return next_kind(attempts)
+
+
+def _unblocked_since(run_log: RunLog, run_id: int, last: Attempt) -> bool:
+    """Whether the user unblocked the ticket after ``last``: the next attempt has the note."""
+    for event in reversed(run_log.events_since(0, run_id=run_id, limit=100_000)):
+        if event.attempt_id == last.id:
+            return False
+        if event.payload.get("message") == UNBLOCKED_BY_USER:
+            return True
+    return False
 
 
 # --- what it sees ---------------------------------------------------------------------

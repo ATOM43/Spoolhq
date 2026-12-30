@@ -75,7 +75,7 @@ class ApiClient:
                 raise ApiError(detail)
         if response.is_error:
             raise ApiError(f"daemon returned HTTP {response.status_code} for {path}")
-        return response.json()
+        return None if response.status_code == 204 else response.json()
 
     def version(self) -> str:
         try:

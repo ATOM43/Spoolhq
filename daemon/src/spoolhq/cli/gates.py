@@ -24,7 +24,7 @@ from spoolhq.services.gates import (
     check_ui_shell,
     run_gates,
 )
-from spoolhq.services.projects import ProjectError, load_project
+from spoolhq.services.projects import ProjectError, settings_to_run
 from spoolhq.services.runloop import due_ui, sandbox
 from spoolhq.services.tickets import TicketError
 
@@ -70,7 +70,7 @@ def run_command(
 
     Never runs a project's format command, which would rewrite files."""
     try:
-        project_settings = load_project(project, projects_dir=settings().projects_dir)
+        project_settings = settings_to_run(project, projects_dir=settings().projects_dir)
         due = due_ui(project_settings, settings().projects_dir)
     except (ProjectError, TicketError) as exc:
         fail(f"error: {exc}")

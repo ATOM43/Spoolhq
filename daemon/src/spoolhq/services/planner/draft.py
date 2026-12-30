@@ -45,8 +45,8 @@ from spoolhq.services.planner.ui_screens import ui_screens
 from spoolhq.services.projects import (
     ProjectError,
     has_spec,
-    load_project,
     run_data_dir,
+    settings_to_run,
 )
 from spoolhq.services.scheduler import TicketProblem, UiScreens, screen_problems, ticket_problems
 from spoolhq.services.stack import no_commands_reason
@@ -285,7 +285,7 @@ def draft_tickets(
     everything after the agent started is in the result.
     """
     try:
-        settings = load_project(project, projects_dir=projects_dir)
+        settings = settings_to_run(project, projects_dir=projects_dir)
         plan = list_tickets(project, projects_dir=projects_dir)
         found = ui_screens(project, projects_dir=projects_dir)
     except (ProjectError, TicketError) as exc:

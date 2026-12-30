@@ -9,7 +9,7 @@ import pytest
 
 from spoolhq.services.agents import AgentPolicy, FakeRunner
 from spoolhq.services.git import catch_up, fetch, ticket_tags
-from spoolhq.services.projects import load_project
+from spoolhq.services.projects import load_project, open_repository
 from spoolhq.services.runloop import (
     Delivery,
     GitHubPoller,
@@ -31,7 +31,7 @@ from tests.conftest import (
     set_identity,
     write_hook,
 )
-from tests.repo_plan import REPO_PLAN_ENV, SPEC, commit_plan, ticket_text
+from tests.repo_plan import REPO_PLAN_ENV, SPEC, commit_plan, confirm_now, ticket_text
 from tests.services.runloop.conftest import Hooked, LoopFactory, ManualClock, Transcripts
 from tests.services.runloop.test_pull_requests import TOKEN, FakeGitHub
 from tests.services.runloop.test_repo_plan_run import open_project
@@ -155,6 +155,28 @@ def test_a_clone_shows_what_another_delivered(team: Team, left: str) -> None:
     if left != "notes":
         ids = used_ids("b", team.projects_dir / "b", projects_dir=team.projects_dir)
         assert {"T01", "T02", "T03"} <= set(ids)
+
+
+def test_an_opened_clone_delivers_after_the_confirmation(
+    team: Team, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What ``spool init`` makes of a clone (T139), without the development variable."""
+    team.clone("a")
+    team.deliver("a", "T01")
+    monkeypatch.delenv(REPO_PLAN_ENV)
+    b = team.bare.parent / "b"
+    git(team.bare.parent, "clone", "--quiet", team.bare.as_uri(), str(b))
+    git(b, "config", f"url.{team.bare.as_posix()}.insteadOf", GITHUB_URL)
+    set_identity(b)
+    open_repository("b", b, projects_dir=team.projects_dir, branch="main", remote=GITHUB_URL)
+    assert team.statuses("b") == {"T01": "done", "T02": "ready", "T03": "ready", "T04": "ready"}
+    with pytest.raises(RunLoopError) as refused:
+        team.loop("T02").start("b", "next")
+    assert refused.value.code == "not_confirmed"
+    confirm_now(team.projects_dir, "b")
+    team.deliver("b", "T02")
+    team.fetch("a")
+    assert team.done("a") == ["T01", "T02"]
 
 
 def test_the_notes_are_enough_in_a_shallow_clone(team: Team) -> None:

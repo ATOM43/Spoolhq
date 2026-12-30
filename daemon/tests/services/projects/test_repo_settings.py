@@ -242,19 +242,25 @@ def test_too_large_or_not_text_is_refused_with_its_path(
     load(projects_dir)
 
 
-# Without the variable -------------------------------------------------------------------
+# Nothing in the repository -------------------------------------------------------------
 
 
 @pytest.mark.parametrize("value", [None, "", "0", "true"])
-def test_without_the_variable_it_does_not_load(
-    workspace: Path, projects_dir: Path, monkeypatch: pytest.MonkeyPatch, value: str | None
+def test_without_a_plan_there_it_does_not_load(
+    workspace: Path,
+    git_repo: Path,
+    projects_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    value: str | None,
 ) -> None:
     if value is None:
         monkeypatch.delenv(REPO_PLAN_ENV)
     else:
         monkeypatch.setenv(REPO_PLAN_ENV, value)
-    message = "A plan in the repository isn't supported yet"
-    assert errors(projects_dir) == [f"project.yaml: plan: {message}"]
+    load(projects_dir)
+    commit_plan(git_repo, {"project.yaml": None, "CONTEXT.md": None})
+    message = "plan: repository, but the default branch has no .spoolhq/ with a plan"
+    assert errors(projects_dir) == [message]
     with pytest.raises(ProjectError, match=message):
         open_plan("demo", projects_dir=projects_dir).read_spec()
 

@@ -11,6 +11,7 @@ from pathlib import Path
 
 from spoolhq.services.git import GitError, commit_files, commit_on
 from spoolhq.services.projects.committed import CommittedPlan, read_commit, with_files
+from spoolhq.services.projects.confirmed import confirm_own_change, is_confirmed
 from spoolhq.services.projects.errors import PLAN_DIR, ProjectError
 from spoolhq.services.projects.plan import Plan, same_text
 from spoolhq.services.projects.two_files import shared_problems
@@ -28,6 +29,13 @@ def _place(plan: Plan) -> tuple[Path, str]:
     if plan.place is None or plan.place.repo is None:
         raise ProjectError("the plan is not in the repository")
     return plan.place.repo, plan.place.branch
+
+
+def _was_confirmed(name: str, plan: Plan) -> bool:
+    try:
+        return is_confirmed(name, plan)
+    except ProjectError:  # someone broke the settings, and this change may repair them
+        return False
 
 
 def _check(name: str, plan: Plan, committed: CommittedPlan, check: Callable[[Plan], None]) -> None:
@@ -65,13 +73,17 @@ def change_plan(
     has. A file that is something else by now is refused, so no one's change is lost. ``also``
     gives files outside ``.spoolhq/`` for the same commit. Both are looked at again for every
     commit the branch moves to. Raises ProjectError, or what ``check`` and ``also`` raise; then
-    nothing changed.
+    nothing changed. What the user had confirmed before stays confirmed with their change.
     """
     repo, branch = _place(plan)
     there = plan.committed.files if plan.committed is not None else {}
     before = {path: (there if seen is None else seen).get(path) for path in files}
 
+    confirmed = False
+
     def commit(base: str | None) -> str | None:
+        nonlocal confirmed
+        confirmed = base is not None and _was_confirmed(name, plan.at(read_commit(repo, base)))
         now = read_commit(repo, base).files if base is not None else {}
         for path, data in files.items():
             if now.get(path) != before[path] and not same_text(now.get(path), data):
@@ -98,6 +110,9 @@ def change_plan(
         )
 
     try:
-        return commit_on(repo, branch, remote, commit, WHAT)
+        sha = commit_on(repo, branch, remote, commit, WHAT)
+        if sha is not None and confirmed:
+            confirm_own_change(name, plan.at(read_commit(repo, sha)))
     except GitError as exc:
         raise ProjectError(f"cannot change the plan: {exc}") from exc
+    return sha

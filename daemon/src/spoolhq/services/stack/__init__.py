@@ -33,7 +33,7 @@ from spoolhq.services.stack.new_stack import (
     NewStack,
     setup_scope,
 )
-from spoolhq.services.stack.setup import SETUP_FILE, Setup, read_setup
+from spoolhq.services.stack.setup import SETUP_FILE, Setup, confirmed_setup, read_setup
 from spoolhq.services.stack.view import PlannerFiles, added_files, planner_files
 
 __all__ = [
@@ -60,6 +60,7 @@ __all__ = [
     "planned_stack",
     "planner_files",
     "read_choice",
+    "confirmed_setup",
     "read_setup",
     "setup_scope",
     "stack_files",

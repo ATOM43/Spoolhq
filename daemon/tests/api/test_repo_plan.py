@@ -144,16 +144,17 @@ def test_a_project_that_cannot_be_read_says_so_and_others_load(
     }
 
     monkeypatch.delenv(REPO_PLAN_ENV)
+    commit_plan(git_repo, dict.fromkeys(["project.yaml", "CONTEXT.md", "tickets/T01-greet.md"]))
     found = problems()
     assert found["other"] is None
-    assert found["demo"]["message"] == "A plan in the repository isn't supported yet"
+    assert found["demo"]["message"].endswith("the default branch has no .spoolhq/ with a plan")
     detail = client.get("/api/projects/demo", headers=auth)
     assert detail.status_code == 200 and detail.json()["next_ticket"] is None
     refused = client.get("/api/projects/demo/tickets", headers=auth)
     assert refused.status_code == 409
     run = client.post("/api/projects/demo/run/all", headers=auth)
     assert run.status_code == 409
-    assert "isn't supported yet" in run.json()["error"]["message"]
+    assert "has no .spoolhq/ with a plan" in run.json()["error"]["message"]
 
 
 def test_the_project_says_which_tickets_are_done_and_which_tag_isnt_pushed(

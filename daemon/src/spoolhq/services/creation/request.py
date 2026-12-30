@@ -28,7 +28,9 @@ from spoolhq.services.git import (
     is_work_tree,
     run_git,
 )
-from spoolhq.services.projects import Agents, is_name_taken
+from spoolhq.services.projects import Agents, ProjectError, is_name_taken
+from spoolhq.services.projects.committed import read_committed
+from spoolhq.services.projects.errors import FILE_NAME
 from spoolhq.services.projects.model import check_github_url
 from spoolhq.services.templates import builtin_names
 
@@ -76,6 +78,9 @@ class CreateProject(BaseModel):
     clickup_list_id: str | None = Field(default=None, max_length=200)
 
 
+OPEN_WITH_INIT = "This repository has a SpoolHQ plan. Open it with spool init for now."
+
+
 class CreationError(Exception):
     """The request is refused before any job starts; ``field`` is the request field."""
 
@@ -93,6 +98,8 @@ class Local:
     """A git template's branch, tag or commit."""
     branch: str | None = None
     """A template or empty repo's first branch (default ``main``)."""
+    has_plan: bool = False
+    """The repo has a SpoolHQ plan, which brings the shared settings (``has_plan``)."""
 
 
 @dataclass(frozen=True)
@@ -187,6 +194,16 @@ def current_branch(repo: Path) -> str:
     return branch
 
 
+def has_plan(repo: Path) -> bool:
+    """Whether the checked-out branch's last commit has a SpoolHQ plan."""
+    try:
+        branch = current_branch(repo)
+        plan = read_committed(repo, branch)
+    except (CreationError, GitError, ProjectError):
+        return False  # what is wrong with it, the other checks say
+    return FILE_NAME in {*plan.files, *plan.refused} or "" in plan.refused
+
+
 def _check_existing(repo: Path) -> str:
     if not repo.is_dir():
         raise _refuse("The folder doesn't exist")
@@ -250,10 +267,12 @@ def check_request(
     repo = safe_path(request.repo_path, [projects_dir, worktrees_dir, home])
     if request.source == "existing":
         existed, branch = True, _check_existing(repo)
+        if not (local is not None and local.has_plan) and has_plan(repo):
+            raise _refuse(OPEN_WITH_INIT)
     else:
         existed = _check_new(repo)
         branch = "main" if branch is None else _check_branch(branch, repo)
-    commands = _commands(request)
+    commands = {} if local is not None and local.has_plan else _commands(request)
     if request.git_remote is not None:
         try:
             check_github_url(request.git_remote)

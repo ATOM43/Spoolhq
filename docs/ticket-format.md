@@ -154,7 +154,7 @@ If a frontmatter cannot be updated line by line (it is written as one `{...}` fl
 
 ## A plan in the repository
 
-With [`plan: repository`](project-yaml.md#a-plan-in-the-repository-two-files) (in development), approved tickets come from `.spoolhq/tickets/` in the last commit of the default branch, and drafts stay in the workspace's `tickets/`.
+With [`plan: repository`](project-yaml.md#a-plan-in-the-repository-two-files), approved tickets come from `.spoolhq/tickets/` in the last commit of the default branch, and drafts stay in the workspace's `tickets/`.
 
 - An approved ticket's file has no `status` and no `tracker_ref`. One that has is invalid: `.spoolhq/tickets/T04-x.md: status: belongs only on this machine, not in the repository`. It may not use YAML aliases either.
 - Both are kept in `<workspace>/.spoolhq/ticket-state.json`, as `{"tickets": {"T04": {"status": "running", "tracker_ref": "86c1"}}}`. An approved ticket without an entry, or whose entry has no `status`, is `ready`. An entry whose ticket is gone is kept and ignored.

@@ -13,6 +13,11 @@ PLAN_DIR = ".spoolhq"
 SHARED_FILE = f"{PLAN_DIR}/{FILE_NAME}"
 
 
+NOT_CONFIRMED = (
+    "This project's commands come from its repository. Check and confirm them before anything runs"
+)
+
+
 class ProjectError(Exception):
     """A project could not be created, loaded or saved; the message says why."""
 
@@ -23,6 +28,13 @@ class ProjectValidationError(ProjectError):
     def __init__(self, errors: list[str]) -> None:
         super().__init__("\n".join(errors))
         self.errors = errors
+
+
+class NotConfirmed(ProjectError):
+    """Nothing of the project may run: its repository's commands aren't confirmed."""
+
+    def __init__(self) -> None:
+        super().__init__(NOT_CONFIRMED)
 
 
 class PlanStays(ProjectError):

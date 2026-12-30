@@ -24,6 +24,13 @@ uv run --directory daemon spool project validate my-app
 uv run --directory daemon spool project delete my-app       # asks first; the repository stays
 ```
 
+A repository that has a SpoolHQ plan in `.spoolhq/` opens with it. Its commands come from whoever can push there, so nothing runs before you [confirmed them](docs/project-yaml.md#confirming-the-commands):
+
+```sh
+uv run --directory daemon spool init theirs --repo ~/code/theirs
+uv run --directory daemon spool project confirm theirs   # shows every command, then asks
+```
+
 Or generate a new repository from a template that already passes its own gates, so the plan starts at the real work ([templates](docs/templates.md)):
 
 ```sh

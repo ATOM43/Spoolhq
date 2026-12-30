@@ -12,6 +12,12 @@ export {
   type ProjectSummary,
 } from "./model/queries";
 export {
+  CONFIRM_FIRST,
+  useConfirmBlocker,
+  useConfirmCommands,
+  type Confirmation,
+} from "./model/confirmation";
+export {
   loadSpec,
   saveSpec,
   SPEC_FILE,

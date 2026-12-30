@@ -10,6 +10,7 @@ import logging
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+from spoolhq.services.runloop import confirming
 from spoolhq.services.runloop.model import (
     Active,
     Flags,
@@ -94,6 +95,7 @@ def restore_paused(loop: "RunLoop") -> None:
     for project in loop._registry.projects:
         with loop._mutex:
             take_next(loop, project)
+            confirming.go_on(loop, project)  # confirmed while SpoolHQ was stopped
             if (active := loop._active.get(project)) is not None:
                 extra = {"project": project, "run_id": active.run_id}
                 logger.info("paused run restored", extra=extra)

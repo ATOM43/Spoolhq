@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
-import { OpenSettingsLink, useProjectAgentBlocker } from "@/features/settings";
+import { OpenSettingsLink, useStartBlocker } from "@/features/settings";
 import {
   cancelDraft,
   NewTicketForm,
@@ -33,7 +33,7 @@ export function NewTicketDrawer({
   const [leaving, setLeaving] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
-  const agent = useProjectAgentBlocker(project);
+  const agent = useStartBlocker(project);
   const idle = useProject(project).data?.idle;
   // The daemon's own refusals, known before asking.
   const blocker = agent ?? (idle?.code === "no_commands" ? idle.message : null);

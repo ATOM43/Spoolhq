@@ -80,6 +80,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{name}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Commands
+         * @description Confirm the values with this hash, so that the project may run; an unattended run that
+         *     waited for it goes on. 409 when the repository has other values by now.
+         */
+        post: operations["confirm_commands_api_projects__name__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{name}/settings": {
         parameters: {
             query?: never;
@@ -1699,6 +1720,35 @@ export interface components {
             /** Timeout S */
             timeout_s: number;
         };
+        /** Confirm */
+        Confirm: {
+            /** Hash */
+            hash: string;
+        };
+        /**
+         * ConfirmChange
+         * @description One value, as text with every invisible character written out (``\u{202e}``).
+         */
+        ConfirmChange: {
+            /** Name */
+            name: string;
+            /** Before */
+            before: string | null;
+            /** After */
+            after: string | null;
+        };
+        /**
+         * Confirmation
+         * @description What the repository's plan makes this machine do, to be checked by the user.
+         */
+        Confirmation: {
+            /** Hash */
+            hash: string;
+            /** First */
+            first: boolean;
+            /** Changes */
+            changes: components["schemas"]["ConfirmChange"][];
+        };
         /**
          * ContextWindowInput
          * @description ``PUT …/{name}/context-window``: ``context_window`` null clears it.
@@ -2823,6 +2873,7 @@ export interface components {
             idle?: components["schemas"]["IdleView"] | null;
             /** Agents Problem */
             agents_problem?: string | null;
+            confirmation?: components["schemas"]["Confirmation"] | null;
             /** Tags Problem */
             tags_problem?: string | null;
             /**
@@ -4053,6 +4104,40 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ProjectDetail"];
                 };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    confirm_commands_api_projects__name__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Confirm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description An error. */
             default: {

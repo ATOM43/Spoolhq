@@ -19,7 +19,7 @@ from typing import Any, Literal
 from spoolhq.services.agents import AgentRunner, Outcome
 from spoolhq.services.endpoints.resolve import role_problem
 from spoolhq.services.planner import Draft, DraftResult, PlannerError, draft_tickets
-from spoolhq.services.projects import Project, load_project, run_data_dir
+from spoolhq.services.projects import Project, run_data_dir, settings_to_run
 from spoolhq.services.runloop.lock import refuse_deleted
 from spoolhq.services.runloop.loop import RunLoop
 from spoolhq.services.runloop.model import NotFoundError, RunActiveError, RunLoopError, user_errors
@@ -89,7 +89,7 @@ class DraftJobs:
         if not project or not workspace.is_dir():
             raise NotFoundError(f"no project '{project}'")
         with user_errors():
-            settings = load_project(project, projects_dir=self.projects_dir)
+            settings = settings_to_run(project, projects_dir=self.projects_dir)
         if settings.commands.test is None:
             raise RunLoopError(no_commands_reason(settings))
         runner = self.runner or settings.agents.runner_for("planner")

@@ -17,7 +17,13 @@ from pathlib import Path
 from spoolhq.services.gates import run_gates
 from spoolhq.services.git import GitError, Worktree, WorktreeManager, ensure_clean
 from spoolhq.services.git import ensure_no_operation_in_progress as ensure_no_operation
-from spoolhq.services.projects import NO_TEST_COMMAND, Project, load_project, run_data_dir
+from spoolhq.services.projects import (
+    NO_TEST_COMMAND,
+    Project,
+    load_project,
+    run_data_dir,
+    settings_to_run,
+)
 from spoolhq.services.runloop import (
     approval,
     delivered,
@@ -103,12 +109,14 @@ class RunLoop:
 
     # --- helpers ----------------------------------------------------------------------
 
-    def _project(self, project: str) -> tuple[Project, Path, RunLog]:
+    def _project(self, project: str, *, to_run: bool = False) -> tuple[Project, Path, RunLog]:
+        """``to_run``: for starting something, so NotConfirmedError when nothing may run."""
         workspace = run_data_dir(project, self.projects_dir) if project else Path()
         if not project or not workspace.is_dir():
             raise NotFoundError(f"no project '{project}'")
         with user_errors():
-            settings = load_project(project, projects_dir=self.projects_dir)
+            load = settings_to_run if to_run else load_project
+            settings = load(project, projects_dir=self.projects_dir)
         return settings, workspace, self._registry.open(workspace).run_log
 
     def _manager(self, settings: Project) -> WorktreeManager:
@@ -253,7 +261,8 @@ class RunLoop:
         mode = "ticket" if ticket_id is not None else mode
         settings, _, _ = self._project(project)
         behind = delivered.catch_up_plan(settings)  # waits for the network: not under the lock
-        settings, workspace, run_log = self._project(project)  # as the repository has it now
+        # As the repository has it now.
+        settings, workspace, run_log = self._project(project, to_run=True)
         if settings.commands.test is None:
             raise RunLoopError(NO_TEST_COMMAND)
         roles.check(self, settings)  # before a run row or worktree exists
@@ -344,13 +353,18 @@ class RunLoop:
     def resume(self, project: str, run_id: int | None = None) -> Run:
         """Continue a paused run, or one a stopped daemon interrupted (``restore.to_resume``
         says which), in its worktree, with a new attempt of the kind that was cut off."""
-        settings, workspace, run_log = self._project(project)
+        settings, workspace, run_log = self._project(project, to_run=True)
         roles.check(self, settings)
         with self._mutex:
             active = self._active.get(project)
             if active is not None and active.thread is not None:
                 self._check_free(project)
             found = restore.to_resume(self, project, run_log, run_id)
+            if found.status is RunStatus.PAUSED:
+                with user_errors():
+                    fresh = inputs.never_started(self, settings, run_log, found)
+                if fresh:  # it waited for a confirmation (``confirming.pause_before``)
+                    return inputs.resume(self, settings, workspace, run_log, found)
             return self._continue(settings, workspace, run_log, found, None)
 
     def _reopen(

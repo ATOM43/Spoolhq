@@ -1,6 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { loadSettings, saveSettings, useProject } from "@/entities/project";
+import {
+  loadSettings,
+  saveSettings,
+  useConfirmBlocker,
+  useProject,
+} from "@/entities/project";
 import { api, body, queryKeys, type Schemas } from "@/shared/api";
 
 import { useAgentBlocker } from "./queries";
@@ -35,6 +40,13 @@ export function useProjectAgentBlocker(project: string): string | null {
   const nothing = useAgentBlocker();
   const problem = useProject(project).data?.agents_problem;
   return nothing ?? (problem ? sentence(problem) : null);
+}
+
+/** Why nothing that starts an agent can start in this project: its commands aren't
+ * confirmed, or `useProjectAgentBlocker`. */
+export function useStartBlocker(project: string): string | null {
+  const agent = useProjectAgentBlocker(project);
+  return useConfirmBlocker(project) ?? agent;
 }
 
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

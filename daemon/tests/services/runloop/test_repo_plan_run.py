@@ -30,7 +30,7 @@ from tests.conftest import (
     run_git,
     set_identity,
 )
-from tests.repo_plan import REPO_PLAN_ENV, SPEC, local_settings, write_local
+from tests.repo_plan import REPO_PLAN_ENV, SPEC, confirm_now, local_settings, write_local
 from tests.services.runloop.conftest import Hooked, LoopFactory, ManualClock, Transcripts
 from tests.services.runloop.test_plan_beside import planned
 
@@ -45,6 +45,7 @@ def open_project(name: str, repo: Path, projects_dir: Path, github: bool) -> Pat
     workspace = init_project(name, repo, projects_dir=projects_dir).path
     more = {"git": {"remote": GITHUB_URL}} if github else {}
     write_local(workspace, local_settings(repo, name=name, **more))
+    confirm_now(projects_dir, name)
     return workspace
 
 

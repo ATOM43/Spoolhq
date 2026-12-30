@@ -19,6 +19,7 @@ from starlette.responses import JSONResponse
 from spoolhq.services.planner import PlanInvalid, UiImageError
 from spoolhq.services.projects import (
     EditConflict,
+    NotConfirmed,
     ProjectError,
     ProjectValidationError,
     split_error,
@@ -119,6 +120,8 @@ def service_errors() -> Iterator[None]:
         raise ApiError(422, "validation_error", "\n".join(exc.errors), field=field) from exc
     except TicketValidationError as exc:
         raise ApiError(422, "validation_error", "\n".join(exc.errors)) from exc
+    except NotConfirmed as exc:
+        raise ApiError(409, "not_confirmed", str(exc)) from exc
     except (ProjectError, TicketError) as exc:
         # shortcut: "no project …"/"no ticket …" is how both services say "unknown";
         # give them a NotFound error class if a message ever changes.

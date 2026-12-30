@@ -16,7 +16,7 @@ from spoolhq.services.gates import DuePage, GateResult, GateRun, Sandbox
 from spoolhq.services.git import CommitFiles, GitError, Worktree, WorktreeManager
 from spoolhq.services.notes import NotesHome, notes_home
 from spoolhq.services.projects import Agents as AgentSettings
-from spoolhq.services.projects import Project, ProjectError
+from spoolhq.services.projects import NotConfirmed, Project, ProjectError
 from spoolhq.services.runs import RUN_MODE, Attempt, EventKind, Run, RunLog, Usage, utc_now
 from spoolhq.services.scheduler import SchedulerError
 from spoolhq.services.tickets import Ticket, TicketError
@@ -69,6 +69,8 @@ def user_errors() -> Iterator[None]:
     """Errors from the other services become RunLoopError, whose message is for the user."""
     try:
         yield
+    except NotConfirmed as exc:
+        raise NotConfirmedError(str(exc)) from exc
     except (ProjectError, TicketError, SchedulerError, GitError) as exc:
         raise RunLoopError(str(exc)) from exc
 
@@ -77,6 +79,12 @@ class NotFoundError(RunLoopError):
     """An unknown project, run or ticket."""
 
     code = "not_found"
+
+
+class NotConfirmedError(RunLoopError):
+    """The repository's commands wait for the user's confirmation; nothing runs before it."""
+
+    code = "not_confirmed"
 
 
 class RunActiveError(RunLoopError):
@@ -228,6 +236,8 @@ class Active:
     session: "Session | None" = None
     """Set for an unattended ``run all``; stored on its run (``Session.save``)."""
     mode: Mode = "ticket"
+    waits: bool = False
+    """Paused before ``ticket_id`` started, by a change that isn't confirmed (T139)."""
     ending: bool = False
     """The worker found nothing more to run, so it takes no further ticket."""
 

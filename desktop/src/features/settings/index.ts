@@ -7,7 +7,7 @@ export {
   openSettings,
   useProjectSettingsRequests,
 } from "./model/open";
-export { useProjectAgentBlocker } from "./model/defaults";
+export { useProjectAgentBlocker, useStartBlocker } from "./model/defaults";
 export { SET_UP_FIRST } from "./model/queries";
 export {
   setContextWindow,

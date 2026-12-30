@@ -17,7 +17,7 @@ from spoolhq.services.projects import yaml_io
 from spoolhq.services.projects.committed import CommittedPlan, read_committed
 from spoolhq.services.projects.errors import FILE_NAME, PLAN_DIR, ProjectError
 from spoolhq.services.projects.folders import CONTEXT_FILE, TICKETS_DIR, run_data_dir
-from spoolhq.services.projects.model import REPO_PLAN_OFF, repo_plan_allowed
+from spoolhq.services.projects.model import NO_REPO_PLAN, repo_plan_allowed
 
 CONTEXT_TEMPLATE = """\
 # {name}
@@ -90,11 +90,12 @@ class Plan:
         """The plan in the repository; None when it is on the machine."""
         if self.place is None:
             return None
-        if not repo_plan_allowed():
-            raise ProjectError(REPO_PLAN_OFF)
         if self.place.repo is None:
             raise ProjectError(f"{FILE_NAME}: repo: names no folder to read the plan from")
-        return read_committed(self.place.repo, self.place.branch)
+        found = read_committed(self.place.repo, self.place.branch)
+        if not (found.files or found.refused or repo_plan_allowed()):
+            raise ProjectError(NO_REPO_PLAN)
+        return found
 
     def at(self, committed: CommittedPlan) -> "Plan":
         """This plan as ``committed`` has it."""

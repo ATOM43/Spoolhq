@@ -39,7 +39,13 @@ from spoolhq.services.planner import (
     read_spec,
     read_ui_spec,
 )
-from spoolhq.services.projects import Project, load_project, run_data_dir
+from spoolhq.services.projects import (
+    NotConfirmed,
+    Project,
+    load_project,
+    run_data_dir,
+    settings_to_run,
+)
 from spoolhq.services.runloop.acceptance import author_plan, cases_to_write
 from spoolhq.services.runloop.lock import refuse_deleted
 from spoolhq.services.runloop.model import (
@@ -155,7 +161,7 @@ class PlanJobs:
         """Start generating ``project``'s plan; returns the ``plan`` run (``running``)."""
         workspace = self._workspace(project)
         with user_errors():
-            settings = load_project(project, projects_dir=self.projects_dir)
+            settings = settings_to_run(project, projects_dir=self.projects_dir)
             if settings.commands.test is None:
                 check_choosable(settings, projects_dir=self.projects_dir)
         if self.runner is None and (problem := role_problem(settings.agents, "planner", self.home)):
@@ -354,7 +360,10 @@ class PlanJobs:
         tickets = cases_to_write(project, approved, projects_dir=self.projects_dir)
         if not tickets:
             return
-        settings = load_project(project, projects_dir=self.projects_dir)
+        try:
+            settings = settings_to_run(project, projects_dir=self.projects_dir)
+        except NotConfirmed:
+            return  # each ticket writes its cases when it runs
         runner = self.runner or settings.agents.runner_for("planner")
         with self._mutex:
             refuse_deleted(self._registry, project, self.projects_dir)

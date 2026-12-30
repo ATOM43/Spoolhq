@@ -18,6 +18,7 @@ from spoolhq.services.runloop import Delivery, GitHubPoller, RunLoop, RunLoopErr
 from spoolhq.services.runs import RunLog, RunRegistry, RunStatus, last_integration
 from spoolhq.services.tickets import load_ticket, save_ticket
 from tests.conftest import GITHUB_URL, commit_file, fake_tool_cmd, make_github_remote, run_git
+from tests.repo_plan import commit_plan, confirm_now, move_into_repo
 from tests.services.runloop.conftest import PASSING, LoopFactory, ManualClock, Transcripts
 from tests.services.runloop.test_integration import hooked
 from tests.services.runloop.test_repair import FORMAT_FAILING
@@ -279,6 +280,37 @@ def test_requested_changes_start_an_attempt_that_pushes_to_the_same_branch(
     assert poller.sync("demo") == [f"T01: PR #1 merged as {merge[:7]}; tagged ticket/T01"]
     assert status(projects_dir) == "done"
     assert git(repo, "show", "main:hello.py") == "greeting = 1"
+
+
+@pytest.mark.integration
+def test_requested_changes_wait_for_commands_nobody_confirmed(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    fake: FakeGitHub,
+    token: str,
+    clock: ManualClock,
+    registry: RunRegistry,
+    repo: Path,
+    project: Path,
+    projects_dir: Path,
+) -> None:
+    move_into_repo(project, repo)
+    run_git(repo, "push", "--quiet", str(fake.bare), "main")
+    implementer = FakeRunner([transcripts.implement(), transcripts.implement({"a.py": "a = 1\n"})])
+    review = [transcripts.review("approve"), transcripts.review("approve", file="a.py")]
+    loop = start(make_loop, implementer, review, fake, clock)
+    poller = GitHubPoller(loop, registry, github=fake.client, clock=clock)
+    shared = json.loads(run_git(repo, "show", "main:.spoolhq/project.yaml"))
+    shared["commands"]["lint"] = fake_tool_cmd("pass", "again")
+    commit_plan(repo, {"project.yaml": json.dumps(shared)})
+    fake.request_changes(1, "Please rename x.", [])
+    poller.sync("demo")
+    assert len(implementer.calls) == 1
+    assert status(projects_dir) == "awaiting_approval"
+    confirm_now(projects_dir)
+    assert poller.sync("demo") == ["T01: changes requested on PR #1; a new attempt started"]
+    loop.wait("demo")
+    assert len(implementer.calls) == 2
 
 
 @pytest.mark.integration

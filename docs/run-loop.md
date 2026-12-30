@@ -239,7 +239,7 @@ Before T131 such an attempt stayed `running` for ever. An attempt that still say
 
 | Run status | How | Ticket | Worktree | What next |
 | --- | --- | --- | --- | --- |
-| `paused` | a usage limit resetting within `limits.max_usage_pause_h` (default 24; a later reset blocks the ticket, naming the reset time), a [provider overload](#provider-overload), a [backend that went away](#every-role-is-checked), an [internal error](#an-internal-error), or `spool run pause` | `running` | kept | resumes by itself at `reset_at` + 60 s (usage limit or overload; after a restart too), or `spool run resume` |
+| `paused` | a usage limit resetting within `limits.max_usage_pause_h` (default 24; a later reset blocks the ticket, naming the reset time), a [provider overload](#provider-overload), a [backend that went away](#every-role-is-checked), an [internal error](#an-internal-error), [commands that aren't confirmed](#commands-that-arent-confirmed), or `spool run pause` | `running` | kept | resumes by itself at `reset_at` + 60 s (usage limit or overload; after a restart too), or `spool run resume` |
 | `blocked` | retries used up, an agent error, budget used up, the reviewer changed the worktree, the same internal error twice in a row | `blocked` | kept, for inspection | unblock it with a note (`POST …/tickets/{id}/unblock`: the same run continues in the kept worktree with a `pr_changes` attempt whose prompt has the note), or `spool run discard` and run again |
 | `cancelled` | `spool run cancel` | `ready` | removed, with its branch; its [finished attempts are kept](git.md#kept-work) | `spool run kept` |
 | `interrupted` | the daemon stopped while the run was working ([runs](runs.md#recovery)) | `running` | kept | `spool run resume`, or `spool run discard` |
@@ -286,6 +286,12 @@ A finished ticket is never built again (T138, `runloop/delivered.py`). Both chec
 
 - **Someone else may have delivered it.** With the plan [in the repository](ticket-format.md#a-plan-in-the-repository) and a `git.remote`, SpoolHQ first [fetches](github.md#fetch-first) and fast-forwards the default branch, then reads the tickets again. One that is done by now is passed over, and the run goes on with the next. If that fails, the ticket is `blocked`, as when its [acceptance cases](github.md#spoolhqs-own-commits) can't be committed, and the run ends: `cannot look whether someone else finished T04: …`. **Unblock** looks again.
 - **It was merged, and the merge is gone**, for example after you reset `main`: its tag is there, but its commit isn't in the default branch's history, here or on the remote. It stays `ready` and doesn't start, wherever the plan is: `T04 was merged before as abc1234, which isn't in main any more. Delete the tag ticket/T04 to build it again`. When the remote has the tag too, the text says to delete it there as well. `run all` stops before it and says so.
+
+## Commands that aren't confirmed
+
+With the plan [in the repository](project-yaml.md#confirming-the-commands), nothing starts before the user has confirmed its commands: every start, resume, unblock, reject and approve that goes on is refused with the code `not_confirmed`, after the fetch, so for the commit it would use. Requested changes on a pull request wait too, and the next poll tries again.
+
+`run all` reads the settings again before each next ticket (`runloop/confirming.py`). If someone changed a covered value meanwhile, the run pauses before that ticket, attended or not. The ticket gets a run without an attempt or a worktree, and is not blocked. After the confirmation an unattended run goes on by itself, also when SpoolHQ was restarted in between; any other waits for Resume. Settings that no longer load stop the run before the ticket, as [a role that can't run](#every-role-is-checked) does.
 
 ## Files a ticket reads
 

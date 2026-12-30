@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ProjectDetail } from "@/entities/project";
+import { CONFIRM_FIRST, type ProjectDetail } from "@/entities/project";
 import type { CurrentRun } from "@/entities/run";
 import { api, queryKeys } from "@/shared/api";
 
@@ -108,6 +108,19 @@ function expectDisabled(reason: string) {
 }
 
 describe("run controls", () => {
+  it("starts nothing before the repository's commands are confirmed", () => {
+    const confirmation = { hash: "h", first: true, changes: [] };
+    const ready = { next_ticket: "T01", ready: 1, confirmation };
+    show(project(ready), current(null, false));
+    expectDisabled(CONFIRM_FIRST);
+    cleanup();
+    const paused = { status: "paused", reason: "Check them" } as const;
+    show(project({ run_state: "paused", confirmation }), current(paused));
+    expect(button("Resume")).toBeDisabled();
+    expect(button("Resume")).toHaveAccessibleDescription(CONFIRM_FIRST);
+    expect(button("Cancel")).toBeEnabled();
+  });
+
   beforeEach(() => {
     POST.mockReset();
     POST.mockResolvedValue({ data: {}, response: new Response() });

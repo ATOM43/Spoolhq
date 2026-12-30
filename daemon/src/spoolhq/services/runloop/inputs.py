@@ -7,6 +7,7 @@ Like ``approval.py``, the functions use the run loop's own helpers and expect it
 ``docs/run-loop.md#files-a-ticket-reads``.
 """
 
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -25,6 +26,7 @@ from spoolhq.services.runloop.model import (
     user_errors,
 )
 from spoolhq.services.runloop.retries import record_unblock
+from spoolhq.services.runloop.unattended import Session
 from spoolhq.services.runs import UNBLOCK_QUEUE, UNBLOCKED_BY_USER, AttemptKind, Run, RunLog
 from spoolhq.services.runs import RunStatus as Status
 from spoolhq.services.scheduler import WHAT_TO_DO, input_problems
@@ -92,20 +94,27 @@ def never_started(loop: "RunLoop", settings: Project, run_log: RunLog, run: Run)
 def begin_again(
     loop: "RunLoop", settings: Project, workspace: Path, run_log: RunLog, run: Run, mode: Mode
 ) -> partial[RunContext]:
-    """The blocked ``run``, which never started, running again: the call that starts its
-    ticket from the beginning. InputsNotReadyError, with nothing changed, while files it reads
-    aren't ready, or when someone else delivered it."""
+    """The blocked or paused ``run``, which never started, running again: the call that starts
+    its ticket from the beginning. InputsNotReadyError, with nothing changed, while files it
+    reads aren't ready, or when someone else delivered it; NotConfirmedError when the
+    repository's commands changed."""
+    paused = run.status is Status.PAUSED
+    was, expected = ("paused", "running") if paused else ("blocked", "blocked")
     if behind := delivered.catch_up_plan(settings):
         stale = delivered.NOT_FRESH.format(ticket=run.ticket_id, error=behind)
-        raise InputsNotReadyError(f"{run.ticket_id} stays blocked: {stale}")
+        raise InputsNotReadyError(f"{run.ticket_id} stays {was}: {stale}")
+    settings = loop._project(settings.name, to_run=True)[0]  # as the repository has it now
     ticket = load_ticket(settings.name, run.ticket_id, projects_dir=loop.projects_dir)
-    if ticket.meta.status != "blocked":
-        raise InputsNotReadyError(f"{ticket.id} is {ticket.meta.status}, not blocked")
+    if ticket.meta.status != expected:
+        raise InputsNotReadyError(f"{ticket.id} is {ticket.meta.status}, not {expected}")
     if why := delivered.merge_gone(settings, ticket.id) or not_ready(settings, ticket):
-        raise InputsNotReadyError(f"{ticket.id} stays blocked: {why}")
-    loop._ticket_status(settings.name, ticket.id, "running")
-    run = run_log.reopen_run(run.id)
-    text = f"{ticket.id} · unblocked (run {run.id})"
+        raise InputsNotReadyError(f"{ticket.id} stays {was}: {why}")
+    if paused:
+        run = run_log.set_run_status(run.id, Status.RUNNING)
+    else:
+        loop._ticket_status(settings.name, ticket.id, "running")
+        run = run_log.reopen_run(run.id)
+    text = f"{ticket.id} · {'resumed' if paused else 'unblocked'} (run {run.id})"
     record_phase(run_log, run.id, "resumed", text, mode=mode)
     return partial(loop._begin, settings, workspace, run_log, ticket, run, mode)
 
@@ -115,19 +124,42 @@ def unblock(
 ) -> Run:
     """Start the ticket of a blocked ``run`` that never started; its first agent gets
     ``note``."""
+    said = {"user_note": note, UNBLOCK_QUEUE: None}  # not again from the queue
+    unblocked = partial(record_unblock, run_log, run.id, UNBLOCKED_BY_USER, said, reset=False)
+    return _start_over(loop, settings, workspace, run_log, run, "ticket", None, unblocked)
+
+
+def resume(loop: "RunLoop", settings: Project, workspace: Path, run_log: RunLog, run: Run) -> Run:
+    """Start the ticket of a paused ``run`` that never started, and go on as what it was."""
+    session = Session.load(settings, run_log, run)
+    mode = queue.stored_mode(run_log, run) or "ticket"
+    started = _start_over(loop, settings, workspace, run_log, run, mode, session, lambda: None)
+    loop.timer.cancel(settings.name)
+    return started
+
+
+def _start_over(
+    loop: "RunLoop",
+    settings: Project,
+    workspace: Path,
+    run_log: RunLog,
+    run: Run,
+    mode: Mode,
+    session: Session | None,
+    begun: Callable[[], None],
+) -> Run:
     project = settings.name
     lock = take_run_lock(workspace, project)
     try:
         with user_errors():
             ensure_no_operation_in_progress(settings.repo_path)
             ensure_clean(settings.repo_path)
-            begin = begin_again(loop, settings, workspace, run_log, run, "ticket")
+            begin = begin_again(loop, settings, workspace, run_log, run, mode)
     except BaseException:
         lock.release()
         raise
-    said = {"user_note": note, UNBLOCK_QUEUE: None}  # not again from the queue
-    record_unblock(run_log, run.id, UNBLOCKED_BY_USER, said, reset=False)
-    active = Active(run.ticket_id, run.id, Flags(), lock=lock, session=None, mode="ticket")
+    begun()
+    active = Active(run.ticket_id, run.id, Flags(), lock=lock, session=session, mode=mode)
     loop._active[project] = active
     loop._spawn(active, begin, AttemptKind.INITIAL)
     return run_log.get_run(run.id)

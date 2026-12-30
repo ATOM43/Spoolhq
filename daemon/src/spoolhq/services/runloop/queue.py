@@ -79,16 +79,22 @@ def take(
     """Unblock a queued ticket: it leaves the queue and gets its note in one event, so a
     ticket that blocks again is never taken twice; then its kept run goes on, or starts from
     the beginning when it never did."""
-    said = queued_unblocks(run_log)[ticket_id]
-    [run] = run_log.list_runs(ticket_id=ticket_id, limit=1)
-    note = {"user_note": said.note, UNBLOCK_QUEUE: None}
-    record_unblock(run_log, run.id, UNBLOCKED_BY_USER, note, reset=said.reset_retries)
+    run = leave_with_note(run_log, ticket_id)
     if inputs.never_started(loop, settings, run_log, run):
         begin = inputs.begin_again(loop, settings, workspace, run_log, run, mode)
         return run, begin, AttemptKind.INITIAL
     ctx = loop._reopen(settings, workspace, run_log, run)
     record_phase(run_log, run.id, "resumed", f"{ticket_id} · unblocked (run {run.id})", mode=mode)
     return run, ctx, AttemptKind.PR_CHANGES
+
+
+def leave_with_note(run_log: RunLog, ticket_id: str) -> Run:
+    """The queued ticket's kept run, which has the note from the queue now."""
+    said = queued_unblocks(run_log)[ticket_id]
+    [run] = run_log.list_runs(ticket_id=ticket_id, limit=1)
+    note = {"user_note": said.note, UNBLOCK_QUEUE: None}
+    record_unblock(run_log, run.id, UNBLOCKED_BY_USER, note, reset=said.reset_retries)
+    return run
 
 
 def _blocked_runs(
