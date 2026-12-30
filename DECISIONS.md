@@ -888,3 +888,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 882 · The plan says how it read the task, and code checks only the form · docs/decisions/projects-tickets.md
 883 · `understood` counts last when two answers are compared · docs/decisions/projects-tickets.md
 884 · After approval the entries stay in `plan.json` · docs/decisions/projects-tickets.md
+885 · A ticket's size is `expected_lines`, kept in `plan.json` · docs/decisions/projects-tickets.md
+886 · A ticket above 800 lines is asked about once, then shown · docs/decisions/projects-tickets.md

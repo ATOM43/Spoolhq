@@ -150,7 +150,7 @@ A fresh `claude` process with the reviewer's read-only policy (`AgentPolicy.read
 
 ## The rules (the default prompt)
 
-- As few tickets as the work allows. A ticket is the largest piece that one agent can finish in one session and one reviewer can judge from its diff: at most 8 hours (`estimate_h` from 0.5 to 8), about 800 changed lines without tests, and about 10 "Done when" items. The planner first judges the size and risk of the whole project; a small app is usually 3 to 5 tickets.
+- As few tickets as the work allows. A ticket is the largest piece that one agent can finish in one session and one reviewer can judge from its diff: at most 800 [expected lines](#warnings-about-size-deletions-and-commands), 8 hours (`estimate_h` from 0.5 to 8: what an experienced developer needs, not the agent), and about 10 "Done when" items up to 400 lines, 16 above that. No check is dropped to stay under that number; the ticket is split instead. The planner first judges the size and risk of the whole project; a small app is usually 3 to 5 tickets.
 - Work is split only when a piece would be too big, when other tickets build on it and it is risky enough to be proven first, or when it needs a person's approval that the rest doesn't. Another layer, a single form or page, tests and cleanup are no reasons. A feature is one vertical piece that works when its ticket is merged.
 - Each ticket has a one-line purpose, scope bullets and a testable "Done when" list.
 - One ticket is one branch and one merge; every ticket adds or updates tests.
@@ -205,6 +205,7 @@ The final message must end with one `<plan>…</plan>` block holding JSON; with 
       "purpose": "Set up lint, tests and CI.",
       "depends_on": [],
       "estimate_h": 1.5,
+      "expected_lines": 150,
       "review_required": true,
       "scope": ["Monorepo layout with lint, format, type-check and test commands, and CI."],
       "done_when": [
@@ -226,7 +227,7 @@ The final message must end with one `<plan>…</plan>` block holding JSON; with 
 
 It is checked in this order, and every problem is reported at once:
 
-1. **Schema** (Pydantic, strict, unknown keys refused): `id` is `T` and 2 or 3 digits; `phase` 0 or more; `estimate_h` from 0.5 to 8; `scope` and `done_when` non-empty, each `done_when` item an object with `text` and `check` (a bare string is read as an item with no check); `depends_on`, `review_required`, `allow_deletions` (anchored globs), `inputs` (exact paths, at most 30) and `needs_examples` (one line, blank dropped) optional. Errors name the ticket: `T07: estimate_h: Input should be less than or equal to 8`.
+1. **Schema** (Pydantic, strict, unknown keys refused): `id` is `T` and 2 or 3 digits; `phase` 0 or more; `estimate_h` from 0.5 to 8; `expected_lines` from 1 to 5000, optional; `scope` and `done_when` non-empty, each `done_when` item an object with `text` and `check` (a bare string is read as an item with no check); `depends_on`, `review_required`, `allow_deletions` (anchored globs), `inputs` (exact paths, at most 30) and `needs_examples` (one line, blank dropped) optional. Errors name the ticket: `T07: estimate_h: Input should be less than or equal to 8`.
 2. **Cleaning**: `title`, `purpose` and every item become one line (whitespace runs become one space, control and format characters are removed); titles are cut to 80 characters. A title with a newline and 120 characters becomes one clean line of at most 80. An item that is empty after cleaning is an error.
 3. **Ids**: unique (`T01: the id appears more than once`), not a kept ticket's (`T05: the id belongs to a kept ticket`), and either a replaced draft's id or after every existing one (`T01: new ids continue from T06`).
 4. **The ticket store**: each ticket is rendered as a draft file and parsed back, so the file rules apply (`depends_on: T01 cannot depend on itself`).
@@ -276,9 +277,12 @@ A prompt of your own (`prompts/planner.md.j2`) has to ask for both fields when t
 
 ## Warnings about size, deletions and commands
 
-Three more warnings of a draft plan, from `services/planner/draft_warnings.py`. They show in the app's banner, the API's `warnings` and as a `note:` line of `spool plan show` and `generate`, and never block approval.
+Four more warnings of a draft plan, from `services/planner/draft_warnings.py`. They show in the app's banner, the API's `warnings` and as a `note:` line of `spool plan show` and `generate`, and never block approval.
 
-- **`small_tickets`**, one for the plan: `14 tickets, 2.7 h on average. Fewer, larger tickets cost less: each one pays for its own session, checks and review`. It shows when more than 3 drafts have an average estimate under 4 h; a new stack's setup ticket doesn't count. The planner isn't asked again because of it.
+The size is the planner's `expected_lines` per ticket: changed lines without tests, lockfiles and generated files, from 1 to 5000 (T135). It is stored in `plan.json` (`expected_lines`, ticket id → lines), not in the ticket's file.
+
+- **`large_ticket`**, per ticket: `T03 expects 1,200 changed lines, more than 800`. The planner is asked once to split it; what stays is a warning, which goes when the ticket's file is edited.
+- **`small_tickets`**, one for the plan: `14 tickets, 120 changed lines on average. Fewer, larger tickets cost less: each one pays for its own session, checks and review`. It shows when more than 3 drafts have an average under 200 lines. When a draft has no number (an older plan, a project's own prompt, or a draft of yours that a re-plan kept), the hours count for all of them: an average under 4 h. A new stack's setup ticket doesn't count. The planner isn't asked again because of it.
 - **`unmatched_deletions`**, per ticket: an entry of `allow_deletions` matched no file when the plan was made. The planner is asked about it once, with the other errors, and may keep a file that an earlier ticket creates. Like a missing screen it never costs a plan that is fine otherwise: the first answer is written when the second is worse. What is left is stored in `plan.json` (`"unmatched_deletions": {"T05": ["frontend/src/item*/**"]}`), since the view is gone by then. The warning goes when you remove or correct the entry; the correction itself is checked against the repository's files [when it is saved](ticket-format.md#allow_deletions).
 - **`unrunnable_command`**, per item (`services/planner/commands.py`): `T07 item 3 names "just screenshots", which no gate runs and the implementer may not run; name what a test or the diff can show instead`. Only text in backticks is read, and only `just <recipe>`, `make <target>`, `task <name>` and `npm run`, `pnpm run`, `yarn run` with a name; other commands, such as `uv run sim import`, can be run by a test. A command is fine when it is one of `project.yaml`'s, a chosen template's or a new stack's setup ticket's commands, also with further arguments. It is asked about once, like the deletions, and never costs the plan. The warning is worked out from the ticket files each time, so correcting the item or declaring the command clears it.
 

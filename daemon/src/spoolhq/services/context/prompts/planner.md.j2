@@ -12,7 +12,7 @@ You are planning a software project: turn the spec below into a list of tickets 
 
 ## Planning rules
 
-- Plan as few tickets as the work allows. A ticket is the largest piece of work that one agent can finish in one session and one reviewer can judge from its diff: at most 8 hours (`estimate_h` from 0.5 to 8) and about 800 changed lines, tests not counted. Each ticket costs its own session, checks and review, however small it is.
+- Plan as few tickets as the work allows. A ticket is the largest piece of work that one agent can finish in one session and one reviewer can judge from its diff: at most 800 changed lines (`expected_lines`) and 8 hours (`estimate_h`). Each ticket costs its own session, checks and review, however small it is.
 - First judge how big and how risky the whole project is, then decide the tickets. A small app with a few pages and one or two tables is usually 3 to 5 tickets. A large or technically hard project still needs many.
 - Split work only for one of these reasons:
   1. The piece would be too big for one ticket.
@@ -20,7 +20,9 @@ You are planning a software project: turn the spec below into a list of tickets 
   3. It needs a person's approval that the rest doesn't, such as a migration of existing data.
 - These are no reasons to split: another layer (the model, the API and the page of one feature belong together), a single form or page, tests, or cleanup that a feature can do on its way.
 - A feature is one vertical piece: it works when its ticket is merged.
-- A ticket has at most about 10 "Done when" items. More is a sign that it is too big.
+- `expected_lines` is the size: the lines the ticket will add, change or delete, from 1 to 5000, without tests, lockfiles and generated files. SpoolHQ asks once about a ticket above 800.
+- `estimate_h`, from 0.5 to 8, is the hours an experienced developer needs for the ticket, not the time an agent takes.
+- A ticket of up to 400 lines has about 10 "Done when" items at most, a larger one up to 16. Never drop a check to stay under that number: split the ticket.
 - Never plan work that only a person or another account can do: publishing, sending, buying, or looking at the running app. The same goes for work that needs a browser or a server on the agent's side, such as taking screenshots.{% if parts %} In `coverage`, such a part gets `"why": "person"`.{% endif %}
 
 - One ticket is one branch and one merge. Every ticket adds or updates tests for its own work.
@@ -326,7 +328,8 @@ End your final message with exactly one `<plan>…</plan>` block holding this JS
       "phase": 0,
       "purpose": "…",
       "depends_on": [],
-      "estimate_h": 2,
+      "estimate_h": 6,
+      "expected_lines": 450,
       "review_required": false,
       "scope": ["…"],
       "interface": ["…"],

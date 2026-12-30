@@ -49,7 +49,8 @@ class PlanOverview:
     shell, ``ui_spec_edited`` per committed file that approving replaces, one
     ``small_tickets``, ``unmatched_deletions`` per ticket, ``unrunnable_command`` per
     command that an item names and nobody runs, and what the comparison with the task left
-    (``task_checks``), ``not_understood`` among it: shown in the banner, never blocking approval."""
+    (``task_checks``), ``large_ticket`` and
+    ``not_understood`` among it: shown in the banner, never blocking approval."""
     stack: PlannedStack | None = None
     """What approving the drafts applies: a template, or a new stack."""
     setup_ticket: str | None = None

@@ -76,6 +76,12 @@ export function TaskWarnings({
         warnings={of("no_data_value")}
         onOpen={onOpen}
       />
+      <WarningList
+        label="Large tickets"
+        intro="Some tickets may be too large for one session and one review. You can still approve; split them if a part works on its own:"
+        warnings={of("large_ticket")}
+        onOpen={onOpen}
+      />
     </>
   );
 }

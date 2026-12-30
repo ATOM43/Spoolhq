@@ -37,7 +37,7 @@ class PlanProblemView(BaseModel):
     ``undeclared_interface``, ``unvalidated_checks``, ``ui_spec``, ``uncovered_screens``,
     ``ui_shell``, ``ui_spec_edited``, ``small_tickets``, ``unmatched_deletions``,
     ``unrunnable_command``, ``uncovered_part``, ``untested_interface``,
-    ``no_data_value`` and ``not_understood``."""
+    ``no_data_value``, ``large_ticket`` and ``not_understood``."""
     message: str
     ticket_ids: list[str]
     """The tickets it is about; a cycle's members in work order."""
@@ -163,9 +163,9 @@ class PlanView(BaseModel):
     """``unanchored_criteria`` and ``undeclared_interface`` per ticket, one
     ``unvalidated_checks``, ``ui_spec`` and ``uncovered_screens``, and ``ui_shell`` per ticket
     or for the plan, ``ui_spec_edited`` per file, one ``small_tickets``, and
-    ``unmatched_deletions``, ``unrunnable_command``, ``untested_interface``
-    and ``no_data_value`` per ticket, and ``uncovered_part`` per part of the
-    task: shown, never blocking approval."""
+    ``unmatched_deletions``, ``unrunnable_command``, ``untested_interface``,
+    ``no_data_value`` and ``large_ticket`` per ticket, ``uncovered_part`` per part of the
+    task, and one ``not_understood``: shown, never blocking approval."""
     missing_inputs: list[MissingInput]
     """The files the drafts need and the default branch doesn't have, once per path; read
     again with each request. Approving is possible all the same."""

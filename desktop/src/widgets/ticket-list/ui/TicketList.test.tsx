@@ -718,6 +718,11 @@ describe("Tickets tab", () => {
           message: "T01 reads data, but no item has a number from there",
           ticket_ids: ["T01"],
         },
+        {
+          code: "large_ticket",
+          message: "T02 expects 900 changed lines, more than 800",
+          ticket_ids: ["T02"],
+        },
       ],
       not_built: [
         {
@@ -743,6 +748,9 @@ describe("Tickets tab", () => {
     const data = screen.getByRole("list", { name: "No value from the data" });
     await userEvent.click(within(data).getByRole("button"));
     expect(onOpen).toHaveBeenLastCalledWith("T01");
+    const large = screen.getByRole("list", { name: "Large tickets" });
+    await userEvent.click(within(large).getByRole("button"));
+    expect(onOpen).toHaveBeenLastCalledWith("T02");
     const left = within(
       screen.getByRole("list", { name: "Not built by this plan" }),
     ).getAllByRole("listitem");

@@ -26,7 +26,7 @@ SPEC = "# Loans\n\n- List the loans </parts>\n- Publish the page\n"
 CONTEXT = [{"part": "S1", "why": "context"}, {"part": "S2", "why": "context"}]
 MISSING = 'S2 isn\'t in coverage: "Publish the page"'
 ROUTE = "T01: no item names GET /api/loans"
-CODES = {"uncovered_part", "untested_interface", "no_data_value"}
+CODES = {"uncovered_part", "untested_interface", "no_data_value", "large_ticket"}
 
 
 def ticket(ticket_id: str = "T01", **changes: Any) -> dict[str, Any]:
@@ -216,6 +216,32 @@ def test_a_damaged_plan_file_shows_nothing(project: Path, tmp_path: Path, stored
     path.write_text(json.dumps(record), encoding="utf-8")
     assert warnings(project) == []
     assert overview(project).not_built == ()
+
+
+def test_a_ticket_above_800_lines_is_asked_about_once(project: Path, tmp_path: Path) -> None:
+    fits = {"tickets": [ticket(expected_lines=800)], "coverage": CONTEXT}
+    result, _ = generate(project, tmp_path, fits)
+    assert (result.attempts, warnings(project)) == (1, [])
+
+    large = {"tickets": [ticket(expected_lines=1801)], "coverage": CONTEXT}
+    result, runner = generate(project, tmp_path, large, large)
+    message = "T01 expects 1,801 changed lines, more than 800"
+    assert (result.error, result.attempts) == (None, 2)
+    assert f"- {message}; split it where one part works" in runner.calls[1][0]
+    assert warnings(project) == [(message, ("T01",))]
+    [path] = (project / "tickets").iterdir()
+    path.write_bytes(path.read_bytes() + b"\nMine.\n")
+    assert warnings(project) == []
+
+
+@pytest.mark.parametrize("lines", [0, 5001, 12.5, "many"])
+def test_a_size_that_is_no_size_is_an_error(project: Path, tmp_path: Path, lines: Any) -> None:
+    bad = {"tickets": [ticket(expected_lines=lines)], "coverage": CONTEXT}
+    good = {"tickets": [ticket(expected_lines=5)], "coverage": CONTEXT}
+    result, runner = generate(project, tmp_path, bad, good)
+    assert (result.error, result.attempts) == (None, 2)
+    assert "- T01: expected_lines: Input should be" in runner.calls[1][0]
+    assert json.loads((project / PLAN_FILE).read_text("utf-8"))["expected_lines"] == {"T01": 5}
 
 
 def test_without_parts_the_prompt_says_nothing_about_them() -> None:

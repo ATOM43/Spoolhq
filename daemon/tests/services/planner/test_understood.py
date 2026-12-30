@@ -18,6 +18,7 @@ from spoolhq.services.planner import (
 )
 from spoolhq.services.planner.task_parts import split_task
 from spoolhq.services.planner.understood import MAX_SHOWN, check_understood
+from spoolhq.services.projects import load_project, save_project
 from tests.conftest import plan_transcript
 
 SPEC = "# Loans\n\n- A loan runs for 30 days\n- Show the late loans\n"
@@ -81,9 +82,13 @@ def notes(project: Path) -> list[str]:
     return [w.message for w in overview(project).warnings if w.code == "not_understood"]
 
 
+@pytest.mark.parametrize("unattended", [False, True])
 def test_the_assumed_entries_come_first_with_the_parts_they_rest_on(
-    project: Path, tmp_path: Path
+    project: Path, tmp_path: Path, unattended: bool
 ) -> None:
+    settings = load_project("demo", projects_dir=project.parent)
+    settings.run.unattended = unattended
+    save_project(settings, projects_dir=project.parent)
     result, runner = generate(project, tmp_path, plan())
     assert (result.error, result.attempts) == (None, 1)
     assert "write `understood` before the tickets" in runner.calls[0][0]
@@ -172,7 +177,7 @@ def test_a_worse_second_answer_keeps_the_first(
 def test_a_new_number_is_followed_and_a_new_plan_replaces_the_entries(
     project: Path, tmp_path: Path
 ) -> None:
-    path = plan_transcript(tmp_path / "taken.jsonl", plan())
+    path = plan_transcript(tmp_path / "taken.jsonl", plan(expected_lines=300))
 
     def take(_prompt: str, transcript: str) -> str:
         (project / "tickets" / "T01-mine.md").write_text(
@@ -192,6 +197,7 @@ def test_a_new_number_is_followed_and_a_new_plan_replaces_the_entries(
     )
     assert result.written == ("T02",)
     assert "After T02, late loans are red." in texts(project)
+    assert json.loads((project / PLAN_FILE).read_text("utf-8"))["expected_lines"] == {"T02": 300}
 
     generate(project, tmp_path, plan([entry("New.")] * 3, id="T02"))
     assert texts(project) == ["New."] * 3

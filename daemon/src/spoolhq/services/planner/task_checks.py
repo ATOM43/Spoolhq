@@ -1,5 +1,6 @@
 """A plan compared with its task: every part is covered, every declared route has an item,
-tickets that read the data have a value from it, and the plan says how it read the task.
+tickets that read the data have a value from it, none is too large, and the plan says how it
+read the task.
 
 Whatever fails is asked about once and then shown (``PlanNote``); it never costs a plan.
 """
@@ -16,6 +17,9 @@ from spoolhq.services.planner.task_parts import Part, check_coverage
 from spoolhq.services.planner.understood import check_understood
 from spoolhq.services.tickets import Ticket
 
+LARGE_TICKET = 800
+"""The most changed lines, without tests, that aren't asked about."""
+
 HINTS = {
     "uncovered_part": (
         "give each part one coverage entry, with the numbers of the items that prove it, or no"
@@ -25,6 +29,10 @@ HINTS = {
     "no_data_value": (
         "name one, such as a row count or a column's smallest or largest value, or say in"
         " needs_examples why none applies"
+    ),
+    "large_ticket": (
+        "split it where one part works when it is merged alone, and keep every check; leave it"
+        " only when there is no such place"
     ),
     "not_understood": (
         "give 3 to 10 entries, each with a text of one line and at most 200 characters, the kind"
@@ -70,6 +78,12 @@ def check_task(
         if data := lacks_data_value(ticket, own, task.files, task.spec):
             message = f"{ticket.id} reads {data}, but no item has a number from there"
             notes.append(PlanNote("no_data_value", ticket.id, f"{message} that the task lacks"))
+        if (ticket.expected_lines or 0) > LARGE_TICKET:
+            message = f"{ticket.id} expects {ticket.expected_lines:,} changed lines"
+            notes.append(
+                PlanNote("large_ticket", ticket.id, f"{message}, more than {LARGE_TICKET}")
+            )
     uncovered, not_built = check_coverage(output.coverage, task.parts, items, test_item)
     misread, understood = check_understood(output.understood, task.parts)
-    return PlanNotes((*uncovered, *notes), tuple(not_built), understood, misread)
+    sizes = {ticket.id: ticket.expected_lines for ticket in planned if ticket.expected_lines}
+    return PlanNotes((*uncovered, *notes), tuple(not_built), understood, misread, sizes)

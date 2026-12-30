@@ -67,6 +67,8 @@ NOT_BUILT = "not_built"
 UNDERSTOOD = "understood"
 """In ``plan.json``: the ``Understood`` entries, empty when none was usable. They stay there
 after approval."""
+EXPECTED_LINES = "expected_lines"
+"""In ``plan.json``: ticket id → the changed lines the planner expects."""
 STACK_CHANGED = (
     "The repository or project.yaml changed since the plan was made. Generate the plan again"
 )
@@ -309,6 +311,8 @@ def _notes_record(notes: PlanNotes, renamed: Mapping[str, str]) -> dict[str, obj
         record[NOT_BUILT] = [
             asdict(part) | {"note": rename_ids(part.note, renamed)} for part in notes.not_built
         ]
+    if notes.expected_lines:
+        record[EXPECTED_LINES] = {renamed.get(i, i): n for i, n in notes.expected_lines.items()}
     if notes.understood or notes.misread:
         record[UNDERSTOOD] = [
             asdict(entry) | {"text": rename_ids(entry.text, renamed)} for entry in notes.understood

@@ -7,7 +7,7 @@ characters before it reaches a ticket file.
 
 import unicodedata
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -19,6 +19,7 @@ from spoolhq.services.tickets import clean_paths, glob_problem, path_problems
 
 MIN_ESTIMATE_H = 0.5
 MAX_ESTIMATE_H = 8
+MAX_LINES = 5000
 TITLE_MAX = 80
 
 
@@ -104,6 +105,9 @@ class PlannedTicket(BaseModel):
     purpose: str
     depends_on: tuple[str, ...] = ()
     estimate_h: float = Field(ge=MIN_ESTIMATE_H, le=MAX_ESTIMATE_H, allow_inf_nan=False)
+    expected_lines: int | None = Field(default=None, ge=1, le=MAX_LINES)
+    """Changed lines without tests, lockfiles and generated files; None when an own prompt
+    doesn't ask for it."""
     review_required: bool = False
     scope: tuple[str, ...] = Field(min_length=1)
     done_when: tuple[PlannedItem, ...] = Field(min_length=1)
@@ -239,6 +243,8 @@ class PlanNotes:
     understood: tuple[Understood, ...] = ()
     misread: tuple[PlanNote, ...] = ()
     """What is wrong with the answer's ``understood``: only asked about, never kept."""
+    expected_lines: Mapping[str, int] = field(default_factory=dict)
+    """Ticket id → its size, for the tickets that have one."""
 
 
 @dataclass(frozen=True)
