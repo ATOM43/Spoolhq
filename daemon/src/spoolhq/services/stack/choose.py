@@ -28,7 +28,7 @@ from spoolhq.services.context import (
     render_template,
     template_text,
 )
-from spoolhq.services.projects import Project, project_dir, spec_text
+from spoolhq.services.projects import Project, run_data_dir, spec_text
 from spoolhq.services.stack.choice import (
     Choice,
     PlannedStack,
@@ -222,7 +222,7 @@ def ensure_stack(
     prompt and the templates are the same, else the agent's choice, which is stored.
     Raises StackError when none can be chosen, before an agent starts."""
     check_choosable(settings, projects_dir=projects_dir)
-    workspace = project_dir(settings.name, projects_dir)
+    workspace = run_data_dir(settings.name, projects_dir)
     spec = spec_text(settings.name, projects_dir=projects_dir) or ""
     try:
         contracts = builtin_contracts()

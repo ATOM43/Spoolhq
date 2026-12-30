@@ -25,7 +25,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
 from spoolhq.api.schemas.events import AuthMessage, EventEnvelope
-from spoolhq.services.projects import project_dir
+from spoolhq.services.projects import is_project, run_data_dir
 from spoolhq.services.runs import Event, RunLog, RunRegistry, Subscription
 
 logger = logging.getLogger(__name__)
@@ -139,9 +139,9 @@ async def events(websocket: WebSocket, name: str, since: int = 0) -> None:
         await _close(websocket, CLOSE_UNAUTHORIZED, "unauthorized")
         return
     try:
-        folder = project_dir(name, state.settings.projects_dir)
+        folder = run_data_dir(name, state.settings.projects_dir)
         registry: RunRegistry = state.runs
-        runs = registry.open(folder) if (folder / "project.yaml").is_file() else None
+        runs = registry.open(folder) if is_project(name, state.settings.projects_dir) else None
     except Exception:  # an invalid name, or a run log that won't open
         runs = None
     if runs is None:

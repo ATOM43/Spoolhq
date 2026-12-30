@@ -15,7 +15,7 @@ from typing import Annotated, Any
 import typer
 
 from spoolhq.cli.common import fail, settings, table
-from spoolhq.services.projects import ProjectError, project_dir
+from spoolhq.services.projects import ProjectError, run_data_dir
 from spoolhq.services.runloop import (
     describe,
     describe_lock,
@@ -116,7 +116,7 @@ def _coverage(attempt: Attempt) -> str | None:
 def _workspace(project: str) -> Path:
     projects_dir = settings().projects_dir
     try:
-        workspace = project_dir(project, projects_dir)
+        workspace = run_data_dir(project, projects_dir)
     except ProjectError as exc:
         fail(f"error: {exc}")
     if not workspace.is_dir():

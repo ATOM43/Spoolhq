@@ -10,7 +10,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from spoolhq.services.endpoints.resolve import first_problem
-from spoolhq.services.projects import Project, project_dir
+from spoolhq.services.projects import Project, run_data_dir
 from spoolhq.services.runloop import sandbox
 from spoolhq.services.runloop.model import RunContext, RunLoopError, record_phase
 from spoolhq.services.runs import RunStatus
@@ -69,7 +69,7 @@ def auto_resume(loop: "RunLoop", project: str) -> None:
             if active is None or active is not due or active.thread is not None:
                 return  # cancelled or resumed by a person meanwhile
             # Not loop._project: a project.yaml that can't be read may be the refusal.
-            run_log = loop._registry.open(project_dir(project, loop.projects_dir)).run_log
+            run_log = loop._registry.open(run_data_dir(project, loop.projects_dir)).run_log
             if run_log.get_run(active.run_id).status is not RunStatus.PAUSED:
                 return
             text = f"{active.ticket_id} · paused · the scheduled resume was refused: {exc}"

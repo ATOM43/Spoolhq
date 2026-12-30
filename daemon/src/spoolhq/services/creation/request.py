@@ -28,7 +28,7 @@ from spoolhq.services.git import (
     is_work_tree,
     run_git,
 )
-from spoolhq.services.projects import Agents, project_dir
+from spoolhq.services.projects import Agents, is_name_taken
 from spoolhq.services.projects.model import check_github_url
 from spoolhq.services.templates import builtin_names
 
@@ -232,8 +232,7 @@ def check_request(
     With ``local`` (``spool init`` only), ``template`` may also be a folder or git URL."""
     if not NAME_RE.fullmatch(request.name):
         raise CreationError("name", NAME_RULE)
-    workspace = project_dir(request.name, projects_dir)
-    if workspace.exists() or workspace.is_symlink():
+    if is_name_taken(request.name, projects_dir):
         raise CreationError("name", "A project with this name already exists")
     if request.source == "template":
         if local is None and request.template not in builtin_names():

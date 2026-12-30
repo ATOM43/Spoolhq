@@ -15,7 +15,7 @@ import typer
 from spoolhq.cli.common import fail, settings
 from spoolhq.cli.runs import _run_log
 from spoolhq.core.agent_policy import IN_RUN_VAR
-from spoolhq.services.projects import ProjectError, load_project, project_dir
+from spoolhq.services.projects import ProjectError, load_project, run_data_dir
 from spoolhq.services.runs import (
     RunLog,
     RunLogError,
@@ -52,7 +52,7 @@ def reset_command(
         fail("error: a run can't reset the coverage mark; run this yourself, outside a worktree")
     try:
         gates = load_project(project, projects_dir=current.projects_dir).gates
-        workspace = project_dir(project, current.projects_dir)
+        workspace = run_data_dir(project, current.projects_dir)
     except ProjectError as exc:
         fail(f"error: {exc}")
     with _run_log(workspace) as run_log:

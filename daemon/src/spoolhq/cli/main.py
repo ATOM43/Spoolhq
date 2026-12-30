@@ -52,6 +52,7 @@ from spoolhq.services.creation.inspect import branch_notice, committed_notes_hom
 from spoolhq.services.creation.request import MergePreset, Source
 from spoolhq.services.github import github_token
 from spoolhq.services.notes import KEPT_IN_OWN_DIR, ROOT
+from spoolhq.services.projects import open_plan, run_data_dir
 from spoolhq.services.projects.workspace import REPO_NOTES
 from spoolhq.services.runloop import Agents
 from spoolhq.services.templates import TemplateError, load_contract, open_template
@@ -298,7 +299,7 @@ def init(
             lines += [f"removed {path}" for path in job.rollback.removed]
             lines += [f"error: couldn't remove {path}" for path in job.rollback.left]
         _fail("\n".join(lines))
-    workspace = settings.projects_dir / name
+    workspace = run_data_dir(name, settings.projects_dir)
     typer.echo(f"Created project '{name}' at {workspace}")
     typer.echo(checked.delivery())
     expected: tuple[str, ...] = REPO_NOTES
@@ -308,7 +309,8 @@ def init(
     missing = [note for note in expected if not (checked.repo / note).exists()]
     if missing:
         typer.echo(f"note: {checked.repo} has no {', '.join(missing)} (agents read them there)")
-    typer.echo(f"Next: write your spec in {workspace / 'CONTEXT.md'}.")
+    plan = open_plan(name, projects_dir=settings.projects_dir)
+    typer.echo(f"Next: write your spec in {plan.spec_place}.")
 
 
 def _force_utf8_streams() -> None:

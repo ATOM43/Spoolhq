@@ -13,8 +13,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from spoolhq.core.daemon_lock import LockHeld, acquire_lock
 from spoolhq.core.ids import TICKET_ID_RE, slugify
 from spoolhq.services.git import GitError, run_git
-from spoolhq.services.projects import ProjectError, edit_lock, load_project, project_dir
-from spoolhq.services.projects.yaml_io import dump, to_node, write_atomic
+from spoolhq.services.projects import ProjectError, edit_lock, load_project
+from spoolhq.services.projects.yaml_io import dump, to_node
 from spoolhq.services.runs import RunLog, ticket_ids
 from spoolhq.services.scheduler.errors import TicketEditError, TicketLockedError
 from spoolhq.services.scheduler.graph import find_cycles
@@ -22,13 +22,14 @@ from spoolhq.services.stack import read_setup
 from spoolhq.services.tickets import (
     MAX_ESTIMATE_H,
     Ticket,
+    add_ticket_files,
     clean_paths,
     glob_problem,
     list_tickets,
     parse_done_when,
     parse_ticket,
     path_problems,
-    tickets_dir,
+    project_run_data,
     unmatched_globs,
 )
 from spoolhq.services.tickets.store import FILE_NAME_RE
@@ -287,8 +288,7 @@ def _create(
     known: UiScreens,
     batch: bool,
 ) -> list[Ticket]:
-    folder = tickets_dir(project, projects_dir=projects_dir)
-    workspace = project_dir(project, projects_dir)
+    workspace = project_run_data(project, projects_dir=projects_dir)
     used = used_ids(project, workspace, projects_dir=projects_dir)  # runs git: not under the lock
     with ticket_files_lock(workspace):
         listing = list_tickets(project, projects_dir=projects_dir)
@@ -316,7 +316,7 @@ def _create(
 
         status = "draft" if any(t.meta.status == "draft" for t in plan) else "ready"
         default_phase = max((t.meta.phase for t in plan), default=0)
-        files: list[tuple[str, str]] = []
+        files: dict[str, str] = {}
         tickets: list[Ticket] = []
         for n, item in enumerate(items):
             estimate = item.estimate_h
@@ -340,15 +340,6 @@ def _create(
             text = f"---\n{dump(to_node(frontmatter))}---\n\n{_body(item)}"
             file_name = f"{ids[n]}-{slugify(item.title)}.md"
             tickets.append(parse_ticket(text, file_name))  # every TicketMeta rule, first
-            files.append((file_name, text))
-        folder.mkdir(exist_ok=True)
-        written: list[Path] = []
-        try:
-            for file_name, text in files:
-                write_atomic(folder / file_name, text)
-                written.append(folder / file_name)
-        except OSError:
-            for path in written:
-                path.unlink(missing_ok=True)
-            raise
+            files[file_name] = text
+        add_ticket_files(project, files, projects_dir=projects_dir)
     return tickets

@@ -169,6 +169,47 @@ def test_each_way_of_patching_a_shared_module_fails(tmp_path: Path) -> None:
     ]
 
 
+# Who opens a project's plan (scripts/check_plan_access.py, run by `just lint`).
+
+
+def test_no_code_opens_a_plan_by_its_path() -> None:
+    assert _script("check_plan_access").violations(TESTS_DIR.parents[1]) == []
+
+
+def test_each_way_of_opening_a_plan_by_its_path_fails(tmp_path: Path) -> None:
+    services = tmp_path / "daemon" / "src" / "spoolhq" / "services"
+    code = (
+        "from spoolhq.services.projects.errors import FILE_NAME\n"
+        "from spoolhq.services.projects.folders import project_dir\n"
+        'SPEC = "CONTEXT.md"\n'
+        "def use(projects_dir, name, folder, tickets, settings):\n"
+        "    settings.projects_dir / name\n"
+        "    folder / FILE_NAME\n"
+        "    folder / SPEC\n"
+        '    folder / "tickets"\n'
+        '    folder.joinpath("tickets/T01-a.md")\n'
+        "    tickets.find_ticket_file(name)\n"
+        '    folder / "plan.json"\n'  # run data: fine
+    )
+    for package in ("projects", "tickets", "planner"):
+        (services / package).mkdir(parents=True)
+        (services / package / "x.py").write_text(code, encoding="utf-8")
+    found = _script("check_plan_access").violations(tmp_path)
+    by_path = "opens the plan's {} by its path"
+    assert [line.removeprefix("daemon/src/spoolhq/services/") for line in sorted(found)] == sorted(
+        [
+            "tickets/x.py:2: uses project_dir",
+            "planner/x.py:2: uses project_dir",
+            "planner/x.py:5: joins a path onto the projects folder",
+            f"planner/x.py:6: {by_path.format('project.yaml')}",
+            f"planner/x.py:7: {by_path.format('CONTEXT.md')}",
+            f"planner/x.py:8: {by_path.format('tickets')}",
+            f"planner/x.py:9: {by_path.format('tickets/T01-a.md')}",
+            "planner/x.py:10: uses find_ticket_file",
+        ]
+    )
+
+
 # Plan.md and docs/plan/ (scripts/check_plan.py, run by `just lint`).
 
 

@@ -8,7 +8,7 @@ runs, which names the ticket and run, and covers a paused run that holds no thre
 from pathlib import Path
 
 from spoolhq.core.daemon_lock import DaemonLock, LockHeld, acquire_lock, holder
-from spoolhq.services.projects import project_dir
+from spoolhq.services.projects import run_data_dir
 from spoolhq.services.runloop.model import NotFoundError, RunActiveError, RunLoopError
 from spoolhq.services.runs import RunRegistry
 
@@ -24,7 +24,7 @@ def refuse_deleted(registry: RunRegistry, project: str, projects_dir: Path) -> N
     it under the lock it records that work with, which the deletion takes to look for it."""
     if registry.held(project):
         raise RunLoopError(f"'{project}' is being deleted")
-    if not project_dir(project, projects_dir).is_dir():
+    if not run_data_dir(project, projects_dir).is_dir():
         raise NotFoundError(f"no project '{project}'")
 
 

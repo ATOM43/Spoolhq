@@ -10,9 +10,9 @@ from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.planner.checks import declared_gates
 from spoolhq.services.planner.criteria import ticket_unanchored
 from spoolhq.services.planner.model import PlanInvalid, PlannerError
-from spoolhq.services.planner.store import plan_problems, replace_all, waiting_stack
+from spoolhq.services.planner.store import plan_problems, waiting_stack
 from spoolhq.services.planner.ui_commit import COMMITTED, check_ui, commit_ui
-from spoolhq.services.projects import Project, ProjectError, load_project, project_dir
+from spoolhq.services.projects import Project, ProjectError, load_project, run_data_dir
 from spoolhq.services.scheduler import (
     SchedulerError,
     TicketLockedError,
@@ -20,7 +20,14 @@ from spoolhq.services.scheduler import (
     ticket_files_lock,
 )
 from spoolhq.services.stack import STACK_FILE, apply_stack
-from spoolhq.services.tickets import TicketError, list_tickets, render_ticket, tickets_dir
+from spoolhq.services.tickets import (
+    TicketError,
+    list_tickets,
+    project_run_data,
+    render_ticket,
+    replace_all,
+    ticket_path,
+)
 from spoolhq.services.tickets.errors import source_name
 
 logger = logging.getLogger(__name__)
@@ -42,7 +49,7 @@ def approve_plan(
     ``ticket_files_lock``.
     """
     try:
-        with ticket_files_lock(tickets_dir(project, projects_dir=projects_dir).parent):
+        with ticket_files_lock(project_run_data(project, projects_dir=projects_dir)):
             # Read under the lock: applying a template writes the settings back.
             settings = load_project(project, projects_dir=projects_dir)
             return _approve(project, settings, projects_dir, report)
@@ -53,7 +60,7 @@ def approve_plan(
 def _approve(
     project: str, settings: Project, projects_dir: Path, report: Callable[[str], None]
 ) -> tuple[str, ...]:
-    workspace = project_dir(project, projects_dir)
+    workspace = run_data_dir(project, projects_dir)
     waiting = waiting_stack(settings, workspace)
     if waiting is not None:
         settings = waiting.stack.settings
@@ -80,13 +87,13 @@ def _approve(
         raise PlannerError(waiting.problem)
     if ui.spec is not None:
         commit_ui(settings, workspace, ui.spec, report)
-    folder = tickets_dir(project, projects_dir=projects_dir)
     writes: dict[Path, str] = {}
     for ticket in drafts:
         ticket.meta.status = "ready"
         # Recomputed so the flag on the approved ticket reflects the user's edits.
         ticket.meta.unanchored_criteria = ticket_unanchored(ticket)
-        writes[folder / ticket.file_name] = render_ticket(ticket)
+        path = ticket_path(project, ticket.file_name, projects_dir=projects_dir)
+        writes[path] = render_ticket(ticket)
     applied = (
         apply_stack(waiting.stack, setup_ticket=waiting.setup, projects_dir=projects_dir)
         if waiting

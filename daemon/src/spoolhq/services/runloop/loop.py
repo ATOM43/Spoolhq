@@ -17,7 +17,7 @@ from pathlib import Path
 from spoolhq.services.gates import run_gates
 from spoolhq.services.git import GitError, Worktree, WorktreeManager, ensure_clean
 from spoolhq.services.git import ensure_no_operation_in_progress as ensure_no_operation
-from spoolhq.services.projects import NO_TEST_COMMAND, Project, load_project, project_dir
+from spoolhq.services.projects import NO_TEST_COMMAND, Project, load_project, run_data_dir
 from spoolhq.services.runloop import (
     approval,
     details,
@@ -104,7 +104,7 @@ class RunLoop:
     # --- helpers ----------------------------------------------------------------------
 
     def _project(self, project: str) -> tuple[Project, Path, RunLog]:
-        workspace = project_dir(project, self.projects_dir) if project else Path()
+        workspace = run_data_dir(project, self.projects_dir) if project else Path()
         if not project or not workspace.is_dir():
             raise NotFoundError(f"no project '{project}'")
         with user_errors():
@@ -162,7 +162,7 @@ class RunLoop:
 
     def _listing(self, project: str) -> TicketListing:
         """Every ticket, read under the lock, so never a plan that is half written."""
-        with ticket_files_lock(project_dir(project, self.projects_dir)):
+        with ticket_files_lock(run_data_dir(project, self.projects_dir)):
             return list_tickets(project, projects_dir=self.projects_dir)
 
     def _pick(self, project: str, ticket_id: str | None) -> Ticket | None:

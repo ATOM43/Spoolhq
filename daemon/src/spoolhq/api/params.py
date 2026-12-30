@@ -8,7 +8,7 @@ from fastapi import Header, Path, Request
 
 from spoolhq.api.errors import ApiError
 from spoolhq.core.config import Settings
-from spoolhq.services.projects import project_dir
+from spoolhq.services.projects import is_project, run_data_dir
 from spoolhq.services.runs import RunLog, RunRegistry
 
 ProjectName = Annotated[
@@ -24,13 +24,13 @@ def settings(request: Request) -> Settings:
 
 
 def workspace(request: Request, name: str) -> PathLike:
-    """The project's folder; 404 unless it is a workspace (it has a ``project.yaml``)
+    """The project's run data; 404 unless it is a workspace (it has a ``project.yaml``)
     that isn't being deleted."""
-    folder = project_dir(name, settings(request).projects_dir)
+    projects_dir = settings(request).projects_dir
     registry: RunRegistry = request.app.state.runs
-    if registry.gone(name) or not (folder / "project.yaml").is_file():
+    if registry.gone(name) or not is_project(name, projects_dir):
         raise ApiError(404, "not_found", f"no project {name!r}")
-    return folder
+    return run_data_dir(name, projects_dir)
 
 
 def run_log(request: Request, name: str) -> RunLog:

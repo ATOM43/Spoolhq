@@ -16,12 +16,11 @@ from spoolhq.services.planner.store import (
     UNMATCHED,
     WARNINGS,
     recorded_hashes,
-    sha256,
+    source_hash,
 )
 from spoolhq.services.projects import Commands
 from spoolhq.services.scheduler import PlanProblem
 from spoolhq.services.tickets import Ticket
-from spoolhq.services.tickets.errors import TICKETS_DIR
 
 SMALL_TICKET_LINES = 200
 SMALL_TICKET_H = 4
@@ -101,15 +100,7 @@ def _stored(
 def _unedited(drafts: Sequence[Ticket], workspace: Path) -> set[str]:
     """The drafts that are still as the planner wrote them."""
     recorded = recorded_hashes(workspace)
-    found = set()
-    for ticket in drafts:
-        try:
-            current = sha256((workspace / TICKETS_DIR / ticket.file_name).read_bytes())
-        except OSError:
-            continue
-        if recorded.get(ticket.id) == current:
-            found.add(ticket.id)
-    return found
+    return {ticket.id for ticket in drafts if recorded.get(ticket.id) == source_hash(ticket)}
 
 
 def _task_warnings(drafts: Sequence[Ticket], workspace: Path) -> list[PlanProblem]:

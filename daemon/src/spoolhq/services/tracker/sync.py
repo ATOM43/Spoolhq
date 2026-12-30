@@ -21,7 +21,7 @@ from typing import Literal, cast
 
 import httpx
 
-from spoolhq.services.projects import ProjectError, load_project, project_dir
+from spoolhq.services.projects import ProjectError, load_project, run_data_dir
 from spoolhq.services.projects.model import Tracker
 from spoolhq.services.runs import EventKind, Run, RunKind, RunLog, RunRegistry, outbox
 from spoolhq.services.runs.db import utc_now
@@ -156,7 +156,7 @@ class TrackerSync:
             return None
 
     def _run_log(self, project: str) -> RunLog:
-        return self.registry.open(project_dir(project, projects_dir=self.projects_dir)).run_log
+        return self.registry.open(run_data_dir(project, projects_dir=self.projects_dir)).run_log
 
     def tick(self, project: str) -> int:
         """Queue what changed, then send what is due; returns how many were sent."""
@@ -320,7 +320,7 @@ class TrackerSync:
 
     def _write_ref(self, project: str, ticket_id: str, ref: str) -> None:
         """Store the task's ref in the ticket, under the ticket locks, through the store."""
-        workspace = project_dir(project, projects_dir=self.projects_dir)
+        workspace = run_data_dir(project, projects_dir=self.projects_dir)
         with ticket_files_lock(workspace):
             ticket = load_ticket(project, ticket_id, projects_dir=self.projects_dir)
             ticket.meta.tracker_ref = ref

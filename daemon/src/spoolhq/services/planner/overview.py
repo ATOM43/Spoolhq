@@ -23,7 +23,7 @@ from spoolhq.services.planner.store import (
 )
 from spoolhq.services.planner.ui_commit import UiCommit, check_ui
 from spoolhq.services.planner.ui_spec_view import ui_spec_warning
-from spoolhq.services.projects import Project, load_project, project_dir
+from spoolhq.services.projects import Project, load_project, run_data_dir
 from spoolhq.services.scheduler import InputProblem, PlanProblem, input_problems
 from spoolhq.services.stack import PlannedStack
 from spoolhq.services.tickets import Ticket, list_tickets
@@ -92,7 +92,7 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
     invalid ``project.yaml``."""
     listing = list_tickets(project, projects_dir=projects_dir)
     settings = load_project(project, projects_dir=projects_dir)
-    workspace = project_dir(project, projects_dir)
+    workspace = run_data_dir(project, projects_dir)
     drafts = [ticket for ticket in listing.tickets if ticket.meta.status == "draft"]
     waiting = waiting_stack(settings, workspace) if drafts else None
     if waiting is not None:

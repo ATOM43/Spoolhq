@@ -24,7 +24,7 @@ from spoolhq.services.context import (
 )
 from spoolhq.services.gates import CaseError, case_path, excerpt_summary, fit_excerpts
 from spoolhq.services.git import conflict_files, run_git
-from spoolhq.services.projects import Project, has_spec
+from spoolhq.services.projects import Project, spec_text
 from spoolhq.services.runloop.acceptance import worktree_cases
 from spoolhq.services.runloop.artifacts import item_result
 from spoolhq.services.runloop.commands import agent_commands
@@ -46,7 +46,6 @@ from spoolhq.services.runs import (
 from spoolhq.services.tickets import list_tickets
 
 PROMPTS_DIR = "prompts"
-CONTEXT_FILE = "CONTEXT.md"
 
 
 def code_map(ctx: RunContext) -> str | None:
@@ -79,10 +78,6 @@ def folder_code_map(project: Project, workspace: Path, folder: Path | None = Non
         return None
     built = refresh(folder or project.repo_path, workspace)
     return built.text if built else None
-
-
-def _read(path: Path) -> str | None:
-    return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
 
 
 def _review_notes(reviewed: dict[str, Any]) -> tuple[ReviewNote, ...]:
@@ -275,9 +270,7 @@ def implementer_prompt(ctx: RunContext, attempt: Attempt, *, network: bool) -> s
             note=None if previous else _unread(ctx).get("user_note"),
         ),
         # A blank or starter CONTEXT.md is no spec: its section is left out.
-        spec=_read(ctx.workspace / CONTEXT_FILE)
-        if has_spec(ctx.project.name, projects_dir=ctx.projects_dir)
-        else None,
+        spec=spec_text(ctx.project.name, projects_dir=ctx.projects_dir),
         repo_docs=read_repo_docs(repo, ctx.project.context.decisions_lines, ctx.notes_home),
         commands=ctx.project.commands.for_implementer(network=network),
         offline=not network,

@@ -256,20 +256,20 @@ def edit_command(project: ProjectArg, ticket_id: TicketIdArg) -> None:
                 if typer.confirm("The ticket is invalid. Reopen the editor?", default=True):
                     continue
                 edit.restore()
-                fail(f"Restored the previous version of tickets/{edit.path.name}.")
+                fail(f"Restored the previous version of {edit.name}.")
             break
     except TicketError as exc:
         edit.restore()
         fail(f"error: {exc}")
     except (typer.Abort, KeyboardInterrupt):
         edit.restore()
-        typer.echo(f"Restored the previous version of tickets/{edit.path.name}.", err=True)
+        typer.echo(f"Restored the previous version of {edit.name}.", err=True)
         raise
 
     edit.finish()
     for warning in ticket.warnings:
         typer.echo(f"warning: {warning}", err=True)
-    typer.echo(f"Saved tickets/{edit.path.name}.")
+    typer.echo(f"Saved {edit.name}.")
 
 
 @tickets_app.command("set-status")

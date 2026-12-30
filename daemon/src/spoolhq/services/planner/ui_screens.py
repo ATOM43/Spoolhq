@@ -10,7 +10,7 @@ from pathlib import Path
 
 from spoolhq.services.git import GitError, branch_sha
 from spoolhq.services.planner.ui_commit import committed_ui, drafted_with_ui, read_draft_spec
-from spoolhq.services.projects import Project, load_project, project_dir
+from spoolhq.services.projects import Project, load_project, run_data_dir
 from spoolhq.services.scheduler import NewTicket, UiScreens
 from spoolhq.services.tickets import TicketMeta, list_tickets
 from spoolhq.services.uispec import (
@@ -67,7 +67,7 @@ def ui_screens(project: str, *, projects_dir: Path) -> UiScreens:
     settings = load_project(project, projects_dir=projects_dir)
     if not settings.context.ui_spec:
         return UiScreens(code="off", reason="The UI spec is turned off in the project's settings")
-    workspace = project_dir(project, projects_dir)
+    workspace = run_data_dir(project, projects_dir)
     tickets = list_tickets(project, projects_dir=projects_dir).tickets
     committed = drafted_with_ui(workspace, tickets) is None
     wrong: dict[str, str] = {}

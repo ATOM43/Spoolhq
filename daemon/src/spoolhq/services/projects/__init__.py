@@ -15,6 +15,14 @@ from spoolhq.services.projects.files import (
     read_with_etag,
     write_if_match,
 )
+from spoolhq.services.projects.folders import (
+    TICKETS_DIR,
+    hide_workspace,
+    is_name_taken,
+    is_project,
+    list_workspaces,
+    run_data_dir,
+)
 from spoolhq.services.projects.model import (
     DEFAULT_PROTECTED_PATHS,
     LOCKFILES,
@@ -30,23 +38,18 @@ from spoolhq.services.projects.model import (
     TemplateInfo,
     Tracker,
 )
+from spoolhq.services.projects.plan import Plan, has_spec, open_plan, plan_in, spec_text
 from spoolhq.services.projects.workspace import (
-    CONTEXT_FILE,
     InitResult,
-    has_spec,
     init_project,
-    list_workspaces,
     load_project,
     parse_project,
-    project_dir,
     project_repo,
     save_project,
-    spec_text,
     template_description,
 )
 
 __all__ = [
-    "CONTEXT_FILE",
     "EditConflict",
     "edit_lock",
     "etag_of",
@@ -66,20 +69,27 @@ __all__ = [
     "MANIFESTS",
     "MergePolicy",
     "NO_TEST_COMMAND",
+    "Plan",
     "Project",
     "Role",
     "RoleSettings",
     "ProjectError",
     "ProjectValidationError",
+    "TICKETS_DIR",
     "TemplateInfo",
     "Tracker",
     "has_spec",
+    "hide_workspace",
     "init_project",
+    "is_name_taken",
+    "is_project",
     "list_workspaces",
     "load_project",
+    "open_plan",
     "parse_project",
-    "project_dir",
+    "plan_in",
     "project_repo",
+    "run_data_dir",
     "save_project",
     "spec_text",
     "split_error",

@@ -1,0 +1,93 @@
+"""Changing ticket files: several at once, and one only if nobody changed it meanwhile."""
+
+from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
+
+from spoolhq.services.projects import edit_lock, etag_of
+from spoolhq.services.projects.yaml_io import write_atomic
+from spoolhq.services.tickets.errors import TicketError
+from spoolhq.services.tickets.store import Ticket, project_run_data, ticket_source, tickets_dir
+
+
+class TicketConflict(TicketError):
+    """The ticket changed since the client read it; it is left as it is."""
+
+    def __init__(self, etag: str, ticket: Ticket) -> None:
+        super().__init__("the file changed since you loaded it; reload and edit again")
+        self.etag = etag
+        self.ticket = ticket
+
+
+def ticket_with_etag(project: str, ticket_id: str, *, projects_dir: Path) -> tuple[Ticket, str]:
+    """The ticket and the ETag of the very bytes it was parsed from."""
+    source = ticket_source(project, ticket_id, projects_dir=projects_dir)
+    return source.parse(), etag_of(source.data)
+
+
+def change_if_match(
+    project: str, ticket_id: str, if_match: str, change: Callable[[], object], *, projects_dir: Path
+) -> str:
+    """Call ``change`` only if the ticket's ETag is ``if_match``, under the project's edit
+    lock; returns the new ETag. Raises TicketConflict when it differs."""
+    with edit_lock(project_run_data(project, projects_dir=projects_dir)):
+        source = ticket_source(project, ticket_id, projects_dir=projects_dir)
+        if if_match.strip() != etag_of(source.data):
+            raise TicketConflict(etag_of(source.data), source.parse())
+        change()
+        return etag_of(ticket_source(project, ticket_id, projects_dir=projects_dir).data)
+
+
+def ticket_path(project: str, file_name: str, *, projects_dir: Path) -> Path:
+    """Where the ticket file ``file_name`` is written: a key for ``replace_all``."""
+    return tickets_dir(project, projects_dir=projects_dir) / file_name
+
+
+def add_ticket_files(project: str, files: Mapping[str, str], *, projects_dir: Path) -> None:
+    """Write new ticket files (file name → text), all of them or none."""
+    folder = tickets_dir(project, projects_dir=projects_dir)
+    folder.mkdir(exist_ok=True)
+    written: list[Path] = []
+    try:
+        for file_name, text in files.items():
+            write_atomic(folder / file_name, text)
+            written.append(folder / file_name)
+    except OSError:
+        for path in written:
+            path.unlink(missing_ok=True)
+        raise
+
+
+def replace_all(writes: Mapping[Path, str], deletes: Sequence[Path]) -> None:
+    """Write and delete every file, or change nothing.
+
+    Each new text is staged as a hidden temp file next to its target (the tickets store
+    ignores hidden files); then the old files are moved aside and the staged ones
+    renamed into place. Any error restores the old files.
+    """
+    staged: dict[Path, Path] = {}
+    moved: dict[Path, Path] = {}
+    placed: list[Path] = []
+    try:
+        for target, text in writes.items():
+            temp = target.with_name(f".{target.name}.plan-tmp")
+            staged[target] = temp
+            temp.parent.mkdir(parents=True, exist_ok=True)
+            temp.write_text(text, encoding="utf-8", newline="\n")
+        for target in [*writes, *deletes]:
+            if target.exists() and target not in moved:
+                backup = target.with_name(f".{target.name}.plan-bak")
+                target.replace(backup)
+                moved[target] = backup
+        for target, temp in staged.items():
+            temp.replace(target)
+            placed.append(target)
+    except BaseException:
+        for target in placed:
+            target.unlink(missing_ok=True)
+        for target, backup in moved.items():
+            backup.replace(target)
+        for temp in staged.values():
+            temp.unlink(missing_ok=True)
+        raise
+    for backup in moved.values():
+        backup.unlink(missing_ok=True)

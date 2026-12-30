@@ -51,7 +51,8 @@ from spoolhq.services.projects import (
     NO_TEST_COMMAND,
     ProjectError,
     load_project,
-    project_dir,
+    plan_in,
+    run_data_dir,
 )
 from spoolhq.services.projects import template_description as stored_description
 from spoolhq.services.stack import PlannedStack, added_files, planner_files
@@ -72,7 +73,7 @@ def _no_retry() -> None:
 
 def read_spec(workspace: Path) -> str:
     try:
-        return (workspace / SPEC_FILE).read_text(encoding="utf-8")
+        return plan_in(workspace).spec_text()
     except FileNotFoundError:
         raise PlannerError(f"no {SPEC_FILE} in {workspace}: write the spec there first") from None
     except (OSError, UnicodeDecodeError) as exc:
@@ -83,7 +84,7 @@ def _kept_setup(project: str, projects_dir: Path, existing: Existing) -> str | N
     """The last plan's setup ticket for the same new stack, if the user edited it: it stays,
     so the new plan gets no second one."""
     settings = load_project(project, projects_dir=projects_dir)
-    waiting = waiting_stack(settings, project_dir(project, projects_dir))
+    waiting = waiting_stack(settings, run_data_dir(project, projects_dir))
     kept = {ticket.id for ticket in existing.kept}
     return waiting.setup if waiting and waiting.setup in kept else None
 
@@ -128,7 +129,7 @@ def generate_plan(
             template_description = stored_description(project, projects_dir=projects_dir)
     except ProjectError as exc:
         raise PlannerError(str(exc)) from exc
-    workspace = project_dir(project, projects_dir)
+    workspace = run_data_dir(project, projects_dir)
     spec = read_spec(workspace)
     existing = load_existing(project, projects_dir=projects_dir)
     test_command = settings.commands.test

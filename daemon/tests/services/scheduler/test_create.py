@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from spoolhq.services.scheduler import DraftTicket, TicketEditError, create_tickets
-from spoolhq.services.scheduler import create as create_module
+from spoolhq.services.tickets import files as ticket_files
 from spoolhq.services.tickets import list_tickets
 
 
@@ -76,7 +76,7 @@ def test_a_failed_write_removes_the_files_already_written(
     workspace: Path, projects_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     fill(workspace, 1)
-    real = create_module.write_atomic
+    real = ticket_files.write_atomic
     calls: list[Path] = []
 
     def flaky(path: Path, text: str) -> None:
@@ -85,7 +85,7 @@ def test_a_failed_write_removes_the_files_already_written(
             raise OSError("disk full")
         real(path, text)
 
-    monkeypatch.setattr(create_module, "write_atomic", flaky)
+    monkeypatch.setattr(ticket_files, "write_atomic", flaky)
     with pytest.raises(OSError, match="disk full"):
         create_tickets("demo", [draft("D1", "a"), draft("D2", "b")], projects_dir=projects_dir)
     assert names(workspace) == ["T01-t.md"]

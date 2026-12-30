@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from spoolhq.services.planner import UI_SPEC_FILE, generated_at
-from spoolhq.services.projects import load_project, project_dir, read_with_etag, write_if_match
+from spoolhq.services.projects import load_project, read_with_etag, run_data_dir, write_if_match
 from spoolhq.services.projects.yaml_io import write_atomic
 from spoolhq.services.runloop.model import NotFoundError, RunLoopError, user_errors
 from spoolhq.services.runloop.planning import PLANNING, PlanJobs
@@ -72,7 +72,7 @@ def _path(plans: PlanJobs, project: str) -> Path:
         settings = load_project(project, projects_dir=plans.projects_dir)
     if not settings.context.ui_spec:
         raise NotFoundError(f"the UI spec is turned off for '{project}'")
-    return project_dir(project, plans.projects_dir) / UI_SPEC_FILE
+    return run_data_dir(project, plans.projects_dir) / UI_SPEC_FILE
 
 
 def _file_problem(data: bytes) -> str | None:
@@ -94,7 +94,7 @@ def _approved(plans: PlanJobs, project: str) -> str | None:
     last = plans.latest(project)
     if last is None or last.run.status is RunStatus.DONE:
         return APPROVED
-    written = generated_at(project_dir(project, plans.projects_dir))
+    written = generated_at(run_data_dir(project, plans.projects_dir))
     later = written is None or _time(last.run.started_at) >= _time(written)
     return None if later else APPROVED
 

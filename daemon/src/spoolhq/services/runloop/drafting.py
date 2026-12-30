@@ -19,7 +19,7 @@ from typing import Any, Literal
 from spoolhq.services.agents import AgentRunner, Outcome
 from spoolhq.services.endpoints.resolve import role_problem
 from spoolhq.services.planner import Draft, DraftResult, PlannerError, draft_tickets
-from spoolhq.services.projects import Project, load_project, project_dir
+from spoolhq.services.projects import Project, load_project, run_data_dir
 from spoolhq.services.runloop.lock import refuse_deleted
 from spoolhq.services.runloop.loop import RunLoop
 from spoolhq.services.runloop.model import NotFoundError, RunActiveError, RunLoopError, user_errors
@@ -85,7 +85,7 @@ class DraftJobs:
 
     def start(self, project: str, request: str) -> DraftJob:
         """Start drafting tickets for ``request``; RunLoopError with the reason if it can't."""
-        workspace = project_dir(project, self.projects_dir) if project else Path()
+        workspace = run_data_dir(project, self.projects_dir) if project else Path()
         if not project or not workspace.is_dir():
             raise NotFoundError(f"no project '{project}'")
         with user_errors():
@@ -138,7 +138,7 @@ class DraftJobs:
             append_transcript(attempt, message)
 
         try:
-            workspace = project_dir(job.project, self.projects_dir)
+            workspace = run_data_dir(job.project, self.projects_dir)
             result = draft_tickets(
                 job.project,
                 request,

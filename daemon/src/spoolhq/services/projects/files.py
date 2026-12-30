@@ -42,14 +42,22 @@ def edit_lock(workspace: Path) -> threading.Lock:
         return _locks.setdefault(workspace.resolve(), threading.Lock())
 
 
-def write_if_match(workspace: Path, path: Path, if_match: str, write: Callable[[], object]) -> str:
-    """Call ``write`` only if ``path``'s ETag is ``if_match``; returns the new ETag.
+def write_if_match(
+    workspace: Path,
+    source: Path | Callable[[], bytes],
+    if_match: str,
+    write: Callable[[], object],
+) -> str:
+    """Call ``write`` only if the ETag of ``source``, a file or what reads one, is
+    ``if_match``; returns the new ETag.
 
     Raises EditConflict (with the current ETag and bytes) when it differs.
     """
+    read = source.read_bytes if isinstance(source, Path) else source
     with edit_lock(workspace):
-        data, current = read_with_etag(path)
+        data = read()
+        current = etag_of(data)
         if if_match.strip() != current:
             raise EditConflict(current, data)
         write()
-        return read_with_etag(path)[1]
+        return etag_of(read())

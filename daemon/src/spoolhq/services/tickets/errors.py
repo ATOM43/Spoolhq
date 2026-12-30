@@ -1,6 +1,6 @@
 """Ticket errors, in the ``project.yaml`` style: ``tickets/<file>: <field>: <message>``."""
 
-TICKETS_DIR = "tickets"
+from spoolhq.services.projects import TICKETS_DIR as TICKETS_DIR
 
 
 class TicketError(Exception):

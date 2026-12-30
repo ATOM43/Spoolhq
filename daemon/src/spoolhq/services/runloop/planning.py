@@ -39,7 +39,7 @@ from spoolhq.services.planner import (
     read_spec,
     read_ui_spec,
 )
-from spoolhq.services.projects import Project, load_project, project_dir
+from spoolhq.services.projects import Project, load_project, run_data_dir
 from spoolhq.services.runloop.acceptance import author_plan, cases_to_write
 from spoolhq.services.runloop.lock import refuse_deleted
 from spoolhq.services.runloop.model import (
@@ -146,7 +146,7 @@ class PlanJobs:
         self._closing = False
 
     def _workspace(self, project: str) -> Path:
-        workspace = project_dir(project, self.projects_dir) if project else Path()
+        workspace = run_data_dir(project, self.projects_dir) if project else Path()
         if not project or not workspace.is_dir():
             raise NotFoundError(f"no project '{project}'")
         return workspace
@@ -234,7 +234,7 @@ class PlanJobs:
                     steps.end("skipped" if chosen.reused else "passed", chosen.reused)
             if error is None:
                 steps.start("code_map")
-                code_map = folder_code_map(settings, project_dir(project, self.projects_dir))
+                code_map = folder_code_map(settings, run_data_dir(project, self.projects_dir))
                 steps.end("passed" if code_map else "skipped")
             if error is None and not cancel.is_set():
                 steps.start("ui_spec", running=settings.context.ui_spec)

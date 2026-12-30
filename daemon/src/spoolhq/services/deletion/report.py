@@ -15,8 +15,8 @@ from spoolhq.services.projects import (
     ProjectError,
     list_workspaces,
     load_project,
-    project_dir,
     project_repo,
+    run_data_dir,
 )
 from spoolhq.services.runs import RunLog, RunLogError, recorded_kept
 from spoolhq.services.tickets import list_tickets
@@ -99,7 +99,7 @@ def repo_problem(name: str, folders: Folders) -> str | None:
         repo = load_project(name, projects_dir=folders.projects_dir).repo_path
     except ProjectError as exc:
         return f"The project's settings have a problem: {str(exc).splitlines()[0]}"
-    if problem := _run_log_problem(project_dir(name, folders.projects_dir)):
+    if problem := _run_log_problem(run_data_dir(name, folders.projects_dir)):
         return problem
     return folder_problem(name, repo, folders)
 
@@ -194,7 +194,7 @@ def own_kept(name: str, repo: Path | None, folders: Folders) -> dict[str, str]:
         there = kept_refs(repo)
         if not there or not is_shared(name, repo, folders):
             return there
-        log = RunLog.open_read_only(project_dir(name, folders.projects_dir))
+        log = RunLog.open_read_only(run_data_dir(name, folders.projects_dir))
         try:
             return {w.ref: w.commit for w in recorded_kept(log) if there.get(w.ref) == w.commit}
         finally:
@@ -213,7 +213,7 @@ def report(name: str, folders: Folders) -> DeletionReport:
     )
     return DeletionReport(
         name=name,
-        workspace=project_dir(name, folders.projects_dir),
+        workspace=run_data_dir(name, folders.projects_dir),
         repo=repo,
         tickets=len(listing.tickets) + len(listing.invalid),
         worktrees=len(trees),

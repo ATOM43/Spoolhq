@@ -4,7 +4,7 @@ recovery would adopt shows as a create."""
 
 from pathlib import Path
 
-from spoolhq.services.projects import ProjectError, load_project, project_dir
+from spoolhq.services.projects import ProjectError, load_project, run_data_dir
 from spoolhq.services.runs import RunKind, RunLog, RunLogError, outbox
 from spoolhq.services.tickets import list_tickets
 from spoolhq.services.tracker.base import task_name
@@ -23,7 +23,7 @@ def push_plan(project: str, *, projects_dir: Path) -> list[str]:
         verb = f"update {ref}" if ref else "create"
         lines.append(f"{verb}: {task_name(ticket)} (status: {status})")
     try:
-        run_log = RunLog.open_read_only(project_dir(project, projects_dir=projects_dir))
+        run_log = RunLog.open_read_only(run_data_dir(project, projects_dir=projects_dir))
     except (FileNotFoundError, RunLogError):
         return lines  # no run history yet (or not upgraded by the daemon): no comments
     with run_log:

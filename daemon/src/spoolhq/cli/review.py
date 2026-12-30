@@ -26,7 +26,7 @@ from spoolhq.services.git import (
     run_git,
 )
 from spoolhq.services.notes import notes_home
-from spoolhq.services.projects import Project, ProjectError, load_project, project_dir, spec_text
+from spoolhq.services.projects import Project, ProjectError, load_project, run_data_dir, spec_text
 from spoolhq.services.review import (
     ItemVerdict,
     ProductProblem,
@@ -130,7 +130,7 @@ def review_command(
     except (DirtyRepoError, GitError) as exc:
         fail(f"error: {exc}")
 
-    ticket = _judged(ticket, project_settings, project_dir(project, projects_dir), folder)
+    ticket = _judged(ticket, project_settings, run_data_dir(project, projects_dir), folder)
     done_when = tuple(item.text for item in ticket.done_when)
     commands = project_settings.commands.model_dump()
     # Without a gate run, every item a gate checks is unchecked; which items are the
@@ -166,7 +166,7 @@ def review_command(
             base=start_sha,
             changed=changed_files,
             home=home,
-            code_map=folder_code_map(project_settings, project_dir(project, projects_dir), folder),
+            code_map=folder_code_map(project_settings, run_data_dir(project, projects_dir), folder),
         ),
     )
     try:
@@ -174,7 +174,7 @@ def review_command(
             inputs,
             make_runner(project_settings),
             home=home_dir(),
-            override_dir=project_dir(project, projects_dir) / PROMPTS_DIR,
+            override_dir=run_data_dir(project, projects_dir) / PROMPTS_DIR,
             cancel=threading.Event(),
         )
     except (ValueError, BackendUnavailableError) as exc:  # PolicyError is a ValueError

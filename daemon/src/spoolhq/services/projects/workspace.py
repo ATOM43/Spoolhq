@@ -22,15 +22,14 @@ from spoolhq.services.projects.errors import (
     ProjectValidationError,
     format_errors,
 )
+from spoolhq.services.projects.folders import CONTEXT_FILE, project_dir
 from spoolhq.services.projects.model import (
     FOLDER_NAME_CONTEXT,
     SKIP_REPO_CONTEXT,
-    SLUG_RE,
-    SLUG_RULE,
     Project,
 )
+from spoolhq.services.projects.plan import CONTEXT_TEMPLATE
 
-CONTEXT_FILE = "CONTEXT.md"
 # The applied template's description, which the planner reads (docs/templates.md).
 TEMPLATE_FILE = "TEMPLATE.md"
 WORKSPACE_DIRS = ("tickets", "runs")
@@ -43,29 +42,6 @@ COMMANDS_COMMENT = (
 )
 TEMPLATE_COMMANDS_COMMENT = "From the template's spoolhq-template.yaml."
 
-CONTEXT_TEMPLATE = """\
-# {name}
-
-The spec for this project. SpoolHQ's planner reads this file to draft the tickets.
-
-## Objective
-
-What to build, and why, in a few sentences.
-
-## Background
-
-What exists already, who it is for, and anything the reader needs to know first.
-
-## Requirements
-
-- What it must do.
-- Constraints: stack, platforms, performance, security.
-
-## Deliverables
-
-- What is handed over when the work is done (code, docs, tests, releases).
-"""
-
 
 @dataclass(frozen=True)
 class InitResult:
@@ -73,31 +49,6 @@ class InitResult:
     path: Path
     missing_notes: list[str]
     """Code-facing notes the repository does not have (SpoolHQ never writes them)."""
-
-
-def project_dir(name: str, projects_dir: Path) -> Path:
-    """The workspace folder for ``name``, refusing names that are not slugs."""
-    if not SLUG_RE.fullmatch(name):
-        raise ProjectError(f"invalid project name {name!r}: {SLUG_RULE}")
-    return projects_dir / name
-
-
-def list_workspaces(projects_dir: Path) -> list[Path]:
-    """Every project workspace in ``projects_dir``, sorted by name.
-
-    A workspace is a folder with a slug name and a ``project.yaml``; staging folders
-    left by an interrupted ``init_project`` and stray files are skipped.
-    """
-    if not projects_dir.is_dir():
-        return []
-    return sorted(
-        (
-            path
-            for path in projects_dir.iterdir()
-            if SLUG_RE.fullmatch(path.name) and path.is_dir() and (path / FILE_NAME).is_file()
-        ),
-        key=lambda path: path.name,
-    )
 
 
 def _validate(
@@ -114,22 +65,6 @@ def _validate(
         return Project.model_validate(yaml_io.to_plain(data), context=context)
     except ValidationError as exc:
         raise ProjectValidationError(format_errors(exc, Project, prefix=prefix)) from exc
-
-
-def has_spec(name: str, *, projects_dir: Path) -> bool:
-    """``CONTEXT.md`` holds a spec: it isn't blank, and isn't the starter ``init`` wrote."""
-    return spec_text(name, projects_dir=projects_dir) is not None
-
-
-def spec_text(name: str, *, projects_dir: Path) -> str | None:
-    """The project's spec, whole; None when ``has_spec`` is false."""
-    try:
-        text = (project_dir(name, projects_dir) / CONTEXT_FILE).read_text(
-            encoding="utf-8", errors="replace"
-        )
-    except OSError:
-        return None
-    return None if text.strip() in ("", CONTEXT_TEMPLATE.format(name=name).strip()) else text
 
 
 def parse_project(name: str, data: Any) -> Project:

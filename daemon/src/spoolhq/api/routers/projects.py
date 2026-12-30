@@ -36,22 +36,21 @@ from spoolhq.services.creation import CreationError, CreationJobs
 from spoolhq.services.endpoints.resolve import needs_model
 from spoolhq.services.gates import Unsandboxed, try_command
 from spoolhq.services.projects import (
-    CONTEXT_FILE,
     NO_TEST_COMMAND,
     EditConflict,
     Project,
     ProjectError,
     ProjectValidationError,
+    etag_of,
     has_spec,
     list_workspaces,
     load_project,
     parse_project,
-    read_with_etag,
+    plan_in,
     save_project,
     split_error,
     write_if_match,
 )
-from spoolhq.services.projects.yaml_io import write_atomic
 from spoolhq.services.runloop import RunLoop, RunLoopError
 from spoolhq.services.runs import (
     RunLogError,
@@ -80,7 +79,7 @@ def _load(
         field, message = split_error(exc.errors[0])
     except ProjectError as exc:
         field, message = None, str(exc).removeprefix("project.yaml: ")  # the app adds it
-    return None, SettingsProblem(file=str(folder / "project.yaml"), field=field, message=message)
+    return None, SettingsProblem(file=plan_in(folder).settings_place, field=field, message=message)
 
 
 def _creating(request: Request, name: str) -> ProjectSummary | None:
@@ -261,8 +260,8 @@ def _settings_data(name: str, request: Request) -> dict[str, Any]:
 
 @router.get("/{name}/settings")
 def get_settings(name: ProjectName, request: Request, response: Response) -> SettingsFile:
-    path = workspace(request, name) / "project.yaml"
-    response.headers["ETag"] = read_with_etag(path)[1]
+    plan = plan_in(workspace(request, name))
+    response.headers["ETag"] = etag_of(plan.read_settings())
     return SettingsFile(settings=_settings_data(name, request))
 
 
@@ -281,7 +280,7 @@ def put_settings(
         try:
             response.headers["ETag"] = write_if_match(
                 folder,
-                folder / "project.yaml",
+                plan_in(folder).read_settings,
                 expected,
                 lambda: save_project(project, projects_dir=settings(request).projects_dir),
             )
@@ -294,8 +293,8 @@ def put_settings(
 
 @router.get("/{name}/spec")
 def get_spec(name: ProjectName, request: Request, response: Response) -> SpecFile:
-    data, etag = read_with_etag(workspace(request, name) / CONTEXT_FILE)
-    response.headers["ETag"] = etag
+    data = plan_in(workspace(request, name)).read_spec()
+    response.headers["ETag"] = etag_of(data)
     return SpecFile(content=data.decode("utf-8", errors="replace"))
 
 
@@ -308,10 +307,13 @@ def put_spec(
     if_match: IfMatch = None,
 ) -> SpecFile:
     folder = workspace(request, name)
-    path = folder / CONTEXT_FILE
+    plan = plan_in(folder)
     try:
         response.headers["ETag"] = write_if_match(
-            folder, path, require_if_match(if_match), lambda: write_atomic(path, body.content)
+            folder,
+            plan.read_spec,
+            require_if_match(if_match),
+            lambda: plan.write_spec(body.content),
         )
     except EditConflict as exc:
         current = SpecFile(content=exc.data.decode("utf-8", errors="replace"))

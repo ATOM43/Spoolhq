@@ -32,7 +32,7 @@ from spoolhq.services.planner import (
     unvalidated_warning,
     waiting_stack,
 )
-from spoolhq.services.projects import ProjectError, load_project, project_dir
+from spoolhq.services.projects import ProjectError, load_project, run_data_dir
 from spoolhq.services.runloop import author_plan, cases_to_write, ensure_ui_spec
 from spoolhq.services.scheduler import (
     WHAT_TO_DO,
@@ -152,7 +152,7 @@ def _setup_lines(project: str, verb: str) -> list[str]:
     """What the draft plan sets a new stack up with, and the ticket that does it."""
     projects_dir = settings().projects_dir
     loaded = load_project(project, projects_dir=projects_dir)
-    waiting = waiting_stack(loaded, project_dir(project, projects_dir))
+    waiting = waiting_stack(loaded, run_data_dir(project, projects_dir))
     if waiting is None or waiting.setup is None or waiting.stack.choice.stack is None:
         return []
     new = waiting.stack.choice.stack
@@ -183,7 +183,7 @@ def _problem_lines(project: str, listing: TicketListing) -> list[str]:
     projects_dir = settings().projects_dir
     try:
         loaded = load_project(project, projects_dir=projects_dir)
-        if waiting := waiting_stack(loaded, project_dir(project, projects_dir)):
+        if waiting := waiting_stack(loaded, run_data_dir(project, projects_dir)):
             loaded = waiting.stack.settings
     except ProjectError as exc:
         fail(f"error: {exc}")
@@ -193,7 +193,7 @@ def _problem_lines(project: str, listing: TicketListing) -> list[str]:
     problems += [problem.message for problem in check_problems(listing.tickets, gates, home)]
     if waiting is not None and waiting.problem:
         problems.append(waiting.problem)
-    workspace = project_dir(project, projects_dir)
+    workspace = run_data_dir(project, projects_dir)
     ui = check_ui(loaded, workspace, listing.tickets)
     problems += [problem.message for problem in ui.problems]
     warnings = (
@@ -400,7 +400,7 @@ def approve_command(
     projects_dir = settings().projects_dir
     try:
         loaded = load_project(project, projects_dir=projects_dir)
-        waiting = waiting_stack(loaded, project_dir(project, projects_dir))
+        waiting = waiting_stack(loaded, run_data_dir(project, projects_dir))
         if missing := _missing(project):
             typer.echo("\n".join(missing), err=True)
             typer.echo("A ticket whose files are missing won't start.", err=True)
@@ -424,7 +424,7 @@ def approve_command(
     typer.echo(f"writing acceptance cases for {len(tickets)} tickets…", err=True)
     done = author_plan(
         load_project(project, projects_dir=projects_dir),
-        project_dir(project, projects_dir),
+        run_data_dir(project, projects_dir),
         tickets,
         make_runner(project),
         home_dir(),

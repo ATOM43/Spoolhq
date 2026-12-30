@@ -45,7 +45,7 @@ from spoolhq.services.projects import (
     NO_TEST_COMMAND,
     Project,
     ProjectError,
-    project_dir,
+    run_data_dir,
 )
 from spoolhq.services.projects import (
     template_description as stored_description,
@@ -172,7 +172,7 @@ def ensure_ui_spec(
         template_description = template_description or stack.design_description
     if not settings.context.ui_spec:
         return UiSpecStep()
-    workspace = project_dir(settings.name, projects_dir)
+    workspace = run_data_dir(settings.name, projects_dir)
     path = workspace / UI_SPEC_FILE
     prompts = workspace / PROMPTS_DIR
     task = read_spec(workspace)

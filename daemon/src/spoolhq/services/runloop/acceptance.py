@@ -50,7 +50,7 @@ from spoolhq.services.gates import (
 from spoolhq.services.git import GitError, commit_file, run_git
 from spoolhq.services.planner import Authored, author_cases, case_refusal
 from spoolhq.services.planner.criteria import interface_commands, is_test_item
-from spoolhq.services.projects import CONTEXT_FILE, Project, project_dir
+from spoolhq.services.projects import Project, plan_in, run_data_dir
 from spoolhq.services.runloop.model import Agents, RunContext, record_phase
 from spoolhq.services.runloop.resolver_answer import apply_resolved
 from spoolhq.services.runloop.withdrawals import Withdrawn, record_withdrawn
@@ -228,7 +228,7 @@ def _ticket_lock(settings: Project, ticket_id: str) -> threading.Lock:
 
 def _spec(workspace: Path) -> str | None:
     try:
-        return (workspace / CONTEXT_FILE).read_text(encoding="utf-8")
+        return plan_in(workspace).spec_text()
     except (OSError, UnicodeDecodeError):
         return None
 
@@ -362,7 +362,7 @@ def cases_to_write(project: str, approved: Collection[str], *, projects_dir: Pat
         listing = list_tickets(project, projects_dir=projects_dir)
     except TicketError:
         return []
-    workspace = project_dir(project, projects_dir)
+    workspace = run_data_dir(project, projects_dir)
     return [t for t in listing.tickets if t.id in approved and _wanted(workspace, t)]
 
 

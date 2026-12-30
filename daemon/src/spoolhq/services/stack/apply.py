@@ -15,7 +15,7 @@ from pathlib import Path, PurePosixPath
 
 import spoolhq
 from spoolhq.services.git import GitError, branch_sha, commit_paths, run_git, unstage
-from spoolhq.services.projects import ProjectError, project_dir, save_project
+from spoolhq.services.projects import ProjectError, open_plan, run_data_dir, save_project
 from spoolhq.services.projects.errors import FILE_NAME
 from spoolhq.services.projects.workspace import TEMPLATE_FILE
 from spoolhq.services.projects.yaml_io import write_atomic
@@ -147,8 +147,9 @@ def _add_template(stack: PlannedStack, undo: Undo) -> None:
 def _apply(stack: PlannedStack, setup: Setup | None, projects_dir: Path, undo: Undo) -> None:
     if stack.choice.template is not None:
         _add_template(stack, undo)
-    workspace = project_dir(stack.settings.name, projects_dir)
-    undo.append(_restore(workspace / FILE_NAME))
+    workspace = run_data_dir(stack.settings.name, projects_dir)
+    plan = open_plan(stack.settings.name, projects_dir=projects_dir)
+    undo.append((FILE_NAME, plan.keep_settings()))
     save_project(stack.settings, projects_dir=projects_dir)
     if stack.description is not None:
         undo.append(_restore(workspace / TEMPLATE_FILE))

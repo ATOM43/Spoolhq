@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from spoolhq.services.tickets.errors import TicketError, TicketValidationError
+from spoolhq.services.tickets.errors import TicketError, TicketValidationError, source_name
 from spoolhq.services.tickets.store import Ticket, find_ticket_file, read_ticket
 
 EDITOR_VARIABLES = ("VISUAL", "EDITOR")
@@ -69,6 +69,11 @@ class TicketEdit:
     path: Path
     backup: Path
     command: list[str]
+
+    @property
+    def name(self) -> str:
+        """The file, for messages."""
+        return source_name(self.path.name)
 
     def open_editor(self) -> int:
         """Run the editor on the ticket file; returns its exit status."""

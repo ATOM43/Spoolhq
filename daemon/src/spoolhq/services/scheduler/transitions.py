@@ -17,8 +17,8 @@ from spoolhq.services.tickets import (
     list_tickets,
     load_ticket,
     parse_done_when,
+    project_run_data,
     save_ticket,
-    tickets_dir,
 )
 from spoolhq.services.tickets.errors import source_name
 
@@ -92,7 +92,7 @@ def apply_transition(
     and written under ``ticket_files_lock``, so a plan being written is never seen half done.
     """
     status = parse_status(new_status)
-    workspace = tickets_dir(project, projects_dir=projects_dir).parent
+    workspace = project_run_data(project, projects_dir=projects_dir)
     with ticket_files_lock(workspace):
         return _apply(project, ticket_id, status, projects_dir=projects_dir)
 

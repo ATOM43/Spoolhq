@@ -46,7 +46,7 @@ from spoolhq.services.projects import (
     ProjectError,
     has_spec,
     load_project,
-    project_dir,
+    run_data_dir,
 )
 from spoolhq.services.scheduler import TicketProblem, UiScreens, screen_problems, ticket_problems
 from spoolhq.services.stack import no_commands_reason
@@ -298,7 +298,7 @@ def draft_tickets(
         raise PlannerError(no_commands_reason(settings))
     ui = found if found.code is None else None
     commands = declared_commands(settings.commands)
-    workspace = project_dir(project, projects_dir)
+    workspace = run_data_dir(project, projects_dir)
     spec = read_spec(workspace) if has_spec(project, projects_dir=projects_dir) else None
     policy = AgentPolicy.read_only_for(settings.repo_path, home, role="planner")
     if refused := repo_settings_refusal(runner, settings.repo_path):

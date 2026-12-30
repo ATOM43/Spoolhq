@@ -2,7 +2,6 @@
 
 import logging
 import re
-import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -25,9 +24,9 @@ from spoolhq.services.git import (
 )
 from spoolhq.services.projects import (
     ProjectError,
-    edit_lock,
+    hide_workspace,
+    is_name_taken,
     load_project,
-    project_dir,
     project_repo,
 )
 from spoolhq.services.projects.model import SLUG_RE
@@ -104,19 +103,10 @@ def delete_project(
     """Delete ``name``. The caller made sure that nothing works on it and, for
     ``delete_repo``, that ``check_repo`` passed; ``close`` closes its run log."""
     outcome = Deleted()
-    workspace = project_dir(name, folders.projects_dir)
     repo = project_repo(name, projects_dir=folders.projects_dir)
     _worktrees(name, repo, folders, outcome)
     close()
-    hidden = folders.projects_dir / f".{name}.{uuid.uuid4().hex[:8]}.deleted"
-    with edit_lock(workspace):  # no edit is half written
-        try:
-            workspace.rename(hidden)
-        except OSError as exc:
-            logger.warning(
-                "cannot rename the workspace", extra={"project": name, "error": str(exc)}
-            )
-            hidden = workspace
+    hidden, workspace = hide_workspace(name, folders.projects_dir)
     outcome.tree(hidden, workspace)
     _caches(name, folders, outcome)
     if delete_repo and repo is not None:
@@ -143,7 +133,7 @@ def delete_leftovers(folders: Folders) -> None:
         if match is None:
             continue
         outcome = Deleted()
-        if not (folders.projects_dir / match[1]).exists():
+        if not is_name_taken(match[1], folders.projects_dir):
             _caches(match[1], folders, outcome)
         outcome.tree(path)
         logger.warning(

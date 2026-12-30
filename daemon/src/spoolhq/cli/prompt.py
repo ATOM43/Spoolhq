@@ -5,7 +5,6 @@ Read-only. It builds the inputs from the ticket store and the project settings, 
 current checkout, and renders the initial (non-retry) prompt.
 """
 
-from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -21,7 +20,7 @@ from spoolhq.services.context import (
     read_repo_docs,
 )
 from spoolhq.services.notes import FolderFiles, notes_home
-from spoolhq.services.projects import ProjectError, has_spec, load_project, project_dir
+from spoolhq.services.projects import ProjectError, load_project, run_data_dir, spec_text
 from spoolhq.services.runloop import asked_before, left_for, page_markers, ticket_ui
 from spoolhq.services.tickets import TicketError, list_tickets
 
@@ -31,17 +30,9 @@ prompt_app = typer.Typer(
     no_args_is_help=True,
 )
 
-CONTEXT_FILE = "CONTEXT.md"
 PROMPTS_DIR = "prompts"
 # Graphify isn't run here (it builds a cache); the run loop adds the map (docs/codegraph.md).
 CODE_MAP_NOTE = "Code map: not included here (built only during runs)."
-
-
-def _read(path: Path) -> str | None:
-    """The file's text, or None if it does not exist."""
-    if not path.is_file():
-        return None
-    return path.read_text(encoding="utf-8", errors="replace")
 
 
 @prompt_app.command("show")
@@ -52,7 +43,7 @@ def show_command(
     """Print the implementer prompt for a ticket; its size and any cuts go to stderr."""
     projects_dir = settings().projects_dir
     try:
-        workspace = project_dir(project, projects_dir)
+        workspace = run_data_dir(project, projects_dir)
         project_settings = load_project(project, projects_dir=projects_dir)
         listing = list_tickets(project, projects_dir=projects_dir)
     except (ProjectError, TicketError) as exc:
@@ -85,9 +76,7 @@ def show_command(
             depends_on=dependencies,
             review_required=ticket.meta.review_required,
         ),
-        spec=_read(workspace / CONTEXT_FILE)
-        if has_spec(project, projects_dir=projects_dir)
-        else None,
+        spec=spec_text(project, projects_dir=projects_dir),
         repo_docs=read_repo_docs(
             repo, project_settings.context.decisions_lines, notes_home(FolderFiles(repo))
         ),

@@ -27,7 +27,7 @@ from spoolhq.api.schemas.tickets import (
 )
 from spoolhq.api.security import bearer_scheme
 from spoolhq.services.planner import screens_for
-from spoolhq.services.projects import EditConflict, load_project, read_with_etag, write_if_match
+from spoolhq.services.projects import load_project
 from spoolhq.services.runloop import (
     GitHubPoller,
     RunLoop,
@@ -41,10 +41,11 @@ from spoolhq.services.runs import queued_unblocks, ticket_activity
 from spoolhq.services.scheduler import NewTicket, create_ticket, edit_ticket, save_warnings
 from spoolhq.services.tickets import (
     Ticket,
+    TicketConflict,
     TicketStatus,
-    find_ticket_file,
+    change_if_match,
     list_tickets,
-    parse_ticket,
+    ticket_with_etag,
 )
 
 router = APIRouter(prefix="/api/projects/{name}/tickets", dependencies=[Security(bearer_scheme)])
@@ -97,9 +98,7 @@ def _warned(name: str, view: TicketView, request: Request) -> TicketView:
 def _read(name: str, ticket_id: str, request: Request) -> tuple[Ticket, str]:
     """The ticket and the ETag of the very bytes it was parsed from."""
     with service_errors():
-        path = find_ticket_file(name, ticket_id, projects_dir=settings(request).projects_dir)
-        data, etag = read_with_etag(path)
-        return parse_ticket(data.decode("utf-8"), path.name), etag
+        return ticket_with_etag(name, ticket_id, projects_dir=settings(request).projects_dir)
 
 
 @router.get("/{ticket_id}")
@@ -131,23 +130,23 @@ def put_ticket(
     response: Response,
     if_match: IfMatch = None,
 ) -> TicketView:
-    folder = workspace(request, name)
+    workspace(request, name)
     expected = require_if_match(if_match)
     projects_dir = settings(request).projects_dir
     with service_errors():
-        path = find_ticket_file(name, ticket_id, projects_dir=projects_dir)
         known = screens_for(name, [body.meta], projects_dir=projects_dir)
         try:
-            response.headers["ETag"] = write_if_match(
-                folder,
-                path,
+            response.headers["ETag"] = change_if_match(
+                name,
+                ticket_id,
                 expected,
                 lambda: edit_ticket(
                     name, ticket_id, body.meta, body.body, projects_dir=projects_dir, known=known
                 ),
+                projects_dir=projects_dir,
             )
-        except EditConflict as exc:
-            current = TicketView.of(parse_ticket(exc.data.decode("utf-8"), path.name))
+        except TicketConflict as exc:
+            current = TicketView.of(exc.ticket)
             raise ApiError(
                 412, "edit_conflict", str(exc), etag=exc.etag, current=current.model_dump()
             ) from exc

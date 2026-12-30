@@ -17,6 +17,7 @@ import threading
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +27,7 @@ from spoolhq.services.planner.checks import GATE, check_problems, marker
 from spoolhq.services.planner.criteria import NO_INTERFACE, unanchored
 from spoolhq.services.planner.model import PlannedTicket, PlannerError, PlanNotes
 from spoolhq.services.planner.setup import setup_problems
-from spoolhq.services.projects import Project, project_dir
+from spoolhq.services.projects import Project, run_data_dir
 from spoolhq.services.projects.yaml_io import dump, to_node
 from spoolhq.services.scheduler import (
     PlanProblem,
@@ -49,7 +50,9 @@ from spoolhq.services.tickets import (
     TicketError,
     TicketListing,
     list_tickets,
-    tickets_dir,
+    project_run_data,
+    replace_all,
+    ticket_path,
 )
 from spoolhq.services.tickets.store import FILE_NAME_RE
 
@@ -76,6 +79,11 @@ STACK_CHANGED = (
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def source_hash(ticket: Ticket) -> str:
+    """The hash of the file ``ticket`` was read from."""
+    return sha256(ticket.source.encode("utf-8"))
 
 
 def done_when_items(
@@ -157,13 +165,11 @@ def recorded_hashes(workspace: Path) -> dict[str, str]:
 
 
 def _split(project: str, listing: TicketListing, projects_dir: Path) -> Existing:
-    folder = tickets_dir(project, projects_dir=projects_dir)
-    recorded = recorded_hashes(project_dir(project, projects_dir))
+    recorded = recorded_hashes(run_data_dir(project, projects_dir))
     kept: list[Ticket] = []
     replaceable: list[Ticket] = []
     for ticket in listing.tickets:
-        current = sha256((folder / ticket.file_name).read_bytes())
-        if ticket.meta.status == "draft" and recorded.get(ticket.id) == current:
+        if ticket.meta.status == "draft" and recorded.get(ticket.id) == source_hash(ticket):
             replaceable.append(ticket)
         else:
             kept.append(ticket)
@@ -173,7 +179,7 @@ def _split(project: str, listing: TicketListing, projects_dir: Path) -> Existing
 def load_existing(project: str, *, projects_dir: Path) -> Existing:
     """Split the project's tickets; raises PlannerError if any ticket file is invalid."""
     try:
-        with ticket_files_lock(tickets_dir(project, projects_dir=projects_dir).parent):
+        with ticket_files_lock(project_run_data(project, projects_dir=projects_dir)):
             listing = list_tickets(project, projects_dir=projects_dir)
             existing = _split(project, listing, projects_dir)
     except (TicketError, SchedulerError, OSError) as exc:
@@ -188,42 +194,6 @@ def load_existing(project: str, *, projects_dir: Path) -> Existing:
 
 
 # --- writing ------------------------------------------------------------------------------
-
-
-def replace_all(writes: Mapping[Path, str], deletes: Sequence[Path]) -> None:
-    """Write and delete every file, or change nothing.
-
-    Each new text is staged as a hidden temp file next to its target (the tickets store
-    ignores hidden files); then the old files are moved aside and the staged ones
-    renamed into place. Any error restores the old files.
-    """
-    staged: dict[Path, Path] = {}
-    moved: dict[Path, Path] = {}
-    placed: list[Path] = []
-    try:
-        for target, text in writes.items():
-            temp = target.with_name(f".{target.name}.plan-tmp")
-            staged[target] = temp
-            temp.parent.mkdir(parents=True, exist_ok=True)
-            temp.write_text(text, encoding="utf-8", newline="\n")
-        for target in [*writes, *deletes]:
-            if target.exists() and target not in moved:
-                backup = target.with_name(f".{target.name}.plan-bak")
-                target.replace(backup)
-                moved[target] = backup
-        for target, temp in staged.items():
-            temp.replace(target)
-            placed.append(target)
-    except BaseException:
-        for target in placed:
-            target.unlink(missing_ok=True)
-        for target, backup in moved.items():
-            backup.replace(target)
-        for temp in staged.values():
-            temp.unlink(missing_ok=True)
-        raise
-    for backup in moved.values():
-        backup.unlink(missing_ok=True)
 
 
 @dataclass(frozen=True)
@@ -278,7 +248,7 @@ def write_plan(
     the files that only the template brings (``template_files``, with their sizes), and what the
     comparison with the task found (``notes``).
     None, with nothing changed, if ``cancel`` is set."""
-    workspace = project_dir(project, projects_dir)
+    workspace = run_data_dir(project, projects_dir)
     try:
         used = used_ids(project, workspace, projects_dir=projects_dir)  # runs git, so before
         with ticket_files_lock(workspace):
@@ -332,8 +302,8 @@ def _write_plan(
     globs_and_files: Mapping[str, Mapping[str, Any]],
     notes: PlanNotes,
 ) -> Written:
-    workspace = project_dir(project, projects_dir)
-    folder = tickets_dir(project, projects_dir=projects_dir)
+    workspace = run_data_dir(project, projects_dir)
+    place = partial(ticket_path, project, projects_dir=projects_dir)
     listing = list_tickets(project, projects_dir=projects_dir)
     existing = _split(project, listing, projects_dir)
     # An invalid file is the user's, and its number is as taken as a valid one's.
@@ -370,9 +340,9 @@ def _write_plan(
     if globs_and_files[TEMPLATE_FILES]:
         record[TEMPLATE_FILES] = dict(globs_and_files[TEMPLATE_FILES])
     record |= _notes_record(notes, renamed)
-    writes = {folder / name: text for name, text in files.items()}
+    writes = {place(name): text for name, text in files.items()}
     writes[workspace / PLAN_FILE] = json.dumps(record, indent=2) + "\n"
-    replace_all(writes, [folder / ticket.file_name for ticket in gone])
+    replace_all(writes, [place(ticket.file_name) for ticket in gone])
     return Written(
         ids=tuple(sorted(ids, key=id_key)),
         deleted=tuple(ticket.id for ticket in gone if ticket.id not in ids),
