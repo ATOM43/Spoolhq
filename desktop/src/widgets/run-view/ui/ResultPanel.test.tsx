@@ -128,19 +128,22 @@ describe("ResultPanel", () => {
     expect(screen.queryByText(/by itself/)).toBeNull();
   });
 
-  it("a timed pause names its reason", () => {
+  it.each([
+    "The implementer's provider is overloaded; automatic resume 1 of 3",
+    "No connection to github.com since 02:14; try 3",
+  ])("a timed pause names its reason: %s", (shown) => {
     const resets = "2026-11-07T14:30:00Z";
     const time = new Date(resets).toLocaleTimeString([], {
       hour: "2-digit",
       minute: "2-digit",
     });
-    const reason =
-      "the implementer's provider is overloaded; automatic resume 1 of 3";
+    const reason = shown.charAt(0).toLowerCase() + shown.slice(1);
     show(run({ status: "paused", reset_at: resets, reason }));
     expect(
-      screen.getByText(
-        `Paused: The implementer's provider is overloaded; automatic resume 1 of 3 · resumes ${time}`,
-      ),
+      screen.getByText(`Paused: ${shown} · resumes ${time}`),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("The run continues by itself."),
     ).toBeInTheDocument();
   });
 

@@ -237,7 +237,8 @@ class Active:
     """Set for an unattended ``run all``; stored on its run (``Session.save``)."""
     mode: Mode = "ticket"
     waits: bool = False
-    """Paused before ``ticket_id`` started, by a change that isn't confirmed (T139)."""
+    """Paused before ``ticket_id`` had an attempt: by a change that isn't confirmed (T139), or
+    by an outage (T158)."""
     ending: bool = False
     """The worker found nothing more to run, so it takes no further ticket."""
 

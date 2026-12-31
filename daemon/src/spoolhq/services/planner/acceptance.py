@@ -71,6 +71,8 @@ class Authored:
     input_tokens: int = 0
     output_tokens: int = 0
     cost_micro_usd: int | None = None
+    errored: bool = False
+    """``error`` is one of the agent's own (``RunResult.errored``)."""
 
 
 def _ignore(_event: AgentEvent) -> None:
@@ -307,7 +309,8 @@ def author_cases(
         results.append(result)
         if result.outcome is not Outcome.COMPLETED:
             detail = f": {result.error}" if result.error else ""
-            return done(error=f"the authoring pass ended: {result.outcome.value}{detail}")
+            error = f"the authoring pass ended: {result.outcome.value}{detail}"
+            return done(error=error, errored=result.errored)
         try:
             cases, declined, items = check_answer(
                 final[-1] if final else result.summary,

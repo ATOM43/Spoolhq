@@ -304,6 +304,8 @@ class SdkRun:
     def _result(self) -> RunResult:
         parser = self._parser
         result = parser.finish(*self._stopped) if self._stopped else parser.finish()
+        if self._stopped and self._stopped[0] is Outcome.ERROR:
+            result = replace(result, policy_stopped=True)
         if self._billing is not None and result.outcome in (Outcome.ERROR, Outcome.USAGE_LIMITED):
             result = replace(
                 result,

@@ -12,6 +12,7 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
 
+import httpx
 import keyring
 import pytest
 from fastapi.testclient import TestClient
@@ -24,6 +25,7 @@ from spoolhq.services.codegraph import tool as graphify_tool
 from spoolhq.services.deletion import delete as deletion
 from spoolhq.services.gates import Unsandboxed
 from spoolhq.services.projects import init_project
+from spoolhq.services.runloop import outage
 from spoolhq.services.runloop import sandbox as gate_sandboxes
 from spoolhq.services.stack import view as planner_view
 
@@ -210,6 +212,30 @@ def git_repo(tmp_path: Path) -> Path:
         "initial commit",
     )
     return repo
+
+
+class Network:
+    """Whether GitHub and the model's provider answer SpoolHQ's question (T158)."""
+
+    def __init__(self) -> None:
+        self.away = False
+        self.status = 200
+        self.asked: list[httpx.Request] = []
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        self.asked.append(request)
+        if self.away:
+            raise httpx.ConnectError("no route to host", request=request)
+        return httpx.Response(self.status)
+
+
+@pytest.fixture(autouse=True)
+def network(monkeypatch: pytest.MonkeyPatch) -> Network:
+    """No test asks the real network whether there is an outage: everything answers."""
+    found = Network()
+    monkeypatch.setattr(outage, "transport", httpx.MockTransport(found.handle))
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file")  # nor does git
+    return found
 
 
 def patch_module(

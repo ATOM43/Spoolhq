@@ -55,6 +55,7 @@ from spoolhq.services.runloop.model import (
     record_step,
     user_errors,
 )
+from spoolhq.services.runloop.outage import OutageError
 from spoolhq.services.runloop.resolver import as_judged, resume_kind
 from spoolhq.services.runloop.resume import ResumeTimer
 from spoolhq.services.runloop.unattended import RESUMABLE, Session
@@ -263,7 +264,7 @@ class RunLoop:
         adds some, once nothing else can refuse the start."""
         mode = "ticket" if ticket_id is not None else mode
         settings, _, _ = self._project(project)
-        behind = delivered.catch_up_plan(settings)  # waits for the network: not under the lock
+        behind = delivered.before_start(settings)  # waits for the network: not under the lock
         # As the repository has it now.
         settings, workspace, run_log = self._project(project, to_run=True)
         if settings.commands.test is None:
@@ -294,7 +295,7 @@ class RunLoop:
                     begin: Begin
                     where, kind = (settings, workspace, run_log), AttemptKind.INITIAL
                     if ticket.meta.status == "blocked":  # from the queue
-                        run, begin, kind = queue.take(self, *where, ticket.id, mode)
+                        run, begin, kind = queue.take(self, *where, ticket.id, mode, behind)
                     elif needs_authoring(settings, workspace, ticket):  # an agent: in the worker
                         run = self._open(settings, run_log, ticket, mode)
                         begin = partial(self._begin, *where, ticket, run, mode)
@@ -358,6 +359,10 @@ class RunLoop:
         says which), in its worktree, with a new attempt of the kind that was cut off."""
         settings, workspace, run_log = self._project(project, to_run=True)
         roles.check(self, settings)
+        try:
+            behind = restore.catch_up(self, settings, run_id)
+        except OutageError as exc:
+            return restore.pause_again(self, project, run_id, exc)
         with self._mutex:
             active = self._active.get(project)
             if active is not None and active.thread is not None:
@@ -366,8 +371,8 @@ class RunLoop:
             if found.status is RunStatus.PAUSED:
                 with user_errors():
                     fresh = inputs.never_started(self, settings, run_log, found)
-                if fresh:  # it waited for a confirmation (``confirming.pause_before``)
-                    return inputs.resume(self, settings, workspace, run_log, found)
+                if fresh:  # it waited for a confirmation or the network (``pause_before``)
+                    return inputs.resume(self, settings, workspace, run_log, found, behind)
             return self._continue(settings, workspace, run_log, found, None)
 
     def _reopen(

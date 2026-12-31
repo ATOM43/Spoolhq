@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from spoolhq.services.git import staged_changes
 from spoolhq.services.projects import Project
-from spoolhq.services.runloop import inputs, kept, roles
+from spoolhq.services.runloop import delivered, inputs, kept, roles
 from spoolhq.services.runloop.dependencies import added_dependencies
 from spoolhq.services.runloop.lock import refuse_deleted
 from spoolhq.services.runloop.locking import approved_names, unapproved_names
@@ -218,6 +218,7 @@ def unblock(
         raise RunLoopError(NOTE_REQUIRED)
     settings, workspace, run_log = loop._project(project, to_run=True)
     roles.check(loop, settings)
+    behind = delivered.before_start(settings)  # waits for the network: not under the lock
     with loop._mutex:
         loop._check_free(project)
         with user_errors():
@@ -228,7 +229,7 @@ def unblock(
         with user_errors():
             fresh = inputs.never_started(loop, settings, run_log, runs[0])
         if fresh:
-            return inputs.unblock(loop, settings, workspace, run_log, runs[0], note.strip())
+            return inputs.unblock(loop, settings, workspace, run_log, runs[0], note.strip(), behind)
         said = {"user_note": note.strip(), UNBLOCK_QUEUE: None}  # not again from the queue
         record_unblock(run_log, runs[0].id, UNBLOCKED_BY_USER, said, reset=reset_retries)
         return loop._continue(settings, workspace, run_log, runs[0], None, AttemptKind.PR_CHANGES)

@@ -2,7 +2,7 @@
 
 The run loop takes one ready ticket through its worktree, the implementer, the gates and the reviewer, with retries, and either hands an approved attempt to integration or blocks the ticket. It lives in the daemon: a run executes in a worker thread there, so it survives the terminal that started it and can be paused, resumed or cancelled from another one.
 
-The code is `services/runloop/`: the values (`RunContext`, `Ending`, `Flags`, the errors) in `model.py`, the state machine as plain functions over a `RunContext` in `machine.py`, `RunLoop` (start, pause, resume, cancel, discard, current) in `loop.py`, the integration seam in `integrator.py`, GitHub delivery in `delivery.py`, the per-project lock in `lock.py`, the check of each role in `roles.py` and the usage-limit timer in `resume.py`. It is the one service allowed to import the others (scheduler, tickets, projects, runs, git, agents, context, gates, review); no service imports it, only `api/` and `cli/` do, which an import-linter contract checks.
+The code is `services/runloop/`: the values (`RunContext`, `Ending`, `Flags`, the errors) in `model.py`, the state machine as plain functions over a `RunContext` in `machine.py`, `RunLoop` (start, pause, resume, cancel, discard, current) in `loop.py`, the integration seam in `integrator.py`, GitHub delivery in `delivery.py`, the per-project lock in `lock.py`, the check of each role in `roles.py` the usage-limit timer in `resume.py` and network outages in `outage.py` and `pausing.py`. It is the one service allowed to import the others (scheduler, tickets, projects, runs, git, agents, context, gates, review); no service imports it, only `api/` and `cli/` do, which an import-linter contract checks.
 
 ## The state machine
 
@@ -175,7 +175,7 @@ The gates, the test guard, the secret scan, the review, the retry limits and the
 - **A review round that solved everything asked before is free** (T129). A rejection is progress when none of its open points was open in the review before it in the same round: no "Done when" item with the same number that isn't met or not checked, no scope finding for the same file, and no product problem whose [`repeats`](review.md#what-earlier-reviews-asked-for) names an earlier one. Code decides this from the two stored results (`failure.progress` on the attempt). The retry after it doesn't count towards `limits.review_retries`. The first rejection of a round has no review before it to have solved, so its retry counts. Gates that fail in between change nothing.
 - `limits.max_reviews` (default 4) is the most reviews of one ticket since a person or the resolver last acted: `changes requested after 4 reviews; each solved what the one before asked for, but found something new`. It never allows fewer reviews than `1 + review_retries`, so a lower number doesn't take away retries. With `review_retries: 0` the first rejection still blocks.
 - The counters are the number of the run's `gate_retry` or `review_retry` attempts, without the free ones, read from the attempt rows, so a resumed run counts exactly like one that never stopped.
-- An `interrupted` attempt (cut off by a usage limit, a provider overload, a pause or a crash) never counts. The attempt that resumes it has the same kind and counts once.
+- An `interrupted` attempt (cut off by a usage limit, a provider overload, a network outage, a pause or a crash) never counts. The attempt that resumes it has the same kind and counts once.
 - A round (from the newest attempt a person or the resolver started) runs at most one attempt per review and one per gate retry, `max(max_reviews, 1 + review_retries) + gate_retries`, 7 by default, conflict retries included: `attempts used up: 7 of 7 (4 reviews + 3 retries after gates)`. Each time the resolver acts, a new round begins:
 
   | | Attempts in a round | Rounds | Most attempts without a person |
@@ -193,7 +193,7 @@ The gates, the test guard, the secret scan, the review, the retry limits and the
 | `usage_limited` | attempt `interrupted`, run `paused` with `reset_at` | same |
 | `overloaded` | attempt `interrupted`, run `paused`; see [Provider overload](#provider-overload) | same |
 | `timed_out`, `max_turns`, `budget_exhausted` | the work so far is committed; attempt `error`; uses a gate retry (blocked if none left: `implementer stopped (max_turns) after 3 retries`) | attempt `changes_requested`; uses a review retry |
-| `error` (a policy violation included) | blocked at once with the error text; never retried | same |
+| `error` (a policy violation included) | blocked at once with the error text; never retried. If its provider can't be reached: attempt `interrupted`, run `paused`; see [Network outage](#network-outage) | same |
 | `cancelled` | see [Cancel](#cancel) | same |
 | none: the adapter raised `BackendUnavailableError` | attempt `interrupted`, run `paused`; see [Every role is checked](#every-role-is-checked) | same |
 
@@ -208,6 +208,37 @@ An agent run the backend ends on a provider overload, after the backend's own re
 - After that it stays `paused` with no resume time, waiting for a person: `… after 3 automatic resumes (limits.max_overload_resumes); resume the run to try again, or cancel it`. It never blocks the ticket. A completed agent run ends the streak.
 - In unattended mode the pauses and resumes need nobody, and the summary line of each ticket says `paused N× for a provider overload`.
 - A daemon restart keeps the pause and its resume time, like any paused run's ([crash recovery](#paused-blocked-cancelled-interrupted)), and the streak count carries on from the attempt rows.
+
+## Network outage
+
+A network that goes away pauses the run, which tries again by itself, and costs no attempt (T158; `runloop/outage.py`).
+
+**Is it an outage?** git ends with the same exit code without a network and for a repository you may not read, so SpoolHQ asks. Only after a remote git command failed or an agent ended in an error, it sends one HTTPS request without any login, follows no redirect, uses the system's proxy settings and waits 10 seconds at most:
+
+| What failed | Address asked |
+| --- | --- |
+| git | `https://github.com/<owner>/<repo>.git/info/refs?service=git-upload-pack` |
+| Claude Code, the Agent SDK | the host of `base_url`, else `api.anthropic.com` |
+| Codex | the host of its endpoint or `base_url`, else `chatgpt.com` with a ChatGPT login and `api.openai.com` without |
+
+No answer, a TLS error, a timeout, a 5xx or a 429 is an outage. Every other answer means that the host can be reached: git is then tried once more at once, and what fails then is a refusal and blocks as before. Error texts are never read for this. A server on this machine is never asked. Neither is anything when git says that the remote refused the push (a protected branch, a hook, a branch that moved), when the push guard or commits of yours stop it, or when a policy or a budget ended the agent. When GitHub's API can't be reached or answers 5xx or 429 while a pull request is opened, that is an outage without another question.
+
+**The pause.** The run is `paused` with a `reset_at`: `no connection to github.com since 02:14; try 3`. The ticket stays `running`, no other ticket starts and the resolver isn't asked. The next try comes after 1, 5 and 15 minutes, then every 30 minutes (the timer's 60 s included). The run's events hold since when and which try it is, so the count goes on after a restart and after a Resume, which tries at once. Every kind of outage in a row counts together; a try that gets through to what was away ends the count. After 12 hours in a row the ticket is blocked with the original error.
+
+| The network is away | What the run keeps | Where the next try goes on |
+| --- | --- | --- |
+| before a ticket | a run without an attempt or a worktree | the fetch before the ticket |
+| before its acceptance cases | the same | the fetch, then the agent that writes them |
+| after they were written | the cases, in `.spoolhq/cases/` of the workspace | committing them; no agent writes them again unless the ticket's text changed |
+| at the fetch or push of a merge | the approved work in its worktree | the integration, with the gates |
+| when a pull request is opened | the same; the pushed branch stays on GitHub until the next try | the integration; the branch is deleted and pushed anew |
+| while an agent works | the worktree; the attempt is `interrupted` | an attempt of the same kind |
+
+A push may arrive although its answer is lost: see [github.md](github.md#a-push-whose-answer-was-lost).
+
+**A start by hand** (Run next, Run all, one ticket, an unblock) without a network is refused with `github.com can't be reached now. Check the connection and start again`, and nothing changes: no run row, no blocked ticket. For this, every such start in a project with a `git.remote` fetches first. A plain Approve isn't checked.
+
+Limits: the 12 hours are clock time, so a computer that slept longer blocks if its first try fails. The gates' own downloads and the [block resolver](#the-block-resolver) don't know an outage.
 
 ## Every role is checked
 
@@ -227,7 +258,7 @@ A backend can still go away during a run, for example when a login expires. The 
 
 `run all` checks the roles again before each next ticket. If one can't run, it stops: the ticket stays `ready`, the last run gets a phase line (`T02 · not started · …`), and the unattended summary shows the ticket as `not reached: <reason>`.
 
-A scheduled resume (after a usage limit or an overload) that is refused leaves the run `paused`, with the refusal as its reason, no resume time, and a phase line. Resume it yourself once it is fixed.
+A scheduled resume (after a usage limit, an overload or an outage) that is refused leaves the run `paused`, with the refusal as its reason, no resume time, and a phase line. Resume it yourself once it is fixed. When the network is still away, also for the check of a role, it pauses again as an [outage](#network-outage) instead. So does the check between two tickets.
 
 ### An internal error
 
@@ -241,7 +272,7 @@ Before T131 such an attempt stayed `running` for ever. An attempt that still say
 
 | Run status | How | Ticket | Worktree | What next |
 | --- | --- | --- | --- | --- |
-| `paused` | a usage limit resetting within `limits.max_usage_pause_h` (default 24; a later reset blocks the ticket, naming the reset time), a [provider overload](#provider-overload), a [backend that went away](#every-role-is-checked), an [internal error](#an-internal-error), [commands that aren't confirmed](#commands-that-arent-confirmed), or `spool run pause` | `running` | kept | resumes by itself at `reset_at` + 60 s (usage limit or overload; after a restart too), or `spool run resume` |
+| `paused` | a usage limit resetting within `limits.max_usage_pause_h` (default 24; a later reset blocks the ticket, naming the reset time), a [provider overload](#provider-overload), a [network outage](#network-outage), a [backend that went away](#every-role-is-checked), an [internal error](#an-internal-error), [commands that aren't confirmed](#commands-that-arent-confirmed), or `spool run pause` | `running` | kept | resumes by itself at `reset_at` + 60 s (usage limit, overload or outage; after a restart too), or `spool run resume` |
 | `blocked` | retries used up, an agent error, budget used up, the reviewer changed the worktree, the same internal error twice in a row | `blocked` | kept, for inspection | unblock it with a note (`POST …/tickets/{id}/unblock`: the same run continues in the kept worktree with a `pr_changes` attempt whose prompt has the note), or `spool run discard` and run again |
 | `cancelled` | `spool run cancel` | `ready` | removed, with its branch; its [finished attempts are kept](git.md#kept-work) | `spool run kept` |
 | `interrupted` | the daemon stopped while the run was working ([runs](runs.md#recovery)) | `running` | kept | `spool run resume`, or `spool run discard` |
@@ -286,7 +317,7 @@ The run records what it works through (`mode` in `runs/current`): `next` or `tic
 
 A finished ticket is never built again (T138, `runloop/delivered.py`). Both checks come before a run, a worktree or an agent.
 
-- **Someone else may have delivered it.** With the plan [in the repository](ticket-format.md#a-plan-in-the-repository) and a `git.remote`, SpoolHQ first [fetches](github.md#fetch-first) and fast-forwards the default branch, then reads the tickets again. One that is done by now is passed over, and the run goes on with the next. If that fails, the ticket is `blocked`, as when its [acceptance cases](github.md#spoolhqs-own-commits) can't be committed, and the run ends: `cannot look whether someone else finished T04: …`. **Unblock** looks again.
+- **Someone else may have delivered it.** With the plan [in the repository](ticket-format.md#a-plan-in-the-repository) and a `git.remote`, SpoolHQ first [fetches](github.md#fetch-first) and fast-forwards the default branch, then reads the tickets again. One that is done by now is passed over, and the run goes on with the next. Without a network the run [pauses](#network-outage). If it fails for another reason, the ticket is `blocked`, as when its [acceptance cases](github.md#spoolhqs-own-commits) can't be committed, and the run ends: `cannot look whether someone else finished T04: …`. **Unblock** looks again.
 - **It was merged, and the merge is gone**, for example after you reset `main`: its tag is there, but its commit isn't in the default branch's history, here or on the remote. It stays `ready` and doesn't start, wherever the plan is: `T04 was merged before as abc1234, which isn't in main any more. Delete the tag ticket/T04 to build it again`. When the remote has the tag too, the text says to delete it there as well. `run all` stops before it and says so.
 
 ## Commands that aren't confirmed

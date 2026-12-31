@@ -264,6 +264,13 @@ class RunResult:
     """Counters for troubleshooting, such as ``unknown_events``."""
     cache_read_tokens: int = 0
     """The part of ``input_tokens`` read from the prompt cache."""
+    policy_stopped: bool = False
+    """SpoolHQ ended it with an error, because the agent broke its policy."""
+
+    @property
+    def errored(self) -> bool:
+        """An error of the agent's own, which a lost network may have caused."""
+        return self.outcome is Outcome.ERROR and not self.policy_stopped
 
     @property
     def weighted_tokens(self) -> int:

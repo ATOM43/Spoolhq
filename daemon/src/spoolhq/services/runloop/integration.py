@@ -39,6 +39,7 @@ from spoolhq.services.git import (
     is_junk,
     merge_in,
     operation_in_progress,
+    remote_ref,
     restore_branch,
     stage,
     start_squash,
@@ -78,6 +79,7 @@ from spoolhq.services.runs import (
     get_integration,
     last_integration,
     open_integrations,
+    run_commits,
     set_integration_state,
     start_integration,
     utc_now,
@@ -209,6 +211,8 @@ class LocalIntegrator:
             return _result(IntegrationStatus.FAILED, message)
         if early := self._prepare(ctx):
             return early
+        if landed := self._landed(ctx):
+            return landed
         if merged := merged_meanwhile(project, tid, ctx.projects_dir):
             return _result(IntegrationStatus.FAILED, merged)
         main_sha = default_branch_sha(repo, branch)
@@ -233,6 +237,20 @@ class LocalIntegrator:
                 except GitError:
                     logger.exception("cannot restore the worktree", extra={"ticket_id": tid})
             raise
+
+    def _landed(self, ctx: RunContext) -> IntegrationResult | None:
+        """Finish the run's last integration when its commit is in the remote's branch after
+        all: git reported an error for a push that arrived, and only its answer was lost."""
+        project = ctx.project
+        if project.git.remote is None or not (tried := run_commits(ctx.run_log, ctx.run.id)):
+            return None
+        journal, sha = tried[0], str(tried[0].commit_sha)
+        try:
+            if not is_ancestor(project.repo_path, sha, remote_ref(project.default_branch)):
+                return None
+        except GitError:  # git has cleaned the commit up, so it isn't there either
+            return None
+        return self._finish(ctx, journal, sha)
 
     def _steps(
         self, ctx: RunContext, journal: Integration, main_sha: str

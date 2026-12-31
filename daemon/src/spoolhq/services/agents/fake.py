@@ -11,6 +11,7 @@ import json
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -124,14 +125,16 @@ class FakeRunner:
             try:
                 events = parser.feed(message)
             except PolicyViolation as exc:
-                return parser.finish(Outcome.ERROR, f"policy not enforced: {exc}")
+                result = parser.finish(Outcome.ERROR, f"policy not enforced: {exc}")
+                return replace(result, policy_stopped=True)
             outside = self._apply_writes(parser, message)
             for event in events:
                 on_event(event)
             if outside is not None:
-                return parser.finish(
+                result = parser.finish(
                     Outcome.ERROR, f"policy not enforced: write outside the worktree: {outside}"
                 )
+                return replace(result, policy_stopped=True)
             if budget.max_tokens is not None and parser.weighted_tokens > budget.max_tokens:
                 return parser.finish(Outcome.BUDGET_EXHAUSTED)
         if self.stall_s:

@@ -104,7 +104,8 @@ Each starts with the push guard and the [fetch](#fetch-first) of a delivery (`ca
 - **Written straight to the branch:** the commit is built in a temporary worktree and pushed, and only then do local `main` and the checkout move. When the push fails, nothing has changed on this machine. When only the last step fails, because the checkout got dirty meanwhile or SpoolHQ was stopped, the next fetch catches up and nothing is committed twice.
 - **Committed in the checkout:** when the push fails, the commit is taken back, the files are as they were before, and the message says that nothing changed. If a step after a template's push fails, this machine is put back, the message says `couldn't put back main on GitHub`, and approving again uses the files that are there.
 - **The remote moved meanwhile:** all of it starts again with a new fetch, at most 3 times. Then `main moved 3 times while SpoolHQ was committing …; try again`.
-- **No network, no permission, a hook:** git's error, as for a ticket. A ticket whose cases can't be pushed is blocked, as when they can't be committed. A missing network or unpushed commits of yours are found before an agent writes the cases.
+- **No permission, a hook:** git's error, as for a ticket. A ticket whose cases can't be pushed is blocked, as when they can't be committed. Unpushed commits of yours are found before an agent writes the cases.
+- **No network:** a run [pauses](run-loop.md#network-outage) and tries again, with the cases it has. Anything you do by hand, such as an approval, shows git's error.
 
 **Always pull request** is about tickets. These commits go straight to `main` in every preset, because a ticket's worktree starts from them.
 
@@ -122,7 +123,8 @@ main is protected on GitHub, and SpoolHQ has to commit T01's acceptance cases th
 2. `git push <remote> <commit>:refs/heads/<default_branch>`: a plain push, never `--force`. GitHub refuses it unless it is a fast-forward.
    - **Refused because the remote's main moved** (`[rejected] (fetch first)` or `(non-fast-forward)`): the worktree goes back to its branch and integration starts over with a new fetch, at most 3 times in all (T14's loop); then the ticket is blocked with `main kept moving during integration`.
    - **Branch protection**: a push GitHub refuses for a protected branch or a ruleset (`GH006`, `GH013`) blocks the ticket with "main is protected on GitHub; use the Always pull request preset" instead of git's error.
-   - **Any other failure** (a pre-receive hook, no permission, no network) blocks the ticket with git's error: `cannot push to https://github.com/acme/demo: git push failed (exit 1): remote: … [remote rejected] (pre-receive hook declined)`. The message never holds credentials; git's output is cut to its last 20 lines.
+   - **Any other failure** (a pre-receive hook, no permission) blocks the ticket with git's error: `cannot push to https://github.com/acme/demo: git push failed (exit 1): remote: … [remote rejected] (pre-receive hook declined)`. The message never holds credentials; git's output is cut to its last 20 lines.
+   - **No network** pauses the run ([network outage](run-loop.md#network-outage)).
    - **Journal: `pushed`.**
 3. Only now is local `main` fast-forwarded (`merge --ff-only` or `update-ref`, as T14). If it moved or the checkout got dirty in the meantime, it is left alone: the commit is already on GitHub, and the next integration's fetch catches `main` up. **Journal: `advanced`.**
 4. Tag `ticket/<id>` and push [every ticket tag the remote lacks](#tags). A failed tag push doesn't block: the work is delivered, and the tag is pushed later. **Journal: `tagged`**, then `done` as in T14.
@@ -139,10 +141,11 @@ A merged ticket's tag tells every clone that it is done, so tags travel both way
 ## PR mode
 
 1. Fetch first, merge, gates and the squash commit exactly as in direct mode; the merge policy picks PR mode on that squash.
-2. Push the commit to the branch `spoolhq/<id>-<slug>` (the run branch's name from [git](git.md#paths-and-branch-names), with `spoolhq/` for `feat/`): a plain push. If that branch already exists on GitHub with other commits, the ticket is blocked: delete the branch there and integrate again. **Journal: `pushed`.**
+2. Push the commit to the branch `spoolhq/<id>-<slug>` (the run branch's name from [git](git.md#paths-and-branch-names), with `spoolhq/` for `feat/`): a plain push. If that branch already exists on GitHub and is exactly a commit that this run pushed, it is deleted and pushed anew. With other commits the ticket is blocked: delete the branch there and integrate again. **Journal: `pushed`.**
 3. Open a pull request against the default branch:
    - **Title:** `<id>: <title>`, one line, as the squash commit's subject.
    - **Body:** a **Why this needs you** section listing every merge-policy rule that holds (`needs_human` with the reviewer's summary first); the title; the ticket's `## Purpose` (else its `## Scope`); the "Done when" list with the reviewer's verdict and reason for each item; a table of the gates (command, pass/fail, duration); and the run id. All ticket and agent text is escaped: markdown specials are backslash-escaped and `&`, `<`, `>` and `@` become HTML entities, so markup and HTML show as text and nobody is mentioned. The body is cut at 60,000 characters.
+   - If GitHub's API can't be reached or answers 5xx or 429, the run [pauses](run-loop.md#network-outage).
    - If GitHub refuses it, the pushed branch is deleted again and the ticket is blocked with `cannot open a pull request: <the API error>`.
 4. The PR's number, URL and branch are stored on the run (run log schema 6), the journal row becomes `pr_open`, the worktree and its local branch are removed (the branch on GitHub holds the work), and the ticket and run wait in `awaiting_approval`: `T04 · PR #12 opened: https://github.com/acme/demo/pull/12`. `spool run all` stops there, as with any ticket that waits.
 
@@ -169,7 +172,8 @@ A review is answered once: the attempt records the review's id. A new attempt wa
 | --- | --- |
 | Main checkout dirty, or a rebase/merge in progress there | Waits in `awaiting_approval`; `spool run integrate` continues. |
 | Local `main` has commits the remote doesn't | Blocked, with the commits listed. |
-| The fetch fails (no network, no access) | Blocked: `cannot fetch main from <remote>: <git error>`. |
+| No network, or GitHub answers 5xx or 429 | The run [pauses](run-loop.md#network-outage) and tries again; blocked after 12 hours. |
+| The fetch fails otherwise (no access) | Blocked after one more try: `cannot fetch main from <remote>: <git error>`. |
 | A ticket's acceptance cases can't be pushed | Blocked: `cannot commit T01's acceptance cases: …` ([SpoolHQ's own commits](#spoolhqs-own-commits)). |
 | The push is refused because main moved, 3 times | Blocked: `main kept moving during integration`. |
 | The repo's push URL points elsewhere | Blocked, before the fetch ([the guard](#a-push-url-that-points-elsewhere-blocks-pushing)). |
@@ -183,6 +187,14 @@ A review is answered once: the attempt records the review's id. A new attempt wa
 | The PR is closed without merging | Blocked. |
 | A GitHub API error or rate limit while polling | Nothing changes; the next poll tries again. |
 
+## A push whose answer was lost
+
+git can report an error although the commit is on GitHub. So before a run integrates again, and after the fetch, SpoolHQ looks whether the commit of its last integration is in the remote's default branch.
+
+- **Direct mode:** it is, so that integration is finished as after a crash: local `main` moves, the tag is made and pushed, ticket and run are `done`. Nothing is merged twice, and it isn't taken for someone else's work.
+- **PR mode:** the branch on GitHub is exactly the commit this run pushed, so it is deleted and pushed anew, never forced. If the lost answer was the one for opening the pull request, GitHub closes that pull request with its branch, and a new one is opened.
+- **Acceptance cases:** the commit is on `main`, so the next fetch brings the cases and nothing is written again.
+
 ## Crash recovery
 
 The journal ([integration](integration.md#crash-recovery)) has a state `pushed` between `committed` and `advanced`. At daemon startup, for a project with `git.remote`, every open row with a commit is checked against the remote first:
@@ -195,7 +207,7 @@ The journal ([integration](integration.md#crash-recovery)) has a state `pushed` 
 
 Running recovery twice changes nothing.
 
-A pull request's row is `pr_open` once it is opened, so recovery leaves it alone; the poller finishes it. A crash between the push to the PR branch and opening the pull request leaves the branch on GitHub: the ticket waits as interrupted, and integrating again is blocked until the branch is deleted there.
+A pull request's row is `pr_open` once it is opened, so recovery leaves it alone; the poller finishes it. A crash between the push to the PR branch and opening the pull request leaves the branch on GitHub: the ticket waits as interrupted, and integrating again deletes it and pushes it anew, as long as nobody added commits.
 
 ## Tests
 

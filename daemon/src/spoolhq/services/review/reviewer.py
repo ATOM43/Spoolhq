@@ -168,6 +168,7 @@ def review(
             cache_read_tokens=sum(r.cache_read_tokens for r in results),
             cost_micro_usd=sum(costs) if costs else None,
             reset_at=results[-1].reset_at,
+            errored=results[-1].errored,
             **fields,
         )
 

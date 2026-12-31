@@ -17,9 +17,8 @@ The implementer's diff may not touch anything under ``gates.acceptance_dir``
 (``guards.edited_cases``). See ``docs/gates.md#acceptance``.
 """
 
+import hashlib
 import logging
-import os
-import sys
 import threading
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
@@ -27,34 +26,28 @@ from pathlib import Path
 
 from spoolhq.services.agents import AgentRunner
 from spoolhq.services.gates import (
-    GATE_OK,
-    SMOKE,
     Case,
     CaseError,
     CaseFile,
     Declined,
-    GateResult,
-    GateRun,
-    GateStatus,
     ItemAssertions,
     Resolved,
-    acceptance_summary,
     case_path,
     dump_cases,
-    gate_env,
     load_cases,
     parse_case_file,
-    run_acceptance,
     written_by_spoolhq,
 )
 from spoolhq.services.git import GitError, commit_files, commit_on, run_git
 from spoolhq.services.planner import Authored, author_cases, case_refusal
-from spoolhq.services.planner.criteria import interface_commands, is_test_item
+from spoolhq.services.planner.criteria import is_test_item
 from spoolhq.services.projects import Project, plan_in, run_data_dir
-from spoolhq.services.runloop.model import Agents, RunContext, record_phase
+from spoolhq.services.runloop import outage
+from spoolhq.services.runloop.model import Agents, record_phase
 from spoolhq.services.runloop.resolver_answer import apply_resolved
 from spoolhq.services.runloop.withdrawals import Withdrawn, record_withdrawn
-from spoolhq.services.runs import EventKind, Run, RunLog, RunStatus, attempt_dir
+from spoolhq.services.runs import EventKind, Run, RunLog, RunStatus
+from spoolhq.services.runs.db import STATE_DIR
 from spoolhq.services.scheduler import apply_transition
 from spoolhq.services.stack import read_setup
 from spoolhq.services.tickets import Ticket, TicketError, list_tickets
@@ -67,10 +60,6 @@ HELD = (
     "{ticket}'s acceptance cases couldn't be written: {reason}. Edit its Done when, or write "
     "{path} on {branch} yourself, then approve it to try again"
 )
-NOT_CHECKED = "not checked: {ticket} has no acceptance cases"
-DECLINED = "left to the reviewer: Done when item {item}: {reason}"
-WITHDRAWN = "withdrawn: {case}: {reason}"
-UNANCHORED = "not checked: {ticket} carries unanchored_criteria, so no acceptance cases exist"
 
 
 @dataclass(frozen=True)
@@ -103,7 +92,7 @@ def main_cases(settings: Project, ticket_id: str) -> MainCases | None:
     return MainCases(path, shown.stdout, cases, None, declined, written, tuple(found.resolved))
 
 
-def _start(settings: Project) -> str | None:
+def start_command(settings: Project) -> str | None:
     return settings.gates.acceptance.start or settings.commands.start
 
 
@@ -114,7 +103,7 @@ def withdraw(
     person edited (not ``written``) only a case no correct work can pass is withdrawn: they
     may have had a reason for the rest."""
     commands = list(settings.commands.for_implementer().values())
-    has_start = bool(_start(settings))
+    has_start = bool(start_command(settings))
     kept: list[Case] = []
     withdrawn: list[Withdrawn] = []
     for case in cases:
@@ -243,11 +232,28 @@ def _spec(workspace: Path) -> str | None:
 @dataclass(frozen=True)
 class Ensured:
     """What ``ensure_cases`` did: ``authored`` when the pass ran, ``committed`` (a
-    one-line summary) when a file went to main, ``error`` when nothing could."""
+    one-line summary) when a file went to main, ``error`` when nothing could, and then
+    ``away`` when the network was to blame."""
 
     authored: Authored | None = None
     committed: str | None = None
     error: str | None = None
+    away: outage.OutageError | None = None
+
+
+def _kept_file(workspace: Path, run: Run, ticket: Ticket) -> Path:
+    """Where a run's cases wait while an outage keeps them off main. A ticket that was edited
+    meanwhile gets new ones."""
+    text = hashlib.sha256(ticket.text.encode("utf-8")).hexdigest()[:12]
+    return workspace / STATE_DIR / "cases" / f"{run.id}-{text}.yaml"
+
+
+def _read_kept(path: Path, ticket_id: str) -> Authored | None:
+    try:
+        found = parse_case_file(path.read_text(encoding="utf-8"), ticket_id)
+    except (OSError, UnicodeDecodeError, CaseError):
+        return None
+    return Authored(tuple(found.cases), tuple(found.declined), tuple(found.items))
 
 
 def ensure_cases(
@@ -259,10 +265,12 @@ def ensure_cases(
     *,
     replace_text: str | None = None,
     cancel: threading.Event | None = None,
+    kept: Path | None = None,
 ) -> Ensured:
     """Write and commit ``ticket``'s cases unless its file is on the default branch; with
     ``replace_text``, also replace a file that still reads exactly that. With ``git.remote``
-    the commit is pushed first."""
+    the commit is pushed first. A run waits for the network (``Ensured.away``), with the cases
+    in ``kept`` until they are committed; without it a failure is only an error."""
     repo, branch, remote = settings.repo_path, settings.default_branch, settings.git.remote
 
     def is_there() -> bool:
@@ -272,8 +280,9 @@ def ensure_cases(
     with _ticket_lock(settings, ticket.id):
         if is_there():
             return Ensured()
+        authored = _read_kept(kept, ticket.id) if kept is not None else None
         try:
-            authored = author_cases(
+            authored = authored or author_cases(
                 settings,
                 ticket,
                 runner,
@@ -284,7 +293,9 @@ def ensure_cases(
         except Exception as exc:  # noqa: BLE001 - any failure is reported, never a stuck run
             authored = Authored(error=f"the authoring pass failed: {exc}")
         if authored.error is not None:
-            return Ensured(authored, error=authored.error)
+            ask = kept is not None and authored.errored
+            away = outage.provider_lost(runner, authored.error) if ask else None
+            return Ensured(authored, error=authored.error, away=away)
         path = case_path(settings.gates.acceptance_dir, ticket.id)
         text = dump_cases(ticket.id, authored.cases, authored.declined, authored.items)
         files = {path: text.encode("utf-8")}
@@ -298,9 +309,17 @@ def ensure_cases(
             return commit_files(repo, branch, files, message, base=base, remote=remote, what=what)
 
         try:
-            sha = commit_on(repo, branch, remote, commit, what)
+            sha = _landing(settings, commit, what, waits=kept is not None)
+        except outage.OutageError as exc:
+            assert kept is not None  # noqa: S101 - only a run waits
+            kept.parent.mkdir(exist_ok=True)
+            kept.write_text(text, encoding="utf-8", newline="\n")
+            error = NOT_COMMITTED.format(ticket=ticket.id, error=exc.error)
+            return Ensured(authored, error=error, away=exc.saying(error))
         except GitError as exc:
             return Ensured(authored, error=NOT_COMMITTED.format(ticket=ticket.id, error=exc))
+        if kept is not None:
+            kept.unlink(missing_ok=True)
         if arrived:
             return Ensured(authored)
         declined = f", {len(authored.declined)} items declined" if authored.declined else ""
@@ -308,14 +327,26 @@ def ensure_cases(
         return Ensured(authored, committed=f"{text} ({(sha or '')[:7]})")
 
 
-def _behind(settings: Project) -> str | None:
+def _landing[T](
+    settings: Project, commit: Callable[[str | None], T], what: str, *, waits: bool
+) -> T:
+    """``commit_on`` the default branch; for a run that ``waits``, OutageError while GitHub is
+    away."""
+    repo, branch, remote = settings.repo_path, settings.default_branch, settings.git.remote
+
+    def land() -> T:
+        return commit_on(repo, branch, remote, commit, what)
+
+    return outage.reach(remote, land) if waits and remote is not None else land()
+
+
+def _behind(settings: Project, *, waits: bool = False) -> str | None:
     """With ``git.remote``, bring the default branch up to date before an agent writes cases:
     they may be there already, pushed by another machine or just before a crash. The error
     when that fails, since nothing could be committed then either."""
-    repo, branch, remote = settings.repo_path, settings.default_branch, settings.git.remote
-    if remote is not None:
+    if settings.git.remote is not None:
         try:  # commits nothing; tried again when another ticket's cases land meanwhile
-            commit_on(repo, branch, remote, lambda _base: None, "acceptance cases")
+            _landing(settings, lambda _base: None, "acceptance cases", waits=waits)
         except GitError as exc:
             return str(exc)
     return None
@@ -336,14 +367,19 @@ def prepare_cases(
     written by the planner's runner (``agents``' when given, built only if needed), and
     record the cases there that are withdrawn (a file just written holds none).
     Returns why the ticket can't run (it is then ``awaiting_approval`` or ``blocked``),
-    else ``None``."""
+    else ``None``. OutageError, with nothing recorded, when the network is to blame."""
     tid = ticket.id
     found = main_cases(settings, tid)
     wanted = _wanted(workspace, ticket)
     if found is None and wanted:
-        if behind := _behind(settings):
+        try:
+            behind = _behind(settings, waits=True)
+        except outage.OutageError as exc:
+            raise exc.saying(NOT_COMMITTED.format(ticket=tid, error=exc.error)) from exc
+        if behind is not None:
             error = NOT_COMMITTED.format(ticket=tid, error=behind)
             return _block(settings, run_log, run, error, projects_dir=projects_dir)
+        outage.over(run_log, run.id, "github")
         found = main_cases(settings, tid)
     if found is not None and found.error is not None:
         why = f"{found.path} on {settings.default_branch} is invalid ({found.error})"
@@ -358,7 +394,8 @@ def prepare_cases(
     record_phase(run_log, run.id, "acceptance", f"{tid} · acceptance · writing cases")
     runner = (agents.planner or agents.implementer) if agents else None
     runner = runner or settings.agents.runner_for("planner")
-    ensured = ensure_cases(settings, workspace, ticket, runner, home)
+    kept = _kept_file(workspace, run, ticket)
+    ensured = ensure_cases(settings, workspace, ticket, runner, home, kept=kept)
     if (authored := ensured.authored) is not None:
         usage = {"input_tokens": authored.input_tokens, "output_tokens": authored.output_tokens}
         run_log.append_event(
@@ -366,6 +403,10 @@ def prepare_cases(
             EventKind.LOG,
             {"message": "acceptance authoring", **usage, "cost": authored.cost_micro_usd},
         )
+        if authored.error is None:
+            outage.over(run_log, run.id, "agent")
+    if ensured.away is not None:
+        raise ensured.away
     if ensured.committed is not None:
         record_phase(run_log, run.id, "acceptance", f"{tid} · acceptance · {ensured.committed}")
     if ensured.error is None:
@@ -451,50 +492,3 @@ def author_plan(
         what = ensured.error or ensured.committed or "already on main"
         report(f"{ticket.id} · acceptance · {what}")
     return done
-
-
-def acceptance_gate(ctx: RunContext, commands: GateRun) -> GateResult:
-    """Run the ticket's cases in its worktree, after the command gates, and record the
-    withdrawn ones the run hasn't yet (the file changed on main since). Skipped when
-    install or smoke failed: the app can't be judged by its own criteria then."""
-    settings, tid = ctx.project.gates, ctx.ticket_id
-    statuses = {result.name: result.status for result in commands.results}
-    log = attempt_dir(ctx.workspace, ctx.run_log.list_attempts(ctx.run.id)[-1]) / "acceptance.log"
-
-    def run(cases: tuple[Case, ...], note: str, withdrawn: Sequence[str] = ()) -> GateResult:
-        return run_acceptance(
-            ctx.worktree.path,
-            cases,
-            start=_start(ctx.project),
-            allowed=list(ctx.project.commands.for_implementer().values()),
-            exact=interface_commands(ctx.ticket).exact,
-            env=gate_env(os.environ, platform=sys.platform),
-            sandbox=ctx.sandbox,
-            timeout_s=settings.acceptance.timeout_s,
-            log_path=log,
-            not_checked=note,
-            withdrawn=withdrawn,
-        )
-
-    failed = [name for name in ("install", SMOKE) if statuses.get(name) not in (None, *GATE_OK)]
-    if failed:
-        return replace(run((), f"skipped: {failed[0]} failed"), status=GateStatus.SKIPPED)
-    if ctx.ticket.meta.unanchored_criteria:
-        return run((), UNANCHORED.format(ticket=tid))
-    try:
-        loaded = worktree_cases(ctx.worktree.path, ctx.project, ctx.ticket)
-    except CaseError as exc:
-        broken = f"{case_path(settings.acceptance_dir, tid)} is invalid: {exc}"
-        return replace(run((), broken), status=GateStatus.ERROR)
-    if loaded is None:
-        return run((), NOT_CHECKED.format(ticket=tid))
-    found, kept, withdrawn = loaded
-    record_withdrawn(ctx.run_log, ctx.run.id, tid, withdrawn)
-    left_out = [WITHDRAWN.format(case=w.case, reason=w.reason) for w in withdrawn]
-    declined = "\n".join(DECLINED.format(item=d.item, reason=d.reason) for d in found.declined)
-    if kept:  # the declined items and withdrawn cases still show in the gate's own output
-        return run(kept, declined, left_out)
-    if not declined and not left_out:
-        return run((), NOT_CHECKED.format(ticket=tid))
-    command = acceptance_summary(0, len(found.declined), len(left_out))
-    return replace(run((), declined, left_out), command=command)

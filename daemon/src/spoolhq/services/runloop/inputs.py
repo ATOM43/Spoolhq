@@ -92,15 +92,22 @@ def never_started(loop: "RunLoop", settings: Project, run_log: RunLog, run: Run)
 
 
 def begin_again(
-    loop: "RunLoop", settings: Project, workspace: Path, run_log: RunLog, run: Run, mode: Mode
+    loop: "RunLoop",
+    settings: Project,
+    workspace: Path,
+    run_log: RunLog,
+    run: Run,
+    mode: Mode,
+    behind: str | None,
 ) -> partial[RunContext]:
     """The blocked or paused ``run``, which never started, running again: the call that starts
     its ticket from the beginning. InputsNotReadyError, with nothing changed, while files it
-    reads aren't ready, or when someone else delivered it; NotConfirmedError when the
+    reads aren't ready, when someone else delivered it, or when the repository couldn't be
+    brought up to date (``behind``, from before the lock); NotConfirmedError when the
     repository's commands changed."""
     paused = run.status is Status.PAUSED
     was, expected = ("paused", "running") if paused else ("blocked", "blocked")
-    if behind := delivered.catch_up_plan(settings):
+    if behind is not None:
         stale = delivered.NOT_FRESH.format(ticket=run.ticket_id, error=behind)
         raise InputsNotReadyError(f"{run.ticket_id} stays {was}: {stale}")
     settings = loop._project(settings.name, to_run=True)[0]  # as the repository has it now
@@ -120,20 +127,34 @@ def begin_again(
 
 
 def unblock(
-    loop: "RunLoop", settings: Project, workspace: Path, run_log: RunLog, run: Run, note: str
+    loop: "RunLoop",
+    settings: Project,
+    workspace: Path,
+    run_log: RunLog,
+    run: Run,
+    note: str,
+    behind: str | None,
 ) -> Run:
     """Start the ticket of a blocked ``run`` that never started; its first agent gets
     ``note``."""
     said = {"user_note": note, UNBLOCK_QUEUE: None}  # not again from the queue
     unblocked = partial(record_unblock, run_log, run.id, UNBLOCKED_BY_USER, said, reset=False)
-    return _start_over(loop, settings, workspace, run_log, run, "ticket", None, unblocked)
+    return _start_over(loop, settings, workspace, run_log, run, "ticket", None, unblocked, behind)
 
 
-def resume(loop: "RunLoop", settings: Project, workspace: Path, run_log: RunLog, run: Run) -> Run:
+def resume(
+    loop: "RunLoop",
+    settings: Project,
+    workspace: Path,
+    run_log: RunLog,
+    run: Run,
+    behind: str | None,
+) -> Run:
     """Start the ticket of a paused ``run`` that never started, and go on as what it was."""
     session = Session.load(settings, run_log, run)
     mode = queue.stored_mode(run_log, run) or "ticket"
-    started = _start_over(loop, settings, workspace, run_log, run, mode, session, lambda: None)
+    where = (settings, workspace, run_log)
+    started = _start_over(loop, *where, run, mode, session, lambda: None, behind)
     loop.timer.cancel(settings.name)
     return started
 
@@ -147,6 +168,7 @@ def _start_over(
     mode: Mode,
     session: Session | None,
     begun: Callable[[], None],
+    behind: str | None,
 ) -> Run:
     project = settings.name
     lock = take_run_lock(workspace, project)
@@ -154,7 +176,7 @@ def _start_over(
         with user_errors():
             ensure_no_operation_in_progress(settings.repo_path)
             ensure_clean(settings.repo_path)
-            begin = begin_again(loop, settings, workspace, run_log, run, mode)
+            begin = begin_again(loop, settings, workspace, run_log, run, mode, behind)
     except BaseException:
         lock.release()
         raise

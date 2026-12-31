@@ -10,6 +10,7 @@ from spoolhq.services.runs import (
     RunLog,
     last_integration,
     open_integrations,
+    run_commits,
     set_integration_state,
     start_integration,
 )
@@ -79,3 +80,15 @@ def test_last_integration_is_the_latest_done(run_log: RunLog) -> None:
 def test_unknown_integration(run_log: RunLog) -> None:
     with pytest.raises(KeyError, match="integration 99 not found"):
         set_integration_state(run_log, 99, IntegrationState.DONE)
+
+
+def test_the_commits_of_a_run_newest_first(run_log: RunLog) -> None:
+    run, other = run_log.start_run("T04"), run_log.start_run("T05")
+    first, second, _without = [
+        start_integration(run_log, run.id, "T04", "main", "a" * 40) for _ in range(3)
+    ]
+    theirs = start_integration(run_log, other.id, "T05", "main", "a" * 40)
+    for journal, letter in ((first, "b"), (second, "c"), (theirs, "d")):
+        state = IntegrationState.ABANDONED
+        set_integration_state(run_log, journal.id, state, commit_sha=letter * 40)
+    assert [found.commit_sha for found in run_commits(run_log, run.id)] == ["c" * 40, "b" * 40]

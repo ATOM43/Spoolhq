@@ -29,6 +29,7 @@ from spoolhq.services.git import (
     is_protected,
     push,
     pushed_to,
+    remote_branch,
     remote_ref,
     run_git,
     unpushed,
@@ -40,11 +41,13 @@ from spoolhq.services.github import (
     create_pull,
     github_token,
 )
+from spoolhq.services.runloop import outage
 from spoolhq.services.runloop.approval import read_artifact
 from spoolhq.services.runloop.guards import edited_plan
 from spoolhq.services.runloop.integration import Checkpoint, LocalIntegrator, waiting_message
 from spoolhq.services.runloop.integrator import IntegrationResult, IntegrationStatus
 from spoolhq.services.runloop.model import RunContext
+from spoolhq.services.runloop.outage import OutageError
 from spoolhq.services.runloop.policy import DeliveryMode
 from spoolhq.services.runloop.pr_body import pull_request_body, pull_request_title
 from spoolhq.services.runloop.resolutions import resolver_commits
@@ -53,6 +56,7 @@ from spoolhq.services.runs import (
     EventKind,
     Integration,
     IntegrationState,
+    run_commits,
     set_pull_request,
     utc_now,
 )
@@ -71,6 +75,15 @@ def _failed(message: str) -> IntegrationResult:
 
 def _held(message: str) -> IntegrationResult:
     return IntegrationResult(IntegrationStatus.HELD, message)
+
+
+def _push(ctx: RunContext, remote: str, sha: str, branch: str) -> PushResult:
+    """``push``, or an OutageError that says so in the words of a failed push."""
+    repo = ctx.project.repo_path
+    try:
+        return outage.reach(remote, lambda: push(repo, remote, sha, f"refs/heads/{branch}"))
+    except OutageError as exc:
+        raise exc.saying(f"cannot push to {remote}: {exc.error}") from exc
 
 
 def pr_branch(run_branch: str) -> str:
@@ -104,13 +117,16 @@ class Delivery(LocalIntegrator):
         if remote is None:
             return None
         try:
-            catch_up(project.repo_path, remote, project.default_branch)
+            outage.reach(
+                remote, lambda: catch_up(project.repo_path, remote, project.default_branch)
+            )
         except BranchMovedError:
             pass  # ``_deliver`` checks again what main is at
         except RepoNotReadyError as exc:
             return _held(waiting_message(project, ctx.ticket_id, exc))
         except GitError as exc:
             return _failed(str(exc))
+        outage.over(ctx.run_log, ctx.run.id, "github")
         return None
 
     def _deliver(
@@ -137,7 +153,10 @@ class Delivery(LocalIntegrator):
         repo, branch, remote = project.repo_path, project.default_branch, project.git.remote
         assert remote is not None  # noqa: S101 - checked by _deliver
         try:
-            pushed = push(repo, remote, sha, f"refs/heads/{branch}")
+            pushed = _push(ctx, remote, sha, branch)
+        except OutageError:
+            self._abandon(ctx, journal, restore=True)
+            raise
         except GitError as exc:
             self._abandon(ctx, journal, restore=True)
             if is_protected(exc):
@@ -173,7 +192,13 @@ class Delivery(LocalIntegrator):
             return _failed(MISSING_TOKEN)
         branch = pr_branch(ctx.worktree.branch)
         try:
-            pushed = push(repo, remote, sha, f"refs/heads/{branch}")
+            pushed = _push(ctx, remote, sha, branch)
+            if pushed is PushResult.MOVED and self._own_branch(ctx, remote, branch):
+                outage.reach(remote, lambda: delete_branch(repo, remote, branch))
+                pushed = _push(ctx, remote, sha, branch)
+        except OutageError:
+            self._abandon(ctx, journal, restore=True)
+            raise
         except GitError as exc:
             self._abandon(ctx, journal, restore=True)
             return _failed(f"cannot push to {remote}: {exc}")
@@ -204,13 +229,18 @@ class Delivery(LocalIntegrator):
                     body=body,
                 )
         except GitHubError as exc:
+            message = f"cannot open a pull request: {exc}"
+            if exc.status is None or exc.status == 429 or exc.status >= 500:
+                self._abandon(ctx, journal, restore=True)  # the next try removes the branch
+                raise OutageError(outage.GITHUB_API, "api", message) from exc
             # Remove the branch again, so integrating once more starts clean.
             try:
                 delete_branch(repo, remote, branch)
             except GitError as error:
                 logger.warning("cannot delete the PR branch", extra={"error": str(error)})
             self._abandon(ctx, journal, restore=True)
-            return _failed(f"cannot open a pull request: {exc}")
+            return _failed(message)
+        outage.over(ctx.run_log, ctx.run.id, "api")
         ctx.run = set_pull_request(ctx.run_log, ctx.run.id, pr.number, pr.url, branch)
         self._state(ctx, journal, IntegrationState.PR_OPEN)
         payload = {"message": "pull request opened", "number": pr.number, "url": pr.url}
@@ -218,17 +248,24 @@ class Delivery(LocalIntegrator):
         ctx.worktrees.teardown(ctx.worktree)  # the branch on GitHub holds the work
         return _held(f"{tid} · PR #{pr.number} opened: {pr.url}")
 
+    def _own_branch(self, ctx: RunContext, remote: str, branch: str) -> bool:
+        """Whether the PR branch is exactly a commit this run pushed: an earlier try got that
+        far, and then the network was gone. Nobody else's work is on it then."""
+        repo = ctx.project.repo_path
+        there = outage.reach(remote, lambda: remote_branch(repo, remote, branch))
+        return there in {tried.commit_sha for tried in run_commits(ctx.run_log, ctx.run.id)}
+
     def _update_pr(self, ctx: RunContext) -> IntegrationResult:
         """After a ``pr_changes`` attempt: push the worktree's commits on top of the PR
         branch (a fast-forward, never forced) and remove the worktree again."""
         project, tid, run = ctx.project, ctx.ticket_id, ctx.run
-        repo, remote, branch = project.repo_path, project.git.remote, run.pr_branch
+        remote, branch = project.git.remote, run.pr_branch
         assert remote is not None and branch is not None  # noqa: S101 - checked by integrate
         if plan := edited_plan(ctx):  # a formatter's, after the attempt's own check
             return _failed(f"refusing to push a change to the plan: {', '.join(plan)}")
         sha = run_git(["rev-parse", "HEAD"], ctx.worktree.path).check().stdout.strip()
         try:
-            pushed = push(repo, remote, sha, f"refs/heads/{branch}")
+            pushed = _push(ctx, remote, sha, branch)
         except GitError as exc:
             return _failed(f"cannot push to {remote}: {exc}")
         if pushed is PushResult.MOVED:

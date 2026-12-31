@@ -442,3 +442,8 @@ A follow-up to [T95](T95-the-automatic-block-resolver.md).
 - **CRLF, 19 on Windows.** `move_into_repo` looked for `\nstatus: ready\n` in tickets that Windows writes with `\r\n`, so no ticket moved and there was "nothing to run". Writing them with `\r\n` on Linux gives the same 19 failures, and none with the fix.
 - **`.SPOOLHQ/`, 2 on macOS and 1 more on Windows.** Where the disk doesn't tell upper and lower case apart, git lists the agent's file in both spellings. SpoolHQ refuses both; the test expected one. Reproduced and checked on a case-insensitive tmpfs.
 - **A line break in a name, 1 on Windows.** Git for Windows refuses such a name in the index, so the test now turns `core.protectNTFS` off for that one command. That can only be seen on Windows, in the next night.
+
+## Left over from T158 (2026-12-31)
+
+- A package download that fails in an outage counts as a failed install or gate.
+- The block resolver doesn't know an outage.

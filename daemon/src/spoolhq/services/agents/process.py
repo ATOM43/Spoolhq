@@ -159,6 +159,7 @@ class Session:
         if stopped is not None:
             self.stop()
             result = parser.finish(*stopped)
+            result = replace(result, policy_stopped=stopped[0] is Outcome.ERROR)
         else:
             try:
                 self.proc.wait(timeout=max(POLL_S, min(EXIT_WAIT_S, deadline - time.monotonic())))

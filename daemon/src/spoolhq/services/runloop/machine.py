@@ -9,7 +9,6 @@ never counts. See ``docs/run-loop.md``.
 import dataclasses
 import json
 import tempfile
-from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -19,7 +18,6 @@ from spoolhq.services.agents import (
     Budget,
     Outcome,
     RunResult,
-    UnsafeSandboxError,
 )
 from spoolhq.services.gates import GateRun, SandboxError
 from spoolhq.services.git import (
@@ -32,16 +30,14 @@ from spoolhq.services.git import (
 )
 from spoolhq.services.notes import RunNote, RunNoteError, parse_run_note
 from spoolhq.services.review import ReviewResult, review
-from spoolhq.services.runloop import gitlink
+from spoolhq.services.runloop import gitlink, outage
 from spoolhq.services.runloop.cargo_lock import put_back
 from spoolhq.services.runloop.commands import agent_commands
 from spoolhq.services.runloop.failures import (
     Failure,
     FailureClass,
     after_rejection,
-    classify_agent,
     classify_gates,
-    overloaded,
     reject,
     review_failure,
     send_back,
@@ -75,6 +71,12 @@ from spoolhq.services.runloop.retries import (
 )
 from spoolhq.services.runloop.reviewing import review_inputs
 from spoolhq.services.runloop.sandbox import running_attempt, sandbox_lost
+from spoolhq.services.runloop.stopping import (
+    EARLY_STOPS,
+    agent_lost,
+    agent_stopped,
+    interrupted,
+)
 from spoolhq.services.runloop.transcript import Recorder
 from spoolhq.services.runloop.unverified import waived
 from spoolhq.services.runs import (
@@ -84,7 +86,6 @@ from spoolhq.services.runs import (
     AttemptStatus,
     append_transcript,
     record_commands,
-    record_failure,
     record_prompt,
     record_repair,
     record_run_note,
@@ -94,8 +95,6 @@ from spoolhq.services.runs import (
 IMPLEMENTER_MAX_TURNS = 100
 __all__ = ["drive", "next_kind", "retries_used"]
 PROMPTS_DIR = "prompts"
-UNSAFE = "SpoolHQ can't start its agents safely"
-EARLY_STOPS = (Outcome.TIMED_OUT, Outcome.MAX_TURNS, Outcome.BUDGET_EXHAUSTED)
 # Where the next attempt continues after the last finished one (see next_kind).
 _NEXT_KIND = {
     AttemptStatus.GATES_FAILED: AttemptKind.GATE_RETRY,
@@ -122,91 +121,6 @@ def next_kind(attempts: list[Attempt]) -> AttemptKind | None:
     if last.status in (AttemptStatus.APPROVED, AttemptStatus.NEEDS_HUMAN):
         return None
     return _NEXT_KIND.get(last.status, AttemptKind.INITIAL)
-
-
-def interrupted(ctx: RunContext, attempt: Attempt | None) -> Ending | None:
-    """Stop between steps if another thread asked for it.
-
-    A daemon shutdown sets ``stop`` and ``cancel`` (to stop the agent at once), so
-    ``stop`` is checked first: the run is left for startup recovery, not torn down.
-    """
-    flags = ctx.flags
-    if flags.stop.is_set():
-        status, ending = AttemptStatus.INTERRUPTED, Ending(EndKind.STOPPED)
-    elif flags.cancel.is_set():
-        status, ending = AttemptStatus.CANCELLED, Ending(EndKind.CANCELLED)
-    elif flags.pause.is_set():
-        status, ending = AttemptStatus.INTERRUPTED, Ending(EndKind.PAUSED, "paused by the user")
-    else:
-        return None
-    if attempt is not None:
-        ctx.run_log.finish_attempt(attempt.id, status)
-    return ending
-
-
-def agent_stopped(
-    ctx: RunContext,
-    attempt: Attempt,
-    role: str,
-    outcome: Outcome,
-    error: str | None,
-    reset_at: datetime | None,
-) -> Step:
-    """Turn an agent run that didn't complete into the run's next step."""
-    log = ctx.run_log
-    if outcome is Outcome.CANCELLED:
-        return interrupted(ctx, attempt) or Ending(EndKind.CANCELLED)
-    failure = classify_agent(log, attempt, outcome)
-    if outcome is Outcome.USAGE_LIMITED or outcome not in EARLY_STOPS:
-        record_failure(log, attempt, failure.record())
-    if outcome is Outcome.OVERLOADED:
-        return overloaded(ctx, attempt, role)
-    cap_h = ctx.project.limits.max_usage_pause_h
-    if outcome is Outcome.USAGE_LIMITED and (
-        reset_at is not None and reset_at - ctx.clock() > timedelta(hours=cap_h)
-    ):
-        # Weeks of waiting is a hang, not a pause; a person has to look.
-        log.finish_attempt(attempt.id, AttemptStatus.ERROR)
-        when = reset_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
-        return Ending(
-            EndKind.BLOCKED,
-            f"the {role} hit a usage limit that resets at {when}, more than "
-            f"limits.max_usage_pause_h ({cap_h} h) away",
-        )
-    if outcome is Outcome.USAGE_LIMITED:
-        # Paused, not failed: the cut-off attempt never counts against the retries.
-        log.finish_attempt(attempt.id, AttemptStatus.INTERRUPTED)
-        return Ending(EndKind.PAUSED, f"the {role} hit a usage limit", reset_at)
-    if outcome not in EARLY_STOPS:  # error, a policy violation included: never retried
-        log.finish_attempt(attempt.id, AttemptStatus.ERROR)
-        return Ending(EndKind.BLOCKED, f"{role} error: {error or outcome}")
-    if role == "implementer":
-        write_artifact(attempt, ArtifactName.GATES, json.dumps({"stopped": outcome.value}))
-        return reject(ctx, attempt, AttemptStatus.ERROR, failure) or retry_or_block(
-            ctx, AttemptKind.GATE_RETRY, f"implementer stopped ({outcome})"
-        )
-    write_artifact(attempt, ArtifactName.REVIEW, json.dumps({"stopped": outcome.value}))
-    return reject(ctx, attempt, AttemptStatus.CHANGES_REQUESTED, failure) or retry_or_block(
-        ctx, AttemptKind.REVIEW_RETRY, f"reviewer stopped ({outcome})"
-    )
-
-
-def agent_lost(
-    ctx: RunContext, attempt: Attempt, role: str, exc: BackendUnavailableError
-) -> Ending:
-    """A backend that went away since the check before the run (T79) pauses it: the
-    ``interrupted`` attempt never counts, and there is no resume time, since a person has
-    to fix it. So does an egress check that failed: that is SpoolHQ's own fault or the
-    sandbox's, never the ticket's (T129)."""
-    if ending := interrupted(ctx, attempt):
-        return ending
-    ctx.run_log.finish_attempt(attempt.id, AttemptStatus.INTERRUPTED)
-    if isinstance(exc, UnsafeSandboxError):
-        why = str(exc).rstrip().removesuffix(".")
-        return Ending(
-            EndKind.PAUSED, f"{UNSAFE}: {why}. Fix or update SpoolHQ, then resume the run"
-        )
-    return Ending(EndKind.PAUSED, f"the {role} can't run: {exc}. Fix it, then resume")
 
 
 # --- the steps ------------------------------------------------------------------------
@@ -311,7 +225,11 @@ def run_review(ctx: RunContext, attempt: Attempt, gate_run: GateRun) -> ReviewRe
 def integrate(ctx: RunContext) -> Step:
     """Hand the approved work to the integrator. A conflict goes back to the implementer
     once, and gates failing on the merged code use the gate retries."""
-    result = ctx.integrator.integrate(ctx)
+    try:
+        result = ctx.integrator.integrate(ctx)
+    except outage.OutageError as exc:  # the work stays; the next try starts here
+        ending = interrupted(ctx, None)
+        return ending or outage.ending(ctx.run_log, ctx.run.id, exc, ctx.clock())
     tid = ctx.ticket_id
     if result.status is not IntegrationStatus.HELD:
         ctx.step("integrate", "passed" if result.status is IntegrationStatus.MERGED else "failed")
@@ -394,8 +312,15 @@ def implement_step(ctx: RunContext, attempt: Attempt, label: str) -> Step | None
         if result.outcome not in (Outcome.CANCELLED, Outcome.USAGE_LIMITED, Outcome.OVERLOADED):
             ctx.step("implement", "failed", attempt)
         return agent_stopped(
-            ctx, attempt, "implementer", result.outcome, result.error, result.reset_at
+            ctx,
+            attempt,
+            "implementer",
+            result.outcome,
+            result.error,
+            result.reset_at,
+            errored=result.errored,
         )
+    outage.over(ctx.run_log, ctx.run.id, "agent")
     try:
         note: RunNote | str = parse_run_note(final_text, ctx.project.notes.decision_areas)
     except RunNoteError as exc:
@@ -459,8 +384,15 @@ def attempt_once(ctx: RunContext, attempt: Attempt) -> Step:
         return Ending(EndKind.BLOCKED, "reviewer changed the worktree")
     if reviewed.verdict is None:
         return agent_stopped(
-            ctx, attempt, "reviewer", reviewed.run_outcome, reviewed.summary, reviewed.reset_at
+            ctx,
+            attempt,
+            "reviewer",
+            reviewed.run_outcome,
+            reviewed.summary,
+            reviewed.reset_at,
+            errored=reviewed.errored,
         )
+    outage.over(ctx.run_log, ctx.run.id, "agent")
     detail = f" ({reviewed.rule})" if reviewed.verdict == "changes_requested" else ""
     ctx.phase("review", f"{label} · review · {reviewed.verdict}{detail}", attempt)
     if passed:

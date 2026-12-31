@@ -11,7 +11,7 @@ A **run** is one execution of the loop for one ticket, from being picked until i
 | Status | Meaning |
 | --- | --- |
 | `running` | The loop is working on the ticket. |
-| `paused` | Waiting for a usage-limit reset or an overloaded provider (`reset_at`), or for a person. Survives restarts. |
+| `paused` | Waiting for a usage-limit reset, an overloaded provider or the network (`reset_at`), or for a person. Survives restarts. |
 | `awaiting_approval` | A PR or local approval is pending. Survives restarts. |
 | `done` | Finished and merged. Terminal. |
 | `blocked` | Stopped; a person has to step in. Terminal. |

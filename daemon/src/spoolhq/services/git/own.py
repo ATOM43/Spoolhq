@@ -47,7 +47,8 @@ def ahead_message(branch: str, remote: str, commits: list[str]) -> str:
 def catch_up(repo: Path, url: str, branch: str, *, besides: Collection[str] = ()) -> str:
     """Fetch ``branch`` and fast-forward the local one to it; the commit both are at now.
 
-    Raises GitError for a guarded or unreachable remote and for local commits it lacks,
+    Raises GitError for a guarded remote (RemoteError for an unreachable one) and for local
+    commits it lacks,
     RepoNotReadyError when the checkout can't follow (the untracked files ``besides`` don't
     count), BranchMovedError when the local branch moved meanwhile.
     """
@@ -57,7 +58,7 @@ def catch_up(repo: Path, url: str, branch: str, *, besides: Collection[str] = ()
     try:
         there = fetch(repo, url, branch)
     except GitError as exc:
-        raise GitError(f"cannot fetch {branch} from {url}: {exc}") from exc
+        raise type(exc)(f"cannot fetch {branch} from {url}: {exc}") from exc
     if local == there:
         return there
     if not is_ancestor(repo, local, there):
@@ -106,7 +107,7 @@ def publish(repo: Path, url: str, branch: str, sha: str, base: str, what: str) -
     except GitError as exc:
         if is_protected(exc):
             raise GitError(PROTECTED.format(branch=branch, what=what)) from exc
-        raise GitError(f"cannot push to {url}: {exc}") from exc
+        raise type(exc)(f"cannot push to {url}: {exc}") from exc
     if pushed is PushResult.MOVED:
         raise BranchMovedError(f"{branch} moved on {url} while SpoolHQ was committing {what}")
     # A ticket's delivery that fetched before this push compares local main with this ref.

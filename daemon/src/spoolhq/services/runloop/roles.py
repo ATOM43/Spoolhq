@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING
 
 from spoolhq.services.endpoints.resolve import first_problem
 from spoolhq.services.projects import Project, run_data_dir
-from spoolhq.services.runloop import sandbox
-from spoolhq.services.runloop.model import RunContext, RunLoopError, record_phase
+from spoolhq.services.runloop import outage, restore, sandbox
+from spoolhq.services.runloop.model import Agents, RunContext, RunLoopError, record_phase
 from spoolhq.services.runs import RunStatus
 
 if TYPE_CHECKING:
@@ -22,12 +22,22 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def problem(loop: "RunLoop", settings: Project) -> str | None:
-    """Why a run can't go on: a role's agent, or the sandbox its commands run in (T118)."""
-    if loop.agents is None and (
-        reason := first_problem(settings.agents, loop.home, loop.worktrees_dir)
-    ):
-        return reason
+class RoleError(RunLoopError):
+    """A role's agent can't run."""
+
+
+def _role_problem(loop: "RunLoop", settings: Project) -> str | None:
+    if loop.agents is not None:
+        return None
+    return first_problem(settings.agents, loop.home, loop.worktrees_dir)
+
+
+def _away(settings: Project, reason: str) -> outage.OutageError | None:
+    """The outage that may be why a role can't run: a login can't be checked without it."""
+    return outage.any_provider_lost(Agents.for_project(settings.agents), reason)
+
+
+def _sandbox_problem(loop: "RunLoop", settings: Project) -> str | None:
     return sandbox.gate_sandbox(settings, loop.home).problem(settings.repo_path)
 
 
@@ -35,7 +45,9 @@ def check(loop: "RunLoop", settings: Project) -> None:
     """RunLoopError naming the first role that can't run, or the sandbox;
     call it before changing anything
     and outside the loop's lock, since it asks each CLI for its version and login."""
-    if reason := problem(loop, settings):
+    if reason := _role_problem(loop, settings):
+        raise RoleError(reason)
+    if reason := _sandbox_problem(loop, settings):
         raise RunLoopError(reason)
 
 
@@ -43,8 +55,12 @@ def stops_before(
     loop: "RunLoop", ctx: RunContext, session: "Session | None", ticket_id: str
 ) -> bool:
     """Whether ``run all`` stops before ``ticket_id``, which stays ``ready``. The last run,
-    ``ctx``'s, gets a phase line, and the unattended summary the reason."""
-    reason = problem(loop, ctx.project)
+    ``ctx``'s, gets a phase line, and the unattended summary the reason. OutageError when a
+    role can't run while its provider is away."""
+    reason = _role_problem(loop, ctx.project)
+    if reason is not None and (away := _away(ctx.project, reason)):
+        raise away
+    reason = reason or _sandbox_problem(loop, ctx.project)
     if reason is None:
         return False
     stop_before(ctx, session, ticket_id, reason, ". Fix it, then run again")
@@ -62,13 +78,18 @@ def stop_before(
 
 def auto_resume(loop: "RunLoop", project: str) -> None:
     """A scheduled resume. A refused one shows on the run, which stays ``paused`` and waits
-    for a person."""
+    for a person, or for the network when that is why (T158)."""
     with loop._mutex:
         due = loop._active.get(project)
     if due is None or due.thread is not None:
         return
     try:
-        loop.resume(project, due.run_id)  # by id: never an interrupted run instead
+        try:
+            loop.resume(project, due.run_id)  # by id: never an interrupted run instead
+        except RoleError as exc:
+            if (away := _away(loop._project(project)[0], str(exc))) is None:
+                raise
+            restore.pause_again(loop, project, due.run_id, away)
     except RunLoopError as exc:
         logger.warning("cannot resume the run", extra={"project": project, "error": str(exc)})
         with loop._mutex:

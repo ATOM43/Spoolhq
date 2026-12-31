@@ -13,9 +13,19 @@ A night without internet costs time and no tickets. *Depends on: T138 · 3 h*
 
 Done when:
 
-- [ ] An unattended run survives an outage before a start, for the acceptance cases, at the merge and while an agent works, and uses no attempt
-- [ ] A restart during the pause keeps it, and Resume tries at once
-- [ ] A missing permission and a protected branch block as today
-- [ ] A push whose answer was lost ends as one finished ticket
-- [ ] A start by hand without a network changes nothing
-- [ ] `just lint` and `just test` pass locally, also with a daemon on port 8765, and the work is pushed
+- [x] An unattended run survives an outage before a start, for the acceptance cases, at the merge and while an agent works, and uses no attempt
+- [x] A restart during the pause keeps it, and Resume tries at once
+- [x] A missing permission and a protected branch block as today
+- [x] A push whose answer was lost ends as one finished ticket
+- [x] A start by hand without a network changes nothing
+- [x] `just lint` and `just test` pass locally, also with a daemon on port 8765, and the work is pushed
+
+## Progress
+
+- **What changed.** `runloop/outage.py` asks and counts, `runloop/pausing.py` records a pause without an attempt, `runs/outages.py` keeps the count as events and `agents/address.py` knows each backend's host. `RemoteError` in `services/git` marks the failures that may be the network. `stopping.py` and `acceptance_gate.py` are code moved out of `machine.py` and `acceptance.py`, which were at the line limit.
+- **Agents are in:** implementer, reviewer and the writer of acceptance cases.
+- **A lost answer** ends as one commit, one tag and one finished ticket, or one open pull request.
+- **Tests.** The bare repository that stands in for GitHub is renamed, and a fake transport answers the question. A fixture gives every daemon test that transport and allows git only local remotes, so none can reach the network.
+- **The app and the CLI** needed no change: they show the reason, the time and "Resume now" already.
+- **Limits.** The time shown is one minute before the next try, as for every pause. The 12 hours are clock time, so a computer that slept longer blocks if its first try fails. Leftovers are in [unticketed.md](unticketed.md).
+- **Decisions.** 941–947; 943 supersedes 914 for outages.

@@ -64,6 +64,7 @@ from spoolhq.services.runs.journal import (
     last_integration,
     open_integrations,
     pull_request_integration,
+    run_commits,
     set_integration_state,
     start_integration,
     ticket_merge,
@@ -95,6 +96,7 @@ from spoolhq.services.runs.model import (
     Usage,
 )
 from spoolhq.services.runs.notes import record_run_note
+from spoolhq.services.runs.outages import Outage, record_outage, run_outage
 from spoolhq.services.runs.policy import load_session, record_policy, save_session
 from spoolhq.services.runs.prompts import record_prompt
 from spoolhq.services.runs.pulls import open_pull_requests, set_pull_request
@@ -136,6 +138,10 @@ __all__ = [
     "queue_unblocks",
     "queued_unblocks",
     "run_mode",
+    "Outage",
+    "record_outage",
+    "run_commits",
+    "run_outage",
     "latest_plan_run",
     "REJECTED_BY_USER",
     "UNBLOCKED_BY_USER",

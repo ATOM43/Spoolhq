@@ -10,6 +10,7 @@ from spoolhq.services.git import (
     GitError,
     PushBlockedError,
     PushResult,
+    RemoteError,
     delete_branch,
     fetch,
     github_repo,
@@ -19,7 +20,8 @@ from spoolhq.services.git import (
     runner,
     unpushed,
 )
-from spoolhq.services.git.remote import push_tags
+from spoolhq.services.git.remote import _refusal, push_tags, remote_branch
+from spoolhq.services.git.runner import GitResult
 from tests.conftest import (
     GITHUB_URL,
     commit_file,
@@ -250,3 +252,31 @@ def test_a_login_in_a_url_git_prints_is_left_out_of_errors() -> None:
     error = runner.command_error(result)
     assert str(error) == "git push failed (exit 128): fatal: no 'https://github.com/a/b/'"
     assert "s3cret" not in error.stderr
+
+
+def test_the_commit_a_remote_branch_is_at(git_repo: Path, bare: Path) -> None:
+    assert remote_branch(git_repo, GITHUB_URL, "main") == run_git(bare, "rev-parse", "main").strip()
+    assert remote_branch(git_repo, GITHUB_URL, "gone") is None
+
+
+def test_only_a_failure_that_may_be_the_network_is_a_remote_error(
+    git_repo: Path, bare: Path
+) -> None:
+    """T158: git says in its porcelain output what the remote refused, and a lost answer is no
+    refusal."""
+    write_hook(bare, "pre-receive", "exit 1")
+    commit_file(git_repo, "a.txt", "a\n", "a")
+    with pytest.raises(GitError) as refused:
+        push(git_repo, GITHUB_URL, "HEAD", "refs/heads/main")
+    assert not isinstance(refused.value, RemoteError)
+    said = "!\tHEAD:refs/heads/main\t[remote failure] (remote failed to report status)\nDone\n"
+    assert isinstance(_refusal(GitResult(("push",), 1, said, "")), RemoteError)
+    bare.rename(bare.with_name("away.git"))
+    for command in (
+        lambda: fetch(git_repo, GITHUB_URL, "main"),
+        lambda: push(git_repo, GITHUB_URL, "HEAD", "refs/heads/main"),
+        lambda: delete_branch(git_repo, GITHUB_URL, "main"),
+        lambda: remote_branch(git_repo, GITHUB_URL, "main"),
+    ):
+        with pytest.raises(RemoteError):
+            command()

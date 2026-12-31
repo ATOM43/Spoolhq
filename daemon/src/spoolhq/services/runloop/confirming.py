@@ -14,8 +14,9 @@ from spoolhq.services.projects import (
     ProjectError,
     settings_to_run,
 )
-from spoolhq.services.runloop import queue
+from spoolhq.services.runloop import pausing, queue
 from spoolhq.services.runloop.model import Active, RunContext, record_phase
+from spoolhq.services.runloop.outage import OutageError
 from spoolhq.services.runloop.resume import RESUME_DELAY
 from spoolhq.services.runs import RunStatus, load_session
 from spoolhq.services.tickets import Ticket
@@ -37,9 +38,15 @@ def next_settings(loop: "RunLoop", settings: Project) -> Project | None:
 
 
 def pause_before(
-    loop: "RunLoop", active: Active, ctx: RunContext, session: "Session | None", ticket: Ticket
+    loop: "RunLoop",
+    active: Active,
+    ctx: RunContext,
+    session: "Session | None",
+    ticket: Ticket,
+    away: OutageError | None = None,
 ) -> None:
-    """Pause the run before ``ticket``, which gets a run row of its own but no worktree and no
+    """Pause the run before ``ticket``, for the confirmation or while the network is ``away``
+    (T158). The ticket gets a run row of its own but no worktree and no
     attempt, so a restart finds it like any paused run. Expects the loop's lock."""
     project, log = ctx.project, ctx.run_log
     if ticket.meta.status == "blocked":  # from the unblock queue
@@ -47,12 +54,16 @@ def pause_before(
         loop._ticket_status(project.name, ticket.id, "running")
     else:
         run = loop._open(project, log, ticket, active.mode)
+    active.ticket_id, active.run_id = ticket.id, run.id
+    if away is not None:
+        pausing.hold(loop, project.name, active, away)
+        return
     text = f"{ticket.id} · paused · {NOT_CONFIRMED}"
     record_phase(log, run.id, "paused", text, mode=active.mode)
     log.set_run_status(run.id, RunStatus.PAUSED, NOT_CONFIRMED)
     if session is not None:
         session.save(log, run.id)
-    active.ticket_id, active.run_id, active.waits = ticket.id, run.id, True
+    active.waits = True
 
 
 def go_on(loop: "RunLoop", project: str) -> None:

@@ -3,9 +3,9 @@
 See ``docs/run-loop.md#an-internal-error``.
 """
 
-from spoolhq.services.runloop.machine import interrupted
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.sandbox import running_attempt
+from spoolhq.services.runloop.stopping import interrupted
 from spoolhq.services.runs import AttemptStatus, EventKind, RunStatus, ticket_events
 
 FAULT = "The fault is in SpoolHQ, not in the ticket"

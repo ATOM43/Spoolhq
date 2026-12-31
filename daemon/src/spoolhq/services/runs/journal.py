@@ -139,6 +139,17 @@ def last_integration(run_log: RunLog) -> Integration | None:
     return _to_integration(row) if row is not None else None
 
 
+def run_commits(run_log: RunLog, run_id: int) -> list[Integration]:
+    """The run's integrations that got as far as a commit, newest first."""
+    with run_log.transaction() as tx:
+        rows = tx.conn.execute(
+            f"SELECT {COLUMNS} FROM integrations WHERE run_id = ? "  # noqa: S608 - constant columns
+            "AND commit_sha IS NOT NULL ORDER BY id DESC",
+            (run_id,),
+        ).fetchall()
+    return [_to_integration(row) for row in rows]
+
+
 def pull_request_integration(run_log: RunLog, run_id: int) -> Integration | None:
     """The run's integration delivered as a pull request that is still open."""
     with run_log.transaction() as tx:

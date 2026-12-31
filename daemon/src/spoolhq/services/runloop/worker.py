@@ -10,7 +10,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from spoolhq.services.projects import ProjectError
-from spoolhq.services.runloop import confirming, delivered, inputs, kept, queue, roles
+from spoolhq.services.runloop import confirming, delivered, inputs, kept, pausing, queue, roles
 from spoolhq.services.runloop.crash import internal_error
 from spoolhq.services.runloop.model import (
     Active,
@@ -20,9 +20,10 @@ from spoolhq.services.runloop.model import (
     RunLoopError,
     user_errors,
 )
+from spoolhq.services.runloop.outage import OutageError
 from spoolhq.services.runloop.resolver import drive_ticket
 from spoolhq.services.runloop.unattended import Session, carries_on
-from spoolhq.services.runs import AttemptKind, RunStatus, format_ts
+from spoolhq.services.runs import AttemptKind, RunStatus
 from spoolhq.services.tickets import Ticket
 
 if TYPE_CHECKING:
@@ -41,6 +42,9 @@ def work(
         if not isinstance(ctx, RunContext):
             try:
                 ctx = ctx()
+            except OutageError as exc:
+                pausing.hold(loop, project, active, exc)
+                return
             except RunLoopError:
                 return  # held or blocked: recorded on the run and the ticket
         ctx.flags = active.flags
@@ -75,6 +79,8 @@ def work(
         loop._release(project, active, keep=ending.kind is EndKind.PAUSED or active.waits)
         if active.waits:
             confirming.go_on(loop, project)  # confirmed while the run was stopping
+            if active.flags.cancel.is_set() and not active.flags.stop.is_set():
+                loop.cancel(project, active.run_id)  # asked for before the pause
 
 
 def _following(
@@ -86,9 +92,16 @@ def _following(
     settings, run_log = ctx.project, ctx.run_log
     while True:
         first = _peek(loop, active, ctx)
-        if first is None or roles.stops_before(loop, ctx, session, first.id):
+        if first is None:
             return None
-        behind = delivered.catch_up_plan(settings)
+        away = behind = None
+        try:
+            if roles.stops_before(loop, ctx, session, first.id):
+                return None
+            behind = delivered.catch_up_plan(settings)
+        except OutageError as exc:
+            stale = delivered.NOT_FRESH.format(ticket=first.id, error=exc.error)
+            away = exc.saying(stale if exc.source == "github" else exc.error)
         try:
             fresh = confirming.next_settings(loop, settings)
         except ProjectError as exc:
@@ -101,19 +114,18 @@ def _following(
             ticket = _peek(loop, active, ctx)
             if ticket is None:
                 return None
-            if fresh is None:
-                confirming.pause_before(loop, active, ctx, session, ticket)
+            if away is not None or fresh is None:
+                confirming.pause_before(loop, active, ctx, session, ticket, away)
                 return None
             if ticket.meta.status == "blocked":
                 try:
-                    run, begin, kind = queue.take(loop, *where, ticket.id, active.mode)
+                    run, begin, kind = queue.take(loop, *where, ticket.id, active.mode, behind)
                 except RunLoopError as exc:
                     extra = {"project": settings.name, "error": str(exc)}
                     logger.warning("cannot unblock %s", ticket.id, extra=extra)
                     if session is None:
                         return None
                     continue
-                active.ticket_id, active.run_id = ticket.id, run.id
             elif behind is not None:
                 stale = delivered.NOT_FRESH.format(ticket=ticket.id, error=behind)
                 inputs.block(loop, settings, run_log, ticket, active.mode, stale)
@@ -126,12 +138,15 @@ def _following(
                 if session is None:
                     return None
                 continue
-        if ticket.meta.status == "blocked":
+            else:
+                run, kind = loop._open(settings, run_log, ticket, active.mode), AttemptKind.INITIAL
+                begin = partial(loop._begin, *where, ticket, run, active.mode)
+            active.ticket_id, active.run_id = ticket.id, run.id
+        try:
             found = begin if isinstance(begin, RunContext) else begin()
-        else:
-            found, kind = loop._begin(*where, ticket, None, active.mode), AttemptKind.INITIAL
-            with loop._mutex:
-                active.ticket_id, active.run_id = ticket.id, found.run.id
+        except OutageError as exc:
+            pausing.hold(loop, settings.name, active, exc)
+            return None
         found.flags = active.flags
         return found, kind
 
@@ -158,19 +173,8 @@ def _end(loop: "RunLoop", ctx: RunContext, ending: Ending) -> None:
         elif kind is EndKind.HELD:
             loop._ticket_status(project, tid, "awaiting_approval")
             ctx.run = log.set_run_status(run_id, RunStatus.AWAITING_APPROVAL, ending.reason)
-        elif kind is EndKind.BLOCKED:
-            ctx.phase("blocked", f"{tid} · blocked · {ending.reason}")
-            ctx.run = log.set_run_status(run_id, RunStatus.BLOCKED, ending.reason)
-            loop._ticket_status(project, tid, "blocked")
-        elif kind is EndKind.PAUSED:
-            text = f"{tid} · paused · {ending.reason}"
-            if ending.reset_at is not None:
-                at = loop.timer.schedule(project, ending.reset_at)
-                text += f"; resumes at {format_ts(at)}"
-            ctx.phase("paused", text)
-            ctx.run = log.set_run_status(
-                run_id, RunStatus.PAUSED, ending.reason, reset_at=ending.reset_at
-            )
+        elif kind in (EndKind.BLOCKED, EndKind.PAUSED):
+            ctx.run = pausing.record(loop, project, log, run_id, tid, ending)
         elif kind is EndKind.CANCELLED:
             kept.keep(log, ctx.worktrees, tid, run_id, "cancelled", ctx.worktree.branch)
             ctx.worktrees.teardown(ctx.worktree)

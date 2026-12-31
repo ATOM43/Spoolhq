@@ -68,6 +68,7 @@ from spoolhq.services.git.recovery import (
 from spoolhq.services.git.remote import (
     PushBlockedError,
     PushResult,
+    RemoteError,
     check_push,
     delete_branch,
     fetch,
@@ -76,6 +77,7 @@ from spoolhq.services.git.remote import (
     push,
     push_guard,
     pushed_to,
+    remote_branch,
     remote_ref,
     unpushed,
 )
@@ -183,6 +185,8 @@ __all__ = [
     "unstage",
     "BRANCH_PREFIX",
     "PushResult",
+    "RemoteError",
+    "remote_branch",
     "delete_branch",
     "fetch",
     "PushBlockedError",

@@ -24,7 +24,7 @@ from spoolhq.services.gates import (
     scan_secrets,
 )
 from spoolhq.services.git import run_git
-from spoolhq.services.runloop.acceptance import acceptance_gate
+from spoolhq.services.runloop.acceptance_gate import acceptance_gate
 from spoolhq.services.runloop.gitlink import sweep, swept_status
 from spoolhq.services.runloop.guards import ticket_changes
 from spoolhq.services.runloop.model import RunContext, record_phase, record_step

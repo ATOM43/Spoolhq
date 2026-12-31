@@ -944,3 +944,10 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 938 · Files for SpoolHQ's own commits are named to git in a file, not on the command line · docs/decisions/git-github.md
 939 · Moving a plan holds the project like deleting it · docs/decisions/runloop.md
 940 · A move of the plan that is going on isn't one that was cut short · docs/decisions/desktop.md
+941 · Whether it was an outage is asked of the host, never read from the error · docs/decisions/runloop.md
+942 · The count of an outage is an event on its run, and only the source that was away ends it · docs/decisions/runloop.md
+943 · In a run, a failed look at the remote pauses when GitHub is away · docs/decisions/runloop.md
+944 · A start by hand fetches first in every project with a remote · docs/decisions/runloop.md
+945 · Written acceptance cases wait in the workspace, named by run and ticket text · docs/decisions/runloop.md
+946 · An agent that lost its provider gets no failure class · docs/decisions/runloop.md
+947 · The last integration of a run is looked for on the remote before a new one · docs/decisions/runloop.md

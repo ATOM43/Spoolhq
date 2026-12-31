@@ -11,6 +11,7 @@ from pathlib import Path
 from spoolhq.services.git import (
     TAG_PREFIX,
     GitError,
+    check_push,
     commit_on,
     fetch,
     push_ticket_tags,
@@ -19,6 +20,7 @@ from spoolhq.services.git import (
 )
 from spoolhq.services.git.commit_folder import branch_tips
 from spoolhq.services.projects import Project, ProjectError, load_project
+from spoolhq.services.runloop import outage
 from spoolhq.services.scheduler import TransitionError, apply_transition
 from spoolhq.services.tickets import TicketError, load_ticket
 
@@ -35,14 +37,30 @@ NOT_PUSHED = "{tags} on GitHub yet; SpoolHQ tries again after the next merge"
 def catch_up_plan(settings: Project) -> str | None:
     """With the plan in the repository and a remote, bring the default branch and the ticket
     tags up to date before a ticket starts. The error when that fails. It waits for the
-    network, so call it without the run loop's lock where that is possible."""
+    network, so never call it with the run loop's lock. OutageError while GitHub is away."""
     repo, branch, remote = settings.repo_path, settings.default_branch, settings.git.remote
     if settings.plan != "repository" or remote is None:
         return None
     try:
-        commit_on(repo, branch, remote, lambda _base: None, "a ticket")  # commits nothing
+        outage.reach(  # commits nothing
+            remote, lambda: commit_on(repo, branch, remote, lambda _base: None, "a ticket")
+        )
     except GitError as exc:
         return str(exc)
+    return None
+
+
+def before_start(settings: Project) -> str | None:
+    """``catch_up_plan`` for a run that a person starts. With the plan on the machine only an
+    OutageError counts: the run would need GitHub later, and nobody may be there then."""
+    if settings.plan == "repository" or (remote := settings.git.remote) is None:
+        return catch_up_plan(settings)
+    repo = settings.repo_path
+    try:
+        check_push(repo, remote)  # a guarded one isn't asked for anything
+        outage.reach(remote, lambda: fetch(repo, remote, settings.default_branch))
+    except GitError as exc:  # what needs the remote says so itself
+        logger.warning("cannot fetch", extra={"project": settings.name, "error": str(exc)})
     return None
 
 

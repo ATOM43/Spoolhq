@@ -75,13 +75,14 @@ def take(
     run_log: RunLog,
     ticket_id: str,
     mode: Mode,
+    behind: str | None,
 ) -> tuple[Run, "Begin", AttemptKind]:
     """Unblock a queued ticket: it leaves the queue and gets its note in one event, so a
     ticket that blocks again is never taken twice; then its kept run goes on, or starts from
     the beginning when it never did."""
     run = leave_with_note(run_log, ticket_id)
     if inputs.never_started(loop, settings, run_log, run):
-        begin = inputs.begin_again(loop, settings, workspace, run_log, run, mode)
+        begin = inputs.begin_again(loop, settings, workspace, run_log, run, mode, behind)
         return run, begin, AttemptKind.INITIAL
     ctx = loop._reopen(settings, workspace, run_log, run)
     record_phase(run_log, run.id, "resumed", f"{ticket_id} · unblocked (run {run.id})", mode=mode)

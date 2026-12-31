@@ -205,6 +205,8 @@ class ReviewResult:
     product_problems: tuple[ProductProblem, ...] = ()
     """Those sent back, those left for another ticket (``covered_by``), the follow-ups and the
     decisions the ticket replaces."""
+    errored: bool = False
+    """The run ended with an error of the agent's own (``RunResult.errored``)."""
 
     def unmet(self) -> tuple[ItemVerdict, ...]:
         """The items that are not met or could not be checked."""

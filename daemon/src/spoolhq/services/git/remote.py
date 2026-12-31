@@ -41,10 +41,18 @@ _REMOTE_URL_KEYS = r"^remote\..*\.(url|pushurl)$"
 _PROTECTED_RE = re.compile(r"GH006|GH013|protected branch hook declined|repository rule violations")
 # `git push --porcelain` flags a ref git refused because the remote has moved on.
 _MOVED_RE = re.compile(r"\[rejected\] \((?:fetch first|non-fast-forward)\)")
+# Its flag for any ref that the remote, or git itself, refused. A lost answer is a
+# `[remote failure]` instead.
+_REFUSED_RE = re.compile(r"^!\t[^\t]*\t\[(?:remote )?rejected\]", re.MULTILINE)
 
 
 class PushBlockedError(GitError):
     """The user's ``pushurl`` says not to push to this GitHub repository."""
+
+
+class RemoteError(GitError):
+    """A command on the remote failed, and not because the remote said no to a push: no network,
+    or no permission. git ends the same way for both."""
 
 
 class PushResult(StrEnum):
@@ -108,6 +116,19 @@ def remote_ref(branch: str) -> str:
     return f"{REMOTE_REF_PREFIX}{branch}"
 
 
+def _as_remote(error: GitError) -> RemoteError:
+    return RemoteError(
+        str(error), command=error.command, returncode=error.returncode, stderr=error.stderr
+    )
+
+
+def _remote(args: Sequence[str], repo: Path) -> GitResult:
+    try:
+        return run_git(args, repo, timeout=NETWORK_TIMEOUT_S, remote=True)
+    except GitError as exc:  # no answer in time
+        raise _as_remote(exc) from exc
+
+
 def fetch(repo: Path, url: str, branch: str) -> str:
     """Fetch ``branch`` from ``url`` into ``remote_ref(branch)``, and its ticket tags into
     ``REMOTE_TAGS``, where those that the remote no longer has go; the branch's commit."""
@@ -117,7 +138,9 @@ def fetch(repo: Path, url: str, branch: str) -> str:
     # their tags to it.
     options = ["--quiet", "--no-tags", "--prune", "--no-prune-tags"]
     args = ["fetch", *options, "--", url, *refspecs]
-    run_git(args, repo, timeout=NETWORK_TIMEOUT_S, remote=True).check()
+    result = _remote(args, repo)
+    if result.returncode != 0:
+        raise _as_remote(command_error(result))
     return run_git(["rev-parse", "--verify", f"{ref}^{{commit}}"], repo).check().stdout.strip()
 
 
@@ -141,12 +164,12 @@ def _push(repo: Path, url: str, *refspecs: str, option: str = "--quiet") -> GitR
     check_push(repo, url)
     # The user's push.followTags would send their own tags along.
     args = ["push", option, "--no-follow-tags", "--", url, *refspecs]
-    return run_git(args, repo, timeout=NETWORK_TIMEOUT_S, remote=True)
+    return _remote(args, repo)
 
 
 def push(repo: Path, url: str, commit: str, ref: str) -> PushResult:
     """``git push <url> <commit>:<ref>``, never forced. MOVED if the remote ref moved on;
-    GitError (the trimmed git error) for any other refusal or failure."""
+    GitError (the trimmed git error) for any other refusal, RemoteError for a failure."""
     result = _push(repo, url, f"{commit}:{ref}", option="--porcelain")
     if result.returncode == 0:
         return PushResult.PUSHED
@@ -158,7 +181,16 @@ def push(repo: Path, url: str, commit: str, ref: str) -> PushResult:
 def _refusal(result: GitResult) -> GitError:
     # The refusal reason ("[remote rejected] (pre-receive hook declined)") is on stdout.
     refused = [line.split("\t")[-1] for line in result.stdout.splitlines() if line[:1] == "!"]
-    return command_error(replace(result, stderr="\n".join([result.stderr.strip(), *refused])))
+    error = command_error(replace(result, stderr="\n".join([result.stderr.strip(), *refused])))
+    return error if _REFUSED_RE.search(result.stdout) else _as_remote(error)
+
+
+def remote_branch(repo: Path, url: str, branch: str) -> str | None:
+    """The commit ``branch`` is at on the remote now; None when it isn't there."""
+    result = _remote(["ls-remote", "--", url, f"refs/heads/{branch}"], repo)
+    if result.returncode != 0:
+        raise _as_remote(command_error(result))
+    return result.stdout.split("\t")[0] or None
 
 
 def pushed_to(repo: Path, branch: str, sha: str, base: str) -> None:
@@ -189,4 +221,6 @@ def push_tags(repo: Path, url: str, tags: Sequence[str]) -> None:
 
 def delete_branch(repo: Path, url: str, branch: str) -> None:
     """Delete ``branch`` on the remote (a push of nothing to it)."""
-    _push(repo, url, f":refs/heads/{branch}").check()
+    result = _push(repo, url, f":refs/heads/{branch}", option="--porcelain")
+    if result.returncode != 0:
+        raise _refusal(result)

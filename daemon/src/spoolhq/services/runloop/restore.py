@@ -2,7 +2,8 @@
 one back as its project's active run after a restart.
 
 Like ``approval.py`` and ``roles.py``, the functions use the run loop's own helpers.
-Callers hold the loop's lock, except ``restore_paused``. See
+Callers hold the loop's lock, except those of ``restore_paused``, ``catch_up`` and
+``pause_again``. See
 ``docs/run-loop.md#paused-blocked-cancelled-interrupted``.
 """
 
@@ -10,9 +11,11 @@ import logging
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from spoolhq.services.runloop import confirming
+from spoolhq.services.projects import Project
+from spoolhq.services.runloop import confirming, delivered, inputs, outage, pausing
 from spoolhq.services.runloop.model import (
     Active,
+    EndKind,
     Flags,
     NotFoundError,
     RunLoopError,
@@ -55,6 +58,38 @@ def to_resume(loop: "RunLoop", project: str, run_log: RunLog, run_id: int | None
     if run_id is not None:
         raise NotFoundError(f"run {run_id} is not the run to resume in '{project}'")
     raise RunLoopError(f"nothing to resume in '{project}'")
+
+
+def catch_up(loop: "RunLoop", settings: Project, run_id: int | None) -> str | None:
+    """For a run to resume that never started: ``delivered.catch_up_plan``, which waits for the
+    network, so before the resume takes the lock."""
+    run_log = loop._registry.get(settings.name).run_log
+    with loop._mutex, user_errors():
+        run = to_resume(loop, settings.name, run_log, run_id)
+        if run.status is not RunStatus.PAUSED or not inputs.never_started(
+            loop, settings, run_log, run
+        ):
+            return None
+    behind = delivered.catch_up_plan(settings)
+    if behind is None and settings.plan == "repository":
+        outage.over(run_log, run.id, "github")
+    return behind
+
+
+def pause_again(loop: "RunLoop", project: str, run_id: int | None, away: outage.OutageError) -> Run:
+    """The project's paused run, whose resume met an outage: it waits for its next try, or its
+    ticket is blocked. OutageError when it isn't the one that waits any more."""
+    run_log = loop._registry.get(project).run_log
+    with loop._mutex:
+        active = loop._active.get(project)
+        if active is None or active.thread is not None or run_id not in (None, active.run_id):
+            raise away
+        ending = outage.ending(run_log, active.run_id, away, loop.clock())
+        where = (project, run_log, active.run_id, active.ticket_id)
+        run = pausing.record(loop, *where, ending)
+        if ending.kind is EndKind.BLOCKED:
+            take_next(loop, project)
+        return run
 
 
 def refuse_waiting(loop: "RunLoop", project: str, run_log: RunLog, ticket_id: str) -> None:
