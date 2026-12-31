@@ -443,6 +443,10 @@ A follow-up to [T95](T95-the-automatic-block-resolver.md).
 - **`.SPOOLHQ/`, 2 on macOS and 1 more on Windows.** Where the disk doesn't tell upper and lower case apart, git lists the agent's file in both spellings. SpoolHQ refuses both; the test expected one. Reproduced and checked on a case-insensitive tmpfs.
 - **A line break in a name, 1 on Windows.** Git for Windows refuses such a name in the index, so the test now turns `core.protectNTFS` off for that one command. That can only be seen on Windows, in the next night.
 
+## The night of T160 on macOS and Windows (2026-12-31)
+
+- **Result.** "Other systems" run 52927944167 tested `c2fee24` (T160): macOS and Windows are green, daemon tests, Rust, templates and packages. The fixes after `c9abe2a` hold, also the one that only Windows could show. T158 is newer and not in it.
+
 ## Left over from T158 (2026-12-31)
 
 - A package download that fails in an outage counts as a failed install or gate.
