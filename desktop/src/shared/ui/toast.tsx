@@ -3,11 +3,12 @@ import { useSyncExternalStore } from "react";
 
 import { currentToast, subscribeToast } from "./toast-store";
 
-/** Where `showToast` shows; mounted once by the app. */
+/** Where `showToast` shows; mounted once by the app. At the bottom left: the pages have their
+ * buttons at the top ("Open project", "Run next"), and the drawers are on the right. */
 export function Toaster() {
   const toast = useSyncExternalStore(subscribeToast, currentToast);
   return (
-    <div aria-live="polite" className="fixed top-4 right-4 z-50">
+    <div aria-live="polite" className="fixed bottom-4 left-4 z-50">
       {toast ? (
         <p className="flex items-center gap-2 rounded-lg border bg-surface px-4 py-3 text-sm shadow-lg">
           {toast.tone === "error" ? (
