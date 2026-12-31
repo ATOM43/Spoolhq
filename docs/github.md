@@ -172,7 +172,7 @@ A review is answered once: the attempt records the review's id. A new attempt wa
 | --- | --- |
 | Main checkout dirty, or a rebase/merge in progress there | Waits in `awaiting_approval`; `spool run integrate` continues. |
 | Local `main` has commits the remote doesn't | Blocked, with the commits listed. |
-| No network, or GitHub answers 5xx or 429 | The run [pauses](run-loop.md#network-outage) and tries again; blocked after 12 hours. |
+| No network, or GitHub answers 5xx or 429 | The run [pauses](run-loop.md#network-outage) and tries again; blocked when the 26th try in a row fails, after about 12 hours. |
 | The fetch fails otherwise (no access) | Blocked after one more try: `cannot fetch main from <remote>: <git error>`. |
 | A ticket's acceptance cases can't be pushed | Blocked: `cannot commit T01's acceptance cases: …` ([SpoolHQ's own commits](#spoolhqs-own-commits)). |
 | The push is refused because main moved, 3 times | Blocked: `main kept moving during integration`. |

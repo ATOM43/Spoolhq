@@ -223,7 +223,7 @@ A network that goes away pauses the run, which tries again by itself, and costs 
 
 No answer, a TLS error, a timeout, a 5xx or a 429 is an outage. Every other answer means that the host can be reached: git is then tried once more at once, and what fails then is a refusal and blocks as before. Error texts are never read for this. A server on this machine is never asked. Neither is anything when git says that the remote refused the push (a protected branch, a hook, a branch that moved), when the push guard or commits of yours stop it, or when a policy or a budget ended the agent. When GitHub's API can't be reached or answers 5xx or 429 while a pull request is opened, that is an outage without another question.
 
-**The pause.** The run is `paused` with a `reset_at`: `no connection to github.com since 02:14; try 3`. The ticket stays `running`, no other ticket starts and the resolver isn't asked. The next try comes after 1, 5 and 15 minutes, then every 30 minutes (the timer's 60 s included). The run's events hold since when and which try it is, so the count goes on after a restart and after a Resume, which tries at once. Every kind of outage in a row counts together; a try that gets through to what was away ends the count. After 12 hours in a row the ticket is blocked with the original error.
+**The pause.** The run is `paused` with a `reset_at`: `no connection to github.com since 02:14; try 3`. The ticket stays `running`, no other ticket starts and the resolver isn't asked. The next try comes after 1, 5 and 15 minutes, then every 30 minutes (the timer's 60 s included). The run's events hold since when and which try it is, so the count goes on after a restart and after a Resume, which tries at once. Every kind of outage in a row counts together; a try that gets through to what was away ends the count. When the 26th try in a row fails, the ticket is blocked with the original error. That is about 12 hours of an awake computer: a computer that sleeps makes no tries, so it never blocks a ticket by sleeping.
 
 | The network is away | What the run keeps | Where the next try goes on |
 | --- | --- | --- |
@@ -238,7 +238,7 @@ A push may arrive although its answer is lost: see [github.md](github.md#a-push-
 
 **A start by hand** (Run next, Run all, one ticket, an unblock) without a network is refused with `github.com can't be reached now. Check the connection and start again`, and nothing changes: no run row, no blocked ticket. For this, every such start in a project with a `git.remote` fetches first. A plain Approve isn't checked.
 
-Limits: the 12 hours are clock time, so a computer that slept longer blocks if its first try fails. The gates' own downloads and the [block resolver](#the-block-resolver) don't know an outage.
+Limits: the gates' own downloads and the [block resolver](#the-block-resolver) don't know an outage.
 
 ## Every role is checked
 

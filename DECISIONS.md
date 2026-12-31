@@ -951,3 +951,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 945 · Written acceptance cases wait in the workspace, named by run and ticket text · docs/decisions/runloop.md
 946 · An agent that lost its provider gets no failure class · docs/decisions/runloop.md
 947 · The last integration of a run is looked for on the remote before a new one · docs/decisions/runloop.md
+948 · An outage is counted in tries, not in hours · docs/decisions/runloop.md

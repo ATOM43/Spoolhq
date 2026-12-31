@@ -275,7 +275,7 @@ def test_the_waits_and_a_count_that_starts_anew(world: World) -> None:
 
 
 @pytest.mark.parametrize("moment", ["merge", "start"])
-def test_after_twelve_hours_the_ticket_blocks_with_gits_text(world: World, moment: str) -> None:
+def test_the_26th_failed_try_blocks_whatever_the_clock_says(world: World, moment: str) -> None:
     if moment == "merge":
         world.setup()
         world.agents("T01", reviewing=lambda _n: world.down())
@@ -285,11 +285,12 @@ def test_after_twelve_hours_the_ticket_blocks_with_gits_text(world: World, momen
         world.agents(*IDS, integrator=checkpoint(world, "tagged"))
         world.start("all")
     world.paused()
-    world.clock.advance(timedelta(hours=11, minutes=59))
-    assert world.loop.timer.check() == ["demo"]
-    world.loop.wait("demo", 60)
-    world.paused(2)
-    world.fire(5 * MINUTE)
+    for tries in range(2, 26):
+        world.clock.advance(timedelta(days=3) if tries == 3 else world.wait_left())
+        assert world.loop.timer.check() == ["demo"]
+        world.loop.wait("demo", 60)
+        world.paused(tries)
+    world.fire(30 * MINUTE)
     ticket = world.run.ticket_id
     assert world.run.status is RunStatus.BLOCKED and world.status(ticket) == "blocked"
     assert f"cannot fetch main from {GITHUB_URL}: git fetch failed" in (world.run.reason or "")

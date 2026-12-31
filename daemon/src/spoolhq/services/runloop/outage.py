@@ -27,7 +27,9 @@ logger = logging.getLogger(__name__)
 
 WAITS = tuple(timedelta(minutes=minutes) for minutes in (1, 5, 15, 30))
 """Before each next try, the last repeated; the timer's ``RESUME_DELAY`` is part of them."""
-LONGEST = timedelta(hours=12)
+MOST_TRIES = 25
+"""With ``WAITS`` about 12 hours of an awake computer. The clock doesn't count: it goes on
+while the computer sleeps."""
 ANSWER_S = 10.0
 GITHUB, GITHUB_API = "github.com", "api.github.com"
 AWAY = "{host} can't be reached now. Check the connection and start again"
@@ -113,14 +115,15 @@ def any_provider_lost(agents: Agents, error: str) -> OutageError | None:
 
 
 def ending(run_log: RunLog, run_id: int, away: OutageError, now: datetime) -> Ending:
-    """Pause the run until its next try, or block its ticket after ``LONGEST``. Every kind of
-    outage counts together, until ``over`` says that one got through."""
+    """Pause the run until its next try, or block its ticket when more than
+    ``MOST_TRIES`` in a row failed. Every kind of outage counts together, until ``over`` says
+    that one got through."""
     before = run_outage(run_log, run_id)
     since = now if before is None else datetime.fromisoformat(before.since)
-    if now - since >= LONGEST:
+    tries = 1 if before is None else before.tries + 1
+    if tries > MOST_TRIES:
         record_outage(run_log, run_id, f"no connection to {away.host} for too long", None)
         return Ending(EndKind.BLOCKED, away.error)
-    tries = 1 if before is None else before.tries + 1
     at = since.astimezone()  # the user's own time, as in the app
     reason = f"no connection to {away.host} since {at:%H:%M}; try {tries}"
     outage = Outage(since.isoformat(), tries, away.host, away.source)

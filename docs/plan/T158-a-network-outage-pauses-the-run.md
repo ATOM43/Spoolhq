@@ -27,5 +27,6 @@ Done when:
 - **A lost answer** ends as one commit, one tag and one finished ticket, or one open pull request.
 - **Tests.** The bare repository that stands in for GitHub is renamed, and a fake transport answers the question. A fixture gives every daemon test that transport and allows git only local remotes, so none can reach the network.
 - **The app and the CLI** needed no change: they show the reason, the time and "Resume now" already.
-- **Limits.** The time shown is one minute before the next try, as for every pause. The 12 hours are clock time, so a computer that slept longer blocks if its first try fails. Leftovers are in [unticketed.md](unticketed.md).
+- **Limits.** The time shown is one minute before the next try, as for every pause. Leftovers are in [unticketed.md](unticketed.md).
 - **Decisions.** 941–947; 943 supersedes 914 for outages.
+- **Afterwards (T140).** The 12 hours were clock time, so a computer that slept used them up. Now the ticket blocks when the 26th try in a row fails (948).
