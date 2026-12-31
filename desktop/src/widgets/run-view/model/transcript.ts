@@ -126,6 +126,16 @@ export function toRows(events: readonly RunEvent[]): Row[] {
           });
         }
         break;
+      case "run.phase":
+        // The other phases have their own place: the steps and the panels.
+        if (data.phase === "code_map") {
+          rows.push({
+            kind: "note",
+            seq: event.seq,
+            text: str(data.text).replace(/^\S+ · /, ""), // the ticket's id
+          });
+        }
+        break;
       case "attempt.repair":
         rows.push({
           kind: "repair",

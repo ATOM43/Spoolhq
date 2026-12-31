@@ -70,7 +70,7 @@ reason = "Runs the real claude CLI against a real model: it needs a logged-in ac
 [[daemon]]
 test = "tests/services/runloop/test_real_code_map.py::test_hello_with_and_without_the_code_map"
 platforms = ["linux", "darwin", "win32"]
-reason = "Runs the real claude CLI against a real model: it needs a logged-in account and costs tokens. Run by hand with SPOOLHQ_REAL_AGENT=1 and graphify on PATH."
+reason = "Runs the real claude CLI against a real model: it needs a logged-in account and costs tokens. Run by hand with SPOOLHQ_REAL_AGENT=1 and SPOOLHQ_REAL_GRAPHIFY=<the published program>."
 
 [[daemon]]
 test = "tests/services/runloop/test_github_real.py::test_direct_push_and_a_pull_request_on_github"
@@ -311,3 +311,13 @@ reason = "Creates a symlink, which Windows allows only with a privilege; it runs
 test = "tests/services/runloop/test_nested_repos.py::test_an_agents_repository_never_runs_code_and_its_files_are_committed[link]"
 platforms = ["win32"]
 reason = "Creates a symlink, which Windows allows only with a privilege; it runs where the system can."
+
+[[daemon]]
+test = "tests/services/codegraph/test_real_program.py::test_the_published_program_maps_the_samples"
+platforms = ["linux", "darwin", "win32"]
+reason = "Runs the published Graphify program, which no test downloads. Run by hand on Linux with SPOOLHQ_REAL_GRAPHIFY=<the program>, see docs/packaging.md."
+
+[[daemon]]
+test = "tests/services/codegraph/test_sandbox_real.py"
+platforms = ["darwin", "win32"]
+reason = "Runs a program in Graphify's sandbox, bubblewrap, which exists only on Linux; macOS follows in T119."

@@ -24,7 +24,7 @@ from spoolhq.services.runloop.lock import refuse_deleted
 from spoolhq.services.runloop.loop import RunLoop
 from spoolhq.services.runloop.model import NotFoundError, RunActiveError, RunLoopError, user_errors
 from spoolhq.services.runloop.planning import PlanJobs
-from spoolhq.services.runloop.prompting import folder_code_map
+from spoolhq.services.runloop.prompting import folder_code_map, plan_notes
 from spoolhq.services.runs import (
     Attempt,
     AttemptKind,
@@ -147,7 +147,13 @@ class DraftJobs:
                 home=self.home,
                 cancel=cancel,
                 on_raw=on_raw,
-                code_map=folder_code_map(settings, workspace),
+                code_map=folder_code_map(
+                    settings,
+                    workspace,
+                    self.home,
+                    say=plan_notes(run_log, attempt),
+                    cancel=cancel,
+                ),
             )
             error = result.error
         except Exception as exc:

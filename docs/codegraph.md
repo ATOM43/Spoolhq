@@ -2,23 +2,56 @@
 
 Most of an agent's steps go into exploring the repository (the T29 token study). To cut that, the implementer's, the planner's and the reviewer's prompts carry a short **code map**: the summary of a [Graphify](https://github.com/Graphify-Labs/graphify) graph of the code. It lists the most connected symbols, surprising connections, import cycles and groups of related symbols. The code is in `services/codegraph/` (it imports no other service; plain paths in, text out), and the wiring is in `services/runloop/prompting.py` and the context pack ([context](context.md)).
 
-## Graphify is optional
+## SpoolHQ brings Graphify
 
-Graphify is an external tool (`uv tool install graphifyy==0.9.92`), not a dependency. SpoolHQ is tested with **0.9.92**.
+SpoolHQ downloads its own Graphify program once, at the first map that is wanted. Nobody has to install anything, and a `graphify` on `PATH` is neither used nor changed. The programs are built in this repository ([packaging](packaging.md#graphify)) and published as a GitHub pre-release. `services/codegraph/program.py` has a table with the version, the revision and, for each system, the name, the size and the SHA-256. No setting changes it, and nothing whose SHA-256 isn't in it is ever started.
 
-- If `graphify` isn't on `PATH`, or `graphify --version` doesn't print a version, runs carry on without a map and log one note: `no code map: graphify is not on PATH or its version can't be read`.
-- A different version works but logs a warning, and `spool agents` shows it:
+`spool agents`, `GET /api/agents` and the app's Settings say one of:
 
-  ```text
-  graphify
-    installed  yes (0.9.92)
-  ```
+```text
+Graphify 0.9.92 · ready
+Graphify 0.9.92 · is downloaded when it is first needed (44 MB)
+Graphify · not available on this system
+```
 
-- If a build fails or takes more than 120 s, the run carries on without a map. The run doesn't call Graphify again for later attempts, so a hanging Graphify costs at most one timeout per run.
+### The download
 
-## Offline only
+- **When**: at the first map. Never when SpoolHQ starts, and never with `context.code_map_chars: 0`.
+- **Where**: `<SpoolHQ home>/tools/graphify/<version>-<revision>/`, readable and executable only for the user.
+- **How**: over HTTPS without a login. A redirect is followed only to an HTTPS address of `github.com` or `*.githubusercontent.com`. It stops as soon as more bytes come than the table says. Then the size and the SHA-256 are checked, and only then the file is moved into place.
+- **Once**: a file lock lets one download run for all projects; the others wait for it.
+- **At most 5 minutes**, the wait included. A cancel, a pause or a shutdown stops it, within the 10 s that a silent server is given.
+- **Before every map** the SHA-256 is checked again. A changed file is removed and fetched anew once.
+- **A new version** is fetched beside the old one. If that fails, the old one is used while it is still intact and in the table. Older ones are removed after the first map with the new one.
 
-Graphify always runs with `GRAPHIFY_BACKEND=none` and `extract --code-only`: a local AST pass, no LLM, no network. It gets the same allowlisted environment as the agents ([agents](agents.md#the-environment-allowlist)), so no API key reaches it. Every call is an argument list with a 120 s timeout, and on a timeout the whole process tree is stopped. Graphify's own Claude Code skill, MCP server and git hooks are never installed.
+### Without a map
+
+The work goes on without a map, and one line says why: in the run's events, in the plan's log or on `spool review`'s stderr. The app shows it in the run's transcript and at the planning step. The run or planning doesn't try again; the next one does.
+
+```text
+no code map: Graphify couldn't be downloaded (GitHub answered 404)
+no code map: Graphify's sandbox can't start: `bwrap` is not on PATH. …
+no code map on this system yet
+```
+
+While it works, the same place says "getting Graphify 0.9.92 (44 MB), once", then "mapping the code" and "mapped the code in 25 s".
+
+## Offline, and in a sandbox
+
+Graphify reads code that SpoolHQ doesn't trust, so its program and its output aren't trusted either. It always runs with `GRAPHIFY_BACKEND=none` and `extract --code-only`: a local AST pass, no LLM. Every call is an argument list. A full map may take 10 minutes and an update 2; then, or on a cancel, the whole process tree is stopped. Graphify's own Claude Code skill, MCP server and git hooks are never installed.
+
+### The sandbox
+
+On Linux it always runs under `bwrap` (`services/codegraph/sandbox.py`):
+
+- It sees `/usr`, the code read-only, its own output folder and its program. `/bin`, `/lib`, `/lib64` and the like are shown as the system has them, a link or a folder.
+- It has no network, an empty `/tmp` and an environment of three variables.
+- The rest of the project's git folder isn't there. Of a checkout's own `.git` only `info/exclude` is, since a remote's address in it can hold a login. A link that leads out of the code leads nowhere.
+- A folder that contains the SpoolHQ home or a login such as `~/.ssh` isn't mapped.
+
+Without a working `bwrap` there is no map. The project's `gates.sandbox.enabled` switch doesn't change this.
+
+**On macOS and Windows there is no sandbox yet.** Graphify runs there as the user, with the allowlisted environment of the agents ([agents](agents.md#the-environment-allowlist)), so without API keys. macOS gets one with the gates' in [T119](plan/T119-the-gates-run-in-a-sandbox-on-macos.md).
 
 ## When it runs
 
@@ -33,7 +66,7 @@ Graphify keeps a content-hash cache (`graphify-out/cache/ast/v<version>-…/`, p
 ```text
 <workspace>/.spoolhq/codegraph/
   lock              an OS file lock while a refresh runs
-  current.json      {"build": "b-<id>", "version": "0.9.92"}
+  current.json      {"build": "b-<id>", "version": "0.9.92-2"}
   b-<id>/graphify-out/  the current build: cache/, manifest.json, graph.json, GRAPH_REPORT.md
 ```
 
@@ -46,12 +79,12 @@ What Graphify 0.9.92 offers, checked with `--help` and by running it:
 A refresh:
 
 1. Takes the cache's file lock. If another run holds it, the refresh gives no map instead of waiting.
-2. Reads `current.json`. If it was written by another Graphify version, it deletes the whole cache.
+2. Reads `current.json`. If it was written by another version or revision of Graphify, it deletes the whole cache.
 3. With a current build, copies it to `tmp-<id>/` and runs `graphify extract <checkout> --code-only --out tmp-<id>`: an **update**, which re-processes only changed files. Without one, it runs the same command into an empty folder with `--force`: a **full build**.
 4. Runs `graphify cluster-only tmp-<id> --no-label --no-viz` for the report.
 5. Saves the build atomically: it renames `tmp-<id>` to `b-<id>`, writes the new pointer to a temp file and `os.replace`s it over `current.json`, then deletes the old build. A crash at any step leaves the previous pointer and build untouched, and leftovers are deleted on the next refresh.
 
-If an update fails, SpoolHQ deletes the cache and does one full build. If that fails too, it logs the error and the run carries on without a map.
+If an update fails, SpoolHQ deletes the cache and does one full build. If that fails too, the run carries on [without a map](#without-a-map). A cancel or a missing sandbox leaves the cache as it was.
 
 ## Never committed by SpoolHQ
 
@@ -69,13 +102,13 @@ The map is its own `<code_map>` block under "Code map", after the notes. Its tex
 
 The communities are named `Community 0`, `Community 1`, … because the report is built with `--no-label`. Graphify can name them, and add semantic edges from docs, with an LLM (`graphify extract` without `--code-only`, `graphify label`, a `--backend`). SpoolHQ doesn't do that yet. A later switch would:
 
-- set a backend and pass its key to Graphify only (today's environment has no keys);
+- set a backend, pass its key to Graphify only and let it out of the sandbox's empty network;
 - drop `--code-only` and `--no-label`;
 - rely on the per-project cache. Graphify's semantic cache is keyed by file content like the AST cache, so each run pays for the files that changed since the last run, not for the whole repository. That is why the cache lives per project and survives runs.
 
 ## SpoolHQ's own graph
 
-This repository doesn't commit a graph: `graphify-out/` is in `.gitignore` (DECISIONS 397), and SpoolHQ's runs keep their own cache in the workspace. To have one for your own reading, build it offline (install with `uv tool install graphifyy==0.9.92` if it's missing):
+This repository doesn't commit a graph: `graphify-out/` is in `.gitignore` (DECISIONS 397), and SpoolHQ's runs keep their own cache in the workspace. To have one for your own reading, install Graphify yourself (`uv tool install graphifyy==0.9.92`; SpoolHQ doesn't use that one) and build it offline:
 
 ```sh
 GRAPHIFY_BACKEND=none graphify extract . --code-only

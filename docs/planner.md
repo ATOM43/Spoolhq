@@ -11,7 +11,7 @@ The code is `services/planner/`: the plan schema in `model.py`, parsing and chec
 | The spec | `<workspace>/CONTEXT.md`; missing is an error: `no CONTEXT.md in …: write the spec there first` | no |
 | A template description | `--template-description FILE` (the API's `template_description`); without one, the plan's `TEMPLATE.md`, written by `spool init --template` ([templates](templates.md)); otherwise none | no |
 | The kept tickets | Every ticket the plan must not touch (see [re-planning](#re-planning)), with its body | no |
-| A code map | The Graphify summary of the project's checkout, built through the daemon's plan jobs when Graphify is installed and `context.code_map_chars` isn't 0, cut to that cap ([code graph](codegraph.md)); `spool plan generate` without the daemon has none | no |
+| A code map | The Graphify summary of the project's checkout, built through the daemon's plan jobs unless [there is none](codegraph.md#without-a-map) or `context.code_map_chars` is 0, cut to that cap ([code graph](codegraph.md)); `spool plan generate` without the daemon has none | no |
 | Evidence | Concrete values from the project's own files, from `collect_evidence` (`services/planner/evidence.py`), most useful first: each file of the [sample data](#the-sample-data) (path, headers or top-level keys, row or record count, the first and last three records, and each numeric column's smallest and largest value) after its totals, then, for a repo not made from a template that has a test command, the assertion lines with a number or quoted string in its tracked test files (`gates.test_paths`). Capped at `context.evidence_chars` and at what the spec and code map leave of `context.max_chars`; whole sources are dropped from the end, and a note names them (`[trimmed: kept the first 2 of 5 evidence sources; left out: …]`). No sources is an empty inventory and no block | no |
 | The planning rules | The prompt template | yes |
 | The test command | `commands.test` in `project.yaml` | yes |
@@ -486,7 +486,7 @@ The planner's work is recorded in the [run log](runs.md) as a run of kind `plan`
 
 **Its steps** are `step` events like a ticket run's: `stack` (only when a stack is [chosen](#choosing-the-stack) or used again), `code_map`, `ui_spec`, `plan`, each `running`, then `passed`, `failed` or `skipped`. `attempt` counts how often the step's agent was asked (2 after an invalid answer), and a stack or UI spec that needed no new run is `skipped` with `reused` saying why. The step that a cancel cut off ends as `skipped`. The agent's own events (`agent.tool_call` and the rest) are recorded as they come, so the app shows what it is doing.
 
-**Cancelling** stops only the planner. No ticket changes: the cancel is looked at again under the ticket lock, just before writing, and once the files are being written the plan finishes. A `UI.md` that was already written stays and is used again by the next plan. A code map that is being built finishes first (at most two minutes).
+**Cancelling** stops only the planner. No ticket changes: the cancel is looked at again under the ticket lock, just before writing, and once the files are being written the plan finishes. A `UI.md` that was already written stays and is used again by the next plan. A code map that is being built, or a Graphify that is being downloaded, stops too.
 
 ## Drafting tickets
 

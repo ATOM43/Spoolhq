@@ -148,7 +148,10 @@ beforeEach(() => {
           ? Promise.reject(jobReply)
           : ok(jobReply);
       default:
-        return ok({ backends: [], graphify: { installed: true } });
+        return ok({
+          backends: [],
+          graphify: { state: "unavailable", version: null, size: null },
+        });
     }
   });
   POST.mockImplementation((path, init) => {

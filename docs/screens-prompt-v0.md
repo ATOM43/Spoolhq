@@ -232,7 +232,7 @@ Opening a project lands on the tab in the last column. Design every row for the 
 - **Create** runs a visible checklist (create workspace → generate template → check commands → initial commit). Any failure expands with the error and log, rolls back, and offers **Fix** (returns to the field) or **Cancel**. Success → V2 Spec tab with a toast "Project created — write your spec next".
 
 **D2 · Settings** (560 px, tabs):
-- **Agents:** each detected coding CLI (Claude Code, Codex) with version and login status ("Logged in", "Not logged in — run `claude` in a terminal to log in", "Not installed"), plus the Claude Agent SDK, which needs an API key. Graphify: found / not found (optional). Which backend each project uses is set in `project.yaml` in v0.
+- **Agents:** each detected coding CLI (Claude Code, Codex) with version and login status ("Logged in", "Not logged in — run `claude` in a terminal to log in", "Not installed"), plus the Claude Agent SDK, which needs an API key. Graphify, which SpoolHQ brings itself: ready / is downloaded when it is first needed / not available on this system. Which backend each project uses is set in `project.yaml` in v0.
 - **Accounts:** Anthropic API key (optional; only needed for the Agent SDK backend), GitHub token, ClickUp token. Each is write-only: status "Set (keychain)", "Set (env)" or "Not set", with **Replace** and **Remove**. The value is never shown again after saving. "Stored in your system keychain."
 - **General:** projects folder, theme (system / light / dark), OS notifications on/off per event (blocked, needs approval, plan ready, all done), "Keep running when the window is closed" (default on).
 - **About:** version, daemon status and logs folder (**Open**), link to the repository.

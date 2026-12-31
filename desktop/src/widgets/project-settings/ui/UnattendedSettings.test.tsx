@@ -87,7 +87,7 @@ describe("Settings tab · Unattended mode", () => {
                 reason: null,
               },
             ],
-            graphify: { installed: false, version: null },
+            graphify: { state: "unavailable", version: null, size: null },
           },
         });
       }

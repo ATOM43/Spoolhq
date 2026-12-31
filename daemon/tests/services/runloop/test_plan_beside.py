@@ -171,6 +171,7 @@ def test_what_the_user_does_while_the_planner_works_is_kept(
     assert found["T11"].meta.depends_on == ["T06"]
     assert "After T01 and before T10" in found["T09"].body
     assert phases(registry, run) == [
+        "no code map on this system yet",
         "T04 is now T09: the number was taken while planning",
         "T05 is now T10: the number was taken while planning",
         "T08 is now T11: the number was taken while planning",

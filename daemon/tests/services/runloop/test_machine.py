@@ -93,6 +93,7 @@ def test_happy_path(
         "worktree",
         "install",
         "implement",
+        "code_map",
         "commit",
         "gates",
         "review",

@@ -18,6 +18,7 @@ from spoolhq.services.agents import (
     FakeRunner,
 )
 from spoolhq.services.agents.claude_cli import INSTALL_HINT
+from spoolhq.services.codegraph import Status
 from spoolhq.services.endpoints import EndpointFields, add_endpoint
 from spoolhq.services.projects import BackendSettings, RoleSettings, load_project, save_project
 from tests.conftest import (
@@ -25,7 +26,6 @@ from tests.conftest import (
     CODEX_FIXTURES,
     TEST_API_KEY,
     FakeBackend,
-    FakeGraphify,
     fake_claude_cmd,
     fake_codex_cmd,
     fake_sdk_cmd,
@@ -58,26 +58,27 @@ def test_lists_the_installed_backend(tmp_path: Path, monkeypatch: pytest.MonkeyP
         "  login      yes (claude.ai, subscription, saved login)\n"
         "  policy     yes (enforceable)\n"
         "\n"
-        "graphify\n"
-        "  installed  no: runs carry on without a code map\n"
+        "Graphify · not available on this system\n"
     )
 
 
-@pytest.mark.integration
-def test_graphify_found_with_its_version(
-    monkeypatch: pytest.MonkeyPatch, fake_graphify: FakeGraphify
-) -> None:
+@pytest.mark.parametrize(
+    ("found", "text"),
+    [
+        (Status("ready", "0.9.92", 44_490_120), "Graphify 0.9.92 · ready"),
+        (
+            Status("not_downloaded", "0.9.92", 44_490_120),
+            "Graphify 0.9.92 · is downloaded when it is first needed (44 MB)",
+        ),
+        (Status("unavailable"), "Graphify · not available on this system"),
+    ],
+)
+def test_the_state_of_graphify(monkeypatch: pytest.MonkeyPatch, found: Status, text: str) -> None:
     use(monkeypatch, ClaudeCliRunner(which=lambda name: None))
+    monkeypatch.setattr(agents_cli, "status", lambda home: found)
     result = runner.invoke(app, ["agents"])
     assert result.exit_code == 0, result.output
-    assert result.output.splitlines()[-2:] == ["graphify", "  installed  yes (0.9.92)"]
-
-    fake_graphify.configure(version="0.9.50")
-    result = runner.invoke(app, ["agents"])
-    assert result.output.splitlines()[-2:] == [
-        "  installed  yes (0.9.50)",
-        "  warning    untested version; SpoolHQ is tested with 0.9.92",
-    ]
+    assert result.output.splitlines()[-1] == text
 
 
 @pytest.mark.integration

@@ -4,14 +4,8 @@ import type { Inspection } from "../model/api";
 import { DIRTY_REASON } from "../model/form";
 
 /** Under the repo folder, for an existing repo: its state, its own agent settings,
- * where SpoolHQ keeps its notes when the repo has its own, and Graphify when it isn't installed. */
-export function RepoNotices({
-  found,
-  graphify,
-}: {
-  found: Inspection;
-  graphify: boolean | undefined;
-}) {
+ * and where SpoolHQ keeps its notes when the repo has its own. */
+export function RepoNotices({ found }: { found: Inspection }) {
   return (
     <section
       aria-label="Repository"
@@ -60,12 +54,6 @@ export function RepoNotices({
             SpoolHQ keeps its notes in docs/spoolhq. Your own notes files
             aren&apos;t changed.
           </span>
-        </p>
-      ) : null}
-      {graphify === false ? (
-        <p className="text-ink-muted">
-          Recommended for existing repos: install Graphify so the agent can find
-          its way around.
         </p>
       ) : null}
     </section>

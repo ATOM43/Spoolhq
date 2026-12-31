@@ -31,9 +31,19 @@ SpoolHQ downloads its own Graphify once, when it is first needed. *Depends on: T
 
 Done when:
 
-- [ ] The first map downloads Graphify once and checks it; a wrong sum is never started, and a Graphify that the user installed is untouched
-- [ ] Without a download or after an error the work goes on without a map and says why
-- [ ] On Linux it sees nothing but the code and has no network
-- [ ] The release has the programs, their sums and all licence texts, and is not GitHub's latest one
-- [ ] `spool agents` and the app name the version and the state
-- [ ] `just lint` and `just test` pass locally, and the work is pushed
+- [x] The first map downloads Graphify once and checks it; a wrong sum is never started, and a Graphify that the user installed is untouched
+- [x] Without a download or after an error the work goes on without a map and says why
+- [x] On Linux it sees nothing but the code and has no network
+- [x] The release has the programs, their sums and all licence texts, and is not GitHub's latest one
+- [x] `spool agents` and the app name the version and the state
+- [x] `just lint` and `just test` pass locally, and the work is pushed
+
+## Progress
+
+- **What changed.** SpoolHQ has a table of its own Graphify programs and downloads the one for its system at the first map, checked by size and SHA-256 before every use. On Linux it runs in a sandbox that shows it the code and nothing else. The run, the planning and `spool review` say what it does, and why there is no map. `spool agents`, the API and Settings give its state; the hint to install it is gone.
+- **The release** is [graphify-0.9.92-2](https://github.com/ATOM43/Spoolhq/releases/tag/graphify-0.9.92-2), with all four systems. Revision 1 has no Windows program: the check there had no home folder.
+- **Measured** with the published program on SpoolHQ's own repository, on a small Linux machine: download 4 s, full map 25 s, update 21 s, 18,408 nodes.
+- **"Push to origin".** Nothing lies over it. Its centre was below the visible part of the scrolling dialog, and the test driver doesn't scroll. No change.
+- **Different from the plan.** The texts say 44 MB, not 41 (960). `tree-sitter-groovy` has no licence text in its repository (957).
+- **Limits.** `LICENSES.txt` has Python's own licence, but no separate texts of the libraries that its build links in, such as OpenSSL (T161). The Mac programs were built and checked on macOS 26 only. The download, the lock and the run without a sandbox were not tried by hand on macOS or Windows; the tests cover them there every night.
+- **Decisions** 955–960.

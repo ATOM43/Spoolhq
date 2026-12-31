@@ -12,7 +12,14 @@ from spoolhq.services.agents import FakeRunner
 from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runs import EventKind, RunLog
 from spoolhq.services.uispec import parse_ui_spec, split_spec
-from tests.conftest import REVIEW_FIXTURES, UI_SPEC, commit_file, run_git, set_identity
+from tests.conftest import (
+    REVIEW_FIXTURES,
+    UI_SPEC,
+    FakeGraphify,
+    commit_file,
+    run_git,
+    set_identity,
+)
 
 runner = CliRunner()
 EVIDENCE = [{"file": "slugs.py", "location": "1-2"}]
@@ -53,6 +60,19 @@ def test_changes_requested_exits_1(repo: Path, monkeypatch: pytest.MonkeyPatch) 
     assert "+def parse_slug(text):" in prompt
     assert policy.read_only
     assert policy.worktree == repo.resolve()
+
+
+def test_the_code_map_says_what_it_does_and_why_there_is_none(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, fake_graphify: FakeGraphify
+) -> None:
+    agent = fake(monkeypatch, "approve", "approve")
+    said = runner.invoke(app, ["review", "demo", "T07", "--path", str(repo)]).stderr
+    assert said.count("mapping the code") == 1
+    assert "no code map" not in said
+    fake_graphify.configure(fail=["update", "full"])
+    said = runner.invoke(app, ["review", "demo", "T07", "--path", str(repo)]).stderr
+    assert said.count("no code map: graphify extract exited with code 1") == 1
+    assert ["<code_map>" in prompt for prompt, _ in agent.calls] == [True, False]
 
 
 def test_the_reviewer_gets_the_spec(

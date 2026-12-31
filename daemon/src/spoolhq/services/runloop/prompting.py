@@ -5,10 +5,11 @@ the first attempt and updated before a retry only if the code changed since; see
 """
 
 import json
+import threading
 from pathlib import Path
 from typing import Any
 
-from spoolhq.services.codegraph import refresh
+from spoolhq.services.codegraph import IsStopped, NoCodeMap, Say, Stopped, refresh
 from spoolhq.services.context import (
     ContextInputs,
     DependencyView,
@@ -22,42 +23,74 @@ from spoolhq.services.context import (
     build_implementer_prompt,
     read_repo_docs,
 )
-from spoolhq.services.gates import CaseError, case_path, excerpt_summary, fit_excerpts
+from spoolhq.services.gates import CaseError, case_path, excerpt_summary, fit_excerpts, redact
 from spoolhq.services.git import conflict_files, hides_plan, run_git
 from spoolhq.services.projects import Project, spec_text
 from spoolhq.services.runloop.acceptance import worktree_cases
 from spoolhq.services.runloop.artifacts import item_result
 from spoolhq.services.runloop.commands import agent_commands
 from spoolhq.services.runloop.failing import changed_tests, failing_names, shown
-from spoolhq.services.runloop.model import RunContext
+from spoolhq.services.runloop.model import RunContext, record_phase
 from spoolhq.services.runloop.pages import page_markers
 from spoolhq.services.runloop.product import asked_before, left_for, sent_back
 from spoolhq.services.runloop.retries import max_attempts
 from spoolhq.services.runloop.screens import ticket_ui
 from spoolhq.services.runloop.setup import setup_of
+from spoolhq.services.runloop.withdrawals import one_line
 from spoolhq.services.runs import (
     ArtifactName,
     Attempt,
     AttemptKind,
     AttemptStatus,
     EventKind,
+    RunLog,
     attempt_files,
 )
 from spoolhq.services.tickets import list_tickets
 
 PROMPTS_DIR = "prompts"
+NOTE_CHARS = 400
+
+
+CODE_MAP = "code_map"
+"""The phase of every line about the code map; the app shows them as notes."""
+NO_MAP = "no code map"
+
+
+def _map(source: Path, workspace: Path, home: Path, say: Say, stopped: IsStopped) -> str | None:
+    """The map of ``source``, or None after one line with the reason. Raises Stopped."""
+    try:
+        built = refresh(source, workspace, home, say=say, stopped=stopped)
+        # The last line is what `spool run status` shows while the agent works.
+        say(f"mapped the code in {built.seconds:.0f} s")
+        return built.text
+    except NoCodeMap as exc:  # it can quote Graphify's output, so what is in the code
+        why = str(exc)
+        line = why if why.startswith(NO_MAP) else f"{NO_MAP}: {why}"
+        say(redact(one_line(line, NOTE_CHARS)))
+        return None
+
+
+def _had_none(ctx: RunContext) -> bool:
+    """The run said already that it has no map, before a restart or a pause."""
+    events = ctx.run_log.events_since(0, run_id=ctx.run.id, limit=100_000)
+    lines = [e.payload for e in events if e.kind is EventKind.RUN_PHASE]
+    return any(p.get("phase") == CODE_MAP and NO_MAP in str(p.get("text")) for p in lines)
 
 
 def code_map(ctx: RunContext) -> str | None:
-    """The code map for the next attempt; None when it is off or Graphify can't make it.
+    """The code map for the next attempt; None when it is off or there is none.
 
     Reused while the worktree's HEAD is the same and nothing is uncommitted; a worktree
-    with uncommitted changes (a merge being resolved) is always updated. Once Graphify
-    gave no map (missing, failed, timed out), the run doesn't try again: one note, and
-    no second timeout.
+    with uncommitted changes (a merge being resolved) is always updated. Once there was
+    no map (no download, failed, timed out), the run doesn't try again: one note, and
+    no second timeout. Raises Stopped when the run is cancelled, paused or shut down
+    meanwhile (``machine.drive``).
     """
     if not ctx.project.context.code_map_chars:
         return None
+    if ctx.code_map is None and _had_none(ctx):
+        ctx.code_map = (None, None)
     if ctx.code_map is not None and ctx.code_map[1] is None:
         return None
     path = ctx.worktree.path
@@ -65,19 +98,42 @@ def code_map(ctx: RunContext) -> str | None:
     clean = not run_git(("status", "--porcelain"), path).check().stdout.strip()
     key = head if clean else None
     if key is None or ctx.code_map is None or ctx.code_map[0] != key:
-        built = refresh(path, ctx.workspace)
-        ctx.code_map = (key, built.text if built else None)
+        attempt, flags = ctx.run_log.list_attempts(ctx.run.id)[-1], ctx.flags
+
+        def say(line: str) -> None:
+            ctx.phase(CODE_MAP, f"{ctx.ticket_id} · {line}", attempt)
+
+        def stopped() -> bool:
+            return flags.cancel.is_set() or flags.pause.is_set() or flags.stop.is_set()
+
+        ctx.code_map = (key, _map(path, ctx.workspace, ctx.home, say, stopped))
     return ctx.code_map[1]
 
 
-def folder_code_map(project: Project, workspace: Path, folder: Path | None = None) -> str | None:
+def plan_notes(run_log: RunLog, attempt: Attempt) -> Say:
+    """For ``folder_code_map``: its lines go into a planning's or a drafting's run."""
+    return lambda line: record_phase(run_log, attempt.run_id, CODE_MAP, line, attempt)
+
+
+def folder_code_map(
+    project: Project,
+    workspace: Path,
+    home: Path,
+    *,
+    say: Say,
+    folder: Path | None = None,
+    cancel: threading.Event | None = None,
+) -> str | None:
     """The code map of ``folder``, the project's checkout by default, outside a run (the planner
-    and ``spool review``; read-only, Graphify writes
-    only to the cache); None when it is off or unavailable."""
+    and ``spool review``; read-only, Graphify writes only to the cache); None when it is off,
+    unavailable (``say`` gets the reason) or cancelled."""
     if not project.context.code_map_chars:
         return None
-    built = refresh(folder or project.repo_path, workspace)
-    return built.text if built else None
+    stopped = (cancel or threading.Event()).is_set
+    try:
+        return _map(folder or project.repo_path, workspace, home, say, stopped)
+    except Stopped:
+        return None
 
 
 def _review_notes(reviewed: dict[str, Any]) -> tuple[ReviewNote, ...]:

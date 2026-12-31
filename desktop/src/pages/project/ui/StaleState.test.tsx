@@ -282,7 +282,7 @@ beforeEach(() => {
               reason: null,
             },
           ],
-          graphify: { installed: false, version: null, tested: false },
+          graphify: { state: "unavailable", version: null, size: null },
         });
       case "/api/settings":
         return ok({ secrets: { anthropic: { set: false, source: null } } });

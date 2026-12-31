@@ -1,11 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import {
-  cleanup,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, useLocation } from "react-router";
 import { RouterProvider } from "react-router/dom";
@@ -462,12 +456,10 @@ const INSPECTION: Inspection = {
 
 describe("An existing repo", () => {
   let inspection: Inspection;
-  let graphify: boolean;
 
   beforeEach(() => {
     vi.clearAllMocks();
     inspection = INSPECTION;
-    graphify = true;
     vi.mocked(pickFolder).mockResolvedValue("/home/me/code/demo");
     GET.mockImplementation((path) => {
       if (path === "/api/templates") {
@@ -479,7 +471,7 @@ describe("An existing repo", () => {
       if (path === "/api/agents") {
         return ok({
           backends: [],
-          graphify: { installed: graphify, version: null, tested: null },
+          graphify: { state: "unavailable", version: null, size: null },
           fake_runner: null,
         });
       }
@@ -728,16 +720,10 @@ describe("An existing repo", () => {
     ).toBeVisible();
   });
 
-  it("recommends Graphify only when it isn't installed", async () => {
-    const line =
-      "Recommended for existing repos: install Graphify so the agent can find its way around.";
+  it("never asks to install Graphify", async () => {
     await pick();
     await screen.findByText("Clean · on main");
-    expect(screen.queryByText(line)).toBeNull();
-    cleanup();
-    graphify = false;
-    await pick();
-    expect(await screen.findByText(line)).toBeVisible();
+    expect(screen.queryByText(/Graphify/)).toBeNull();
   });
 
   it("lists a dirty repo's files and keeps Create disabled", async () => {

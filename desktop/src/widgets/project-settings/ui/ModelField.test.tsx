@@ -61,7 +61,7 @@ describe("Settings tab · model picker", () => {
                 reason: null,
               },
             ],
-            graphify: { installed: false, version: null },
+            graphify: { state: "unavailable", version: null, size: null },
           },
         });
       }

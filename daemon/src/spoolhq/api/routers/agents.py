@@ -21,7 +21,7 @@ from spoolhq.api.security import bearer_scheme
 from spoolhq.core.config import home_dir
 from spoolhq.services.agents import available_runners, backend_names
 from spoolhq.services.agents.suggestions import suggestions
-from spoolhq.services.codegraph import probe
+from spoolhq.services.codegraph import status
 from spoolhq.services.modelcheck import check_model
 
 router = APIRouter(prefix="/api", dependencies=[Security(bearer_scheme)])
@@ -31,7 +31,7 @@ router = APIRouter(prefix="/api", dependencies=[Security(bearer_scheme)])
 def agents(request: Request) -> AgentsView:
     return AgentsView(
         backends=[BackendView.of(runner.detect()) for runner in available_runners()],
-        graphify=GraphifyView.of(probe()),
+        graphify=GraphifyView.of(status(home_dir())),
         fake_runner=request.app.state.fake_runner,
     )
 

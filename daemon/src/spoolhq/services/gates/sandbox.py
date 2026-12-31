@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 
+from spoolhq.core.bubblewrap import HINT
 from spoolhq.core.config import user_cache_dir
 from spoolhq.core.denied_paths import (
     CREDENTIAL_PATHS,
@@ -30,11 +31,6 @@ from spoolhq.core.denied_paths import (
 from spoolhq.services.gates.command import gate_env
 from spoolhq.services.gates.datadir import DATA_DIR_VAR
 
-HINT = (
-    "Install bubblewrap: `sudo dnf install bubblewrap` on Fedora, `sudo apt install bubblewrap` "
-    "on Debian or Ubuntu. Ubuntu 24.04 also needs an AppArmor profile that lets `bwrap` create "
-    "user namespaces"
-)
 ISOLATE = (
     "--die-with-parent",
     "--unshare-user",

@@ -1,11 +1,13 @@
 """Response models of ``GET /api/agents``: what ``spool agents`` shows."""
 
+from typing import Literal
+
 from pydantic import BaseModel
 
 from spoolhq.services.agents import BackendInfo
 from spoolhq.services.agents.model import LoginSource
 from spoolhq.services.agents.suggestions import Source
-from spoolhq.services.codegraph import Graphify
+from spoolhq.services.codegraph import Status
 from spoolhq.services.modelcheck import CheckOutcome
 from spoolhq.services.projects import BackendSettings
 from spoolhq.services.projects.agent_settings import BackendName
@@ -46,15 +48,18 @@ class BackendView(BaseModel):
 
 
 class GraphifyView(BaseModel):
-    installed: bool
+    """SpoolHQ's own Graphify, which makes the code map; never one that the user installed."""
+
+    state: Literal["ready", "not_downloaded", "unavailable"]
+    """``not_downloaded``: it is fetched when it is first needed. ``unavailable``: there is
+    none for this system."""
     version: str | None
-    tested: bool
+    size: int | None
+    """The download's bytes."""
 
     @classmethod
-    def of(cls, graphify: Graphify | None) -> "GraphifyView":
-        if graphify is None:
-            return cls(installed=False, version=None, tested=False)
-        return cls(installed=True, version=graphify.version, tested=graphify.tested)
+    def of(cls, found: Status) -> "GraphifyView":
+        return cls(state=found.state, version=found.version, size=found.size)
 
 
 class AgentsView(BaseModel):

@@ -165,7 +165,12 @@ function Running({
           className="size-4 text-accent motion-safe:animate-spin"
         />
         <h3 className="font-semibold">Planning</h3>
-        {!shown && current ? <span>· {current.label}</span> : null}
+        {!shown && current ? (
+          <span>
+            · {current.label}
+            {current.note ? `: ${current.note}` : ""}
+          </span>
+        ) : null}
         <span className="text-ink-muted tabular-nums">
           · <Elapsed since={run.started_at} />
         </span>
@@ -317,6 +322,11 @@ function Details({
               <span>{step.label}</span>
               {step.reused ? (
                 <span className="text-ink-muted">{step.reused}</span>
+              ) : null}
+              {step.note ? (
+                <span className="min-w-0 break-words text-ink-muted">
+                  {step.note}
+                </span>
               ) : null}
               {step.tries > 1 ? (
                 <span className="text-ink-muted">second try</span>

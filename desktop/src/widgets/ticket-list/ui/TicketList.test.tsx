@@ -159,7 +159,7 @@ describe("Tickets tab", () => {
         case "/api/agents":
           return ok({
             backends: [{ installed: true, logged_in: true }],
-            graphify: { installed: false, version: null, tested: false },
+            graphify: { state: "unavailable", version: null, size: null },
           });
         case "/api/settings":
           return ok({ secrets: { anthropic: { set: false, source: null } } });

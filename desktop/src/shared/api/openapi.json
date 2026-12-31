@@ -7442,9 +7442,14 @@
       },
       "GraphifyView": {
         "properties": {
-          "installed": {
-            "type": "boolean",
-            "title": "Installed"
+          "state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "not_downloaded",
+              "unavailable"
+            ],
+            "title": "State"
           },
           "version": {
             "anyOf": [
@@ -7457,18 +7462,26 @@
             ],
             "title": "Version"
           },
-          "tested": {
-            "type": "boolean",
-            "title": "Tested"
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
           }
         },
         "type": "object",
         "required": [
-          "installed",
+          "state",
           "version",
-          "tested"
+          "size"
         ],
-        "title": "GraphifyView"
+        "title": "GraphifyView",
+        "description": "SpoolHQ's own Graphify, which makes the code map; never one that the user installed."
       },
       "Health": {
         "properties": {

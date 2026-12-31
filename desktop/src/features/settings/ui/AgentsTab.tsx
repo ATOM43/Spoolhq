@@ -13,6 +13,7 @@ import {
   useAgents,
   type Backend,
 } from "@/entities/agent";
+import type { Schemas } from "@/shared/api";
 import { Button, EmptyState, ReasonButton } from "@/shared/ui";
 
 import { SET_UP_FIRST, useAgentBlocker } from "../model/queries";
@@ -80,6 +81,17 @@ function BackendStatus({
       {backend.login_source ? ` (${LOGIN_SOURCES[backend.login_source]})` : ""}
     </span>
   );
+}
+
+/** SpoolHQ's own Graphify, which makes the code map; as `spool agents` says it. */
+function graphifyText({ state, version, size }: Schemas["GraphifyView"]) {
+  if (state === "unavailable") {
+    return "Graphify · not available on this system";
+  }
+  const name = `Graphify ${version ?? ""}`;
+  return state === "ready"
+    ? `${name} · ready`
+    : `${name} · is downloaded when it is first needed (${((size ?? 0) / 1_000_000).toFixed(0)} MB)`;
 }
 
 /** D2 · Agents: each backend's version and login status, and Graphify. */
@@ -162,15 +174,12 @@ export function AgentsTab() {
         </ul>
       )}
       <p className="flex items-center gap-1.5 text-sm">
-        {graphify.installed ? (
+        {graphify.state === "ready" ? (
           <CircleCheck aria-hidden className="size-4 text-success" />
         ) : (
           <CircleDashed aria-hidden className="size-4 text-ink-muted" />
         )}
-        Graphify (optional):{" "}
-        {graphify.installed
-          ? `found${graphify.version ? ` · ${graphify.version}` : ""}`
-          : "not found"}
+        {graphifyText(graphify)}
       </p>
       <p className="text-xs text-ink-muted">
         Set per project in its Settings tab

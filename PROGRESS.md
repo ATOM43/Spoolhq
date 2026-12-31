@@ -4,17 +4,13 @@ The five newest entries, newest at the bottom, each at most 80 words. A ticket's
 
 ## What exists
 
-Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88, T90, T91, T92, T93, T94, T95, T96, T97, T98, T99, T100, T101, T102, T103, T104, T105, T106, T107, T108, T109, T110, T111, T112, T113, T114, T115, T116, T117, T118, T120, T121, T122, T123, T124, T125, T126, T127, T128, T129, T130, T131, T132, T133, T134, T135, T136, T137, T138, T139, T140, T150, T156, T157, T158, T159, T160, T163 and the T43, T48 and T97 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
+Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88, T90, T91, T92, T93, T94, T95, T96, T97, T98, T99, T100, T101, T102, T103, T104, T105, T106, T107, T108, T109, T110, T111, T112, T113, T114, T115, T116, T117, T118, T120, T121, T122, T123, T124, T125, T126, T127, T128, T129, T130, T131, T132, T133, T134, T135, T136, T137, T138, T139, T140, T150, T156, T157, T158, T159, T160, T162, T163 and the T43, T48 and T97 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
 
-- **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, smoke, app shell, acceptance, file size, test guard, coverage, secret scan), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, optional Graphify code map.
+- **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, smoke, app shell, acceptance, file size, test guard, coverage, secret scan), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, a code map from SpoolHQ's own Graphify.
 - **API and CLI**: REST with one error format, ETags and WebSocket events with replay; `spool serve`, `init`, `project`, `tickets`, `plan`, `run`, `runs`, `coverage`, `review`, `gates`, `prompt`, `templates`, `agents`, `worktrees`, `github`, `secrets`, `tracker`.
 - **Desktop** (`desktop/`, Tauri 2 + React): Home with Needs you, the Open project dialog, Settings, and the project panel (Spec, Tickets with plan review and the ticket drawer, Run with live run, gates, review, diff and past runs, Settings), Add ticket with planner drafts, the tracker sync line.
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux for every push and on macOS and Windows every night, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), New work with its kinds Feature, Bug and Clean up (T141–T147, T151–T155), pictures of the pages for the reviewer (T148), small improvements (T149), the dogfood run (T53), release docs (T26).
-
-## T159 · A project can move its plan
-
-`spool project move-plan` puts a project's plan into its repository and takes it back, with one commit each. Tickets, history, done marks, tracker references and comments stay. A stop at any point leaves a project that loads, and the same command or the daemon's start finishes the move. A ticket that was blocked before goes on after. The development variable is gone. The app's part became T160. Decisions 930–939; see [T159](docs/plan/T159-a-project-can-move-its-plan.md).
 
 ## T160 · Moving the plan in the app
 
@@ -31,3 +27,7 @@ SpoolHQ says of any folder what it is: new, a project already, a repository with
 ## T163 · Open project in the app
 
 "Open project" replaces "New project". A folder leads to the right next step: a new project, an existing repository, a teammate's plan, the project that is there already, the commands for a first commit, or the repository's own folder. The user chooses whether the plan goes into the repository; when it can't, the app says why. Nothing of a teammate's repository runs before its commands are confirmed. Replaces decision 954; see [T163](docs/plan/T163-open-project-in-the-app.md).
+
+## T162 · SpoolHQ brings Graphify
+
+SpoolHQ downloads its own Graphify once, when the first code map is wanted, and checks its SHA-256 before every use. The programs for four systems are built in this repository. On Linux it runs in a sandbox that shows it only the code. Without a map the work goes on and one line says why. `spool agents` and Settings show its state. One that the user installed is untouched. Decisions 955–960; see [T162](docs/plan/T162-spoolhq-brings-graphify.md).

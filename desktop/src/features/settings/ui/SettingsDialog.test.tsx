@@ -56,6 +56,7 @@ function backend(name: string, extra: Partial<Backend> = {}): Backend {
 
 let backends: Backend[] = [];
 let fakeRunner: string | null = null;
+let graphify: { state: string; version: string | null; size: number | null };
 let secrets: Record<string, Secret> = {};
 
 function settings() {
@@ -93,12 +94,13 @@ describe("Settings", () => {
     vi.clearAllMocks();
     backends = [];
     fakeRunner = null;
+    graphify = { state: "ready", version: "0.9.92", size: 44_490_120 };
     secrets = { anthropic: NOT_SET, github: NOT_SET, clickup: NOT_SET };
     GET.mockImplementation((path) => {
       if (path === "/api/agents") {
         return ok({
           backends,
-          graphify: { installed: true, version: "0.9.92", tested: true },
+          graphify,
           fake_runner: fakeRunner,
         });
       }
@@ -184,7 +186,25 @@ describe("Settings", () => {
       within(dialog).getByText(/Not logged in — run `codex login`/),
     ).toBeInTheDocument();
     expect(within(dialog).getByText("Not installed")).toBeInTheDocument();
-    expect(within(dialog).getByText(/found · 0.9.92/)).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Graphify 0.9.92 · ready"),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      { state: "not_downloaded", version: "0.9.92", size: 44_490_120 },
+      "Graphify 0.9.92 · is downloaded when it is first needed (44 MB)",
+    ],
+    [
+      { state: "unavailable", version: null, size: null },
+      "Graphify · not available on this system",
+    ],
+  ] as const)("says Graphify is %o", async (state, text) => {
+    graphify = state;
+    renderDialog();
+    const dialog = await openSettings();
+    expect(await within(dialog).findByText(text)).toBeInTheDocument();
   });
 
   it("shows how Claude Code is logged in, every way to log in, and a failed check", async () => {

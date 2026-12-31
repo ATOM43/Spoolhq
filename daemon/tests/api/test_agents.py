@@ -11,7 +11,7 @@ from spoolhq.api.routers import agents as agents_router
 from spoolhq.core.config import load_settings
 from spoolhq.services.agents import BackendInfo, FakeRunner
 from spoolhq.services.agents.endpoint import token_var
-from spoolhq.services.codegraph import Graphify
+from spoolhq.services.codegraph import Status
 from tests.conftest import AGENT_FIXTURES, FakeBackend
 
 
@@ -33,15 +33,15 @@ def test_agents_lists_backends_and_graphify(
     client: TestClient, token: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(agents_router, "available_runners", lambda: [Detected()])
-    monkeypatch.setattr(agents_router, "probe", lambda: Graphify(("graphify",), "0.9.92"))
+    monkeypatch.setattr(agents_router, "status", lambda home: Status("ready", "0.9.92", 44))
     body = client.get("/api/agents", headers={"Authorization": f"Bearer {token}"}).json()
     assert body["backends"][0]["name"] == "claude-code-cli"
     assert body["backends"][0]["usable"] is True
-    assert body["graphify"] == {"installed": True, "version": "0.9.92", "tested": True}
+    assert body["graphify"] == {"state": "ready", "version": "0.9.92", "size": 44}
 
-    monkeypatch.setattr(agents_router, "probe", lambda: None)
+    monkeypatch.setattr(agents_router, "status", lambda home: Status("unavailable"))
     body = client.get("/api/agents", headers={"Authorization": f"Bearer {token}"}).json()
-    assert body["graphify"] == {"installed": False, "version": None, "tested": False}
+    assert body["graphify"] == {"state": "unavailable", "version": None, "size": None}
     assert body["fake_runner"] is None
 
 

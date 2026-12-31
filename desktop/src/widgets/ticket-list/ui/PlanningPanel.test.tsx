@@ -288,6 +288,24 @@ describe("where the panel is", () => {
     expect(within(line).getByLabelText("Planning steps")).toBeVisible();
   });
 
+  it("shows the code map's step at work, and why there is no map", async () => {
+    const note = (text: string) => ({
+      ...step(1, "code_map", "running"),
+      type: "run.phase",
+      data: { phase: "code_map", text },
+    });
+    events = [
+      step(0, "code_map", "running"),
+      note("getting Graphify 0.9.92 (44 MB), once"),
+    ];
+    show();
+    await panel();
+    await screen.findByText("getting Graphify 0.9.92 (44 MB), once");
+    await send(note("no code map: it broke"), step(3, "code_map", "skipped"));
+    expect(row("code_map")).toHaveTextContent("no code map: it broke");
+    expect(row("code_map")).not.toHaveTextContent("getting Graphify");
+  });
+
   it("goes once the plan's run ended, though the plan still says planning", async () => {
     // T85: `planning` lasts until the planner's thread exits, just after its last event.
     tickets = [ticket("T01", "draft")];

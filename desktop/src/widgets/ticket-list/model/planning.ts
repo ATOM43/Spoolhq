@@ -14,6 +14,8 @@ export interface PlanStep {
   endedAt: string | null;
   /** Why the stack or UI spec that was there needed no new one: "unchanged, reused". */
   reused: string | null;
+  /** What the code map's step does now, or why there is no map: untrusted text. */
+  note: string | null;
 }
 
 const LABELS: readonly [PlanStep["name"], string][] = [
@@ -36,8 +38,12 @@ export function planSteps(events: readonly RunEvent[]): PlanStep[] {
       startedAt: null,
       endedAt: null,
       reused: null,
+      note: null,
     };
     for (const { type, ts, data } of events) {
+      if (type === "run.phase" && data.phase === name) {
+        step.note = typeof data.text === "string" ? data.text : null;
+      }
       if (type !== "step" || data.step !== name) {
         continue;
       }
@@ -52,6 +58,9 @@ export function planSteps(events: readonly RunEvent[]): PlanStep[] {
       step.state = state as PlanStepState;
       step.tries = typeof data.attempt === "number" ? data.attempt : 1;
       step.reused = typeof data.reused === "string" ? data.reused : null;
+    }
+    if (step.state === "passed") {
+      step.note = null;
     }
     return step;
   });

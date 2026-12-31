@@ -46,7 +46,7 @@ const BODIES: Record<string, string> = {
         usable: true,
       },
     ],
-    graphify: { installed: false, version: null, tested: false },
+    graphify: { state: "unavailable", version: null, size: null },
   }),
   "/api/settings": JSON.stringify({
     host: "127.0.0.1",

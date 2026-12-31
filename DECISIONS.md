@@ -958,3 +958,9 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 952 · The remote of a new project must be there and have no branch, and is looked at before anything is made · docs/decisions/git-github.md
 953 · `POST /api/projects` opens a plan with the source `plan`, by the same job as `spool init` · docs/decisions/projects-tickets.md
 954 · Until T163 the app keeps a new project's plan on this machine · docs/decisions/desktop.md
+955 · SpoolHQ brings its own Graphify · docs/decisions/codegraph.md
+956 · Graphify's build is checked against the unpacked one, and its release is never the latest · docs/decisions/codegraph.md
+957 · tree-sitter-groovy's licence is its declaration and the standard MIT text · docs/decisions/codegraph.md
+958 · Graphify has a sandbox of its own on Linux, and no map without it · docs/decisions/codegraph.md
+959 · A stop during the map ends the step; no map is one line · docs/decisions/codegraph.md
+960 · The size in the texts comes from the table · docs/decisions/codegraph.md

@@ -126,7 +126,7 @@ run:
 | `context.max_chars` | no | `120000` | Whole number from 20,000 to 2,000,000: the most characters the implementer's prompt may have ([context](context.md)). |
 | `context.progress_entries` | no | `3` | Whole number from 1 to 1,000: how many of the newest `PROGRESS.md` entries the implementer's prompt includes. |
 | `context.decisions_lines` | no | `20` | Whole number from 1 to 10,000: how many of the newest non-blank `DECISIONS.md` lines the implementer's prompt includes. |
-| `context.code_map_chars` | no | `8000` | Whole number from 0 to 100,000: the cap on the Graphify code map in the implementer's and planner's prompts; `0` leaves it out and never runs Graphify ([code graph](codegraph.md)). |
+| `context.code_map_chars` | no | `8000` | Whole number from 0 to 100,000: the cap on the Graphify code map in the implementer's and planner's prompts; `0` leaves it out and never downloads or runs Graphify ([code graph](codegraph.md)). |
 | `context.evidence_chars` | no | `8000` | Whole number from 0 to 100,000: the cap on the planner's evidence block ([planner](planner.md#inputs)); `0` leaves it out. |
 | `context.sample_data_dir` | no | none | A repo-relative folder without `..`: the project's sample data, which the planner inventories. Set from a template's `sample_data`. Without it, the data folders that the spec names are used ([planner](planner.md#the-sample-data)). |
 | `context.ui_spec` | no | `true` | `false` skips the [design run](planner.md#the-design-run) that writes the UI spec before the planner, for a project that never has a UI. Tickets then get [no UI spec](ui-spec.md#what-a-ticket-gets) either. |

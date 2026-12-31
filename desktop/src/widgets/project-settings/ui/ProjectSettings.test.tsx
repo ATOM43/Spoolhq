@@ -89,7 +89,10 @@ describe("Settings tab · Agents", () => {
     GET.mockImplementation((path) => {
       if (path === "/api/agents") {
         return Promise.resolve({
-          data: { backends, graphify: { installed: false, version: null } },
+          data: {
+            backends,
+            graphify: { state: "unavailable", version: null, size: null },
+          },
         });
       }
       if (path === "/api/projects/{name}/settings") {

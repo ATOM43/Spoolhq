@@ -172,7 +172,13 @@ def review_command(
             base=start_sha,
             changed=changed_files,
             home=home,
-            code_map=folder_code_map(project_settings, run_data_dir(project, projects_dir), folder),
+            code_map=folder_code_map(
+                project_settings,
+                run_data_dir(project, projects_dir),
+                home_dir(),
+                say=lambda line: typer.echo(line, err=True),
+                folder=folder,
+            ),
         ),
     )
     try:

@@ -56,7 +56,7 @@ from spoolhq.services.runloop.model import (
     record_step,
     user_errors,
 )
-from spoolhq.services.runloop.prompting import folder_code_map
+from spoolhq.services.runloop.prompting import folder_code_map, plan_notes
 from spoolhq.services.runloop.transcript import Recorder
 from spoolhq.services.runloop.ui_spec import UiSpecStep, ensure_ui_spec
 from spoolhq.services.runs import (
@@ -240,7 +240,8 @@ class PlanJobs:
                     steps.end("skipped" if chosen.reused else "passed", chosen.reused)
             if error is None:
                 steps.start("code_map")
-                code_map = folder_code_map(settings, run_data_dir(project, self.projects_dir))
+                data, notes = run_data_dir(project, self.projects_dir), plan_notes(run_log, attempt)
+                code_map = folder_code_map(settings, data, self.home, say=notes, cancel=cancel)
                 steps.end("passed" if code_map else "skipped")
             if error is None and not cancel.is_set():
                 steps.start("ui_spec", running=settings.context.ui_spec)

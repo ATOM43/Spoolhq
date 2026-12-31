@@ -329,7 +329,10 @@ describe("ticket drawer", () => {
           return ticket ? ok(detailOf(ticket)) : notFound();
         }
         case "/api/agents":
-          return ok({ backends: [], graphify: { installed: false } });
+          return ok({
+            backends: [],
+            graphify: { state: "unavailable", version: null, size: null },
+          });
         case "/api/settings":
           return ok({ secrets: {} });
       }

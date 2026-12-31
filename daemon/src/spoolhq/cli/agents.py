@@ -22,7 +22,7 @@ from spoolhq.services.agents import (
     available_runners,
     temp_worktree_refusal,
 )
-from spoolhq.services.codegraph import TESTED_VERSION, Graphify, probe
+from spoolhq.services.codegraph import Status, megabytes, status
 from spoolhq.services.endpoints.resolve import role_endpoint, role_problem
 from spoolhq.services.projects import Agents, ProjectError, Role, load_project
 
@@ -69,14 +69,14 @@ def describe(info: BackendInfo) -> list[str]:
     return lines
 
 
-def describe_graphify(graphify: Graphify | None) -> list[str]:
-    """Graphify, which builds the code map in prompts; optional."""
-    if graphify is None:
-        return ["graphify", "  installed  no: runs carry on without a code map"]
-    lines = ["graphify", f"  installed  yes ({graphify.version})"]
-    if not graphify.tested:
-        lines.append(f"  warning    untested version; SpoolHQ is tested with {TESTED_VERSION}")
-    return lines
+def describe_graphify(found: Status) -> str:
+    """SpoolHQ's own Graphify, which makes the code map in prompts."""
+    if found.size is None:
+        return "Graphify · not available on this system"
+    if found.state == "ready":
+        return f"Graphify {found.version} · ready"
+    size = megabytes(found.size)
+    return f"Graphify {found.version} · is downloaded when it is first needed ({size})"
 
 
 def describe_worktrees(worktrees_dir: Path) -> str:
@@ -111,7 +111,7 @@ def agents_command(
     ] = None,
 ) -> None:
     """List the agent backends (installed, version, login, whether the policy holds) and
-    whether Graphify, for the code map, is found."""
+    the state of SpoolHQ's own Graphify, for the code map."""
     # The folders the daemon adds at start, so this shows what it would find.
     extend_process_path(settings().extra_path, sys.platform)
     if project is not None:
@@ -134,5 +134,4 @@ def agents_command(
         for line in lines:
             typer.echo(line)
     typer.echo("")
-    for line in describe_graphify(probe()):
-        typer.echo(line)
+    typer.echo(describe_graphify(status(home_dir())))

@@ -97,6 +97,7 @@ def test_the_design_run_comes_first_and_the_planner_gets_its_spec(
     assert MAPPED.strip() in planner and runner.calls[1][1].images == ()
     assert (run.status, run.reason) == (RunStatus.DONE, f"18 draft tickets written; {SUMMARY}")
     assert phases(registry, run) == [
+        "no code map on this system yet",
         "design run started, reference images: 1",
         f"design run finished: {SUMMARY}",
     ]

@@ -1,5 +1,6 @@
 """The hello ticket with and without the code map, with the real ``claude`` and the real
-Graphify (opt-in: ``SPOOLHQ_REAL_AGENT=1``, a logged-in ``claude``, ``graphify`` on PATH).
+Graphify (opt-in: ``SPOOLHQ_REAL_AGENT=1``, a logged-in ``claude``, and the published program
+at ``SPOOLHQ_REAL_GRAPHIFY``).
 
 Project ``mapped`` runs the ticket twice (T01, then the same ticket as T02): a full build,
 then an update against the project's cache. Project ``plain`` runs it with
@@ -9,17 +10,14 @@ then an update against the project's cache. Project ``plain`` runs it with
 
 import logging
 import re
-import shutil
 from pathlib import Path
 
 import pytest
 
-from spoolhq.services.codegraph import tool
-from spoolhq.services.codegraph.tool import find_command as real_find_command
 from spoolhq.services.projects import init_project, load_project, save_project
 from spoolhq.services.runloop import RunLoop
 from spoolhq.services.runs import RunRegistry, RunStatus, attempt_dir
-from tests.conftest import run_git
+from tests.conftest import REAL_GRAPHIFY, run_git
 from tests.services.agents.test_real_run import REAL, logged_in
 from tests.services.runloop.conftest import Merging
 from tests.services.runloop.test_real_run import PYTHON, TEST_COMMAND, TICKET, model_calls
@@ -28,8 +26,8 @@ pytestmark = [
     pytest.mark.real_agent,
     pytest.mark.integration,
     pytest.mark.skipif(
-        not (REAL and logged_in() and shutil.which("graphify")),
-        reason="needs SPOOLHQ_REAL_AGENT=1, a logged-in claude and graphify on PATH",
+        not (REAL and logged_in() and REAL_GRAPHIFY.is_file()),
+        reason="needs SPOOLHQ_REAL_AGENT=1, a logged-in claude and SPOOLHQ_REAL_GRAPHIFY",
     ),
 ]
 
@@ -86,15 +84,14 @@ def run_ticket(
     )
 
 
+@pytest.mark.usefixtures("real_graphify")
 def test_hello_with_and_without_the_code_map(
     repo: Path,
     projects_dir: Path,
     tmp_path: Path,
     home: Path,
-    monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    monkeypatch.setattr(tool, "find_command", real_find_command)
     for path, text in CODE.items():
         (repo / path).parent.mkdir(parents=True, exist_ok=True)
         (repo / path).write_text(text, encoding="utf-8")

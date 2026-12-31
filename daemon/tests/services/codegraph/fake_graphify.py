@@ -2,11 +2,11 @@
 
     python fake_graphify.py --state <dir> <graphify args...>
 
-``<dir>/behaviour.json`` (optional) sets ``version`` (default 0.9.92; ``""`` prints no
-version), ``fail`` (a list of ``full``, ``update`` or ``cluster``: those commands exit 1),
+``<dir>/behaviour.json`` (optional) sets ``fail`` (a list of ``full``, ``update`` or
+``cluster``: those commands exit 1),
 ``sleep`` (seconds before each ``extract``) and ``report`` (the file ``cluster-only``
 copies to ``GRAPH_REPORT.md``). Each call is appended to ``<dir>/calls.jsonl`` as
-``{"command": "version" | "full" | "update" | "cluster", "argv": [...], "cwd": ...}``;
+``{"command": "full" | "update" | "cluster", "argv": [...], "cwd": ...}``;
 ``extract`` with ``--force`` is a full build, without it an update. ``extract`` writes
 ``graphify-out/manifest.json`` (the file count) and ``graph.json`` under ``--out``.
 """
@@ -26,18 +26,12 @@ def main(argv: list[str]) -> int:
     behaviour: dict[str, Any] = (
         json.loads(behaviour_file.read_text(encoding="utf-8")) if behaviour_file.is_file() else {}
     )
-    if args == ["--version"]:
-        command = "version"
-    elif args[0] == "extract":
+    if args[0] == "extract":
         command = "full" if "--force" in args else "update"
     else:
         command = "cluster"
     with (state / "calls.jsonl").open("a", encoding="utf-8") as calls:
         calls.write(json.dumps({"command": command, "argv": args, "cwd": os.getcwd()}) + "\n")
-    if command == "version":
-        version = behaviour.get("version", "0.9.92")
-        print(f"graphify {version}" if version else "graphify: unknown")
-        return 0
     if command in behaviour.get("fail", []):
         print(f"fake graphify: {command} failed", file=sys.stderr)
         return 1

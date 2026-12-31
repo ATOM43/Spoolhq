@@ -54,7 +54,7 @@ const PROJECT: ProjectDetail = {
 // A logged-in CLI, so the agent check never blocks Generate plan here.
 const READY_AGENTS = {
   backends: [{ name: "claude-code-cli", installed: true, logged_in: true }],
-  graphify: { installed: false, version: null, tested: false },
+  graphify: { state: "unavailable", version: null, size: null },
 };
 
 function conflict(content: string, etag: string) {

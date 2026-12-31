@@ -21,7 +21,8 @@ from keyring.backend import KeyringBackend
 from spoolhq.api import create_app
 from spoolhq.core.config import load_settings
 from spoolhq.services.agents import AgentRunner, backends
-from spoolhq.services.codegraph import tool as graphify_tool
+from spoolhq.services.codegraph import cache as graphify_cache
+from spoolhq.services.codegraph import program as graphify_program
 from spoolhq.services.deletion import delete as deletion
 from spoolhq.services.gates import Unsandboxed
 from spoolhq.services.projects import init_project
@@ -108,8 +109,9 @@ def projects_dir(home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
 
 @pytest.fixture(autouse=True)
 def no_graphify(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Graphify is not found unless a test installs ``fake_graphify``."""
-    monkeypatch.setattr(graphify_tool, "find_command", lambda which=None: None)
+    """This system has no Graphify program, so nothing is ever downloaded, unless a test
+    installs ``fake_graphify`` or a table of its own."""
+    monkeypatch.setattr(graphify_program, "RELEASES", ())
 
 
 @pytest.fixture(autouse=True)
@@ -143,10 +145,12 @@ GRAPH_REPORT = FIXTURES_DIR / "codegraph" / "GRAPH_REPORT.md"
 
 
 class FakeGraphify:
-    """``fake_graphify.py`` as the ``graphify`` SpoolHQ finds; see its docstring."""
+    """``fake_graphify.py`` as SpoolHQ's own Graphify, downloaded already and without its
+    sandbox, where it couldn't write down its calls; see its docstring."""
 
     def __init__(self, state: Path) -> None:
         self.state = state
+        self.release = "0.9.92-1"
         self.configure()
 
     def configure(self, **behaviour: Any) -> None:
@@ -159,17 +163,41 @@ class FakeGraphify:
         return [json.loads(line) for line in lines]
 
     def commands(self) -> list[str]:
-        """The builds and cluster runs, without the version probes."""
-        return [call["command"] for call in self.calls() if call["command"] != "version"]
+        return [call["command"] for call in self.calls()]
+
+    def program(self, *_: object) -> graphify_program.Program:
+        version, revision = self.release.split("-")
+        release = graphify_program.Release(version, int(revision), {})
+        asset = graphify_program.Asset("graphify", 1, "")
+        return graphify_program.Program(release, asset, self.state / self.release / "graphify")
+
+
+GRAPHIFY_RELEASES = graphify_program.RELEASES
+REAL_GRAPHIFY = Path(os.environ.get("SPOOLHQ_REAL_GRAPHIFY", "/nonexistent"))
+"""The published program, downloaded by hand: no test downloads it."""
+
+
+@pytest.fixture
+def real_graphify(home: Path, monkeypatch: pytest.MonkeyPatch) -> graphify_program.Program:
+    """``REAL_GRAPHIFY`` where SpoolHQ keeps it; it must be the table's."""
+    monkeypatch.setattr(graphify_program, "RELEASES", GRAPHIFY_RELEASES)
+    program = graphify_program.programs(home)[0]
+    program.path.parent.mkdir(parents=True)
+    shutil.copyfile(REAL_GRAPHIFY, program.path)
+    program.path.chmod(0o700)
+    assert program.intact()
+    return program
 
 
 @pytest.fixture
 def fake_graphify(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeGraphify:
     state = tmp_path / "fake-graphify"
     state.mkdir()
+    fake = FakeGraphify(state)
     command = [sys.executable, str(FAKE_GRAPHIFY), "--state", str(state)]
-    monkeypatch.setattr(graphify_tool, "find_command", lambda which=None: command)
-    return FakeGraphify(state)
+    monkeypatch.setattr(graphify_cache, "ready_program", fake.program)
+    monkeypatch.setattr(graphify_cache, "_command", lambda *_: command)
+    return fake
 
 
 def run_git(repo: Path, *args: str) -> str:

@@ -2357,14 +2357,20 @@ export interface components {
             /** Lines */
             lines: string[];
         };
-        /** GraphifyView */
+        /**
+         * GraphifyView
+         * @description SpoolHQ's own Graphify, which makes the code map; never one that the user installed.
+         */
         GraphifyView: {
-            /** Installed */
-            installed: boolean;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ready" | "not_downloaded" | "unavailable";
             /** Version */
             version: string | null;
-            /** Tested */
-            tested: boolean;
+            /** Size */
+            size: number | null;
         };
         /** Health */
         Health: {

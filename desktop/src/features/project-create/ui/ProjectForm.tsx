@@ -3,7 +3,6 @@ import { ArrowLeft, CircleX, LoaderCircle, Wrench, X } from "lucide-react";
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { flushSync } from "react-dom";
 
-import { useAgents } from "@/entities/agent";
 import { DeliveryLine } from "@/entities/project";
 import { queryKeys } from "@/shared/api";
 import { Button, ConfirmDialog, ReasonButton, showToast } from "@/shared/ui";
@@ -93,7 +92,6 @@ export function ProjectForm({
   const [jobId, setJobId] = useState<string | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const graphify = useAgents().data?.graphify.installed;
   const { data: job, error: jobError } = useJob(jobId);
   const start = useMutation({
     mutationFn: startJob,
@@ -321,7 +319,7 @@ export function ProjectForm({
           projectsDir={projectsDir.data}
           errorFor={errorFor}
         />
-        {code ? <RepoNotices found={code} graphify={graphify} /> : null}
+        {code ? <RepoNotices found={code} /> : null}
         {plan ? (
           <>
             <RemoteField

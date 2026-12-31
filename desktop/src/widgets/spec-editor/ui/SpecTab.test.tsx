@@ -131,7 +131,10 @@ beforeEach(() => {
       case "/api/projects/{name}/plan":
         return ok({ state: planState, run: null, generated_at: "2026-12-25" });
       case "/api/agents":
-        return ok({ backends: [], graphify: {} });
+        return ok({
+          backends: [],
+          graphify: { state: "unavailable", version: null, size: null },
+        });
       case "/api/settings":
         return ok({ secrets: {} });
       case "/api/projects/{name}":

@@ -1,7 +1,7 @@
 """The project's Graphify cache, outside the repository, and refreshing the map from it.
 
 ``<workspace>/.spoolhq/codegraph/`` holds ``current.json`` (``{"build": "b-…",
-"version": "0.9.92"}``) and the build it names, a ``graphify-out/`` folder with
+"version": "0.9.92-1"}``) and the build it names, a ``graphify-out/`` folder with
 Graphify's content-hash cache, ``graph.json`` and ``GRAPH_REPORT.md``. A refresh copies
 the current build to a ``tmp-…`` folder, runs Graphify there with ``--out`` (so it writes
 nothing into the checkout), renames the folder to a new ``b-…`` build and only then
@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import shutil
+import sys
 import time
 import uuid
 from dataclasses import dataclass
@@ -20,9 +21,12 @@ from pathlib import Path
 from typing import Literal
 
 from spoolhq.core.daemon_lock import LockHeld, acquire_lock
-from spoolhq.services.codegraph import tool
+from spoolhq.core.repo_files import read_repo_text
+from spoolhq.services.codegraph import sandbox, tool
+from spoolhq.services.codegraph.download import IsStopped, Say, ready_program
+from spoolhq.services.codegraph.errors import GraphifyError, NoCodeMap, Stopped
+from spoolhq.services.codegraph.program import Program, remove_older
 from spoolhq.services.codegraph.report import summary
-from spoolhq.services.codegraph.tool import Graphify, GraphifyError
 
 logger = logging.getLogger(__name__)
 
@@ -46,51 +50,63 @@ def cache_dir(workspace: Path) -> Path:
     return workspace / CACHE_DIR
 
 
-def refresh(source: Path, workspace: Path) -> CodeMap | None:
-    """Build or update the code map of ``source`` with the project's cache; None, after
-    one log line, when Graphify is missing, busy or fails twice."""
-    graphify = tool.probe()
-    if graphify is None:
-        logger.info("no code map: graphify is not on PATH or its version can't be read")
-        return None
-    if not graphify.tested:
-        logger.warning(
-            "graphify %s is untested; SpoolHQ is tested with %s",
-            graphify.version,
-            tool.TESTED_VERSION,
-        )
+def _silent(line: str) -> None:
+    pass
+
+
+def refresh(
+    source: Path,
+    workspace: Path,
+    home: Path,
+    *,
+    say: Say = _silent,
+    stopped: IsStopped = lambda: False,
+) -> CodeMap:
+    """Build or update the code map of ``source`` with the project's cache and the Graphify
+    in the SpoolHQ ``home``, fetched if needed. Raises NoCodeMap with the reason, or Stopped."""
+    program = ready_program(home, say, stopped)
     folder = cache_dir(workspace)
     try:
         folder.mkdir(parents=True, exist_ok=True)
         lock = acquire_lock(folder / LOCK)
     except LockHeld:
-        logger.info("no code map: the code graph cache is in use by another run")
-        return None
+        raise NoCodeMap("the code graph cache is in use by another run") from None
+    except OSError as exc:
+        raise NoCodeMap(f"the code graph cache can't be written: {exc.strerror}") from exc
     with lock:
-        return _refresh(graphify, source, folder)
+        say("mapping the code")
+        try:
+            built = _refresh(program, source, folder, home, stopped)
+        except OSError as exc:
+            raise NoCodeMap(f"the code graph cache can't be written: {exc.strerror}") from exc
+    remove_older(program)
+    return built
 
 
-def _refresh(graphify: Graphify, source: Path, folder: Path) -> CodeMap | None:
+def _refresh(
+    program: Program, source: Path, folder: Path, home: Path, stopped: IsStopped
+) -> CodeMap:
     start = time.monotonic()
-    current = _current(folder, graphify.version)
+    current = _current(folder, program.release.id)
     _remove_unused(folder, keep=current)
     kind: Literal["full", "update"] = "update" if current else "full"
     work = folder / f"{_TMP}{uuid.uuid4().hex}"
-    if current:
-        shutil.copytree(folder / current, work)
     try:
-        _build(graphify, source, work, full=not current)
+        if current:
+            shutil.copytree(folder / current, work, symlinks=True)  # Graphify's, so not followed
+        text = _build(program, source, work, home, stopped, full=not current)
     except (GraphifyError, OSError) as exc:
         shutil.rmtree(work, ignore_errors=True)
         if not current:
-            logger.warning("no code map: %s", exc)
-            return None
+            raise NoCodeMap(str(exc)) from exc
         logger.warning("code graph update failed, rebuilding from scratch: %s", exc)
         _drop(folder)
-        return _refresh(graphify, source, folder)
-    text = (work / OUT / REPORT).read_text(encoding="utf-8", errors="replace")
+        return _refresh(program, source, folder, home, stopped)
+    except (Stopped, NoCodeMap):  # not the cache's fault: it stays
+        shutil.rmtree(work, ignore_errors=True)
+        raise
     try:
-        _save(folder, work, graphify.version)
+        _save(folder, work, program.release.id)
     except OSError as exc:
         logger.warning("cannot save the code graph cache: %s", exc)
     built = CodeMap(summary(text), kind, time.monotonic() - start)
@@ -98,18 +114,33 @@ def _refresh(graphify: Graphify, source: Path, folder: Path) -> CodeMap | None:
     return built
 
 
-def _build(graphify: Graphify, source: Path, work: Path, *, full: bool) -> None:
+def _build(
+    program: Program, source: Path, work: Path, home: Path, stopped: IsStopped, *, full: bool
+) -> str:
     """``extract`` (incremental against ``work``'s cache unless ``full``), then
-    ``cluster-only`` for the report; the whole build within ``TIMEOUT_S``."""
+    ``cluster-only`` for the report, which it returns; the whole build within the timeout."""
     work.mkdir(parents=True, exist_ok=True)
-    deadline = time.monotonic() + tool.TIMEOUT_S
+    command = _command(program, source, work, home)
+    timeout = tool.FULL_TIMEOUT_S if full else tool.UPDATE_TIMEOUT_S
+    deadline = time.monotonic() + timeout
     extract = ["extract", str(source), "--code-only", "--out", str(work)]
     extract += ["--force"] if full else []  # a full build skips Graphify's own cache
-    tool.run(graphify.command, extract, cwd=work, timeout=tool.TIMEOUT_S)
+    tool.run(command, extract, cwd=work, timeout=timeout, stopped=stopped)
     cluster = ["cluster-only", str(work), "--no-label", "--no-viz"]
-    tool.run(graphify.command, cluster, cwd=work, timeout=deadline - time.monotonic())
-    if not (work / OUT / REPORT).is_file():
+    left = deadline - time.monotonic()
+    tool.run(command, cluster, cwd=work, timeout=left, stopped=stopped)
+    # A link in its output could point at any file of the user's.
+    linked = (work / OUT).is_symlink()
+    text = None if linked else read_repo_text(work / OUT / REPORT)
+    if text is None:
         raise GraphifyError(f"graphify wrote no {OUT}/{REPORT}")
+    return text
+
+
+def _command(program: Program, source: Path, work: Path, home: Path) -> list[str]:
+    if sys.platform == "linux":
+        return sandbox.wrapped(program.path, source, work, home)
+    return [str(program.path)]  # shortcut: no sandbox on macOS (T119) and Windows
 
 
 def _current(folder: Path, version: str) -> str | None:

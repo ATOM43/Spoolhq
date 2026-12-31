@@ -194,7 +194,7 @@ describe("Home", () => {
       if (path === "/api/agents") {
         return ok({
           backends: [],
-          graphify: { installed: false, version: null, tested: false },
+          graphify: { state: "unavailable", version: null, size: null },
           fake_runner: fakeRunner,
         });
       }

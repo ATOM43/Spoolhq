@@ -46,6 +46,37 @@ uv run --directory daemon python ../scripts/smoke_sidecar.py ../desktop/src-taur
 
 `tauri-build` fails when an `externalBin` file is missing, even for `cargo clippy` or `cargo test`. The Rust workflow therefore runs `just sidecar-placeholder` first, which creates an empty `binaries/spoolhq-<triple>` if none exists and never overwrites a real binary. `just install` runs it too, so `just lint-rust` works right after cloning. An app built with the placeholder can't start a daemon: Home shows the daemon-missing state.
 
+## Graphify
+
+SpoolHQ downloads the program that makes the [code map](codegraph.md) from a pre-release of this repository. `tools/graphify/` builds it: `uv.lock` pins Graphify, its grammars and PyInstaller, `start.py` is the program, `build.py` builds and checks it. `.github/workflows/graphify.yml` builds the four systems of `release.yml` and is started only by hand.
+
+A build counts only when, with an empty environment, it makes the same graph and report of `tools/graphify/samples/` as the unpacked Graphify. The release has the programs, `SHA256SUMS`, and `LICENSES.txt` with the licence texts of everything inside; a package without one fails the build (put its text into `tools/graphify/licenses/`). It is never GitHub's latest release, which the app's updater reads. A published file is never replaced. A system whose build failed isn't in the release; fix it and use the next revision.
+
+**A new version:**
+
+1. Change `graphifyy==…` in `tools/graphify/pyproject.toml`, run `uv lock --project tools/graphify`, and change `TAG` in the workflow. Look at what `extract` and `cluster-only` offer now ([code graph](codegraph.md#the-cache)). Push.
+2. Start the workflow, with a higher `revision` if that version was published before:
+
+   ```sh
+   gh workflow run graphify.yml --ref main -f revision=1
+   ```
+
+3. Put the new release at the top of `RELEASES` in `daemon/src/spoolhq/services/codegraph/program.py`, with the sizes that `gh release view graphify-<version>-<revision> --json assets` shows and the sums in `SHA256SUMS`. Keep the one before, so SpoolHQ can use it while the new one can't be fetched, and drop those before that.
+4. Download the Linux program and run the tests with it; no test downloads it:
+
+   ```sh
+   gh release download graphify-0.9.92-2 --pattern '*linux*' --dir ~/.cache/graphify
+   SPOOLHQ_REAL_GRAPHIFY=~/.cache/graphify/graphify-x86_64-unknown-linux-gnu \
+     just t daemon/tests/services/codegraph
+   ```
+
+| System | Size (0.9.92-2) |
+| --- | --- |
+| Linux x86_64 (glibc 2.35 or newer) | 44.5 MB |
+| Windows x86_64 | 35.9 MB |
+| macOS Intel | 30.9 MB |
+| macOS arm64 | 27.9 MB |
+
 ## How the app finds or starts the daemon
 
 `desktop/src-tauri/src/sidecar.rs`, at launch:

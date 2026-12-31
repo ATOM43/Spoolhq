@@ -121,6 +121,24 @@ describe("toRows", () => {
     ]);
   });
 
+  it("notes what the code map does and why there is none, not other phases", () => {
+    const rows = toRows([
+      ev("run.phase", {
+        phase: "implement",
+        text: "T01 attempt 1 · implement",
+      }),
+      ev("run.phase", { phase: "code_map", text: "T01 · mapping the code" }),
+      ev("run.phase", {
+        phase: "code_map",
+        text: "T01 · no code map: Graphify couldn't be downloaded (a · b)",
+      }),
+    ]);
+    expect(rows.map((row) => (row.kind === "note" ? row.text : row))).toEqual([
+      "mapping the code",
+      "no code map: Graphify couldn't be downloaded (a · b)",
+    ]);
+  });
+
   it("notes a usage-limit pause and a new attempt", () => {
     const rows = toRows([
       ev("attempt.started", { number: 2, kind: "gate_retry" }),

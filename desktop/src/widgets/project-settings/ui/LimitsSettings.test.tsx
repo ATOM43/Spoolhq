@@ -69,7 +69,7 @@ describe("Settings tab · Limits", () => {
         return Promise.resolve({
           data: {
             backends: [{ name: "claude-code-cli", ...ready }],
-            graphify: { installed: false, version: null },
+            graphify: { state: "unavailable", version: null, size: null },
           },
         });
       }

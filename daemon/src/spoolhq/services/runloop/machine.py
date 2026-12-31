@@ -19,6 +19,7 @@ from spoolhq.services.agents import (
     Outcome,
     RunResult,
 )
+from spoolhq.services.codegraph import Stopped
 from spoolhq.services.gates import GateRun, SandboxError
 from spoolhq.services.git import (
     WorktreeLinkError,
@@ -410,6 +411,8 @@ def drive(ctx: RunContext, kind: AttemptKind | None) -> Ending:
     """Run attempts from ``kind`` until the run ends; ``None`` starts at the integration."""
     try:
         return gitlink.broken_link(ctx) or _drive(ctx, kind)
+    except Stopped:  # while the code map was fetched or built
+        return interrupted(ctx, running_attempt(ctx)) or Ending(EndKind.CANCELLED)
     except SandboxError as exc:
         attempt = running_attempt(ctx)
         return interrupted(ctx, attempt) or sandbox_lost(ctx, attempt, exc)

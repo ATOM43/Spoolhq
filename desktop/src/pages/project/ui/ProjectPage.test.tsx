@@ -195,7 +195,7 @@ describe("project panel", () => {
       if (path === "/api/agents") {
         return ok({
           backends,
-          graphify: { installed: false, version: null, tested: false },
+          graphify: { state: "unavailable", version: null, size: null },
         });
       }
       if (path === "/api/settings") {
