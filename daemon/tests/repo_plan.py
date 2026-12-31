@@ -39,7 +39,9 @@ def commit_special(repo: Path, path: str, mode: str, target: str) -> None:
     else:
         sha = run_git(repo, "rev-parse", "HEAD").strip()
     run_git(repo, "rm", "-r", "--quiet", "--cached", "--ignore-unmatch", "--", path)
-    run_git(repo, "update-index", "--add", "--cacheinfo", f"{mode},{sha},{path}")
+    # Git for Windows refuses a name that Windows can't have, like one with a line break.
+    any_name = ("-c", "core.protectNTFS=false")
+    run_git(repo, *any_name, "update-index", "--add", "--cacheinfo", f"{mode},{sha},{path}")
     run_git(repo, "commit", "--quiet", "--no-verify", "-m", "special")
 
 
@@ -106,7 +108,7 @@ def move_into_repo(workspace: Path, repo: Path) -> None:
     files["CONTEXT.md"] = spec.read_bytes()
     spec.unlink()
     for path in sorted((workspace / "tickets").glob("*.md")):
-        text = path.read_bytes().decode("utf-8")
+        text = path.read_text(encoding="utf-8")  # with CRLF on Windows
         if "\nstatus: ready\n" in text:
             files[f"tickets/{path.name}"] = text.replace("\nstatus: ready\n", "\n")
             path.unlink()

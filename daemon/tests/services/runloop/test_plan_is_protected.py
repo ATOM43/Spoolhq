@@ -178,7 +178,8 @@ def test_an_attempt_that_changes_the_plan_goes_back_and_never_merges(
     status, _, attempts = outcome(registry)
     # Sent back, and blocked when the next attempt left it as it was.
     assert status is RunStatus.BLOCKED and gates.calls == [] and len(attempts) == 2
-    assert f"The agent changed the plan: {named[0]}; put them back" in fake.calls[1][0]
+    # Where the disk doesn't tell the cases apart, git lists `other_case` in both spellings.
+    assert f"The agent changed the plan: {named[0]}" in fake.calls[1][0]
     assert "`.spoolhq/`" in fake.calls[0][0]
     assert run_git(repo, "rev-parse", "main:.spoolhq") == before
     assert ".SPOOLHQ" not in run_git(repo, "ls-tree", "--name-only", "main")

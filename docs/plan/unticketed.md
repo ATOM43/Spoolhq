@@ -435,3 +435,10 @@ A follow-up to [T95](T95-the-automatic-block-resolver.md).
 
 - **Result.** "Other systems" run 52811914490 tested `e927a0c` on 2026-12-30: macOS and Windows are green, daemon tests, Rust, templates and packages. The fixes named above hold.
 - **Red push run.** "Daemon tests" failed at `c9abe2a` although all 5,602 tests passed: eight cases in `test_approval_commit.py` (T137) skipped themselves when a case needs, or can't have, a remote, and CI fails on a skip that isn't listed. The earlier runs were cancelled, so it showed late. Those cases are no longer generated.
+
+## The night of T157 on macOS and Windows (2026-12-31)
+
+- **Result.** "Other systems" run 52911770537 tested `c9abe2a`, the first one with T150 to T157. Rust, templates and packages are green. The daemon tests had 2 failures on macOS and 21 on Windows, next to the skips that `8beee64` already fixed. All were in the tests; no product fault was found.
+- **CRLF, 19 on Windows.** `move_into_repo` looked for `\nstatus: ready\n` in tickets that Windows writes with `\r\n`, so no ticket moved and there was "nothing to run". Writing them with `\r\n` on Linux gives the same 19 failures, and none with the fix.
+- **`.SPOOLHQ/`, 2 on macOS and 1 more on Windows.** Where the disk doesn't tell upper and lower case apart, git lists the agent's file in both spellings. SpoolHQ refuses both; the test expected one. Reproduced and checked on a case-insensitive tmpfs.
+- **A line break in a name, 1 on Windows.** Git for Windows refuses such a name in the index, so the test now turns `core.protectNTFS` off for that one command. That can only be seen on Windows, in the next night.
