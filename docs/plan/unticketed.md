@@ -430,3 +430,8 @@ A follow-up to [T95](T95-the-automatic-block-resolver.md).
 - **Errors, tests only.** Three cases of `test_a_line_of_a_megabyte_is_read_at_once` had ids of a megabyte. pytest puts the id into an environment variable, which holds at most 32,767 characters there. Fixed in `948f7bd`.
 - **Failures.** Git for Windows hides a worktree's `.git`, and Windows refuses to open a hidden file for writing. Four tests stopped at that; the fifth found its run paused with an internal error instead of blocked. Fixed in `5738a2a`; `df5f1d3` also fixes a real fault next to it, a `.git` with junk in it that paused a run.
 - All of these fixes are newer than the tested commit. The next night shows whether Windows is green with them.
+
+## The first green night, and skips that failed CI (2026-12-31)
+
+- **Result.** "Other systems" run 52811914490 tested `e927a0c` on 2026-12-30: macOS and Windows are green, daemon tests, Rust, templates and packages. The fixes named above hold.
+- **Red push run.** "Daemon tests" failed at `c9abe2a` although all 5,602 tests passed: eight cases in `test_approval_commit.py` (T137) skipped themselves when a case needs, or can't have, a remote, and CI fails on a skip that isn't listed. The earlier runs were cancelled, so it showed late. Those cases are no longer generated.

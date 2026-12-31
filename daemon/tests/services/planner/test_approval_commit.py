@@ -1,6 +1,7 @@
 """Approving a plan that lives in the repository: one commit, all or nothing (T137). With and
 without a local bare repository that stands in for GitHub."""
 
+import itertools
 import json
 import shutil
 from collections.abc import Callable, Mapping
@@ -103,6 +104,11 @@ def write_draft(workspace: Path, ticket_id: str, extra: str = "") -> None:
     text = ticket_text(ticket_id, extra=f"status: draft\n{extra}")
     path = workspace / "tickets" / f"{ticket_id}-greet.md"
     path.write_text(text, encoding="utf-8", newline="\n")
+
+
+# Only for a test that needs one of the two; a skip would fail CI (tests/skips.py).
+GITHUB = pytest.mark.parametrize("world", ["github"], indirect=True)
+LOCAL = pytest.mark.parametrize("world", ["local"], indirect=True)
 
 
 @pytest.fixture(params=["local", "github"])
@@ -253,12 +259,17 @@ def test_the_message_names_the_tickets(ids: list[str], text: str) -> None:
 # --- refused, and nothing changed ---------------------------------------------------------
 
 
-@pytest.mark.parametrize("why", ["dirty", "protected", "push", "moves", "files", "size"])
+@pytest.mark.parametrize(
+    ("world", "why"),
+    [
+        *itertools.product(["local"], ["dirty", "moves", "files", "size"]),
+        *itertools.product(["github"], ["dirty", "protected", "push", "moves", "files", "size"]),
+    ],
+    indirect=["world"],
+)
 def test_a_refused_approval_changes_nothing(
     world: World, why: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    if world.bare is None and why in ("protected", "push"):
-        pytest.skip("needs a remote")
     message = {
         "dirty": "uncommitted changes",
         "protected": "main is protected on GitHub, and SpoolHQ has to commit the plan there",
@@ -294,9 +305,8 @@ def test_a_refused_approval_changes_nothing(
     assert [ticket.meta.status for ticket in listing.tickets] == ["draft", "draft"]
 
 
+@LOCAL  # on GitHub the template's commit stays
 def test_a_failed_plan_commit_takes_the_template_back(world: World, builtin_fixture: str) -> None:
-    if world.bare is not None:
-        pytest.skip("on GitHub the template's commit stays")
     with_ui(world, template="fixture")
     with_template(world)
     before = world.head()
@@ -341,12 +351,11 @@ def test_a_gitignore_that_covers_the_plan_stops_neither_approving_nor_editing(
 
 @pytest.fixture
 def shared(world: World) -> World:
-    if world.bare is None:
-        pytest.skip("needs a remote")
     world.approve()
     return world
 
 
+@GITHUB
 def test_an_edit_meets_someone_elses_push(shared: World) -> None:
     def edit(title: str) -> None:
         meta = opened.meta.model_copy(update={"title": title})
@@ -371,6 +380,7 @@ def test_an_edit_meets_someone_elses_push(shared: World) -> None:
     assert load_ticket("demo", "T01", projects_dir=shared.projects_dir).meta.title == "Theirs"
 
 
+@GITHUB
 @pytest.mark.parametrize("name", ["T03-greet.md", "T03-other.md"])
 def test_a_teammate_approved_the_same_number(shared: World, name: str) -> None:
     write_draft(shared.workspace, "T03")
@@ -398,7 +408,14 @@ STEPS: dict[str, tuple[object, str, bool]] = {
 }
 
 
-@pytest.mark.parametrize("step", STEPS)
+@pytest.mark.parametrize(
+    ("world", "step"),
+    [
+        *itertools.product(["local"], [step for step in STEPS if step != "4 pushed"]),
+        *itertools.product(["github"], STEPS),
+    ],
+    indirect=["world"],
+)
 def test_after_a_stop_approving_again_finishes_the_job(
     world: World,
     step: str,
@@ -407,8 +424,6 @@ def test_after_a_stop_approving_again_finishes_the_job(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A copy of every folder at the stop is what a killed process leaves behind."""
-    if step == "4 pushed" and world.bare is None:
-        pytest.skip("needs a remote")
     with_ui(world, template="fixture")
     with_template(world)
     owner, name, after = STEPS[step]
@@ -448,6 +463,7 @@ def test_after_a_stop_approving_again_finishes_the_job(
     assert list((world.workspace / "tickets").iterdir()) == []
 
 
+@GITHUB
 def test_a_draft_that_is_another_ticket_stays_an_error(shared: World) -> None:
     text = ticket_text("T01", extra="status: draft\n") + "- [ ] It waves\n"
     (shared.workspace / "tickets" / "T01-greet.md").write_text(text, "utf-8", newline="\n")
