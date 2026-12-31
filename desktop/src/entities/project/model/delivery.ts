@@ -8,7 +8,8 @@ export interface Delivery {
   remote: string;
   /** Undefined when the repo wasn't inspected. */
   branch: string | undefined;
-  preset: MergePreset;
+  /** Null when the repository's own plan decides. */
+  preset: MergePreset | null;
 }
 
 // The same URLs as the daemon's `github_repo` (services/git/remote.py).
@@ -31,6 +32,9 @@ export function deliveryText({ remote, branch, preset }: Delivery): string {
     return `Nothing is pushed. Tickets merge into ${into} on this computer.`;
   }
   const where = `${into} on ${githubRepo(remote) ?? "GitHub"}`;
+  if (preset === null) {
+    return `Tickets are pushed to ${where}, as the plan's merge rules say.`;
+  }
   return {
     direct_unless_risky: `Tickets are pushed to ${where}. Risky ones open a pull request.`,
     always_direct: `Tickets are pushed to ${where}, whatever their size or files. Only ones that need your review open a pull request.`,

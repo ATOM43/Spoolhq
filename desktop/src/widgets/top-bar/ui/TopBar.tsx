@@ -1,9 +1,9 @@
-import { Plus } from "lucide-react";
+import { FolderOpen } from "lucide-react";
 import { Link } from "react-router";
 
 import { useAgents } from "@/entities/agent";
 import { useDaemonStatus } from "@/features/daemon-status";
-import { NewProjectButton } from "@/features/project-create";
+import { OpenProjectButton } from "@/features/project-create";
 import { SettingsDialog } from "@/features/settings";
 import { ReasonButton } from "@/shared/ui";
 
@@ -26,7 +26,7 @@ function FakeRunnerChip() {
   );
 }
 
-/** Home's top bar: app name, update notice, daemon status, Settings and + New project. */
+/** Home's top bar: app name, update notice, daemon status, Settings and Open project. */
 export function TopBar() {
   const { status } = useDaemonStatus();
   return (
@@ -40,11 +40,11 @@ export function TopBar() {
         <StatusPill status={status} />
         <SettingsDialog firstRun />
         {status.state === "ok" ? (
-          <NewProjectButton />
+          <OpenProjectButton />
         ) : (
           <ReasonButton reason="Waiting for the daemon">
-            <Plus aria-hidden />
-            New project
+            <FolderOpen aria-hidden />
+            Open project
           </ReasonButton>
         )}
       </div>

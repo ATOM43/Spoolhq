@@ -18,15 +18,18 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
   );
 }
 
-/** A shell command shown in monospace with a Copy button. */
+/** A shell command, or one per line, shown in monospace with a Copy button. */
 export function CopyCommand({ command }: { command: string }) {
   const { state, copy } = useCopy(command);
 
   return (
     <div className="flex items-center justify-between gap-4 rounded-md border bg-surface-sunken py-1 pr-1 pl-4">
       {/* select-all: one click selects the command if the clipboard is unavailable. */}
-      <code className="font-mono text-sm select-all">{command}</code>
+      <code className="font-mono text-sm whitespace-pre-line select-all">
+        {command}
+      </code>
       <Button
+        type="button"
         variant="ghost"
         size="sm"
         aria-label={`Copy ${command}`}

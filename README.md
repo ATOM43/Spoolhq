@@ -31,6 +31,8 @@ uv run --directory daemon spool init theirs --repo ~/code/theirs
 uv run --directory daemon spool project confirm theirs   # shows every command, then asks
 ```
 
+In the app, **Open project** does all of this: choose a folder, and it leads to a new project, your existing repository, a teammate's plan or the project that is there already.
+
 Your own plan goes into the repository too, in one commit, so everyone who can read that sees the tickets and the spec. For a repository that isn't yours, `--plan machine` keeps it on this machine. One command [moves it](docs/project-yaml.md#moving-the-plan) later, in either direction:
 
 ```sh

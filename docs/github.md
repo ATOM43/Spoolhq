@@ -61,7 +61,7 @@ SpoolHQ never pushes your own unpushed commits: the squash commit's parent is al
 
 ### Choosing a push target
 
-Nothing is pushed unless you set `git.remote`. The New project dialog leaves the GitHub remote empty for every source; for a repo with a GitHub origin it says `This repo's origin is <owner>/<repo>.` with a **Push to origin** button. `spool init` takes a remote only from `--remote`. The dialog (next to Create), `spool init` (after creating) and the project's Settings tab all say what happens to a merged ticket:
+Nothing is pushed unless you set `git.remote`. The Open project dialog leaves the GitHub remote empty for every source; for a repo with a GitHub origin, with or without a plan, it says `This repo's origin is <owner>/<repo>.` with a **Push to origin** button. `spool init` takes a remote only from `--remote`. The dialog (next to Create), `spool init` (after creating) and the project's Settings tab all say what happens to a merged ticket:
 
 | Remote and preset | Line |
 | --- | --- |

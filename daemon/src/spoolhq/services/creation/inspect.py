@@ -170,6 +170,12 @@ def _origin(repo: Path) -> str | None:
     return url
 
 
+def origin_of(repo: Path) -> tuple[str | None, bool]:
+    """``origin``, as ``RepoInspection`` has it, and whether pushing there is blocked."""
+    origin = _origin(repo)
+    return origin, origin is not None and push_guard(repo, origin) is not None
+
+
 def _default_branch(repo: Path) -> str | None:
     """The branch ``origin/HEAD`` names; ``None`` when there is none."""
     result = run_git(["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"], repo)
@@ -203,8 +209,7 @@ def inspect_repo(raw_path: str, *, own_folders: list[Path]) -> RepoInspection:
             raise CreationError("repo_path", "Not a git repository")
         branch = current_branch(repo)
         dirty = status_entries(repo)
-        origin = _origin(repo)
-        blocked = origin is not None and push_guard(repo, origin) is not None
+        origin, blocked = origin_of(repo)
         notice = branch_notice(repo, branch)
         home = committed_notes_home(repo)
     except GitError as exc:

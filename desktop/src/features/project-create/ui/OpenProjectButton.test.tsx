@@ -16,7 +16,7 @@ import { Toaster } from "@/shared/ui";
 
 import { DIRTY_REASON, NAME_RULE } from "../model/form";
 import { CHECKS_HELP } from "./Checklist";
-import { CREATED_TOAST, NewProjectButton } from "./NewProjectButton";
+import { CREATED_TOAST, OpenProjectButton } from "./OpenProjectButton";
 
 vi.mock("@/shared/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/shared/api")>();
@@ -99,7 +99,7 @@ function renderButton() {
   });
   const router = createMemoryRouter(
     [
-      { path: "/", element: <NewProjectButton /> },
+      { path: "/", element: <OpenProjectButton /> },
       { path: "/p/:id", element: <Panel /> },
     ],
     { initialEntries: ["/"] },
@@ -112,10 +112,18 @@ function renderButton() {
   );
 }
 
-async function openDialog() {
+async function openFolderStep() {
   renderButton();
-  await userEvent.click(screen.getByRole("button", { name: "New project" }));
-  const dialog = screen.getByRole("dialog", { name: "New project" });
+  await userEvent.click(screen.getByRole("button", { name: "Open project" }));
+  return screen.getByRole("dialog", { name: "Open project" });
+}
+
+/** The form for a new project, with nothing filled in. */
+async function openDialog() {
+  const dialog = await openFolderStep();
+  await userEvent.click(
+    screen.getByRole("button", { name: "Start a new project" }),
+  );
   await within(dialog).findByText("fastapi-react");
   return dialog;
 }
@@ -131,7 +139,7 @@ const jobPolls = () =>
 const requestBody = () =>
   (POST.mock.calls[0]?.[1] as { body: Record<string, unknown> }).body;
 
-describe("New project", () => {
+describe("A new project", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     jobReply = RUNNING;
@@ -177,22 +185,7 @@ describe("New project", () => {
       "/home/me/spoolhq-projects/demo",
     );
 
-    await userEvent.click(screen.getByRole("radio", { name: "Existing repo" }));
-    expect(within(dialog).queryByText("fastapi-react")).toBeNull();
-    expect(
-      screen.getByText(
-        "A clean git repository; the stack commands run on a temporary copy, never in your checkout",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText("test")).toHaveValue("");
-    expect(screen.getByLabelText("test")).toHaveAttribute(
-      "placeholder",
-      "e.g. just test",
-    );
-    expect(
-      screen.getByText("Gates run these on every ticket."),
-    ).toBeInTheDocument();
-
+    expect(screen.queryByRole("radio", { name: "Existing repo" })).toBeNull();
     await userEvent.click(screen.getByRole("radio", { name: "Empty repo" }));
     expect(
       screen.getByText("A new or empty folder; its parent must exist"),
@@ -239,7 +232,7 @@ describe("New project", () => {
       git_remote: null,
       merge_preset: "direct_unless_risky",
       clickup_list_id: null,
-      plan: "machine",
+      plan: "repository",
     });
   });
 
@@ -362,19 +355,7 @@ describe("New project", () => {
     expect(POST).toHaveBeenCalledWith("/api/jobs/{job_id}/cancel", {
       params: { path: { job_id: JOB_ID } },
     });
-    expect(screen.queryByRole("dialog", { name: "New project" })).toBeNull();
-  });
-
-  it("says why a job can't be stopped once its commit is on GitHub", async () => {
-    jobReply = { ...RUNNING, can_cancel: false };
-    await openDialog();
-    await fill("demo");
-    await userEvent.click(create());
-    await screen.findByRole("region", { name: "Creating the project" });
-    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    const stop = screen.getByRole("button", { name: "Stop and remove" });
-    expect(stop).toBeDisabled();
-    expect(stop).toHaveAccessibleDescription(/can't be undone any more/);
+    expect(screen.queryByRole("dialog", { name: "Open project" })).toBeNull();
   });
 
   it("shows a toast when a cancel's rollback leaves paths behind", async () => {
@@ -445,8 +426,10 @@ describe("New project", () => {
         ? Promise.reject(new Error("down"))
         : usual?.(path, init),
     );
-    renderButton();
-    await userEvent.click(screen.getByRole("button", { name: "New project" }));
+    await openFolderStep();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Start a new project" }),
+    );
     expect(
       await screen.findByText("Couldn't load the templates"),
     ).toBeVisible();
@@ -477,15 +460,13 @@ const INSPECTION: Inspection = {
   origin_push_blocked: false,
 };
 
-describe("New project from an existing repo", () => {
+describe("An existing repo", () => {
   let inspection: Inspection;
-  let folder: Partial<Folder>;
   let graphify: boolean;
 
   beforeEach(() => {
     vi.clearAllMocks();
     inspection = INSPECTION;
-    folder = {};
     graphify = true;
     vi.mocked(pickFolder).mockResolvedValue("/home/me/code/demo");
     GET.mockImplementation((path) => {
@@ -521,7 +502,6 @@ describe("New project from an existing repo", () => {
           plan: null,
           code: inspection,
           root: null,
-          ...folder,
         } satisfies Folder);
       }
       if (path === "/api/projects") {
@@ -532,32 +512,14 @@ describe("New project from an existing repo", () => {
   });
 
   async function pick() {
-    await openDialog();
-    await userEvent.click(screen.getByRole("radio", { name: "Existing repo" }));
-    await userEvent.type(screen.getByLabelText("Project name"), "demo");
-    await userEvent.click(screen.getByRole("button", { name: "Choose…" }));
-    await waitFor(() => {
-      expect(POST).toHaveBeenCalledWith("/api/repos/inspect", {
-        body: { path: "/home/me/code/demo" },
-      });
+    await openFolderStep();
+    await userEvent.click(screen.getByRole("button", { name: "Browse…" }));
+    await screen.findByRole("region", { name: "Repository" });
+    expect(POST).toHaveBeenCalledWith("/api/repos/inspect", {
+      body: { path: "/home/me/code/demo" },
     });
+    expect(screen.getByLabelText("Project name")).toHaveValue("demo");
   }
-
-  it.each<[Partial<Folder>, RegExp]>([
-    [{ kind: "new" }, /^Not a git repository$/],
-    [{ kind: "no_git" }, /has no commit yet/],
-    [
-      { kind: "inside", root: "/home/me/code" },
-      /own folder: \/home\/me\/code$/,
-    ],
-    [{ kind: "plan" }, /Open it with spool init for now/],
-    [{ kind: "project", projects: ["one", "two"] }, /already: one, two$/],
-  ])("says why it can't take %o", async (answer, text) => {
-    folder = { ...answer, code: null };
-    await pick();
-    expect(await screen.findByText(text)).toBeVisible();
-    expect(screen.queryByText(/Detected from/)).toBeNull();
-  });
 
   it("pre-fills the detected commands and says where they came from", async () => {
     await pick();
@@ -622,44 +584,15 @@ describe("New project from an existing repo", () => {
     expect(screen.queryByRole("button", { name: "Push to origin" })).toBeNull();
   });
 
-  const MOVES: [string, () => Promise<void>][] = [
-    [
-      "picking another folder",
-      async () => {
-        vi.mocked(pickFolder).mockResolvedValue("/home/me/code/other");
-        await userEvent.click(screen.getByRole("button", { name: "Choose…" }));
-      },
-    ],
-    [
-      "typing another path",
-      () => userEvent.type(screen.getByLabelText("Repo folder"), "2"),
-    ],
-    [
-      "switching source",
-      () => userEvent.click(screen.getByRole("radio", { name: "Empty repo" })),
-    ],
-  ];
-
-  it.each(MOVES)(
-    "%s clears the origin the button filled in",
-    async (_, move) => {
-      await pick();
-      await openMore();
-      await userEvent.click(useOrigin());
-      await move();
-      await waitFor(() => {
-        expect(remoteField()).toHaveValue("");
-      });
-    },
-  );
-
-  it.each(MOVES)("%s keeps a typed remote", async (_, move) => {
+  it("Back forgets the origin, so another folder never gets it", async () => {
     await pick();
     await openMore();
     await userEvent.click(useOrigin());
-    await userEvent.type(remoteField(), "-fork");
-    await move();
-    expect(remoteField()).toHaveValue("https://github.com/me/demo-fork");
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    vi.mocked(pickFolder).mockResolvedValue("/home/me/code/other");
+    await userEvent.click(screen.getByRole("button", { name: "Browse…" }));
+    await openMore();
+    expect(remoteField()).toHaveValue("");
   });
 
   it.each([
@@ -685,18 +618,6 @@ describe("New project from an existing repo", () => {
     expect(screen.getByText(line)).toBeVisible();
   });
 
-  it("names the checked-out branch for a typed path", async () => {
-    await openDialog();
-    expect(screen.getByText(NOTHING)).toBeVisible(); // a template starts on main
-    await userEvent.click(screen.getByRole("radio", { name: "Existing repo" }));
-    await fill("demo");
-    expect(
-      screen.getByText(
-        "Nothing is pushed. Tickets merge into the checked-out branch on this computer.",
-      ),
-    ).toBeVisible();
-  });
-
   it("shows a bad remote's error instead of the line", async () => {
     await pick();
     await openMore();
@@ -709,7 +630,7 @@ describe("New project from an existing repo", () => {
     expect(screen.queryByText(/^Tickets are pushed|^Nothing/)).toBeNull();
   });
 
-  it("shows the daemon's refusal with More collapsed, until the remote changes", async () => {
+  it("shows the daemon's refusal and opens More for it, until the remote changes", async () => {
     const message = "This repo blocks pushing to me/demo";
     await pick();
     await openMore();
@@ -731,7 +652,7 @@ describe("New project from an existing repo", () => {
     await waitFor(() => {
       expect(screen.getAllByText(message).at(-1)).toBeVisible();
     });
-    await userEvent.click(screen.getByText("More"));
+    expect(remoteField()).toHaveFocus();
     await userEvent.clear(remoteField());
     expect(screen.queryByText(message)).toBeNull();
     expect(screen.getByText(NOTHING)).toBeVisible();

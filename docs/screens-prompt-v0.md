@@ -29,7 +29,7 @@ A user creates a **project** (from a template or an existing git repo), writes a
 | Screen | **V1 · Home** | All projects, what needs the user, create a project |
 | Screen | **V2 · Project panel** | One project: header with run controls, tabs **Spec · Tickets · Run** |
 | Drawer | **Ticket drawer** | One ticket: details, attempts, and every per-ticket action |
-| Dialog | **D1 · New project** | Create a project |
+| Dialog | **D1 · Open project** | Open or create a project |
 | Dialog | **D2 · Settings** | Agent backends, keys and tokens; opens on first run |
 | Dialog | **D3 · Note to agent** | Shared by Unblock and Request changes |
 | Dialog | **D4 · Confirm** | One confirm pattern for approve plan, cancel run, approve and merge, delete project |
@@ -79,7 +79,7 @@ No sidebar in v0. Home is the starting point; a project opens full width with a 
 
     V1 · HOME
     ┌──────────────────────────────────────────────────────────────────────┐
-    │ SpoolHQ                                   [Settings]  [+ New project] │
+    │ SpoolHQ                                   [Settings] [Open project] │
     ├──────────────────────────────────────────────────────────────────────┤
     │ NEEDS YOU (only when not empty)                                      │
     │ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐                   │
@@ -111,7 +111,7 @@ No sidebar in v0. Home is the starting point; a project opens full width with a 
 
 ### V1 · Home
 **Purpose:** see all projects and what needs attention; create a project.
-**Top bar:** app name left; **Settings** (opens D2) and primary **+ New project** (opens D1) right.
+**Top bar:** app name left; **Settings** (opens D2) and primary **Open project** (opens D1) right.
 **Needs you** (shown only when there is something): up to 6 cards across all projects. Each card: type icon and label, project, ticket chip and title, one-line reason ("Gates failed 3 times", "Diff 612 lines exceeds 400", "Planner finished: 24 tickets", "Usage limit · resumes 14:30"), age, and one action:
 - Blocked → **Unblock** → opens V2 Tickets tab with that ticket's drawer open.
 - Needs approval → **Review** → V2 Tickets tab, drawer open on the approval section.
@@ -220,10 +220,12 @@ Opening a project lands on the tab in the last column. Design every row for the 
 
 ## 9. Dialogs and global elements
 
-**D1 · New project** (560 px):
-- Source: segmented control **Template / Existing repo / Empty repo**.
+**D1 · Open project** (560 px):
+- First a folder with **Browse…**, and **Start a new project** below it. The folder decides the next step ([T163](plan/T163-open-project-in-the-app.md)); **Back** returns here.
+- New project: segmented control **Template / Empty repo**.
 - Template: pick from installed templates (cards); the bundled `fastapi-react` is always present.
-- Existing repo: folder picker; shows git status and branch; refuses a folder that is not a git repo, with a "Create repo here" option.
+- Existing repo: shows git status and branch. A folder without a commit gets the git commands to copy and **Check again**.
+- Where the plan is: **In the repository** (default) or **Only on this machine**.
 - Name (with slug preview) and workspace location.
 - Stack commands `install`, `lint`, `test` — pre-filled from the template or detected from the repo; each with **Test** showing pass/fail and output. For a template, the commands can only be tested once the project is generated, so they appear as a second step after creation.
 - Optional, collapsed under "More": GitHub remote and merge preset (**Direct unless risky** default, **Always pull request**, **Always direct**), ClickUp list.

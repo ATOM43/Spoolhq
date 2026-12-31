@@ -2312,6 +2312,10 @@ export interface components {
             done: number;
             /** Problem */
             problem: string | null;
+            /** Origin */
+            origin: string | null;
+            /** Origin Push Blocked */
+            origin_push_blocked: boolean;
         };
         /** GateReport */
         GateReport: {

@@ -37,6 +37,7 @@ interface Templates {
 const REPO_HELP = {
   template: "A new or empty folder; its parent must exist",
   empty: "A new or empty folder; its parent must exist",
+  plan: undefined,
   existing:
     "A clean git repository; the stack commands run on a temporary copy, never in your checkout",
 };
@@ -61,7 +62,7 @@ export function SourceSwitch({
     <div
       role="radiogroup"
       aria-label="Source"
-      className="grid grid-cols-3 gap-1 rounded-lg bg-surface-sunken p-1"
+      className="grid grid-cols-2 gap-1 rounded-lg bg-surface-sunken p-1"
     >
       {SOURCES.map(({ value, label }) => (
         <button
@@ -177,27 +178,26 @@ export function TemplateCards({
 export function NameAndRepo({
   form,
   setForm,
+  onFolder,
   projectsDir,
   errorFor,
-  onPicked,
 }: {
   form: Form;
   setForm: (form: Form) => void;
+  /** The folder field holds a whole path, not one that is being typed. */
+  onFolder: (path: string) => void;
   projectsDir: string | undefined;
   errorFor: ErrorFor;
-  onPicked: (path: string) => void;
 }) {
+  // The folder of a repository was chosen and looked at in the first step.
+  const chosen = form.source === "existing" || form.source === "plan";
   const badName = form.name !== "" && !NAME_RE.test(form.name);
   const nameError = badName ? NAME_RULE : errorFor("name");
   const choose = async () => {
-    const picked = await pickFolder(
-      form.source === "existing"
-        ? "Choose the repository"
-        : "Choose a new or empty folder",
-    );
+    const picked = await pickFolder("Choose a new or empty folder");
     if (picked !== null) {
       setForm({ ...form, repo: picked });
-      onPicked(picked);
+      onFolder(picked);
     }
   };
   return (
@@ -217,7 +217,8 @@ export function NameAndRepo({
             aria-describedby={describedBy("project-name")}
             aria-invalid={nameError !== null}
             onChange={(event) => {
-              setForm({ ...form, name: event.target.value });
+              const name = event.target.value;
+              setForm({ ...form, name, nameTyped: name !== "" });
             }}
           />
         </Field>
@@ -241,6 +242,7 @@ export function NameAndRepo({
           <Input
             id="project-repo"
             value={form.repo}
+            readOnly={chosen}
             className="font-mono"
             spellCheck={false}
             aria-describedby={describedBy("project-repo")}
@@ -248,11 +250,20 @@ export function NameAndRepo({
             onChange={(event) => {
               setForm({ ...form, repo: event.target.value });
             }}
+            onBlur={() => {
+              onFolder(form.repo.trim());
+            }}
           />
-          <Button type="button" variant="outline" onClick={() => void choose()}>
-            <FolderOpen aria-hidden />
-            Choose…
-          </Button>
+          {chosen ? null : (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void choose()}
+            >
+              <FolderOpen aria-hidden />
+              Browse…
+            </Button>
+          )}
         </div>
       </Field>
     </>

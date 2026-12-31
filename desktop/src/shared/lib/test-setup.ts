@@ -7,6 +7,9 @@ afterEach(() => {
   cleanup();
 });
 
+// jsdom has no layout, so nothing can scroll.
+Element.prototype.scrollIntoView = () => undefined;
+
 // jsdom has no modal dialogs; a minimal stand-in is enough for these tests.
 if (typeof HTMLDialogElement.prototype.showModal !== "function") {
   HTMLDialogElement.prototype.showModal = function showModal(

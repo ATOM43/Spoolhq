@@ -188,7 +188,14 @@ def test_the_app_opens_it_the_same_way(
     headers = {"Authorization": f"Bearer {token}"}
     seen = client.post("/api/repos/inspect", json={"path": str(clone)}, headers=headers).json()
     assert (seen["kind"], seen["name"]) == ("plan", "clone")
-    assert seen["plan"] == {"branch": "main", "tickets": 2, "done": 1, "problem": None}
+    assert seen["plan"] == {
+        "branch": "main",
+        "tickets": 2,
+        "done": 1,
+        "problem": None,
+        "origin": None,
+        "origin_push_blocked": False,
+    }
     body = {"name": "app", "source": "plan", "repo_path": str(clone), "git_remote": GITHUB_URL}
     started = client.post("/api/projects", json=body, headers=headers).json()
     job = client.app.state.creation.wait(started["job_id"], 60)  # type: ignore[attr-defined]

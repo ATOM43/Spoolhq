@@ -177,7 +177,7 @@ src/
               # run-view/ (Run tab: header, steps, live transcript, result panel, Gates/Review/Diff, replay), run-history/ (past runs)
   features/   # user actions and behaviours: daemon-status/ (polling + retry),
               # settings/ (Settings dialog, default agents, why a project's agents can't start),
-              # agent-note/ (unblock one or several, request changes), project-create/ (New project dialog)
+              # agent-note/ (unblock one or several, request changes), project-create/ (Open project dialog)
   entities/   # domain models and their query hooks: daemon/, project/, ticket/, run/, agent/
   shared/     # no domain knowledge: api/ (typed client, event stream, query keys),
               # ui/ (Button, ReasonButton, ConfirmDialog, Markdown, Dialog, Field, Tabs, ...),

@@ -1,9 +1,17 @@
 import { githubRepo, type MergePreset } from "@/entities/project";
 
-import type { CreateRequest, Inspection, Job, JobStep, Template } from "./api";
+import type {
+  CreateRequest,
+  Folder,
+  FoundPlan,
+  Inspection,
+  Job,
+  JobStep,
+  Template,
+} from "./api";
 
-/** `plan` comes with Open project (T163). */
-export type Source = Exclude<CreateRequest["source"], "plan">;
+export type Source = CreateRequest["source"];
+export type Place = CreateRequest["plan"];
 export type Gate = "install" | "lint" | "test";
 export const GATES: readonly Gate[] = ["install", "lint", "test"];
 
@@ -11,9 +19,9 @@ export const NAME_RE = /^[a-z][a-z0-9-]{0,39}$/;
 export const NAME_RULE =
   "Use lowercase letters, digits and hyphens, starting with a letter";
 
+/** What a new project can start from. */
 export const SOURCES: readonly { value: Source; label: string }[] = [
   { value: "template", label: "Template" },
-  { value: "existing", label: "Existing repo" },
   { value: "empty", label: "Empty repo" },
 ];
 
@@ -39,16 +47,60 @@ export const PRESETS: readonly {
   },
 ];
 
+export const PLACES: readonly { value: Place; label: string; help: string }[] =
+  [
+    {
+      value: "repository",
+      label: "In the repository (recommended)",
+      help: "Teammates see the tickets and the spec. In a public repository everyone can read them.",
+    },
+    {
+      value: "machine",
+      label: "Only on this machine",
+      help: "Good for a repository that isn't yours. Nobody else sees the tickets.",
+    },
+  ];
+
+/** What the first step found: where the form starts. */
+export interface Start {
+  source: Source;
+  folder: string;
+  name: string;
+  /** For `existing`. */
+  code?: Inspection | undefined;
+  /** For `plan`. */
+  plan?: FoundPlan | undefined;
+}
+
+export const NEW_PROJECT: Start = { source: "template", folder: "", name: "" };
+
+/** The form for a looked-at folder; null when it leads to none. */
+export function startFor(folder: Folder): Start | null {
+  const { path, name, code, plan } = folder;
+  const start = { folder: path, name };
+  switch (folder.kind) {
+    case "new":
+      return { ...start, source: "template" };
+    case "code":
+      return code && { ...start, source: "existing", code };
+    case "plan":
+      return plan && { ...start, source: "plan", plan };
+    default:
+      return null;
+  }
+}
+
 export interface Form {
   source: Source;
   template: string;
   name: string;
+  /** The user typed the name, so no folder's name replaces it. */
+  nameTyped: boolean;
   repo: string;
   commands: Record<Gate, string>;
   remote: string;
-  /** Push to origin filled `remote` in; false once it is typed. */
-  remoteFromOrigin: boolean;
   preset: MergePreset;
+  plan: Place;
   clickup: string;
 }
 
@@ -58,17 +110,27 @@ export const NO_COMMANDS: Record<Gate, string> = {
   test: "",
 };
 
-export function initialForm(): Form {
+/** Commands that inspect detected are filled in. The remote never is: a remote is a push
+ * target, so it is the user's choice (the origin is offered as a suggestion). */
+export function initialForm(
+  { source, folder, name, code }: Start,
+  typedName = "",
+): Form {
   return {
-    source: "template",
+    source,
     template: "",
-    name: "",
-    repo: "",
-    commands: NO_COMMANDS,
+    name: typedName || name,
+    nameTyped: typedName !== "",
+    repo: folder,
+    commands: {
+      install: code?.commands.install ?? "",
+      lint: code?.commands.lint ?? "",
+      test: code?.commands.test ?? "",
+    },
     remote: "",
-    remoteFromOrigin: false,
     preset: "direct_unless_risky",
     clickup: "",
+    plan: "repository",
   };
 }
 
@@ -81,28 +143,6 @@ export function withTemplate(form: Form, template: Template): Form {
   };
 }
 
-/** The form with each command inspect detected; undetected commands keep what they had.
- * The remote is never filled in: a remote is a push target, so it is the user's choice
- * (the origin is offered as a suggestion). */
-export function withInspection(form: Form, found: Inspection): Form {
-  const commands = { ...form.commands };
-  for (const gate of GATES) {
-    const command = found.commands[gate];
-    if (command) {
-      commands[gate] = command;
-    }
-  }
-  return { ...form, commands };
-}
-
-/** `next`, without the previous repo's origin when the repo or source changed. */
-export function withoutOldOrigin(form: Form, next: Form): Form {
-  const moved = next.source !== form.source || next.repo !== form.repo;
-  return moved && next.remoteFromOrigin
-    ? { ...next, remote: "", remoteFromOrigin: false }
-    : next;
-}
-
 /** Why the remote can't be a push target, in the daemon's words, or null. */
 export function remoteProblem(form: Form): string | null {
   const remote = form.remote.trim();
@@ -113,8 +153,11 @@ export function remoteProblem(form: Form): string | null {
 
 export const DIRTY_REASON = "Commit or stash the repo's changes first";
 
-/** Why Create is disabled, or null; `dirty` when inspect found uncommitted changes. */
-export function missing(form: Form, dirty = false): string | null {
+/** Why Create is disabled, or null. */
+export function missing(form: Form, { code, plan }: Start): string | null {
+  if (plan && plan.problem !== null) {
+    return "This plan can't be opened yet";
+  }
   if (form.name === "") {
     return "Enter a project name";
   }
@@ -127,8 +170,11 @@ export function missing(form: Form, dirty = false): string | null {
   if (form.repo.trim() === "") {
     return "Choose the repo folder";
   }
-  if (form.source === "existing" && dirty) {
+  if (code && !code.clean) {
     return DIRTY_REASON;
+  }
+  if (plan) {
+    return null; // it brings its commands
   }
   if (
     form.source !== "empty" &&
@@ -142,6 +188,17 @@ export function missing(form: Form, dirty = false): string | null {
 const optional = (text: string) => (text.trim() === "" ? null : text.trim());
 
 export function toRequest(form: Form): CreateRequest {
+  if (form.source === "plan") {
+    // The plan sets the rest, so the daemon refuses it here, also as the default that the
+    // generated type wants.
+    return {
+      name: form.name,
+      source: form.source,
+      repo_path: form.repo,
+      git_remote: optional(form.remote),
+      clickup_list_id: optional(form.clickup),
+    } as CreateRequest;
+  }
   return {
     name: form.name,
     source: form.source,
@@ -155,8 +212,7 @@ export function toRequest(form: Form): CreateRequest {
     git_remote: optional(form.remote),
     merge_preset: form.preset,
     clickup_list_id: optional(form.clickup),
-    // The form doesn't ask yet (T163), so nothing is committed or pushed unsaid.
-    plan: "machine",
+    plan: form.plan,
   };
 }
 
@@ -188,6 +244,14 @@ export function stepTitle(
     return `${step.title} · ${passed} of ${String(total)} passed`;
   }
   return step.title;
+}
+
+/** The step of a plan that couldn't go into the repository, with the reason; the project is
+ * there all the same. */
+export function stayedStep(job: Job | undefined): JobStep | undefined {
+  return job?.state === "succeeded"
+    ? job.steps.find((step) => step.name === "plan" && step.state === "skipped")
+    : undefined;
 }
 
 /** Each command's state while the commands step runs or after it, for its field. */

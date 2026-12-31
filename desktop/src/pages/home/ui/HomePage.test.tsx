@@ -232,16 +232,16 @@ describe("Home", () => {
     expect(await screen.findByText("Loading projects…")).toBeInTheDocument();
   });
 
-  it("shows an empty state whose button opens New project", async () => {
+  it("shows an empty state whose button opens Open project", async () => {
     renderHome();
     const empty = (await screen.findByText("No projects yet")).parentElement;
     if (empty === null) {
       throw new Error("no empty state");
     }
     await userEvent.click(
-      within(empty).getByRole("button", { name: "New project" }),
+      within(empty).getByRole("button", { name: "Open project" }),
     );
-    expect(screen.getByRole("dialog", { name: "New project" })).toBeVisible();
+    expect(screen.getByRole("dialog", { name: "Open project" })).toBeVisible();
   });
 
   it("shows an error state with a retry that recovers", async () => {
@@ -785,12 +785,17 @@ describe("Home", () => {
     renderHome();
     await screen.findByText("No projects yet");
     // The header's button; the empty state has one too.
-    const [newProject] = screen.getAllByRole("button", { name: "New project" });
-    if (newProject === undefined) {
-      throw new Error("no New project button");
+    const [openProject] = screen.getAllByRole("button", {
+      name: "Open project",
+    });
+    if (openProject === undefined) {
+      throw new Error("no Open project button");
     }
-    await userEvent.click(newProject);
-    const dialog = screen.getByRole("dialog", { name: "New project" });
+    await userEvent.click(openProject);
+    const dialog = screen.getByRole("dialog", { name: "Open project" });
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Start a new project" }),
+    );
     await userEvent.click(
       within(dialog).getByRole("radio", { name: "Empty repo" }),
     );

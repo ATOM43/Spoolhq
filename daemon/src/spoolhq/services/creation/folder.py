@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Literal
 
 from spoolhq.core.ids import MAX_SLUG_LENGTH, slugify
-from spoolhq.services.creation.inspect import RepoInspection, inspect_repo
+from spoolhq.services.creation.inspect import RepoInspection, inspect_repo, origin_of
 from spoolhq.services.creation.request import (
     CreationError,
     current_branch,
@@ -41,6 +41,9 @@ class FoundPlan:
     done: int
     problem: str | None
     """Why it can't be opened."""
+    origin: str | None
+    origin_push_blocked: bool
+    """Both as in ``RepoInspection``."""
 
 
 @dataclass(frozen=True)
@@ -132,4 +135,5 @@ def _plan(repo: Path, name: str, projects_dir: Path) -> FoundPlan:
         problems = problems or [str(exc)]
     if not problems and status_entries(repo):
         problems = [DIRTY]
-    return FoundPlan(branch, len(statuses), statuses.count("done"), "\n".join(problems) or None)
+    problem = "\n".join(problems) or None
+    return FoundPlan(branch, len(statuses), statuses.count("done"), problem, *origin_of(repo))

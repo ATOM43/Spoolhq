@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import run_git
+from tests.repo_plan import commit_plan
 
 pytestmark = pytest.mark.usefixtures("git_identity")
 
@@ -51,6 +52,7 @@ def test_inspect_a_repo(client: TestClient, token: str, git_repo: Path) -> None:
     }
 
 
+@pytest.mark.parametrize("kind", ["code", "plan"])
 @pytest.mark.parametrize("pushurl", ["DISABLED", "https://user:s3cret@github.com/me/fork.git"])
 def test_inspect_a_guarded_origin_without_its_login(
     client: TestClient,
@@ -58,14 +60,17 @@ def test_inspect_a_guarded_origin_without_its_login(
     git_repo: Path,
     caplog: pytest.LogCaptureFixture,
     pushurl: str,
+    kind: str,
 ) -> None:
     caplog.set_level(logging.DEBUG)
+    if kind == "plan":
+        commit_plan(git_repo, {"project.yaml": "{}\n"})
     run_git(git_repo, "remote", "add", "origin", "https://user:s3cret@github.com/acme/demo.git")
     run_git(git_repo, "config", "remote.origin.pushurl", pushurl)
     response = client.post("/api/repos/inspect", json={"path": str(git_repo)}, headers=auth(token))
     assert response.status_code == 200
-    assert response.json()["code"]["origin"] == "https://github.com/acme/demo.git"
-    assert response.json()["code"]["origin_push_blocked"] is True
+    assert response.json()[kind]["origin"] == "https://github.com/acme/demo.git"
+    assert response.json()[kind]["origin_push_blocked"] is True
     assert "s3cret" not in response.text + caplog.text
 
 

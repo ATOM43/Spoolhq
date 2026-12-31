@@ -163,7 +163,7 @@ run:
 | `tracker.status_map.<status>` | no | `to do` for `draft` and `ready`, `in progress` for `running`, `awaiting_approval` and `blocked`, `complete` for `done` | The tracker status each ticket status shows as, compared case-insensitively; the list must have it ([status map](tracker.md#status-map)). |
 | `tracker.comment_on_runs` | no | `true` | Comment on the ticket's task when a run ends: outcome, attempts, usage and the PR or commit. |
 
-`spool init` and the app's New project write the commands you give, after running each once ([creation job](api.md#creating-a-project)); an empty repo may start with none; approving its first plan then writes the commands, `template`, coverage settings and acceptance folder of the [template it chose](planner.md#choosing-the-stack), and leaves what you set, or the six fixed `just` commands of [a new stack](planner.md#a-new-stack). With `--template`, they default to the template's `spoolhq-template.yaml`, and the template's description is saved next to `project.yaml` as `TEMPLATE.md`, which the [planner](planner.md) reads.
+`spool init` and the app's Open project write the commands you give, after running each once ([creation job](api.md#creating-a-project)); an empty repo may start with none; approving its first plan then writes the commands, `template`, coverage settings and acceptance folder of the [template it chose](planner.md#choosing-the-stack), and leaves what you set, or the six fixed `just` commands of [a new stack](planner.md#a-new-stack). With `--template`, they default to the template's `spoolhq-template.yaml`, and the template's description is saved next to `project.yaml` as `TEMPLATE.md`, which the [planner](planner.md) reads.
 
 ### Defaults for new projects
 
@@ -175,7 +175,7 @@ default_backend = "claude-code-cli"
 default_model = "claude-opus-5-6"
 ```
 
-`spool init` and New project copy them into `agents.default` and `agents.backends.<backend>.model`; a model without a backend goes to `claude-code-cli`. Changing them later changes no existing project. A project without a model says so in the app before anything is started, and **Use my default** writes them into its file.
+`spool init` and Open project copy them into `agents.default` and `agents.backends.<backend>.model`; a model without a backend goes to `claude-code-cli`. Changing them later changes no existing project. A project without a model says so in the app before anything is started, and **Use my default** writes them into its file.
 
 ## Errors
 
@@ -248,7 +248,7 @@ In code there is one way to get settings for running something, `settings_to_run
 
 ### Opening a repository that has a plan
 
-`spool init <name> --repo <path>` opens it with that plan when the checked-out branch has `.spoolhq/project.yaml`. The workspace gets only this machine's settings and `plan: repository`; nothing runs. `--remote` and `--clickup-list` work as always. An option for a shared setting is refused by name: `--test: this repository's SpoolHQ plan sets that`. A plan that doesn't load creates nothing. `POST /api/projects` does the same with [`source: "plan"`](api.md#creating-a-project). The app's New project dialog can't do this yet and says so.
+`spool init <name> --repo <path>` opens it with that plan when the checked-out branch has `.spoolhq/project.yaml`. The workspace gets only this machine's settings and `plan: repository`; nothing runs. `--remote` and `--clickup-list` work as always. An option for a shared setting is refused by name: `--test: this repository's SpoolHQ plan sets that`. A plan that doesn't load creates nothing. `POST /api/projects` does the same with [`source: "plan"`](api.md#creating-a-project). In the app, **Open project** does it when that folder is chosen.
 
 ### Changing the plan
 

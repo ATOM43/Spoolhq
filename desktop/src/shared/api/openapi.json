@@ -7278,6 +7278,21 @@
               }
             ],
             "title": "Problem"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "origin_push_blocked": {
+            "type": "boolean",
+            "title": "Origin Push Blocked"
           }
         },
         "type": "object",
@@ -7285,7 +7300,9 @@
           "branch",
           "tickets",
           "done",
-          "problem"
+          "problem",
+          "origin",
+          "origin_push_blocked"
         ],
         "title": "FoundPlanView"
       },

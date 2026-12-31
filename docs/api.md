@@ -63,7 +63,7 @@ The OpenAPI schema is at `/openapi.json` and `/docs` while the daemon runs. The 
 | `GET /api/projects/{name}/tracker` | the [tracker sync](tracker.md) state: `kind`, `state` (`off`, `ok`, `syncing`, `failed`), `pending`, `last_error` (a fixed message, never a response body), `last_synced_at`, `failed_at`; with a `tracker` block, also starts the sync thread if it isn't running |
 | `POST /api/projects/{name}/tracker/push` | queue a push of every ticket: `{"queued": n}`; 409 without a `tracker` block |
 | `POST /api/projects/{name}/tracker/retry` | re-queue every failed action (failures reset) and clear the `failed` state: `{"queued": n}`; 200 with `0` when nothing failed; 409 without a `tracker` block |
-| `GET /api/templates` | the built-in templates: `name` (what `POST /api/projects` takes as `template`), `description`, `summary` (one line of at most 120 characters, for a card; null if the template has none) and `commands` (`install`, `lint`, `test` from its `spoolhq-template.yaml`, which the New project dialog pre-fills) |
+| `GET /api/templates` | the built-in templates: `name` (what `POST /api/projects` takes as `template`), `description`, `summary` (one line of at most 120 characters, for a card; null if the template has none) and `commands` (`install`, `lint`, `test` from its `spoolhq-template.yaml`, which the Open project dialog pre-fills) |
 | `GET /api/agents` | what `spool agents` shows: each backend (installed, version, login, policy parts) and Graphify |
 | `GET /api/settings` | the daemon's settings, `desktop` (`{"keep_running"}`, from `[desktop]` in `config.toml`), and for each secret (`anthropic`, `github`, `clickup`) only `{"set", "source": "keychain" \| "env" \| null}` |
 | `PUT /api/settings/desktop` | save `{"keep_running": bool}` to `[desktop]` in `config.toml`, keeping the file's other lines; 409 `config_not_saved` when the file sets it in a way that can't be edited safely (an inline table, a dotted key) |
@@ -109,7 +109,7 @@ The job then runs these steps, each `pending`, `running`, `passed`, `failed` or 
 
 `source: "plan"` has one step, **Open the plan** (`open`). It writes the workspace and runs nothing; the project then waits until its commands are [confirmed](project-yaml.md#confirming-the-commands).
 
-A failed step has a fixed `message` ("The test command failed"), the trimmed `output` and the request `field` that caused it (`commands.test`, `repo_path`, `template`). The job's `state` is `running`, then `succeeded`, `failed` or `cancelled`. Jobs live in the daemon's memory for an hour after they end; a restart forgets them. The app polls `GET /api/jobs/{job_id}` every 500 ms only while a job runs, since no project event stream exists before the project does.
+A failed step has a fixed `message` ("The test command failed"), the trimmed `output` and the request `field` that caused it (`commands.test`, `repo_path`, `template`). The job's `state` is `running`, then `succeeded`, `failed` or `cancelled`. Jobs live in the daemon's memory for an hour after they end; a restart forgets them. When the `plan` step was skipped, the app says why before it opens the project. It polls `GET /api/jobs/{job_id}` every 500 ms only while a job runs, since no project event stream exists before the project does.
 
 ### A project being created
 
@@ -247,7 +247,7 @@ The URLs are fixed in the code (`services/secrets/check.py`); redirects are not 
 | `project` | SpoolHQ has a project on this very folder, however the path is spelled | `projects`, all their names |
 | `inside` | is a part of a repository | `root`, the repository's folder |
 | `no_git` | has files but no repository, or one without a commit | |
-| `plan` | a repository whose checked-out branch has a SpoolHQ plan | `plan`: `branch`, `tickets`, `done` and `problem`, why it can't be opened, or null |
+| `plan` | a repository whose checked-out branch has a SpoolHQ plan | `plan`: `branch`, `tickets`, `done`, `problem`, why it can't be opened, or null, and `origin` and `origin_push_blocked` as in `code` |
 | `code` | any other git repository | `code`, below |
 
 It reads files and asks git, and starts nothing: no command, hook, filter or monitor that the repository names. Repo files are untrusted: symlinks are skipped and each is read up to 1 MB. A dirty repo is reported, not refused; one that git can't work with, or with no branch checked out, is 422. `code` has:
@@ -264,7 +264,7 @@ It reads files and asks git, and starts nothing: no command, hook, filter or mon
 | `notes_missing` | which of `PROGRESS.md` and `DECISIONS.md` don't exist; the first merge creates them. Empty when `notes_dir` is `docs/spoolhq` |
 | `branch_notice` | `SpoolHQ will merge tickets into <branch>` when the checked-out branch isn't the repo's default (the branch `origin/HEAD` names, or `main` or `master` when there is no `origin/HEAD`), else null. Tickets merge into the checked-out branch, so a feature branch would receive them; the dialog shows it as a warning |
 
-The dialog never copies `origin` into the remote field; it offers it with **Push to origin**, or says that the repo blocks it. A line next to Create says [what is pushed where](github.md#choosing-a-push-target). `spool init` prints the same line after creating the project and, with `--source existing --remote <url>`, the branch notice before.
+In the app, **Open project** asks this for the chosen folder and shows the next step: the form for a new project, for an existing repository or for one with a plan, the project itself, the commands that make a first commit, or the repository's own folder. The dialog never copies `origin` into the remote field; it offers it with **Push to origin**, or says that the repo blocks it. A line next to Create says [what is pushed where](github.md#choosing-a-push-target). `spool init` prints the same line after creating the project and, with `--source existing --remote <url>`, the branch notice before.
 
 ## Shutdown
 
@@ -272,7 +272,7 @@ The dialog never copies `origin` into the remote field; it offers it with **Push
 
 ## Trying a stack command
 
-The New project dialog's **Test** button. The command is split with the gates' rules (`shlex`, no shell syntax: `&&`, `|`, `;`, redirects and `$(` are 422 with `field: "command"`), its program is looked up on the gates' scrubbed `PATH`, and it runs in the project's `repo` with the gates' environment (no secrets), stdin closed and a 90 s timeout that stops the whole process tree. It can change the checkout, as the gate would. The answer is `{"status": "passed" | "failed" | "timed_out" | "error", "exit_code", "duration_s", "output", "output_truncated", "timeout_s"}`; `output` is the trimmed excerpt the gates show (for `error`, why the program couldn't start). The 90 s stays below the desktop app's 120 s request timeout; a run still uses the project's own `gates.timeouts`.
+Tries one stack command. It is split with the gates' rules (`shlex`, no shell syntax: `&&`, `|`, `;`, redirects and `$(` are 422 with `field: "command"`), its program is looked up on the gates' scrubbed `PATH`, and it runs in the project's `repo` with the gates' environment (no secrets), stdin closed and a 90 s timeout that stops the whole process tree. It can change the checkout, as the gate would. The answer is `{"status": "passed" | "failed" | "timed_out" | "error", "exit_code", "duration_s", "output", "output_truncated", "timeout_s"}`; `output` is the trimmed excerpt the gates show (for `error`, why the program couldn't start). The 90 s stays below the desktop app's 120 s request timeout; a run still uses the project's own `gates.timeouts`.
 
 ## Errors
 

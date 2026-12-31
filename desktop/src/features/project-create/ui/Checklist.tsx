@@ -58,12 +58,14 @@ function rollbackLine(job: Job): string | null {
 /** "Creating the project": each step's state as icon + label; a failure expands. */
 export function Checklist({ job, form }: { job: Job; form?: Form }) {
   const rollback = rollbackLine(job);
+  const title =
+    job.source === "plan" ? "Opening the project" : "Creating the project";
   return (
     <section
-      aria-label="Creating the project"
+      aria-label={title}
       className="flex flex-col gap-2 rounded-lg border bg-surface-sunken p-3"
     >
-      <h3 className="text-sm font-medium">Creating the project</h3>
+      <h3 className="text-sm font-medium">{title}</h3>
       <ol className="flex flex-col gap-1.5">
         {job.steps.map((step) => {
           const look = LOOK[step.state];

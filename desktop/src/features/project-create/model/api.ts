@@ -7,6 +7,8 @@ export type Job = Schemas["JobView"];
 export type JobStep = Schemas["StepView"];
 export type Template = Schemas["TemplateView"];
 export type Inspection = Schemas["RepoInspectionView"];
+export type Folder = Schemas["FolderView"];
+export type FoundPlan = Schemas["FoundPlanView"];
 
 /** While a job runs (DECISIONS 340). */
 export const POLL_MS = 500;
@@ -29,7 +31,8 @@ export function useProjectsDir() {
   });
 }
 
-/** `GET /api/jobs/{id}` every 500 ms while it runs; polling stops with the component. */
+/** `GET /api/jobs/{id}` every 500 ms until it ended, also when the first answer is lost;
+ * polling stops with the component. */
 export function useJob(id: string | null) {
   return useQuery({
     queryKey: queryKeys.job(id ?? ""),
@@ -41,29 +44,13 @@ export function useJob(id: string | null) {
       ),
     enabled: id !== null,
     refetchInterval: (query) =>
-      query.state.data?.state === "running" ? POLL_MS : false,
+      (query.state.data?.state ?? "running") === "running" ? POLL_MS : false,
   });
 }
 
-/** What an existing repo already has, or why it can't be chosen here; reads files only,
- * runs nothing. */
-export async function inspectRepo(
-  path: string,
-): Promise<{ found: Inspection } | { error: string }> {
-  const folder = await body(api.POST("/api/repos/inspect", { body: { path } }));
-  if (folder.code) {
-    return { found: folder.code };
-  }
-  // shortcut: this dialog only takes code, each kind gets its own next step in T163.
-  const error = {
-    new: "Not a git repository",
-    no_git: "This folder has no commit yet",
-    inside: `Choose the repository's own folder: ${folder.root ?? ""}`,
-    plan: "This repository has a SpoolHQ plan. Open it with spool init for now.",
-    project: `SpoolHQ has a project on this folder already: ${folder.projects.join(", ")}`,
-    code: "Couldn't read the repository",
-  }[folder.kind];
-  return { error };
+/** What a folder is, and what a repo in it already has; reads files only, runs nothing. */
+export function inspectFolder(path: string): Promise<Folder> {
+  return body(api.POST("/api/repos/inspect", { body: { path } }));
 }
 
 export async function startJob(request: CreateRequest): Promise<string> {
@@ -80,6 +67,11 @@ export function cancelJob(id: string): Promise<Job> {
 /** The toast for a rollback that left paths behind (Home shows them on a card). */
 export function cleanupToast(job: Job): string {
   return `Couldn't clean up ${job.project} · see Needs you on Home`;
+}
+
+/** Why a folder can't be looked at, in the daemon's words. */
+export function lookError(error: Error | null): string | null {
+  return error && (fieldError(error)?.message ?? error.message);
 }
 
 /** A 422's request field (`body.` dropped) and message; null for any other error. */

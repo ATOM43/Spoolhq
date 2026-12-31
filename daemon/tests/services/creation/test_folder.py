@@ -93,6 +93,26 @@ def test_a_broken_plan_says_why(git_repo: Path, projects_dir: Path, broken: dict
         assert found.plan.problem
 
 
+@pytest.mark.parametrize(
+    ("url", "origin"),
+    [
+        (None, None),
+        ("https://user:s3cret@github.com/o/r.git", "https://github.com/o/r.git"),
+        ("https://user:s3cret@gitlab.com/o/r.git", None),
+    ],
+    ids=["none", "login", "not-github"],
+)
+def test_a_plan_with_its_origin(
+    git_repo: Path, projects_dir: Path, url: str | None, origin: str | None
+) -> None:
+    set_identity(git_repo)
+    commit_plan(git_repo, PLAN)
+    if url is not None:
+        run_git(git_repo, "remote", "add", "origin", url)
+    plan = at(git_repo, projects_dir).plan
+    assert plan is not None and (plan.origin, plan.origin_push_blocked) == (origin, False)
+
+
 def test_a_plan_on_another_branch_is_code(git_repo: Path, projects_dir: Path) -> None:
     set_identity(git_repo)
     run_git(git_repo, "checkout", "--quiet", "-b", "planned")

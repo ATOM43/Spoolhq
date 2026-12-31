@@ -19,7 +19,7 @@ import {
   useProjects,
   type ProjectSummary,
 } from "@/entities/project";
-import { NewProjectButton } from "@/features/project-create";
+import { OpenProjectButton } from "@/features/project-create";
 import { deleteBlocker, DeleteProjectDialog } from "@/features/project-delete";
 import { formatUsage, timeAgo } from "@/shared/lib";
 import {
@@ -92,7 +92,7 @@ export function ProjectsSection() {
         icon={<FolderOpen aria-hidden />}
         title="No projects yet"
         description="A project turns a spec into tickets and code."
-        action={<NewProjectButton />}
+        action={<OpenProjectButton />}
       />
     );
   }
