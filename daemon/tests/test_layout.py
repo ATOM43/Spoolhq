@@ -2,6 +2,7 @@
 decisions index matching ``docs/decisions/``."""
 
 import base64
+import hashlib
 import importlib.util
 import json
 import re
@@ -9,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
+from importlib.metadata import Distribution
 from pathlib import Path
 from typing import Any
 
@@ -62,8 +64,8 @@ def test_every_test_folder_has_init() -> None:
 # DECISIONS.md and docs/decisions/ (scripts/check_decisions.py, run by `just lint`).
 
 
-def _script(name: str) -> Any:
-    path = TESTS_DIR.parents[1] / "scripts" / f"{name}.py"
+def _script(name: str, folder: Path = TESTS_DIR.parents[1] / "scripts") -> Any:
+    path = folder / f"{name}.py"
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -1460,3 +1462,67 @@ def test_other_systems_calls_the_four_workflows_without_secrets() -> None:
         assert "secrets" not in job
     text = (REPO / ".github" / "workflows" / "other-systems.yml").read_text(encoding="utf-8")
     assert "secrets." not in text
+
+
+# The Graphify program (tools/graphify/build.py and graphify.yml, T162).
+
+graphify_build = _script("build", REPO / "tools" / "graphify")
+
+
+def _package(folder: Path, name: str, files: dict[str, str]) -> Distribution:
+    info = folder / f"{name}-1.0.dist-info"
+    (info / "licenses").mkdir(parents=True)
+    (info / "METADATA").write_text(f"Name: {name}\nVersion: 1.0\n", encoding="utf-8", newline="\n")
+    for path, text in files.items():
+        (info / path).write_text(text, encoding="utf-8", newline="\n")
+    record = "".join(f"{info.name}/{path},,\n" for path in ("METADATA", *files))
+    (info / "RECORD").write_text(record, encoding="utf-8", newline="\n")
+    return Distribution.at(info)
+
+
+def test_a_package_without_a_licence_text_fails_the_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(graphify_build, "OWN_TEXTS", tmp_path / "own")
+    (tmp_path / "own").mkdir()
+    good = _package(tmp_path, "good", {"licenses/LICENSE": "MIT", "licenses/NOTICE": "by us"})
+    bare = _package(tmp_path, "bare", {})
+    assert graphify_build.licences([good])["good 1.0"] == "MIT\n\nby us"
+    with pytest.raises(SystemExit, match="bare-1.0 has no licence text"):
+        graphify_build.licences([good, bare])
+    (tmp_path / "own" / "bare-1.0.txt").write_text("ISC", encoding="utf-8", newline="\n")
+    assert graphify_build.licences([bare])["bare 1.0"] == "ISC"
+
+
+def test_the_release_has_the_sums_and_each_text_with_its_systems(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="no program was built"):
+        graphify_build.release(tmp_path)
+    for target, text in {"linux": "MIT", "windows": "MIT and zlib"}.items():
+        (tmp_path / f"graphify-{target}").write_bytes(target.encode())
+        texts = json.dumps({"numpy 2": text, "Python 3": "PSF"})
+        (tmp_path / f"licences-{target}.json").write_text(texts, encoding="utf-8", newline="\n")
+    graphify_build.release(tmp_path)
+    names = {"graphify-linux", "graphify-windows", "LICENSES.txt", "SHA256SUMS"}
+    assert {path.name for path in tmp_path.iterdir()} == names
+    sums = (tmp_path / "SHA256SUMS").read_text(encoding="utf-8")
+    assert f"{hashlib.sha256(b'linux').hexdigest()}  graphify-linux\n" in sums
+    text = (tmp_path / "LICENSES.txt").read_text(encoding="utf-8")
+    assert text.count("PSF") == 1 and "numpy 2 (linux)" in text and "numpy 2 (windows)" in text
+
+
+def test_only_the_last_job_of_the_graphify_workflow_can_write() -> None:
+    workflow = _workflow("graphify.yml")
+    assert set(workflow["on"]) == {"workflow_dispatch"}
+    assert workflow["permissions"] == {"contents": "read"}
+    jobs = workflow["jobs"]
+    assert [name for name, job in jobs.items() if "permissions" in job] == ["publish"]
+    built = {(row["os"], row["target"]) for row in jobs["build"]["strategy"]["matrix"]["include"]}
+    release = _workflow("release.yml")["jobs"]["build"]["strategy"]["matrix"]["include"]
+    assert built == {(row["os"], row["target"]) for row in release}
+    commands = _commands(workflow, "publish")
+    # The updater reads GitHub's latest release, and a published file is never replaced.
+    assert "--prerelease --latest=false" in commands[-1]
+    assert commands[-2] == _commands(workflow, "check")[0] and "exit 1" in commands[-2]
+    text = (REPO / ".github" / "workflows" / "graphify.yml").read_text(encoding="utf-8")
+    assert "secrets." not in text
+    assert re.findall(r"uses: (?!\S+@[0-9a-f]{40} # v)", text) == []

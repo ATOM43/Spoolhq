@@ -25,8 +25,8 @@ lint: lint-daemon lint-desktop lint-rust
 
 # Also runs the daemon tests that read docs/, task.md or desktop sources (a docs-only push runs only lint).
 lint-daemon:
-    uv run --directory daemon ruff check . ../scripts
-    uv run --directory daemon ruff format --check . ../scripts
+    uv run --directory daemon ruff check . ../scripts ../tools
+    uv run --directory daemon ruff format --check . ../scripts ../tools
     uv run --directory daemon mypy
     uv run --directory daemon lint-imports
     uv run --directory daemon python ../scripts/check_line_limit.py

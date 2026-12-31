@@ -1,0 +1,20 @@
+# What the Graphify program is built from (docs/packaging.md#graphify). Its own project, so
+# nothing here is a dependency of SpoolHQ.
+[project]
+name = "spoolhq-graphify"
+version = "0"
+requires-python = "==3.12.*"
+dependencies = [
+    "graphifyy==0.9.92",
+    "pyinstaller==6.22.3",
+]
+
+[tool.uv]
+package = false
+# The four systems of release.yml.
+environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'win32' and platform_machine == 'AMD64'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]

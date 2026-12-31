@@ -9,6 +9,7 @@ on:
       - justfile
       - .github/workflows/**
       - scripts/**
+      - tools/**
       - daemon/uv.lock
       - desktop/pnpm-lock.yaml
       - desktop/src-tauri/Cargo.lock
@@ -20,6 +21,7 @@ on:
       - justfile
       - .github/workflows/**
       - scripts/**
+      - tools/**
       - daemon/uv.lock
       - desktop/pnpm-lock.yaml
       - desktop/src-tauri/Cargo.lock
