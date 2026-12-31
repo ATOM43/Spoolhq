@@ -217,12 +217,12 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T156](docs/plan/T156-spoolhq-s-own-commits-reach-github.md) | SpoolHQ's own commits reach GitHub | 5 Release | T150 | 2.5 |
 | [T157](docs/plan/T157-the-plan-isn-t-in-a-ticket-s-worktree.md) | The plan isn't in a ticket's worktree | 5 Release | T137 | 2.5 |
 | [T158](docs/plan/T158-a-network-outage-pauses-the-run.md) | A network outage pauses the run | 5 Release | T138 | 2 |
-| [T159](docs/plan/T159-a-project-can-move-its-plan.md) | A project can move its plan | 5 Release | T139 | 2.5 |
+| [T159](docs/plan/T159-a-project-can-move-its-plan.md) | A project can move its plan | 5 Release | T139, T157 | 2.5 |
 |  | **Total** |  |  | **428.5** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T47 → T82 → T78 → T84 → T79 → T115 → T101 → T102 → T103 → T111 → T121 → T122 → T123 → T125 → T131 → T132 → T133 → T134 → T135 → T136 → T150 → T156 → T137 → T138 → T139 → T159 → T140 → T141 → T143 → T145 → T146 → T153 → T154 → T26 (127 h).
 
-Order of work: T136 → T150 → T156 → T137 → T138 → T139 → T159 → T157 → T158 → (try it on a real project) → T140 → T141 → T142 → T143 → T145 → T146 → T151 → T152 → T153 → T154 → T155 → T144 → T148 → T147 → T149 → T74 → T53 → T119 → T26.
+Order of work: T136 → T150 → T156 → T137 → T138 → T139 → T157 → T159 → T158 → (try it on a real project) → T140 → T141 → T142 → T143 → T145 → T146 → T151 → T152 → T153 → T154 → T155 → T144 → T148 → T147 → T149 → T74 → T53 → T119 → T26.
 
 ## Phase 0 — Scaffolding
 
