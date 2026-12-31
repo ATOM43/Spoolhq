@@ -82,7 +82,7 @@ def test_create_an_empty_project_and_poll_it(
     client: TestClient, token: str, tmp_path: Path, projects_dir: Path
 ) -> None:
     repo = tmp_path / "new"
-    response = post(client, token, source="empty", repo_path=str(repo))
+    response = post(client, token, source="empty", repo_path=str(repo), plan="machine")
     assert response.status_code == 202
     job = finished(client, token, response.json()["job_id"])
     assert job["state"] == "succeeded"
@@ -223,6 +223,7 @@ def test_the_cli_and_the_api_make_the_same_workspace(
 
     repo = tmp_path / "new"
     options = ["--source", "empty", "--merge-preset", "always_pr", "--clickup-list", "42"]
+    options += ["--plan", "machine"]
     result = CliRunner().invoke(app, ["init", "demo", "--repo", str(repo), *options])
     assert result.exit_code == 0, result.output
     from_cli = files()
@@ -231,7 +232,7 @@ def test_the_cli_and_the_api_make_the_same_workspace(
 
         remove_path(path)
     body = {"source": "empty", "repo_path": str(repo), "merge_preset": "always_pr"}
-    job_id = post(client, token, **body, clickup_list_id="42").json()["job_id"]
+    job_id = post(client, token, **body, clickup_list_id="42", plan="machine").json()["job_id"]
     assert finished(client, token, job_id)["state"] == "succeeded"
     assert files() == from_cli
     assert "protected_paths: ['**']" in from_cli["project.yaml"]

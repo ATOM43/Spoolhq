@@ -31,7 +31,7 @@ uv run --directory daemon spool init theirs --repo ~/code/theirs
 uv run --directory daemon spool project confirm theirs   # shows every command, then asks
 ```
 
-Your own plan starts on this machine. One command [moves it](docs/project-yaml.md#moving-the-plan) into the repository, for everyone who can read that, and another takes it back:
+Your own plan goes into the repository too, in one commit, so everyone who can read that sees the tickets and the spec. For a repository that isn't yours, `--plan machine` keeps it on this machine. One command [moves it](docs/project-yaml.md#moving-the-plan) later, in either direction:
 
 ```sh
 uv run --directory daemon spool project move-plan my-app --to repository   # says what it commits, then asks
@@ -46,7 +46,7 @@ uv run --directory daemon spool init api --repo ~/code/api --template gh:me/tpl 
 uv run --directory daemon spool templates check fastapi-react   # generate in a temp folder, run install/lint/test
 ```
 
-`spool init` options: `--template` (a built-in name, a local folder or a git URL; the app offers only the built-in ones), `--template-ref` (a git template's branch, tag or commit), `--branch` (a template or empty repo's first branch, default `main`; an existing repo keeps its checked-out branch, so `--branch` is refused there), `--source`, `--install`/`--lint`/`--test` (a template's own commands fill any you leave out), `--remote`, `--merge-preset`, `--clickup-list`.
+`spool init` options: `--template` (a built-in name, a local folder or a git URL; the app offers only the built-in ones), `--template-ref` (a git template's branch, tag or commit), `--branch` (a template or empty repo's first branch, default `main`; an existing repo keeps its checked-out branch, so `--branch` is refused there), `--source`, `--install`/`--lint`/`--test` (a template's own commands fill any you leave out), `--remote` (a new repository's first commit is pushed there, so it must be empty on GitHub), `--merge-preset`, `--clickup-list`, `--plan` (`repository`, the default, or `machine`).
 
 A project needs no spec to run a ticket you add yourself:
 

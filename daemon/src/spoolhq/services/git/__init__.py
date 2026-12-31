@@ -58,6 +58,7 @@ from spoolhq.services.git.own import (
     take_back,
 )
 from spoolhq.services.git.plan_folder import PlanFolderError, empty_plan_folder, hide_plan
+from spoolhq.services.git.reading import only_reading
 from spoolhq.services.git.recovery import (
     RecoveryAction,
     RecoveryEntry,
@@ -73,6 +74,7 @@ from spoolhq.services.git.remote import (
     delete_branch,
     fetch,
     github_repo,
+    has_branches,
     is_protected,
     push,
     push_guard,
@@ -91,10 +93,12 @@ from spoolhq.services.git.repo import (
     default_branch_sha,
     ensure_clean,
     ensure_no_operation_in_progress,
+    has_commit,
     has_local_branch,
     is_branch_name,
     is_work_tree,
     operation_in_progress,
+    repo_root,
     status_entries,
     ticket_branch,
 )
@@ -235,4 +239,8 @@ __all__ = [
     "remove_path",
     "run_git",
     "slugify",
+    "has_branches",
+    "has_commit",
+    "only_reading",
+    "repo_root",
 ]

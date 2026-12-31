@@ -54,6 +54,8 @@ from spoolhq.services.tickets import (
 logger = logging.getLogger(__name__)
 
 MESSAGE = "docs: move SpoolHQ's plan into the repository"
+FIRST = "docs: add SpoolHQ's plan"
+"""For a project that is being created (T140)."""
 EDITED = "docs: edit SpoolHQ's plan"
 """What the user changed after the commit of a move that was cut short."""
 
@@ -120,7 +122,7 @@ def _changes(now: CommittedPlan, files: Mapping[str, bytes]) -> dict[str, bytes 
     return {**dict.fromkeys(now.files), **files}
 
 
-def run(job: Job, run_log: RunLog, today: date) -> None:
+def run(job: Job, run_log: RunLog, today: date, message: str) -> None:
     if job.moved:
         _finish(job)
         return
@@ -139,7 +141,7 @@ def run(job: Job, run_log: RunLog, today: date) -> None:
         done = [ticket for ticket in found.approved if ticket.meta.status == "done"]
         proof.set_tags(job, found.project, now, done, run_log)
         undo.append(_keep_states(job, found))
-        commit = _commit(job, found, now, done, today)
+        commit = _commit(job, found, now, done, today, message)
     except Exception:
         # Once the commit is there, the same call finishes the move instead.
         if not made:
@@ -164,14 +166,16 @@ def _keep_states(job: Job, found: Found) -> Callable[[], object]:
     )
 
 
-def _commit(job: Job, found: Found, now: CommittedPlan, done: list[Ticket], today: date) -> str:
+def _commit(
+    job: Job, found: Found, now: CommittedPlan, done: list[Ticket], today: date, message: str
+) -> str:
     """The commit that has the plan: a new one, or the one of a move that was cut short."""
     project = found.project
     sha = change_plan(
         job.name,
         job.plan_at(project, now),
         _changes(now, found.files),
-        EDITED if now.files else MESSAGE,
+        EDITED if now.files else message,
         remote=project.git.remote,
         check=_all_readable(found),
         also=lambda: proof.notes(job, project, done, today),

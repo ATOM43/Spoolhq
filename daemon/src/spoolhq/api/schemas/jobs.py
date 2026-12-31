@@ -8,14 +8,15 @@ from spoolhq.services.creation import Job
 
 
 class StepView(BaseModel):
-    name: Literal["workspace", "repo", "commands", "commit"]
+    name: Literal["workspace", "repo", "commands", "commit", "plan", "open"]
     title: str
     state: Literal["pending", "running", "passed", "failed", "skipped"]
     duration_s: float | None
     passed: list[Literal["install", "lint", "test"]]
     """For ``commands``: the commands that passed so far, in order (empty for the rest)."""
     message: str | None
-    """For a failure: a fixed message."""
+    """For a failure: a fixed message. For a skipped ``plan``: why the plan stays on this
+    machine."""
     output: str | None
     """For a failure: the trimmed output or error."""
     field: str | None
@@ -32,8 +33,11 @@ class RollbackView(BaseModel):
 class JobView(BaseModel):
     id: str
     project: str
-    source: Literal["template", "existing", "empty"]
+    source: Literal["template", "existing", "empty", "plan"]
     state: Literal["running", "succeeded", "failed", "cancelled"]
+    can_cancel: bool
+    """False once something is on GitHub or in the user's repository: a cancel changes nothing
+    then."""
     steps: list[StepView]
     rollback: RollbackView | None
     """Set after a failure or cancel."""
@@ -46,6 +50,7 @@ class JobView(BaseModel):
                 "project": job.project,
                 "source": job.source,
                 "state": job.state,
+                "can_cancel": job.can_cancel,
                 "steps": [vars(step) for step in job.steps],
                 "rollback": vars(job.rollback) if job.rollback else None,
             }

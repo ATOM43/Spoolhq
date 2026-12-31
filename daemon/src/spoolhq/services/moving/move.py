@@ -59,14 +59,21 @@ def _place(run_data: Path) -> Place:
 
 
 def move_plan(
-    name: str, to: Place, *, projects_dir: Path, run_log: RunLog, today: date | None = None
+    name: str,
+    to: Place,
+    *,
+    projects_dir: Path,
+    run_log: RunLog,
+    today: date | None = None,
+    message: str = into.MESSAGE,
 ) -> None:
     """Move the plan of ``name``, or finish a move that was cut short. MoveRefused, with the
-    plan where it was, when it can't be done; the same call after a stop goes on from there."""
+    plan where it was, when it can't be done; the same call after a stop goes on from there.
+    ``message`` is that of the commit into the repository."""
     with refusals(), ticket_files_lock(run_data_dir(name, projects_dir)):
         job = _job(name, to, projects_dir, run_log)
         if to == "repository":
-            into.run(job, run_log, today or datetime.now(UTC).date())
+            into.run(job, run_log, today or datetime.now(UTC).date(), message)
         else:
             back.run(job)
     logger.info("moved the plan", extra={"project": name, "to": to})

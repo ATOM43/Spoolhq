@@ -97,7 +97,7 @@ run:
 | `name` | yes | | Slug: `^[a-z0-9][a-z0-9-]{0,62}$` (lowercase letters, digits, hyphens; 1–63 characters). Must match the project's folder name. |
 | `repo` | yes | | Absolute path or a path starting with `~`. Must exist and be a git work tree. |
 | `default_branch` | no | `main` | A branch name (not a revision such as `main~1` or `main@{0}`) that exists in `repo` (with at least one commit). |
-| `plan` | no | `machine` | Where the plan lives: `machine`, or `repository` for `.spoolhq/` in the repository ([two files](#a-plan-in-the-repository-two-files)). Never written unless it is set. `spool init` sets `repository` for a repository that has a plan; without one there the project doesn't load: "plan: repository, but the default branch has no .spoolhq/ with a plan". Moving a plan there comes with T159. |
+| `plan` | no | `machine` | Where the plan lives: `machine`, or `repository` for `.spoolhq/` in the repository ([two files](#a-plan-in-the-repository-two-files)). Never written unless it is set. Creating a project sets it to `repository`, unless you choose the machine; without one there the project doesn't load: "plan: repository, but the default branch has no .spoolhq/ with a plan". |
 | `template.name` | with `template` | | The template's `name` from its `spoolhq-template.yaml`. The whole `template` block is written by `spool init --template` ([templates](templates.md)). |
 | `template.source` | with `template` | | What `--template` was given: a built-in name, a local folder or a git URL. |
 | `template.ref` | no | | The resolved commit for a git template (or a local git work tree), SpoolHQ's version for a built-in; left out for a plain folder. |
@@ -214,6 +214,8 @@ Every problem is reported at once, one line each, as `project.yaml: <dotted.path
 
 ## A plan in the repository: two files
 
+A new project's plan goes into the repository as the last step of its creation, in one commit, `docs: add SpoolHQ's plan`. `spool init --plan machine` keeps it in the workspace, for a repository that isn't yours. If the commit can't be made or pushed, the project stays with its plan on the machine and `spool init` says why. The app keeps it on the machine for now. [Moving the plan](#moving-the-plan) changes the place later.
+
 With `plan: repository`, two files make up the settings. What everyone shares is in `.spoolhq/project.yaml` in the repository; what names something on this machine, loosens its safety or sends data somewhere stays in the workspace's `project.yaml`:
 
 | In the repository (`.spoolhq/project.yaml`) | Only on the machine (the workspace's `project.yaml`) |
@@ -246,7 +248,7 @@ In code there is one way to get settings for running something, `settings_to_run
 
 ### Opening a repository that has a plan
 
-`spool init <name> --repo <path>` opens it with that plan when the checked-out branch has `.spoolhq/project.yaml`. The workspace gets only this machine's settings and `plan: repository`; nothing runs. `--remote` and `--clickup-list` work as always. An option for a shared setting is refused by name: `--test: this repository's SpoolHQ plan sets that`. A plan that doesn't load creates nothing. The app's New project dialog can't do this yet and says so.
+`spool init <name> --repo <path>` opens it with that plan when the checked-out branch has `.spoolhq/project.yaml`. The workspace gets only this machine's settings and `plan: repository`; nothing runs. `--remote` and `--clickup-list` work as always. An option for a shared setting is refused by name: `--test: this repository's SpoolHQ plan sets that`. A plan that doesn't load creates nothing. `POST /api/projects` does the same with [`source: "plan"`](api.md#creating-a-project). The app's New project dialog can't do this yet and says so.
 
 ### Changing the plan
 

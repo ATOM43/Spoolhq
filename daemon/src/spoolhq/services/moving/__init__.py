@@ -7,7 +7,17 @@ was. ``.spoolhq/move.json`` says that a move isn't finished; the same call finis
 caller makes sure that nothing works on the project. See ``docs/project-yaml.md#moving-the-plan``.
 """
 
+from spoolhq.services.moving.into import FIRST, MESSAGE
 from spoolhq.services.moving.job import MoveRefused
 from spoolhq.services.moving.move import PLACES, Preview, finish_open_moves, move_plan, preview
 
-__all__ = ["PLACES", "MoveRefused", "Preview", "finish_open_moves", "move_plan", "preview"]
+__all__ = [
+    "FIRST",
+    "MESSAGE",
+    "PLACES",
+    "MoveRefused",
+    "Preview",
+    "finish_open_moves",
+    "move_plan",
+    "preview",
+]

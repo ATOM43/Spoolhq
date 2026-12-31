@@ -118,6 +118,7 @@ def test_approval_makes_the_project_the_creation_job_makes(
             "source": "template",
             "template": "fixture",
             "repo_path": str(tmp_path / "other"),
+            "plan": "machine",
             "commands": {gate: getattr(commands, gate) for gate in ("install", "lint", "test")},
         }
     )

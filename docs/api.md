@@ -14,7 +14,7 @@ The OpenAPI schema is at `/openapi.json` and `/docs` while the daemon runs. The 
 | `GET /api/version` | the daemon's version |
 | `GET /api/projects` | each project: `name`, `done`/`total`/`draft` tickets, `remaining_h`, `run_state` (`running`, `paused`, `creating`, `cleanup_failed` or `idle`; see [A project being created](#a-project-being-created) and [Rollback](#rollback)), `needs_you` (tickets `awaiting_approval` or `blocked`), `latest_seq` (see [Starting from REST](#event-websocket)), `has_spec` (`CONTEXT.md` isn't blank or init's starter), `template` (null for an existing repo), `run` (the active, else latest run) and `run_step` (its latest phase), `last_activity` (the latest event's time), `usage` (`tokens` of attempts without a cost, `cost_usd` summed over those with one), and `settings_error` (`{file, field, message}`, the first problem of a `project.yaml` that doesn't load; the project is listed anyway) |
 | `POST /api/projects` | start a [creation job](#creating-a-project), like `spool init`: 202 `{"job_id"}`, or 422 with the field before any job starts |
-| `POST /api/repos/inspect` | `{path}`: what an [existing repo](#inspecting-an-existing-repo) already has, read without running anything; 422 with `field: "path"` for a path a creation would refuse |
+| `POST /api/repos/inspect` | `{path}`: what a [folder](#looking-at-a-folder) is, and what a repo in it already has, read without running anything; 422 with `field: "path"` for a path a creation would refuse |
 | `GET /api/projects/{name}/plan/move?to=repository` (or `machine`) | what [moving the plan](project-yaml.md#moving-the-plan) there would do: the `files` of the commit, `tickets`, the `question` to ask, `problem` (why it can't be done now, or null), and `opened` when a move was cut short |
 | `POST /api/projects/{name}/plan/move` | `{to}`: move the plan, or finish a move; 204, or 409 with the reason and the plan where it was |
 | `GET /api/projects/{name}/deletion` | what deleting the project would remove, and whether its repository may go; see [Deleting a project](#deleting-a-project) |
@@ -88,20 +88,26 @@ A secret's value is write-only: it goes to the OS keychain (service `spoolhq`, t
 | Field | |
 | --- | --- |
 | `name` | `^[a-z][a-z0-9-]{0,39}$` ("Use lowercase letters, digits and hyphens, starting with a letter"); no project of that name may exist |
-| `source` | `template`, `existing` or `empty` |
-| `repo_path` | absolute. `existing`: a git repository with a branch checked out and no uncommitted changes (they are listed); otherwise a folder that doesn't exist yet (its parent must) or is empty |
+| `source` | `template`, `existing`, `empty` or `plan` (a repository that has a SpoolHQ plan) |
+| `repo_path` | absolute. `existing`: a git repository with a branch checked out and no uncommitted changes (they are listed), without a SpoolHQ plan and not a folder inside it; `plan`: the same, with a plan on the checked-out branch; otherwise a folder that doesn't exist yet (its parent must) or is empty |
 | `template` | `template` only: a name from `GET /api/templates`. No git URLs or local paths, since a Copier template can run code (`spool init` takes them; the request has no `template_ref` or `branch`) |
-| `commands` | `install`, `lint`, `test`; each required unless `source` is `empty`, same no-shell rule as `project.yaml` |
-| `git_remote`, `merge_preset`, `clickup_list_id` | optional. `git_remote` is never taken from the repo's origin; for `existing`, one the repo [blocks with a push URL](github.md#a-push-url-that-points-elsewhere-blocks-pushing) is refused. `merge_preset` is `direct_unless_risky` (default), `always_pr` or `always_direct` ([below](#merge-presets)) |
+| `commands` | `install`, `lint`, `test`; each required for `template` and `existing`, same no-shell rule as `project.yaml` |
+| `git_remote`, `merge_preset`, `clickup_list_id` | optional. `git_remote` is never taken from the repo's origin; for `existing`, one the repo [blocks with a push URL](github.md#a-push-url-that-points-elsewhere-blocks-pushing) is refused, and for `template` and `empty` it must be reachable and have no branch: "This GitHub repository already has commits. Clone it and open the folder instead." `merge_preset` is `direct_unless_risky` (default), `always_pr` or `always_direct` ([below](#merge-presets)) |
+| `plan` | where the plan goes: `repository` (default) or `machine` ([two files](project-yaml.md#a-plan-in-the-repository-two-files)) |
+
+With `source: "plan"` only `name`, `repo_path`, `git_remote` and `clickup_list_id` may be set. The plan brings the rest, so `template`, `commands.*`, `merge_preset` and `plan` are refused by name: "The repository's SpoolHQ plan sets that".
 
 The path comes from the webview, so it is untrusted: it is resolved, and refused when it is the disk root, the home folder itself, inside the projects folder, the worktrees folder or `~/.spoolhq`, or a symlink. Every check runs before the job starts; a refusal is 422 with `field` (`name`, `repo_path`, `template`, `commands.test`, …) and no job.
 
-The job then runs four steps, each `pending`, `running`, `passed`, `failed` or `skipped`, with `duration_s`:
+The job then runs these steps, each `pending`, `running`, `passed`, `failed` or `skipped`, with `duration_s`:
 
 1. **Create workspace** (`workspace`): `<projects>/<name>/` with `project.yaml`, the starter `CONTEXT.md`, `tickets/` and `runs/` (and `TEMPLATE.md` for a template).
 2. **Prepare repo** (`repo`): Copier generates the template into `repo_path` (no trust, [templates](templates.md#no-trust)); `existing` is only checked again, never written to; `empty` creates the folder if needed and runs `git init -b main`.
 3. **Check commands** (`commands`): install (600 s), then lint and test (300 s each), once each in the repo through the gates code (no shell, scrubbed environment). An unset command is skipped; with none the step is `skipped`. `passed` lists the commands that passed so far (the app shows "2 of 3 passed"). For `existing` they run in a temporary detached worktree of the repo's `HEAD` at `<worktrees>/<name>/T00` (made through `run_git`, hooks off), never in your checkout: they run on your last commit, and ignored files like `.env` aren't there. The worktree is removed afterwards, also on a failure or cancel; one a crashed daemon left behind is removed by the startup worktree cleanup (`T00` is never a ticket id). For `existing`, a command that fails reads "Your tests fail before any change: <command>", with its output.
-4. **Initial commit** (`commit`): `chore: generate from <template> <ref>` for a template, `git commit --allow-empty -m "Initial commit (SpoolHQ)"` for `empty` (hooks and signing off, your git identity required); skipped for `existing`.
+4. **Initial commit** (`commit`): `chore: generate from <template> <ref>` for a template, `git commit --allow-empty -m "Initial commit (SpoolHQ)"` for `empty` (hooks and signing off, your git identity required); skipped for `existing`. With a remote its title is "Initial commit and push": it is pushed to the branch of the same name, never forced. A failed push fails the job with the field `git_remote`.
+5. **Put the plan into the repository** (`plan`), only with `plan: "repository"`: the usual [move](project-yaml.md#moving-the-plan), with the commit `docs: add SpoolHQ's plan`, which is pushed when there is a remote. When it can't be done, the job still succeeds: the step is `skipped`, its `message` says why, and the plan stays on this machine.
+
+`source: "plan"` has one step, **Open the plan** (`open`). It writes the workspace and runs nothing; the project then waits until its commands are [confirmed](project-yaml.md#confirming-the-commands).
 
 A failed step has a fixed `message` ("The test command failed"), the trimmed `output` and the request `field` that caused it (`commands.test`, `repo_path`, `template`). The job's `state` is `running`, then `succeeded`, `failed` or `cancelled`. Jobs live in the daemon's memory for an hour after they end; a restart forgets them. The app polls `GET /api/jobs/{job_id}` every 500 ms only while a job runs, since no project event stream exists before the project does.
 
@@ -110,6 +116,8 @@ A failed step has a fixed `message` ("The test command failed"), the trimmed `ou
 While a running job holds a project, `GET /api/projects` and `GET /api/projects/{name}` report it with `run_state: "creating"` and the job's `job_id`, and read nothing else: its `project.yaml` is written before the repo exists, so it is not validated (no `settings_error`), and the other fields keep their defaults (`needs_you` 0, no `run`). Home shows "Creating…", and the project panel shows the job's checklist instead of its tabs (it opens on Spec when the job succeeds, and says "This project wasn't created" when it fails or is cancelled). When the job ends the usual state takes over; a rolled-back project is gone from the list.
 
 ### Rollback
+
+`can_cancel` says whether a cancel still undoes everything. It turns false when the first push or the last step begins; from then on `POST /api/jobs/{job_id}/cancel` changes nothing, waits and answers with the job as it ended. A failed first push still undoes what is on this machine.
 
 On a failure or cancel the job deletes exactly the paths it created, newest first, and records the result in `rollback`: `removed` (each deleted path) and `left` (any it couldn't delete; empty when the rollback is complete). It never deletes or changes anything that existed before: a folder that existed empty stays, emptied of what the job wrote, and an existing repository is never touched. Deleting never follows a symlink. The projects folder is removed only if the job created it and it is still empty.
 
@@ -229,9 +237,20 @@ Settings' **Test** button. `{name}` is `anthropic`, `github` or `clickup` (422 o
 
 The URLs are fixed in the code (`services/secrets/check.py`); redirects are not followed and the timeout is 10 s. The answer is always 200 with `ok` and one fixed `message`: `Key works` (200), `Not set` (no call made), `Rejected (401)`, `Rejected (403)`, `Timed out`, `Couldn't reach <provider>` (no answer), or `Unexpected response (<status>)` (anything else, a redirect included). The secret, the provider's body and its headers never reach the answer; the log gets one line with the secret's name and the message. The result isn't stored.
 
-### Inspecting an existing repo
+### Looking at a folder
 
-`POST /api/repos/inspect` with `{"path"}` applies the `repo_path` checks above (absolute, not the disk root, home or SpoolHQ's folders, not a symlink, a git repository with a branch that has a commit) but reports a dirty repo instead of refusing it. A repository that has a SpoolHQ plan is refused here and by `POST /api/projects`: "This repository has a SpoolHQ plan. Open it with spool init for now." It reads files and asks git; it never runs a command from the repo. Repo files are untrusted: symlinks are skipped and each is read up to 1 MB. It returns:
+`POST /api/repos/inspect` with `{"path"}` says what a folder is, so that the next step fits. It applies the `repo_path` checks above (absolute, not the disk root, home or SpoolHQ's folders, not a symlink) and answers with `path` (resolved), `name` (a free project name made from the folder's: `My App` gives `my-app`, or `my-app-2`) and the first `kind` that fits:
+
+| `kind` | The folder | Also set |
+| --- | --- | --- |
+| `new` | doesn't exist, or is empty | |
+| `project` | SpoolHQ has a project on this very folder, however the path is spelled | `projects`, all their names |
+| `inside` | is a part of a repository | `root`, the repository's folder |
+| `no_git` | has files but no repository, or one without a commit | |
+| `plan` | a repository whose checked-out branch has a SpoolHQ plan | `plan`: `branch`, `tickets`, `done` and `problem`, why it can't be opened, or null |
+| `code` | any other git repository | `code`, below |
+
+It reads files and asks git, and starts nothing: no command, hook, filter or monitor that the repository names. Repo files are untrusted: symlinks are skipped and each is read up to 1 MB. A dirty repo is reported, not refused; one that git can't work with, or with no branch checked out, is 422. `code` has:
 
 | Field | |
 | --- | --- |

@@ -235,8 +235,8 @@ export interface paths {
         put?: never;
         /**
          * Inspect
-         * @description 422 with field ``path`` for a path a creation would refuse; a dirty repo is
-         *     reported, not refused.
+         * @description The folder's ``kind`` decides the next step. 422 with field ``path`` for a path a
+         *     creation would refuse; a dirty repo is reported, not refused.
          */
         post: operations["inspect_api_repos_inspect_post"];
         delete?: never;
@@ -273,7 +273,8 @@ export interface paths {
         put?: never;
         /**
          * Cancel Job
-         * @description Stop the job and roll back; answers once the rollback is done (at most 15 s).
+         * @description Stop the job and roll back; answers once the rollback is done (at most 15 s). A job
+         *     with ``can_cancel`` false goes on.
          */
         post: operations["cancel_job_api_jobs__job_id__cancel_post"];
         delete?: never;
@@ -1820,7 +1821,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "template" | "existing" | "empty";
+            source: "template" | "existing" | "empty" | "plan";
             /** Repo Path */
             repo_path: string;
             /** Template */
@@ -1836,6 +1837,12 @@ export interface components {
             merge_preset: "direct_unless_risky" | "always_pr" | "always_direct";
             /** Clickup List Id */
             clickup_list_id?: string | null;
+            /**
+             * Plan
+             * @default repository
+             * @enum {string}
+             */
+            plan: "machine" | "repository";
         };
         /** CurrentRun */
         CurrentRun: {
@@ -2248,6 +2255,24 @@ export interface components {
             /** Exit Code */
             exit_code: number | null;
         };
+        /** FolderView */
+        FolderView: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "new" | "project" | "plan" | "code" | "no_git" | "inside";
+            /** Path */
+            path: string;
+            /** Name */
+            name: string;
+            /** Projects */
+            projects: string[];
+            plan: components["schemas"]["FoundPlanView"] | null;
+            code: components["schemas"]["RepoInspectionView"] | null;
+            /** Root */
+            root: string | null;
+        };
         /**
          * FollowUp
          * @description An edge case the review of a merged ticket found and didn't hold it for; untrusted.
@@ -2276,6 +2301,17 @@ export interface components {
         FollowUpList: {
             /** Items */
             items: components["schemas"]["FollowUp"][];
+        };
+        /** FoundPlanView */
+        FoundPlanView: {
+            /** Branch */
+            branch: string;
+            /** Tickets */
+            tickets: number;
+            /** Done */
+            done: number;
+            /** Problem */
+            problem: string | null;
         };
         /** GateReport */
         GateReport: {
@@ -2436,12 +2472,14 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "template" | "existing" | "empty";
+            source: "template" | "existing" | "empty" | "plan";
             /**
              * State
              * @enum {string}
              */
             state: "running" | "succeeded" | "failed" | "cancelled";
+            /** Can Cancel */
+            can_cancel: boolean;
             /** Steps */
             steps: components["schemas"]["StepView"][];
             rollback: components["schemas"]["RollbackView"] | null;
@@ -3315,7 +3353,7 @@ export interface components {
              * Name
              * @enum {string}
              */
-            name: "workspace" | "repo" | "commands" | "commit";
+            name: "workspace" | "repo" | "commands" | "commit" | "plan" | "open";
             /** Title */
             title: string;
             /**
@@ -4558,7 +4596,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RepoInspectionView"];
+                    "application/json": components["schemas"]["FolderView"];
                 };
             };
             /** @description An error. */

@@ -761,7 +761,7 @@
     "/api/repos/inspect": {
       "post": {
         "summary": "Inspect",
-        "description": "422 with field ``path`` for a path a creation would refuse; a dirty repo is\nreported, not refused.",
+        "description": "The folder's ``kind`` decides the next step. 422 with field ``path`` for a path a\ncreation would refuse; a dirty repo is reported, not refused.",
         "operationId": "inspect_api_repos_inspect_post",
         "requestBody": {
           "content": {
@@ -779,7 +779,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RepoInspectionView"
+                  "$ref": "#/components/schemas/FolderView"
                 }
               }
             }
@@ -852,7 +852,7 @@
     "/api/jobs/{job_id}/cancel": {
       "post": {
         "summary": "Cancel Job",
-        "description": "Stop the job and roll back; answers once the rollback is done (at most 15 s).",
+        "description": "Stop the job and roll back; answers once the rollback is done (at most 15 s). A job\nwith ``can_cancel`` false goes on.",
         "operationId": "cancel_job_api_jobs__job_id__cancel_post",
         "security": [
           {
@@ -5874,7 +5874,8 @@
             "enum": [
               "template",
               "existing",
-              "empty"
+              "empty",
+              "plan"
             ],
             "title": "Source"
           },
@@ -5932,6 +5933,15 @@
               }
             ],
             "title": "Clickup List Id"
+          },
+          "plan": {
+            "type": "string",
+            "enum": [
+              "machine",
+              "repository"
+            ],
+            "title": "Plan",
+            "default": "repository"
           }
         },
         "additionalProperties": false,
@@ -7095,6 +7105,79 @@
         ],
         "title": "FailedCommandView"
       },
+      "FolderView": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "new",
+              "project",
+              "plan",
+              "code",
+              "no_git",
+              "inside"
+            ],
+            "title": "Kind"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "projects": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Projects"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FoundPlanView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepoInspectionView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "root": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "path",
+          "name",
+          "projects",
+          "plan",
+          "code",
+          "root"
+        ],
+        "title": "FolderView"
+      },
       "FollowUp": {
         "properties": {
           "ticket_id": {
@@ -7170,6 +7253,41 @@
           "items"
         ],
         "title": "FollowUpList"
+      },
+      "FoundPlanView": {
+        "properties": {
+          "branch": {
+            "type": "string",
+            "title": "Branch"
+          },
+          "tickets": {
+            "type": "integer",
+            "title": "Tickets"
+          },
+          "done": {
+            "type": "integer",
+            "title": "Done"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "branch",
+          "tickets",
+          "done",
+          "problem"
+        ],
+        "title": "FoundPlanView"
       },
       "GateReport": {
         "properties": {
@@ -7602,7 +7720,8 @@
             "enum": [
               "template",
               "existing",
-              "empty"
+              "empty",
+              "plan"
             ],
             "title": "Source"
           },
@@ -7615,6 +7734,10 @@
               "cancelled"
             ],
             "title": "State"
+          },
+          "can_cancel": {
+            "type": "boolean",
+            "title": "Can Cancel"
           },
           "steps": {
             "items": {
@@ -7640,6 +7763,7 @@
           "project",
           "source",
           "state",
+          "can_cancel",
           "steps",
           "rollback"
         ],
@@ -10228,7 +10352,9 @@
               "workspace",
               "repo",
               "commands",
-              "commit"
+              "commit",
+              "plan",
+              "open"
             ],
             "title": "Name"
           },

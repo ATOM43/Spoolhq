@@ -78,7 +78,8 @@ def test_init_generates_one_commit_and_fills_the_commands(
     for step in ("Create workspace", "Prepare repo", "Check commands", "Initial commit"):
         assert f"passed   {step}" in result.output
     assert run_git(repo, "log", "--format=%s").splitlines() == [
-        f"chore: generate from fastapi-react {spoolhq.__version__}"
+        "docs: add SpoolHQ's plan",
+        f"chore: generate from fastapi-react {spoolhq.__version__}",
     ]
     assert run_git(repo, "status", "--porcelain") == ""
     for path in ("backend/app/main.py", "frontend/src/app/main.tsx", ".copier-answers.yml"):
@@ -102,8 +103,8 @@ def test_init_generates_one_commit_and_fills_the_commands(
     assert project.notes.decision_areas == ["general", "api", "data", "ui", "infra", "testing"]
     assert project.gates.coverage_report == "backend/coverage.xml"
     assert project.gates.coverage_floor == 80
-    assert "decision_areas:" in (projects_dir / "demo" / "project.yaml").read_text("utf-8")
-    assert "Feature-Sliced Design" in (projects_dir / "demo" / "TEMPLATE.md").read_text("utf-8")
+    assert "decision_areas:" in (repo / ".spoolhq" / "project.yaml").read_text("utf-8")
+    assert "Feature-Sliced Design" in (repo / ".spoolhq" / "TEMPLATE.md").read_text("utf-8")
 
 
 def test_the_contract_check_passes_with_no_agent() -> None:

@@ -2,7 +2,8 @@ import { githubRepo, type MergePreset } from "@/entities/project";
 
 import type { CreateRequest, Inspection, Job, JobStep, Template } from "./api";
 
-export type Source = CreateRequest["source"];
+/** `plan` comes with Open project (T163). */
+export type Source = Exclude<CreateRequest["source"], "plan">;
 export type Gate = "install" | "lint" | "test";
 export const GATES: readonly Gate[] = ["install", "lint", "test"];
 
@@ -154,6 +155,8 @@ export function toRequest(form: Form): CreateRequest {
     git_remote: optional(form.remote),
     merge_preset: form.preset,
     clickup_list_id: optional(form.clickup),
+    // The form doesn't ask yet (T163), so nothing is committed or pushed unsaid.
+    plan: "machine",
   };
 }
 

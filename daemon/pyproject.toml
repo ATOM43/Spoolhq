@@ -279,16 +279,13 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "services.creation imports only projects, templates, gates, git, agents and notes"
+# Its last step moves the plan (services.moving), which needs runs, scheduler, tickets, context.
+name = "services.creation imports no planner, review or tracker"
 type = "forbidden"
 source_modules = ["spoolhq.services.creation"]
 forbidden_modules = [
-    "spoolhq.services.context",
     "spoolhq.services.planner",
     "spoolhq.services.review",
-    "spoolhq.services.runs",
-    "spoolhq.services.scheduler",
-    "spoolhq.services.tickets",
     "spoolhq.services.tracker",
 ]
 

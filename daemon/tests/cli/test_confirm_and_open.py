@@ -162,6 +162,7 @@ def test_it_opens_with_the_plan_and_runs_nothing(clone: Path, projects_dir: Path
         ("--template-ref", "main"),
         ("--branch", "main"),
         ("--merge-preset", "direct_unless_risky"),
+        ("--plan", "machine"),
     ],
 )
 def test_an_option_for_a_shared_setting_is_refused(
@@ -181,16 +182,33 @@ def test_a_plan_that_doesnt_load_creates_nothing(clone: Path, projects_dir: Path
     assert not (projects_dir / "mate").exists()
 
 
-def test_the_app_says_to_use_init(clone: Path, client: TestClient, token: str) -> None:
+def test_the_app_opens_it_the_same_way(
+    clone: Path, client: TestClient, token: str, projects_dir: Path
+) -> None:
     headers = {"Authorization": f"Bearer {token}"}
-    text = "This repository has a SpoolHQ plan. Open it with spool init for now."
-    seen = client.post("/api/repos/inspect", json={"path": str(clone)}, headers=headers)
-    body = {
-        "name": "mate",
-        "source": "existing",
-        "repo_path": str(clone),
-        "commands": {"install": "just i", "lint": "just l", "test": "just t"},
-    }
-    made = client.post("/api/projects", json=body, headers=headers)
-    assert (seen.status_code, made.status_code) == (422, 422)
-    assert seen.json()["error"]["message"] == made.json()["error"]["message"] == text
+    seen = client.post("/api/repos/inspect", json={"path": str(clone)}, headers=headers).json()
+    assert (seen["kind"], seen["name"]) == ("plan", "clone")
+    assert seen["plan"] == {"branch": "main", "tickets": 2, "done": 1, "problem": None}
+    body = {"name": "app", "source": "plan", "repo_path": str(clone), "git_remote": GITHUB_URL}
+    started = client.post("/api/projects", json=body, headers=headers).json()
+    job = client.app.state.creation.wait(started["job_id"], 60)  # type: ignore[attr-defined]
+    assert (job.state, [step.title for step in job.steps]) == ("succeeded", ["Open the plan"])
+    assert spool("init", "cli", "--repo", str(clone), "--remote", GITHUB_URL).exit_code == 0
+
+    def files(name: str) -> dict[str, str]:
+        root = projects_dir / name
+        return {
+            path.relative_to(root).as_posix(): path.read_text(encoding="utf-8").replace(
+                f"name: {name}\n", "name: X\n"
+            )
+            for path in root.rglob("*")
+            if path.is_file() and path.suffix not in {".db", ".db-wal", ".db-shm", ".lock"}
+        }
+
+    assert files("app") == files("cli")
+    assert waits(projects_dir, "app") and waits(projects_dir, "cli")
+    assert not list(clone.rglob("mark")) and not list(projects_dir.rglob("mark"))
+    detail = client.get("/api/projects/app", headers=headers).json()
+    assert detail["confirmation"] is not None
+    again = client.post("/api/repos/inspect", json={"path": str(clone)}, headers=headers).json()
+    assert (again["kind"], again["projects"]) == ("project", ["app", "cli"])

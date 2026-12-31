@@ -952,3 +952,9 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 946 · An agent that lost its provider gets no failure class · docs/decisions/runloop.md
 947 · The last integration of a run is looked for on the remote before a new one · docs/decisions/runloop.md
 948 · An outage is counted in tries, not in hours · docs/decisions/runloop.md
+949 · While SpoolHQ looks at a folder, git starts no program of it · docs/decisions/git-github.md
+950 · A subfolder of a repository is a kind of its own, `inside` · docs/decisions/projects-tickets.md
+951 · A project is complete before its plan moves into the repository, so that step undoes nothing · docs/decisions/projects-tickets.md
+952 · The remote of a new project must be there and have no branch, and is looked at before anything is made · docs/decisions/git-github.md
+953 · `POST /api/projects` opens a plan with the source `plan`, by the same job as `spool init` · docs/decisions/projects-tickets.md
+954 · Until T163 the app keeps a new project's plan on this machine · docs/decisions/desktop.md

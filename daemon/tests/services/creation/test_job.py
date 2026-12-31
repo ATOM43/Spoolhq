@@ -38,8 +38,11 @@ def jobs_for(projects_dir: Path, home: Path) -> CreationJobs:
 
 
 def create(projects_dir: Path, home: Path, **fields: Any) -> Job:
+    """With the plan on this machine; ``test_plan_place.py`` has the other place."""
     jobs = jobs_for(projects_dir, home)
-    started = jobs.start(CreateProject.model_validate({"name": "demo", **fields}))
+    started = jobs.start(
+        CreateProject.model_validate({"name": "demo", "plan": "machine", **fields})
+    )
     return jobs.wait(started.id, 60)
 
 

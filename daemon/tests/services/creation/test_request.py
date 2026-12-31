@@ -14,6 +14,7 @@ from spoolhq.services.creation import (
     CreationError,
     check_request,
 )
+from spoolhq.services.creation import request as request_module
 from spoolhq.services.git import ChangedFile
 from spoolhq.services.projects import MergePolicy
 from spoolhq.services.runloop.policy import delivery_mode, evaluate
@@ -239,8 +240,15 @@ def test_presets_decide_as_recorded() -> None:
     ],
 )
 def test_the_delivery_line(
-    tmp_path: Path, projects_dir: Path, home: Path, remote: str | None, preset: str, line: str
+    tmp_path: Path,
+    projects_dir: Path,
+    home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    remote: str | None,
+    preset: str,
+    line: str,
 ) -> None:
+    monkeypatch.setattr(request_module, "has_branches", lambda folder, url: False)
     req = request(tmp_path, git_remote=remote, merge_preset=preset)
     assert check(req, projects_dir, home).delivery() == line
 

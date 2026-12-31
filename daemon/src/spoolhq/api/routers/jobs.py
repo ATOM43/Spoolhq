@@ -30,7 +30,8 @@ def get_job(job_id: JobId, request: Request) -> JobView:
 
 @router.post("/{job_id}/cancel")
 def cancel_job(job_id: JobId, request: Request) -> JobView:
-    """Stop the job and roll back; answers once the rollback is done (at most 15 s)."""
+    """Stop the job and roll back; answers once the rollback is done (at most 15 s). A job
+    with ``can_cancel`` false goes on."""
     try:
         return JobView.of(_jobs(request).cancel(job_id))
     except UnknownJobError as exc:

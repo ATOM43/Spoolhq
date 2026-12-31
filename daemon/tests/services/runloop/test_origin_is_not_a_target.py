@@ -30,12 +30,18 @@ def project(
     if request.param == "api":
         jobs = CreationJobs(projects_dir=projects_dir, worktrees_dir=home / "worktrees", home=home)
         commands = StackCommands(install=PASS, lint=PASS, test=PASS)
-        body = CreateProject(name="demo", source="existing", repo_path=str(repo), commands=commands)
+        body = CreateProject(
+            name="demo",
+            source="existing",
+            repo_path=str(repo),
+            commands=commands,
+            plan="machine",
+        )
         job = jobs.start(body)
         jobs._jobs[job.id][2].join(60)
         assert jobs.get(job.id).state == "succeeded"
     else:
-        args = ["init", "demo", "--repo", str(repo)]
+        args = ["init", "demo", "--repo", str(repo), "--plan", "machine"]
         result = CliRunner().invoke(app, [*args, "--install", PASS, "--lint", PASS, "--test", PASS])
         assert result.exit_code == 0, result.output
     write_ticket(projects_dir / "demo", "T01")

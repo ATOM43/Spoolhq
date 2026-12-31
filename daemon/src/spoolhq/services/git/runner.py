@@ -21,7 +21,8 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -66,6 +67,8 @@ _TWO_WORD_SUBCOMMANDS = frozenset({"worktree", "stash", "remote", "submodule", "
 CONFIG_RETRY_DELAYS_S = (0.1, 0.3)
 # A login in a URL git prints, which `insteadOf` can bring in from the user's config.
 _URL_LOGIN_RE = re.compile(r"(https?://)[^/\s]*@")
+READING: ContextVar[Mapping[str, str]] = ContextVar("reading", default={})  # noqa: B039
+"""Set by ``reading.only_reading``: what git gets in its environment besides."""
 _VERSION_RE = re.compile(r"git version (\d+)\.(\d+)(?:\.(\d+))?\S*")
 
 
@@ -131,10 +134,10 @@ def command_error(result: GitResult) -> GitError:
 
 
 def without_dirty_submodules(arguments: tuple[str, ...], cwd: Path) -> tuple[str, ...]:
-    """In a linked worktree, where agents work, ``status`` and ``diff`` never look inside a
-    submodule, so its config runs nothing (T133). Only on the command line does this win over
-    a ``.gitmodules``. A submodule at another commit still shows."""
-    if arguments[:1] in (("status",), ("diff",)) and (cwd / ".git").is_file():
+    """In a linked worktree, where agents work, and while only reading, ``status`` and ``diff``
+    never look inside a submodule, so its config runs nothing (T133). Only on the command line
+    does this win over a ``.gitmodules``. A submodule at another commit still shows."""
+    if arguments[:1] in (("status",), ("diff",)) and ((cwd / ".git").is_file() or READING.get()):
         return (arguments[0], "--ignore-submodules=dirty", *arguments[1:])
     return arguments
 
@@ -158,6 +161,7 @@ def git_env() -> dict[str, str]:
     for name in ENV_REMOVED:
         env.pop(name, None)
     env.update(ENV_OVERRIDES)
+    env.update(READING.get())
     return env
 
 

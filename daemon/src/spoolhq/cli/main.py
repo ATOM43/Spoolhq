@@ -40,6 +40,7 @@ from spoolhq.core.daemon_lock import DaemonAlreadyRunning, acquire_daemon_lock
 from spoolhq.core.logs import configure_logging
 from spoolhq.core.search_path import extend_process_path
 from spoolhq.services.creation import (
+    Checked,
     CreateProject,
     CreationError,
     Job,
@@ -52,7 +53,9 @@ from spoolhq.services.creation.inspect import branch_notice, committed_notes_hom
 from spoolhq.services.creation.request import MergePreset, Source, has_plan
 from spoolhq.services.github import github_token
 from spoolhq.services.notes import KEPT_IN_OWN_DIR, ROOT
-from spoolhq.services.projects import ProjectError, open_plan, open_repository, run_data_dir
+from spoolhq.services.projects import open_plan, run_data_dir
+from spoolhq.services.projects.errors import move_command
+from spoolhq.services.projects.open_move import Place
 from spoolhq.services.projects.workspace import REPO_NOTES
 from spoolhq.services.runloop import Agents
 from spoolhq.services.templates import TemplateError, load_contract, open_template
@@ -212,7 +215,10 @@ def init(
     ],
     source: Annotated[
         Source | None,
-        typer.Option(help="template, existing or empty (default: template with --template)."),
+        typer.Option(
+            help="template, existing, empty or plan (default: template with --template, plan "
+            "for a repository that has a SpoolHQ plan)."
+        ),
     ] = None,
     template: Annotated[
         str | None,
@@ -240,6 +246,13 @@ def init(
     clickup_list: Annotated[
         str | None, typer.Option(help="ClickUp list id to sync tickets with (optional).")
     ] = None,
+    plan: Annotated[
+        Place | None,
+        typer.Option(
+            help="Where the plan goes: repository, for everyone who can read it, or machine "
+            "(default: repository)."
+        ),
+    ] = None,
 ) -> None:
     """Create a project: generate its repo from a template, use an existing git
     repository or start an empty one, check the stack commands and make the first
@@ -248,7 +261,9 @@ def init(
     Copier safety check. A repository that has a SpoolHQ plan is opened with it: only
     the settings of this machine are asked for, and nothing runs."""
     settings = _settings()
-    if source in (None, "existing") and has_plan(repo.expanduser().absolute()):
+    if source == "plan" or (
+        source in (None, "existing") and has_plan(repo.expanduser().absolute())
+    ):
         shared = {
             "--template": template,
             "--template-ref": template_ref,
@@ -257,6 +272,7 @@ def init(
             "--lint": lint,
             "--test": test,
             "--merge-preset": merge_preset,
+            "--plan": plan,
         }
         if given := [option for option, value in shared.items() if value is not None]:
             _fail(f"error: {', '.join(given)}: this repository's SpoolHQ plan sets that")
@@ -280,23 +296,49 @@ def init(
             git_remote=remote,
             merge_preset=merge_preset or "direct_unless_risky",
             clickup_list_id=clickup_list,
+            plan=plan or "repository",
         )
-        checked = check_request(
+    except ValidationError as exc:
+        _fail("\n".join(f"error: {error['msg']}" for error in exc.errors()))
+    checked = _checked(request, settings, Local(template_ref=template_ref, branch=branch))
+    if request.source == "existing" and remote is not None:
+        if notice := branch_notice(checked.repo, checked.branch):
+            typer.echo(notice)
+    job = _create(checked, settings)
+    workspace = run_data_dir(name, settings.projects_dir)
+    typer.echo(f"Created project '{name}' at {workspace}")
+    typer.echo(checked.delivery())
+    if (last := job.steps[-1]).name == "plan" and last.state == "skipped":
+        typer.echo(f"The plan stays on this machine: {last.message}")
+        typer.echo(f"To move it later: {move_command(name, 'repository')}")
+    expected: tuple[str, ...] = REPO_NOTES
+    if request.source == "existing" and committed_notes_home(checked.repo).own:
+        typer.echo(KEPT_IN_OWN_DIR)
+        expected = tuple(n for n in REPO_NOTES if n not in (ROOT.progress, ROOT.decisions))
+    missing = [note for note in expected if not (checked.repo / note).exists()]
+    if missing:
+        typer.echo(f"note: {checked.repo} has no {', '.join(missing)} (agents read them there)")
+    spec = open_plan(name, projects_dir=settings.projects_dir).spec_place
+    typer.echo(f"Next: write your spec in {spec}.")
+
+
+def _checked(request: CreateProject, settings: Settings, local: Local) -> Checked:
+    try:
+        return check_request(
             request,
             projects_dir=settings.projects_dir,
             worktrees_dir=settings.worktrees_dir,
             home=home_dir(),
-            local=Local(template_ref=template_ref, branch=branch),
+            local=local,
             agents=settings.agents,
         )
-    except ValidationError as exc:
-        _fail("\n".join(f"error: {error['msg']}" for error in exc.errors()))
     except CreationError as exc:
         _fail(f"error: {exc.field}: {exc.message}")
-    if request.source == "existing" and remote is not None:
-        if notice := branch_notice(checked.repo, checked.branch):
-            typer.echo(notice)
-    job = Job(id="cli", project=name, source=request.source)
+
+
+def _create(checked: Checked, settings: Settings) -> Job:
+    """Run the creation job here, and print its steps. Exits when it fails."""
+    job = Job.of("cli", checked.request)
     lock, cancel = threading.Lock(), threading.Event()
     Runner(
         job,
@@ -316,18 +358,7 @@ def init(
             lines += [f"removed {path}" for path in job.rollback.removed]
             lines += [f"error: couldn't remove {path}" for path in job.rollback.left]
         _fail("\n".join(lines))
-    workspace = run_data_dir(name, settings.projects_dir)
-    typer.echo(f"Created project '{name}' at {workspace}")
-    typer.echo(checked.delivery())
-    expected: tuple[str, ...] = REPO_NOTES
-    if request.source == "existing" and committed_notes_home(checked.repo).own:
-        typer.echo(KEPT_IN_OWN_DIR)
-        expected = tuple(n for n in REPO_NOTES if n not in (ROOT.progress, ROOT.decisions))
-    missing = [note for note in expected if not (checked.repo / note).exists()]
-    if missing:
-        typer.echo(f"note: {checked.repo} has no {', '.join(missing)} (agents read them there)")
-    plan = open_plan(name, projects_dir=settings.projects_dir)
-    typer.echo(f"Next: write your spec in {plan.spec_place}.")
+    return job
 
 
 def _open(
@@ -335,34 +366,18 @@ def _open(
 ) -> None:
     """``spool init`` for a repository that has a plan."""
     try:
-        checked = check_request(
-            CreateProject(
-                name=name,
-                source="existing",
-                repo_path=str(repo.expanduser().absolute()),
-                git_remote=remote,
-                clickup_list_id=clickup_list,
-            ),
-            projects_dir=settings.projects_dir,
-            worktrees_dir=settings.worktrees_dir,
-            home=home_dir(),
-            local=Local(has_plan=True),
-            agents=settings.agents,
-        )
-        workspace = open_repository(
-            name,
-            checked.repo,
-            projects_dir=settings.projects_dir,
-            branch=checked.branch,
-            remote=remote,
-            extra=checked.settings(),
+        request = CreateProject(
+            name=name,
+            source="plan",
+            repo_path=str(repo.expanduser().absolute()),
+            git_remote=remote,
+            clickup_list_id=clickup_list,
         )
     except ValidationError as exc:
         _fail("\n".join(f"error: {error['msg']}" for error in exc.errors()))
-    except CreationError as exc:
-        _fail(f"error: {exc.field}: {exc.message}")
-    except ProjectError as exc:
-        _fail(f"error: {exc}")
+    checked = _checked(request, settings, Local())
+    _create(checked, settings)
+    workspace = run_data_dir(name, settings.projects_dir)
     typer.echo(f"Opened project '{name}' at {workspace}, with the plan in {checked.repo}")
     if remote is None:
         typer.echo(f"Nothing is pushed. Tickets merge into {checked.branch} on this computer.")

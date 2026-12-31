@@ -8,7 +8,7 @@ from typer.testing import CliRunner
 
 import spoolhq
 from spoolhq.cli import app
-from spoolhq.services.projects import load_project
+from spoolhq.services.projects import load_project, open_plan
 from tests.conftest import commit_file, fake_tool_cmd, make_git_template, make_template, run_git
 
 runner = CliRunner()
@@ -114,9 +114,10 @@ def test_init_from_a_template_fills_its_commands(projects_dir: Path, tmp_path: P
     repo = tmp_path / "new"
     result = runner.invoke(app, ["init", "demo", "--repo", str(repo), "--template", "fixture"])
     assert result.exit_code == 0, result.output
-    assert run_git(repo, "log", "--format=%s").strip() == (
-        f"chore: generate from fixture {spoolhq.__version__}"
-    )
+    assert run_git(repo, "log", "--format=%s").splitlines() == [
+        "docs: add SpoolHQ's plan",
+        f"chore: generate from fixture {spoolhq.__version__}",
+    ]
     assert load_project("demo", projects_dir=projects_dir).commands.test == PASS
 
 
@@ -274,3 +275,28 @@ def test_init_copies_the_default_backend_and_model(
     agents = load_project("demo", projects_dir=projects_dir).agents
     assert {agents.backend_for(role) for role in ("planner", "implementer")} == {"codex-cli"}
     assert agents.model_for("reviewer") == ("m1", "backend")
+
+
+@pytest.mark.integration
+def test_init_says_why_a_plan_stays_on_this_machine(git_repo: Path, projects_dir: Path) -> None:
+    before = commit_file(git_repo, ".spoolhq/other.md", "mine\n", "theirs")
+    args = ["init", "demo", "--repo", str(git_repo)]
+    args += ["--install", PASS, "--lint", PASS, "--test", PASS]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert "skipped  Put the plan into the repository" in result.output
+    assert "The plan stays on this machine: main already has .spoolhq/" in result.output
+    assert "spool project move-plan demo --to repository" in result.output
+    assert run_git(git_repo, "rev-parse", "HEAD").strip() == before
+    assert load_project("demo", projects_dir=projects_dir).commands.test == PASS
+
+
+@pytest.mark.integration
+def test_init_keeps_the_plan_on_the_machine_when_asked(tmp_path: Path, projects_dir: Path) -> None:
+    repo = tmp_path / "new"
+    args = ["init", "demo", "--repo", str(repo), "--source", "empty", "--plan", "machine"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert "Put the plan" not in result.output
+    assert run_git(repo, "log", "--format=%s").splitlines() == ["Initial commit (SpoolHQ)"]
+    assert open_plan("demo", projects_dir=projects_dir).place is None

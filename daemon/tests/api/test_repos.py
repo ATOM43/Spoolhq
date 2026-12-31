@@ -1,4 +1,4 @@
-"""``POST /api/repos/inspect``: an existing repo's branch, state and detected commands."""
+"""``POST /api/repos/inspect``: what a folder is, and what a repo in it already has."""
 
 import logging
 from pathlib import Path
@@ -22,7 +22,17 @@ def test_inspect_a_repo(client: TestClient, token: str, git_repo: Path) -> None:
     run_git(git_repo, "remote", "add", "origin", "https://github.com/o/r.git")
     response = client.post("/api/repos/inspect", json={"path": str(git_repo)}, headers=auth(token))
     assert response.status_code == 200
-    assert response.json() == {
+    found = response.json()
+    code = found.pop("code")
+    assert found == {
+        "kind": "code",
+        "path": str(git_repo.resolve()),
+        "name": "repo",
+        "projects": [],
+        "plan": None,
+        "root": None,
+    }
+    assert code == {
         "branch": "main",
         "clean": False,
         "dirty": ["?? .claude/", "?? justfile"],
@@ -54,18 +64,16 @@ def test_inspect_a_guarded_origin_without_its_login(
     run_git(git_repo, "config", "remote.origin.pushurl", pushurl)
     response = client.post("/api/repos/inspect", json={"path": str(git_repo)}, headers=auth(token))
     assert response.status_code == 200
-    assert response.json()["origin"] == "https://github.com/acme/demo.git"
-    assert response.json()["origin_push_blocked"] is True
+    assert response.json()["code"]["origin"] == "https://github.com/acme/demo.git"
+    assert response.json()["code"]["origin_push_blocked"] is True
     assert "s3cret" not in response.text + caplog.text
 
 
-def test_a_refused_path_names_the_path_field(
-    client: TestClient, token: str, tmp_path: Path
-) -> None:
-    response = client.post("/api/repos/inspect", json={"path": str(tmp_path)}, headers=auth(token))
+def test_a_refused_path_names_the_path_field(client: TestClient, token: str) -> None:
+    response = client.post("/api/repos/inspect", json={"path": "code/demo"}, headers=auth(token))
     assert response.status_code == 422
     body = response.json()["error"]
-    assert (body["field"], body["message"]) == ("path", "Not a git repository")
+    assert (body["field"], body["message"]) == ("path", "Use an absolute path")
 
 
 def test_inspect_needs_the_token(client: TestClient, git_repo: Path) -> None:

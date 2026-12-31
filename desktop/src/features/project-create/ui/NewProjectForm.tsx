@@ -125,10 +125,12 @@ export function NewProjectForm({
     setInspected({ path });
     inspectRepo(path)
       .then((result) => {
-        setInspected({ path, found: result });
-        setForm((now) =>
-          now.repo === path ? withInspection(now, result) : now,
-        );
+        setInspected({ path, ...result });
+        if ("found" in result) {
+          setForm((now) =>
+            now.repo === path ? withInspection(now, result.found) : now,
+          );
+        }
       })
       .catch((error: unknown) => {
         const message =
@@ -316,6 +318,11 @@ export function NewProjectForm({
         title="Stop and remove what was created?"
         consequence="Creation stops, and the workspace and any folder this job made are deleted. An existing repo is left as it is."
         action="Stop and remove"
+        blocked={
+          job?.can_cancel === false
+            ? "This can't be undone any more: the first commit is being pushed"
+            : null
+        }
         destructive
         onConfirm={stop}
         onCancel={() => {

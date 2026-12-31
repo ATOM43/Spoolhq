@@ -9,7 +9,7 @@ class InspectRepo(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     path: str = Field(min_length=1, max_length=4096)
-    """Absolute path of the repo, as for ``repo_path`` in ``POST /api/projects``."""
+    """Absolute path of the folder, as for ``repo_path`` in ``POST /api/projects``."""
 
 
 class DetectedCommandsView(BaseModel):
@@ -41,3 +41,29 @@ class RepoInspectionView(BaseModel):
     branch_notice: str | None
     """``SpoolHQ will merge tickets into <branch>`` when ``branch`` isn't the default
     (``origin/HEAD``'s branch, else ``main`` or ``master``); null otherwise."""
+
+
+class FoundPlanView(BaseModel):
+    branch: str
+    tickets: int
+    done: int
+    problem: str | None
+    """Why the plan can't be opened, as plain text; null when it can."""
+
+
+class FolderView(BaseModel):
+    kind: Literal["new", "project", "plan", "code", "no_git", "inside"]
+    """``new``: missing or empty. ``project``: SpoolHQ has a project on this very folder.
+    ``plan``: a repository whose checked-out branch has a SpoolHQ plan. ``code``: any other
+    git repository. ``no_git``: files without a repository, or one without a commit.
+    ``inside``: a subfolder of the repository ``root``. Tried in this order."""
+    path: str
+    """The folder, resolved."""
+    name: str
+    """A free project name, made from the folder's (``My App`` gives ``my-app``)."""
+    projects: list[str]
+    """For ``project``: the names of all projects on this folder."""
+    plan: FoundPlanView | None
+    code: RepoInspectionView | None
+    root: str | None
+    """For ``inside``: the repository to choose instead."""

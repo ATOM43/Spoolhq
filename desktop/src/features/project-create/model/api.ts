@@ -45,9 +45,25 @@ export function useJob(id: string | null) {
   });
 }
 
-/** What an existing repo already has; reads files only, runs nothing. */
-export function inspectRepo(path: string): Promise<Inspection> {
-  return body(api.POST("/api/repos/inspect", { body: { path } }));
+/** What an existing repo already has, or why it can't be chosen here; reads files only,
+ * runs nothing. */
+export async function inspectRepo(
+  path: string,
+): Promise<{ found: Inspection } | { error: string }> {
+  const folder = await body(api.POST("/api/repos/inspect", { body: { path } }));
+  if (folder.code) {
+    return { found: folder.code };
+  }
+  // shortcut: this dialog only takes code, each kind gets its own next step in T163.
+  const error = {
+    new: "Not a git repository",
+    no_git: "This folder has no commit yet",
+    inside: `Choose the repository's own folder: ${folder.root ?? ""}`,
+    plan: "This repository has a SpoolHQ plan. Open it with spool init for now.",
+    project: `SpoolHQ has a project on this folder already: ${folder.projects.join(", ")}`,
+    code: "Couldn't read the repository",
+  }[folder.kind];
+  return { error };
 }
 
 export async function startJob(request: CreateRequest): Promise<string> {

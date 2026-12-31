@@ -29,8 +29,11 @@ class CreationJobs:
         home: Path,
         clock: Callable[[], float] = time.monotonic,
         deleting: Callable[[str], bool] = lambda project: False,
+        add_plan: Callable[[str], None] | None = None,
     ) -> None:
-        """``deleting`` says whether an old project of that name is still being deleted."""
+        """``deleting`` says whether an old project of that name is still being deleted;
+        ``add_plan`` is the ``Runner``'s."""
+        self._add_plan = add_plan
         self._deleting = deleting
         self.projects_dir, self.worktrees_dir, self.home = projects_dir, worktrees_dir, home
         self._clock = clock
@@ -61,7 +64,7 @@ class CreationJobs:
                 for job, _, _ in self._jobs.values()
             ):
                 raise CreationError("name", "A project with this name is being created")
-            job = Job(id=uuid.uuid4().hex, project=request.name, source=request.source)
+            job = Job.of(uuid.uuid4().hex, request)
             cancel = threading.Event()
             runner = Runner(
                 job,
@@ -70,6 +73,7 @@ class CreationJobs:
                 worktrees_dir=self.worktrees_dir,
                 cancel=cancel,
                 lock=self._lock,
+                add_plan=self._add_plan,
             )
             thread = threading.Thread(target=runner.run, name=f"create-{job.id}", daemon=True)
             self._jobs[job.id] = (job, cancel, thread)
@@ -126,12 +130,14 @@ class CreationJobs:
         return self.get(job_id)
 
     def cancel(self, job_id: str) -> Job:
-        """Stop the job and wait (up to 15 s) for its rollback; a job that ended stays."""
+        """Stop the job and wait (up to 15 s) for its rollback; a job that ended stays, and
+        one that ``can_cancel`` says no for goes on."""
         with self._lock:
             found = self._jobs.get(job_id)
             if found is None:
                 raise UnknownJobError(f"no job {job_id!r}")
-            found[1].set()
+            if found[0].can_cancel:
+                found[1].set()
         return self.wait(job_id, CANCEL_WAIT_S)
 
     def close(self) -> None:

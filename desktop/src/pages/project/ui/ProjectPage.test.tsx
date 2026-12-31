@@ -73,6 +73,7 @@ function creationJob(
     id: JOB_ID,
     project: "demo",
     source: "empty",
+    can_cancel: true,
     state,
     steps: [
       step("workspace", "Create workspace", "passed"),

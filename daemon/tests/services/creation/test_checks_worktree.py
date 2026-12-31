@@ -53,7 +53,9 @@ def jobs_for(projects_dir: Path, home: Path) -> CreationJobs:
 
 def request(repo: Path, test: str) -> CreateProject:
     commands = {"install": PASS, "lint": PASS, "test": test}
-    return CreateProject(name="demo", source="existing", repo_path=str(repo), commands=commands)
+    return CreateProject(
+        name="demo", source="existing", repo_path=str(repo), commands=commands, plan="machine"
+    )
 
 
 def assert_no_checks_worktree(repo: Path, home: Path) -> None:

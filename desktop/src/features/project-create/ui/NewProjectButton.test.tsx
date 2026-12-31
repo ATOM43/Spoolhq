@@ -62,6 +62,7 @@ function job(
     project: "demo",
     source: "template",
     state,
+    can_cancel: true,
     rollback: null,
     steps: steps.map(([stepState, more], index) => ({
       name: NAMES[index] ?? "commit",
@@ -238,6 +239,7 @@ describe("New project", () => {
       git_remote: null,
       merge_preset: "direct_unless_risky",
       clickup_list_id: null,
+      plan: "machine",
     });
   });
 
@@ -363,6 +365,18 @@ describe("New project", () => {
     expect(screen.queryByRole("dialog", { name: "New project" })).toBeNull();
   });
 
+  it("says why a job can't be stopped once its commit is on GitHub", async () => {
+    jobReply = { ...RUNNING, can_cancel: false };
+    await openDialog();
+    await fill("demo");
+    await userEvent.click(create());
+    await screen.findByRole("region", { name: "Creating the project" });
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    const stop = screen.getByRole("button", { name: "Stop and remove" });
+    expect(stop).toBeDisabled();
+    expect(stop).toHaveAccessibleDescription(/can't be undone any more/);
+  });
+
   it("shows a toast when a cancel's rollback leaves paths behind", async () => {
     POST.mockImplementation((path) => {
       if (path === "/api/jobs/{job_id}/cancel") {
@@ -443,6 +457,7 @@ describe("New project", () => {
 });
 
 type Inspection = Schemas["RepoInspectionView"];
+type Folder = Schemas["FolderView"];
 
 const INSPECTION: Inspection = {
   branch: "main",
@@ -464,11 +479,13 @@ const INSPECTION: Inspection = {
 
 describe("New project from an existing repo", () => {
   let inspection: Inspection;
+  let folder: Partial<Folder>;
   let graphify: boolean;
 
   beforeEach(() => {
     vi.clearAllMocks();
     inspection = INSPECTION;
+    folder = {};
     graphify = true;
     vi.mocked(pickFolder).mockResolvedValue("/home/me/code/demo");
     GET.mockImplementation((path) => {
@@ -496,7 +513,16 @@ describe("New project from an existing repo", () => {
     });
     POST.mockImplementation((path) => {
       if (path === "/api/repos/inspect") {
-        return ok(inspection);
+        return ok({
+          kind: "code",
+          path: "/home/me/code/demo",
+          name: "demo",
+          projects: [],
+          plan: null,
+          code: inspection,
+          root: null,
+          ...folder,
+        } satisfies Folder);
       }
       if (path === "/api/projects") {
         return ok({ job_id: JOB_ID });
@@ -516,6 +542,22 @@ describe("New project from an existing repo", () => {
       });
     });
   }
+
+  it.each<[Partial<Folder>, RegExp]>([
+    [{ kind: "new" }, /^Not a git repository$/],
+    [{ kind: "no_git" }, /has no commit yet/],
+    [
+      { kind: "inside", root: "/home/me/code" },
+      /own folder: \/home\/me\/code$/,
+    ],
+    [{ kind: "plan" }, /Open it with spool init for now/],
+    [{ kind: "project", projects: ["one", "two"] }, /already: one, two$/],
+  ])("says why it can't take %o", async (answer, text) => {
+    folder = { ...answer, code: null };
+    await pick();
+    expect(await screen.findByText(text)).toBeVisible();
+    expect(screen.queryByText(/Detected from/)).toBeNull();
+  });
 
   it("pre-fills the detected commands and says where they came from", async () => {
     await pick();

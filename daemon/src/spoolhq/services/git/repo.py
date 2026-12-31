@@ -47,6 +47,21 @@ def is_work_tree(repo: Path) -> bool:
     return result.returncode == 0 and result.stdout.strip() == "true"
 
 
+def repo_root(folder: Path) -> Path | None:
+    """The root of the repository ``folder`` is in; None when it is in none. GitError for a
+    folder without a work tree (a bare repository, ``.git`` itself) and for someone else's."""
+    inside = run_git(["rev-parse", "--is-inside-work-tree"], folder)
+    if inside.returncode != 0 and "dubious ownership" not in inside.stderr:
+        return None
+    shown = run_git(["rev-parse", "--show-toplevel"], folder).check()
+    return Path(shown.stdout.removesuffix("\n"))
+
+
+def has_commit(repo: Path) -> bool:
+    """Whether anything is checked out: ``HEAD`` is a commit."""
+    return run_git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], repo).returncode == 0
+
+
 def branch_sha(repo: Path, branch: str) -> str | None:
     """The commit of local branch ``branch``, or None if there is no such branch."""
     result = run_git(["rev-parse", "--verify", "--quiet", f"refs/heads/{branch}^{{commit}}"], repo)

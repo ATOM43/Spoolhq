@@ -153,6 +153,7 @@ def create_app(
                 worktrees_dir=settings.worktrees_dir,
                 home=home_dir(),
                 deleting=registry.held,
+                add_plan=lambda project: app.state.moves.add(project),
             )
             app.state.deletions = ProjectDeletions(
                 registry,

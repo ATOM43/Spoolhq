@@ -23,21 +23,25 @@ from spoolhq.services.git import (
     check_push,
     ensure_clean,
     github_repo,
+    has_branches,
     has_local_branch,
     is_branch_name,
     is_work_tree,
+    only_reading,
+    repo_root,
     run_git,
 )
 from spoolhq.services.projects import Agents, ProjectError, is_name_taken
 from spoolhq.services.projects.committed import read_committed
 from spoolhq.services.projects.errors import FILE_NAME
 from spoolhq.services.projects.model import check_github_url
+from spoolhq.services.projects.open_move import Place
 from spoolhq.services.templates import builtin_names
 
 NAME_RE = re.compile(r"[a-z][a-z0-9-]{0,39}")
 NAME_RULE = "Use lowercase letters, digits and hyphens, starting with a letter"
 
-Source = Literal["template", "existing", "empty"]
+Source = Literal["template", "existing", "empty", "plan"]
 MergePreset = Literal["direct_unless_risky", "always_pr", "always_direct"]
 MERGE_PRESETS: dict[str, dict[str, Any]] = {
     # The model's defaults: diff size, protected paths, review_required and needs_human.
@@ -68,17 +72,27 @@ class CreateProject(BaseModel):
     """``^[a-z][a-z0-9-]{0,39}$``."""
     source: Source
     repo_path: str = Field(min_length=1, max_length=4096)
-    """Absolute. ``existing``: a clean git repository; otherwise a new or empty folder."""
+    """Absolute. ``existing``, ``plan``: a clean git repository, for ``plan`` with a SpoolHQ
+    plan on its checked-out branch; otherwise a new or empty folder."""
     template: str | None = Field(default=None, max_length=200)
     """For ``template`` only: a name from ``GET /api/templates``."""
     commands: StackCommands = Field(default_factory=StackCommands)
-    """Each one required unless ``source`` is ``empty``."""
+    """Each one required unless ``source`` is ``empty``; none for ``plan``."""
     git_remote: str | None = Field(default=None, max_length=2048)
     merge_preset: MergePreset = "direct_unless_risky"
     clickup_list_id: str | None = Field(default=None, max_length=200)
+    plan: Place = "repository"
+    """Where the plan goes. ``source: plan`` takes none: it is in the repository."""
 
 
-OPEN_WITH_INIT = "This repository has a SpoolHQ plan. Open it with spool init for now."
+HAS_PLAN = "This repository has a SpoolHQ plan. Open it with that plan instead."
+NO_PLAN = "The checked-out branch has no SpoolHQ plan"
+PLAN_SETS_IT = "The repository's SpoolHQ plan sets that"
+HAS_COMMITS = "This GitHub repository already has commits. Clone it and open the folder instead."
+NOT_REACHED = (
+    "{repo} can't be reached. Create it on GitHub first, or check the address, your "
+    "connection and your access"
+)
 
 
 class CreationError(Exception):
@@ -98,8 +112,6 @@ class Local:
     """A git template's branch, tag or commit."""
     branch: str | None = None
     """A template or empty repo's first branch (default ``main``)."""
-    has_plan: bool = False
-    """The repo has a SpoolHQ plan, which brings the shared settings (``has_plan``)."""
 
 
 @dataclass(frozen=True)
@@ -148,8 +160,19 @@ class Checked:
         }[self.request.merge_preset]
 
 
+def _check_nothing_shared(request: CreateProject) -> None:
+    """A repository's plan brings the shared settings, so a request can't set them too."""
+    given = {name: getattr(request, name) for name in ("template", "merge_preset", "plan")}
+    given |= {f"commands.{gate}": getattr(request.commands, gate) for gate in GATE_NAMES}
+    for name, value in given.items():
+        if value is not None and name.partition(".")[0] in request.model_fields_set:
+            raise CreationError(name, PLAN_SETS_IT)
+
+
 def _commands(request: CreateProject) -> dict[str, str]:
     commands: dict[str, str] = {}
+    if request.source == "plan":
+        return commands
     for gate in GATE_NAMES:
         value = (getattr(request.commands, gate) or "").strip()
         if not value:
@@ -195,10 +218,11 @@ def current_branch(repo: Path) -> str:
 
 
 def has_plan(repo: Path) -> bool:
-    """Whether the checked-out branch's last commit has a SpoolHQ plan."""
+    """Whether the checked-out branch's last commit has a SpoolHQ plan. Runs nothing of it."""
     try:
-        branch = current_branch(repo)
-        plan = read_committed(repo, branch)
+        with only_reading(repo):
+            branch = current_branch(repo)
+            plan = read_committed(repo, branch)
     except (CreationError, GitError, ProjectError):
         return False  # what is wrong with it, the other checks say
     return FILE_NAME in {*plan.files, *plan.refused} or "" in plan.refused
@@ -210,6 +234,8 @@ def _check_existing(repo: Path) -> str:
     try:
         if not is_work_tree(repo):
             raise _refuse("Not a git repository")
+        if (root := repo_root(repo)) is not None and not root.samefile(repo):
+            raise _refuse(f"Choose the repository's own folder: {root}")
         ensure_clean(repo)
         return current_branch(repo)
     except DirtyRepoError as exc:
@@ -229,6 +255,16 @@ def _check_new(repo: Path) -> bool:
     if any(repo.iterdir()):
         raise _refuse("Choose a new or empty folder")
     return True
+
+
+def _check_new_remote(repo: Path, url: str) -> None:
+    """A new project's first commit is pushed, so the remote must be there, without a branch."""
+    try:
+        taken = has_branches(repo if repo.exists() else repo.parent, url)
+    except GitError as exc:
+        raise CreationError("git_remote", NOT_REACHED.format(repo=github_repo(url))) from exc
+    if taken:
+        raise CreationError("git_remote", HAS_COMMITS)
 
 
 def _check_branch(branch: str, repo: Path) -> str:
@@ -252,6 +288,8 @@ def check_request(
         raise CreationError("name", NAME_RULE)
     if is_name_taken(request.name, projects_dir):
         raise CreationError("name", "A project with this name already exists")
+    if request.source == "plan":
+        _check_nothing_shared(request)
     if request.source == "template":
         if local is None and request.template not in builtin_names():
             raise CreationError("template", "Choose one of the templates the app lists")
@@ -262,17 +300,22 @@ def check_request(
     if local is not None and local.template_ref is not None and request.source != "template":
         raise CreationError("template_ref", "Only a git template takes a ref")
     branch = local.branch if local is not None else None
-    if branch is not None and request.source == "existing":
+    if branch is not None and request.source in ("existing", "plan"):
         raise CreationError("branch", "An existing repo uses its checked-out branch")
     repo = safe_path(request.repo_path, [projects_dir, worktrees_dir, home])
     if request.source == "existing":
         existed, branch = True, _check_existing(repo)
-        if not (local is not None and local.has_plan) and has_plan(repo):
-            raise _refuse(OPEN_WITH_INIT)
+        if has_plan(repo):
+            raise _refuse(HAS_PLAN)
+    elif request.source == "plan":
+        with only_reading(repo):
+            existed, branch = True, _check_existing(repo)
+            if not has_plan(repo):
+                raise _refuse(NO_PLAN)
     else:
         existed = _check_new(repo)
         branch = "main" if branch is None else _check_branch(branch, repo)
-    commands = {} if local is not None and local.has_plan else _commands(request)
+    commands = _commands(request)
     if request.git_remote is not None:
         try:
             check_github_url(request.git_remote)
@@ -280,7 +323,9 @@ def check_request(
             raise CreationError(
                 "git_remote", "Use a GitHub URL like https://github.com/o/r"
             ) from exc
-        if request.source == "existing":
+        if request.source in ("template", "empty"):
+            _check_new_remote(repo, request.git_remote)
+        else:
             try:
                 check_push(repo, request.git_remote)
             except PushBlockedError as exc:

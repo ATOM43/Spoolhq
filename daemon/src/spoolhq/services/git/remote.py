@@ -19,6 +19,8 @@ from pathlib import Path
 from spoolhq.services.git.runner import GitError, GitResult, command_error, run_git
 
 NETWORK_TIMEOUT_S = 300.0
+LOOK_TIMEOUT_S = 30.0
+"""For a look at the remote that a person waits for."""
 LISTED_COMMITS = 20
 REMOTE_REF_PREFIX = "refs/spoolhq/remote/"
 REMOTE_TAGS = "refs/spoolhq/tags/"
@@ -122,9 +124,9 @@ def _as_remote(error: GitError) -> RemoteError:
     )
 
 
-def _remote(args: Sequence[str], repo: Path) -> GitResult:
+def _remote(args: Sequence[str], repo: Path, *, timeout: float = NETWORK_TIMEOUT_S) -> GitResult:
     try:
-        return run_git(args, repo, timeout=NETWORK_TIMEOUT_S, remote=True)
+        return run_git(args, repo, timeout=timeout, remote=True)
     except GitError as exc:  # no answer in time
         raise _as_remote(exc) from exc
 
@@ -191,6 +193,15 @@ def remote_branch(repo: Path, url: str, branch: str) -> str | None:
     if result.returncode != 0:
         raise _as_remote(command_error(result))
     return result.stdout.split("\t")[0] or None
+
+
+def has_branches(folder: Path, url: str) -> bool:
+    """Whether the remote has any branch, asked from ``folder``, which needs no repository."""
+    args = ["ls-remote", "--heads", "--", url]
+    result = _remote(args, folder, timeout=LOOK_TIMEOUT_S)
+    if result.returncode != 0:
+        raise _as_remote(command_error(result))
+    return bool(result.stdout.strip())
 
 
 def pushed_to(repo: Path, branch: str, sha: str, base: str) -> None:

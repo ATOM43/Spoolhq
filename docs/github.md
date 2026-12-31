@@ -70,6 +70,8 @@ Nothing is pushed unless you set `git.remote`. The New project dialog leaves the
 | `always_direct` | `Tickets are pushed to main on acme/demo, whatever their size or files. Only ones that need your review open a pull request.` |
 | `always_pr` | `Every ticket opens a pull request against main on acme/demo. SpoolHQ's plan, such as acceptance cases, is pushed straight to main.` |
 
+A new project (a template or an empty repository) with a remote pushes its first commit when it is created, so its first ticket can be delivered. The GitHub repository must exist and have no commits; SpoolHQ looks before it creates anything and never forces the push. An existing repository is not pushed at its creation, except for the one commit that [adds the plan](project-yaml.md#a-plan-in-the-repository-two-files).
+
 SpoolHQ never changes a saved `git.remote`. To stop pushing, remove it from `project.yaml`.
 
 ### A push URL that points elsewhere blocks pushing
