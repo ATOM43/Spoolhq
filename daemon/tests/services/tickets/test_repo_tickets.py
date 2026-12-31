@@ -29,7 +29,6 @@ from spoolhq.services.tickets import (
 from tests.conftest import patch_module, run_git
 from tests.repo_plan import (
     LINK,
-    REPO_PLAN_ENV,
     SUBMODULE,
     commit_plan,
     commit_special,
@@ -42,8 +41,7 @@ STATE = Path(".spoolhq") / "ticket-state.json"
 
 
 @pytest.fixture
-def workspace(git_repo: Path, projects_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv(REPO_PLAN_ENV, "1")
+def workspace(git_repo: Path, projects_dir: Path) -> Path:
     files = {
         "tickets/T01-greet.md": ticket_text("T01"),
         "tickets/T02-again.md": ticket_text("T02", depends="T01"),

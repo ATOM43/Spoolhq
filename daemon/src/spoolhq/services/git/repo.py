@@ -11,6 +11,7 @@ from pathlib import Path
 from spoolhq.services.git.diffstat import parse_numstat
 from spoolhq.services.git.naming import BRANCH_PREFIX
 from spoolhq.services.git.runner import GitError, command_error, run_git
+from spoolhq.services.git.sparse import PLAN_DIR
 
 MAX_LISTED_CHANGES = 20
 
@@ -152,6 +153,18 @@ def ensure_no_operation_in_progress(repo: Path) -> None:
         raise OperationInProgressError(
             f"repo {repo}: a {operation} is in progress; finish or abort it first"
         )
+
+
+def has_plan(repo: Path, commit: str) -> bool:
+    """Whether ``commit`` has a ``.spoolhq/`` folder: one read-only git call."""
+    found = run_git(["ls-tree", "--full-tree", "-d", commit, PLAN_DIR], repo)
+    return bool(found.check().stdout)
+
+
+def uses_sparse_checkout(repo: Path) -> bool:
+    """Whether the repository's own config does: SpoolHQ doesn't mix its patterns in then."""
+    found = run_git(["config", "--type=bool", "--get", "core.sparseCheckout"], repo)
+    return found.stdout.strip() == "true"
 
 
 def ticket_branch(repo: Path, ticket_id: str, base: str) -> tuple[str, int, int] | None:

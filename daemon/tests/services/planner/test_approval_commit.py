@@ -37,7 +37,6 @@ from tests.conftest import (
     write_hook,
 )
 from tests.repo_plan import (
-    REPO_PLAN_ENV,
     SPEC,
     local_settings,
     make_repo_project,
@@ -117,11 +116,9 @@ def world(
     git_repo: Path,
     projects_dir: Path,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> World:
     """An empty plan in the repository, with a drafted spec and two drafts."""
-    monkeypatch.setenv(REPO_PLAN_ENV, "1")
-    workspace = make_repo_project(git_repo, projects_dir, {"features/F01.md": "later\n"})
+    workspace = make_repo_project(git_repo, projects_dir, {"project.yaml": ""})
     bare = None
     if request.param == "github":
         bare = make_github_remote(git_repo, tmp_path / "remote.git")

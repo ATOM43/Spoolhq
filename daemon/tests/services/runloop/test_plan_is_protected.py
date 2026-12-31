@@ -14,7 +14,7 @@ from spoolhq.services.runloop import Delivery, LocalIntegrator, integration
 from spoolhq.services.runloop.guards import edited_plan, protected_edit
 from spoolhq.services.runs import RunRegistry, RunStatus
 from tests.conftest import GITHUB_URL, commit_file, fake_tool_cmd, make_github_remote, run_git
-from tests.repo_plan import REPO_PLAN_ENV, commit_plan, confirm_now, move_into_repo
+from tests.repo_plan import commit_plan, confirm_now, move_into_repo
 from tests.services.runloop.conftest import (
     PASSING,
     Hooked,
@@ -98,9 +98,7 @@ def test_the_integrations_merge_takes_nothing_new_from_the_folder(git_repo: Path
 
 
 @pytest.fixture(params=["machine", "repository"])
-def place(
-    request: pytest.FixtureRequest, project: Path, repo: Path, monkeypatch: pytest.MonkeyPatch
-) -> str:
+def place(request: pytest.FixtureRequest, project: Path, repo: Path) -> str:
     """Where the plan is; ``.spoolhq/`` is in the repository either way, and in the worktree
     too, because the repository uses sparse checkout itself (``test_plan_not_in_worktree.py``
     has the usual worktree, without it)."""
@@ -108,7 +106,6 @@ def place(
     commit_file(repo, "README.md", "# demo\n\nMore.\n", "more")
     commit_plan(repo, {"features/F01-greet.md": "Greet.\n"})
     if request.param == "repository":
-        monkeypatch.setenv(REPO_PLAN_ENV, "1")
         move_into_repo(project, repo)
     return str(request.param)
 

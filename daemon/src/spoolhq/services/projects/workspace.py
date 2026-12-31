@@ -26,12 +26,18 @@ from spoolhq.services.projects.errors import (
     ProjectValidationError,
     format_errors,
 )
-from spoolhq.services.projects.folders import CONTEXT_FILE, TEMPLATE_FILE, project_dir
+from spoolhq.services.projects.folders import (
+    CONTEXT_FILE,
+    TEMPLATE_FILE,
+    project_dir,
+    run_data_dir,
+)
 from spoolhq.services.projects.model import (
     FOLDER_NAME_CONTEXT,
     SKIP_REPO_CONTEXT,
     Project,
 )
+from spoolhq.services.projects.open_move import check_not_moving
 from spoolhq.services.projects.plan import CONTEXT_TEMPLATE, Plan, RepoPlace, plan_in, repo_folder
 
 WORKSPACE_DIRS = ("tickets", "runs")
@@ -89,7 +95,8 @@ def _load(name: str, projects_dir: Path) -> tuple[Project, Plan]:
 def settings_to_run(name: str, *, projects_dir: Path) -> Project:
     """``load_project`` for running something of the project: a command, a gate or an agent.
     The only way to get settings for that. NotConfirmed while the user hasn't confirmed what
-    these settings, from the same commit, say."""
+    these settings, from the same commit, say, and MoveOpen while the plan is half moved."""
+    check_not_moving(name, run_data_dir(name, projects_dir))
     project, plan = _load(name, projects_dir)
     check_confirmed(name, plan)
     return project
@@ -128,7 +135,7 @@ def save_project(project: Project, *, projects_dir: Path) -> Path:
 
     plan = plan_in(folder)
     if plan.in_repository != (project.plan == "repository"):
-        raise PlanStays
+        raise PlanStays(project.name, project.plan)
     data = project.model_dump(mode="json", exclude_unset=True)
     shared: dict[str, bytes] = {}
     if plan.in_repository:

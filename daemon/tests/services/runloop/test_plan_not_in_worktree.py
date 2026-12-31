@@ -18,7 +18,7 @@ from spoolhq.services.runloop import GitHubPoller, LocalIntegrator, RunContext, 
 from spoolhq.services.runloop.lock_commits import restore
 from spoolhq.services.runs import EventKind, RunLog, RunRegistry, RunStatus
 from tests.conftest import commit_file, fake_tool_cmd, run_git
-from tests.repo_plan import REPO_PLAN_ENV, commit_plan, confirm_now, move_into_repo
+from tests.repo_plan import commit_plan, confirm_now, move_into_repo
 from tests.services.runloop.conftest import Hooked, LoopFactory, ManualClock, Transcripts
 from tests.services.runloop.test_integration import hooked, on_first
 from tests.services.runloop.test_notes_files import outcome, run
@@ -109,7 +109,6 @@ def test_a_project_whose_tools_look_at_every_file_delivers_a_ticket(
     project: Path,
     projects_dir: Path,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     disk: list[Any],
     place: str,
     formatter: bool,
@@ -126,7 +125,6 @@ def test_a_project_whose_tools_look_at_every_file_delivers_a_ticket(
     set_commands(projects_dir, **commands)
     commit_plan(repo, {"features/F01-greet.md": "Greet.\n"})
     if place == "repository":
-        monkeypatch.setenv(REPO_PLAN_ENV, "1")
         move_into_repo(project, repo)
     before, config = tree(repo), run_git(repo, "config", "--list")
     fake = FakeRunner([transcripts.implement()])
@@ -152,9 +150,7 @@ def test_a_plan_that_gitignore_covers_works_in_a_run(
     clock: ManualClock,
     repo: Path,
     project: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv(REPO_PLAN_ENV, "1")
     move_into_repo(project, repo)
     (repo / ".gitignore").write_text(".*\n", encoding="utf-8", newline="\n")
     run_git(repo, "add", "--force", ".gitignore")

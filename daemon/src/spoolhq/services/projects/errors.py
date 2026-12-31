@@ -37,11 +37,27 @@ class NotConfirmed(ProjectError):
         super().__init__(NOT_CONFIRMED)
 
 
-class PlanStays(ProjectError):
-    """``plan`` was changed, and nothing moves the plan's files yet."""
+def move_command(name: str, to: str) -> str:
+    return f"spool project move-plan {name} --to {to}"
 
-    def __init__(self) -> None:
-        super().__init__("Moving a plan into the repository, or out of it, isn't supported yet")
+
+class PlanStays(ProjectError):
+    """``plan`` was changed by hand, which would leave the plan's files behind."""
+
+    def __init__(self, name: str, to: str) -> None:
+        super().__init__(
+            f"Where the plan is doesn't change with the settings. Run: {move_command(name, to)}"
+        )
+
+
+class PlanMoved(ProjectError):
+    """The plan was in the repository, and the default branch has none any more."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(
+            "The plan is no longer in the repository. To keep working with it on this machine: "
+            + move_command(name, "machine")
+        )
 
 
 def split_error(line: str) -> tuple[str | None, str]:
@@ -51,7 +67,7 @@ def split_error(line: str) -> tuple[str | None, str]:
         return None, line
     rest = line.removeprefix(f"{FILE_NAME}: ")
     field, sep, message = rest.partition(": ")
-    return (field, message) if sep else (None, rest)
+    return (field, message) if sep and " " not in field else (None, rest)
 
 
 def dotted_path(loc: tuple[int | str, ...]) -> str:

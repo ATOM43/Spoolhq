@@ -53,7 +53,7 @@ def commit_files(
     old = branch_sha(repo, branch)
     if old is None:
         raise GitError(f"no branch {branch!r} in {repo}")
-    moved = f"{branch} moved while SpoolHQ was committing {', '.join(files)}; try again"
+    moved = f"{branch} moved while SpoolHQ was committing {what or ', '.join(files)}; try again"
     if base is not None and old != base:
         raise BranchMovedError(moved)
     ensure_main_ready(repo, branch)
@@ -71,7 +71,11 @@ def commit_files(
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(data)
             # Forced: a `.gitignore` may cover the plan. Literal: only these files, no pattern.
-            exact = ["--literal-pathspecs", "add", "--force", "--", *files]
+            # From a file: a whole plan's names are too long for a command line on Windows.
+            names = Path(tmp) / "paths"
+            names.write_bytes("\0".join(files).encode("utf-8"))
+            exact = ["--literal-pathspecs", "add", "--force"]
+            exact += [f"--pathspec-from-file={names}", "--pathspec-file-nul"]
             run_git([*_ALL_FILES, *exact], worktree).check()
             if run_git(["diff", "--cached", "--quiet"], worktree).returncode == 0:
                 return None

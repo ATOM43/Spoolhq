@@ -1,10 +1,10 @@
 """`spool project`: check a project's settings, confirm the commands its repository brings,
-and delete a project.
+move its plan and delete a project.
 
 These are local file operations, so they call the services directly; a confirmation goes
-through the daemon when it runs, so that a waiting run goes on. Deleting needs the
-daemon to be stopped: only the daemon knows what works on a project, and it keeps the run
-log open. The daemon's lock is held meanwhile, so none starts.
+through the daemon when it runs, so that a waiting run goes on, and so does a move. Deleting
+needs the daemon to be stopped: only the daemon knows what works on a project, and it keeps
+the run log open. The daemon's lock is held meanwhile, so none starts.
 """
 
 import sys
@@ -14,7 +14,7 @@ import typer
 
 from spoolhq.cli.client import ApiClient, ApiError, DaemonNotRunning
 from spoolhq.cli.common import fail, settings
-from spoolhq.core.config import ensure_home, home_dir
+from spoolhq.core.config import Settings, ensure_home, home_dir
 from spoolhq.core.daemon_lock import DaemonAlreadyRunning, acquire_daemon_lock
 from spoolhq.services.deletion import (
     DeletionRefused,
@@ -24,6 +24,7 @@ from spoolhq.services.deletion import (
     delete_project,
     report,
 )
+from spoolhq.services.moving import PLACES, MoveRefused, move_plan, preview
 from spoolhq.services.projects import (
     ProjectError,
     Unconfirmed,
@@ -31,8 +32,11 @@ from spoolhq.services.projects import (
     list_workspaces,
     load_project,
     open_plan,
+    run_data_dir,
     unconfirmed,
 )
+from spoolhq.services.projects.open_move import Place
+from spoolhq.services.runs import RunLog, RunLogError
 
 project_app = typer.Typer(
     name="project",
@@ -55,6 +59,7 @@ def validate_project(
 
 TRUST = "These commands run code from this repository, so confirm only a repository you trust."
 BOX = 100
+MOVE_TIMEOUT_S = 600.0  # it pushes
 
 
 def _boxed(text: str, prefix: str) -> str:
@@ -111,6 +116,51 @@ def confirm_command(
     except (ProjectError, ApiError) as exc:
         fail(f"error: {exc}\nsee what it has now: spool project confirm {name}")
     typer.echo("confirmed")
+
+
+def _move_through_daemon(current: Settings, name: str, to: Place, yes: bool) -> None:
+    path = f"/api/projects/{name}/plan/move"
+    with ApiClient.from_settings(current, timeout=MOVE_TIMEOUT_S) as client:
+        found = client.get(f"{path}?to={to}")
+        _ask_to_move(found["question"], found["files"], found["problem"], yes)
+        client.post(path, {"to": to})
+
+
+def _ask_to_move(question: str, files: list[str], problem: str | None, yes: bool) -> None:
+    if problem is not None:
+        fail(f"error: {problem}")
+    for file in files:
+        # Names from the repository are untrusted: no control character reaches the terminal.
+        typer.echo(f"  {file if file.isprintable() else repr(file)}")
+    typer.echo(question)
+    if not yes and not typer.confirm("Move the plan?"):
+        fail("nothing was moved")
+
+
+@project_app.command("move-plan")
+def move_plan_command(
+    name: Annotated[str, typer.Argument(help="Project whose plan to move.")],
+    to: Annotated[Place, typer.Option("--to", help="Where the plan goes.")],
+    yes: Annotated[bool, typer.Option("--yes", help="Don't ask.")] = False,
+) -> None:
+    """Move the project's plan into its repository, or back to this machine, with one commit.
+    After a move that was cut short, the same command finishes it."""
+    current = settings()
+    try:
+        try:
+            _move_through_daemon(current, name, to, yes)
+        except DaemonNotRunning:
+            with acquire_daemon_lock(ensure_home()):
+                found = preview(name, to, projects_dir=current.projects_dir)
+                _ask_to_move(found.question, found.files, found.problem, yes)
+                workspace = run_data_dir(name, current.projects_dir)
+                with RunLog(workspace, daemon_instance="cli") as run_log:
+                    move_plan(name, to, projects_dir=current.projects_dir, run_log=run_log)
+    except DaemonAlreadyRunning:
+        fail("error: the daemon is starting or stopping; try again")
+    except (ApiError, MoveRefused, ProjectError, RunLogError) as exc:
+        fail(f"error: {exc}")
+    typer.echo(f"The plan of '{name}' is {PLACES[to]}")
 
 
 def _describe(found: DeletionReport, delete_repo: bool) -> list[str]:

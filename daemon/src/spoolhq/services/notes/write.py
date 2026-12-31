@@ -24,6 +24,8 @@ RECENT = 5
 ENTRY_LINE = re.compile(r"(\d+)\. (.*)")
 
 _PROGRESS_HEADING = "# Progress\n"
+NO_ENTRIES = f"{_PROGRESS_HEADING}\n{START}\n{END}\n"
+"""``PROGRESS.md`` before the first entry; its markers say that the notes are SpoolHQ's."""
 _DECISIONS_HEADING = "# Decisions\n"
 
 
@@ -75,6 +77,12 @@ def write_notes(
     write_note_file(repo, full, f"# {heading}\n\n{note.progress}\n")
     written = [full, *_progress(repo, home.progress, f"### {heading}\n\n{note.summary}\n")]
     return written + _decisions(repo, home, note.decisions)
+
+
+def bare_note(ticket_id: str, title: str, text: str, on: date, home: NotesHome) -> dict[str, str]:
+    """A ticket's note alone, without an entry in ``PROGRESS.md``: path → text."""
+    heading = f"{check_ticket_id(ticket_id)} · {clean_title(title)} ({on.isoformat()})"
+    return {f"{home.progress_dir}/{ticket_id}.md": f"# {heading}\n\n{text}\n"}
 
 
 def managed_span(lines: Sequence[str], name: str) -> tuple[int, int]:

@@ -211,6 +211,16 @@ def render_approved(ticket: Ticket) -> str:
     return ticket._text.join(frontmatter=frontmatter, body=ticket.body)
 
 
+def render_on_machine(ticket: Ticket) -> str:
+    """The file of an approved ticket in the repository as it is when the plan is on this
+    machine: what only this machine knows is where SpoolHQ writes it in a new ticket."""
+    values = {key: getattr(ticket.meta, key) for key in LOCAL_FIELDS}
+    known = {key: value for key, value in values.items() if value is not None}
+    before = ("id", "title", "phase", "depends_on")
+    frontmatter = document.update_frontmatter(ticket._text, known, after={"status": before})
+    return ticket._text.join(frontmatter=frontmatter)
+
+
 def project_run_data(project: str, *, projects_dir: Path) -> Path:
     """The project's run data, whose locks every ticket change takes; the project must
     exist."""
@@ -267,10 +277,9 @@ class _TicketFile:
         return ticket
 
 
-def _ticket_files(run_data: Path) -> tuple[list[_TicketFile], dict[str, TicketState]]:
+def _ticket_files(plan: Plan) -> tuple[list[_TicketFile], dict[str, TicketState]]:
     """Every ticket file of the plan, and the states of the approved ones. TicketError when
     the plan in the repository or the states can't be read."""
-    plan = plan_in(run_data)
     files = [_TicketFile(plan, name) for name in plan.ticket_names()]
     try:
         committed = plan.committed
@@ -283,7 +292,7 @@ def _ticket_files(run_data: Path) -> tuple[list[_TicketFile], dict[str, TicketSt
     left = _leftovers(plan)
     return (
         _approved_files(plan) + [file for file in files if file.name not in left],
-        with_done(plan, read_states(run_data)),
+        with_done(plan, read_states(plan.run_data)),
     )
 
 
@@ -341,7 +350,7 @@ def _find(
         check_ticket_id(ticket_id)
     except ValueError as exc:
         raise TicketError(str(exc)) from None
-    files, states = _ticket_files(project_run_data(project, projects_dir=projects_dir))
+    files, states = _ticket_files(plan_in(project_run_data(project, projects_dir=projects_dir)))
     matches = [file for file in files if file.id == ticket_id]
     if not matches:
         raise TicketError(f"no ticket {ticket_id} in project {project!r}")
@@ -375,17 +384,25 @@ def list_tickets(
     status: str | None = None,
     phase: int | None = None,
 ) -> TicketListing:
-    """Every ticket of ``project``, sorted by id, optionally filtered by status and phase.
-
-    An invalid file never stops the others from loading; it is returned in ``invalid``
-    with its errors. So is an id that is both a draft and approved.
-    """
+    """Every ticket of ``project``, sorted by id, optionally filtered by status and phase."""
     if status is not None and status not in TICKET_STATUSES:
         expected = ", ".join(TICKET_STATUSES)
         raise TicketError(f"unknown status {status!r}; expected one of: {expected}")
+    found = tickets_of(plan_in(project_run_data(project, projects_dir=projects_dir)))
+    tickets = [
+        ticket
+        for ticket in found.tickets
+        if status in (None, ticket.meta.status) and phase in (None, ticket.meta.phase)
+    ]
+    return TicketListing(tickets=tickets, invalid=found.invalid)
+
+
+def tickets_of(plan: Plan) -> TicketListing:
+    """Every ticket of ``plan``. An invalid file never stops the others from loading; it is
+    returned in ``invalid`` with its errors. So is an id that is both a draft and approved."""
     tickets: list[Ticket] = []
     invalid: list[InvalidTicket] = []
-    files, states = _ticket_files(project_run_data(project, projects_dir=projects_dir))
+    files, states = _ticket_files(plan)
     approved = {file.id: file for file in files if file.approved and file.id}
     both = {file.id: file for file in files if not file.approved and file.id in approved}
     for file in files:
@@ -401,10 +418,6 @@ def list_tickets(
             continue
         except TicketError as exc:
             invalid.append(InvalidTicket(file.name, [str(exc)]))
-            continue
-        if status is not None and ticket.meta.status != status:
-            continue
-        if phase is not None and ticket.meta.phase != phase:
             continue
         tickets.append(ticket)
     tickets.sort(key=lambda ticket: _id_sort_key(ticket.id))

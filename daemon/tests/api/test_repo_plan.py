@@ -9,7 +9,6 @@ from fastapi.testclient import TestClient
 from spoolhq.services.projects import init_project
 from tests.conftest import GITHUB_URL, run_git
 from tests.repo_plan import (
-    REPO_PLAN_ENV,
     SPEC,
     commit_plan,
     local_settings,
@@ -21,8 +20,7 @@ from tests.repo_plan import (
 
 
 @pytest.fixture
-def workspace(git_repo: Path, projects_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv(REPO_PLAN_ENV, "1")
+def workspace(git_repo: Path, projects_dir: Path) -> Path:
     files = {
         "project.yaml": "commands:\n  test: just test\n",
         "CONTEXT.md": SPEC,
@@ -117,7 +115,6 @@ def test_a_project_that_cannot_be_read_says_so_and_others_load(
     projects_dir: Path,
     client: TestClient,
     auth: dict[str, str],
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     init_project("other", git_repo, projects_dir=projects_dir)
 
@@ -143,18 +140,17 @@ def test_a_project_that_cannot_be_read_says_so_and_others_load(
         "message": ".spoolhq/project.yaml: agents: belongs only on this machine",
     }
 
-    monkeypatch.delenv(REPO_PLAN_ENV)
     commit_plan(git_repo, dict.fromkeys(["project.yaml", "CONTEXT.md", "tickets/T01-greet.md"]))
     found = problems()
     assert found["other"] is None
-    assert found["demo"]["message"].endswith("the default branch has no .spoolhq/ with a plan")
+    assert found["demo"]["message"].startswith("The plan is no longer in the repository.")
     detail = client.get("/api/projects/demo", headers=auth)
     assert detail.status_code == 200 and detail.json()["next_ticket"] is None
     refused = client.get("/api/projects/demo/tickets", headers=auth)
     assert refused.status_code == 409
     run = client.post("/api/projects/demo/run/all", headers=auth)
     assert run.status_code == 409
-    assert "has no .spoolhq/ with a plan" in run.json()["error"]["message"]
+    assert "spool project move-plan demo --to machine" in run.json()["error"]["message"]
 
 
 def test_the_project_says_which_tickets_are_done_and_which_tag_isnt_pushed(

@@ -26,7 +26,6 @@ from spoolhq.services.projects.yaml_io import parse
 from tests.conftest import run_git
 from tests.repo_plan import (
     LINK,
-    REPO_PLAN_ENV,
     SPEC,
     SUBMODULE,
     commit_plan,
@@ -69,11 +68,6 @@ VALUES: dict[str, Any] = {
     "gates.coverage_floor": 50,
     "gates.secret_scan_allow": [],
 }
-
-
-@pytest.fixture(autouse=True)
-def _allowed(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(REPO_PLAN_ENV, "1")
 
 
 @pytest.fixture
@@ -185,7 +179,7 @@ def test_a_wrong_repo_is_the_only_error(
 
 
 def test_a_repository_without_a_plan_has_the_defaults(git_repo: Path, projects_dir: Path) -> None:
-    make_repo_project(git_repo, projects_dir, {"features/F01.md": "later"})
+    make_repo_project(git_repo, projects_dir, {"TEMPLATE.md": "Ours.\n"})
     assert load(projects_dir).commands.test is None
     assert not has_spec("demo", projects_dir=projects_dir)
 
@@ -245,21 +239,15 @@ def test_too_large_or_not_text_is_refused_with_its_path(
 # Nothing in the repository -------------------------------------------------------------
 
 
-@pytest.mark.parametrize("value", [None, "", "0", "true"])
 def test_without_a_plan_there_it_does_not_load(
-    workspace: Path,
-    git_repo: Path,
-    projects_dir: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    value: str | None,
+    workspace: Path, git_repo: Path, projects_dir: Path
 ) -> None:
-    if value is None:
-        monkeypatch.delenv(REPO_PLAN_ENV)
-    else:
-        monkeypatch.setenv(REPO_PLAN_ENV, value)
     load(projects_dir)
     commit_plan(git_repo, {"project.yaml": None, "CONTEXT.md": None})
-    message = "plan: repository, but the default branch has no .spoolhq/ with a plan"
+    message = (
+        "The plan is no longer in the repository. To keep working with it on this machine: "
+        "spool project move-plan demo --to machine"
+    )
     assert errors(projects_dir) == [message]
     with pytest.raises(ProjectError, match=message):
         open_plan("demo", projects_dir=projects_dir).read_spec()
@@ -318,7 +306,7 @@ def test_each_setting_is_saved_where_it_belongs(
 
 
 def test_the_first_shared_setting_makes_the_file(git_repo: Path, projects_dir: Path) -> None:
-    make_repo_project(git_repo, projects_dir, {"features/F01.md": "later"})
+    make_repo_project(git_repo, projects_dir, {"TEMPLATE.md": "Ours.\n"})
     project = load(projects_dir)
     project.commands = Commands(test="just test")
     save_project(project, projects_dir=projects_dir)
@@ -346,7 +334,7 @@ def test_the_plan_does_not_move_with_a_save(
     before = snapshot(workspace, git_repo)
     project = load(projects_dir)
     project.plan = "machine"
-    with pytest.raises(PlanStays, match="Moving a plan into the repository, or out of it"):
+    with pytest.raises(PlanStays, match="spool project move-plan demo --to machine"):
         save_project(project, projects_dir=projects_dir)
     assert snapshot(workspace, git_repo) == before
 
@@ -360,7 +348,7 @@ def test_a_plan_on_the_machine_does_not_move_with_a_save(
     assert "\nplan:" not in (folder / "project.yaml").read_text(encoding="utf-8")
     project = load(projects_dir)
     project.plan = "repository"
-    with pytest.raises(PlanStays):
+    with pytest.raises(PlanStays, match="move-plan demo --to repository"):
         save_project(project, projects_dir=projects_dir)
     assert [path.name for path in list_workspaces(projects_dir)] == ["demo"]
 

@@ -22,6 +22,7 @@ from spoolhq.api.routers import (
     github,
     health,
     jobs,
+    moving,
     plan,
     projects,
     repos,
@@ -42,12 +43,14 @@ from spoolhq.core.auth import load_or_create_token
 from spoolhq.core.config import Settings, ensure_home, home_dir
 from spoolhq.services.creation import CreationJobs
 from spoolhq.services.deletion import Folders, delete_leftovers
+from spoolhq.services.moving import finish_open_moves
 from spoolhq.services.runloop import (
     Agents,
     DraftJobs,
     GitHubPoller,
     Integrator,
     PlanJobs,
+    PlanMoves,
     ProjectDeletions,
     RunLoop,
     publish_at_start,
@@ -74,7 +77,8 @@ def create_app(
     On startup the app finishes deletions a stopped daemon left behind, opens every
     workspace's run log and recovers the runs a previous
     daemon left active (``app.state.runs``), under a fresh ``daemon_instance`` unless
-    one is given; then it checks git, finishes or undoes interrupted integrations
+    one is given; then it checks git, finishes moves of a plan that were cut short
+    (``services/moving``), finishes or undoes interrupted integrations
     (``app.state.integration_recovery``), removes the worktrees those runs left behind
     (``app.state.worktree_recovery``), and starts the run loop (``app.state.runloop``)
     with ``agents`` (default: each project's ``agents.*`` backends) and
@@ -106,6 +110,8 @@ def create_app(
         app.state.runs = registry
         try:
             check_git()
+            # Before anything of the project runs, and before a recovery reads its plan.
+            finish_open_moves(settings.projects_dir, lambda name: registry.get(name).run_log)
             app.state.integration_recovery = recover_all_integrations(
                 settings.projects_dir, settings.worktrees_dir, registry
             )
@@ -159,6 +165,7 @@ def create_app(
                 tracker=app.state.tracker,
                 close_streams=app.state.streams.close_project,
             )
+            app.state.moves = PlanMoves(registry, settings.projects_dir, app.state.deletions)
             try:
                 yield
             finally:
@@ -191,6 +198,7 @@ def create_app(
         version,
         projects,
         deletion,
+        moving,
         repos,
         jobs,
         drafts,

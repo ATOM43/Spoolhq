@@ -31,12 +31,22 @@ Split off from T139, which got too big. Reading, editing, approving, done marks,
 
 Done when:
 
-- [ ] A project moves into its repository and back with one commit each, and keeps tickets, history and done marks, also in a fresh clone
-- [ ] Every ticket status, tracker references, comments, Windows line endings, drafts and a starter spec survive both moves
-- [ ] A stop after each step never loses the plan, and moving again finishes it with one commit
-- [ ] Every refusal leaves everything as before and says what to do
-- [ ] A ticket that was blocked before the move can be finished after it
-- [ ] Someone whose teammate moved the plan out gets it back on their machine
-- [ ] The app shows the question, the error and the result, or that part is filed as T160
-- [ ] The development variable is gone, and projects with their plan on the machine work as before
-- [ ] `just lint` and `just test` pass locally, and the work is pushed
+- [x] A project moves into its repository and back with one commit each, and keeps tickets, history and done marks, also in a fresh clone
+- [x] Every ticket status, tracker references, comments, Windows line endings, drafts and a starter spec survive both moves
+- [x] A stop after each step never loses the plan, and moving again finishes it with one commit
+- [x] Every refusal leaves everything as before and says what to do
+- [x] A ticket that was blocked before the move can be finished after it
+- [x] Someone whose teammate moved the plan out gets it back on their machine
+- [x] The app shows the question, the error and the result, or that part is filed as T160
+- [x] The development variable is gone, and projects with their plan on the machine work as before
+- [x] `just lint` and `just test` pass locally, and the work is pushed
+
+## Progress
+
+- **What changed.** `spool project move-plan <name> --to repository|machine` and the routes `GET` and `POST /api/projects/{name}/plan/move` move a plan, with one commit each way. The steps are in `services/moving/`, the text cut of `project.yaml` in `services/projects/cut.py`, the open move in `services/projects/open_move.py`. A project whose plan someone else moved out says how to keep it. `SPOOLHQ_DEV_REPO_PLAN` is gone.
+- **Size.** About 1,600 changed lines without tests and docs, so the app's part is [T160](T160-moving-the-plan-in-the-app.md). Its routes are here, because the CLI needs them.
+- **What a stop leaves.** Into the repository: after steps 1 to 3 the plan is on the machine and nothing is committed; after 4 and 5 the commit is there and the plan still counts on the machine; after 6 it counts in the repository, with leftover copies here. Back: after 1 and 2 the plan is in the repository, with copies here that count for nothing; after 3 it is on the machine and `.spoolhq/` is still in the repository; after 4 only the state files are left. Every time the project loads, nothing of it runs, and the same command or the daemon's next start finishes the move.
+- **Not the same bytes after there and back**, but the same values: see the list in [Moving the plan](../project-yaml.md#moving-the-plan).
+- **Tests.** A project with one of everything goes in and back, locally and with a remote; a stop after each step in both directions; an edit by the user and one by someone else after such a stop; each refusal with every file, branch and tag as before; a fresh clone; a teammate's project after the plan was moved out; a ticket that was blocked before the move, with a check that looks at every file. A real `spool` with a scratch home moved a generated project in and back without a difference.
+- **Not done.** No real project was moved yet; that is planned before T140.
+- **Decisions.** 930–939.

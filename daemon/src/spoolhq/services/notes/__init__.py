@@ -31,9 +31,11 @@ from spoolhq.services.notes.note import (
     parse_run_note,
 )
 from spoolhq.services.notes.supersede import mark_superseded, recorded_decisions
-from spoolhq.services.notes.write import NotesError, write_notes
+from spoolhq.services.notes.write import NO_ENTRIES, NotesError, bare_note, write_notes
 
 __all__ = [
+    "NO_ENTRIES",
+    "bare_note",
     "ARCHIVE",
     "END",
     "KEPT_IN_OWN_DIR",

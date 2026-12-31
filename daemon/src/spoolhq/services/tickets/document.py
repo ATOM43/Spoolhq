@@ -12,6 +12,7 @@ import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from io import StringIO
+from types import MappingProxyType
 from typing import Any
 
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
@@ -125,12 +126,16 @@ def same_but(one: str, other: str, keys: Collection[str]) -> bool:
 
 
 def update_frontmatter(
-    text: TicketText, changes: Mapping[str, Any], drop: Collection[str] = ()
+    text: TicketText,
+    changes: Mapping[str, Any],
+    drop: Collection[str] = (),
+    after: Mapping[str, Collection[str]] = MappingProxyType({}),
 ) -> str:
     """The frontmatter with ``changes`` applied and without the keys in ``drop``, rewriting
     only the changed keys' lines.
 
-    Keys not yet in the file are appended. If the result would not read back as the
+    Keys not yet in the file are appended, or put behind the last of the keys that ``after``
+    names for them. If the result would not read back as the
     intended values (for example a frontmatter written as one flow mapping), the whole
     frontmatter is re-rendered by ruamel instead, which still keeps comments.
     """
@@ -141,7 +146,7 @@ def update_frontmatter(
     expected = {**to_plain(text.doc), **to_plain(dict(changes))}
     expected = {key: value for key, value in expected.items() if key not in drop}
     try:
-        spliced = _splice(text, changes, drop)
+        spliced = _splice(text, changes, drop, after)
         if to_plain(loader().load(spliced)) == expected:
             return spliced
     except (YAMLError, ValueError):
@@ -159,7 +164,12 @@ def _is_gap(line: str, key_col: int) -> bool:
     return not stripped or (stripped.startswith("#") and _indent(line) <= key_col)
 
 
-def _splice(text: TicketText, changes: Mapping[str, Any], drop: Collection[str]) -> str:
+def _splice(
+    text: TicketText,
+    changes: Mapping[str, Any],
+    drop: Collection[str],
+    after: Mapping[str, Collection[str]],
+) -> str:
     doc = text.doc
     if not isinstance(doc, CommentedMap) or doc.fa.flow_style():
         raise ValueError("frontmatter is not a block mapping")
@@ -174,14 +184,17 @@ def _splice(text: TicketText, changes: Mapping[str, Any], drop: Collection[str])
         while end > start + 1 and _is_gap(lines[end - 1], doc.lc.key(key)[1]):
             end -= 1
         spans[key] = (start, end)
+    for key in changes:
+        if key not in doc and (ends := [spans[k][1] for k in after.get(key, ()) if k in doc]):
+            spans[key] = (max(ends), max(ends))
 
     # Replace from the bottom up so earlier line numbers stay valid.
-    present = sorted((key for key in [*changes, *drop] if key in doc), key=lambda k: -spans[k][0])
+    present = sorted((key for key in [*changes, *drop] if key in spans), key=lambda k: -spans[k][0])
     for key in present:
         start, end = spans[key]
         old = lines[start:end]
         lines[start:end] = [] if key in drop else _render_entry(text, key, changes[key], old)
-    added = [key for key in changes if key not in doc]
+    added = [key for key in changes if key not in spans]
     # The frontmatter always ends with a line break: the closing '---' is on its own line.
     for key in added:
         lines.extend(_render_entry(text, key, changes[key], []))

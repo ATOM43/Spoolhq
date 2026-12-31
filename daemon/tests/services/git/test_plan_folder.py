@@ -113,7 +113,8 @@ def test_without_a_plan_only_the_look_for_one_is_new(
     # What T157 added to these steps, beside the options.
     new = [c for c in seen if ".spoolhq" in c or {"--no-checkout", "read-tree"} & set(c)]
     assert [command[-5:] for command in new] == [
-        ["ls-tree", "--full-tree", "-d", wt.base_sha, ".spoolhq"]
+        ["ls-tree", "--full-tree", "-d", wt.base_sha, ".spoolhq"],
+        ["ls-tree", "--full-tree", "-d", "refs/heads/main", ".spoolhq"],
     ]
 
 

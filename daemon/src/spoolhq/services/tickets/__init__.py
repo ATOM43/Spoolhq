@@ -6,6 +6,7 @@ is described in ``docs/ticket-format.md``.
 """
 
 from spoolhq.services.tickets.checklist import parse_done_when, replace_item
+from spoolhq.services.tickets.done import with_done
 from spoolhq.services.tickets.editor import (
     ApprovedEdit,
     TicketEdit,
@@ -37,7 +38,13 @@ from spoolhq.services.tickets.model import (
     path_problems,
     unmatched_globs,
 )
-from spoolhq.services.tickets.state import DamagedState, TicketState, write_states
+from spoolhq.services.tickets.state import (
+    STATE_FILE,
+    DamagedState,
+    TicketState,
+    read_states,
+    write_states,
+)
 from spoolhq.services.tickets.store import (
     LOCAL_FIELDS,
     InvalidTicket,
@@ -55,12 +62,19 @@ from spoolhq.services.tickets.store import (
     project_run_data,
     read_ticket,
     render_approved,
+    render_on_machine,
     render_ticket,
     save_ticket,
     tickets_dir,
+    tickets_of,
 )
 
 __all__ = [
+    "read_states",
+    "STATE_FILE",
+    "render_on_machine",
+    "tickets_of",
+    "with_done",
     "ApprovedEdit",
     "DamagedState",
     "ALLOW_DELETIONS",

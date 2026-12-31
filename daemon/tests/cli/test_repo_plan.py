@@ -14,14 +14,13 @@ from typer.testing import CliRunner
 from spoolhq.cli import app
 from spoolhq.services.tickets import editor
 from tests.conftest import patch_module, run_git
-from tests.repo_plan import REPO_PLAN_ENV, commit_plan, make_repo_project, ticket_text
+from tests.repo_plan import commit_plan, make_repo_project, ticket_text
 
 runner = CliRunner()
 
 
 @pytest.fixture
-def workspace(git_repo: Path, projects_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv(REPO_PLAN_ENV, "1")
+def workspace(git_repo: Path, projects_dir: Path) -> Path:
     return make_repo_project(git_repo, projects_dir, {"tickets/T01-greet.md": ticket_text("T01")})
 
 

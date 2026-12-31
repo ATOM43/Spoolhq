@@ -136,4 +136,4 @@ The daemon refuses to start, with `SPOOLHQ_DEV_FAKE_RUNNER is for development on
 
 Tests build such a project with `tests/repo_plan.py`, which commits `.spoolhq/` with exact bytes and commits links without making one on disk, so they also run on Windows. Nothing of it runs before `confirm_now(projects_dir)` [confirms its commands](project-yaml.md#confirming-the-commands). `tests/api/test_nothing_runs_unseen.py` lists every API route and CLI command as one that starts something or one that doesn't: a new one fails it until it is sorted in.
 
-`SPOOLHQ_DEV_REPO_PLAN=1` lets a project with `plan: repository` load while its repository has no plan yet, so that a test can write the first one. It is for development only, until T159.
+A project with `plan: repository` needs a file of the plan in a commit before it loads; an empty `project.yaml` is enough. `tests/services/moving/conftest.py` has a project with one of everything that [a move](project-yaml.md#moving-the-plan) must keep, and `test_stops.py` there stops the move after each step.

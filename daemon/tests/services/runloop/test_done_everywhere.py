@@ -31,7 +31,7 @@ from tests.conftest import (
     set_identity,
     write_hook,
 )
-from tests.repo_plan import REPO_PLAN_ENV, SPEC, commit_plan, confirm_now, ticket_text
+from tests.repo_plan import SPEC, commit_plan, confirm_now, ticket_text
 from tests.services.runloop.conftest import Hooked, LoopFactory, ManualClock, Transcripts
 from tests.services.runloop.test_pull_requests import TOKEN, FakeGitHub
 from tests.services.runloop.test_repo_plan_run import open_project
@@ -112,9 +112,7 @@ def team(
     tmp_path: Path,
     make_loop: LoopFactory,
     transcripts: Transcripts,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> Team:
-    monkeypatch.setenv(REPO_PLAN_ENV, "1")
     commands = {"install": fake_tool_cmd("pass"), "test": fake_tool_cmd("pass")}
     plan: dict[str, str | bytes | None] = {
         "project.yaml": json.dumps({"commands": commands}),
@@ -157,13 +155,10 @@ def test_a_clone_shows_what_another_delivered(team: Team, left: str) -> None:
         assert {"T01", "T02", "T03"} <= set(ids)
 
 
-def test_an_opened_clone_delivers_after_the_confirmation(
-    team: Team, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """What ``spool init`` makes of a clone (T139), without the development variable."""
+def test_an_opened_clone_delivers_after_the_confirmation(team: Team) -> None:
+    """What ``spool init`` makes of a clone (T139)."""
     team.clone("a")
     team.deliver("a", "T01")
-    monkeypatch.delenv(REPO_PLAN_ENV)
     b = team.bare.parent / "b"
     git(team.bare.parent, "clone", "--quiet", team.bare.as_uri(), str(b))
     git(b, "config", f"url.{team.bare.as_posix()}.insteadOf", GITHUB_URL)

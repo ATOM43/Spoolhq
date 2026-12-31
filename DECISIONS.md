@@ -933,3 +933,13 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 927 · Whether the base commit has a plan is one read-only `git ls-tree` per new worktree, in every project · docs/decisions/git-github.md
 928 · The temporary worktree for SpoolHQ's own commits switches sparse checkout off, and adds with `--force` · docs/decisions/git-github.md
 929 · What is written to `.spoolhq/` in a worktree that hides it is removed with a warning, not sent back · docs/decisions/runloop.md
+930 · A move changes the place of the plan in one write of `project.yaml` · docs/decisions/projects-tickets.md
+931 · `project.yaml` is cut and joined line by line, and the values are compared · docs/decisions/projects-tickets.md
+932 · A comment that holds a local setting stays on this machine · docs/decisions/projects-tickets.md
+933 · A failed move out of the repository is taken back completely only by the call that started it · docs/decisions/projects-tickets.md
+934 · A plan that comes back unconfirmed stays unconfirmed · docs/decisions/projects-tickets.md
+935 · The state file keeps the tracker reference of a done ticket · docs/decisions/projects-tickets.md
+936 · A done ticket without a proof gets a tag only from the run log, else a note · docs/decisions/git-github.md
+937 · `merge_in` hides a plan that comes with the merge · docs/decisions/git-github.md
+938 · Files for SpoolHQ's own commits are named to git in a file, not on the command line · docs/decisions/git-github.md
+939 · Moving a plan holds the project like deleting it · docs/decisions/runloop.md

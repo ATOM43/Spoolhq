@@ -648,6 +648,116 @@
         }
       }
     },
+    "/api/projects/{name}/plan/move": {
+      "get": {
+        "summary": "Get Plan Move",
+        "description": "What moving the plan there would commit, and why it can't be done now.",
+        "operationId": "get_plan_move_api_projects__name__plan_move_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "machine",
+                "repository"
+              ],
+              "type": "string",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Move Plan",
+        "description": "Move the plan, or finish a move that was cut short; 409 with the reason, and the plan\nwhere it was, when it can't be done.",
+        "operationId": "move_plan_api_projects__name__plan_move_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovePlan"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/repos/inspect": {
       "post": {
         "summary": "Inspect",
@@ -7807,6 +7917,86 @@
         ],
         "title": "ModelSuggestions",
         "description": "``GET /api/projects/{name}/agents/models``: suggestions, never a whitelist."
+      },
+      "MovePlan": {
+        "properties": {
+          "to": {
+            "type": "string",
+            "enum": [
+              "machine",
+              "repository"
+            ],
+            "title": "To"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "to"
+        ],
+        "title": "MovePlan"
+      },
+      "MoveView": {
+        "properties": {
+          "to": {
+            "type": "string",
+            "enum": [
+              "machine",
+              "repository"
+            ],
+            "title": "To"
+          },
+          "now": {
+            "type": "string",
+            "enum": [
+              "machine",
+              "repository"
+            ],
+            "title": "Now"
+          },
+          "opened": {
+            "type": "boolean",
+            "title": "Opened"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "tickets": {
+            "type": "integer",
+            "title": "Tickets"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "to",
+          "now",
+          "opened",
+          "files",
+          "tickets",
+          "question",
+          "problem"
+        ],
+        "title": "MoveView",
+        "description": "What moving the plan would do."
       },
       "NewTicket": {
         "properties": {

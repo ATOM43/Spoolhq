@@ -31,6 +31,12 @@ uv run --directory daemon spool init theirs --repo ~/code/theirs
 uv run --directory daemon spool project confirm theirs   # shows every command, then asks
 ```
 
+Your own plan starts on this machine. One command [moves it](docs/project-yaml.md#moving-the-plan) into the repository, for everyone who can read that, and another takes it back:
+
+```sh
+uv run --directory daemon spool project move-plan my-app --to repository   # says what it commits, then asks
+```
+
 Or generate a new repository from a template that already passes its own gates, so the plan starts at the real work ([templates](docs/templates.md)):
 
 ```sh

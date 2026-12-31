@@ -1,0 +1,121 @@
+"""Moving a plan through the daemon: the routes, and that nothing else works meanwhile."""
+
+import threading
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from spoolhq.services.moving import move_plan
+from spoolhq.services.projects import plan_in
+from spoolhq.services.runloop import RunLoopError, planning
+from spoolhq.services.runloop import moving as plan_moves
+from tests.api.test_deletion import app_client, auth, delete, state, stop_agent
+from tests.conftest import run_git, set_identity
+
+__all__ = ["app_client", "stop_agent"]  # fixtures
+
+pytestmark = pytest.mark.integration
+URL = "/api/projects/demo"
+MOVE = f"{URL}/plan/move"
+INTO = {"to": "repository"}
+
+
+def message(answer: Any) -> str:
+    assert answer.status_code == 409, answer.text
+    return str(answer.json()["error"]["message"])
+
+
+def test_the_routes_need_the_token_a_project_and_a_place(
+    app_client: TestClient, token: str
+) -> None:
+    assert app_client.get(MOVE, params=INTO).status_code == 401
+    assert app_client.post(MOVE, json=INTO).status_code == 401
+    other = "/api/projects/other/plan/move"
+    assert app_client.get(other, params=INTO, headers=auth(token)).status_code == 404
+    assert app_client.post(other, json=INTO, headers=auth(token)).status_code == 404
+    assert app_client.post(MOVE, json={"to": "moon"}, headers=auth(token)).status_code == 422
+
+
+def test_it_asks_moves_and_moves_back(
+    app_client: TestClient, token: str, run_project: Path, git_repo: Path
+) -> None:
+    set_identity(git_repo)
+    asked = app_client.get(MOVE, params=INTO, headers=auth(token)).json()
+    assert (asked["now"], asked["to"], asked["problem"]) == ("machine", "repository", None)
+    assert asked["question"].startswith("SpoolHQ commits the plan to main: ")
+    assert ".spoolhq/project.yaml" in asked["files"] and asked["tickets"] > 0
+    before = app_client.get(f"{URL}/tickets", headers=auth(token)).json()
+
+    assert app_client.post(MOVE, json=INTO, headers=auth(token)).status_code == 204
+    assert plan_in(run_project).in_repository
+    assert app_client.get(f"{URL}/tickets", headers=auth(token)).json()["tickets"][0]["id"]
+    problem = app_client.get(MOVE, params=INTO, headers=auth(token)).json()["problem"]
+    assert problem == "The plan of 'demo' is already in the repository"
+    assert message(app_client.post(MOVE, json=INTO, headers=auth(token))) == problem
+
+    assert app_client.post(MOVE, json={"to": "machine"}, headers=auth(token)).status_code == 204
+    assert app_client.get(f"{URL}/tickets", headers=auth(token)).json() == before
+    assert not state(app_client).runs.held("demo")
+
+
+@pytest.mark.parametrize(
+    ("path", "body", "why"),
+    [
+        ("run/next", None, "Cancel the run first"),
+        ("plan/generate", None, "Cancel planning first"),
+        ("tickets/draft", {"request": "more"}, "Wait until drafting the ticket is finished"),
+    ],
+)
+def test_work_that_is_going_on_refuses_it(
+    app_client: TestClient, token: str, path: str, body: Any, why: str, run_project: Path
+) -> None:
+    app_client.post(f"{URL}/{path}", json=body, headers=auth(token)).raise_for_status()
+    assert app_client.get(MOVE, params=INTO, headers=auth(token)).json()["problem"] == why
+    assert message(app_client.post(MOVE, json=INTO, headers=auth(token))) == why
+    assert not plan_in(run_project).in_repository
+    assert not state(app_client).runs.held("demo")
+
+
+def test_nothing_starts_during_a_move(
+    app_client: TestClient,
+    token: str,
+    git_repo: Path,
+    run_project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    set_identity(git_repo)
+    inside, go_on = threading.Event(), threading.Event()
+
+    def slow(*args: Any, **more: Any) -> None:
+        inside.set()
+        assert go_on.wait(30)
+        move_plan(*args, **more)
+
+    monkeypatch.setattr(plan_moves, "move_plan", slow)
+    monkeypatch.setattr(planning, "cases_to_write", lambda *args, **kwargs: ["T07"])
+    codes: list[int] = []
+
+    def move() -> None:
+        codes.append(app_client.post(MOVE, json=INTO, headers=auth(token)).status_code)
+
+    thread = threading.Thread(target=move)
+    thread.start()
+    try:
+        assert inside.wait(30)
+        for path, body in (("run/next", None), ("plan/generate", None), ("tickets/draft", {})):
+            body = {"request": "more"} if body == {} else body
+            refused = app_client.post(f"{URL}/{path}", json=body, headers=auth(token))
+            assert "the plan is being moved" in message(refused)
+        assert "the plan is being moved" in message(delete(app_client, token))
+        assert "the plan is being moved" in message(
+            app_client.post(MOVE, json=INTO, headers=auth(token))
+        )
+        with pytest.raises(RunLoopError, match="the plan is being moved"):
+            state(app_client).plans._start_cases("demo", run_project, ("T07",))
+    finally:
+        go_on.set()
+        thread.join(30)
+    assert codes == [204] and plan_in(run_project).in_repository
+    assert run_git(git_repo, "log", "-1", "--format=%s", "main").startswith("docs: move SpoolHQ's")

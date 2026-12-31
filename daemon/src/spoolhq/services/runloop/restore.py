@@ -71,8 +71,8 @@ def take_next(loop: "RunLoop", project: str) -> None:
     active run: no thread, and its timer scheduled when it has a ``reset_at``."""
     loop.timer.cancel(project)
     loop._active.pop(project, None)
-    if loop._registry.held(project):
-        logger.warning("not restoring a run: being deleted", extra={"project": project})
+    if why := loop._registry.why_held(project):
+        logger.warning("not restoring a run: %s", why, extra={"project": project})
         return
     try:
         runs = waiting(loop, project, loop._registry.get(project).run_log)

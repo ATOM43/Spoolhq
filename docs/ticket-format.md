@@ -168,6 +168,7 @@ With [`plan: repository`](project-yaml.md#a-plan-in-the-repository-two-files), a
 - [Approving the plan](planner.md#approving-a-plan-in-the-repository) commits the drafts and makes them `ready`; a single draft can't be set to `ready`.
 - Editing an approved ticket, in the app or with `spool tickets edit`, is one commit, `docs: edit T04`, also while another ticket runs. A ticket that runs or waits for approval is locked, as always. A new status or tracker reference goes only to the state file; an edit that changes both commits first.
 - Back to `draft` is refused: `T04 is approved and in the repository; edit it instead`.
+- [Moving the plan](project-yaml.md#moving-the-plan) takes both fields out of the approved tickets, and puts them back on the way to the machine: `status` behind `depends_on`, `tracker_ref` at the end. A done ticket keeps its tracker reference in the state file.
 - What can refuse the commit is in [Changing the plan](project-yaml.md#changing-the-plan).
 
 ## Commands

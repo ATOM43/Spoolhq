@@ -16,9 +16,11 @@ from pathlib import Path
 from typing import Any
 
 from spoolhq.services.projects import two_files, yaml_io
-from spoolhq.services.projects.errors import NotConfirmed, ProjectError
+from spoolhq.services.projects.errors import FILE_NAME, NotConfirmed, ProjectError
 from spoolhq.services.projects.folders import SETUP_NAME
+from spoolhq.services.projects.model import LOCAL_KEYS
 from spoolhq.services.projects.plan import Plan
+from spoolhq.services.projects.two_files import without
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +30,9 @@ CHANGED_AGAIN = "The repository has other values by now. Check the new ones"
 _HIDDEN = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"}
 """Categories of characters that can't be seen, or that change how others are shown."""
 _BLANK_LETTERS = "\u115f\u1160\u2800\u3164\uffa0"
+CHECK_FIRST = ".spoolhq/check-first"
+"""This file is there while a plan on this machine still has values that came from a repository
+and that nobody confirmed (T159)."""
 Values = dict[str, Any]
 
 
@@ -63,8 +68,12 @@ def visible(text: str) -> str:
 def _setup(plan: Plan) -> Any:
     """The content of ``setup.json``: as data, or as text when it isn't JSON."""
     try:
-        data = plan.committed.read(SETUP_NAME) if plan.committed is not None else None
-    except ProjectError:  # refused, so no ticket gets rules from it either
+        if plan.committed is None:
+            path = plan.run_data / ".spoolhq" / SETUP_NAME
+            data = path.read_bytes() if path.exists() else None
+        else:
+            data = plan.committed.read(SETUP_NAME)
+    except (OSError, ProjectError):  # refused, so no ticket gets rules from it either
         return None
     try:
         return None if data is None else json.loads(data)
@@ -75,7 +84,11 @@ def _setup(plan: Plan) -> Any:
 def values_of(name: str, plan: Plan) -> Values:
     """What is confirmed: the values that take effect, defaults included. ProjectError when
     the shared settings don't load."""
-    settings = two_files.shared_settings(name, plan).model_dump(mode="json")
+    if plan.in_repository:
+        settings = two_files.shared_settings(name, plan).model_dump(mode="json")
+    else:
+        data = without(yaml_io.to_plain(yaml_io.read(plan.run_data / FILE_NAME)), LOCAL_KEYS)
+        settings = two_files.on_their_own(name, plan, data).model_dump(mode="json")
     settings["gates"].pop("sandbox")  # this machine's own
     return {**{key: settings[key] for key in SECTIONS}, SETUP_NAME: _setup(plan)}
 
@@ -111,9 +124,15 @@ def is_confirmed(name: str, plan: Plan) -> bool:
     return _same(values_of(name, plan), confirmed_values(plan.run_data))
 
 
+def _has_to_be(plan: Plan) -> bool:
+    """Whether the values may be someone else's. On this machine they are the user's own,
+    unless they came with a plan that was moved here unconfirmed."""
+    return plan.in_repository or (plan.run_data / CHECK_FIRST).exists()
+
+
 def check_confirmed(name: str, plan: Plan) -> None:
     """NotConfirmed unless what ``plan``'s commit says is what the user confirmed."""
-    if plan.in_repository and not is_confirmed(name, plan):
+    if _has_to_be(plan) and not is_confirmed(name, plan):
         raise NotConfirmed
 
 
@@ -135,7 +154,7 @@ def _text(value: Any) -> str:
 
 def unconfirmed(name: str, plan: Plan) -> Unconfirmed | None:
     """What the user has to check before anything runs; None when there is nothing."""
-    if not plan.in_repository:
+    if not _has_to_be(plan):
         return None
     now, before = values_of(name, plan), confirmed_values(plan.run_data)
     if _same(now, before):
@@ -152,12 +171,14 @@ def unconfirmed(name: str, plan: Plan) -> Unconfirmed | None:
 def confirm(name: str, plan: Plan, shown: str) -> None:
     """Confirm the values whose hash is ``shown``, what the user was shown. ProjectError when
     the repository has others by now."""
-    if not plan.in_repository:
+    if not _has_to_be(plan):
         raise ProjectError(f"the plan of {name!r} is on this machine; there is nothing to confirm")
     values = values_of(name, plan)
     if hash_of(values) != shown:
         raise ProjectError(CHANGED_AGAIN)
     _write(plan.run_data, values)
+    if not plan.in_repository:
+        (plan.run_data / CHECK_FIRST).unlink()
 
 
 def confirm_own_change(name: str, plan: Plan) -> None:

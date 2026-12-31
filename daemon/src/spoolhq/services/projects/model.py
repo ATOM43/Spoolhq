@@ -4,7 +4,6 @@ Every model forbids unknown keys, so a typo is an error rather than a silently i
 setting. Validation also checks the repository on disk (read-only git calls).
 """
 
-import os
 import re
 from pathlib import Path
 from typing import Annotated, Literal
@@ -38,7 +37,6 @@ from spoolhq.services.git import (
 from spoolhq.services.projects.agent_settings import (
     Agents,
 )
-from spoolhq.services.projects.errors import PLAN_DIR
 from spoolhq.services.projects.run_settings import RunSettings
 from spoolhq.services.projects.sandbox_settings import SandboxSettings
 
@@ -366,15 +364,6 @@ LOCAL_KEYS = (
 )
 """The settings that stay in the workspace's ``project.yaml``: they name something on this
 machine, loosen its safety or send data somewhere. A new setting goes into one of the two."""
-
-REPO_PLAN_ENV = "SPOOLHQ_DEV_REPO_PLAN"
-NO_REPO_PLAN = f"plan: repository, but the default branch has no {PLAN_DIR}/ with a plan"
-
-
-def repo_plan_allowed() -> bool:
-    """For development only, until a plan can be moved (T159): whether a project may start
-    with nothing in the repository."""
-    return os.environ.get(REPO_PLAN_ENV) == "1"
 
 
 class Project(_Strict):

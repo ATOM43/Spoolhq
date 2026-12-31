@@ -61,6 +61,7 @@ from spoolhq.services.runloop.model import (
     RunContext,
     RunLoopError,
 )
+from spoolhq.services.runloop.moving import PlanMoves
 from spoolhq.services.runloop.pages import due_ui, page_markers
 from spoolhq.services.runloop.planning import PlanJobs, PlanRun
 from spoolhq.services.runloop.policy import (
@@ -166,6 +167,7 @@ __all__ = [
     "save_ui_text",
     "PlanRun",
     "PolicyDecision",
+    "PlanMoves",
     "ProjectDeletions",
     "Resolution",
     "ResumeTimer",

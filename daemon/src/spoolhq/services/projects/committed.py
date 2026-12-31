@@ -65,6 +65,10 @@ class CommittedPlan:
         whole = [path for path in sorted(self.refused) if "/" not in path and path not in EXTRAS]
         return [self._problem(path) for path in whole]
 
+    def refusals(self) -> list[str]:
+        """Every file of the plan that SpoolHQ doesn't read, and why."""
+        return [self._problem(path) for path in sorted(self.refused)]
+
     def ticket_names(self) -> list[str]:
         """Every file in ``tickets/``, refused ones too."""
         prefix = f"{TICKETS_DIR}/"

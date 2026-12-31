@@ -44,30 +44,38 @@ class ProjectDeletions:
         self._creation, self._github, self._tracker = creation, github, tracker
         self._close_streams = close_streams
 
-    def _refuse_busy(self, project: str) -> None:
+    def settle(self, project: str) -> None:
+        """Wait for what works in a held project without the locks that ``busy`` checks, and
+        may start a run there."""
+        self._github.forget(project)
+        self._tracker.forget(project)
+
+    def busy(self, project: str) -> str | None:
+        """What to do about the work that is going on in a project, if there is any."""
         if self._loop.active(project):
-            raise DeletionRefused("Cancel the run first")
+            return "Cancel the run first"
         if self._plans.planning(project):
-            raise DeletionRefused("Cancel planning first")
+            return "Cancel planning first"
         for busy, what in (
             (self._plans.writing_cases(project), "writing the acceptance cases"),
             (self._drafts.drafting(project), "drafting the ticket"),
             (self._creation.running(project) is not None, "creating the project"),
         ):
             if busy:
-                raise DeletionRefused(f"Wait until {what} is finished")
+                return f"Wait until {what} is finished"
+        return None
 
     def delete(
         self, project: str, *, delete_repo: bool = False, confirm_name: str | None = None
     ) -> Deleted:
         """Delete ``project``; DeletionRefused, with nothing changed, if it can't be now."""
         if not self._registry.hold(project):
-            raise DeletionRefused("The project is already being deleted")
+            why = self._registry.why_held(project)
+            raise DeletionRefused(f"The project can't be deleted now: {why}")
         try:
-            # Both work without the locks checked next, and either may start a run.
-            self._github.forget(project)
-            self._tracker.forget(project)
-            self._refuse_busy(project)
+            self.settle(project)
+            if what := self.busy(project):
+                raise DeletionRefused(what)
             if delete_repo:
                 check_repo(project, self.folders, confirm_name)
 

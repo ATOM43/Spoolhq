@@ -122,8 +122,17 @@ def shared_settings(name: str, plan: Plan) -> Project:
     data, problems = _shared(name, plan)
     if problems:
         raise ProjectValidationError(problems)
-    context = {SKIP_REPO_CONTEXT: True}
-    return Project.model_validate({**_stand_ins(name, plan), **data}, context=context)
+    return on_their_own(name, plan, data)
+
+
+def on_their_own(name: str, plan: Plan, shared: Mapping[str, Any]) -> Project:
+    """The project that only ``shared``, the shared settings, describe."""
+    try:
+        return Project.model_validate(
+            {**_stand_ins(name, plan), **shared}, context={SKIP_REPO_CONTEXT: True}
+        )
+    except ValidationError as exc:
+        raise ProjectValidationError(format_errors(exc, Project)) from exc
 
 
 def shared_problems(name: str, plan: Plan) -> list[str]:

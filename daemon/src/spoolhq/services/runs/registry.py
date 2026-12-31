@@ -30,8 +30,10 @@ class RunRegistry:
         self._clock = clock
         self._workspaces: dict[str, WorkspaceRuns] = {}
         self._lock = threading.Lock()
-        self._deleting: dict[str, bool] = {}
-        """The projects being deleted; True once their run log is gone."""
+        self._held: dict[str, str] = {}
+        """The projects in which nothing may start, and why."""
+        self._gone: set[str] = set()
+        """The held ones whose run log is closed for good."""
 
     @classmethod
     def start(
@@ -96,7 +98,7 @@ class RunRegistry:
         """The workspace's run log, opened (and recovered) now if the project was created
         after the daemon started. Raises RunLogError if it can't be opened."""
         with self._lock:
-            if self._deleting.get(workspace.name):
+            if workspace.name in self._gone:
                 raise RunLogError(f"{workspace.name!r} is being deleted")
             if workspace.name not in self._workspaces:
                 self._open(workspace, self._clock)
@@ -115,35 +117,40 @@ class RunRegistry:
         except KeyError:
             raise KeyError(f"no run log for project {project!r}") from None
 
-    # Deleting a project: ``hold`` it, so nothing new starts, ``drop`` its run log, ``release``.
+    # Deleting a project, or moving its plan: ``hold`` it, so nothing new starts, when it is
+    # deleted ``drop`` its run log, ``release``.
 
-    def hold(self, project: str) -> bool:
-        """Mark ``project`` as being deleted; False if it is already."""
+    def hold(self, project: str, why: str = "it is being deleted") -> bool:
+        """Let nothing new start in ``project``, for ``why``; False if it is held already."""
         with self._lock:
-            if project in self._deleting:
+            if project in self._held:
                 return False
-            self._deleting[project] = False
+            self._held[project] = why
             return True
 
+    def why_held(self, project: str) -> str | None:
+        return self._held.get(project)
+
     def held(self, project: str) -> bool:
-        """``project`` is being deleted: start nothing in it."""
-        return project in self._deleting
+        """``project`` is being deleted, or its plan moved: start nothing in it."""
+        return project in self._held
 
     def gone(self, project: str) -> bool:
         """``project`` is being deleted and has no run log any more: act as if it's gone."""
-        return self._deleting.get(project, False)
+        return project in self._gone
 
     def drop(self, project: str) -> None:
         """Close a held project's run log; ``open`` refuses it until ``release``."""
         with self._lock:
-            self._deleting[project] = True
+            self._gone.add(project)
             entry = self._workspaces.pop(project, None)
         if entry is not None:
             entry.run_log.close()
 
     def release(self, project: str) -> None:
         with self._lock:
-            self._deleting.pop(project, None)
+            self._held.pop(project, None)
+            self._gone.discard(project)
 
     def close(self) -> None:
         workspaces, self._workspaces = self._workspaces, {}

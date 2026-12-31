@@ -20,10 +20,11 @@ def active_message(project: str, detail: str) -> str:
 
 
 def refuse_deleted(registry: RunRegistry, project: str, projects_dir: Path) -> None:
-    """RunLoopError once ``project`` is being deleted, or is gone. Whatever starts work calls
-    it under the lock it records that work with, which the deletion takes to look for it."""
-    if registry.held(project):
-        raise RunLoopError(f"'{project}' is being deleted")
+    """RunLoopError once ``project`` is held (``RunRegistry.hold``), or is gone. Whatever
+    starts work calls it under the lock it records that work with, which the deletion takes
+    to look for it."""
+    if why := registry.why_held(project):
+        raise RunLoopError(f"Nothing can start in '{project}': {why}")
     if not run_data_dir(project, projects_dir).is_dir():
         raise NotFoundError(f"no project '{project}'")
 

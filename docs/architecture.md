@@ -78,6 +78,8 @@ A plan usually lies in the workspace, as above. With `plan: repository` (see [pr
 
 Everything that changes such a plan calls `change_plan` in `services/projects/change.py`: it works the change out for the branch's newest commit, reads the result back and commits it with `services/git`. Approving puts its parts together in `services/planner/approval_commit.py`.
 
+Moving a plan from one place to the other is `services/moving/`: the steps of each direction in `into.py` and `back.py`, the workspace's files in `files.py`, the proof of done tickets in `proof.py`, and `project.yaml` cut in two and joined in `services/projects/cut.py`. `services/runloop/moving.py` keeps the daemon from starting anything meanwhile.
+
 Code that runs something of a project, or starts an agent for it, gets its settings from `settings_to_run`, never from `load_project`: it refuses while the commands of a plan in the repository aren't [confirmed](project-yaml.md#confirming-the-commands) (`services/projects/confirmed.py`).
 
 `spool init <name> --repo <path>` creates it, or [opens](project-yaml.md#opening-a-repository-that-has-a-plan) a repository that has a plan; `spool project validate <name>` checks it and `spool project confirm <name>` confirms its commands. The `project.yaml` format and its error messages are in [project-yaml.md](project-yaml.md).

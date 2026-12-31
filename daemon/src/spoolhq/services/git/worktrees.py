@@ -24,9 +24,11 @@ from spoolhq.services.git.repo import (
     default_branch_sha,
     ensure_clean,
     ensure_no_operation_in_progress,
+    has_plan,
+    uses_sparse_checkout,
 )
 from spoolhq.services.git.runner import GitError, GitResult, command_error, run_git
-from spoolhq.services.git.sparse import PLAN_DIR, write_patterns
+from spoolhq.services.git.sparse import write_patterns
 
 logger = logging.getLogger(__name__)
 
@@ -266,9 +268,9 @@ class WorktreeManager:
         self._clear_stale_branch(ticket_id, branch, entries)
 
         self.project_root.mkdir(parents=True, exist_ok=True)
-        plan = self._git("ls-tree", "--full-tree", "-d", base_sha, PLAN_DIR).check().stdout
-        own_sparse = bool(plan) and self._uses_sparse_checkout()
-        hide = bool(plan) and not own_sparse
+        plan = has_plan(self.repo, base_sha)
+        own_sparse = plan and uses_sparse_checkout(self.repo)
+        hide = plan and not own_sparse
         options = ["--no-checkout"] if hide else []
         added = self._git("worktree", "add", *options, "-b", branch, str(path), base_sha)
         if added.returncode != 0:
@@ -284,10 +286,6 @@ class WorktreeManager:
             raise
         self._log("created worktree", ticket_id, path=str(path), branch=branch, run_id=run)
         return Worktree(ticket_id, branch, path, base_sha, run, plan_stays=own_sparse)
-
-    def _uses_sparse_checkout(self) -> bool:
-        found = self._git("config", "--type=bool", "--get", "core.sparseCheckout")
-        return found.stdout.strip() == "true"
 
     def _clear_stale_branch(
         self, ticket_id: str, branch: str, entries: list[RegisteredWorktree]

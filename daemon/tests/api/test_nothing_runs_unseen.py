@@ -60,6 +60,7 @@ QUIET = {
     f"PUT {P}/settings",
     f"PUT {P}/spec",
     f"POST {P}/delete",
+    f"POST {P}/plan/move",  # commits; the daemon's start only finishes it
     "POST /api/jobs/{job_id}/cancel",
     "POST /api/jobs/{job_id}/dismiss",
     f"POST {P}/tickets/draft/{{job_id}}/cancel",
@@ -110,6 +111,7 @@ THROUGH_THE_DAEMON = (
 )
 QUIET_COMMANDS = set(
     "agents,serve,egress-probe,version,init,project validate,project confirm,project delete,"
+    "project move-plan,"
     "tickets list,tickets show,tickets new,tickets edit,tickets set-status,plan check,plan next,"
     "plan summary,plan show,plan approve,prompt show,runs list,runs show,run pause,run cancel,"
     "run discard,run follow-ups,run kept,run status,coverage reset,worktrees list,templates list,"

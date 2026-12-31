@@ -30,7 +30,7 @@ from tests.conftest import (
     run_git,
     set_identity,
 )
-from tests.repo_plan import REPO_PLAN_ENV, SPEC, confirm_now, local_settings, write_local
+from tests.repo_plan import SPEC, commit_plan, confirm_now, local_settings, write_local
 from tests.services.runloop.conftest import Hooked, LoopFactory, ManualClock, Transcripts
 from tests.services.runloop.test_plan_beside import planned
 
@@ -57,10 +57,9 @@ def planned_project(
     home: Path,
     tmp_path: Path,
     registry: RunRegistry,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> Path | None:
     """``hello``: settings, spec and plan made and approved. The bare repository, if any."""
-    monkeypatch.setenv(REPO_PLAN_ENV, "1")
+    commit_plan(repo, {"project.yaml": ""})
     bare = make_github_remote(repo, tmp_path / "remote.git") if request.param else None
     open_project("hello", repo, projects_dir, request.param)
     settings = load_project("hello", projects_dir=projects_dir)
@@ -80,7 +79,7 @@ def planned_project(
     )
     assert result.error is None, result.error
     assert approve_plan("hello", projects_dir=projects_dir) == ("T01", "T02")
-    assert subjects(repo) == ["docs: approve T01, T02", "docs: edit the shared settings"]
+    assert subjects(repo) == ["docs: approve T01, T02", "docs: edit the shared settings", "plan"]
     return bare
 
 

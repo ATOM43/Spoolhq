@@ -199,6 +199,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{name}/plan/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Plan Move
+         * @description What moving the plan there would commit, and why it can't be done now.
+         */
+        get: operations["get_plan_move_api_projects__name__plan_move_get"];
+        put?: never;
+        /**
+         * Move Plan
+         * @description Move the plan, or finish a move that was cut short; 409 with the reason, and the plan
+         *     where it was, when it can't be done.
+         */
+        post: operations["move_plan_api_projects__name__plan_move_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/repos/inspect": {
         parameters: {
             query?: never;
@@ -2518,6 +2543,40 @@ export interface components {
             /** Reason */
             reason: string | null;
         };
+        /** MovePlan */
+        MovePlan: {
+            /**
+             * To
+             * @enum {string}
+             */
+            to: "machine" | "repository";
+        };
+        /**
+         * MoveView
+         * @description What moving the plan would do.
+         */
+        MoveView: {
+            /**
+             * To
+             * @enum {string}
+             */
+            to: "machine" | "repository";
+            /**
+             * Now
+             * @enum {string}
+             */
+            now: "machine" | "repository";
+            /** Opened */
+            opened: boolean;
+            /** Files */
+            files: string[];
+            /** Tickets */
+            tickets: number;
+            /** Question */
+            question: string;
+            /** Problem */
+            problem: string | null;
+        };
         /**
          * NewTicket
          * @description What the Add ticket form and ``spool tickets new`` send. No id: the daemon
@@ -4384,6 +4443,74 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ProjectDeleted"];
                 };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_plan_move_api_projects__name__plan_move_get: {
+        parameters: {
+            query: {
+                to: "machine" | "repository";
+            };
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoveView"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    move_plan_api_projects__name__plan_move_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MovePlan"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description An error. */
             default: {

@@ -225,7 +225,7 @@ The list is `SHARED_KEYS` and `LOCAL_KEYS` in `services/projects/model.py`; a te
 - A key in the wrong file is an error, never ignored: `.spoolhq/project.yaml: agents: belongs only on this machine`, or `project.yaml: limits: belongs in the repository's .spoolhq/project.yaml`. The problems of both files are listed together.
 - The shared file and `CONTEXT.md` are read from the commit at the tip of `default_branch`. An uncommitted edit, another checked-out branch or an agent's worktree changes nothing. Without a file, its defaults hold.
 - The texts are untrusted. A link, a submodule, a file over 1 MB and text that isn't UTF-8 are refused with their path, for example `.spoolhq/CONTEXT.md: is a link, and links are not followed`. A `.spoolhq/` with more than 2,000 files or 50 MB, files that SpoolHQ doesn't read included, is refused as a whole before any content is read: `.spoolhq/: has 2,001 files, at most 2,000`. The shared file may not use YAML aliases.
-- Saving puts each setting where it belongs: the local ones in the workspace's file, the shared ones in one commit, `docs: edit the shared settings`. The shared ones go first, and if they can't be committed, nothing is saved. Comments, key order and line endings of the shared file stay. `plan` itself can't be changed yet: "Moving a plan into the repository, or out of it, isn't supported yet".
+- Saving puts each setting where it belongs: the local ones in the workspace's file, the shared ones in one commit, `docs: edit the shared settings`. The shared ones go first, and if they can't be committed, nothing is saved. Comments, key order and line endings of the shared file stay. `plan` itself doesn't change with a save; [moving the plan](#moving-the-plan) does that.
 - The spec is a draft in the workspace's `CONTEXT.md` until the first approval commits it. After that, saving it is one commit, `docs: edit the spec`.
 - `TEMPLATE.md` and `setup.json` are read from `.spoolhq/` too, under the same rules. A damaged one stops only what needs it: a damaged `setup.json` gives no ticket special rules.
 - How a change is committed, and what refuses it, is in [Changing the plan](#changing-the-plan).
@@ -258,6 +258,20 @@ Every change to `.spoolhq/` goes through one function, `change_plan` in `service
 - **The message** is one of `docs: approve T04 to T09`, `docs: edit T04`, `docs: edit the spec` and `docs: edit the shared settings`. It never holds text from a ticket, the spec or a setting.
 
 Agents [can't change the folder](run-loop.md#the-plan-in-the-repository), in any project.
+
+### Moving the plan
+
+`spool project move-plan <name> --to repository` puts the plan of a project into its repository, and `--to machine` takes it back. It shows the files, says what the commit does and who can read it, and asks; `--yes` skips the question. It works with and without a running daemon.
+
+- **Into the repository** is one commit, `docs: move SpoolHQ's plan into the repository`: the approved tickets without their status and tracker reference, the spec unless it is the starter text, the shared settings, `TEMPLATE.md` and `setup.json`. Drafts, a starter spec and every local setting stay on this machine; so does a comment that holds a local setting, like `# agents:`. Your commands stay confirmed.
+- **Done tickets keep their proof.** One without a tag or a note in the branch's history gets its tag, if the run log knows its commit, or a progress note: "Finished before the plan moved into the repository on 2027-01-02".
+- **Back to the machine** is one commit, `docs: move SpoolHQ's plan out of the repository`, that removes everything in `.spoolhq/`. Status and tracker references go back into the tickets.
+- **It is refused**, with nothing changed and what to do about it, while a run, planning or drafting is going on, when a ticket is `running` or `awaiting_approval`, when a file of the plan can't be read, when the checkout isn't clean, when the remote can't be reached or refuses the push, when the repository already has a `.spoolhq/`, and when your own draft of the spec would be overwritten. Nothing starts in the project while the plan moves.
+- **If it is cut short**, the project loads and nothing of it runs: `The move of the plan isn't finished. Move it again first: …`. The daemon finishes it when it starts, and so does the same command. What you edited since then is committed on top, as `docs: edit SpoolHQ's plan`. A file that someone else changed stops the move and is named.
+- **A copy** of the plan as it was before the last move is in `<workspace>/.spoolhq/before-move/`.
+- **When someone else moved it out**, the project says so: `The plan is no longer in the repository. To keep working with it on this machine: spool project move-plan <name> --to machine`. That takes the plan from the last commit that had it and commits nothing. Commands you hadn't confirmed still ask first.
+- **After there and back** the files are the same, byte for byte, with these exceptions, whose values stay the same: quotes and comments on the `status` and `tracker_ref` lines, and the place of such a line where SpoolHQ wouldn't write it; the order of settings that aren't in SpoolHQ's order; `plan: machine` when it was written out; the place of a comment that holds a local setting; and line endings, if the repository's git settings change them. Settings in one `{...}` are written anew, and with YAML aliases the comments of the shared ones are lost.
+- **If your CI checks or formats every file**, exclude `.spoolhq/` there. A ticket's worktree [doesn't show it](run-loop.md#the-plan-in-the-repository).
 
 ## How the file is read and written
 

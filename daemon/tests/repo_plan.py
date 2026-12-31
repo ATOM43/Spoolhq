@@ -5,13 +5,12 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from spoolhq.services.projects import confirm, init_project, open_plan, unconfirmed
+from spoolhq.services.projects import Plan, confirm, init_project, open_plan, unconfirmed
 from spoolhq.services.projects.model import LOCAL_KEYS, SHARED_KEYS
 from spoolhq.services.projects.two_files import without
 from spoolhq.services.projects.yaml_io import parse, to_plain
 from tests.conftest import run_git, set_identity
 
-REPO_PLAN_ENV = "SPOOLHQ_DEV_REPO_PLAN"
 LINK, SUBMODULE = "120000", "160000"
 SPEC = "# Greetings\n\nSay hello.\n"
 
@@ -53,6 +52,10 @@ def write_local(workspace: Path, settings: Mapping[str, Any]) -> None:
     # JSON is valid YAML.
     text = json.dumps(settings, indent=2)
     (workspace / "project.yaml").write_text(text, encoding="utf-8", newline="\n")
+
+
+def open_plan_now(projects_dir: Path, name: str = "demo") -> Plan:
+    return open_plan(name, projects_dir=projects_dir)
 
 
 def confirm_now(projects_dir: Path, name: str = "demo") -> None:

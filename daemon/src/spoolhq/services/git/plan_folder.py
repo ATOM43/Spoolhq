@@ -5,8 +5,9 @@ from pathlib import Path
 
 from spoolhq.services.git.link import WorktreeLinkError
 from spoolhq.services.git.remove import remove_path
+from spoolhq.services.git.repo import has_plan, uses_sparse_checkout
 from spoolhq.services.git.runner import run_git, run_git_bytes
-from spoolhq.services.git.sparse import PLAN_DIR, hides_plan, own_git_folder
+from spoolhq.services.git.sparse import PLAN_DIR, hides_plan, own_git_folder, write_patterns
 
 
 class PlanFolderError(WorktreeLinkError):
@@ -55,6 +56,17 @@ def hide_plan(worktree: Path, ref: str | None = None) -> None:
     paths = run_git_bytes(["ls-files", "-z", "--", PLAN_DIR], worktree, stdin=b"")
     if paths:
         run_git_bytes(["update-index", "-z", "--skip-worktree", "--stdin"], worktree, stdin=paths)
+
+
+def hide_coming_plan(worktree: Path, ref: str) -> None:
+    """Before ``ref`` is merged: a worktree from before the plan moved into the repository
+    hides it from now on, so the merge doesn't bring it to the disk (T159)."""
+    if not (worktree / ".git").is_file() or hides_plan(worktree):  # a checkout of the user's
+        return
+    if not has_plan(worktree, ref) or has_plan(worktree, "HEAD"):
+        return
+    if not uses_sparse_checkout(worktree):
+        write_patterns(worktree)
 
 
 def take_merged_plan(worktree: Path) -> None:

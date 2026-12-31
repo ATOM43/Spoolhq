@@ -15,9 +15,8 @@ from pathlib import Path
 
 from spoolhq.services.projects import yaml_io
 from spoolhq.services.projects.committed import CommittedPlan, read_committed
-from spoolhq.services.projects.errors import FILE_NAME, PLAN_DIR, ProjectError
+from spoolhq.services.projects.errors import FILE_NAME, PLAN_DIR, PlanMoved, ProjectError
 from spoolhq.services.projects.folders import CONTEXT_FILE, TICKETS_DIR, run_data_dir
-from spoolhq.services.projects.model import NO_REPO_PLAN, repo_plan_allowed
 
 CONTEXT_TEMPLATE = """\
 # {name}
@@ -55,7 +54,7 @@ def same_text(one: bytes | None, other: bytes | None) -> bool:
     return one.replace(b"\r\n", b"\n") == other.replace(b"\r\n", b"\n")
 
 
-def _is_starter(text: str, name: str) -> bool:
+def is_starter(text: str, name: str) -> bool:
     """Blank, or what ``init`` wrote."""
     text = _universal(text).strip()
     return text in ("", CONTEXT_TEMPLATE.format(name=name).strip())
@@ -93,8 +92,8 @@ class Plan:
         if self.place.repo is None:
             raise ProjectError(f"{FILE_NAME}: repo: names no folder to read the plan from")
         found = read_committed(self.place.repo, self.place.branch)
-        if not (found.files or found.refused or repo_plan_allowed()):
-            raise ProjectError(NO_REPO_PLAN)
+        if not (found.files or found.refused):
+            raise PlanMoved(self.run_data.name)
         return found
 
     def at(self, committed: CommittedPlan) -> "Plan":
@@ -164,7 +163,7 @@ class Plan:
     def spec_to_approve(self, name: str) -> dict[str, bytes]:
         """The drafted spec as a file of ``change_plan``; empty without one."""
         data = self._drafted_spec() if self.spec_is_draft else b""
-        return {} if _is_starter(data.decode("utf-8", "replace"), name) else {CONTEXT_FILE: data}
+        return {} if is_starter(data.decode("utf-8", "replace"), name) else {CONTEXT_FILE: data}
 
     def drop_spec_draft(self) -> None:
         """Remove the draft that is in the repository by now. Another one stays."""
@@ -250,4 +249,4 @@ def spec_text(name: str, *, projects_dir: Path) -> str | None:
     except (OSError, ProjectError):
         return None
     text = _universal(data.decode("utf-8", "replace"))
-    return None if _is_starter(text, name) else text
+    return None if is_starter(text, name) else text

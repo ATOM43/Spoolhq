@@ -11,7 +11,6 @@ from spoolhq.services.stack import Setup, read_setup
 from tests.conftest import patch_module, run_git, set_identity
 from tests.repo_plan import (
     LINK,
-    REPO_PLAN_ENV,
     SUBMODULE,
     commit_plan,
     commit_special,
@@ -150,10 +149,7 @@ def test_a_plan_that_is_too_large_as_a_whole_is_not_read(
 
 
 @pytest.mark.parametrize("name", ["TEMPLATE.md", "setup.json"])
-def test_a_damaged_extra_only_fails_itself(
-    repo: Path, projects_dir: Path, monkeypatch: pytest.MonkeyPatch, name: str
-) -> None:
-    monkeypatch.setenv(REPO_PLAN_ENV, "1")
+def test_a_damaged_extra_only_fails_itself(repo: Path, projects_dir: Path, name: str) -> None:
     workspace = make_repo_project(repo, projects_dir, {"project.yaml": "", name: b"\xff"})
     assert load_project("demo", projects_dir=projects_dir).name == "demo"
     assert read_setup(workspace) is None
@@ -165,10 +161,7 @@ def test_a_damaged_extra_only_fails_itself(
     assert read_setup(workspace) is None
 
 
-def test_the_template_and_the_setup_come_from_the_commit(
-    repo: Path, projects_dir: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv(REPO_PLAN_ENV, "1")
+def test_the_template_and_the_setup_come_from_the_commit(repo: Path, projects_dir: Path) -> None:
     workspace = make_repo_project(repo, projects_dir, {"TEMPLATE.md": "Ours.\n"})
     (workspace / "TEMPLATE.md").write_text("mine", encoding="utf-8")
     assert template_description("demo", projects_dir=projects_dir) == "Ours.\n"
