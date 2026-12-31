@@ -37,11 +37,10 @@ FIXTURES_DIR = TESTS_DIR / "fixtures"
 
 
 @pytest.fixture(scope="session")
-def silent_port() -> Iterator[int]:
-    """A port on which nothing listens: held for the whole session, so nothing else can."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind(("127.0.0.1", 0))
-        yield sock.getsockname()[1]
+def silent_port() -> int:
+    """A port on which nothing listens: 1 is privileged and unused, so it refuses at once. A
+    port that is bound but doesn't listen lets a caller on macOS wait for its timeout."""
+    return 1
 
 
 @pytest.fixture(autouse=True)

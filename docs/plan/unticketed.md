@@ -451,3 +451,8 @@ A follow-up to [T95](T95-the-automatic-block-resolver.md).
 
 - A package download that fails in an outage counts as a failed install or gate.
 - The block resolver doesn't know an outage.
+
+## The night of T140 on macOS and Windows (2026-12-31)
+
+- **Result.** "Other systems" run 52940574396 tested `09213b1` (T140, with T158). Windows, Rust, templates and packages are green. The daemon tests had 5 failures on macOS among 5,850, in `test_confirm_and_open.py` and `test_move_plan.py`. No product fault was found.
+- **Cause, tests only.** Since `4d03d52` the tests' `SPOOLHQ_PORT` was one that a socket held without listening. Linux and Windows refuse such a connection; macOS drops it, so every call of the CLI waited for its 5 s timeout and said "did not respond" instead of "not running". The port is now 1, which nothing uses and every system refuses. Only macOS can show that, in the next night.
