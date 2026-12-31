@@ -11,7 +11,7 @@ import { useState } from "react";
 
 import { ResumeOrDiscard } from "@/features/interrupted-run";
 import { OpenSettingsLink, useStartBlocker } from "@/features/settings";
-import { useConfirmBlocker } from "@/entities/project";
+import { useProjectBlocker } from "@/entities/project";
 import { ConfirmDialog, ReasonButton } from "@/shared/ui";
 
 import { useRunAction, type RunAction } from "../model/run";
@@ -34,7 +34,7 @@ export function RunControls({
   const [confirmCancel, setConfirmCancel] = useState(false);
   const busy = action.isPending ? "Waiting for the daemon to answer" : null;
   const reason = offline ?? busy;
-  const unconfirmed = useConfirmBlocker(project);
+  const halted = useProjectBlocker(project);
   const agent = useStartBlocker(project);
   const startReason =
     offline ?? (state.kind === "idle" ? state.reason : (agent ?? busy));
@@ -112,7 +112,7 @@ export function RunControls({
               : ""}
           </span>
           <ReasonButton
-            reason={offline ?? unconfirmed ?? busy}
+            reason={offline ?? halted ?? busy}
             onClick={() => {
               run("resume");
             }}

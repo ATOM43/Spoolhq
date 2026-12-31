@@ -2,6 +2,7 @@
 ``project.yaml`` and ``CONTEXT.md`` with ETags, and try a stack command (token required)."""
 
 import sqlite3
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,7 @@ from spoolhq.api.schemas.projects import (
     CreateProject,
     IdleView,
     JobStarted,
+    PlanState,
     ProjectDetail,
     ProjectSummary,
     SettingsFile,
@@ -41,6 +43,7 @@ from spoolhq.services.gates import Unsandboxed, try_command
 from spoolhq.services.projects import (
     NO_TEST_COMMAND,
     EditConflict,
+    PlanMoved,
     Project,
     ProjectError,
     ProjectValidationError,
@@ -58,6 +61,7 @@ from spoolhq.services.projects import (
     unconfirmed,
     write_if_match,
 )
+from spoolhq.services.projects.open_move import DamagedMove, Place, read_move
 from spoolhq.services.runloop import RunLoop, RunLoopError, go_on, tags_problem
 from spoolhq.services.runs import (
     RunLogError,
@@ -87,7 +91,11 @@ def _load(
 ) -> tuple[Project | None, SettingsProblem | None]:
     """The project's settings, or the first problem of its ``project.yaml``."""
     try:
-        return load_project(name, projects_dir=settings(request).projects_dir), None
+        project = load_project(name, projects_dir=settings(request).projects_dir)
+        read_move(folder)  # nothing of the project runs while it is damaged
+        return project, None
+    except DamagedMove as exc:
+        return None, SettingsProblem(file=str(exc.path), field=None, message=str(exc))
     except ProjectValidationError as exc:
         line = exc.errors[0]
         field, message = split_error(line)
@@ -249,11 +257,34 @@ def _confirmation(name: str, request: Request) -> Confirmation | None:
     return Confirmation(hash=found.hash, first=found.first, changes=changes)
 
 
+def _plan_state(name: str, request: Request) -> PlanState:
+    """Every other error is in ``settings_error``."""
+    folder = workspace(request, name)
+    plan, opened, gone = plan_in(folder), None, False
+    registry: RunRegistry = request.app.state.runs
+    with suppress(DamagedMove):
+        if not registry.held(name) and (move := read_move(folder)) is not None:
+            opened = move.to
+    try:
+        plan.committed  # noqa: B018 - reads it
+    except PlanMoved:
+        gone = True
+    except ProjectError:
+        pass
+    place: Place = "repository" if plan.in_repository else "machine"
+    return PlanState(place=place, open_move=opened, gone=gone)
+
+
 @router.get("/{name}")
 def get_project(name: ProjectName, request: Request) -> ProjectDetail:
     if creating := _creating(request, name):
         return ProjectDetail(
-            **creating.model_dump(), repo=None, default_branch=None, remote=None, invalid_tickets=0
+            **creating.model_dump(),
+            repo=None,
+            default_branch=None,
+            remote=None,
+            invalid_tickets=0,
+            plan=PlanState(place="machine", open_move=None, gone=False),
         )
     summary, listing, project = _summary(request, name)
     tickets, next_ticket, idle, ready = listing.tickets, None, None, 0
@@ -281,6 +312,7 @@ def get_project(name: ProjectName, request: Request) -> ProjectDetail:
         default_branch=project.default_branch if project else None,
         remote=project.git.remote if project else None,
         invalid_tickets=len(listing.invalid),
+        plan=_plan_state(name, request),
         next_ticket=next_ticket,
         ready=ready,
         unblock_queued=_waiting(name, tickets, request),

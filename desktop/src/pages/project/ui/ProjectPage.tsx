@@ -8,6 +8,7 @@ import {
   useProject,
   useProjectEvents,
   useSpec,
+  FINISH_MOVE_FIRST,
   type ProjectDetail,
 } from "@/entities/project";
 import { isPlanning, usePlan } from "@/entities/plan";
@@ -31,6 +32,7 @@ import { TicketList } from "@/widgets/ticket-list";
 import { formatUsage, guidance, panelState, type Tab } from "../model/state";
 import { ConfirmCommands } from "./ConfirmCommands";
 import { CreatingPanel } from "./CreatingPanel";
+import { InterruptedMove } from "./InterruptedMove";
 import { ProjectHeader } from "./ProjectHeader";
 import { RunControls } from "./RunControls";
 import { RunTab } from "./RunTab";
@@ -234,15 +236,18 @@ function Loaded({
             state={state}
             usage={formatUsage(current.data)}
             offline={
-              project.settings_error
-                ? "Fix project.yaml first"
-                : current.isError
-                  ? `Couldn't read the run: ${current.error.message}`
-                  : null
+              project.plan.open_move
+                ? FINISH_MOVE_FIRST
+                : project.settings_error
+                  ? "Fix project.yaml first"
+                  : current.isError
+                    ? `Couldn't read the run: ${current.error.message}`
+                    : null
             }
           />
         </div>
       </div>
+      <InterruptedMove project={project.name} to={project.plan.open_move} />
       <ConfirmCommands
         project={project.name}
         confirmation={project.confirmation ?? null}

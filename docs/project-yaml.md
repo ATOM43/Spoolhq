@@ -261,15 +261,20 @@ Agents [can't change the folder](run-loop.md#the-plan-in-the-repository), in any
 
 ### Moving the plan
 
-`spool project move-plan <name> --to repository` puts the plan of a project into its repository, and `--to machine` takes it back. It shows the files, says what the commit does and who can read it, and asks; `--yes` skips the question. It works with and without a running daemon.
+There are two ways, and both do the same:
+
+- **In the app**: the project's Settings tab, "Where the plan is", with **Move into the repository…** or **Move to this machine…**.
+- **With the command**: `spool project move-plan <name> --to repository` puts the plan of a project into its repository, and `--to machine` takes it back. `--yes` skips the question. It works with and without a running daemon.
+
+Each shows the files, says what the commit does and who can read it, and asks. If it can't be done now, it says why.
 
 - **Into the repository** is one commit, `docs: move SpoolHQ's plan into the repository`: the approved tickets without their status and tracker reference, the spec unless it is the starter text, the shared settings, `TEMPLATE.md` and `setup.json`. Drafts, a starter spec and every local setting stay on this machine; so does a comment that holds a local setting, like `# agents:`. Your commands stay confirmed.
 - **Done tickets keep their proof.** One without a tag or a note in the branch's history gets its tag, if the run log knows its commit, or a progress note: "Finished before the plan moved into the repository on 2027-01-02".
 - **Back to the machine** is one commit, `docs: move SpoolHQ's plan out of the repository`, that removes everything in `.spoolhq/`. Status and tracker references go back into the tickets.
 - **It is refused**, with nothing changed and what to do about it, while a run, planning or drafting is going on, when a ticket is `running` or `awaiting_approval`, when a file of the plan can't be read, when the checkout isn't clean, when the remote can't be reached or refuses the push, when the repository already has a `.spoolhq/`, and when your own draft of the spec would be overwritten. Nothing starts in the project while the plan moves.
-- **If it is cut short**, the project loads and nothing of it runs: `The move of the plan isn't finished. Move it again first: …`. The daemon finishes it when it starts, and so does the same command. What you edited since then is committed on top, as `docs: edit SpoolHQ's plan`. A file that someone else changed stops the move and is named.
+- **If it is cut short**, the project loads and nothing of it runs: `The move of the plan isn't finished. Move it again first: …`. The daemon finishes it when it starts, and so do the same command and **Move again** at the top of the project's page in the app. What you edited since then is committed on top, as `docs: edit SpoolHQ's plan`. A file that someone else changed stops the move and is named.
 - **A copy** of the plan as it was before the last move is in `<workspace>/.spoolhq/before-move/`.
-- **When someone else moved it out**, the project says so: `The plan is no longer in the repository. To keep working with it on this machine: spool project move-plan <name> --to machine`. That takes the plan from the last commit that had it and commits nothing. Commands you hadn't confirmed still ask first.
+- **When someone else moved it out**, the project says so: `The plan is no longer in the repository. To keep working with it on this machine: spool project move-plan <name> --to machine`. In the app the button is **Keep a copy on this machine…**. That takes the plan from the last commit that had it and commits nothing. Commands you hadn't confirmed still ask first.
 - **After there and back** the files are the same, byte for byte, with these exceptions, whose values stay the same: quotes and comments on the `status` and `tracker_ref` lines, and the place of such a line where SpoolHQ wouldn't write it; the order of settings that aren't in SpoolHQ's order; `plan: machine` when it was written out; the place of a comment that holds a local setting; and line endings, if the repository's git settings change them. Settings in one `{...}` are written anew, and with YAML aliases the comments of the shared ones are lost.
 - **If your CI checks or formats every file**, exclude `.spoolhq/` there. A ticket's worktree [doesn't show it](run-loop.md#the-plan-in-the-repository).
 

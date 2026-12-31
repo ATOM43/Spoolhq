@@ -7,6 +7,7 @@ from pydantic import AfterValidator, BaseModel, Field
 from spoolhq.api.schemas.runs import RunView
 from spoolhq.services.creation import CreateProject, StackCommands
 from spoolhq.services.gates import check_gate_command
+from spoolhq.services.projects.open_move import Place
 
 __all__ = ["CreateProject", "StackCommands"]  # the request model lives in the service
 
@@ -116,6 +117,17 @@ class Confirm(BaseModel):
     """Of what was shown."""
 
 
+class PlanState(BaseModel):
+    """Where the project's plan is, also when its settings don't load."""
+
+    place: Place
+    open_move: Place | None
+    """Where a move that was cut short was going: nothing of the project runs until moving
+    there again finished it. Null while a move is going on."""
+    gone: bool
+    """The plan should be in the repository, and the default branch has none."""
+
+
 class ProjectDetail(ProjectSummary):
     repo: str | None
     """Null while ``settings_error`` is set (as are ``default_branch`` and ``remote``)."""
@@ -123,6 +135,7 @@ class ProjectDetail(ProjectSummary):
     remote: str | None
     invalid_tickets: int
     """Ticket files that don't load (``spool plan check`` lists them)."""
+    plan: PlanState
     next_ticket: str | None = None
     """The ticket ``run/next`` would start; null when none can run (see ``idle``)."""
     ready: int = 0

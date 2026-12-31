@@ -25,6 +25,7 @@ import {
   withLimits,
   type LimitsForm,
 } from "@/features/limits-settings";
+import { PlanPlaceSection } from "@/features/plan-move";
 import { DeleteProjectSection } from "@/features/project-delete";
 import { openSettings } from "@/features/settings";
 import {
@@ -78,7 +79,7 @@ function Loading({ text }: { text: string }) {
 }
 
 /** V2 · Settings tab: the project's own settings, Agents (T47), Unattended (T80) and Limits
- * (T129), and deleting it, which also works when its settings don't load. */
+ * (T129), then where its plan is (T160) and deleting it, also when its settings don't load. */
 export function ProjectSettings({
   busy,
   ...props
@@ -89,7 +90,8 @@ export function ProjectSettings({
   return (
     <div className="overflow-auto">
       <Settings {...props} />
-      <div className="mx-auto max-w-3xl px-6 pb-10">
+      <div className="mx-auto flex max-w-3xl flex-col gap-6 px-6 pb-10">
+        <PlanPlaceSection project={props.project} />
         <DeleteProjectSection project={props.project} busy={busy} />
       </div>
     </div>

@@ -5,6 +5,12 @@
 export const queryKeys = {
   projects: ["projects"] as const,
   project: (name: string) => ["projects", name] as const,
+  // Under the project's key: whether the plan can move depends on the project's state.
+  planMove: (project: string, to: string) =>
+    ["projects", project, "plan-move", to] as const,
+  // Not under it: the open dialog's question stays as it was asked.
+  planMoveQuestion: (project: string, to: string) =>
+    ["plan-move", project, to] as const,
   tickets: (project: string) => ["tickets", project] as const,
   // Under the tickets' key: invalidating a project's tickets refreshes these too.
   plan: (project: string) => ["tickets", project, "plan"] as const,

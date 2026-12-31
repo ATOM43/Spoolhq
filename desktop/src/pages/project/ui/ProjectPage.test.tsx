@@ -110,6 +110,7 @@ function project(extra: Partial<ProjectDetail> = {}): ProjectDetail {
     default_branch: "main",
     remote: null,
     invalid_tickets: 0,
+    plan: { place: "machine", open_move: null, gone: false },
     ready: 0,
     unblock_queued: 0,
     needs_model: false,
@@ -207,6 +208,13 @@ describe("project panel", () => {
       }
       if (path === "/api/projects/{name}/spec") {
         return ok({ content: "# Objective" });
+      }
+      if (path === "/api/projects/{name}/plan/move") {
+        return ok({
+          files: [],
+          question: "SpoolHQ copies the last one.",
+          problem: null,
+        });
       }
       if (path === "/api/projects/{name}/runs/current") {
         return detail.settings_error
@@ -452,6 +460,7 @@ describe("project panel", () => {
     expect(
       within(bar).getByRole("button", { name: "Copy settings file path" }),
     ).toBeInTheDocument();
+    expect(within(bar).queryByRole("button", { name: /^Keep a/ })).toBeNull();
     expect(screen.getByRole("button", { name: /^Run next/ })).toBeDisabled();
     expect(
       screen.getByRole("button", { name: /^Run next/ }),
@@ -466,6 +475,76 @@ describe("project panel", () => {
     await waitFor(() => {
       expect(screen.queryByText(/merge_policy/)).toBeNull();
     });
+  });
+
+  it("starts and moves nothing while a move was cut short", async () => {
+    detail = project({
+      total: 3,
+      next_ticket: "T01",
+      ready: 1,
+      plan: { place: "machine", open_move: "repository", gone: false },
+    });
+    showPanel("/p/demo?tab=settings");
+    expect(
+      await screen.findByRole("button", { name: "Move again" }),
+    ).toBeEnabled();
+    const names = [/^Run next/, "Run all", "Move into the repository…"];
+    for (const name of names) {
+      const button = await screen.findByRole("button", { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAccessibleDescription(
+        "Finish moving the plan first",
+      );
+    }
+  });
+
+  it("offers a copy of a plan that is gone, also in Settings", async () => {
+    vi.mocked(api.POST).mockImplementation(() => {
+      detail = project();
+      return ok(undefined) as never;
+    });
+    detail = project({
+      repo: null,
+      default_branch: null,
+      settings_error: {
+        file: "/w/demo/project.yaml",
+        field: null,
+        message: "The plan is no longer in the repository. Run: spool project",
+      },
+      plan: { place: "repository", open_move: null, gone: true },
+    });
+    showPanel("/p/demo?tab=settings");
+    const bar = await screen.findByRole("alert");
+    expect(bar).toHaveTextContent(
+      "The plan is no longer in the repository. Someone moved it out.",
+    );
+    expect(bar).not.toHaveTextContent("spool project");
+    expect(
+      screen.getByRole("region", { name: "Where the plan is" }),
+    ).toBeInTheDocument();
+    const keep = "Keep a copy on this machine…";
+    await userEvent.click(within(bar).getByRole("button", { name: keep }));
+    const dialog = screen.getByRole("dialog", {
+      name: "Move to this machine?",
+    });
+    await within(dialog).findByText("SpoolHQ copies the last one.");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Cancel" }),
+    );
+    expect(screen.getByRole("button", { name: keep })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: keep }));
+    const go = { name: "Move to this machine" };
+    await waitFor(() => {
+      expect(screen.getByRole("button", go)).toBeEnabled();
+    });
+    await userEvent.click(screen.getByRole("button", go));
+    await waitFor(() => {
+      expect(screen.queryByText(/Someone moved it out/)).toBeNull();
+    });
+    expect(api.POST).toHaveBeenCalledExactlyOnceWith(
+      "/api/projects/{name}/plan/move",
+      { params: { path: { name: "demo" } }, body: { to: "machine" } },
+    );
   });
 
   it("opens Settings from the gear, also with an invalid project.yaml", async () => {

@@ -2720,6 +2720,21 @@ export interface components {
             run: components["schemas"]["RunView"];
         };
         /**
+         * PlanState
+         * @description Where the project's plan is, also when its settings don't load.
+         */
+        PlanState: {
+            /**
+             * Place
+             * @enum {string}
+             */
+            place: "machine" | "repository";
+            /** Open Move */
+            open_move: ("machine" | "repository") | null;
+            /** Gone */
+            gone: boolean;
+        };
+        /**
          * PlanUiCommit
          * @description What approving the plan commits to the default branch for the UI.
          */
@@ -2917,6 +2932,7 @@ export interface components {
             remote: string | null;
             /** Invalid Tickets */
             invalid_tickets: number;
+            plan: components["schemas"]["PlanState"];
             /** Next Ticket */
             next_ticket?: string | null;
             /**

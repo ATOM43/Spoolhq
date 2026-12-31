@@ -9,9 +9,16 @@ export type Confirmation = Schemas["Confirmation"];
 export const CONFIRM_FIRST =
   "Check and confirm this project's commands at the top of its page first";
 
-/** CONFIRM_FIRST while the commands from the repository wait for the user, or null. */
-export function useConfirmBlocker(project: string): string | null {
-  return useProject(project).data?.confirmation ? CONFIRM_FIRST : null;
+export const FINISH_MOVE_FIRST = "Finish moving the plan first";
+
+/** Why nothing of the project may run: its plan is half moved, or the commands from the
+ * repository wait for the user. Null when it may. */
+export function useProjectBlocker(project: string): string | null {
+  const data = useProject(project).data;
+  if (data?.plan.open_move) {
+    return FINISH_MOVE_FIRST;
+  }
+  return data?.confirmation ? CONFIRM_FIRST : null;
 }
 
 /** Confirm the values with the hash that was shown. Refused when the repository has others

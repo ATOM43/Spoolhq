@@ -231,6 +231,7 @@ beforeEach(() => {
         return ok({
           name: "demo",
           default_branch: "main",
+          plan: { place: "machine", open_move: null, gone: false },
           remote: null,
           ready: state.waiting,
           unblock_queued: 0,

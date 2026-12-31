@@ -14,8 +14,18 @@ Split off from T159, which got too big. Both routes are there, `GET` and `POST /
 
 Done when:
 
-- [ ] The plan moves both ways in the app, with question, loading, error and result
-- [ ] A disabled button says why, in the daemon's words
-- [ ] A move that was cut short is shown, and "Move again" finishes it
-- [ ] A project whose plan is gone gets it back with one button and one question
-- [ ] `just lint` and `just test` pass locally, and the work is pushed
+- [x] The plan moves both ways in the app, with question, loading, error and result
+- [x] A disabled button says why, in the daemon's words
+- [x] A move that was cut short is shown, and "Move again" finishes it
+- [x] A project whose plan is gone gets it back with one button and one question
+- [x] `just lint` and `just test` pass locally, and the work is pushed
+
+## Progress
+
+- **What changed.** `ProjectDetail.plan` (`place`, `open_move`, `gone`) in `api/routers/projects.py`. The new feature `features/plan-move` has the preview, the move, the section and the dialog. `pages/project` has the bar for a move that was cut short, and the red settings bar brings back a plan that is gone.
+- **What waits for an open move.** Every control that starts something, because they all asked `useConfirmBlocker` already; it is now `useProjectBlocker` and knows both reasons.
+- **The section's check** is refetched with the project, so a run that starts or ends changes the reason. The dialog asks once when it opens, and its question then stays as it was read.
+- **Focus.** After Cancel it goes back to the button. After a move the button is another one, so it goes to the section.
+- **By hand**, in the real window with a scratch home, project and remote, light and dark: in, a refused push and a second try, back, and a plan that a teammate moved out. For the interrupted move the daemon was killed during the push and the remote's folder renamed. The next start couldn't finish the move and the bar showed. "Move again" first showed git's error, and once the folder was back it finished with one commit, the same on the remote.
+- **Left as it is.** While a plan is gone, the header still says "fix project.yaml", and the Settings tab shows the message with the command, as for every settings error.
+- **Decision.** 940.

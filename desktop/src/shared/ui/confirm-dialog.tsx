@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-import { Button } from "./button";
 import { Dialog } from "./dialog";
 import { ReasonButton } from "./reason-button";
 
@@ -12,6 +11,7 @@ export function ConfirmDialog({
   action,
   keep = "Keep going",
   blocked = null,
+  busy = null,
   destructive = false,
   onConfirm,
   onCancel,
@@ -26,6 +26,8 @@ export function ConfirmDialog({
   keep?: string;
   /** Why the action can't be chosen yet. */
   blocked?: string | null;
+  /** What is going on: both buttons are disabled with it, and Escape does nothing. */
+  busy?: string | null;
   destructive?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -33,15 +35,20 @@ export function ConfirmDialog({
   children?: ReactNode;
 }) {
   return (
-    <Dialog open={open} onClose={onCancel} title={title}>
+    <Dialog
+      open={open}
+      onClose={onCancel}
+      title={title}
+      closable={busy === null}
+    >
       <p className="text-sm">{consequence}</p>
       {children}
       <div className="mt-6 flex justify-end gap-2">
-        <Button variant="outline" onClick={onCancel}>
+        <ReasonButton reason={busy} variant="outline" onClick={onCancel}>
           {keep}
-        </Button>
+        </ReasonButton>
         <ReasonButton
-          reason={blocked}
+          reason={busy ?? blocked}
           variant={destructive ? "destructive" : "default"}
           onClick={onConfirm}
         >

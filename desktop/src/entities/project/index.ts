@@ -13,7 +13,8 @@ export {
 } from "./model/queries";
 export {
   CONFIRM_FIRST,
-  useConfirmBlocker,
+  FINISH_MOVE_FIRST,
+  useProjectBlocker,
   useConfirmCommands,
   type Confirmation,
 } from "./model/confirmation";

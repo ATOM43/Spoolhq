@@ -46,7 +46,11 @@ describe("New ticket drawer", () => {
         case "/api/settings":
           return ok({ secrets: {} });
         case "/api/projects/{name}":
-          return ok({ name: "demo", idle: null });
+          return ok({
+            name: "demo",
+            idle: null,
+            plan: { place: "machine", open_move: null, gone: false },
+          });
         case "/api/projects/{name}/ui-screens":
           return ok({ screens: [], reason: { code: "none", message: "x" } });
       }

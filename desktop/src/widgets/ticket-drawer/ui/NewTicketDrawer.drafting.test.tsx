@@ -84,6 +84,7 @@ beforeEach(() => {
       case "/api/projects/{name}":
         return ok({
           name: "demo",
+          plan: { place: "machine", open_move: null, gone: false },
           idle: state.idle,
           agents_problem: state.problem,
         });

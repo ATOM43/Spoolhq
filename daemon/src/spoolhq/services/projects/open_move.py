@@ -37,23 +37,31 @@ class MoveOpen(ProjectError):
         )
 
 
+class DamagedMove(ProjectError):
+    """``move.json`` can't be read. The message starts with its path."""
+
+    def __init__(self, path: Path) -> None:
+        super().__init__(
+            f"{path} is damaged, so SpoolHQ can't finish moving the plan. "
+            "Delete it and move the plan again"
+        )
+        self.path = path
+
+
 def digest(data: bytes) -> str:
     """Of the content, whatever git did to its line endings."""
     return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
 
 
 def read_move(run_data: Path) -> OpenMove | None:
-    """The move that isn't finished, if any. ProjectError when its file is damaged."""
+    """The move that isn't finished, if any. DamagedMove when its file is damaged."""
     path = run_data / MOVE_FILE
     try:
         return OpenMove.model_validate_json(path.read_bytes())
     except FileNotFoundError:
         return None
     except (OSError, ValidationError) as exc:
-        raise ProjectError(
-            f"{path} is damaged, so SpoolHQ can't finish moving the plan. "
-            "Delete it and move the plan again"
-        ) from exc
+        raise DamagedMove(path) from exc
 
 
 def write_move(run_data: Path, to: Place, files: Mapping[str, bytes]) -> OpenMove:

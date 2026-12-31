@@ -8369,6 +8369,45 @@
         ],
         "title": "PlanStarted"
       },
+      "PlanState": {
+        "properties": {
+          "place": {
+            "type": "string",
+            "enum": [
+              "machine",
+              "repository"
+            ],
+            "title": "Place"
+          },
+          "open_move": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "machine",
+                  "repository"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Move"
+          },
+          "gone": {
+            "type": "boolean",
+            "title": "Gone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "place",
+          "open_move",
+          "gone"
+        ],
+        "title": "PlanState",
+        "description": "Where the project's plan is, also when its settings don't load."
+      },
       "PlanUiCommit": {
         "properties": {
           "spec": {
@@ -8942,6 +8981,9 @@
             "type": "integer",
             "title": "Invalid Tickets"
           },
+          "plan": {
+            "$ref": "#/components/schemas/PlanState"
+          },
           "next_ticket": {
             "anyOf": [
               {
@@ -9021,7 +9063,8 @@
           "repo",
           "default_branch",
           "remote",
-          "invalid_tickets"
+          "invalid_tickets",
+          "plan"
         ],
         "title": "ProjectDetail"
       },

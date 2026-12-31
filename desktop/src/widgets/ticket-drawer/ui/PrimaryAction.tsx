@@ -18,7 +18,7 @@ import {
   type NoteKind,
 } from "@/features/agent-note";
 import { OpenSettingsLink, useStartBlocker } from "@/features/settings";
-import { useConfirmBlocker, useProject } from "@/entities/project";
+import { useProjectBlocker, useProject } from "@/entities/project";
 import { isRunLive, runsOneTicket, useCurrentRun } from "@/entities/run";
 import {
   ruleLabel,
@@ -58,7 +58,7 @@ export function PrimaryAction({
   const current = useCurrentRun(project);
   const branch = useProject(project).data?.default_branch ?? "main";
   const agent = useStartBlocker(project);
-  const unconfirmed = useConfirmBlocker(project);
+  const halted = useProjectBlocker(project);
   const [note, setNote] = useState<NoteKind | null>(null);
   const [confirm, setConfirm] = useState(false);
   const refresh = () =>
@@ -226,7 +226,7 @@ export function PrimaryAction({
   return (
     <Row>
       <ReasonButton
-        reason={running ?? unconfirmed ?? pending}
+        reason={running ?? halted ?? pending}
         onClick={() => {
           setConfirm(true);
         }}

@@ -72,6 +72,7 @@ const BODIES: Record<string, string> = {
     default_branch: "main",
     remote: null,
     invalid_tickets: 0,
+    plan: { place: "machine", open_move: null, gone: false },
     ready: 0,
     unblock_queued: 0,
     needs_model: false,

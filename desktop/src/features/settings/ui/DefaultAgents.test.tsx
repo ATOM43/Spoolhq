@@ -55,7 +55,10 @@ beforeEach(() => {
       case "/api/agents/models":
         return ok({ source: "built_in", models: ["claude-opus-5-6"] });
       case "/api/projects/{name}":
-        return ok(project);
+        return ok({
+          plan: { place: "machine", open_move: null, gone: false },
+          ...project,
+        });
       case "/api/projects/{name}/settings":
         return ok({
           settings: {

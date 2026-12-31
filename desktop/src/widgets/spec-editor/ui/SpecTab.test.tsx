@@ -64,6 +64,7 @@ const PROJECT = {
   total: 0,
   idle: null,
   has_spec: true,
+  plan: { place: "machine", open_move: null, gone: false },
 } as unknown as ProjectDetail;
 
 const IMAGE: Schemas["UiReferenceView"] = {
@@ -133,6 +134,8 @@ beforeEach(() => {
         return ok({ backends: [], graphify: {} });
       case "/api/settings":
         return ok({ secrets: {} });
+      case "/api/projects/{name}":
+        return ok(PROJECT);
       default:
         return ok({ content: "# Task" }, '"e1"');
     }

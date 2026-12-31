@@ -9,10 +9,12 @@ from fastapi.testclient import TestClient
 
 from spoolhq.services.moving import move_plan
 from spoolhq.services.projects import plan_in
+from spoolhq.services.projects.open_move import MOVE_FILE, write_move
 from spoolhq.services.runloop import RunLoopError, planning
 from spoolhq.services.runloop import moving as plan_moves
 from tests.api.test_deletion import app_client, auth, delete, state, stop_agent
 from tests.conftest import run_git, set_identity
+from tests.repo_plan import commit_plan
 
 __all__ = ["app_client", "stop_agent"]  # fixtures
 
@@ -119,3 +121,62 @@ def test_nothing_starts_during_a_move(
         thread.join(30)
     assert codes == [204] and plan_in(run_project).in_repository
     assert run_git(git_repo, "log", "-1", "--format=%s", "main").startswith("docs: move SpoolHQ's")
+
+
+def detail(client: TestClient, token: str) -> Any:
+    answer = client.get(URL, headers=auth(token))
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+def where(place: str, open_move: str | None = None, gone: bool = False) -> dict[str, Any]:
+    return {"place": place, "open_move": open_move, "gone": gone}
+
+
+def test_the_project_says_where_its_plan_is(
+    app_client: TestClient, token: str, git_repo: Path, run_project: Path
+) -> None:
+    set_identity(git_repo)
+    assert detail(app_client, token)["plan"] == where("machine")
+    write_move(run_project, "repository", {})
+    assert detail(app_client, token)["plan"] == where("machine", "repository")
+    # A move that is going on wasn't cut short.
+    assert state(app_client).runs.hold("demo", "the plan is being moved")
+    assert detail(app_client, token)["plan"] == where("machine")
+    state(app_client).runs.release("demo")
+    app_client.post(MOVE, json=INTO, headers=auth(token)).raise_for_status()
+    assert detail(app_client, token)["plan"] == where("repository")
+    write_move(run_project, "machine", {})
+    assert detail(app_client, token)["plan"] == where("repository", "machine")
+
+
+def test_a_plan_that_is_gone_is_told_from_other_errors(
+    app_client: TestClient, token: str, git_repo: Path, run_project: Path
+) -> None:
+    set_identity(git_repo)
+    app_client.post(MOVE, json=INTO, headers=auth(token)).raise_for_status()
+    commit_plan(git_repo, {"project.yaml": "limits: [\n"})
+    found = detail(app_client, token)
+    assert found["settings_error"] and found["plan"] == where("repository")
+
+    run_git(git_repo, "rm", "-r", "--quiet", ".spoolhq")
+    run_git(git_repo, "commit", "--quiet", "--no-verify", "-m", "moved out")
+    found = detail(app_client, token)
+    assert found["plan"] == where("repository", gone=True)
+    assert "no longer in the repository" in found["settings_error"]["message"]
+
+    (run_project / "project.yaml").write_text("name: [\n", encoding="utf-8", newline="\n")
+    found = detail(app_client, token)
+    assert found["settings_error"] and found["plan"] == where("machine")
+
+
+def test_a_damaged_move_is_an_error_that_names_its_file(
+    app_client: TestClient, token: str, run_project: Path
+) -> None:
+    path = run_project / MOVE_FILE
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("{", encoding="utf-8", newline="\n")
+    found = detail(app_client, token)
+    assert found["plan"] == where("machine")
+    assert found["settings_error"]["file"] == str(path)
+    assert found["settings_error"]["message"].startswith(f"{path} is damaged")

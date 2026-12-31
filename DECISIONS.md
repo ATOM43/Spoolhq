@@ -943,3 +943,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 937 · `merge_in` hides a plan that comes with the merge · docs/decisions/git-github.md
 938 · Files for SpoolHQ's own commits are named to git in a file, not on the command line · docs/decisions/git-github.md
 939 · Moving a plan holds the project like deleting it · docs/decisions/runloop.md
+940 · A move of the plan that is going on isn't one that was cut short · docs/decisions/desktop.md

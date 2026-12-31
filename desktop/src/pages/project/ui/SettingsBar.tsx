@@ -1,7 +1,13 @@
-import { CircleX, RotateCw } from "lucide-react";
+import { CircleX, HardDrive, RotateCw } from "lucide-react";
+import { useRef, useState } from "react";
 
-import { settingsErrorLine, type ProjectDetail } from "@/entities/project";
-import { Button, CopyButton } from "@/shared/ui";
+import {
+  FINISH_MOVE_FIRST,
+  settingsErrorLine,
+  type ProjectDetail,
+} from "@/entities/project";
+import { MovePlanDialog } from "@/features/plan-move";
+import { Button, CopyButton, ReasonButton } from "@/shared/ui";
 
 /** The red bar under the header while `project.yaml` doesn't load. */
 export function SettingsBar({
@@ -27,7 +33,9 @@ export function SettingsBar({
     >
       <CircleX aria-hidden className="size-4 shrink-0 text-danger" />
       <span className="font-medium text-danger">
-        {settingsErrorLine(project)}
+        {project.plan.gone
+          ? "The plan is no longer in the repository. Someone moved it out."
+          : settingsErrorLine(project)}
       </span>
       <span className="flex min-w-0 items-center gap-1 text-ink-muted">
         <code className="truncate font-mono text-xs">{problem.file}</code>
@@ -41,6 +49,7 @@ export function SettingsBar({
       >
         Open Settings tab
       </Button>
+      {project.plan.gone ? <KeepCopy project={project} /> : null}
       <Button
         variant="outline"
         size="sm"
@@ -51,5 +60,36 @@ export function SettingsBar({
         Reload
       </Button>
     </div>
+  );
+}
+
+/** Brings back a plan that someone else moved out, to this machine. */
+function KeepCopy({ project }: { project: ProjectDetail }) {
+  const [asking, setAsking] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <ReasonButton
+        ref={trigger}
+        size="sm"
+        reason={project.plan.open_move ? FINISH_MOVE_FIRST : null}
+        onClick={() => {
+          setAsking(true);
+        }}
+      >
+        <HardDrive aria-hidden />
+        Keep a copy on this machine…
+      </ReasonButton>
+      {asking ? (
+        <MovePlanDialog
+          project={project.name}
+          to="machine"
+          returnFocus={trigger}
+          onClose={() => {
+            setAsking(false);
+          }}
+        />
+      ) : null}
+    </>
   );
 }

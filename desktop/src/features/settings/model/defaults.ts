@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   loadSettings,
   saveSettings,
-  useConfirmBlocker,
+  useProjectBlocker,
   useProject,
 } from "@/entities/project";
 import { api, body, queryKeys, type Schemas } from "@/shared/api";
@@ -42,11 +42,11 @@ export function useProjectAgentBlocker(project: string): string | null {
   return nothing ?? (problem ? sentence(problem) : null);
 }
 
-/** Why nothing that starts an agent can start in this project: its commands aren't
- * confirmed, or `useProjectAgentBlocker`. */
+/** Why nothing that starts an agent can start in this project: `useProjectBlocker`
+ * or `useProjectAgentBlocker`. */
 export function useStartBlocker(project: string): string | null {
   const agent = useProjectAgentBlocker(project);
-  return useConfirmBlocker(project) ?? agent;
+  return useProjectBlocker(project) ?? agent;
 }
 
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
