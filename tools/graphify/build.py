@@ -84,8 +84,10 @@ def mapped(command: Sequence[str], env: dict[str, str]) -> dict[str, bytes]:
 
 def check(program: Path) -> None:
     """The program makes the same graph and report as the unpacked Graphify, and needs
-    nothing from the environment but what Windows itself needs to start a program."""
-    bare = {name: os.environ[name] for name in ("SYSTEMROOT", "TEMP") if name in os.environ}
+    nothing from the environment but what Windows itself needs to start a program and to
+    know the home folder."""
+    needed = ("SYSTEMROOT", "TEMP", "USERPROFILE")
+    bare = {name: os.environ[name] for name in needed if name in os.environ}
     env = bare if sys.platform == "win32" else {}
     unpacked = mapped([sys.executable, "-m", "graphify"], {**env, "PYTHONHASHSEED": "0"})
     packed = mapped([str(program)], env)
