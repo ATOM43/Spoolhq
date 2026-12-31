@@ -30,6 +30,7 @@ from spoolhq.services.runloop.confirming import go_on
 from spoolhq.services.runloop.deleting import ProjectDeletions
 from spoolhq.services.runloop.delivered import publish_at_start, tags_problem
 from spoolhq.services.runloop.delivery import Delivery
+from spoolhq.services.runloop.describing import DescribeJob, DescribeJobs
 from spoolhq.services.runloop.details import TicketGit, TicketRuns, ticket_runs
 from spoolhq.services.runloop.drafting import AgentNotReadyError, DraftJob, DraftJobs
 from spoolhq.services.runloop.guards import off_limits
@@ -134,6 +135,8 @@ __all__ = [
     "describe_withdrawn",
     "run_withdrawn",
     "AgentNotReadyError",
+    "DescribeJob",
+    "DescribeJobs",
     "DraftJob",
     "DraftJobs",
     "DiffReport",

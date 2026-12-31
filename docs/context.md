@@ -80,7 +80,9 @@ prompts/implementer.md.j2: syntax error at line 4: Expected an expression, got '
 prompts/implementer.md.j2: not allowed in a SpoolHQ template: access to attribute '__class__' of 'str' object is unsafe.
 ```
 
-`render_template(name, variables, override_dir=…)` does the loading for any template: `implementer.md.j2`, `reviewer.md.j2` ([review](review.md)) `planner.md.j2` and `ticket-draft.md.j2` ([planner](planner.md)) ship with SpoolHQ.
+`render_template(name, variables, override_dir=…)` does the loading for any template: `implementer.md.j2`, `reviewer.md.j2` ([review](review.md)) `planner.md.j2`, `ticket-draft.md.j2` and `describe.md.j2` ([planner](planner.md)) ship with SpoolHQ.
+
+A `CONTEXT.md` that SpoolHQ [drafted from the code](planner.md#describing-an-existing-project) is in no prompt until the user confirms it: `spec` is `None`, as without a spec.
 
 ## The budget
 

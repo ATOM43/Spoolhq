@@ -8,7 +8,7 @@ first needed; ``status(home)`` says whether it is there. Without a map ``refresh
 package; callers pass plain paths in. See ``docs/codegraph.md``.
 """
 
-from spoolhq.services.codegraph.cache import CACHE_DIR, CodeMap, cache_dir, refresh
+from spoolhq.services.codegraph.cache import CACHE_DIR, MAPPING, CodeMap, cache_dir, refresh
 from spoolhq.services.codegraph.download import IsStopped, Say
 from spoolhq.services.codegraph.errors import GraphifyError, NoCodeMap, Stopped
 from spoolhq.services.codegraph.program import Status, megabytes, status
@@ -19,6 +19,7 @@ __all__ = [
     "CodeMap",
     "GraphifyError",
     "IsStopped",
+    "MAPPING",
     "NoCodeMap",
     "Say",
     "Status",

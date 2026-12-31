@@ -1,6 +1,6 @@
 # Open project, Add feature, Report bug, and the plan in the repository
 
-Designed on 2026-12-30. Built by T136 to T147, T162 and T163. Until a ticket is done, its part here is a plan and not a description of what SpoolHQ does.
+Designed on 2026-12-30. Built by T136 to T147 and T162 to T164. Until a ticket is done, its part here is a plan and not a description of what SpoolHQ does.
 
 ## Why
 

@@ -7,6 +7,7 @@ from pydantic import AfterValidator, BaseModel, Field
 from spoolhq.api.schemas.runs import RunView
 from spoolhq.services.creation import CreateProject, StackCommands
 from spoolhq.services.gates import check_gate_command
+from spoolhq.services.projects import ContextState
 from spoolhq.services.projects.open_move import Place
 
 __all__ = ["CreateProject", "StackCommands"]  # the request model lives in the service
@@ -52,7 +53,8 @@ class ProjectSummary(BaseModel):
     remaining_h: float = 0
     """Estimated hours of the tickets not done (0 for an invalid plan)."""
     has_spec: bool = False
-    """``CONTEXT.md`` exists and isn't blank."""
+    """``CONTEXT.md`` exists, isn't blank, and isn't a draft from the code that waits for the
+    user."""
     template: str | None = None
     """The stack template the repository was generated from; null for an existing repo."""
     unattended: bool = False
@@ -128,6 +130,16 @@ class PlanState(BaseModel):
     """The plan should be in the repository, and the default branch has none."""
 
 
+class ContextBrief(BaseModel):
+    """``GET /api/projects/{name}/context`` has the rest."""
+
+    state: ContextState
+    offered: bool
+    """SpoolHQ can draft it from the code."""
+    described: bool
+    """It was drafted from the code, so no plan can be generated from it."""
+
+
 class ProjectDetail(ProjectSummary):
     repo: str | None
     """Null while ``settings_error`` is set (as are ``default_branch`` and ``remote``)."""
@@ -152,6 +164,8 @@ class ProjectDetail(ProjectSummary):
     """Set while the repository's commands aren't confirmed: nothing of the project runs."""
     tags_problem: str | None = None
     """Tags of merged tickets that aren't on the remote yet; null when all are."""
+    context: ContextBrief | None = None
+    """What ``CONTEXT.md`` is worth; null while the project can't be read."""
     needs_model: bool = False
     """A role on its default backend has no model, which the user's default
     (``/api/settings/agents``) can set."""

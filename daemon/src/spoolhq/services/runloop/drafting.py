@@ -50,6 +50,21 @@ class AgentNotReadyError(RunLoopError):
     code = "agent_unavailable"
 
 
+def planner_runner(
+    settings: Project, given: AgentRunner | None, home: Path, what: str
+) -> AgentRunner:
+    """The project's planner, or ``given``; AgentNotReadyError when it can't ``what`` now."""
+    runner = given or settings.agents.runner_for("planner")
+    if given is None:
+        problem = role_problem(settings.agents, "planner", home)
+    else:
+        info = runner.detect()
+        problem = None if info.usable else info.reason or f"{info.name} can't run"
+    if problem is not None:
+        raise AgentNotReadyError(f"No agent is ready to {what}: {problem}")
+    return runner
+
+
 @dataclass
 class DraftJob:
     id: str
@@ -92,14 +107,7 @@ class DraftJobs:
             settings = settings_to_run(project, projects_dir=self.projects_dir)
         if settings.commands.test is None:
             raise RunLoopError(no_commands_reason(settings))
-        runner = self.runner or settings.agents.runner_for("planner")
-        if self.runner is None:
-            problem = role_problem(settings.agents, "planner", self.home)
-        else:
-            info = runner.detect()
-            problem = None if info.usable else info.reason or f"{info.name} can't run"
-        if problem is not None:
-            raise AgentNotReadyError(f"No agent is ready to draft tickets: {problem}")
+        runner = planner_runner(settings, self.runner, self.home, "draft tickets")
         with self._loop._mutex:
             self._loop._check_free(project)
         if self._plans.planning(project):

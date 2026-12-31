@@ -37,6 +37,13 @@ class NotConfirmed(ProjectError):
         super().__init__(NOT_CONFIRMED)
 
 
+class SpecNotConfirmed(ProjectError):
+    """No agent may read ``CONTEXT.md``: it was drafted from the code and nobody checked it."""
+
+    def __init__(self) -> None:
+        super().__init__("CONTEXT.md was drafted from the code. Read it and confirm it first")
+
+
 def move_command(name: str, to: str) -> str:
     return f"spool project move-plan {name} --to {to}"
 

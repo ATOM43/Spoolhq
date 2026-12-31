@@ -15,6 +15,7 @@ from spoolhq.api import errors
 from spoolhq.api.agents_problem import AgentsProblems
 from spoolhq.api.routers import agents as agents_router
 from spoolhq.api.routers import (
+    context,
     deletion,
     drafts,
     endpoints,
@@ -46,6 +47,7 @@ from spoolhq.services.deletion import Folders, delete_leftovers
 from spoolhq.services.moving import finish_open_moves
 from spoolhq.services.runloop import (
     Agents,
+    DescribeJobs,
     DraftJobs,
     GitHubPoller,
     Integrator,
@@ -148,6 +150,15 @@ def create_app(
                 plans=app.state.plans,
                 runner=(agents.planner or agents.implementer) if agents else None,
             )
+            app.state.descriptions = DescribeJobs(
+                registry,
+                projects_dir=settings.projects_dir,
+                home=home_dir(),
+                loop=app.state.runloop,
+                plans=app.state.plans,
+                drafts=app.state.drafts,
+                runner=(agents.planner or agents.implementer) if agents else None,
+            )
             app.state.creation = CreationJobs(
                 projects_dir=settings.projects_dir,
                 worktrees_dir=settings.worktrees_dir,
@@ -161,6 +172,7 @@ def create_app(
                 loop=app.state.runloop,
                 plans=app.state.plans,
                 drafts=app.state.drafts,
+                descriptions=app.state.descriptions,
                 creation=app.state.creation,
                 github=app.state.github,
                 tracker=app.state.tracker,
@@ -172,6 +184,7 @@ def create_app(
             finally:
                 app.state.creation.close()
                 app.state.streams.close_all()
+                app.state.descriptions.close()
                 app.state.drafts.close()
                 app.state.plans.close()
                 app.state.github.close()
@@ -198,6 +211,7 @@ def create_app(
         health,
         version,
         projects,
+        context,
         deletion,
         moving,
         repos,

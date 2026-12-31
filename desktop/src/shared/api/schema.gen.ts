@@ -158,6 +158,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{name}/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Context
+         * @description The state of ``CONTEXT.md``, and the job that drafts it.
+         */
+        get: operations["get_context_api_projects__name__context_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/context/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Description
+         * @description Start drafting ``CONTEXT.md`` from the code, read-only; 409 with the reason when that
+         *     isn't offered, something else works on the project, or the planner's agent isn't ready.
+         */
+        post: operations["start_description_api_projects__name__context_draft_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/context/draft/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Description
+         * @description Stop the job; answers once it ended (at most 15 s).
+         */
+        post: operations["cancel_description_api_projects__name__context_draft_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/context/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Text
+         * @description Confirm the text with this ETag. With the plan in the repository that commits
+         *     ``CONTEXT.md``, and pushes it when there is a remote; 409 with nothing marked when that
+         *     fails, 412 when the text is another one by now.
+         */
+        post: operations["confirm_text_api_projects__name__context_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{name}/deletion": {
         parameters: {
             query?: never;
@@ -1716,6 +1799,18 @@ export interface components {
             after: string | null;
         };
         /**
+         * ClaimView
+         * @description What the documentation says and the code doesn't show (untrusted).
+         */
+        ClaimView: {
+            /** Claim */
+            claim: string;
+            /** Source */
+            source: string | null;
+            /** Why */
+            why: string;
+        };
+        /**
          * CommandTest
          * @description A stack command to try in the project's repository, as its gate would run it.
          */
@@ -1763,6 +1858,11 @@ export interface components {
             /** After */
             after: string | null;
         };
+        /** ConfirmContext */
+        ConfirmContext: {
+            /** Etag */
+            etag: string;
+        };
         /**
          * Confirmation
          * @description What the repository's plan makes this machine do, to be checked by the user.
@@ -1774,6 +1874,46 @@ export interface components {
             first: boolean;
             /** Changes */
             changes: components["schemas"]["ConfirmChange"][];
+        };
+        /**
+         * ContextBrief
+         * @description ``GET /api/projects/{name}/context`` has the rest.
+         */
+        ContextBrief: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "missing" | "unconfirmed" | "confirmed";
+            /** Offered */
+            offered: boolean;
+            /** Described */
+            described: boolean;
+        };
+        /** ContextView */
+        ContextView: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "missing" | "unconfirmed" | "confirmed";
+            /** Offered */
+            offered: boolean;
+            /** Described */
+            described: boolean;
+            /** Edited */
+            edited: boolean;
+            /** Commit */
+            commit: string | null;
+            /** Unconfirmed */
+            unconfirmed: components["schemas"]["ClaimView"][];
+            /** Commits To */
+            commits_to: string | null;
+            /** Pushes */
+            pushes: boolean;
+            /** Etag */
+            etag: string;
+            job: components["schemas"]["DescribeJobView"] | null;
         };
         /**
          * ContextWindowInput
@@ -1934,6 +2074,29 @@ export interface components {
             has_remote: boolean;
             /** Unpushed */
             unpushed: number | null;
+        };
+        /** DescribeJobView */
+        DescribeJobView: {
+            /** Run Id */
+            run_id: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "succeeded" | "failed" | "cancelled";
+            /**
+             * Step
+             * @enum {string}
+             */
+            step: "graphify" | "code_map" | "read";
+            /** Started At */
+            started_at: string;
+            /** Error */
+            error: string | null;
+            /** Kept */
+            kept: boolean;
+            /** Notes */
+            notes: string[];
         };
         /**
          * DesktopSettings
@@ -2999,6 +3162,7 @@ export interface components {
             confirmation?: components["schemas"]["Confirmation"] | null;
             /** Tags Problem */
             tags_problem?: string | null;
+            context?: components["schemas"]["ContextBrief"] | null;
             /**
              * Needs Model
              * @default false
@@ -3202,7 +3366,7 @@ export interface components {
          * RunKind
          * @enum {string}
          */
-        RunKind: "ticket" | "plan" | "draft";
+        RunKind: "ticket" | "plan" | "draft" | "describe";
         /** RunList */
         RunList: {
             /** Items */
@@ -3356,6 +3520,14 @@ export interface components {
             lint?: string | null;
             /** Test */
             test?: string | null;
+        };
+        /** StartDescription */
+        StartDescription: {
+            /**
+             * Replace
+             * @default false
+             */
+            replace: boolean;
         };
         /** StepView */
         StepView: {
@@ -4438,6 +4610,142 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CommandTestResult"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_context_api_projects__name__context_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContextView"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    start_description_api_projects__name__context_draft_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartDescription"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DescribeJobView"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancel_description_api_projects__name__context_draft_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DescribeJobView"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    confirm_text_api_projects__name__context_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmContext"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContextView"];
                 };
             };
             /** @description An error. */

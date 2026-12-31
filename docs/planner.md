@@ -507,12 +507,48 @@ The planner's work is recorded in the [run log](runs.md) as a run of kind `plan`
 
 The answer is a `<drafts>` block with `{"drafts": [...]}`. If its shape can't be read (no block, not JSON, not 1 to 3 objects with refs `D1`, `D2`, `D3` in order), it is retried once with the reason, then fails with "The planner's answer couldn't be read". Everything else is checked per draft and reported as problems (`schema`, `unknown_dependency`, `cycle`, `missing_done_when`, `estimate_too_high`, `unknown_screen`, and `unrunnable_command`, which doesn't block saving) with the field to fix; `estimate_h` is 0.5 to 8, and the prompt asks for one ticket unless the work is over 8 hours or has one of the [reasons to split](#the-rules-the-default-prompt); a missing test item is appended, as for a plan. With a UI spec a draft names its `screens` and `ui_shell`, as a planned ticket does, but `existing` screens stay and an unknown one doesn't ask the planner again. Without one both are cleared. The daemon runs it as a draft job (`services/runloop/drafting.py`, `DraftJobs`), recorded as a run of kind `draft` (ticket id `draft`, attempts in `runs/draft/<NNN>/`); see the [API](api.md#drafting-tickets).
 
+## Describing an existing project
+
+A project that was there before SpoolHQ has code but no spec. `describe_project()` (`services/planner/describe.py`, T141) reads the commit that is checked out and says what the product does today, so that agents have it as background. It runs the planner role's backend with the planner's read-only policy, turns and per-ticket budget, and the prompt `describe.md.j2` (overridable as `<workspace>/prompts/describe.md.j2`). Its variables, all already escaped:
+
+| Variable | Contents |
+| --- | --- |
+| `folders` | `None`, or `text` (the top folders, one per line; untrusted) and `note` (how many were left out) |
+| `docs` | `None`, or `text` (the documentation files, those near the root first; untrusted) and `note` |
+| `code_map` | As for planning |
+| `previous_error` | `None`, or why the last answer couldn't be used |
+| `shell_reads` | As for the planner |
+
+**The answer** is a `<description>` block with `summary`, `features` (1 to 40, each with `name`, `what` and `files`), `structure`, `data`, `outside` and `unconfirmed`. It is untrusted, and code checks all of it:
+
+- A path has to be a file or folder in that commit. Links, submodules, `.spoolhq/`, absolute paths and `..` never are. Any other path is dropped from its entry.
+- A feature needs a file or folder with code in it. `.md`, `.rst` and `.txt` files and everything under `docs/` are documentation. A feature with nothing else moves to `unconfirmed`.
+- Each text becomes one line of plain text with a limit (a feature's is 500 characters), without closing tags, links and block markers. Known secrets are redacted.
+- When the shape can't be read or no feature is left, there is one retry with the reason, then "The description couldn't be read".
+
+**The text** is written by `description_text`: the summary, `## Features`, `## How it is built`, `## Data`, `## Other services` and `## Commands`, whose commands come from the project's settings. Empty parts are left out. It has at most 16,000 characters: first the features' texts get shorter, then the structure goes, then the last features, and a note says how many.
+
+**The job** (`services/runloop/describing.py`, `DescribeJobs`) is recorded as a run of kind `describe`. It puts the text into the draft of `CONTEXT.md` on this machine, unless the user wrote there meanwhile. After a failure or cancel the text is as it was. `.spoolhq/describe.json` in the workspace marks it, with the commit and what couldn't be confirmed.
+
+**Until the user confirms it, no agent gets it.** `context_status` (`services/projects/context_state.py`) answers `missing`, `unconfirmed` or `confirmed` for the daemon, the CLI and the app. Confirming commits `CONTEXT.md` with `docs: describe the project` when the plan is in the repository, and only marks it when the plan is on the machine. In an existing project whose plan is in the repository, a text that the user wrote is confirmed the same way; agents get that one before too, as they always did.
+
+A draft is offered while there is no confirmed text, in a project without a template whose default branch has files besides SpoolHQ's own.
+
+**No plan is generated from a description**, confirmed or not: it would plan what is already there. [Drafting tickets](#drafting-tickets) works, before and after.
+
+```sh
+spool context draft my-app      # shows the steps and waits; Ctrl+C cancels
+spool context show my-app       # the text, its state, and what the code doesn't show
+spool context confirm my-app    # says where it is committed, and asks
+```
+
 ## Real run
 
 `tests/services/planner/test_real_run.py` (marker `real_agent`, skipped unless `SPOOLHQ_REAL_AGENT=1` and `claude` is logged in) plans a three-paragraph spec for a small CLI tool and checks the plan validates. On 2026-10-25 it took one call: 19,138 input tokens (15,506 of them cache reads) and 3,414 output, 8,596 weighted, for six tickets.
 
 ## Known limits
 
+- **The mark of a description stays on the machine that made it.** On a teammate's machine the committed text is a confirmed spec like any other, so Generate plan isn't refused there.
 - **A daemon killed in the middle of an approval puts nothing back.** If the template's commit is there but `project.yaml` has no commands, undo the commit or set the commands. With `git.remote`, a commit of images or a template that wasn't pushed yet needs one `git push`.
 - **The spec isn't trimmed.** The whole `CONTEXT.md` goes into the prompt; a very large spec costs tokens on every turn.
 - **Ids are not renumbered.** A plan with an id below the next free one is retried, not fixed.

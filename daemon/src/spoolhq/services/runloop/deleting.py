@@ -17,6 +17,7 @@ from spoolhq.services.deletion import (
     check_repo,
     delete_project,
 )
+from spoolhq.services.runloop.describing import DescribeJobs
 from spoolhq.services.runloop.drafting import DraftJobs
 from spoolhq.services.runloop.loop import RunLoop
 from spoolhq.services.runloop.planning import PlanJobs
@@ -34,6 +35,7 @@ class ProjectDeletions:
         loop: RunLoop,
         plans: PlanJobs,
         drafts: DraftJobs,
+        descriptions: DescribeJobs,
         creation: CreationJobs,
         github: GitHubPoller,
         tracker: TrackerSync,
@@ -41,6 +43,7 @@ class ProjectDeletions:
     ) -> None:
         self._registry, self.folders = registry, folders
         self._loop, self._plans, self._drafts = loop, plans, drafts
+        self._descriptions = descriptions
         self._creation, self._github, self._tracker = creation, github, tracker
         self._close_streams = close_streams
 
@@ -59,6 +62,7 @@ class ProjectDeletions:
         for busy, what in (
             (self._plans.writing_cases(project), "writing the acceptance cases"),
             (self._drafts.drafting(project), "drafting the ticket"),
+            (self._descriptions.describing(project), "describing the project"),
             (self._creation.running(project) is not None, "creating the project"),
         ):
             if busy:
@@ -81,6 +85,7 @@ class ProjectDeletions:
 
             def close() -> None:
                 self._registry.drop(project)
+                self._descriptions.forget(project)
                 self._close_streams(project)
 
             return delete_project(project, self.folders, delete_repo=delete_repo, close=close)

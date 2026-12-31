@@ -45,9 +45,11 @@ def read_own(run_data: Path, name: str) -> bytes | None:
 
 def to_commit(name: str, run_data: Path, *, skip_invalid: bool = False) -> dict[str, bytes]:
     """What of the workspace belongs into the repository, but the settings: path in
-    ``.spoolhq/`` → content. Drafts and a starter spec don't."""
+    ``.spoolhq/`` → content. Drafts don't, and neither does a spec that is the starter or waits
+    for the user's confirmation."""
     found: dict[str, bytes] = {}
-    for file_name in Plan(run_data).ticket_names():
+    plan = Plan(run_data)
+    for file_name in plan.ticket_names():
         data = read_own(run_data, f"{TICKETS_DIR}/{file_name}") or b""
         try:
             ticket = parse_ticket(data.decode("utf-8"), file_name)
@@ -61,7 +63,8 @@ def to_commit(name: str, run_data: Path, *, skip_invalid: bool = False) -> dict[
         content = read_own(run_data, _local(path))
         if content is None:
             continue
-        if path != CONTEXT_FILE or not is_starter(content.decode("utf-8", "replace"), name):
+        text = content.decode("utf-8", "replace")
+        if path != CONTEXT_FILE or not (plan.spec_unconfirmed or is_starter(text, name)):
             found[path] = content
     return found
 

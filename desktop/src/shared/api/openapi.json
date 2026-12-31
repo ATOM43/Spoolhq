@@ -542,6 +542,218 @@
         }
       }
     },
+    "/api/projects/{name}/context": {
+      "get": {
+        "summary": "Get Context",
+        "description": "The state of ``CONTEXT.md``, and the job that drafts it.",
+        "operationId": "get_context_api_projects__name__context_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{name}/context/draft": {
+      "post": {
+        "summary": "Start Description",
+        "description": "Start drafting ``CONTEXT.md`` from the code, read-only; 409 with the reason when that\nisn't offered, something else works on the project, or the planner's agent isn't ready.",
+        "operationId": "start_description_api_projects__name__context_draft_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartDescription"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DescribeJobView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{name}/context/draft/cancel": {
+      "post": {
+        "summary": "Cancel Description",
+        "description": "Stop the job; answers once it ended (at most 15 s).",
+        "operationId": "cancel_description_api_projects__name__context_draft_cancel_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DescribeJobView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{name}/context/confirm": {
+      "post": {
+        "summary": "Confirm Text",
+        "description": "Confirm the text with this ETag. With the plan in the repository that commits\n``CONTEXT.md``, and pushes it when there is a remote; 409 with nothing marked when that\nfails, 412 when the text is another one by now.",
+        "operationId": "confirm_text_api_projects__name__context_confirm_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmContext"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{name}/deletion": {
       "get": {
         "summary": "Get Deletion",
@@ -5603,6 +5815,37 @@
         ],
         "title": "ChangeView"
       },
+      "ClaimView": {
+        "properties": {
+          "claim": {
+            "type": "string",
+            "title": "Claim"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "why": {
+            "type": "string",
+            "title": "Why"
+          }
+        },
+        "type": "object",
+        "required": [
+          "claim",
+          "source",
+          "why"
+        ],
+        "title": "ClaimView",
+        "description": "What the documentation says and the code doesn't show (untrusted)."
+      },
       "CommandTest": {
         "properties": {
           "gate": {
@@ -5732,6 +5975,20 @@
         "title": "ConfirmChange",
         "description": "One value, as text with every invisible character written out (``\\u{202e}``)."
       },
+      "ConfirmContext": {
+        "properties": {
+          "etag": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Etag"
+          }
+        },
+        "type": "object",
+        "required": [
+          "etag"
+        ],
+        "title": "ConfirmContext"
+      },
       "Confirmation": {
         "properties": {
           "hash": {
@@ -5758,6 +6015,121 @@
         ],
         "title": "Confirmation",
         "description": "What the repository's plan makes this machine do, to be checked by the user."
+      },
+      "ContextBrief": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "unconfirmed",
+              "confirmed"
+            ],
+            "title": "State"
+          },
+          "offered": {
+            "type": "boolean",
+            "title": "Offered"
+          },
+          "described": {
+            "type": "boolean",
+            "title": "Described"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "offered",
+          "described"
+        ],
+        "title": "ContextBrief",
+        "description": "``GET /api/projects/{name}/context`` has the rest."
+      },
+      "ContextView": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "unconfirmed",
+              "confirmed"
+            ],
+            "title": "State"
+          },
+          "offered": {
+            "type": "boolean",
+            "title": "Offered"
+          },
+          "described": {
+            "type": "boolean",
+            "title": "Described"
+          },
+          "edited": {
+            "type": "boolean",
+            "title": "Edited"
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
+          },
+          "unconfirmed": {
+            "items": {
+              "$ref": "#/components/schemas/ClaimView"
+            },
+            "type": "array",
+            "title": "Unconfirmed"
+          },
+          "commits_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commits To"
+          },
+          "pushes": {
+            "type": "boolean",
+            "title": "Pushes"
+          },
+          "etag": {
+            "type": "string",
+            "title": "Etag"
+          },
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DescribeJobView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "offered",
+          "described",
+          "edited",
+          "commit",
+          "unconfirmed",
+          "commits_to",
+          "pushes",
+          "etag",
+          "job"
+        ],
+        "title": "ContextView"
       },
       "ContextWindowInput": {
         "properties": {
@@ -6235,6 +6607,70 @@
         ],
         "title": "DeletionView",
         "description": "What deleting the project would remove."
+      },
+      "DescribeJobView": {
+        "properties": {
+          "run_id": {
+            "type": "integer",
+            "title": "Run Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ],
+            "title": "State"
+          },
+          "step": {
+            "type": "string",
+            "enum": [
+              "graphify",
+              "code_map",
+              "read"
+            ],
+            "title": "Step"
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "kept": {
+            "type": "boolean",
+            "title": "Kept"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "state",
+          "step",
+          "started_at",
+          "error",
+          "kept",
+          "notes"
+        ],
+        "title": "DescribeJobView"
       },
       "DesktopSettings": {
         "properties": {
@@ -9201,6 +9637,16 @@
             ],
             "title": "Tags Problem"
           },
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContextBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "needs_model": {
             "type": "boolean",
             "title": "Needs Model",
@@ -9838,7 +10284,8 @@
         "enum": [
           "ticket",
           "plan",
-          "draft"
+          "draft",
+          "describe"
         ],
         "title": "RunKind"
       },
@@ -10373,6 +10820,17 @@
         "additionalProperties": false,
         "type": "object",
         "title": "StackCommands"
+      },
+      "StartDescription": {
+        "properties": {
+          "replace": {
+            "type": "boolean",
+            "title": "Replace",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "StartDescription"
       },
       "StepView": {
         "properties": {

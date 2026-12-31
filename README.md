@@ -68,6 +68,13 @@ uv run --directory daemon spool tickets edit my-app T03     # an edited draft su
 uv run --directory daemon spool plan approve my-app         # every draft → ready, in one step
 ```
 
+A repository that has code already can start from a description of it. SpoolHQ drafts `CONTEXT.md` from the code, and no agent gets it until you confirm it ([how](docs/planner.md#describing-an-existing-project)):
+
+```sh
+uv run --directory daemon spool context draft my-app         # reads only; prints the text
+uv run --directory daemon spool context confirm my-app
+```
+
 Tickets are markdown files in the workspace's `tickets/` folder; you can also write them by hand ([format](docs/ticket-format.md), [plan rules](docs/scheduler.md)):
 
 ```sh

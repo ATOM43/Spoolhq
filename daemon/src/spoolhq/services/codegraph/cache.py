@@ -35,6 +35,8 @@ POINTER = "current.json"
 LOCK = "lock"
 OUT = "graphify-out"
 REPORT = "GRAPH_REPORT.md"
+MAPPING = "mapping the code"
+"""The line that says the program is there and the map is being made."""
 _BUILD, _TMP = "b-", "tmp-"
 
 
@@ -74,7 +76,7 @@ def refresh(
     except OSError as exc:
         raise NoCodeMap(f"the code graph cache can't be written: {exc.strerror}") from exc
     with lock:
-        say("mapping the code")
+        say(MAPPING)
         try:
             built = _refresh(program, source, folder, home, stopped)
         except OSError as exc:

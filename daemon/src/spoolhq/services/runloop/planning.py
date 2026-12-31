@@ -3,15 +3,13 @@ run log as a run of kind ``plan`` with one attempt and its usage. The design run
 writes the UI spec (``ui_spec.ensure_ui_spec``) comes first, in the same attempt, and in a
 project without commands the choice of its template (``stack.ensure_stack``) before that.
 
-The checks that need no agent (the project, ``CONTEXT.md``, valid ticket files) run
-before the run starts, so the caller gets those errors at once; one plan per project
-runs at a time.
+The checks that need no agent (the project, ``CONTEXT.md``, valid ticket files) run before
+the run starts, so the caller gets those errors at once; one plan per project runs at a time.
 
 Approving a plan starts a second background ``plan`` run that writes the approved
 tickets' acceptance cases (``acceptance.author_plan``); approval itself returns at once.
 
-A plan and a ticket run may go on side by side: the planner only reads, and its tickets are
-written in one step under the ticket lock (``planner.write_plan``).
+A ticket run may go on beside it: ``planner.write_plan`` writes under the ticket lock.
 """
 
 import logging
@@ -42,6 +40,7 @@ from spoolhq.services.planner import (
 from spoolhq.services.projects import (
     NotConfirmed,
     Project,
+    check_plannable,
     load_project,
     run_data_dir,
     settings_to_run,
@@ -162,6 +161,7 @@ class PlanJobs:
         workspace = self._workspace(project)
         with user_errors():
             settings = settings_to_run(project, projects_dir=self.projects_dir)
+            check_plannable(project, projects_dir=self.projects_dir)
             if settings.commands.test is None:
                 check_choosable(settings, projects_dir=self.projects_dir)
         if self.runner is None and (problem := role_problem(settings.agents, "planner", self.home)):

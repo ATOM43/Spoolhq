@@ -19,6 +19,7 @@ from ruamel.yaml.comments import CommentedMap
 from spoolhq.services.projects import two_files, yaml_io
 from spoolhq.services.projects.change import change_plan
 from spoolhq.services.projects.confirmed import check_confirmed
+from spoolhq.services.projects.description import drop_mark
 from spoolhq.services.projects.errors import (
     FILE_NAME,
     PlanStays,
@@ -38,7 +39,14 @@ from spoolhq.services.projects.model import (
     Project,
 )
 from spoolhq.services.projects.open_move import check_not_moving
-from spoolhq.services.projects.plan import CONTEXT_TEMPLATE, Plan, RepoPlace, plan_in, repo_folder
+from spoolhq.services.projects.plan import (
+    CONTEXT_TEMPLATE,
+    Plan,
+    RepoPlace,
+    is_starter,
+    plan_in,
+    repo_folder,
+)
 
 WORKSPACE_DIRS = ("tickets", "runs")
 REPO_NOTES = ("PROGRESS.md", "DECISIONS.md", "CLAUDE.md")
@@ -155,15 +163,17 @@ def save_project(project: Project, *, projects_dir: Path) -> Path:
 
 
 def save_spec(name: str, text: str, *, projects_dir: Path) -> None:
-    """Write the spec: with one in the repository as a commit there, else on this machine."""
+    """Write the spec: with one in the repository as a commit there, else on this machine. An
+    empty one is no description of the code any more."""
     plan = plan_in(project_dir(name, projects_dir))
     if not plan.in_repository or plan.spec_is_draft:
         plan.write_spec(text)
-        return
-    remote = load_project(name, projects_dir=projects_dir).git.remote
-    change_plan(
-        name, plan, {CONTEXT_FILE: text.encode("utf-8")}, "docs: edit the spec", remote=remote
-    )
+    else:
+        remote = load_project(name, projects_dir=projects_dir).git.remote
+        files = {CONTEXT_FILE: text.encode("utf-8")}
+        change_plan(name, plan, files, "docs: edit the spec", remote=remote)
+    if is_starter(text, name):
+        drop_mark(plan.run_data)
 
 
 def template_description(name: str, *, projects_dir: Path) -> str | None:

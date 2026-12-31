@@ -50,6 +50,8 @@ from spoolhq.services.planner.validate import CheckedPlan, check_plan, parse_pla
 from spoolhq.services.projects import (
     NO_TEST_COMMAND,
     ProjectError,
+    SpecNotConfirmed,
+    check_plannable,
     load_project,
     plan_in,
     run_data_dir,
@@ -75,6 +77,8 @@ def _no_retry() -> None:
 def read_spec(workspace: Path) -> str:
     try:
         return plan_in(workspace).spec_text()
+    except SpecNotConfirmed as exc:
+        raise PlannerError(str(exc)) from exc
     except FileNotFoundError:
         raise PlannerError(f"no {SPEC_FILE} in {workspace}: write the spec there first") from None
     except (OSError, UnicodeDecodeError) as exc:
@@ -128,6 +132,7 @@ def generate_plan(
         if template_description is None:
             # The description saved by `spool init --template` (TEMPLATE.md).
             template_description = stored_description(project, projects_dir=projects_dir)
+        check_plannable(project, projects_dir=projects_dir)
     except ProjectError as exc:
         raise PlannerError(str(exc)) from exc
     workspace = run_data_dir(project, projects_dir)

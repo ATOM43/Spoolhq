@@ -41,7 +41,7 @@ from spoolhq.services.gates import (
 from spoolhq.services.git import GitError, commit_files, commit_on, run_git
 from spoolhq.services.planner import Authored, author_cases, case_refusal
 from spoolhq.services.planner.criteria import is_test_item
-from spoolhq.services.projects import Project, plan_in, run_data_dir
+from spoolhq.services.projects import Project, SpecNotConfirmed, plan_in, run_data_dir
 from spoolhq.services.runloop import outage
 from spoolhq.services.runloop.model import Agents, record_phase
 from spoolhq.services.runloop.resolver_answer import apply_resolved
@@ -225,7 +225,7 @@ def _ticket_lock(settings: Project, ticket_id: str) -> threading.Lock:
 def _spec(workspace: Path) -> str | None:
     try:
         return plan_in(workspace).spec_text()
-    except (OSError, UnicodeDecodeError):
+    except (OSError, UnicodeDecodeError, SpecNotConfirmed):
         return None
 
 

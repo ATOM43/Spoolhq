@@ -24,6 +24,7 @@ from spoolhq.api.schemas.projects import (
     Confirm,
     Confirmation,
     ConfirmChange,
+    ContextBrief,
     CreateProject,
     IdleView,
     JobStarted,
@@ -48,6 +49,7 @@ from spoolhq.services.projects import (
     ProjectError,
     ProjectValidationError,
     confirm,
+    context_status,
     etag_of,
     has_spec,
     list_workspaces,
@@ -257,6 +259,14 @@ def _confirmation(name: str, request: Request) -> Confirmation | None:
     return Confirmation(hash=found.hash, first=found.first, changes=changes)
 
 
+def _context(name: str, request: Request) -> ContextBrief | None:
+    try:
+        found = context_status(name, projects_dir=settings(request).projects_dir)
+    except (OSError, ProjectError):  # ``settings_error`` says why
+        return None
+    return ContextBrief(state=found.state, offered=found.offered, described=found.described)
+
+
 def _plan_state(name: str, request: Request) -> PlanState:
     """Every other error is in ``settings_error``."""
     folder = workspace(request, name)
@@ -320,6 +330,7 @@ def get_project(name: ProjectName, request: Request) -> ProjectDetail:
         agents_problem=_agents_problem(name, project, request),
         confirmation=_confirmation(name, request),
         tags_problem=tags_problem(project) if project else None,
+        context=_context(name, request),
         needs_model=project is not None and needs_model(project.agents),
     )
 

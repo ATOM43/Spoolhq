@@ -964,3 +964,8 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 958 · Graphify has a sandbox of its own on Linux, and no map without it · docs/decisions/codegraph.md
 959 · A stop during the map ends the step; no map is one line · docs/decisions/codegraph.md
 960 · The size in the texts comes from the table · docs/decisions/codegraph.md
+961 · A description is kept apart by a mark on the machine, not by its text · docs/decisions/projects-tickets.md
+962 · In an existing project, the user's own uncommitted text is `unconfirmed`, but agents still get it · docs/decisions/projects-tickets.md
+963 · Code writes the text of a description, and the model only fills fields · docs/decisions/projects-tickets.md
+964 · A new draft replaces the user's text only with `replace` · docs/decisions/projects-tickets.md
+965 · The app part of T141 is T164 · docs/decisions/projects-tickets.md

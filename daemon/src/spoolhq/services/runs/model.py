@@ -35,17 +35,21 @@ class RunKind(StrEnum):
     """The planner turning the spec into draft tickets; its ``ticket_id`` is ``plan``."""
     DRAFT = "draft"
     """The planner drafting tickets from a request, writing none; ``ticket_id`` ``draft``."""
+    DESCRIBE = "describe"
+    """The planner describing an existing project from its code (T141)."""
 
 
 PLAN_RUN_ID = "plan"
 """The ``ticket_id`` of every plan run, and the folder of its attempts (``runs/plan/``)."""
 DRAFT_RUN_ID = "draft"
 """The same for draft runs (``runs/draft/``)."""
+DESCRIBE_RUN_ID = "describe"
+"""The same for description runs (``runs/describe/``)."""
 UNBLOCKED_BY_USER = "unblocked by the user"
 """The ``message`` of the ``log`` event a person's unblock leaves, with its ``user_note``."""
 REJECTED_BY_USER = "rejected by the user"
 """The same for a person's rejection of a waiting ticket."""
-AGENT_RUN_IDS = frozenset({PLAN_RUN_ID, DRAFT_RUN_ID})
+AGENT_RUN_IDS = frozenset({PLAN_RUN_ID, DRAFT_RUN_ID, DESCRIBE_RUN_ID})
 """The ``ticket_id`` of the runs that aren't a ticket's."""
 
 
@@ -59,6 +63,7 @@ class AttemptKind(StrEnum):
     """No agent: SpoolHQ locks dependencies a person approved, then gates and review (T97)."""
     PLAN = "plan"
     DRAFT = "draft"
+    DESCRIBE = "describe"
 
 
 class AttemptStatus(StrEnum):

@@ -50,6 +50,7 @@ START: dict[str, dict[str, Any] | None] = {
     f"POST {P}/tickets/{{ticket_id}}/reject": {"note": "again"},
     f"POST {P}/tickets/draft": {"request": "Say goodbye."},
     f"POST {P}/plan/generate": None,
+    f"POST {P}/context/draft": {},
     f"POST {P}/commands/test": {"gate": "test", "command": "MARK"},
 }
 """The routes that run a command, a gate or an agent of the project, with a body."""
@@ -59,6 +60,8 @@ QUIET = {
     f"POST {P}/confirm",
     f"PUT {P}/settings",
     f"PUT {P}/spec",
+    f"POST {P}/context/draft/cancel",
+    f"POST {P}/context/confirm",  # commits the text
     f"POST {P}/delete",
     f"POST {P}/plan/move",  # commits; the daemon's start only finishes it
     "POST /api/jobs/{job_id}/cancel",
@@ -108,10 +111,11 @@ THROUGH_THE_DAEMON = (
     "run reject demo T01 --note again",
     "run unblock demo T02 --note again",
     "tickets draft demo Goodbye",
+    "context draft demo",
 )
 QUIET_COMMANDS = set(
     "agents,serve,egress-probe,version,init,project validate,project confirm,project delete,"
-    "project move-plan,"
+    "project move-plan,context confirm,context show,"
     "tickets list,tickets show,tickets new,tickets edit,tickets set-status,plan check,plan next,"
     "plan summary,plan show,plan approve,prompt show,runs list,runs show,run pause,run cancel,"
     "run discard,run follow-ups,run kept,run status,coverage reset,worktrees list,templates list,"

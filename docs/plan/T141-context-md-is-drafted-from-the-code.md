@@ -16,10 +16,31 @@ SpoolHQ writes the first `CONTEXT.md` of an existing project from its code, and 
 
 Done when:
 
-- [ ] A repository with code gets a draft that names its real features and commands, also without documentation
-- [ ] Every feature in it names a file that exists; what only the documentation claims is listed apart
-- [ ] Nothing in the repository runs or changes before the confirmation, and no agent sees an unconfirmed text
-- [ ] A failed or cancelled run leaves the text as it was, and writing by hand stays possible
-- [ ] Generate plan can't plan the description of what exists
-- [ ] The app shows every step, or that part has its own ticket
-- [ ] `just lint` and `just test` pass locally, and the work is pushed
+- [x] A repository with code gets a draft that names its real features and commands, also without documentation
+- [x] Every feature in it names a file that exists; what only the documentation claims is listed apart
+- [x] Nothing in the repository runs or changes before the confirmation, and no agent sees an unconfirmed text
+- [x] A failed or cancelled run leaves the text as it was, and writing by hand stays possible
+- [x] Generate plan can't plan the description of what exists
+- [x] The app shows every step, or that part has its own ticket
+- [x] `just lint` and `just test` pass locally, and the work is pushed
+
+## Progress
+
+Built for the daemon, the API and the CLI. That part alone is over the limit of about 1,000 lines, so the app part is [T164](T164-context-md-from-the-code-in-the-app.md); the app only says why Generate plan is disabled.
+
+- **The answer** is read and checked in `services/planner/describe.py`, which also writes the text. `asking.py` has the "ask once more with the reason" that drafting tickets already had, now used by both.
+- **The state** is in `services/projects/context_state.py`, with the mark in `description.py`. `spec_text`, `has_spec` and `read_spec` leave an unconfirmed description out, so no prompt has it. Moving the plan doesn't commit one either.
+- **The job** is `services/runloop/describing.py`. A deletion and a move of the plan wait for it.
+
+**Real runs** on 2026-12-31, in clones of this repository. Nothing in a repository changed.
+
+| Run | Time | Tokens (weighted) | Features | Result |
+| --- | --- | --- | --- | --- |
+| Claude Code, `claude-opus-5-6` | 192 s | 419,146 | 40 | No wrong feature found in a spot check. It listed three outdated claims of the READMEs apart |
+| Claude Code, all documentation deleted | 331 s | 861,104 | 39 | Nearly the same features; nothing unconfirmed |
+| Codex, `gpt-6-luna` | 72 s | 29,167 | 8 | Read little. "Move and delete tickets" is wrong; coverage, secrets, dependencies and updates are missing |
+| Claude Code, without documentation, changed prompt | 99 s | not finished | none | Ended at the account's usage limit; the job failed with the reason and the text stayed |
+
+The first two texts were cut in the middle of a word, because 40 features filled the 16,000 characters. Texts are now cut at a sentence and only as far as needed, and the prompt says how much room there is and that every action it names must have been seen in the code. The new cutting was checked on the saved answer of the second run; **the changed prompt has had no complete real run**.
+
+Decisions 961–965.

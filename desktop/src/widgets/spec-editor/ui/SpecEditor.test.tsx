@@ -213,6 +213,24 @@ describe("Spec tab", () => {
     );
   });
 
+  it.each(["unconfirmed", "confirmed"] as const)(
+    "Generate plan is off for an %s description of the code",
+    async (state) => {
+      const context = {
+        state,
+        offered: state !== "confirmed",
+        described: true,
+      };
+      show({ ...PROJECT, context });
+      await source();
+      const generate = screen.getByRole("button", { name: "Generate plan" });
+      expect(generate).toBeDisabled();
+      expect(generate).toHaveAccessibleDescription(
+        "This text says what the project does today. Use “Describe it” for something new",
+      );
+    },
+  );
+
   it("Generate plan is off while the project's agents can't start", async () => {
     agentsProblem = "No model is set for claude-code-cli";
     show();

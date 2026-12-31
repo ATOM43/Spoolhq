@@ -32,7 +32,13 @@ from spoolhq.services.planner import (
     unvalidated_warning,
     waiting_stack,
 )
-from spoolhq.services.projects import ProjectError, load_project, run_data_dir, settings_to_run
+from spoolhq.services.projects import (
+    ProjectError,
+    check_plannable,
+    load_project,
+    run_data_dir,
+    settings_to_run,
+)
 from spoolhq.services.runloop import author_plan, cases_to_write, ensure_ui_spec
 from spoolhq.services.scheduler import (
     WHAT_TO_DO,
@@ -297,6 +303,10 @@ def generate_command(
             description = template_description.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             fail(f"error: cannot read {template_description}: {exc}")
+    try:
+        check_plannable(project, projects_dir=projects_dir)
+    except ProjectError as exc:
+        fail(f"error: {exc}")
     typer.echo("planning… (this can take a few minutes)", err=True)
     runner = make_runner(project)
     try:

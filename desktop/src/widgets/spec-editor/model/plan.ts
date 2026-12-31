@@ -11,6 +11,9 @@ export function planBlocker(
   if (spec.trim() === "") {
     return "Write at least an objective first";
   }
+  if (project.context?.described) {
+    return "This text says what the project does today. Use “Describe it” for something new";
+  }
   if (project.idle?.code === "plan_not_approved") {
     return "A draft plan exists: review and approve it in the Tickets tab";
   }

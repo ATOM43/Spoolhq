@@ -3,8 +3,8 @@
 The spec, the template description, the request and the tickets are untrusted: each is
 only ever a variable, escaped for its own tag block, never template source. A project
 can override a template with ``<workspace>/prompts/planner.md.j2`` (planning),
-``ui-spec.md.j2`` (the design run) or ``ticket-draft.md.j2`` (drafting tickets from a
-request) there.
+``ui-spec.md.j2`` (the design run), ``ticket-draft.md.j2`` (drafting tickets from a
+request) or ``describe.md.j2`` (describing an existing project) there.
 """
 
 import json
@@ -33,9 +33,12 @@ from spoolhq.services.uispec import parse_ui_spec, screen_file, shared_text
 PLANNER_TEMPLATE = "planner.md.j2"
 DRAFT_TEMPLATE = "ticket-draft.md.j2"
 UI_SPEC_TEMPLATE = "ui-spec.md.j2"
+DESCRIBE_TEMPLATE = "describe.md.j2"
 MAX_UI_SPEC_CHARS = 40_000
 """A longer UI spec reaches the planner without the text of its screens."""
 MAX_UI_FILES_CHARS = 8_000
+MAX_NAMES_CHARS = 4_000
+"""For the folders and for the documentation files that a description starts from."""
 MAX_ROUTE_FILES = 3
 IMAGE_NOTES = """
 
@@ -304,4 +307,27 @@ def render_draft_prompt(
         "shell_reads": shell_reads,
     }
     text, _ = render_template(DRAFT_TEMPLATE, variables, override_dir=override_dir)
+    return text
+
+
+def render_describe_prompt(
+    folders: Sequence[str],
+    docs: Sequence[str],
+    *,
+    previous_error: str | None = None,
+    override_dir: Path | None = None,
+    code_map: str | None = None,
+    code_map_chars: int = 0,
+    shell_reads: bool = False,
+) -> str:
+    """The prompt that describes an existing project from its code. ``folders`` are its top
+    folders and ``docs`` its documentation files; both are untrusted, like the code map."""
+    variables: dict[str, Any] = {
+        "folders": _whole_lines(folders, "folders", MAX_NAMES_CHARS, "folders"),
+        "docs": _whole_lines(docs, "documentation", MAX_NAMES_CHARS),
+        "code_map": _code_map(code_map, code_map_chars),
+        "previous_error": previous_error,
+        "shell_reads": shell_reads,
+    }
+    text, _ = render_template(DESCRIBE_TEMPLATE, variables, override_dir=override_dir)
     return text

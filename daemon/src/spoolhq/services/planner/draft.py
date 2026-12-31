@@ -9,8 +9,6 @@ outside 0.5 to 8 hours)
 is a problem on that draft, for the user to fix before saving.
 """
 
-import json
-import re
 import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -19,18 +17,15 @@ from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
 
-from spoolhq.core.tokens import weighted_tokens
 from spoolhq.services.agents import (
-    AgentEvent,
     AgentPolicy,
     AgentRunner,
-    Budget,
     Outcome,
-    RunResult,
     reads_with_shell,
     repo_settings_refusal,
 )
 from spoolhq.services.agents.runner import RawCallback
+from spoolhq.services.planner.asking import Unreadable, ask, read_block
 from spoolhq.services.planner.commands import declared_commands, unrunnable_items
 from spoolhq.services.planner.model import (
     MAX_ESTIMATE_H,
@@ -39,7 +34,7 @@ from spoolhq.services.planner.model import (
     clean_title,
     one_line,
 )
-from spoolhq.services.planner.planner import PLANNER_MAX_TURNS, PROMPTS_DIR, read_spec
+from spoolhq.services.planner.planner import PROMPTS_DIR, read_spec
 from spoolhq.services.planner.prompt import render_draft_prompt
 from spoolhq.services.planner.ui_screens import ui_screens
 from spoolhq.services.projects import (
@@ -64,8 +59,6 @@ REQUEST_MAX = 2_000
 MAX_DRAFTS = 3
 UNREADABLE = "The planner's answer couldn't be read"
 
-_BLOCK_RE = re.compile(r"<drafts>(.*?)</drafts>", re.DOTALL | re.IGNORECASE)
-_FENCE_RE = re.compile(r"\A```[A-Za-z]*\n(.*)\n```\Z", re.DOTALL)
 _STRINGS = TypeAdapter(list[str])
 _FIELDS: dict[str, tuple[Callable[[Any], Any], Any]] = {
     # field: (validator, default when missing; None: required)
@@ -83,10 +76,6 @@ _FIELDS: dict[str, tuple[Callable[[Any], Any], Any]] = {
 }
 _UI_FIELDS = ("screens", "ui_shell")
 _EMPTY = {"title": "", "scope": "", "done_when": [], "estimate_h": 0.0, "phase": 0}
-
-
-def _ignore(_event: AgentEvent) -> None:
-    pass
 
 
 @dataclass(frozen=True)
@@ -128,30 +117,15 @@ class DraftResult:
     cost_micro_usd: int | None
 
 
-class UnreadableDrafts(PlannerError):
-    """The answer's shape can't be read; the message says why, for the retry."""
-
-
 def parse_drafts(final_text: str) -> list[dict[str, Any]]:
-    """The drafts of the last ``<drafts>`` block; UnreadableDrafts if its shape is wrong."""
-    blocks = _BLOCK_RE.findall(final_text)
-    if not blocks:
-        raise UnreadableDrafts("no <drafts> block in the final message")
-    text = blocks[-1].strip()
-    if fence := _FENCE_RE.match(text):
-        text = fence[1].strip()
-    try:
-        raw = json.loads(text)
-    except json.JSONDecodeError as exc:
-        raise UnreadableDrafts(f"the <drafts> block is not valid JSON: {exc}") from None
+    """The drafts of the last ``<drafts>`` block; Unreadable if its shape is wrong."""
+    raw = read_block(final_text, "drafts")
     drafts = raw.get("drafts") if isinstance(raw, dict) else None
     if not isinstance(drafts, list) or not 1 <= len(drafts) <= MAX_DRAFTS:
-        raise UnreadableDrafts(f'the JSON needs "drafts": a list of 1 to {MAX_DRAFTS} objects')
+        raise Unreadable(f'the JSON needs "drafts": a list of 1 to {MAX_DRAFTS} objects')
     for index, draft in enumerate(drafts):
         if not isinstance(draft, dict) or draft.get("ref") != f"D{index + 1}":
-            raise UnreadableDrafts(
-                f'draft {index + 1} must be an object with "ref": "D{index + 1}"'
-            )
+            raise Unreadable(f'draft {index + 1} must be an object with "ref": "D{index + 1}"')
     return drafts
 
 
@@ -304,49 +278,15 @@ def draft_tickets(
     if refused := repo_settings_refusal(runner, settings.repo_path):
         raise PlannerError(refused)
     limit = settings.agents.budget_per_ticket
-    results: list[RunResult] = []
 
-    def finish(error: str | None, drafts: tuple[Draft, ...] = ()) -> DraftResult:
-        costs = [r.cost_micro_usd for r in results if r.cost_micro_usd is not None]
-        return DraftResult(
-            outcome=results[-1].outcome,
-            error=error,
-            drafts=drafts,
-            attempts=len(results),
-            input_tokens=sum(r.input_tokens for r in results),
-            output_tokens=sum(r.output_tokens for r in results),
-            cache_read_tokens=sum(r.cache_read_tokens for r in results),
-            cost_micro_usd=sum(costs) if costs else None,
-        )
-
-    final: list[str] = []
-
-    def capture(message: dict[str, Any]) -> None:
-        # The result's full final text; RunResult.summary keeps only its end.
-        if message.get("type") == "result" and isinstance(message.get("result"), str):
-            final.append(message["result"])
-        if on_raw is not None:
-            on_raw(message)
-
-    error: str | None = None
-    for _attempt in range(2):
-        left = None
-        if limit is not None and limit.tokens is not None:
-            used = sum(
-                weighted_tokens(r.input_tokens, r.output_tokens, r.cache_read_tokens)
-                for r in results
-            )
-            if used >= limit.tokens:
-                return finish(f"budget used up: {used:,} of {limit.tokens:,} weighted tokens")
-            left = limit.tokens - used
-        final.clear()
-        prompt = render_draft_prompt(
+    def prompt(previous_error: str | None) -> str:
+        return render_draft_prompt(
             request,
             spec,
             plan.tickets,
             test_command,
             max_chars=settings.context.max_chars,
-            previous_error=error,
+            previous_error=previous_error,
             override_dir=workspace / PROMPTS_DIR,
             code_map=code_map,
             code_map_chars=settings.context.code_map_chars,
@@ -354,23 +294,25 @@ def draft_tickets(
             ui=ui,
             commands=commands,
         )
-        result = runner.run(
-            prompt,
-            policy,
-            Budget(max_turns=PLANNER_MAX_TURNS, max_usd=None, max_tokens=left),
-            model=model,
-            on_event=_ignore,
-            on_raw=capture,
-            cancel=cancel,
-        )
-        results.append(result)
-        if result.outcome is not Outcome.COMPLETED:
-            detail = f": {result.error}" if result.error else ""
-            return finish(f"planner run ended: {result.outcome.value}{detail}")
-        try:
-            raw = parse_drafts(final[-1] if final else result.summary)
-        except UnreadableDrafts as exc:
-            error = str(exc)
-            continue
-        return finish(None, check_drafts(raw, plan.tickets, test_command, ui, commands))
-    return finish(UNREADABLE)
+
+    answer = ask(
+        runner,
+        policy,
+        prompt,
+        lambda text: check_drafts(parse_drafts(text), plan.tickets, test_command, ui, commands),
+        unreadable=UNREADABLE,
+        max_tokens=limit.tokens if limit is not None else None,
+        cancel=cancel,
+        model=model,
+        on_raw=on_raw,
+    )
+    return DraftResult(
+        outcome=answer.outcome,
+        error=answer.error,
+        drafts=answer.value or (),
+        attempts=answer.attempts,
+        input_tokens=answer.input_tokens,
+        output_tokens=answer.output_tokens,
+        cache_read_tokens=answer.cache_read_tokens,
+        cost_micro_usd=answer.cost_micro_usd,
+    )

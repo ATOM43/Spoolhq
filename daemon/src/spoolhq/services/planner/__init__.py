@@ -18,14 +18,21 @@ This package may import ``services.agents``, ``services.context``, ``services.ga
 
 from spoolhq.services.planner.acceptance import Authored, author_cases, check_answer
 from spoolhq.services.planner.approval import approve_plan
+from spoolhq.services.planner.asking import Unreadable
 from spoolhq.services.planner.case_rules import Refusal, case_refusal
 from spoolhq.services.planner.checks import check_problems, declared_gates, unvalidated_warning
+from spoolhq.services.planner.describe import (
+    DescribeResult,
+    Description,
+    describe_project,
+    description_text,
+    parse_description,
+)
 from spoolhq.services.planner.draft import (
     REQUEST_MAX,
     UNREADABLE,
     Draft,
     DraftResult,
-    UnreadableDrafts,
     check_drafts,
     draft_tickets,
     parse_drafts,
@@ -120,7 +127,12 @@ __all__ = [
     "UNREADABLE",
     "Draft",
     "DraftResult",
-    "UnreadableDrafts",
+    "Unreadable",
+    "DescribeResult",
+    "Description",
+    "describe_project",
+    "description_text",
+    "parse_description",
     "check_drafts",
     "draft_tickets",
     "draft_warnings",

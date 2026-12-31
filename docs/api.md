@@ -29,6 +29,10 @@ The OpenAPI schema is at `/openapi.json` and `/docs` while the daemon runs. The 
 | `POST /api/projects/{name}/confirm` | `{"hash"}`: 204, [confirm the commands](project-yaml.md#confirming-the-commands) that `GET /api/projects/{name}` showed in `confirmation` (`{hash, first, changes: [{name, before, after}]}`, null when there is nothing to confirm); 409 when the repository has other values by now |
 | `GET`, `PUT /api/projects/{name}/settings` | `project.yaml` as `{"settings": {...}}`, validated by the project model (a 422's `field` is the first problem's dotted path, e.g. `agents.backends.codex-cli.base_url`); [ETag](#etags-and-edit-conflicts); a save with a `tracker` block starts the sync thread |
 | `GET`, `PUT /api/projects/{name}/spec` | `CONTEXT.md` as `{"content": "..."}`; ETag |
+| `GET /api/projects/{name}/context` | [what `CONTEXT.md` is worth](#drafting-contextmd-from-the-code), and the job that drafts it |
+| `POST /api/projects/{name}/context/draft` | `{"replace"}` (default false): start drafting it from the code: 202 with the job, or 409 with the reason |
+| `POST /api/projects/{name}/context/draft/cancel` | stop the agent; answers with the job when it ended (at most 15 s) |
+| `POST /api/projects/{name}/context/confirm` | `{"etag"}` of the text the user read: confirm it. 412 when it is another text by now, 409 when it is empty, being drafted, or can't be committed |
 | `GET /api/projects/{name}/tickets?status=&phase=` | `{"tickets": [...], "invalid": [...]}`; each ticket is `id`, `file_name`, `meta` (the frontmatter), `body`, `done_when` (its items, each `text`, `checked` and `check`) and `activity` (null before its first run: `attempts`, `tokens` of attempts without a cost, `cost_micro_usd` summed over those with one, the latest run's `run_id` and `reason`, and [`marks`](#ticket-marks)) and `unblock_queued` (blocked, and waiting in the [unblock queue](run-loop.md#the-unblock-queue)) |
 | `GET /api/projects/{name}/tickets/{id}` | one ticket (`activity` null) with its ETag and [what the drawer shows](#ticket-detail): `run`, `attempts`, `git`, `history`, `judged` |
 | `POST /api/projects/{name}/tickets` | [add a ticket](#adding-a-ticket) by hand: 201 with the ticket and its `ETag`; the daemon assigns the id |
@@ -371,6 +375,24 @@ A project needs no spec to run such a ticket: `next_ticket` names it, and `run/n
 
 Problem codes: `schema` (a field missing or of the wrong type, or an unknown key: the field is left empty), `unknown_dependency`, `cycle` (through other drafts or existing tickets), `missing_done_when`, `estimate_too_high` (over 8 h; under 0.5 h is `schema`), `unknown_screen` (one the UI spec doesn't have) and `broad_glob` (an `allow_deletions` glob that isn't [anchored](ticket-format.md#allow_deletions)), and `unrunnable_command` (an item [names a command nobody runs](planner.md#warnings-about-size-deletions-and-commands); the only one that isn't blocking). A problem never fails the job. Nothing is written to `tickets/`; the job's usage is recorded as a run of kind `draft`, which `GET …/runs?kind=ticket` (the past-runs table) leaves out.
 
+### Drafting CONTEXT.md from the code
+
+`GET …/context` ([planner.md](planner.md#describing-an-existing-project)):
+
+| Field | |
+| --- | --- |
+| `state` | `missing`, `unconfirmed` or `confirmed` |
+| `offered` | SpoolHQ can draft it from the code |
+| `described` | it was drafted from the code: `POST …/plan/generate` answers 409 with the reason |
+| `edited` | a new draft would replace what the user wrote; without `replace` it is refused |
+| `commit` | the commit that was described, or null |
+| `unconfirmed` | what the code doesn't show: `{claim, source, why}` each, untrusted; empty once confirmed |
+| `commits_to`, `pushes` | the branch that confirming commits to, or null, and whether it is pushed |
+| `etag` | of the text, as `GET …/spec` gives it |
+| `job` | the last job since the daemon started, or null: `run_id`, `state` (`running`, `succeeded`, `failed`, `cancelled`), `step` (`graphify`, `code_map`, `read`), `started_at`, `error`, `notes`, and `kept`: the user wrote something meanwhile, so their text stayed |
+
+`GET /api/projects/{name}` has `state`, `offered` and `described` in `context`. `has_spec` is false while a draft from the code waits. The job refuses to start while a run, planning or drafting is going, while the plan is being moved, and when the planner's agent isn't ready.
+
 ### Saving drafts together
 
 `POST …/tickets/batch` takes `{"tickets": [...]}`: 1 to 3 items, each the [Add ticket](#adding-a-ticket) fields plus its `ref` (`D1` to `D3`, each once), whose `depends_on` may name the other items' refs. Under the same locks as Add ticket it gives the items the next ids in order (`D1` and `D2` become `T46` and `T47` after `T45`), rewrites the refs in `depends_on` to those ids, checks the whole set (unknown dependencies, cycles among the new tickets or through existing ones, empty "Done when") and writes every file or none. A refusal is 422 `validation_error` naming the item, like `tickets.1.depends_on`. Statuses follow Add ticket: `ready`, or `draft` while a draft plan waits. The answer is 201 with the new tickets in order (no ETags: read a ticket for its own).
@@ -417,7 +439,7 @@ The files the run loop writes (`gates.json`, `review.json`, `diff.patch`) stay a
 
 `GET …/runs` returns runs newest first, `{"items": [...], "next_cursor": "..." | null}`. `limit` is 50 by default, at most 200 (400 `limit_too_large` above). Pass `next_cursor` back as `cursor` for the next page; it is `null` on the last page. The cursor is opaque (base64 of the last run's `started_at` and id); the next page holds the runs strictly older than it, so a run started while you page sorts before the cursor and never shows up twice.
 
-`kind=ticket`, `kind=plan` or `kind=draft` keeps only those runs (anything else is 422); the desktop's past-runs table asks for `ticket`. Each item is the run as `GET …/runs/{run_id}` has it, without the attempt list but with these sums:
+`kind=ticket`, `kind=plan`, `kind=draft` or `kind=describe` keeps only those runs (anything else is 422); the desktop's past-runs table asks for `ticket`. Each item is the run as `GET …/runs/{run_id}` has it, without the attempt list but with these sums:
 
 | Field | Meaning |
 | --- | --- |

@@ -15,7 +15,14 @@ from pathlib import Path
 
 from spoolhq.services.projects import yaml_io
 from spoolhq.services.projects.committed import CommittedPlan, read_committed
-from spoolhq.services.projects.errors import FILE_NAME, PLAN_DIR, PlanMoved, ProjectError
+from spoolhq.services.projects.description import read_mark
+from spoolhq.services.projects.errors import (
+    FILE_NAME,
+    PLAN_DIR,
+    PlanMoved,
+    ProjectError,
+    SpecNotConfirmed,
+)
 from spoolhq.services.projects.folders import CONTEXT_FILE, TICKETS_DIR, run_data_dir
 
 CONTEXT_TEMPLATE = """\
@@ -160,9 +167,28 @@ class Plan:
         except FileNotFoundError:
             return b""
 
+    @property
+    def spec_unconfirmed(self) -> bool:
+        """The spec was drafted from the code and waits for the user (T141). One that is in the
+        repository was confirmed by whoever committed it."""
+        mark = read_mark(self.run_data)
+        waits = mark is not None and not mark.confirmed
+        return waits and (not self.in_repository or self.spec_is_draft)
+
+    @property
+    def spec_described(self) -> bool:
+        """The spec was drafted from the code, confirmed or not: it says what exists."""
+        if (mark := read_mark(self.run_data)) is None:
+            return False
+        if mark.confirmed or self.spec_unconfirmed:
+            return True
+        # Committed, and SpoolHQ stopped before it could mark that. Else it is someone else's.
+        return same_text(self._drafted_spec(), self.read_spec())
+
     def spec_to_approve(self, name: str) -> dict[str, bytes]:
-        """The drafted spec as a file of ``change_plan``; empty without one."""
-        data = self._drafted_spec() if self.spec_is_draft else b""
+        """The drafted spec as a file of ``change_plan``; empty without one, and while it waits
+        for the user."""
+        data = self._drafted_spec() if self.spec_is_draft and not self.spec_unconfirmed else b""
         return {} if is_starter(data.decode("utf-8", "replace"), name) else {CONTEXT_FILE: data}
 
     def drop_spec_draft(self) -> None:
@@ -172,7 +198,10 @@ class Plan:
             (self.run_data / CONTEXT_FILE).unlink(missing_ok=True)
 
     def spec_text(self) -> str:
-        """The spec, the starter included; UnicodeDecodeError when it isn't UTF-8."""
+        """The spec for an agent, the starter included; SpecNotConfirmed while it waits for the
+        user, UnicodeDecodeError when it isn't UTF-8."""
+        if self.spec_unconfirmed:
+            raise SpecNotConfirmed
         return _universal(self.read_spec().decode("utf-8"))
 
     def write_spec(self, text: str) -> None:
@@ -238,14 +267,16 @@ def open_plan(name: str, *, projects_dir: Path) -> Plan:
 
 
 def has_spec(name: str, *, projects_dir: Path) -> bool:
-    """``CONTEXT.md`` holds a spec: it isn't blank, and isn't the starter ``init`` wrote."""
+    """``CONTEXT.md`` holds a spec: it isn't blank, isn't the starter ``init`` wrote, and isn't a
+    description that waits for the user."""
     return spec_text(name, projects_dir=projects_dir) is not None
 
 
 def spec_text(name: str, *, projects_dir: Path) -> str | None:
     """The project's spec, whole; None when ``has_spec`` is false."""
     try:
-        data = open_plan(name, projects_dir=projects_dir).read_spec()
+        plan = open_plan(name, projects_dir=projects_dir)
+        data = b"" if plan.spec_unconfirmed else plan.read_spec()
     except (OSError, ProjectError):
         return None
     text = _universal(data.decode("utf-8", "replace"))

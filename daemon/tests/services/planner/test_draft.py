@@ -14,7 +14,7 @@ from spoolhq.services.planner import (
     UNREADABLE,
     DraftResult,
     PlannerError,
-    UnreadableDrafts,
+    Unreadable,
     check_drafts,
     draft_tickets,
     parse_drafts,
@@ -89,7 +89,7 @@ def dev_runner() -> FakeRunner:
     ],
 )
 def test_an_answer_whose_shape_is_wrong_is_unreadable(text: str, error: str) -> None:
-    with pytest.raises(UnreadableDrafts, match=error):
+    with pytest.raises(Unreadable, match=error):
         parse_drafts(text)
 
 

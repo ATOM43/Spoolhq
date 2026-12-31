@@ -14,6 +14,19 @@ from spoolhq.services.projects.confirmed import (
     confirmed_values,
     unconfirmed,
 )
+from spoolhq.services.projects.context_state import (
+    ContextState,
+    ContextStatus,
+    Drafted,
+    check_describable,
+    check_plannable,
+    confirm_context,
+    context_state,
+    context_status,
+    keep_description,
+    text_now,
+)
+from spoolhq.services.projects.description import Claim
 from spoolhq.services.projects.errors import (
     NOT_CONFIRMED,
     PLAN_DIR,
@@ -22,6 +35,7 @@ from spoolhq.services.projects.errors import (
     PlanStays,
     ProjectError,
     ProjectValidationError,
+    SpecNotConfirmed,
     split_error,
 )
 from spoolhq.services.projects.files import (
@@ -71,6 +85,18 @@ from spoolhq.services.projects.workspace import (
 )
 
 __all__ = [
+    "Claim",
+    "ContextState",
+    "ContextStatus",
+    "Drafted",
+    "SpecNotConfirmed",
+    "check_describable",
+    "check_plannable",
+    "confirm_context",
+    "context_state",
+    "context_status",
+    "keep_description",
+    "text_now",
     "EditConflict",
     "edit_lock",
     "etag_of",
