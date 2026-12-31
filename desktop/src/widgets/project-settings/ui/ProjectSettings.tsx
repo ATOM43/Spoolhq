@@ -14,7 +14,9 @@ import { BackendSelect, useAgents, type Backend } from "@/entities/agent";
 import {
   DeliveryLine,
   deliveryOf,
+  PLAN_GONE,
   saveSettings,
+  useProject,
   useProjectSettings,
   type SettingsFile,
 } from "@/entities/project";
@@ -100,6 +102,7 @@ export function ProjectSettings({
 
 function Settings({ project, onDirtyChange }: Props) {
   const settings = useProjectSettings(project);
+  const gone = useProject(project).data?.plan.gone ?? false;
   const agents = useAgents();
   if (settings.isPending) {
     return <Loading text="Loading project.yaml…" />;
@@ -107,7 +110,11 @@ function Settings({ project, onDirtyChange }: Props) {
   if (settings.isError) {
     return (
       <Failure
-        text={`Couldn't load the settings: ${settings.error.message}`}
+        text={
+          gone
+            ? PLAN_GONE
+            : `Couldn't load the settings: ${settings.error.message}`
+        }
         onRetry={() => void settings.refetch()}
       />
     );

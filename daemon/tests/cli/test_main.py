@@ -21,7 +21,10 @@ def test_version_without_daemon(monkeypatch: pytest.MonkeyPatch, free_port: int)
     assert "daemon not running (start it with `spool serve`)" in result.output
 
 
-def test_version_with_bad_config_fails_readably(home: Path) -> None:
+def test_version_with_bad_config_fails_readably(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("SPOOLHQ_PORT")
     home.mkdir()
     (home / "config.toml").write_text('port = "x"\n', encoding="utf-8")
     result = runner.invoke(app, ["version"])

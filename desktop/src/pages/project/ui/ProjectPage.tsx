@@ -29,7 +29,13 @@ import { SpecTab, type SpecPart } from "@/widgets/spec-editor";
 import { NewTicketDrawer, TicketDrawer } from "@/widgets/ticket-drawer";
 import { TicketList } from "@/widgets/ticket-list";
 
-import { formatUsage, guidance, panelState, type Tab } from "../model/state";
+import {
+  fixFirst,
+  formatUsage,
+  guidance,
+  panelState,
+  type Tab,
+} from "../model/state";
 import { ConfirmCommands } from "./ConfirmCommands";
 import { CreatingPanel } from "./CreatingPanel";
 import { InterruptedMove } from "./InterruptedMove";
@@ -239,7 +245,7 @@ function Loaded({
               project.plan.open_move
                 ? FINISH_MOVE_FIRST
                 : project.settings_error
-                  ? "Fix project.yaml first"
+                  ? fixFirst(project)
                   : current.isError
                     ? `Couldn't read the run: ${current.error.message}`
                     : null

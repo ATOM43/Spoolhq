@@ -8,11 +8,15 @@ from fastapi.testclient import TestClient
 
 from spoolhq.api import create_app
 from spoolhq.api import worktrees as api_worktrees
-from spoolhq.core.config import load_settings
+from spoolhq.core.config import Settings, load_settings
 from spoolhq.services.git import GitError, RecoveryReport, WorktreeManager
 from spoolhq.services.projects import init_project
 from spoolhq.services.runs import RunLog, RunStatus
 from tests.conftest import commit_file, run_git
+
+
+def local_url(settings: Settings) -> str:
+    return f"http://127.0.0.1:{settings.port}"
 
 
 def make_repo(path: Path) -> Path:
@@ -77,7 +81,7 @@ def test_awaiting_approval_keeps_and_done_removes(
         log.set_run_status(log.start_run("T05").id, RunStatus.BLOCKED)
         log.set_run_status(log.start_run("T05").id, RunStatus.DONE)
 
-    with TestClient(create_app(settings, token=token), base_url="http://127.0.0.1:8765") as client:
+    with TestClient(create_app(settings, token=token), base_url=local_url(settings)) as client:
         report = client.app.state.worktree_recovery["demo"]  # type: ignore[attr-defined]
         assert report.kept == ["T04"]
         assert report.removed == ["T05", "T06"]
@@ -97,7 +101,7 @@ def test_a_paused_or_interrupted_run_keeps_its_worktree(
             log.set_run_status(run.id, RunStatus.PAUSED)
         log.set_run_status(log.start_run("T05").id, RunStatus.DONE)
 
-    with TestClient(create_app(settings, token=token), base_url="http://127.0.0.1:8765") as client:
+    with TestClient(create_app(settings, token=token), base_url=local_url(settings)) as client:
         report = client.app.state.worktree_recovery["demo"]  # type: ignore[attr-defined]
         assert report.kept == ["T04"]
         assert report.removed == ["T05"]
@@ -132,7 +136,7 @@ def test_old_git_is_logged_and_the_daemon_serves(
 
     monkeypatch.setattr(api_worktrees, "check_git_version", too_old)
     settings = load_settings()
-    with TestClient(create_app(settings, token=token), base_url="http://127.0.0.1:8765") as client:
+    with TestClient(create_app(settings, token=token), base_url=local_url(settings)) as client:
         assert client.get("/api/health").status_code == 200
     errors = [r for r in caplog.records if r.levelno == logging.ERROR]
     assert [r.__dict__["error"] for r in errors] == ["git 2.36 or newer is required (found 2.34.1)"]

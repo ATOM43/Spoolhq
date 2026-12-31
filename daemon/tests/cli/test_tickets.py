@@ -307,7 +307,7 @@ def draft_daemon(
     monkeypatch.setattr(
         tickets_cli,
         "_client",
-        lambda: ApiClient("http://127.0.0.1:8765", token, transport=httpx.MockTransport(forward)),
+        lambda: ApiClient(str(client.base_url), token, transport=httpx.MockTransport(forward)),
     )
     monkeypatch.setattr(tickets_cli, "POLL_S", 0.02)
     return client

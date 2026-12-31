@@ -5,6 +5,12 @@ import pytest
 from spoolhq.core.config import ConfigError, ensure_home, home_dir, load_settings
 
 
+@pytest.fixture(autouse=True)
+def no_port_variable(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests read the port's default and the file, without the silent port."""
+    monkeypatch.delenv("SPOOLHQ_PORT")
+
+
 def write_config(home: Path, text: str) -> Path:
     ensure_home()
     path = home / "config.toml"

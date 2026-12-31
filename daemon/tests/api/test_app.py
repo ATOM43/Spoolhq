@@ -48,7 +48,8 @@ def test_foreign_host_header_is_rejected(client: TestClient, token: str) -> None
 
 
 def test_host_header_must_match_port(client: TestClient) -> None:
-    assert client.get("/api/health", headers={"Host": "localhost:8765"}).status_code == 200
+    own = f"localhost:{load_settings().port}"
+    assert client.get("/api/health", headers={"Host": own}).status_code == 200
     assert client.get("/api/health", headers={"Host": "localhost:1234"}).status_code == 400
     assert client.get("/api/health", headers={"Host": "127.0.0.1"}).status_code == 400
 
@@ -59,10 +60,11 @@ def test_docs_and_openapi_are_served(client: TestClient) -> None:
 
 
 def test_create_app_uses_token_file(home: Path) -> None:
-    app = create_app(load_settings())
+    settings = load_settings()
+    app = create_app(settings)
     token = read_token(home)
     assert token is not None
-    with TestClient(app, base_url="http://127.0.0.1:8765") as test_client:
+    with TestClient(app, base_url=f"http://127.0.0.1:{settings.port}") as test_client:
         response = test_client.get("/api/version", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200
 

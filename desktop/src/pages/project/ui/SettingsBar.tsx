@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 
 import {
   FINISH_MOVE_FIRST,
+  PLAN_GONE,
   settingsErrorLine,
   type ProjectDetail,
 } from "@/entities/project";
@@ -33,9 +34,7 @@ export function SettingsBar({
     >
       <CircleX aria-hidden className="size-4 shrink-0 text-danger" />
       <span className="font-medium text-danger">
-        {project.plan.gone
-          ? "The plan is no longer in the repository. Someone moved it out."
-          : settingsErrorLine(project)}
+        {project.plan.gone ? PLAN_GONE : settingsErrorLine(project)}
       </span>
       <span className="flex min-w-0 items-center gap-1 text-ink-muted">
         <code className="truncate font-mono text-xs">{problem.file}</code>

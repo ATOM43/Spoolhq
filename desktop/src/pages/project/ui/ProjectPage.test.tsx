@@ -513,11 +513,30 @@ describe("project panel", () => {
       },
       plan: { place: "repository", open_move: null, gone: true },
     });
-    showPanel("/p/demo?tab=settings");
-    const bar = await screen.findByRole("alert");
-    expect(bar).toHaveTextContent(
-      "The plan is no longer in the repository. Someone moved it out.",
+    const answer = GET.getMockImplementation();
+    GET.mockImplementation((path, ...rest) =>
+      path === "/api/projects/{name}/settings" && detail.settings_error
+        ? Promise.reject(new Error("The plan is no longer there. Run: spool"))
+        : answer?.(path, ...rest),
     );
+    showPanel("/p/demo?tab=settings");
+    const gone =
+      "The plan is no longer in the repository. Someone moved it out.";
+    // The red bar and the Settings tab say the same, and so does the header.
+    await waitFor(() => {
+      expect(screen.getAllByRole("alert")).toHaveLength(2);
+    });
+    for (const alert of screen.getAllByRole("alert")) {
+      expect(alert).toHaveTextContent(gone);
+    }
+    expect(screen.queryByText(/fix project\.yaml|Run: spool/i)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Run next" }),
+    ).toHaveAccessibleDescription(gone);
+    const [bar] = screen.getAllByRole("alert");
+    if (!bar) {
+      throw new Error("no red bar");
+    }
     expect(bar).not.toHaveTextContent("spool project");
     expect(
       screen.getByRole("region", { name: "Where the plan is" }),

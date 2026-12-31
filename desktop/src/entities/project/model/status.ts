@@ -21,6 +21,10 @@ export interface ProjectState {
 const capitalize = (text: string) =>
   text.charAt(0).toUpperCase() + text.slice(1);
 
+/** Instead of the daemon's message, whose command the app has a button for. */
+export const PLAN_GONE =
+  "The plan is no longer in the repository. Someone moved it out.";
+
 /**
  * `project.yaml: <field>: <message>`, the line Home and the panel show. A message about
  * another file, in the repository's `.spoolhq/` or the state of the tickets, names it itself.

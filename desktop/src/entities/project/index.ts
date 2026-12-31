@@ -33,6 +33,7 @@ export {
 } from "./model/settings";
 export { deliveryOf, githubRepo, type MergePreset } from "./model/delivery";
 export {
+  PLAN_GONE,
   projectState,
   settingsErrorLine,
   type ProjectState,

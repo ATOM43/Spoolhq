@@ -34,14 +34,24 @@ FIXTURES_DIR = TESTS_DIR / "fixtures"
 """Shared fixture data: ticket files and the dashboard plan."""
 
 
+@pytest.fixture(scope="session")
+def silent_port() -> Iterator[int]:
+    """A port on which nothing listens: held for the whole session, so nothing else can."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        yield sock.getsockname()[1]
+
+
 @pytest.fixture(autouse=True)
-def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Point SPOOLHQ_HOME at a temp dir and drop other SPOOLHQ_* variables, for every test."""
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, silent_port: int) -> Path:
+    """Point SPOOLHQ_HOME at a temp dir and drop other SPOOLHQ_* variables, for every test.
+    The port is a silent one, so no test talks to the developer's own daemon."""
     for name in list(os.environ):
         if name.upper().startswith("SPOOLHQ_"):
             monkeypatch.delenv(name)
     path = tmp_path / "spoolhq-home"
     monkeypatch.setenv("SPOOLHQ_HOME", str(path))
+    monkeypatch.setenv("SPOOLHQ_PORT", str(silent_port))
     return path
 
 

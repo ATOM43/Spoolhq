@@ -37,7 +37,7 @@ def daemon(run_client: TestClient, token: str, monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(
         run_cli,
         "_client",
-        lambda: ApiClient("http://127.0.0.1:8765", token, transport=httpx.MockTransport(forward)),
+        lambda: ApiClient(str(run_client.base_url), token, transport=httpx.MockTransport(forward)),
     )
     monkeypatch.setattr(run_cli, "POLL_S", 0.02)
     return run_client

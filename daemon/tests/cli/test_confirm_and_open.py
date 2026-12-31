@@ -100,7 +100,7 @@ def test_with_the_daemon_running_it_goes_through_it(
         return httpx.Response(answer.status_code, content=answer.content)
 
     def connect(*_: Any, **__: Any) -> ApiClient:
-        return ApiClient("http://127.0.0.1:8765", token, transport=httpx.MockTransport(forward))
+        return ApiClient(str(client.base_url), token, transport=httpx.MockTransport(forward))
 
     monkeypatch.setattr(ApiClient, "from_settings", connect)
     digest = waits(projects_dir)

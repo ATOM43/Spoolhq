@@ -1,4 +1,4 @@
-import type { ProjectDetail } from "@/entities/project";
+import { PLAN_GONE, type ProjectDetail } from "@/entities/project";
 import { isInterrupted, isRunLive, type CurrentRun } from "@/entities/run";
 import { formatTokens, formatUsage as formatProjectUsage } from "@/shared/lib";
 
@@ -108,6 +108,10 @@ function idleReason(project: ProjectDetail): string {
   }
 }
 
+/** Why nothing can start while the project's settings don't load. */
+export const fixFirst = (project: ProjectDetail) =>
+  project.plan.gone ? PLAN_GONE : "Fix project.yaml first";
+
 export function panelState(
   project: ProjectDetail,
   current: CurrentRun | undefined,
@@ -117,7 +121,7 @@ export function panelState(
   if (project.settings_error) {
     return {
       kind: "idle",
-      reason: "Fix project.yaml first",
+      reason: fixFirst(project),
       queued: false,
       tab: "spec",
     };
@@ -202,7 +206,9 @@ export function formatUsage(current: CurrentRun | undefined): string | null {
  * the progress once the plan is approved. */
 export function guidance(project: ProjectDetail, state: PanelState): string {
   if (project.settings_error) {
-    return "Settings invalid · fix project.yaml, then Reload";
+    return project.plan.gone
+      ? PLAN_GONE
+      : "Settings invalid · fix project.yaml, then Reload";
   }
   if (state.kind === "idle" && state.reason === "Planner is running") {
     return "Planning · the planner is drafting tickets";

@@ -28,8 +28,9 @@ def read_lines(path: Path) -> list[dict[str, object]]:
 
 
 def test_log_lines_are_json_without_token(log_file: Path, token: str) -> None:
-    app = create_app(load_settings(), token=token)
-    with TestClient(app, base_url="http://127.0.0.1:8765") as client:
+    settings = load_settings()
+    app = create_app(settings, token=token)
+    with TestClient(app, base_url=f"http://127.0.0.1:{settings.port}") as client:
         client.get("/api/version", headers={"Authorization": f"Bearer {token}"})
         client.get("/api/version", headers={"Authorization": "Bearer wrong"})
     logger = logging.getLogger("spoolhq.test")
