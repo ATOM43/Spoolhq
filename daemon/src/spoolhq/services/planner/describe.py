@@ -16,6 +16,7 @@ from pathlib import Path, PurePosixPath
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from spoolhq.core.repo_files import is_doc
 from spoolhq.services.agents import (
     AgentPolicy,
     AgentRunner,
@@ -51,7 +52,6 @@ _SHORTER = (
     *((size, 1) for size in (250, 200, 150)),
 )
 """How long a feature's text is and how many files it names, tried until the whole fits."""
-_DOC_ENDINGS = (".md", ".rst", ".txt")
 _TAG = re.compile(r"<\s*/[^<>]*>|<!--|-->")
 _LINK = re.compile(r"!?\[([^\[\]]*)\]\([^()]*\)")
 _BLOCK = re.compile(
@@ -154,11 +154,6 @@ class CommitPaths:
         return sorted(found, key=lambda path: (path.count("/"), path))
 
 
-def _is_doc(path: str) -> bool:
-    lower = path.casefold()
-    return lower.endswith(_DOC_ENDINGS) or lower.startswith("docs/")
-
-
 def _with_folders(files: Collection[str]) -> frozenset[str]:
     above = {str(folder) for file in files for folder in PurePosixPath(file).parents}
     return frozenset({*files, *above} - {"."})
@@ -171,7 +166,7 @@ def commit_paths(repo: Path, commit: str) -> CommitPaths:
         for path, entry in tree_entries(repo, commit).items()
         if entry.mode not in (LINK, SUBMODULE) and path.isprintable() and not plan_files([path])
     )
-    code_files = [path for path in files if not _is_doc(path)]
+    code_files = [path for path in files if not is_doc(path)]
     return CommitPaths(files, _with_folders(files), _with_folders(code_files))
 
 

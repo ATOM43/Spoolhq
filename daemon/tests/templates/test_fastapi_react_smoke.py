@@ -10,6 +10,7 @@ import re
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -56,9 +57,9 @@ def run(argv: list[str], cwd: Path, timeout: float = 600) -> subprocess.Complete
 
 
 @pytest.fixture(scope="module")
-def project(tmp_path_factory: pytest.TempPathFactory) -> Path:
+def project() -> Path:
     """One generated, committed and installed project the cases below modify in turn."""
-    path = tmp_path_factory.mktemp("smoke") / "demo"
+    path = Path(tempfile.mkdtemp()) / "demo"
     with open_template(TEMPLATE, None) as template:
         render(template, path, "demo")
     init_repo(path, "main", None)

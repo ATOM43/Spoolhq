@@ -3,11 +3,18 @@
 A value is only compared in memory (``Look.secrets``). Nothing here puts one into a finding.
 """
 
+from spoolhq.core.repo_files import is_doc
+from spoolhq.services.audit.files import is_test
 from spoolhq.services.audit.look import Look, Measured
 from spoolhq.services.audit.model import finding
-from spoolhq.services.gates import FileChange, find_secrets
+from spoolhq.services.gates import ASSIGNMENT, HIGH_ENTROPY, FileChange, find_secrets
 
 LISTED_LINES = 5
+
+
+def _uncertain(look: Look, path: str, pattern: str) -> bool:
+    """Patterns that also match names and paths, and files where a key is mostly made up."""
+    return pattern in (HIGH_ENTROPY, ASSIGNMENT) or is_doc(path) or is_test(path, look.settings)
 
 
 def _numbered(content: bytes) -> tuple[tuple[int, str], ...]:
@@ -34,7 +41,7 @@ def measure_secrets(look: Look) -> Measured:
             groups.setdefault((secret.path, secret.name), []).append(secret.line)
     found = [
         finding(
-            "secret",
+            "maybe_secret" if _uncertain(look, path, name) else "secret",
             path,
             name,
             f"Possible secret ({name}) in {_lines(lines)}",
@@ -43,4 +50,11 @@ def measure_secrets(look: Look) -> Measured:
         )
         for (path, name), lines in groups.items()
     ]
-    return Measured(found, {"secrets": sum(map(len, groups.values())), "allowed": allowed})
+    hits = {
+        kind: sum(item.number for item in found if item.kind == kind)
+        for kind in ("secret", "maybe_secret")
+    }
+    return Measured(
+        found,
+        {"secrets": hits["secret"], "uncertain": hits["maybe_secret"], "allowed": allowed},
+    )

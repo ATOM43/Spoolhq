@@ -9,7 +9,9 @@ from pydantic import BaseModel, ConfigDict, Field
 PartName = Literal["files", "secrets", "cycles", "install", "lint", "tests", "coverage"]
 PARTS: tuple[PartName, ...] = get_args(PartName)
 """In the order they are measured."""
-Kind = Literal["secret", "install", "test", "no_tests", "cycle", "long_file", "lint"]
+Kind = Literal[
+    "secret", "install", "test", "no_tests", "cycle", "long_file", "maybe_secret", "lint"
+]
 KINDS: dict[Kind, PartName] = {
     "secret": "secrets",
     "install": "install",
@@ -17,6 +19,7 @@ KINDS: dict[Kind, PartName] = {
     "no_tests": "tests",
     "cycle": "cycles",
     "long_file": "files",
+    "maybe_secret": "secrets",
     "lint": "lint",
 }
 """Each kind of finding, worst first, and the part that finds it."""

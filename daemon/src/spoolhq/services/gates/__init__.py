@@ -98,6 +98,7 @@ from spoolhq.services.gates.sandbox import (
     gate_cache,
 )
 from spoolhq.services.gates.secrets import (
+    ASSIGNMENT,
     HIGH_ENTROPY,
     SECRET_SCAN,
     Secret,
@@ -126,6 +127,7 @@ from spoolhq.services.gates.ui_report import DuePage
 from spoolhq.services.gates.ui_shell import NO_SPEC, DueUi, check_ui_shell
 
 __all__ = [
+    "ASSIGNMENT",
     "BUG_PROOF",
     "BugProof",
     "build_excerpt",

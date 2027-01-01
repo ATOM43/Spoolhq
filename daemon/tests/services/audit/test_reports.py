@@ -22,8 +22,8 @@ def test_worst_first_then_the_larger_number_then_the_path() -> None:
     found = [finding(kind, "a", "r", "t") for kind in reversed(KINDS)]
     found += [finding("lint", "b", "r", "t", number=9), finding("lint", "0", "r", "t")]
     kept, left_out = in_order(found)
-    assert [item.kind for item in kept[:7]] == [*KINDS]
-    assert [item.file for item in kept[6:]] == ["b", "0", "a"] and left_out == {}
+    assert [item.kind for item in kept[:8]] == [*KINDS]
+    assert [item.file for item in kept[7:]] == ["b", "0", "a"] and left_out == {}
     assert in_order(reversed(found)) == (kept, left_out)
 
 

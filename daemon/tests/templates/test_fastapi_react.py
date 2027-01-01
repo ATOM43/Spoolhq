@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -61,9 +62,9 @@ def generate(repo: Path) -> Path:
 
 
 @pytest.fixture(scope="module")
-def generated(tmp_path_factory: pytest.TempPathFactory) -> Path:
+def generated() -> Path:
     """One copy, shared by the lint tests."""
-    return generate(tmp_path_factory.mktemp("fastapi-react") / "demo")
+    return generate(Path(tempfile.mkdtemp()) / "demo")
 
 
 @pytest.mark.usefixtures("git_identity")

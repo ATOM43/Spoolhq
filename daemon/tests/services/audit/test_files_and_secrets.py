@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from spoolhq.services.audit.model import WEIGHTS
 from tests.conftest import run_git
 from tests.repo_plan import LINK, commit_special
 from tests.services.audit.conftest import AWS, TOKEN, World, found
@@ -78,7 +79,34 @@ def test_one_finding_per_file_and_pattern_without_the_value(world: World) -> Non
     assert code.text == "Possible secret (AWS access key id) in lines 3, 4"
     text = report.model_dump_json()
     assert AWS not in text and AWS[4:] not in text
-    assert report.part("secrets").numbers == {"secrets": 2, "allowed": 0}
+    assert report.part("secrets").numbers == {"secrets": 2, "uncertain": 0, "allowed": 0}
+
+
+def test_what_may_be_no_secret_is_a_kind_of_its_own(world: World) -> None:
+    hidden = "qZ7wX3vB9nM1kL5jH8gF2dS4aP6oI0uY"
+    world.settings(lambda project: setattr(project.gates, "test_paths", ["checks/**"]))
+    world.commit(
+        {
+            "a.py": f'k = "{AWS}"\n',
+            "entropy.py": f'k = "{hidden}"\n',
+            "assigned.py": 'api_key = "abcdefgh12345678"\n',  # spoolhq:allow-secret
+            "tests/a.py": f'k = "{AWS}"\n',
+            "web/a.test.ts": f'k = "{TOKEN}"\n',
+            "checks/a.py": f'k = "{AWS}"\n',
+            "README.md": f'k = "{AWS}"\n',
+            "docs/a.html": f'k = "{AWS}"\n',
+        }
+    )
+    report = world.audit()
+    assert [item.file for item in found(report, "secret")] == ["a.py"]
+    maybe = found(report, "maybe_secret")
+    assert [item.file for item in maybe] == [
+        *("README.md", "assigned.py", "checks/a.py", "docs/a.html"),
+        *("entropy.py", "tests/a.py", "web/a.test.ts"),
+    ]
+    assert report.part("secrets").numbers == {"secrets": 1, "uncertain": 7, "allowed": 0}
+    weights = {item.kind: item.weight for item in report.findings}
+    assert weights["secret"] > WEIGHTS["long_file"] > weights["maybe_secret"] > WEIGHTS["lint"]
 
 
 def test_allowed_secrets_are_counted_and_no_finding(world: World) -> None:
@@ -87,7 +115,7 @@ def test_allowed_secrets_are_counted_and_no_finding(world: World) -> None:
     world.commit({"b.py": f'k = "{AWS}"  # spoolhq:allow-secret\n'}, "with the comment")
     report = world.audit()
     assert found(report, "secret") == []
-    assert report.part("secrets").numbers == {"secrets": 0, "allowed": 2}
+    assert report.part("secrets").numbers == {"secrets": 0, "uncertain": 0, "allowed": 2}
 
 
 def test_a_value_in_a_name_is_taken_out(world: World) -> None:

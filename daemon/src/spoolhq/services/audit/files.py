@@ -12,6 +12,7 @@ from spoolhq.services.gates import (
     is_exempt,
     rust_tests,
 )
+from spoolhq.services.projects import Project
 
 VENDORED = {"node_modules", "bower_components", "vendor", "third_party", ".venv", "venv"}
 """The folders, anywhere, whose files somebody else wrote."""
@@ -23,6 +24,10 @@ OTHER = "(other)"
 def is_own(path: str) -> bool:
     """Not a lockfile, minified or vendored."""
     return not is_exempt(path, DEFAULT_EXEMPT) and not VENDORED & set(path.split("/")[:-1])
+
+
+def is_test(path: str, settings: Project) -> bool:
+    return is_exempt(path, (*TEST_PATHS, *settings.gates.test_paths))
 
 
 def _table(counts: dict[str, Count]) -> dict[str, Count]:
@@ -47,7 +52,7 @@ def measure_files(look: Look) -> Measured:
         top = file.path.partition("/")[0] if "/" in file.path else "."
         for count in (total, endings[ending], folders[top]):
             count.files, count.lines = count.files + 1, count.lines + lines
-        if is_exempt(file.path, (*TEST_PATHS, *gates.test_paths)):
+        if is_test(file.path, look.settings):
             has_tests = True
         elif ending == ".rs" and not has_tests:  # Rust's tests are in the files they test
             has_tests = bool(rust_tests(content.decode("utf-8", "replace")))

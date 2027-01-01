@@ -29,7 +29,8 @@ They run in this order. Each is `measured`, `not_measured` with the reason, or `
 | `coverage` | the total of `gates.coverage_report` | none: it is a number |
 
 - **Files** leave out links, binary files, lockfiles, minified files and folders of other people's code such as `node_modules`. `gates.max_file_lines_exempt` counts as it does in the gate. A file over 20 MB isn't read.
-- **Secrets**: `gates.secret_scan_allow` and the `spoolhq:allow-secret` comment count as they do in the gate. Allowed ones are only counted. The high-entropy pattern also matches long names and paths, so read such a finding as "look here".
+- **Secrets**: `gates.secret_scan_allow` and the `spoolhq:allow-secret` comment count as they do in the gate. Allowed ones are only counted.
+- **Uncertain secrets** are findings of the kind `maybe_secret`, below the certain ones: every hit of the high-entropy pattern and of a secret assignment, since both also match names and paths, and every hit in a test or in documentation (`.md`, `.rst`, `.txt`, `docs/`), where a key is mostly made up. The secret gate of a ticket makes no difference between the two.
 - **The commands** run [as the gates do](gates.md): in the sandbox, with the same environment, timeouts, output cap and redaction. Commands that [aren't confirmed](project-yaml.md#confirming-the-commands) never run, and each part says so. Lint and tests need an install that passed, and coverage needs tests that passed. Lint or tests that take too long are `failed`, not a finding.
 - **No log is kept.** When a command fails and names no file or test, run `spool gates run my-app` to see its output.
 
@@ -43,7 +44,7 @@ They come from [Graphify's graph](codegraph.md#imports-for-the-audit), so they n
 
 ## Findings
 
-Each has an id, a kind, a weight, a file and a line or none, one sentence, and the source `measured`. The weight is fixed by the kind, worst first: a secret, a failing install, a failing test, no tests, an import cycle, a long file, lint. Within a kind the larger number comes first, then the path.
+Each has an id, a kind, a weight, a file and a line or none, one sentence, and the source `measured`. The weight is fixed by the kind, worst first: a secret, a failing install, a failing test, no tests, an import cycle, a long file, an uncertain secret, lint. Within a kind the larger number comes first, then the path.
 
 The id is made from the kind, the file and the rule or test, never from a line, a number or a time. So the same fault keeps its id when it moves in its file. In a renamed file it is gone once and new once.
 

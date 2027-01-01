@@ -6,6 +6,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -35,6 +36,23 @@ pytest_plugins = ["pytester", "tests.skips"]
 TESTS_DIR = Path(__file__).parent
 FIXTURES_DIR = TESTS_DIR / "fixtures"
 """Shared fixture data: ticket files and the dashboard plan."""
+
+
+@pytest.fixture(scope="session", autouse=True)
+def temporary_files(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """What the tests and the programs they start leave in the system's temporary folder goes
+    when they end: logs that a command keeps for its user, locks of uv, caches of Node."""
+    tmp_path_factory.getbasetemp()  # first, so that what a failed test wrote stays
+    before = tempfile.tempdir
+    with (
+        tempfile.TemporaryDirectory(prefix="spoolhq-tests-", ignore_cleanup_errors=True) as path,
+        pytest.MonkeyPatch.context() as patch,
+    ):
+        for name in ("TMPDIR", "TEMP", "TMP"):
+            patch.setenv(name, path)
+        tempfile.tempdir = path
+        yield
+        tempfile.tempdir = before
 
 
 @pytest.fixture(scope="session")

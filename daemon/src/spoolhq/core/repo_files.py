@@ -17,3 +17,12 @@ def read_repo_text(path: Path) -> str | None:
         return None
     with path.open("rb") as file:
         return file.read(MAX_READ_BYTES).decode("utf-8", errors="replace")
+
+
+DOC_ENDINGS = (".md", ".rst", ".txt")
+
+
+def is_doc(path: str) -> bool:
+    """Whether the repository's file ``path`` is documentation and no code."""
+    lower = path.casefold()
+    return lower.endswith(DOC_ENDINGS) or lower.startswith("docs/")

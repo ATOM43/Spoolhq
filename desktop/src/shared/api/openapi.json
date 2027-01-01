@@ -8919,6 +8919,7 @@
               "no_tests",
               "cycle",
               "long_file",
+              "maybe_secret",
               "lint"
             ],
             "title": "Kind"
@@ -11671,6 +11672,7 @@
                 "no_tests",
                 "cycle",
                 "long_file",
+                "maybe_secret",
                 "lint"
               ]
             },

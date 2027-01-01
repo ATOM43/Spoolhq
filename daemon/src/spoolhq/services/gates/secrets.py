@@ -27,6 +27,7 @@ ALLOW_COMMENT = "spoolhq:allow-secret"
 ENTROPY_MIN_CHARS = 32
 ENTROPY_BITS = 4.5
 HIGH_ENTROPY = "high-entropy string"
+ASSIGNMENT = "secret assignment"
 LISTED_HITS = 50
 SECRET_NAMES = ("key", "secret", "token", "password")
 PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -71,7 +72,7 @@ def _hit(text: str, lockfile: bool) -> tuple[str, str] | None:
             return name, found[0]
     for match in _ASSIGNMENT.finditer(text):
         if any(word in match.group(1).lower() for word in SECRET_NAMES):
-            return "secret assignment", match.group(3)
+            return ASSIGNMENT, match.group(3)
     if not lockfile:
         for match in _QUOTED.finditer(text):
             if entropy(match.group(2)) > ENTROPY_BITS:
@@ -84,7 +85,7 @@ def _assignment(match: re.Match[str]) -> str:
         return match.group(0)
     start, end = match.start(3) - match.start(), match.end(3) - match.start()
     whole = match.group(0)
-    return whole[:start] + marker("secret assignment") + whole[end:]
+    return whole[:start] + marker(ASSIGNMENT) + whole[end:]
 
 
 def redact(text: str) -> str:

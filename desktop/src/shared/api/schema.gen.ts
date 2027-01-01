@@ -2824,7 +2824,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "secret" | "install" | "test" | "no_tests" | "cycle" | "long_file" | "lint";
+            kind: "secret" | "install" | "test" | "no_tests" | "cycle" | "long_file" | "maybe_secret" | "lint";
             /** Weight */
             weight: number;
             /** Number */
