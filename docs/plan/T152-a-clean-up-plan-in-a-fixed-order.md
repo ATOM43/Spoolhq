@@ -1,6 +1,6 @@
 ### T152 · A clean-up plan in a fixed order
 
-A bad repository becomes a good one without breaking. *Depends on: T142, T151 · 4 h*
+A bad repository becomes a good one without breaking. *Depends on: T142, T151, T173 · 4 h*
 
 - Kinds of tickets in this order, which code checks: make it run (only when broken), pin today's behaviour with tests, security fixes, restructure, rules on.
 - At most about 10 tickets per clean-up, the worst parts first. The next audit shows what is left.
