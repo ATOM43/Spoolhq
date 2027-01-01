@@ -11,6 +11,9 @@ export function planBlocker(
   spec: string,
   save: SaveState,
 ): string | null {
+  if (project.setup_refusal) {
+    return project.setup_refusal;
+  }
   // The daemon knows the starter text that a new project gets; `missing` is it or a blank one.
   const starter = save === "saved" && project.context?.state === "missing";
   if (spec.trim() === "" || starter) {

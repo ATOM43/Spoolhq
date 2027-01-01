@@ -30,11 +30,24 @@ const LANGUAGES: Record<string, string> = {
   rust: "Rust",
 };
 
-/** A new stack's dependencies per language, and what approving means for them. */
+/** What the setup ticket of existing code adds: "T12 adds install, lint and test". */
+function setupText({ setup_ticket, commands }: NonNullable<Plan["stack"]>) {
+  const added = ["install", "lint", "test"].filter(
+    (name) => commands[name] === `just ${name}`,
+  );
+  const last = added.pop() ?? "";
+  const names = added.length > 0 ? `${added.join(", ")} and ${last}` : last;
+  return `Setup: ${setup_ticket ?? "the first ticket"} adds ${names}`;
+}
+
+/** The packages per language, and what approving means for them. */
 function StackDependencies({ stack }: { stack: NonNullable<Plan["stack"]> }) {
   return (
     <>
-      <ul aria-label="Dependencies" className="mt-1 flex flex-col gap-1">
+      <ul
+        aria-label={stack.existing ? "Packages" : "Dependencies"}
+        className="mt-1 flex flex-col gap-1"
+      >
         {stack.languages.map((language) => (
           <li key={language} className="break-words">
             {LANGUAGES[language] ?? language}:{" "}
@@ -45,8 +58,9 @@ function StackDependencies({ stack }: { stack: NonNullable<Plan["stack"]> }) {
         ))}
       </ul>
       <p className="mt-1">
-        Approving also approves these dependencies for the setup ticket
-        {stack.setup_ticket ? ` ${stack.setup_ticket}` : ""}.
+        {stack.existing
+          ? "Approving this plan approves these packages."
+          : `Approving also approves these dependencies for the setup ticket${stack.setup_ticket ? ` ${stack.setup_ticket}` : ""}.`}
       </p>
     </>
   );
@@ -195,9 +209,11 @@ export function PlanBanner({
         {stack ? (
           <div className="my-2">
             <p className="font-semibold">
-              {stack.template === null
-                ? "New stack"
-                : `Stack: ${stack.template}`}
+              {stack.existing
+                ? setupText(stack)
+                : stack.template === null
+                  ? "New stack"
+                  : `Stack: ${stack.template}`}
             </p>
             {stack.summary ? (
               <p className="text-ink-muted">{stack.summary}</p>
@@ -207,10 +223,13 @@ export function PlanBanner({
               <StackDependencies stack={stack} />
             ) : null}
             <p className="text-ink-muted">
-              {stack.template === null
-                ? "Approving the plan sets the commands; the setup ticket then builds the project. "
-                : "Approving the plan puts it into the repository and sets the commands. "}
-              To use another stack, name it in the spec and re-plan.
+              {stack.existing
+                ? "Approving the plan sets the commands. They work once that ticket is merged."
+                : `${
+                    stack.template === null
+                      ? "Approving the plan sets the commands; the setup ticket then builds the project."
+                      : "Approving the plan puts it into the repository and sets the commands."
+                  } To use another stack, name it in the spec and re-plan.`}
             </p>
           </div>
         ) : null}
@@ -384,11 +403,13 @@ export function PlanBanner({
         <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 rounded-md border bg-surface-sunken p-3 text-sm">
           {stack ? (
             <>
-              <dt className="text-ink-muted">Stack</dt>
+              <dt className="text-ink-muted">
+                {stack.existing ? "Setup" : "Stack"}
+              </dt>
               <dd className="min-w-0 break-words">
                 {stack.template ?? (
                   <>
-                    <p>New stack</p>
+                    <p>{stack.existing ? setupText(stack) : "New stack"}</p>
                     <p>{stack.summary}</p>
                     <p>{stack.reason}</p>
                     <StackDependencies stack={stack} />

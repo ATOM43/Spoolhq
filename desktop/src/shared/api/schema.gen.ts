@@ -3161,6 +3161,8 @@ export interface components {
         PlanStackView: {
             /** Template */
             template: string | null;
+            /** Existing */
+            existing: boolean;
             /** Summary */
             summary: string | null;
             /** Reason */
@@ -3413,6 +3415,9 @@ export interface components {
              */
             unblock_queued: number;
             idle?: components["schemas"]["IdleView"] | null;
+            /** Setup Refusal */
+            setup_refusal?: string | null;
+            waiting_commands?: components["schemas"]["WaitingCommands"] | null;
             /** Agents Problem */
             agents_problem?: string | null;
             confirmation?: components["schemas"]["Confirmation"] | null;
@@ -4237,6 +4242,16 @@ export interface components {
         Version: {
             /** Version */
             version: string;
+        };
+        /**
+         * WaitingCommands
+         * @description Commands that existing code gets from a ticket which isn't merged yet.
+         */
+        WaitingCommands: {
+            /** Ticket */
+            ticket: string;
+            /** Commands */
+            commands: string[];
         };
         /** WithdrawnView */
         WithdrawnView: {

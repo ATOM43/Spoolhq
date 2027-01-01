@@ -1,19 +1,29 @@
-"""The plan of a new stack: its first ticket sets the project up, and every other ticket
-waits for it. Checked on the planner's answer and again at approval."""
+"""The plan of a new stack, or of existing code without a test command: its first ticket sets
+the project up, and every other ticket waits for it. Checked on the planner's answer and again
+at approval."""
 
+import json
 from collections.abc import Iterable, Mapping, Sequence
 
-from spoolhq.services.projects import Commands
 from spoolhq.services.scheduler import PlanProblem
-from spoolhq.services.stack import NewStack
+from spoolhq.services.stack import PlannedStack
 from spoolhq.services.tickets import Ticket
 
 
-def describe_new_stack(stack: NewStack, commands: Commands) -> str:
+def describe_stack(planned: PlannedStack) -> str:
     """The stack for the planner's prompt (untrusted)."""
-    lines = [stack.summary, "", "Dependencies:", *(f"- {line}" for line in stack.listed())]
-    lines += ["", "Commands:"]
-    lines += [f"- {name}: {cmd}" for name, cmd in commands.model_dump().items() if cmd]
+    stack, code = planned.choice.stack, planned.choice.code
+    if stack is None:
+        return ""
+    lines = [stack.summary, ""]
+    if code is not None:
+        lines = [f"The code is there already: {stack.summary}", ""]
+        lines += ["Manifests:", *(f"- {json.dumps(m.path)}" for m in code.manifests), ""]
+    lines += ["Packages to add:" if code else "Dependencies:"]
+    lines += [*(f"- {line}" for line in stack.listed()), "", "Commands:"]
+    for name, command in planned.settings.commands.model_dump().items():
+        added = " (the first ticket adds it)" if code and name in code.missing else ""
+        lines += [f"- {name}: {command}{added}"] if command else []
     return "\n".join(lines)
 
 

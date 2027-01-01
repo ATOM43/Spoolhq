@@ -9836,6 +9836,10 @@
             ],
             "title": "Template"
           },
+          "existing": {
+            "type": "boolean",
+            "title": "Existing"
+          },
           "summary": {
             "anyOf": [
               {
@@ -9890,6 +9894,7 @@
         "type": "object",
         "required": [
           "template",
+          "existing",
           "summary",
           "reason",
           "commands",
@@ -10569,6 +10574,27 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/IdleView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "setup_refusal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setup Refusal"
+          },
+          "waiting_commands": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WaitingCommands"
               },
               {
                 "type": "null"
@@ -13258,6 +13284,28 @@
           "version"
         ],
         "title": "Version"
+      },
+      "WaitingCommands": {
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "title": "Ticket"
+          },
+          "commands": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Commands"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ticket",
+          "commands"
+        ],
+        "title": "WaitingCommands",
+        "description": "Commands that existing code gets from a ticket which isn't merged yet."
       },
       "WithdrawnView": {
         "properties": {

@@ -29,7 +29,7 @@ from spoolhq.services.planner.store import (
 )
 from spoolhq.services.planner.task_checks import Task, ask, check_task
 from spoolhq.services.scheduler import validate_plan
-from spoolhq.services.stack import NewStack, setup_scope
+from spoolhq.services.stack import CodeStack, NewStack, code_scope, setup_scope
 from spoolhq.services.tickets import Ticket, TicketValidationError, parse_ticket, unmatched_globs
 from spoolhq.services.uispec import UiSpec
 
@@ -89,7 +89,7 @@ class CheckedPlan:
     """``T05: item 2 "…": why`` for each item whose check is missing or wrong, or whose
     text names what no change can show (``checks.item_problems``)."""
     setup: str | None = None
-    """The ticket that sets a new stack up."""
+    """The ticket that sets the project up."""
     fixed: tuple[str, ...] = ()
     """What ``assign_screens`` changed, one line each."""
     asked: tuple[str, ...] = ()
@@ -153,6 +153,7 @@ def check_plan(
     gates: Collection[str],
     home: NotesHome = ROOT,
     new_stack: NewStack | None = None,
+    code: CodeStack | None = None,
     kept_setup: str | None = None,
     ui_spec: UiSpec | None = None,
     files: Sequence[str] | None = None,
@@ -164,7 +165,8 @@ def check_plan(
     problem but the items' checks, which ``rejected`` lists for a project with ``gates``.
     New ids may reuse the ids of the drafts being replaced; any other id must come after
     the highest existing one. With a ``new_stack`` the first ticket sets it up: it gets
-    SpoolHQ's fixed scope, and every other one must depend on it. ``kept_setup`` is a kept
+    SpoolHQ's fixed scope, and every other one must depend on it; ``code`` is the existing code
+    that it does that in. ``kept_setup`` is a kept
     ticket that does it already. The tickets' screens are checked against ``ui_spec``, and
     their ``allow_deletions`` against ``files``, None when those aren't known. ``commands`` are
     the project's declared ones, for the items that name one (None: not checked). The plan is
@@ -201,7 +203,8 @@ def check_plan(
     # Listed with the other errors, since only one more answer is asked for.
     late_errors = [*assigned.errors, *asked]
     if new_stack and kept_setup is None:
-        scope = (*ordered[0].scope, *setup_scope(new_stack))
+        fixed = code_scope(new_stack, code) if code else setup_scope(new_stack)
+        scope = (*ordered[0].scope, *fixed)
         ordered[0] = ordered[0].model_copy(update={"scope": scope})
     for planned in ordered:
         name, text = draft_file_name(planned), render_draft(planned, test_command, feature)

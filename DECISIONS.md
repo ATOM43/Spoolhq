@@ -1012,3 +1012,16 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 1006 · A merge that waits names the files · docs/decisions/runloop.md
 1007 · Check sends the install command along · docs/decisions/desktop.md
 1008 · The line for a plan that stayed here is T172 · docs/decisions/desktop.md
+1009 · Existing code is a second kind of the same stack choice · docs/decisions/projects-tickets.md
+1010 · The stack is read from the default branch's last commit · docs/decisions/projects-tickets.md
+1011 · `[tool.poetry]` without `[project]` is Poetry too · docs/decisions/projects-tickets.md
+1012 · A few `.py` files don't make a Go, Java or Ruby project Python · docs/decisions/projects-tickets.md
+1013 · A `pyproject.toml` without `[project]` counts as none · docs/decisions/projects-tickets.md
+1014 · An approval counts only for its own ticket · docs/decisions/projects-tickets.md
+1015 · In existing code a version that isn't exact waits for a person · docs/decisions/runloop.md
+1016 · Removed package settings are asked about before locking, removed packages at the merge · docs/decisions/runloop.md
+1017 · Requirements count as moved only within one folder, into the first `[project]` table · docs/decisions/runloop.md
+1018 · The reviewer's rule about product code is for this ticket alone · docs/decisions/runloop.md
+1019 · "T12 sets this up" shows after the approval, for a command that is `just <name>` · docs/decisions/desktop.md
+1020 · Checking a command that waits for its ticket is off, with that reason · docs/decisions/desktop.md
+1021 · Why a project can't be set up comes before the other reasons · docs/decisions/desktop.md

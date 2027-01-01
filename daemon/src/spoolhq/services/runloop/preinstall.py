@@ -11,17 +11,18 @@ attempts and resumed runs skip it until the command, a lockfile or a manifest ch
 import hashlib
 from pathlib import Path
 
-from spoolhq.services.gates import GateResult, GateStatus, Sandbox, run_gates
+from spoolhq.services.gates import GateResult, GateStatus, Sandbox, exact_command, run_gates
 from spoolhq.services.git import run_git
 from spoolhq.services.projects import LOCKFILES
-from spoolhq.services.runloop.dependencies import is_manifest
+from spoolhq.services.projects.manifests import is_manifest
 from spoolhq.services.runloop.gitlink import sweep
 from spoolhq.services.runloop.lock_commits import is_lockfile, restore, uncommitted
-from spoolhq.services.runloop.locking import manifest_problem, recover_install
+from spoolhq.services.runloop.locking import lacks_recipe, manifest_problem, recover_install
 from spoolhq.services.runloop.model import Ending, EndKind, RunContext
 from spoolhq.services.runloop.retries import Step
 from spoolhq.services.runloop.setup import JUSTFILE, setup_of
 from spoolhq.services.runs import Attempt, AttemptKind, AttemptStatus, attempt_dir
+from spoolhq.services.stack import Setup, find_justfile
 
 STAMP = "spoolhq-installed"
 LOG_DIR = "preinstall"
@@ -65,12 +66,27 @@ def _install(ctx: RunContext, attempt: Attempt, command: str) -> GateResult:
     return result
 
 
+def _nothing_to_install(ctx: RunContext, setup: Setup, command: str) -> str | None:
+    """Why the setup ticket's install can't run yet: it is the ticket that writes its recipe."""
+    root = ctx.worktree.path
+    if not setup.existing:
+        return None if (root / JUSTFILE).is_file() else "there is no justfile yet"
+    argv = exact_command(command, {"install": command})
+    if isinstance(argv, str) or Path(argv[0]).stem.lower() != "just":
+        return None  # the user's own
+    # Without a justfile here, just would take one from a folder above.
+    names = [path.name for path in root.iterdir() if path.is_file()]
+    if find_justfile(names) is not None and lacks_recipe(ctx, argv) is None:
+        return None
+    return "the justfile has no recipe for it yet"
+
+
 def install_worktree(ctx: RunContext, attempt: Attempt, label: str) -> Step | None:
     """Run ``commands.install`` unless the stamp says this command already passed here
     with the same lockfiles.
 
-    A new stack's setup ticket never blocks here: it writes what install runs, so install
-    waits for the justfile and a failure goes into the implementer's prompt.
+    A setup ticket never blocks here: it writes what install runs, so install waits for the
+    justfile, in existing code for the recipe, and a failure goes into the implementer's prompt.
 
     When a manifest the branch changes is what is wrong, the attempt goes on and the agent
     gets that in its prompt (``locking.manifest_problem``, T126). A ``lock`` attempt has no
@@ -84,9 +100,9 @@ def install_worktree(ctx: RunContext, attempt: Attempt, label: str) -> Step | No
     command = ctx.project.commands.install
     if not command:
         return None
-    setup = setup_of(ctx) is not None
-    if setup and not (ctx.worktree.path / JUSTFILE).is_file():
-        ctx.phase("install", f"{label} · install · skipped, there is no justfile yet", attempt)
+    setup = setup_of(ctx)
+    if setup and (why := _nothing_to_install(ctx, setup, command)):
+        ctx.phase("install", f"{label} · install · skipped, {why}", attempt)
         ctx.not_installed = ""
         return None
     ctx.not_installed = None

@@ -29,11 +29,12 @@ from spoolhq.services.projects import (
 )
 from spoolhq.services.scheduler import edit_ticket
 from spoolhq.services.stack import read_setup
-from spoolhq.services.stack.choice import Choice, write_choice
+from spoolhq.services.stack.choice import Choice, code_to_set_up, write_choice
 from spoolhq.services.stack.new_stack import NewStack
 from spoolhq.services.tickets import TicketError, list_tickets, load_ticket
 from spoolhq.services.uispec import SPEC_FILE
 from tests.conftest import (
+    CODE,
     GITHUB_URL,
     PNG,
     REFERENCES,
@@ -41,6 +42,7 @@ from tests.conftest import (
     make_github_remote,
     push_elsewhere,
     run_git,
+    write_code,
     write_hook,
 )
 from tests.repo_plan import (
@@ -326,6 +328,29 @@ def test_a_new_stack_brings_its_setup_ticket(world: World) -> None:
     assert setup is not None and (setup.ticket, setup.languages) == ("T01", ("python",))
     assert not (world.workspace / ".spoolhq" / "setup.json").exists()
     assert load_project("demo", projects_dir=world.projects_dir).commands.test == "just test"
+
+
+@pytest.mark.usefixtures("fake_programs")
+def test_the_setup_of_existing_code_is_in_the_same_commit(world: World) -> None:
+    write_code(world.repo, CODE)
+    if world.bare is not None:
+        world.git("push", "--quiet", GITHUB_URL, "main")
+    settings = load_project("demo", projects_dir=world.projects_dir)
+    _, code = code_to_set_up(settings)
+    stack = NewStack(languages=("python",), dependencies={"python": ("ruff",)}, summary="Small")
+    choice = Choice(template=None, stack=stack, code=code, version="1", reason="x", inputs="x")
+    write_choice(world.workspace, choice)
+    plan = {"tickets": {}, "stack": stack.model_dump(mode="json"), "setup": "T01"}
+    (world.workspace / ".spoolhq" / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    write_draft(world.workspace, "T02")
+    text = ticket_text("T02", depends="T01", extra="status: draft\n")
+    (world.workspace / "tickets" / "T02-greet.md").write_text(text, "utf-8", newline="\n")
+    world.approve()
+    assert world.subjects()[0] == APPROVED
+    changed = world.git("show", "--name-only", "--format=", "main").splitlines()
+    assert {".spoolhq/project.yaml", ".spoolhq/setup.json"} <= set(changed)
+    setup = read_setup(world.workspace)
+    assert setup is not None and setup.existing and setup.ticket == "T01"
 
 
 @pytest.mark.parametrize(

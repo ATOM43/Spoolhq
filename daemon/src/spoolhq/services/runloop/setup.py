@@ -1,45 +1,48 @@
-"""The rules of a new stack's setup ticket, which builds the skeleton in an empty repository.
+"""The rules of a setup ticket: of a new stack, which builds the skeleton in an empty
+repository, or of existing code, which gets its install, lint and test.
 
 Which ticket that is comes only from ``.spoolhq/setup.json``, written when the plan was
 approved, and only until the ticket is merged; nothing in a ticket's text counts. The plan
 approved a list of dependencies: ``setup_plan`` reads what the worktree declares and says
 which of it that covers. It reads more than ``dependencies.py`` does for other tickets,
 since the manifests' ``protected_paths`` pause, where a person would see the rest, doesn't
-count for them here (``exempt_paths``). See ``docs/run-loop.md#the-setup-ticket``.
+count for them here (``exempt_paths``). In existing code only what differs from the default
+branch counts (``_since``). See ``docs/run-loop.md#the-setup-ticket``.
 """
 
 import hashlib
 import json
-import tomllib
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 from spoolhq.services.git import ChangedFile, run_git, ticket_tags
 from spoolhq.services.projects import LOCKFILES, ProjectError
+from spoolhq.services.projects.manifests import (
+    declared_specs,
+    is_manifest,
+    more_specs,
+)
 from spoolhq.services.projects.yaml_io import parse
 from spoolhq.services.runloop.dependencies import (
     Change,
     ChangeKey,
     Tree,
-    as_table,
     change_key,
-    declared_specs,
-    is_manifest,
     is_pinned,
     judged,
     local_folder,
     outside_sources,
-    requirement_specs,
-    table_specs,
 )
+from spoolhq.services.runloop.guards import merge_base
 from spoolhq.services.runloop.lock_text import SETTINGS
 from spoolhq.services.runloop.model import RunContext
 from spoolhq.services.runloop.policy import path_matches
 from spoolhq.services.stack import Language, Setup, confirmed_setup
 
 JUSTFILE = "justfile"
+REMOVED = "removed"
+"""What a change of ``SETTINGS`` that are gone says instead of their hash."""
 PLAN = "plan"
 """Who approved, in a lock record and in the merge policy's ``waived``."""
 _EXEMPT = (
@@ -57,20 +60,7 @@ _SETTINGS_FILES = (
     "**/pnpm-workspace.yaml",
 )
 _VENDORED = {"node_modules", ".venv", "target"}
-_NPM_SETTINGS = ("overrides", "resolutions", "pnpm")
-_CARGO_SETTINGS = ("patch", "replace")
-_CARGO_TABLES = ("dependencies", "dev-dependencies", "build-dependencies")
 _CARGO_KEYS = {"features", "default-features", "optional"}
-# The [tool.uv] keys that can't change where a package comes from or which one it is.
-_UV_KEYS = {
-    "build-backend",
-    "default-groups",
-    "environments",
-    "managed",
-    "package",
-    "required-version",
-    "workspace",
-}
 
 
 def setup_of(ctx: RunContext) -> Setup | None:
@@ -86,6 +76,8 @@ def setup_of(ctx: RunContext) -> Setup | None:
 class SetupPlan:
     """What the worktree declares, against what the plan approved."""
 
+    existing: bool = False
+    """The code was there before; then ``changes`` are only what differs from main."""
     manifests: list[str] = field(default_factory=list)
     changes: list[Change] = field(default_factory=list)
     """Every declared dependency, and each file with ``SETTINGS``."""
@@ -95,12 +87,16 @@ class SetupPlan:
     """Manifests whose dependencies can't be read."""
 
 
+def _names(worktree: Path, *args: str) -> set[str]:
+    """The paths that a git command with ``-z`` lists."""
+    return set(filter(None, run_git(args, worktree).check().stdout.split("\0")))
+
+
 def _files(worktree: Path) -> list[str]:
     """Every file, also an ignored one: the lock command reads those too."""
-    tracked = run_git(["ls-files", "-z"], worktree).check().stdout.split("\0")
-    others = run_git(["ls-files", "--others", "-z"], worktree).check().stdout.split("\0")
-    others = [path for path in others if not _VENDORED & set(path.split("/"))]
-    return sorted({path for path in (*tracked, *others) if path})
+    others = _names(worktree, "ls-files", "--others", "-z")
+    others = {path for path in others if not _VENDORED & set(path.split("/"))}
+    return sorted(_names(worktree, "ls-files", "-z") | others)
 
 
 def _change(path: str, name: str, after: str) -> Change:
@@ -113,49 +109,17 @@ def settings_change(path: str, value: object) -> Change:
     return _change(path, SETTINGS, hashlib.sha256(text).hexdigest()[:7])
 
 
-def more_specs(name: str, text: str) -> tuple[list[tuple[str, str]], dict[str, Any]]:
-    """The dependencies ``declared_specs`` leaves out, and the settings. Raises ValueError
-    for a manifest that can't be read."""
-    if name == "package.json":
-        data = json.loads(text)
-        if not isinstance(data, dict):
-            raise ValueError("not an object")
-        extra = table_specs(data.get("optionalDependencies"), data.get("peerDependencies"))
-        return extra, {key: data[key] for key in _NPM_SETTINGS if data.get(key)}
-    if name.endswith(".txt"):
-        lines = [line.split("#", 1)[0].strip() for line in text.splitlines()]
-        other = [line for line in lines if line and not requirement_specs([line])]
-        return [], {"lines": other} if other else {}
-    data = tomllib.loads(text)
-    if name == "Cargo.toml":
-        targets = [as_table(target) for target in as_table(data.get("target")).values()]
-        extra = table_specs(*(target.get(key) for target in targets for key in _CARGO_TABLES))
-        return extra, {key: data[key] for key in _CARGO_SETTINGS if data.get(key)}
-    uv = as_table(as_table(data.get("tool")).get("uv"))
-    requires = as_table(data.get("build-system")).get("requires")
-    return requirement_specs(requires), {k: v for k, v in uv.items() if k not in _UV_KEYS}
-
-
 def is_settings_path(path: str) -> bool:
     return any(path_matches(pattern, path) for pattern in _SETTINGS_FILES)
 
 
-def _is_settings_file(worktree: Path, path: str) -> bool:
-    if not is_settings_path(path):
-        return False
-    try:
-        return not only_lists_folders(path, (worktree / path).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError):
-        return True
-
-
-def only_lists_folders(path: str, text: str) -> bool:
+def only_lists_folders(path: str, text: str | bytes) -> bool:
     """A ``pnpm-workspace.yaml`` with nothing but the workspace's folders changes no package."""
     if not path.endswith("pnpm-workspace.yaml"):
         return False
     try:
-        found = parse(text)
-    except ProjectError:
+        found = parse(text if isinstance(text, str) else text.decode())
+    except (ProjectError, UnicodeDecodeError):
         return False
     return isinstance(found, dict) and set(found) == {"packages"}
 
@@ -177,16 +141,22 @@ def _plain(tree: Tree, change: Change) -> bool:
     )
 
 
-def _read(worktree: Path, path: str) -> bytes:
-    file = worktree / path
-    return file.read_bytes() if file.is_file() and not file.is_symlink() else b""
+def _on_disk(root: Path) -> Callable[[str], bytes | None]:
+    """What the lock command would read at a path; None for a link."""
+
+    def read(path: str) -> bytes | None:
+        file = root / path
+        if file.is_symlink():
+            return None
+        return file.read_bytes() if file.is_file() else b""
+
+    return read
 
 
-def _declared(tree: Tree, path: str) -> Iterator[Change]:
-    worktree = tree.worktree
-    if (worktree / path).is_symlink():
+def _declared(tree: Tree, path: str, data: bytes | None) -> Iterator[Change]:
+    if data is None:
         raise ValueError("a link")  # never read as a manifest without dependencies
-    name, text = path.rsplit("/", 1)[-1], _read(worktree, path).decode()
+    name, text = path.rsplit("/", 1)[-1], data.decode()
     more, settings = more_specs(name, text)
     for dep, spec in (*declared_specs(name, text), *more):
         change, folder = _change(path, dep, spec), local_folder(tree, path, dep, spec)
@@ -198,46 +168,112 @@ def _declared(tree: Tree, path: str) -> Iterator[Change]:
         yield settings_change(path, settings)
 
 
+def _found(
+    tree: Tree, paths: Iterable[str], read: Callable[[str], bytes | None]
+) -> tuple[list[Change], list[str]]:
+    """What the files at ``paths`` declare, and the manifests that can't be read."""
+    changes: list[Change] = []
+    unreadable: list[str] = []
+    for path in paths:
+        data = read(path)
+        if is_settings_path(path) and not only_lists_folders(path, data or b""):
+            changes.append(settings_change(path, data or b""))
+        if is_manifest(path):
+            try:
+                changes += _declared(tree, path, data)
+            except (ValueError, AttributeError):
+                unreadable.append(path)
+    return changes, unreadable
+
+
+def _moved(was: Tree, path: str) -> set[tuple[str, str]]:
+    """The requirements beside a ``pyproject.toml`` that gets its first ``[project]`` table:
+    listing one there, as it is written, adds nothing."""
+    folder, _, name = path.rpartition("/")
+    if name != "pyproject.toml" or "project" in was.data(path):
+        return set()
+    beside = [p for p in was.files if p.endswith(".txt") and p.rpartition("/")[0] == folder]
+    texts = {p.rsplit("/", 1)[-1]: was.read(p) for p in beside if is_manifest(p)}
+    return {spec for name, text in texts.items() for spec in declared_specs(name, text)}
+
+
+def _since(was: Tree, before: list[Change], now: list[Change]) -> list[Change]:
+    """What ``now`` has and ``before`` didn't, each with what it was, then what is gone. What is
+    declared twice counts twice."""
+    gone, fresh = list(before), list[Change]()
+    moved = {path: _moved(was, path) for path in {change["manifest"] for change in now}}
+    taken: set[tuple[str, str, str]] = set()
+    for change in now:
+        path, spec = change["manifest"], (change["name"], change["after"])
+        if change in gone:
+            gone.remove(change)
+        elif spec in moved[path]:
+            taken.add((path.rpartition("/")[0], *spec))
+        else:
+            fresh.append(change)
+    found = []
+    for change in fresh:
+        same = (c for c in gone if all(c[key] == change[key] for key in ("manifest", "name")))
+        if old := next(same, None):
+            gone.remove(old)
+            change = {**change, "before": old["after"]}
+        found.append(change)
+    for old in gone:
+        path, name, spec = old["manifest"], old["name"], old["after"]
+        if path.endswith(".txt") and (path.rpartition("/")[0], name, spec) in taken:
+            continue
+        # Without its settings a package can come from another place, so a person is asked first.
+        left = REMOVED if name == SETTINGS else None
+        found.append({**old, "before": spec, "after": left})
+    return found
+
+
 def setup_plan(ctx: RunContext) -> SetupPlan | None:
     """None unless the run's ticket is the setup ticket. Read again at every step: an
     attempt after the approval may add a file that takes it back."""
     setup = setup_of(ctx)
     if setup is None:
         return None
-    root, plan = ctx.worktree.path, SetupPlan()
-    tree = Tree(root)
-    for path in _files(root):
-        if not (root / path).exists():
-            continue
-        if _is_settings_file(root, path):
-            plan.changes.append(settings_change(path, _read(root, path)))
-        if not is_manifest(path):
-            continue
-        plan.manifests.append(path)
-        try:
-            plan.changes += _declared(tree, path)
-        except (ValueError, AttributeError):
-            plan.unreadable.append(path)
+    root = ctx.worktree.path
+    tree, paths = Tree(root), [path for path in _files(root) if (root / path).exists()]
+    plan = SetupPlan(setup.existing, [path for path in paths if is_manifest(path)])
+    if not setup.existing:
+        plan.changes, plan.unreadable = _found(tree, paths, _on_disk(root))
+    else:
+        was = Tree(root, merge_base(ctx))
+        there = _names(root, "ls-tree", "-r", "--full-tree", "--name-only", "-z", was.rev)
+        differ = _names(root, "diff", "--name-only", "--no-renames", "-z", was.rev)
+        before, _ = _found(was, sorted(differ & was.files), lambda path: was.read(path).encode())
+        paths = [path for path in paths if path in differ or path not in there]
+        now, plan.unreadable = _found(tree, paths, _on_disk(root))
+        plan.changes = _since(was, before, now)
     if all(change["name"] != SETTINGS for change in plan.changes):
         plan.approved = {
             change_key(change)
             for change in plan.changes
-            if setup.approves(_language(change["manifest"]), change["name"])
+            if change["before"] is None
+            and setup.approves(_language(change["manifest"]), change["name"])
             and _plain(tree, change)
         }
     return plan
 
 
-def exempt_paths(ctx: RunContext, main: str, changes: Iterable[ChangedFile]) -> list[str]:
+def exempt_paths(
+    ctx: RunContext, main: str, changes: Iterable[ChangedFile], waiting: Collection[str]
+) -> list[str]:
     """The setup ticket's protected paths that need no person: a justfile, manifests and
-    lockfiles that ``main`` doesn't have, unless another protected pattern matches too."""
-    if setup_of(ctx) is None:
+    lockfiles, unless another protected pattern matches too. A new stack's only when ``main``
+    doesn't have them; in existing code all but the manifests in ``waiting``, which hold
+    something that nobody approved."""
+    setup = setup_of(ctx)
+    if setup is None:
         return []
     policy = ctx.project.merge_policy
     others = [pattern for pattern in policy.protected_paths if pattern not in _EXEMPT]
     others += policy.protected_paths_extra
-    listed = run_git(["ls-tree", "-r", "-z", "--name-only", main], ctx.worktree.path)
-    there = set(listed.check().stdout.split("\0"))
+    asked = set(waiting)
+    if not setup.existing:
+        asked = _names(ctx.worktree.path, "ls-tree", "-r", "-z", "--name-only", main)
 
     def matches(patterns: Sequence[str], path: str) -> bool:
         return any(path_matches(pattern, path) for pattern in patterns)
@@ -245,7 +281,7 @@ def exempt_paths(ctx: RunContext, main: str, changes: Iterable[ChangedFile]) -> 
     return [
         change.path
         for change in changes
-        if change.path not in there
+        if change.path not in asked
         and matches(_EXEMPT, change.path)
         and matches(policy.protected_paths, change.path)
         and not matches(others, change.path)

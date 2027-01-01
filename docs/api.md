@@ -176,7 +176,11 @@ Each preset is written as `project.yaml` [`merge_policy`](merge-policy.md) keys:
 
 ### Projects without commands
 
-Stack commands are optional in `project.yaml`. Without a `test` command a project can't run tickets. While its repository is empty, a plan [chooses its stack](planner.md#choosing-the-stack): `plan/generate` works once there is a spec (409 "Write a spec first" before), `next_ticket` is null, and `idle` is null or `plan_not_approved`. Drafting a ticket answers 409 "Generate a plan first; it chooses the stack". In any other project without a `test` command, `run/next` and `plan/generate` answer 409 "This project has no test command yet. Set it in Settings", and the project detail's `idle` has code `no_commands` with that message.
+Stack commands are optional in `project.yaml`. Without a `test` command a project can't run tickets. While its repository is empty, a plan [chooses its stack](planner.md#choosing-the-stack): `plan/generate` works once there is a spec (409 "Write a spec first" before), `next_ticket` is null, and `idle` is null or `plan_not_approved`. Drafting a ticket answers 409 "Generate a plan first; it chooses the stack".
+
+A project that has code but no `test` command can be planned when SpoolHQ [can set the commands up](planner.md#existing-code-without-a-test-command). When it can't, the project detail's `setup_refusal` says why, for the user, `idle` has code `no_commands` with the same message, and `plan/generate` and planning a feature answer 409 with it. `setup_refusal` is null otherwise. `run/next` answers 409 "This project has no test command yet. Set it in Settings", and drafting a ticket answers 409 with the refusal, or "Plan new work first; its first ticket sets the commands up. Or set the test command in Settings".
+
+After the approval, `waiting_commands` is `{ticket, commands}` until that ticket is done: those of `install`, `lint`, `test` and `lock` that only work once it is merged. Otherwise it is null.
 
 ## Plan summary
 
@@ -193,7 +197,7 @@ Stack commands are optional in `project.yaml`. Without a `test` command a projec
 | `not_built` | the parts of the spec that a draft plan [leaves out](planner.md#the-plan-against-the-task), one `{part, text, why, note}` each; `why` is `person` or `out_of_scope` |
 | `understood` | [how the planner read the task](planner.md#what-the-planner-understood) in a draft plan, one `{text, kind, parts}` each, `assumed` before `stated`; `parts` holds `{part, text}` with the part's first words. All of it is untrusted text |
 | `missing_inputs` | the [files the user has to provide](planner.md#files-the-user-has-to-provide) and that aren't ready, one `{path, state, ticket_ids}` per path; `state` is `missing`, `empty` or `uncommitted`. Read again on every request. Approving isn't refused for them |
-| `stack` | what approving applies, or null: `{template, summary, reason, commands, languages, dependencies, setup_ticket}`. Set while a draft made for a [chosen stack](planner.md#choosing-the-stack) waits for approval. For a [new stack](planner.md#a-new-stack) `template` is null, `languages` lists its languages, `dependencies` maps each to its package names, and `setup_ticket` is the ticket that approving lets use them; with a template these are `[]`, `{}` and null. `reason`, a new stack's `summary` and the package names are the agent's text (untrusted) |
+| `stack` | what approving applies, or null: `{template, existing, summary, reason, commands, languages, dependencies, setup_ticket}`. Set while a draft made for a [chosen stack](planner.md#choosing-the-stack) waits for approval. For a [new stack](planner.md#a-new-stack) `template` is null, `languages` lists its languages, `dependencies` maps each to its package names, and `setup_ticket` is the ticket that approving lets use them; with a template these are `[]`, `{}` and null. `existing` is true for [existing code](planner.md#existing-code-without-a-test-command): `dependencies` are then the packages to add, and `commands` all commands as they will be. `reason`, a new stack's `summary` and the package names are the agent's text (untrusted) |
 | `ui_commit` | what approving [commits for the UI](planner.md#approving-a-plan-with-a-ui), or null when that is nothing: `{spec, images, folder}`. `spec` says whether a file of the UI spec changes, `images` lists the untracked reference images it adds (repo-relative, untrusted names), and `folder` is where they are |
 | `run` | the planner's latest run, or null: `{id, attempt, status, reason, started_at, ended_at, feature}`. `feature` is the id it planned, null for the whole product and for runs from before T143. `runs/current` may be a ticket's run at the same time, so follow the planner here. The acceptance-case run after an approval is not one of these |
 
@@ -392,7 +396,7 @@ A project needs no spec to run such a ticket: `next_ticket` names it, and `run/n
 | the planner's backend can't run | `agent_unavailable` | `No agent is ready to draft tickets: the planner can't run: <reason>` |
 | a run is going | `run_locked` | `a run is already active in 'demo' (T07, run 3)` |
 | the plan is being generated | `run_locked` | `a plan is being generated for 'demo'` |
-| no `test` command | `conflict` | `This project has no test command yet. Set it in Settings` |
+| no `test` command | `conflict` | [why](#projects-without-commands), and what to do |
 
 `GET …/tickets/draft/{job_id}` reads the job while it runs and for an hour after it ends (then 404, like a job of another project). `state` is `running`, `succeeded`, `failed` (with `error`, for example `The planner's answer couldn't be read`) or `cancelled`. Once it succeeded, `drafts` holds 1 to 3 drafts in ref order:
 

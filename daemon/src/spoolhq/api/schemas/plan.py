@@ -82,7 +82,10 @@ class PlanStackView(BaseModel):
     gets its commands and the setup ticket its approved dependencies."""
 
     template: str | None
-    """Null for a new stack."""
+    """Null for a new stack and for existing code."""
+    existing: bool
+    """The code is there, and the setup ticket only adds what lint and the tests need:
+    ``dependencies`` are the packages to add, and ``commands`` are as they will be."""
     summary: str | None
     reason: str
     """The agent's, one line (untrusted)."""
@@ -100,6 +103,7 @@ class PlanStackView(BaseModel):
         new = stack.choice.stack
         return cls(
             template=stack.choice.template,
+            existing=stack.choice.code is not None,
             summary=stack.summary,
             reason=stack.choice.reason,
             commands=stack.settings.commands.model_dump(exclude_none=True),

@@ -130,17 +130,16 @@ def approved_names(ctx: RunContext) -> set[str]:
     return {name for _, name, after in approvals(ctx) if after is not None}
 
 
-def unapproved_names(ctx: RunContext) -> list[str] | None:
-    """What the setup ticket declares that neither the plan nor a person approved; None for
-    every other ticket."""
+def unapproved(ctx: RunContext) -> tuple[list[str], set[str]] | None:
+    """What the setup ticket declares, changes or removes that neither the plan nor a person
+    approved, and the files that has to do with; None for every other ticket."""
     plan = setup_plan(ctx)
     if plan is None:
         return None
     approved = plan.approved | approvals(ctx).keys()
     left = [c for c in plan.changes if not c.get("local") and change_key(c) not in approved]
-    return sorted(
-        {f"{SETTINGS} in {c['manifest']}" if c["name"] == SETTINGS else c["name"] for c in left}
-    )
+    names = {f"{SETTINGS} in {c['manifest']}" if c["name"] == SETTINGS else c["name"] for c in left}
+    return sorted(names), {c["manifest"] for c in left}.union(plan.unreadable)
 
 
 def _granted(ctx: RunContext) -> str | None:
@@ -217,9 +216,10 @@ def lock_dependencies(
     lockfiles as SpoolHQ. None when there is nothing to lock or it was locked; otherwise
     the run's next step (held for approval, sent back, or blocked).
 
-    A new stack's setup ticket locks whenever it has a manifest, and what the plan approved
-    asks no one (``setup_plan``). With ``before_agent`` a lock command that fails blocks
-    instead of being sent back: no agent would start before it runs again.
+    A setup ticket locks whenever it has a manifest, and what the plan approved asks no one
+    (``setup_plan``). In existing code a person, not the agent, gets a version that isn't
+    exact: it may be one that was there and changed. With ``before_agent`` a lock command that
+    fails blocks instead of being sent back: no agent would start before it runs again.
 
     Without a changed dependency it still locks, and asks no one, when a manifest changed in
     another part the lockfile records, or a first lockfile was ``removed`` (T131). Only what
@@ -239,7 +239,7 @@ def lock_dependencies(
         return send_back(ctx, attempt, message, Failure(FailureClass.POLICY_DENIED, failed))
     log, label = ctx.run_log, f"{ctx.ticket_id} attempt {attempt.number}"
     fetched = _fetched(changes)
-    if unpinned := _unpinned(ctx, changes):
+    if unpinned := [] if plan and plan.existing else _unpinned(ctx, changes):
         record_lock(log, attempt, {"status": "unpinned", "dependencies": unpinned})
         message = unpinned_message(unpinned)
         failed = tuple(f"unpinned {change['name']}" for change in unpinned)
@@ -359,7 +359,12 @@ def _run(ctx: RunContext, command: str, timeout: float) -> GateResult:
 def missing_recipe(ctx: RunContext, argv: list[str], result: GateResult) -> str | None:
     """The recipe a failed ``just <recipe>`` lock command names when ``just --show <recipe>``
     also exits non-zero: decided by exit status, never by reading just's output (627)."""
-    if result.exit_code is None or PurePath(argv[0]).stem.lower() != "just":
+    return None if result.exit_code is None else lacks_recipe(ctx, argv)
+
+
+def lacks_recipe(ctx: RunContext, argv: list[str]) -> str | None:
+    """The recipe of a ``just <recipe>`` command when the justfile hasn't got it."""
+    if PurePath(argv[0]).stem.lower() != "just":
         return None
     # shortcut: the first non-flag argument is the recipe; a flag taking a value
     # (`--justfile x`) misreads it, so upgrade if a project declares one.

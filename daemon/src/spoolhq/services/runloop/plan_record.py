@@ -1,5 +1,7 @@
 """What a plan run leaves in the run log: its steps, its usage and how it ended."""
 
+from typing import Any
+
 from spoolhq.services.planner import PlanResult, UiSpecResult
 from spoolhq.services.runloop.model import record_step
 from spoolhq.services.runloop.ui_spec import UiSpecStep
@@ -38,7 +40,7 @@ class PlanSteps:
 
 
 def add_usage(
-    run_log: RunLog, attempt: Attempt, used: PlanResult | UiSpecResult | StackResult
+    run_log: RunLog, attempt: Attempt, used: PlanResult | UiSpecResult | StackResult[Any]
 ) -> None:
     run_log.record_usage(
         attempt.id,

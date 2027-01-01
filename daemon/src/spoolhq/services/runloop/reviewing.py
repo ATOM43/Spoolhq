@@ -19,6 +19,7 @@ from spoolhq.services.runloop.prompting import code_map
 from spoolhq.services.runloop.quality import offered_report
 from spoolhq.services.runloop.resolutions import ALL
 from spoolhq.services.runloop.screens import ticket_ui
+from spoolhq.services.runloop.setup import setup_of
 from spoolhq.services.runs import EventKind, RunLogError
 from spoolhq.services.tickets import brief_text
 
@@ -95,6 +96,7 @@ def review_inputs(ctx: RunContext, gate_run: GateRun) -> ReviewInputs:
         gate_checked=gate_checked(items, ctx.project.commands.model_dump(), gate_run, *found),
         diff=diff,
         changed_files=files,
+        existing_setup=(setup := setup_of(ctx)) is not None and setup.existing,
         spoolhq_files=spoolhq_lockfiles(ctx, files),
         gate_summary=tuple(GateLine(r.name, r.command, r.status.value) for r in shown),
         worktree=ctx.worktree.path,

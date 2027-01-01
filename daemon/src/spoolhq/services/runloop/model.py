@@ -293,7 +293,7 @@ def record_phase(
 
 
 STEPS = ("worktree", "implement", "gates", "review", "policy", "integrate")
-PLAN_STEPS = ("stack", "code_map", "ui_spec", "plan")
+PLAN_STEPS = ("stack", "setup", "code_map", "ui_spec", "plan")
 """A plan run's steps, ``stack`` only in a project that has none; every
 reader of ``step`` events ignores names it doesn't know."""
 DESCRIBE_STEPS = ("graphify", "code_map", "read")

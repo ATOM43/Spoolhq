@@ -23,8 +23,7 @@ export function FailingCommands({
   onOpenSettings,
 }: {
   project: string;
-  /** Null on the Settings tab, where the fields already are. */
-  onOpenSettings: (() => void) | null;
+  onOpenSettings: () => void;
 }) {
   const failed = useProject(project).data?.commands_check ?? [];
   if (failed.length === 0) {
@@ -51,16 +50,14 @@ export function FailingCommands({
         ))}
       </div>
       <CheckAgain project={project} />
-      {onOpenSettings ? (
-        <Button
-          variant="link"
-          size="sm"
-          className="px-0"
-          onClick={onOpenSettings}
-        >
-          Open Settings
-        </Button>
-      ) : null}
+      <Button
+        variant="link"
+        size="sm"
+        className="px-0"
+        onClick={onOpenSettings}
+      >
+        Open Settings
+      </Button>
     </section>
   );
 }

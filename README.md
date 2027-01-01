@@ -59,6 +59,8 @@ uv run --directory daemon spool tickets new my-app --title "Export as CSV" \
 
 `spool tickets new` options: `--title`, `--done-when` (repeat it, one checklist item each), `--depends-on T02,T03`, `--estimate` (hours, default 1), `--phase`, `--review-required`, `--screen` (a screen of the UI spec it builds or changes; repeat it), `--ui-shell`, `--scope-file` (default: stdin).
 
+Code without a test command can be planned too: the plan's first ticket then adds install, lint and test, and approving the plan approves the development packages it names ([planner](docs/planner.md#existing-code-without-a-test-command)).
+
 Write the spec in the workspace's `CONTEXT.md`, then let the planner draft the tickets, review them and approve ([planner](docs/planner.md)). Nothing runs until you approve:
 
 ```sh

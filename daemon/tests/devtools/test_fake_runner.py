@@ -319,6 +319,7 @@ def test_new_stack_plans_a_project_that_its_setup_transcript_fits(
         assert plan["problems"] == [] and plan["ticket_count"] == 3
         assert plan["stack"] == {
             "template": None,
+            "existing": False,
             "summary": "A small Python project, tested with pytest and checked with ruff",
             "reason": "The fake runner says that no template fits.",
             "commands": plan["stack"]["commands"],

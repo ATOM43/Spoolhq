@@ -285,6 +285,16 @@ describe("Spec tab", () => {
     });
   });
 
+  it("Generate plan says why the project's commands can't be set up", async () => {
+    const reason = "SpoolHQ can't set up tests: it uses Poetry";
+    show({ ...PROJECT, setup_refusal: reason });
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Generate plan" }),
+      ).toHaveAccessibleDescription(reason);
+    });
+  });
+
   it("Generate plan is off while the project's agents can't start", async () => {
     agentsProblem = "No model is set for claude-code-cli";
     show();

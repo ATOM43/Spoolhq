@@ -16,8 +16,10 @@ from tests.conftest import (
     DASHBOARD_PLAN,
     dashboard_without_commands,
     design_answer,
+    new_stack_plan,
     plan_transcript,
     run_git,
+    setup_transcript,
     stack_transcript,
     with_screens,
 )
@@ -142,9 +144,54 @@ def test_refusals_before_the_run(
     (git_repo / "app.py").write_text("", encoding="utf-8")
     run_git(git_repo, "add", "app.py")
     for start in (lambda: plans.start("demo"), lambda: drafts.start("demo", "add a page")):
-        with pytest.raises(RunLoopError, match="has no test command yet"):
+        with pytest.raises(
+            RunLoopError, match="SpoolHQ can't set up tests for this project itself"
+        ):
             start()
     assert runner.calls == []
+
+
+def test_existing_code_is_looked_at_first_and_the_design_run_hears_of_no_new_stack(
+    code_project: Path, projects_dir: Path, home: Path, registry: RunRegistry, tmp_path: Path
+) -> None:
+    settings = load_project("demo", projects_dir=projects_dir)
+    settings.context.ui_spec = True
+    save_project(settings, projects_dir=projects_dir)
+    bad = plan_transcript(tmp_path / "bad.jsonl", "nothing")
+    good = setup_transcript(tmp_path / "good.jsonl")
+    design = plan_transcript(
+        tmp_path / "design.jsonl",
+        "<ui_spec>\n# UI spec\n\n## No UI\nA command line tool.\n</ui_spec>",
+    )
+    plan = plan_transcript(tmp_path / "plan.jsonl", new_stack_plan())
+    runner = FakeRunner([bad, good, design, plan])
+    plans = jobs(registry, projects_dir, home, runner)
+    run = plans.start("demo")
+    plans.wait("demo", 30)
+    log = registry.get("demo").run_log
+    assert log.get_run(run.id).status is RunStatus.DONE, log.get_run(run.id).reason
+    assert steps(registry, run.id)[:3] == [
+        ("setup", "running", 1, None),
+        ("setup", "running", 2, None),
+        ("setup", "passed", 2, None),
+    ]
+    texts = [e.payload.get("text") for e in log.events_since(0, run.id)]
+    assert "setup: existing code: No linter and no runner" in texts
+    prompt = runner.calls[2][0]
+    assert "no code yet" not in prompt and "isn't in the repository yet" not in prompt
+    with pytest.raises(RunLoopError, match="Plan new work first"):
+        DraftJobs(
+            registry,
+            projects_dir=projects_dir,
+            home=home,
+            loop=RunLoop(
+                registry, projects_dir=projects_dir, worktrees_dir=tmp_path / "w", home=home
+            ),
+            plans=plans,
+            runner=runner,
+        ).start("demo", "add a page")
+    plans.approve("demo")
+    plans.close()
 
 
 def test_a_project_with_commands_has_no_stack_step(

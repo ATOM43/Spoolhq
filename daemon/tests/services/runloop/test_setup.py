@@ -96,9 +96,10 @@ class Setup:
 
     def __call__(self, *attempts: dict[str, str], gates: Sequence[GateRun] = (PASSING,)) -> Run:
         self.implementer = FakeRunner([self.transcripts.implement(files) for files in attempts])
+        self.reviewer = FakeRunner([self.transcripts.review("approve", file="justfile")])
         self.loop, self.gates = self.make_loop(
             self.implementer,
-            [self.transcripts.review("approve", file="justfile")],
+            self.reviewer,
             gates=gates,
             integrator=Delivery(clock=ManualClock()),
         )

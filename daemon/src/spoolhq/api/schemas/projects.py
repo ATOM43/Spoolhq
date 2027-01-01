@@ -140,6 +140,14 @@ class ContextBrief(BaseModel):
     """It was drafted from the code, so no plan can be generated from it."""
 
 
+class WaitingCommands(BaseModel):
+    """Commands that existing code gets from a ticket which isn't merged yet."""
+
+    ticket: str
+    commands: list[str]
+    """``install``, ``lint``, ``test``, ``lock``: those that are still the ticket's."""
+
+
 class ProjectDetail(ProjectSummary):
     repo: str | None
     """Null while ``settings_error`` is set (as are ``default_branch`` and ``remote``)."""
@@ -157,6 +165,10 @@ class ProjectDetail(ProjectSummary):
     idle: IdleView | None = None
     """Why nothing can run; null when ``next_ticket`` is set, there are no tickets, or the
     project first needs a plan that chooses its stack."""
+    setup_refusal: str | None = None
+    """Why no plan can set up the commands of a project that has code and no test command; the
+    user has to set that in the settings. Null when nothing is in the way."""
+    waiting_commands: WaitingCommands | None = None
     agents_problem: str | None = None
     """Why one of its roles can't start, such as no model, by the check a run makes; null
     when all can. At most 20 s old."""

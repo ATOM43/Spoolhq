@@ -1,3 +1,4 @@
+import { useProject } from "@/entities/project";
 import { Button } from "@/shared/ui";
 
 import { useProjectAgentBlocker } from "../model/defaults";
@@ -30,6 +31,9 @@ export function OpenSettingsLink({
 
 function ProjectLink({ project, reason }: { project: string; reason: string }) {
   const problem = useProjectAgentBlocker(project);
+  if (useProject(project).data?.setup_refusal === reason) {
+    return <Link text="Open Settings" onClick={openProjectSettings} />;
+  }
   return problem === reason ? (
     <Link text="Open agent settings" onClick={openProjectSettings} />
   ) : null;

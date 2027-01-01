@@ -10,7 +10,6 @@ from typer.testing import CliRunner
 import spoolhq
 from spoolhq.cli import app
 from spoolhq.services.projects import load_project, open_plan
-from spoolhq.services.projects.model import NO_TEST_COMMAND
 from tests.conftest import commit_file, fake_tool_cmd, make_git_template, make_template, run_git
 
 runner = CliRunner()
@@ -311,7 +310,8 @@ def test_init_opens_code_without_commands_and_with_a_failing_test(
     (git_repo / "mine.txt").write_text("x", encoding="utf-8")
     bare = runner.invoke(app, ["init", "bare", "--repo", str(git_repo), "--plan", "machine"])
     assert bare.exit_code == 0, bare.output
-    assert f"note: {NO_TEST_COMMAND}" in bare.output.splitlines()
+    notes = [line for line in bare.output.splitlines() if line.startswith("note: ")]
+    assert notes[0].startswith(("note: Plan new work first", "note: This stack needs"))
     assert load_project("bare", projects_dir=projects_dir).commands.test is None
 
     failing = shlex.join(

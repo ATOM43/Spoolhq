@@ -6,7 +6,7 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -716,6 +716,50 @@ def new_stack_transcript(path: Path, stack: dict[str, Any] | None = None) -> Pat
     """A planner run that answers that no template fits and names a stack."""
     answer = {"template": None, "reason": "It asks for a CLI", "stack": stack or NEW_STACK}
     return plan_transcript(path, f"Chosen.\n<stack>{json.dumps(answer)}</stack>")
+
+
+CODE = {
+    "pyproject.toml": '[project]\nname = "loans"\nversion = "0.1.0"\ndependencies = ["rich"]\n',
+    "loans/__init__.py": "def days(a, b):\n    return b - a\n",
+    "tests/test_loans.py": "from loans import days\n\n\ndef test_days():\n"
+    "    assert days(1, 3) == 2\n",
+}
+
+
+def write_code(repo: Path, files: Mapping[str, str | None]) -> None:
+    """Writes and commits ``files``; None deletes one."""
+    for name, text in files.items():
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if text is None:
+            path.unlink()
+        else:
+            path.write_text(text, encoding="utf-8", newline="\n")
+    set_identity(repo)
+    run_git(repo, "add", "--all")
+    run_git(repo, "commit", "--quiet", "--allow-empty", "-m", "code")
+
+
+@pytest.fixture
+def code_project(git_repo: Path, projects_dir: Path, fake_programs: Path) -> Path:
+    """``demo`` with the code of ``CODE`` and no commands, with the dashboard spec and no
+    design run."""
+    from spoolhq.services.projects import init_project
+
+    write_code(git_repo, CODE)
+    extra = {"context": {"ui_spec": False}}
+    workspace = init_project(
+        "demo", git_repo, projects_dir=projects_dir, commands={}, extra=extra
+    ).path
+    shutil.copy(PLANNER_FIXTURES / "CONTEXT.md", workspace / "CONTEXT.md")
+    return workspace
+
+
+def setup_transcript(path: Path, packages: object = None, **more: object) -> Path:
+    """A planner run that answers which packages existing code lacks."""
+    packages = {"python": ["pytest", "ruff"]} if packages is None else packages
+    answer = {"reason": "No linter and no runner", "packages": packages, **more}
+    return plan_transcript(path, f"Looked.\n<setup>{json.dumps(answer)}</setup>")
 
 
 def new_stack_plan(first: str = "T01", **changes: dict[str, Any]) -> dict[str, Any]:

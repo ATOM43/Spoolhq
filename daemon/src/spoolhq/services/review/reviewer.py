@@ -97,6 +97,7 @@ def render_review_prompt(
         ],
         "previous_errors": previous_errors or None,
         "coverage_report": inputs.coverage_report,
+        "existing_setup": inputs.existing_setup,
         "spoolhq_files": inputs.spoolhq_files,
         "off_limits": inputs.off_limits,
         "asked_before": product_vars(inputs.asked_before, "asked_before"),

@@ -33,6 +33,7 @@ from spoolhq.api.schemas.projects import (
     SettingsProblem,
     SpecFile,
     UsageTotal,
+    WaitingCommands,
 )
 from spoolhq.api.schemas.runs import RunView
 from spoolhq.api.security import bearer_scheme
@@ -40,7 +41,6 @@ from spoolhq.services.creation import CreationError, CreationJobs
 from spoolhq.services.endpoints.resolve import needs_model
 from spoolhq.services.planner import is_first_plan
 from spoolhq.services.projects import (
-    NO_TEST_COMMAND,
     EditConflict,
     PlanMoved,
     Project,
@@ -71,7 +71,13 @@ from spoolhq.services.runs import (
     queued_unblocks,
 )
 from spoolhq.services.scheduler import PlanError, all_ready, explain_idle, remaining_hours
-from spoolhq.services.stack import can_choose
+from spoolhq.services.stack import (
+    can_choose,
+    no_commands_reason,
+    read_setup,
+    setup_refusal,
+    waiting_commands,
+)
 from spoolhq.services.tickets import (
     DamagedState,
     Ticket,
@@ -245,6 +251,17 @@ def _agents_problem(name: str, project: Project | None, request: Request) -> str
     return problems.of(name, project.agents, loop.home, loop.worktrees_dir)
 
 
+def _waiting_commands(
+    folder: Path, project: Project | None, tickets: list[Ticket]
+) -> WaitingCommands | None:
+    setup = read_setup(folder) if project is not None else None
+    if project is None or setup is None or not setup.existing:
+        return None
+    open_ids = {ticket.id for ticket in tickets if ticket.meta.status != "done"}
+    commands = waiting_commands(setup, project.commands) if setup.ticket in open_ids else []
+    return WaitingCommands(ticket=setup.ticket, commands=commands) if commands else None
+
+
 def _confirmation(name: str, request: Request) -> Confirmation | None:
     try:
         found = unconfirmed(name, plan_in(workspace(request, name)))
@@ -305,9 +322,13 @@ def get_project(name: ProjectName, request: Request) -> ProjectDetail:
                 )
     except PlanError as exc:
         idle = IdleView(code="invalid_plan", ticket_ids=[], message=str(exc))
+    refusal = None
     if project is not None and project.commands.test is None:
-        if not can_choose(project):
-            idle = IdleView(code="no_commands", ticket_ids=[], message=NO_TEST_COMMAND)
+        empty = can_choose(project)
+        refusal = None if empty else setup_refusal(project)
+        if refusal or (next_ticket is not None and not summary.draft and not empty):
+            message = no_commands_reason(project)
+            idle = IdleView(code="no_commands", ticket_ids=[], message=message)
         elif next_ticket is not None and summary.draft:
             idle = IdleView(
                 code="plan_not_approved", ticket_ids=[], message="the plan is not approved yet"
@@ -326,6 +347,8 @@ def get_project(name: ProjectName, request: Request) -> ProjectDetail:
         ready=ready,
         unblock_queued=_waiting(name, tickets, request),
         idle=idle,
+        setup_refusal=refusal,
+        waiting_commands=_waiting_commands(workspace(request, name), project, tickets),
         agents_problem=_agents_problem(name, project, request),
         confirmation=_confirmation(name, request),
         commands_check=failed_checks(workspace(request, name), project.commands) if project else [],

@@ -1,7 +1,8 @@
 """Plan generation on the daemon: ``generate_plan`` in a worker thread, recorded in the
 run log as a run of kind ``plan`` with one attempt and its usage. The design run that
 writes the UI spec (``ui_spec.ensure_ui_spec``) comes first, in the same attempt, and in a
-project without commands the choice of its template (``stack.ensure_stack``) before that.
+project without commands the choice of its template, or in existing code what its first ticket
+sets up (``stack.ensure_stack``), before that.
 
 The checks that need no agent (the project, ``CONTEXT.md``, valid ticket files) run before
 the run starts, so the caller gets those errors at once; one plan per project runs at a time.
@@ -68,6 +69,7 @@ from spoolhq.services.runs import (
 from spoolhq.services.stack import (
     PlannedStack,
     StackError,
+    can_choose,
     ensure_stack,
 )
 from spoolhq.services.tickets import Ticket
@@ -211,7 +213,8 @@ class PlanJobs:
         code_map: str | None = None
         try:
             if settings.commands.test is None:
-                steps.start("stack")
+                name = "stack" if can_choose(settings) else "setup"
+                steps.start(name)
                 chosen = ensure_stack(
                     settings,
                     runner,
@@ -226,8 +229,8 @@ class PlanJobs:
                     add_usage(run_log, attempt, chosen.run)
                 stack, error = chosen.stack, chosen.error
                 if stack is not None:
-                    line = f"stack: {stack.choice.template or 'new stack'}: {stack.choice.reason}"
-                    record_phase(run_log, attempt.run_id, "stack", line, attempt)
+                    line = f"{stack.title}: {stack.choice.reason}"
+                    record_phase(run_log, attempt.run_id, name, line, attempt)
                     steps.end("skipped" if chosen.reused else "passed", chosen.reused)
             if error is None:
                 steps.start("code_map")

@@ -194,7 +194,8 @@ def _commit_template(stack: PlannedStack, undo: Undo, remote: str | None, what: 
 
 def _setup(stack: PlannedStack, ticket: str | None) -> Setup | None:
     new = stack.choice.stack
-    return Setup.of(new, ticket) if new and ticket else None
+    existing = stack.choice.code is not None
+    return Setup.of(new, ticket, existing=existing) if new and ticket else None
 
 
 def stack_files(stack: PlannedStack, setup_ticket: str | None, plan: Plan) -> dict[str, bytes]:

@@ -96,6 +96,8 @@ class ReviewInputs:
     """The project's spec, whole: what an item that refers to it means, never evidence."""
     feature: str | None = None
     """The brief of the ticket's feature, likewise."""
+    existing_setup: bool = False
+    """The ticket only gives existing code its commands, so any other change is a fault."""
     spoolhq_files: tuple[str, ...] = ()
     """The changed lockfiles only SpoolHQ's lock step wrote: never a finding or a problem."""
     ui: UiView | None = None

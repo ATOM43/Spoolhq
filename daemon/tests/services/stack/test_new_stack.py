@@ -20,7 +20,7 @@ from spoolhq.services.stack import (
     read_choice,
     read_setup,
 )
-from spoolhq.services.stack.new_stack import missing_programs, setup_scope
+from spoolhq.services.stack.new_stack import missing_programs, setup_scope, stack_programs
 from tests.conftest import NEW_STACK, new_stack_transcript, plan_transcript
 
 EVERY = {"python": ["typer"], "node": ["@types/node", "vite"], "rust": ["serde_json"]}
@@ -122,7 +122,7 @@ def test_the_programs_are_looked_up_on_the_gates_path(
     stack = NewStack.model_validate_json(
         json.dumps({"summary": "All", "languages": list(EVERY), "dependencies": EVERY})
     )
-    assert missing_programs(stack, tmp_path) == ["node", "pnpm", "cargo"]
+    assert missing_programs(stack_programs(stack), tmp_path) == ["node", "pnpm", "cargo"]
 
 
 def test_a_missing_program_ends_planning_and_writes_nothing(

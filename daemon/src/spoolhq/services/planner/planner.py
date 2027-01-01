@@ -36,7 +36,7 @@ from spoolhq.services.planner.evidence import collect_evidence, sample_data
 from spoolhq.services.planner.features import feature_task
 from spoolhq.services.planner.model import InvalidPlan, PlannerError, PlanResult
 from spoolhq.services.planner.prompt import render_planner_prompt, ui_spec_block
-from spoolhq.services.planner.setup import describe_new_stack
+from spoolhq.services.planner.setup import describe_stack
 from spoolhq.services.planner.store import (
     Existing,
     Written,
@@ -230,6 +230,7 @@ def generate_plan(
             on_raw(message)
 
     new_stack = stack.choice.stack if stack else None
+    code = stack.choice.code if stack else None
     kept_setup = _kept_setup(project, projects_dir, existing) if new_stack else None
     gates, notes = declared_gates(settings), notes_home(FolderFiles(settings.repo_path))
     spec_parts = parse_ui_spec(ui_spec, reachable=own_ids(ui_work)).spec if ui_spec else None
@@ -275,8 +276,9 @@ def generate_plan(
                 home=notes,
                 ui_spec=ui_spec,
                 ui_work=ui_work,
-                template_pending=stack is not None,
-                new_stack=describe_new_stack(new_stack, settings.commands) if new_stack else None,
+                template_pending=stack is not None and code is None,
+                new_stack=describe_stack(stack) if stack and new_stack else None,
+                existing_code=code is not None,
                 setup_ticket=kept_setup,
                 parts=task.parts,
                 product=product,
@@ -304,6 +306,7 @@ def generate_plan(
                     gates=gates,
                     home=notes,
                     new_stack=new_stack,
+                    code=code,
                     kept_setup=kept_setup,
                     ui_spec=spec_parts,
                     files=files.names,

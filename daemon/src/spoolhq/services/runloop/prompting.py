@@ -46,6 +46,7 @@ from spoolhq.services.runs import (
     RunLog,
     attempt_files,
 )
+from spoolhq.services.stack import SETUP_COMMANDS, find_justfile, waiting_commands
 from spoolhq.services.tickets import brief_text, list_tickets
 
 PROMPTS_DIR = "prompts"
@@ -289,7 +290,24 @@ def _withdrawn(ctx: RunContext) -> tuple[tuple[str, str], ...]:
 
 def _setup(ctx: RunContext) -> SetupView | None:
     setup = setup_of(ctx)
-    return SetupView(tuple(setup.listed()), ctx.not_installed) if setup else None
+    if setup is None:
+        return None
+    if not setup.existing:
+        return SetupView(tuple(setup.listed()), ctx.not_installed)
+    commands, root = ctx.project.commands, ctx.worktree.path
+    recipes = waiting_commands(setup, commands)
+    return SetupView(
+        tuple(setup.listed()),
+        ctx.not_installed,
+        existing=True,
+        justfile=find_justfile(path.name for path in root.iterdir() if path.is_file()),
+        recipes=tuple(recipes),
+        own=tuple(
+            (name, command)
+            for name in SETUP_COMMANDS
+            if name not in recipes and (command := getattr(commands, name))
+        ),
+    )
 
 
 def implementer_prompt(ctx: RunContext, attempt: Attempt, *, network: bool) -> str:

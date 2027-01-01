@@ -10,7 +10,6 @@ from pathlib import Path
 from spoolhq.services.planner.model import PlannerError
 from spoolhq.services.planner.store import recorded_feature
 from spoolhq.services.projects import (
-    NO_TEST_COMMAND,
     EditConflict,
     Plan,
     Project,
@@ -23,6 +22,7 @@ from spoolhq.services.projects import (
 )
 from spoolhq.services.projects.yaml_io import write_atomic
 from spoolhq.services.scheduler import PlanProblem, ticket_files_lock
+from spoolhq.services.stack import setup_refusal
 from spoolhq.services.tickets import (
     Brief,
     BriefListing,
@@ -235,6 +235,6 @@ def feature_task(project: str, feature_id: str, *, projects_dir: Path) -> Featur
         raise PlannerError(DESCRIBE_FIRST)
     if not code and (settings.commands.test is None or not tickets):
         raise PlannerError(PLAN_FIRST)
-    if settings.commands.test is None:
-        raise PlannerError(NO_TEST_COMMAND)
+    if settings.commands.test is None and (refused := setup_refusal(settings)):
+        raise PlannerError(refused)
     return FeatureTask(feature.brief, product)

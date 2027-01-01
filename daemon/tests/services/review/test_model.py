@@ -24,6 +24,7 @@ def test_inputs_have_no_field_for_the_implementers_own_account() -> None:
         "coverage_report",
         "spec",
         "feature",
+        "existing_setup",
         "spoolhq_files",
         "product",
         "ui",

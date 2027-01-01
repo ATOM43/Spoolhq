@@ -158,7 +158,7 @@ def summary_command(project: ProjectArg) -> None:
 
 
 def _setup_lines(project: str, verb: str) -> list[str]:
-    """What the draft plan sets a new stack up with, and the ticket that does it."""
+    """What the draft plan sets the project up with, and the ticket that does it."""
     projects_dir = settings().projects_dir
     loaded = load_project(project, projects_dir=projects_dir)
     waiting = waiting_stack(loaded, run_data_dir(project, projects_dir))
@@ -166,9 +166,11 @@ def _setup_lines(project: str, verb: str) -> list[str]:
         return []
     new = waiting.stack.choice.stack
     return [
-        f"new stack: {new.summary}",
+        f"{'existing code' if waiting.stack.choice.code else 'new stack'}: {new.summary}",
         f"  {waiting.stack.choice.reason}",
-        f"{verb} these dependencies for the setup ticket {waiting.setup}:",
+        f"{verb} these packages for the setup ticket {waiting.setup}:"
+        if waiting.stack.choice.code
+        else f"{verb} these dependencies for the setup ticket {waiting.setup}:",
         *(f"  {line}" for line in new.listed()),
     ]
 
@@ -304,7 +306,8 @@ def generate_command(
     """Run the planner on the project's CONTEXT.md and write draft tickets. A design run
     writes the UI spec (UI.md) first, unless context.ui_spec is false. In a project with
     no code and no commands, a template or a new stack is chosen before that; approving
-    applies it."""
+    applies it. In a project with code and no test command, the first ticket adds what lint
+    and the tests need."""
     description = None
     if template_description is not None:
         try:
@@ -340,7 +343,7 @@ def generate(project: str, description: str | None = None, feature: str | None =
             )
             if (stack := chosen.stack) is None:
                 fail(f"error: {chosen.error}")
-            typer.echo(f"stack: {stack.choice.template or 'new stack'}")
+            typer.echo(stack.title)
             typer.echo(f"  {stack.choice.reason}")
         step = ensure_ui_spec(
             loaded,

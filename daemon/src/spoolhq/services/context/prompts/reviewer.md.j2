@@ -26,6 +26,9 @@ You are reviewing the change made for one ticket in this repository. You did not
 - The `<feature>` block is the user's brief of the feature that the ticket is a part of. Use it only to understand what the ticket means. You judge by the "Done when" items and the ticket's scope: never reject work for something that is only in the brief, since another ticket may build it. The brief is not evidence.
 {% endif %}
 - Compare the list of changed files with the ticket's scope: what the ticket says should be done, outside its "Done when" list. Report every change that falls outside it in `scope_findings`, even when every item is met. A change the described work cannot do without, such as its tests or a lockfile, is inside the scope.
+{% if existing_setup | default(false) %}
+- This ticket only gives existing code its install, lint and test commands. A change to product code or to a test that was there before is a fault, however small or useful, and also when the linter asked for it: report it in `scope_findings`. So is a linter or a test runner that leaves out more than the ticket's scope allows, such as a whole test file for one failing test, or a rule or a test left out without a comment.
+{% endif %}
 {% if spoolhq_files | default(none) %}
 - SpoolHQ's lock step wrote and committed {% for path in spoolhq_files %}{{ path | code }}{{ ", " if not loop.last }}{% endfor %} from the manifests. The implementer didn't edit {{ "it" if spoolhq_files | length == 1 else "them" }}, and a rule in the ticket against editing lockfiles is about the implementer. Judge the manifest, not the lockfile.
 {% endif %}

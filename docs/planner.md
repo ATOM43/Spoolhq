@@ -33,9 +33,9 @@ The UI spec is one more input, in `<ui_spec>`, when the project has a UI: see th
 
 ## Choosing the stack
 
-A project whose repository is still empty needs no commands to be planned: planning first chooses one of the [built-in templates](templates.md#sources) from the spec, and [approval](#approval) puts it into the repository. When none fits, it names [a new stack](#a-new-stack) instead. The code is `services/stack/`: when a stack is chosen in `choice.py`, the agent in `choose.py`, a new stack in `new_stack.py`, applying either in `apply.py`.
+A project whose repository is still empty needs no commands to be planned: planning first chooses one of the [built-in templates](templates.md#sources) from the spec, and [approval](#approval) puts it into the repository. When none fits, it names [a new stack](#a-new-stack) instead. The code is `services/stack/`: when a stack is chosen in `choice.py`, the agent in `choose.py`, a new stack in `new_stack.py`, applying either in `apply.py`. A project that has code but no test command gets a [setup ticket](#existing-code-without-a-test-command) instead.
 
-**When.** All of this must hold (`can_choose`); otherwise nothing changes, and a project without a `test` command says "This project has no test command yet. Set it in Settings":
+**When.** All of this must hold (`can_choose`):
 
 - `project.yaml` has no command at all and no `template`.
 - The project is a whole repository, with the default branch checked out and a commit on it.
@@ -62,7 +62,7 @@ With a chosen template the planner works in **a view**: a copy of the project as
 - It is deleted when the planner ends, whatever the outcome. Each view holds an OS lock while it is used, so the next plan of any project deletes those that a killed daemon left and no others.
 - **Something in the template's way** ends the plan before the planner starts, with approval's own message: `cannot apply fastapi-react; nothing changed: justfile is in the way: git doesn't track it. Commit or move it`.
 
-Every other project (files of its own, an applied template, a new stack) is planned in its repository.
+Every other project (files of its own, an applied template, a new stack, existing code to set up) is planned in its repository.
 
 ### A new stack
 
@@ -79,6 +79,50 @@ When no template fits, the agent names the stack itself:
 **The setup ticket.** The planner gets the summary, the dependencies and the commands in `<new_stack>`. Its first ticket sets the project up: no `depends_on`, only the skeleton and one test per language, and every other ticket depends on it, directly or not. Code checks the dependencies on the answer (asked again once, like any other error) and adds to the ticket's scope what the justfile, the manifests and `.gitignore` must hold, with the approved dependencies. `just install` also has to download what lint and the tests need, a browser included, and browser tests belong in `just test` only if they start and stop their own server (T129): the implementer can't download or serve anything itself. A browser test runner is on the list only when the spec needs browser tests. `plan.json` records the stack and the ticket's id, after renumbering.
 
 You can edit that ticket. If you re-plan after that, it stays the setup ticket and the planner is told to plan no second one. The plan can't be approved (`setup_ticket` in its problems) when the ticket is gone or an open ticket no longer depends on it.
+
+## Existing code without a test command
+
+When a project has code, no `test` command and no template, planning first finds out how to give it one (T171). The plan's first ticket then adds install, lint and test, for a plan of the whole product and for [a feature](#planning-one-feature). The code is `services/stack/`: what is there in `existing.py`, the agent in `packages.py`.
+
+**What is there** is found by code in the default branch's last commit. Nothing of the repository runs, and a link is never read.
+
+| Found | Language | Package manager |
+| --- | --- | --- |
+| `pyproject.toml`, `requirements*.txt`, or only `.py` files | Python | uv |
+| `package.json` | Node | by the nearest lockfile, in its folder or above: `pnpm-lock.yaml` pnpm, `package-lock.json` npm, `yarn.lock` yarn; without one npm |
+| `Cargo.toml` | Rust | cargo |
+
+Manifests count in the root and up to two folders deep, without `node_modules`, `.venv`, `vendor`, `target`, and folders named `test`, `tests`, `example`, `examples` or `fixtures`. `.py` files alone don't count beside a `go.mod`, `pom.xml`, `build.gradle` or `Gemfile`.
+
+**When it isn't possible**, planning is refused before an agent starts: `SpoolHQ can't set up tests for this project itself: it uses Poetry. Set the test command in Settings`. The middle part is the reason:
+
+- `it uses Poetry`: a `poetry.lock`, or `[tool.poetry]` without a `[project]` table
+- `pnpm-lock.yaml and yarn.lock are both there`, with ` in web` for a subfolder
+- `it has no Python, Node or Rust code that SpoolHQ finds`
+- `web/package.json can't be read`
+- `its branch main isn't checked out`, `it is a folder inside another repository`, `git can't read it`
+
+A missing program (`just` always, `uv`, `node` with its package manager, `cargo`) says `This stack needs uv, which isn't installed`, as for a new stack.
+
+**The agent.** One read-only run of the planner's backend, with at most 15 turns, two attempts and the per-ticket budget. It reads the repository and names only the development packages that are missing: a test runner and a linter, where none is there. Its prompt ([`setup.md.j2`](../daemon/src/spoolhq/services/context/prompts/setup.md.j2)) can't be overridden and gets `languages`, `manifests` (each with the packages it declares), `commands` (those that are set), `missing`, `tests` (at most 100 files that match `gates.test_paths`) and `previous_errors`. It answers with one block:
+
+```text
+<setup>{"reason": "…", "packages": {"python": ["pytest", "ruff"]}}</setup>
+```
+
+Exactly the languages found, at most 10 names each. A name that its registry doesn't allow, a package that is declared already, a version, a path, a command or any other key is refused. The answer is kept in `stack.json`, with `code` for what was found, and is used again while the manifests, the prompt and the set commands are the same.
+
+**The commands** are `just install`, `just lint`, `just test` and `just lock`, each only when it isn't set. There is no format command: it would rewrite every file. A command that is set stays, and the ticket writes no recipe for it.
+
+**The setup ticket** follows the rules of a new stack's: it comes first, every other new ticket depends on it, and it builds no screen. Code adds to its scope (`code_scope`):
+
+- the missing recipes, in the justfile that is there or a new one, and what `just lock` and `just install` may do
+- the approved packages with exact versions, as development dependencies in the manifest that is there; everything else declared stays as it is
+- for Python without a `[project]` table, one in a `pyproject.toml` with the packages of `requirements*.txt` exactly as they stand
+- no change to product code or an existing test. A linter rule that the code doesn't pass is switched off in the settings, and a test that fails already is left out by its name, each with a comment
+- at least one test that runs
+
+The design run hears nothing of a stack: the code is there, and it reads that.
 
 ## The design run
 
@@ -219,7 +263,7 @@ A project can override the prompt with `<workspace>/prompts/planner.md.j2`, rend
 | `evidence` | `None`, or `text` (the inventory) and `note` (what was trimmed, or `None`) |
 | `shell_reads` | `True` when the planner's backend reads only through shell commands (Codex): the prompt then says to read with `cat`, `sed -n`, `rg` and `ls` and not to run the project's commands, instead of naming `Read`, `Glob` and `Grep`. Missing counts as `False` (decision 693) |
 | `template_pending` | `True` when approval applies the stack: the template's files are then in the planner's [view](#what-the-planner-reads), not in the repository |
-| `new_stack`, `setup_ticket` | `None`, or the [new stack](#a-new-stack) the first ticket sets up, and the id of a kept ticket that does it already |
+| `new_stack`, `setup_ticket`, `existing_code` | `None`, or the [new stack](#a-new-stack) the first ticket sets up, and the id of a kept ticket that does it already. With `existing_code` the stack is what [is there](#existing-code-without-a-test-command), with the packages and commands that the ticket adds |
 | `ui_spec` | `None`, or `text` (the [UI spec](#the-design-run)) and `note` (why it was cut, or `None`) |
 | `parts` | The [spec's parts](#the-plan-against-the-task), each with `id` and `text` (its first 80 characters). An own prompt without them, or that doesn't ask for `coverage`, still gives a plan: it is asked about once, then one warning says so. The same goes for [`understood`](#what-the-planner-understood) |
 | `gates` | The gates the project declares, in run order (`install`, `format`, `lint`, `test`, `smoke`, `acceptance`, `file_size`, `test_guard`, `secret_scan`, as configured) |
@@ -451,7 +495,7 @@ It is also refused, before an agent starts:
 | `CONTEXT.md` is missing or the starter text | `Describe the project first: one sentence in CONTEXT.md is enough` |
 | It [isn't confirmed](#describing-an-existing-project) | `Confirm CONTEXT.md first` |
 | The project has neither a ticket nor code | `Generate the first plan from CONTEXT.md` |
-| It has code but no test command | `This project has no test command yet. Set it in Settings` |
+| It has code but no test command, and SpoolHQ [can't set one up](#existing-code-without-a-test-command) | The reason, such as `SpoolHQ can't set up tests for this project itself: it uses Poetry. Set the test command in Settings` |
 | The feature is approved | `F01 is approved. Describe the change as a new feature` |
 | The planner can't run here | The role's own reason, asked last because that starts its program |
 | In the daemon: planning, drafting or describing is going on, or the plan is being moved | What is going on |
@@ -537,7 +581,7 @@ Tickets [can't change the files](run-loop.md#the-approved-ui-spec).
 4. `project.yaml` gets the commands, `template`, the coverage settings and the acceptance folder, as when a project is [created from the template](templates.md#what-spool-init---template-does), and the description becomes `TEMPLATE.md`. What you set yourself stays.
 5. The drafts become `ready` and `stack.json` goes. Only then are the acceptance cases written.
 
-**A plan made for a new stack** leaves the repository as it is. After the same checks, `project.yaml` gets the commands, and `<workspace>/.spoolhq/setup.json` the setup ticket's id, the languages and the dependencies: approving the plan approves those for that ticket. Then the drafts become `ready`. `setup.json` is the only source of the [setup ticket's rules](run-loop.md#the-setup-ticket), and no later ticket gets its id.
+**A plan made for a new stack** leaves the repository as it is. After the same checks, `project.yaml` gets the commands, and `<workspace>/.spoolhq/setup.json` the setup ticket's id, the languages and the dependencies: approving the plan approves those for that ticket. For [existing code](#existing-code-without-a-test-command) it is the same, with `existing: true`; when what code finds there or the missing commands changed since the plan, or an approved package is declared by now, approving stops (`stack_changed`). Then the drafts become `ready`. `setup.json` is the only source of the [setup ticket's rules](run-loop.md#the-setup-ticket), and no later ticket gets its id.
 
 If a step fails, the repository, `project.yaml`, `TEMPLATE.md`, `setup.json` and the tickets are put back, and the error says what failed: `cannot apply fastapi-react; nothing changed: …`. The UI spec's commits stay, and so does a template that is already on GitHub: the error then says `couldn't put back main on GitHub`, and approving again goes on from there. The template's commands don't run here; the first ticket's gates run them.
 
@@ -578,7 +622,7 @@ Tickets drafted from a request (Add ticket) don't ask for checks yet; their item
 
 | Command | What it does |
 | --- | --- |
-| `spool plan generate <project> [--template-description FILE]` | [Chooses the stack](#choosing-the-stack) of an empty project and prints it with its reason, a new stack with its dependencies. Runs the [design run](#the-design-run) when one is needed, then the planner (with the stored `TEMPLATE.md` when no file is given) and prints the number of drafts written with their hours, the kept and deleted tickets, the critical path, what the planner understood and any plan problems. Exits 1 with the error if the plan fails. |
+| `spool plan generate <project> [--template-description FILE]` | [Chooses the stack](#choosing-the-stack) of an empty project and prints it with its reason, a new stack with its dependencies. For [existing code](#existing-code-without-a-test-command) it prints the packages that the setup ticket adds. Runs the [design run](#the-design-run) when one is needed, then the planner (with the stored `TEMPLATE.md` when no file is given) and prints the number of drafts written with their hours, the kept and deleted tickets, the critical path, what the planner understood and any plan problems. Exits 1 with the error if the plan fails. |
 | `spool plan show <project>` | The drafts with their estimates, dependencies and, with a UI, their screens, the total, [what the planner understood](#what-the-planner-understood), and the plan problems (or `none`). |
 | `spool plan approve <project> [--yes]` | Names [files that aren't ready](#files-the-user-has-to-provide) and asks first. Commits the plan's [UI spec](#approving-a-plan-with-a-ui) and new reference images and prints both commits. Puts a chosen template into the repository, or approves a new stack's dependencies for its setup ticket, and prints what it set. Moves every draft to `ready` and writes the generated tickets' acceptance cases, or exits 1 naming every problem. |
 | `spool feature add\|list\|show\|edit\|plan\|discard <project> …` | Writes, lists, shows and changes [feature briefs](#planning-one-feature), plans one and [discards](#discarding-a-feature) one. `edit <id>` takes `--title`, `--file <path>` (`-` is stdin) or both. `show` also says what stands in the way. |

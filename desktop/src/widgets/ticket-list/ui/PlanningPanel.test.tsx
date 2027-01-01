@@ -380,6 +380,16 @@ describe("the steps", () => {
     expect(screen.queryByText("Choosing the stack")).toBeNull();
   });
 
+  it("finds the commands first in code without a test command", async () => {
+    events.unshift(step(-2, "setup", "running"), step(0, "setup", "passed"));
+    show();
+    await panel();
+    await waitFor(() => {
+      expect(row("setup")).toHaveTextContent("DoneFinding the commands0:02");
+    });
+    expect(screen.queryByText("Choosing the stack")).toBeNull();
+  });
+
   it("counts every second, and is right again after mounting again", async () => {
     const first = show();
     await panel();

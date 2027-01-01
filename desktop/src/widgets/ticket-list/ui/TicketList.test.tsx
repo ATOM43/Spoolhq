@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -933,6 +939,7 @@ describe("Tickets tab", () => {
       total_h: 2,
       stack: {
         template: "fastapi-react",
+        existing: false,
         summary: "FastAPI · React",
         reason: "The spec asks for <b>a web app</b>",
         commands: { test: "just test" },
@@ -1050,6 +1057,7 @@ describe("Tickets tab", () => {
       total_h: 2,
       stack: {
         template: null,
+        existing: false,
         summary: "A command line tool on Typer",
         reason: "The spec asks for <b>a CLI</b>",
         commands: { test: "just test" },
@@ -1074,6 +1082,62 @@ describe("Tickets tab", () => {
       );
       expect(place).not.toHaveTextContent("into the repository");
     }
+  });
+
+  it("says what the setup ticket of existing code adds, and with which packages", async () => {
+    tickets = [ticket("T12", "draft")];
+    plan = {
+      ...PLAN,
+      state: "draft",
+      ticket_count: 1,
+      total_h: 2,
+      stack: {
+        template: null,
+        existing: true,
+        summary: "Python with uv",
+        reason: "There is <b>no linter</b>",
+        commands: {
+          install: "just install",
+          lint: "just lint",
+          test: "just test",
+        },
+        languages: ["python"],
+        dependencies: { python: ["ruff"] },
+        setup_ticket: "T12",
+      },
+    };
+    show();
+
+    const banner = await screen.findByRole("region", { name: "Draft plan" });
+    await userEvent.click(screen.getByRole("button", { name: "Approve plan" }));
+    const dialog = screen.getByRole("dialog", { name: "Approve 1 ticket?" });
+    for (const place of [banner, dialog]) {
+      expect(place).toHaveTextContent("Setup: T12 adds install, lint and test");
+      expect(place).toHaveTextContent("There is <b>no linter</b>");
+      expect(place).toHaveTextContent("Python: ruff");
+      expect(place).toHaveTextContent(
+        "Approving this plan approves these packages.",
+      );
+      expect(place).not.toHaveTextContent(/new stack|another stack/i);
+    }
+    cleanup();
+
+    // A command that was set before is the user's own.
+    plan = {
+      ...plan,
+      stack: plan.stack && {
+        ...plan.stack,
+        commands: {
+          install: "make deps",
+          lint: "just lint",
+          test: "just test",
+        },
+      },
+    };
+    show();
+    expect(
+      await screen.findByText("Setup: T12 adds lint and test"),
+    ).toBeVisible();
   });
 
   it("without a stack, says nothing about one", async () => {

@@ -350,6 +350,7 @@ def render_planner_prompt(
     template_pending: bool = False,
     new_stack: str | None = None,
     setup_ticket: str | None = None,
+    existing_code: bool = False,
     parts: Sequence[Part] = (),
     product: str | None = None,
 ) -> str:
@@ -364,7 +365,8 @@ def render_planner_prompt(
     part of it is the feature's.
     ``template_pending``: the template is chosen, and applied when the plan is approved.
     ``new_stack`` (untrusted): the stack the plan's first ticket sets up, when no template
-    fits; ``setup_ticket`` a kept ticket that does it already.
+    fits; ``setup_ticket`` a kept ticket that does it already. ``existing_code``: the code is
+    there, and that ticket only adds what lint and the tests need.
     ``parts`` (untrusted): the spec's parts, which the plan's ``coverage`` answers.
     ``product`` (untrusted): ``CONTEXT.md`` as background, when ``spec`` is a feature's brief."""
     variables: dict[str, Any] = {
@@ -376,6 +378,7 @@ def render_planner_prompt(
         "template_pending": template_pending,
         "new_stack": escape_closing_tag(new_stack, "new_stack") if new_stack else None,
         "setup_ticket": setup_ticket,
+        "existing_code": existing_code,
         "kept": _kept(existing.kept),
         "reusable": [ticket.id for ticket in existing.replaceable],
         "next_id": next_id(existing),

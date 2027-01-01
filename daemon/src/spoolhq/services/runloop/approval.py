@@ -18,7 +18,7 @@ from spoolhq.services.projects import Project
 from spoolhq.services.runloop import delivered, inputs, kept, roles
 from spoolhq.services.runloop.dependencies import added_dependencies
 from spoolhq.services.runloop.lock import refuse_deleted
-from spoolhq.services.runloop.locking import approved_names, unapproved_names
+from spoolhq.services.runloop.locking import approved_names, unapproved
 from spoolhq.services.runloop.model import (
     NotBlockedError,
     RunActiveError,
@@ -98,14 +98,14 @@ def decide(ctx: RunContext, main_sha: str) -> DeliveryMode:
         summary = str(read_artifact(ctx, attempt, ArtifactName.REVIEW).get("summary") or "")
     changes = staged_changes(ctx.worktree.path, main_sha)
     added: list[str] = []
+    left, waiting = unapproved(ctx) or (None, set[str]())  # only a setup ticket has any to ask
     if project.merge_policy.new_dependencies == "approve":
-        left = unapproved_names(ctx)  # only a new stack's setup ticket has a plan to ask
         if left is None:
             approved_before = approved_names(ctx)  # asked before locking (T97): not twice
             left = added_dependencies(ctx.worktree.path, main_sha, changes)
             left = [name for name in left if name not in approved_before]
         added = left
-    exempt = exempt_paths(ctx, main_sha, changes)
+    exempt = exempt_paths(ctx, main_sha, changes, waiting)
     decision = evaluate(
         review_required=ctx.ticket.meta.review_required,
         changes=changes,

@@ -168,6 +168,20 @@ describe("a project whose agents can't start", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("links why no plan can set the commands up to the project's settings", async () => {
+    const reason = "SpoolHQ can't set up tests: it uses Poetry";
+    project = {
+      name: "demo",
+      agents_problem: null,
+      needs_model: false,
+      setup_refusal: reason,
+    };
+    show(<OpenSettingsLink reason={reason} project="demo" />);
+    expect(
+      await screen.findByRole("button", { name: "Open Settings" }),
+    ).toBeInTheDocument();
+  });
+
   it("links by the reason: the app's settings, the project's, or nothing", async () => {
     show(
       <>

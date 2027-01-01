@@ -321,14 +321,11 @@ describe("New work on the page", () => {
       () => undefined,
     ],
     [
-      "This project has no test command yet. Set it in Settings",
+      "SpoolHQ can't set up tests: it uses Poetry. Set the test command in Settings",
       "Open the project's settings",
       {
-        idle: {
-          code: "no_commands",
-          ticket_ids: [],
-          message: "This project has no test command yet. Set it in Settings",
-        },
+        setup_refusal:
+          "SpoolHQ can't set up tests: it uses Poetry. Set the test command in Settings",
       },
       () => undefined,
     ],

@@ -50,6 +50,8 @@ Patterns match repo-relative POSIX paths, case-sensitively, the same on every OS
 
 The ticket that sets up a [new stack](run-loop.md#the-setup-ticket) always writes a justfile, manifests and lockfiles, and the user approved it with the plan. So `protected_paths` doesn't count for those files when main doesn't have them yet. It is recorded in `waived` with `by: plan`, attended or not. A path that another protected pattern matches too (`.github/**`, `**/auth/**`) still counts, and so does every match of `protected_paths_extra`. `new_dependencies` lists only what neither the plan nor a person approved.
 
+In [existing code](planner.md#existing-code-without-a-test-command) the files may be on main already: a changed justfile, manifest or lockfile doesn't count either, unless a manifest holds a package or a package setting that neither the plan nor a person approved.
+
 The justfile's commands are then read by the reviewer only. To see them yourself, put `justfile` into `protected_paths_extra` before you run the ticket.
 
 ## Changing it

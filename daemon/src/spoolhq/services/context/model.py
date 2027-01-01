@@ -207,13 +207,20 @@ class PreviousAttempt:
 
 @dataclass(frozen=True)
 class SetupView:
-    """What the ticket that sets a new stack up needs to know."""
+    """What the ticket that sets the project up needs to know."""
 
     dependencies: tuple[str, ...]
     """The approved ones, a line per language."""
     not_installed: str | None
     """None when the packages are installed; else install's output (untrusted), empty when
     it didn't run yet."""
+    existing: bool = False
+    """The code was there before; the rest is only for that."""
+    justfile: str | None = None
+    recipes: tuple[str, ...] = ()
+    """The commands that are recipes of the justfile."""
+    own: tuple[tuple[str, str], ...] = ()
+    """Name and text of the user's own commands, which stay."""
 
 
 @dataclass(frozen=True)

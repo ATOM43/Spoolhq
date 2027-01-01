@@ -99,9 +99,9 @@ export function useNewWork(
     if (spec.feature !== null) {
       return { reason: spec.feature, ...openSpec, appOnly: true };
     }
-    if (project.idle?.code === "no_commands") {
+    if (project.setup_refusal) {
       return {
-        reason: project.idle.message,
+        reason: project.setup_refusal,
         link: "Open the project's settings",
         go: openProjectSettings,
       };

@@ -337,6 +337,10 @@ def build_implementer_prompt(
                 "dependencies": inputs.setup.dependencies,
                 "installed": inputs.setup.not_installed is None,
                 "output": _clean(inputs.setup.not_installed or "", "install_output"),
+                "existing": inputs.setup.existing,
+                "justfile": inputs.setup.justfile,
+                "recipes": inputs.setup.recipes,
+                "own": inputs.setup.own,
             }
             if inputs.setup
             else None

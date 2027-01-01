@@ -167,6 +167,15 @@ A plan for a [new stack](planner.md#a-new-stack) starts with a ticket that build
 - **Declined** dependencies take their manifests off the branch as a whole; the agent writes them again.
 - **No acceptance cases** are written for it, and its prompt has a section saying that nothing is installed yet, what SpoolHQ does after the attempt, and which dependencies are approved.
 
+**For [existing code](planner.md#existing-code-without-a-test-command)** (`existing: true` in `setup.json`) the same rules compare with the default branch, and only what differs counts:
+
+- What was declared before asks no one, with an exact version or without. Nor does a package that moves with the same text from a `requirements*.txt` into the first `[project]` table of a `pyproject.toml` in the same folder.
+- An approved package asks no one when it is new, exact and from the registry. Every other new package and a changed one wait for a person before anything is resolved. That includes a range or a URL, which a new stack's ticket gets back: it may be an entry that was there and changed.
+- A new, changed or removed package setting waits, and then the plan approves nothing. One that is as on the default branch doesn't.
+- A removed package waits at the merge, as for every ticket.
+- Install before implementing is skipped while the justfile has no recipe `install` (`T12 attempt 1 · install · skipped, the justfile has no recipe for it yet`). An install command of your own runs.
+- The prompt's section says which justfile and commands are there and which recipes are missing, and that product code and existing tests stay. The reviewer is told that a change to either is a fault.
+
 The gates, the test guard, the secret scan, the review, the retry limits and the sandbox are the same as for every ticket.
 
 ## Counting retries

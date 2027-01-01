@@ -4,6 +4,7 @@ the programs and the setup ticket's fixed scope are SpoolHQ's own."""
 import os
 import re
 import sys
+from collections.abc import Collection
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
@@ -105,11 +106,14 @@ class NewStack(Packages):
     summary: Line
 
 
-def missing_programs(stack: NewStack, folder: Path) -> list[str]:
-    """The programs ``stack`` needs that the gates wouldn't find."""
+def stack_programs(stack: NewStack) -> list[str]:
+    return ["just", *(program for name in stack.languages for program in _PROGRAMS[name])]
+
+
+def missing_programs(programs: Collection[str], folder: Path) -> list[str]:
+    """Those of ``programs`` that the gates wouldn't find."""
     env = gate_env(os.environ, platform=sys.platform)
-    needed = ["just", *(program for name in stack.languages for program in _PROGRAMS[name])]
-    return [program for program in needed if resolve_program(program, env, folder) is None]
+    return [program for program in programs if resolve_program(program, env, folder) is None]
 
 
 def setup_scope(stack: NewStack) -> tuple[str, ...]:

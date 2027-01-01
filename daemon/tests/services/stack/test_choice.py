@@ -40,14 +40,14 @@ def test_an_empty_project_can_choose(
 
 
 @pytest.mark.parametrize("name", ["app.py", "README/app.py", "src/README.md", "pyproject.toml"])
-def test_a_source_file_keeps_todays_message(
+def test_a_source_file_makes_it_existing_code(
     empty_project: Path, git_repo: Path, projects_dir: Path, name: str
 ) -> None:
     track(git_repo, name)
     settings = load_project("demo", projects_dir=projects_dir)
     assert not can_choose(settings)
-    message = "This project has no test command yet. Set it in Settings"
-    assert no_commands_reason(settings) == message
+    # It isn't committed, so the tickets wouldn't start from it.
+    assert no_commands_reason(settings).startswith("SpoolHQ can't set up tests for this project")
 
 
 def test_a_command_a_template_another_branch_or_no_commit(

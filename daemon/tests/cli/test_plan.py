@@ -19,6 +19,7 @@ from tests.conftest import (
     new_stack_plan,
     new_stack_transcript,
     plan_transcript,
+    setup_transcript,
     stack_transcript,
     with_screens,
 )
@@ -522,6 +523,24 @@ def test_a_new_stack_is_printed_with_the_plan_and_at_approval(
         "  Python (pyproject.toml): typer, pytest",
         "set in project.yaml: install, lint, test, format, format_check, lock",
         "approved 3 tickets: T01, T02, T03",
+    ]
+
+
+@pytest.mark.usefixtures("git_identity", "code_project")
+def test_the_setup_of_existing_code_is_printed_with_the_plan(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    plan = plan_transcript(tmp_path / "plan.jsonl", new_stack_plan())
+    use_planner(monkeypatch, setup_transcript(tmp_path / "setup.jsonl"), plan)
+    result = runner.invoke(app, ["plan", "generate", "demo"])
+    assert result.exit_code == 0, result.output
+    assert result.stdout.startswith("setup: existing code\n  No linter and no runner\n")
+    assert "existing code: Python with uv\n  No linter and no runner\n" in result.stdout
+    approved = runner.invoke(app, ["plan", "approve", "demo"])
+    assert approved.stdout.splitlines()[2:5] == [
+        "approved these packages for the setup ticket T01:",
+        "  Python (pyproject.toml): pytest, ruff",
+        "set in project.yaml: install, lint, test, lock",
     ]
 
 

@@ -285,16 +285,14 @@ function Loaded({
         project={project.name}
         settingsLink={chosen !== "settings"}
       />
-      <FailingCommands
-        project={project.name}
-        onOpenSettings={
-          chosen === "settings"
-            ? null
-            : () => {
-                goTo("settings");
-              }
-        }
-      />
+      {chosen === "settings" ? null : (
+        <FailingCommands
+          project={project.name}
+          onOpenSettings={() => {
+            goTo("settings");
+          }}
+        />
+      )}
       <TagsProblem problem={project.tags_problem ?? null} />
       <ConfirmDialog
         open={leaving !== null}

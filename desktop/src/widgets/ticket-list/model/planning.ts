@@ -4,7 +4,7 @@ export type PlanStepState =
   "pending" | "running" | "passed" | "failed" | "skipped";
 
 export interface PlanStep {
-  name: "stack" | "code_map" | "ui_spec" | "plan";
+  name: "stack" | "setup" | "code_map" | "ui_spec" | "plan";
   label: string;
   state: PlanStepState;
   /** How often the step's agent was asked: 2 after an invalid answer. */
@@ -20,6 +20,7 @@ export interface PlanStep {
 
 const LABELS: readonly [PlanStep["name"], string][] = [
   ["stack", "Choosing the stack"],
+  ["setup", "Finding the commands"],
   ["code_map", "Reading the code"],
   ["ui_spec", "Writing the UI spec"],
   ["plan", "Drafting tickets"],
@@ -27,7 +28,7 @@ const LABELS: readonly [PlanStep["name"], string][] = [
 const ENDED = new Set(["passed", "failed", "skipped"]);
 
 /** The plan run's steps from its `step` events; every time is an event's own. The stack
- * is only a step in a project that has none yet. */
+ * is only a step in a project that has none yet, and the setup in code without a test command. */
 export function planSteps(events: readonly RunEvent[]): PlanStep[] {
   const steps = LABELS.map(([name, label]) => {
     const step: PlanStep = {
@@ -64,7 +65,9 @@ export function planSteps(events: readonly RunEvent[]): PlanStep[] {
     }
     return step;
   });
-  return steps.filter((s) => s.name !== "stack" || s.state !== "pending");
+  return steps.filter(
+    (s) => !["stack", "setup"].includes(s.name) || s.state !== "pending",
+  );
 }
 
 export interface Activity {

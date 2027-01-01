@@ -114,7 +114,8 @@ def test_create_an_empty_project_and_poll_it(
     run_git(repo, "add", "app.py")
     detail = client.get("/api/projects/demo", headers=auth(token)).json()
     assert detail["idle"]["code"] == "no_commands"
-    assert detail["idle"]["message"] == "This project has no test command yet. Set it in Settings"
+    assert detail["idle"]["message"] == detail["setup_refusal"]
+    assert detail["setup_refusal"].startswith("SpoolHQ can't set up tests for this project itself")
 
 
 @pytest.mark.integration

@@ -1,7 +1,7 @@
 import { CircleCheck, CircleX, LoaderCircle } from "lucide-react";
 import { useId } from "react";
 
-import { useProjectBlocker } from "@/entities/project";
+import { useProject, useProjectBlocker } from "@/entities/project";
 import { useCurrentRun } from "@/entities/run";
 import { Button, describedBy, Field, Input, ReasonButton } from "@/shared/ui";
 
@@ -53,6 +53,7 @@ export function CommandsSection({
   const id = useId();
   const active = useCurrentRun(project).data?.active === true;
   const blocker = useProjectBlocker(project);
+  const waiting = useProject(project).data?.waiting_commands ?? null;
   const check = useCommandsCheck(project);
   const start = useStartCommandsCheck(project);
   const stop = useStopCommandsCheck(project);
@@ -64,10 +65,16 @@ export function CommandsSection({
     check.error?.message ??
     (check.data?.state === "failed" ? check.data.message : null);
 
+  /** Another text in the field is the user's own command, which waits for no ticket. */
+  const waitsFor = (gate: Gate) =>
+    waiting?.commands.includes(gate) && form[gate].trim() === `just ${gate}`
+      ? `${waiting.ticket} sets this up`
+      : null;
   const reasonFor = (gate: Gate) =>
     form[gate].trim() === ""
       ? "Set the command first"
-      : (blocker ??
+      : (waitsFor(gate) ??
+        blocker ??
         (active ? "Wait until the run is finished" : null) ??
         (running || start.isPending ? "A check is running" : null));
   const run = (gate: Gate) => {
@@ -130,6 +137,9 @@ export function CommandsSection({
                 </ReasonButton>
               </div>
             </Field>
+            {waitsFor(gate) ? (
+              <p className="text-sm text-ink-muted">{waitsFor(gate)}</p>
+            ) : null}
             <Result check={check.data} gate={gate} command={form[gate]} />
           </div>
         );

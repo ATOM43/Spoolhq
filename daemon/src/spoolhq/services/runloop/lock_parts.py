@@ -14,16 +14,15 @@ from pathlib import Path
 from typing import Any
 
 from spoolhq.services.git import run_git
+from spoolhq.services.projects.manifests import as_table, more_specs
 from spoolhq.services.runloop.dependencies import (
     Change,
     Tree,
-    as_table,
     changed_manifests,
     outside_sources,
 )
 from spoolhq.services.runloop.setup import (
     is_settings_path,
-    more_specs,
     only_lists_folders,
     settings_change,
 )

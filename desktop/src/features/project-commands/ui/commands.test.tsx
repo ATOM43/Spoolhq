@@ -142,6 +142,21 @@ describe("the Commands section", () => {
     expect(screen.queryByText("Failed on the last commit")).toBeNull();
   });
 
+  it("says which ticket sets a command up, and lets it be changed", async () => {
+    project.waiting_commands = { ticket: "T12", commands: ["test", "lock"] };
+    show(<Section />);
+    // Under the field, and as the button's reason.
+    expect(await screen.findAllByText("T12 sets this up")).toHaveLength(2);
+    expect(button("Check test")).toHaveAccessibleDescription(
+      "T12 sets this up",
+    );
+    expect(button("Check install")).toBeEnabled();
+    await userEvent.clear(screen.getByLabelText("Test"));
+    await userEvent.type(screen.getByLabelText("Test"), "make test");
+    expect(screen.queryAllByText("T12 sets this up")).toEqual([]);
+    expect(button("Check test")).toBeEnabled();
+  });
+
   it("can only be read while a run is active, and says why", async () => {
     active = true;
     show(<Section />);
@@ -166,7 +181,7 @@ describe("the bar for commands that fail", () => {
   };
 
   it("isn't there without a failure", async () => {
-    show(<FailingCommands project="demo" onOpenSettings={null} />);
+    show(<FailingCommands project="demo" onOpenSettings={vi.fn()} />);
     await waitFor(() => {
       expect(GET).toHaveBeenCalled();
     });
@@ -185,6 +200,11 @@ describe("the bar for commands that fail", () => {
     );
     await userEvent.click(screen.getByText("Output of test"));
     expect(screen.getByText("<i>no</i>")).toBeVisible();
+    // 12 lines and the padding; a longer output scrolls inside.
+    expect(screen.getByText("<i>no</i>")).toHaveClass(
+      "max-h-[calc(12lh+1rem)]",
+      "overflow-auto",
+    );
     await userEvent.click(button("Open Settings"));
     expect(onOpenSettings).toHaveBeenCalled();
 

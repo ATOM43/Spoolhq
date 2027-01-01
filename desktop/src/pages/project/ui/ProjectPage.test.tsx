@@ -437,6 +437,24 @@ describe("project panel", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the bar for commands that fail in every tab but Settings", async () => {
+    const check = {
+      gate: "test",
+      command: "just test",
+      status: "failed",
+      commit: "c",
+      time: "t",
+      output: "1 failed",
+    } as const;
+    detail = project({ commands_check: [check] });
+    showPanel("/p/demo?tab=settings");
+    await screen.findByLabelText("Reviewer model");
+    const bar = { name: "Commands that fail" };
+    expect(screen.queryByRole("region", bar)).toBeNull();
+    await userEvent.click(screen.getByRole("tab", { name: "Run" }));
+    expect(await screen.findByRole("region", bar)).toBeVisible();
+  });
+
   it("links the invalid-settings bar to the Settings tab", async () => {
     detail = project({ settings_error: PROBLEM });
     showPanel("/p/demo?tab=spec");
