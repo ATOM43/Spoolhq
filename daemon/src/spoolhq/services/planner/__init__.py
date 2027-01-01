@@ -22,6 +22,7 @@ from spoolhq.services.planner.asking import Unreadable
 from spoolhq.services.planner.case_rules import Refusal, case_refusal
 from spoolhq.services.planner.checks import check_problems, declared_gates, unvalidated_warning
 from spoolhq.services.planner.describe import (
+    BUILT,
     DescribeResult,
     Description,
     describe_project,
@@ -128,6 +129,7 @@ __all__ = [
     "Draft",
     "DraftResult",
     "Unreadable",
+    "BUILT",
     "DescribeResult",
     "Description",
     "describe_project",

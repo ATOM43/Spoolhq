@@ -7,6 +7,16 @@ import { showToast } from "@/shared/ui";
 export type ContextView = Schemas["ContextView"];
 export type DescribeJob = Schemas["DescribeJobView"];
 
+/** The steps of a description, in order, with their titles. */
+export const DESCRIBE_STEPS: readonly (readonly [
+  DescribeJob["step"],
+  string,
+])[] = [
+  ["graphify", "Getting Graphify"],
+  ["code_map", "Mapping the code"],
+  ["read", "Reading the project"],
+];
+
 /** How often a running job is read. */
 export const CONTEXT_POLL_MS = 2000;
 

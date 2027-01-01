@@ -35,7 +35,7 @@ from spoolhq.services.runloop import (
 )
 from spoolhq.services.runloop.acceptance import _spec
 from spoolhq.services.runloop.describing import DIRTY, KEPT
-from spoolhq.services.runs import AttemptKind, RunKind, RunRegistry, RunStatus, page_runs
+from spoolhq.services.runs import AttemptKind, EventKind, RunKind, RunRegistry, RunStatus, page_runs
 from tests.conftest import (
     DASHBOARD_PLAN,
     FakeGraphify,
@@ -224,7 +224,7 @@ def test_what_was_shortened_is_kept_beside_the_draft(world: World) -> None:
     features = [{**FEATURE, "name": f"F{n}", "what": what} for n in range(40)]
     answer = said(world.tmp_path / "long.jsonl", {**ANSWER, "features": features})
     settings = load_project("demo", projects_dir=world.projects_dir)
-    settings.commands.test = "t" * 12_000
+    settings.commands.test = "t" * 16_000
     save_project(settings, projects_dir=world.projects_dir)
     jobs = world.jobs(FakeRunner(answer))
     jobs.start("demo")
@@ -233,7 +233,53 @@ def test_what_was_shortened_is_kept_beside_the_draft(world: World) -> None:
     assert [f.name for f in (*status.shortened, *status.left_out)] == [f"F{n}" for n in range(40)]
     assert {f.what for f in (*status.shortened, *status.left_out)} == {what}
     count = len(status.left_out)
-    assert count and f"The text is full, so {count} features are left out" in done.notes
+    assert count and f"The text is full. Left out: {count} features" in done.notes
+
+
+def test_a_left_out_structure_is_named_in_the_note(world: World) -> None:
+    structure = [{"path": "app.py", "what": "Everything"}]
+    answer = said(world.tmp_path / "built.jsonl", {**ANSWER, "structure": structure})
+    settings = load_project("demo", projects_dir=world.projects_dir)
+    settings.commands.test = "t" * 19_830
+    save_project(settings, projects_dir=world.projects_dir)
+    jobs = world.jobs(FakeRunner(answer))
+    jobs.start("demo")
+    notes = jobs.wait("demo", 30).notes
+    assert 'The text is full. Left out: "How it is built"' in notes
+
+
+def step_events(world: World, run_id: int) -> list[tuple[str, str]]:
+    events = world.registry.get("demo").run_log.events_since(0, run_id)
+    return [(e.payload["step"], e.payload["state"]) for e in events if e.kind is EventKind.STEP]
+
+
+def test_the_run_keeps_its_steps_for_a_replay(world: World, fake_graphify: FakeGraphify) -> None:
+    jobs = world.jobs()
+    jobs.start("demo")
+    assert step_events(world, jobs.wait("demo", 30).run_id) == [
+        ("graphify", "running"),
+        ("graphify", "passed"),
+        ("code_map", "running"),
+        ("code_map", "passed"),
+        ("read", "running"),
+        ("read", "passed"),
+    ]
+
+
+def test_a_failed_reading_is_a_failed_step(world: World) -> None:
+    settings = load_project("demo", projects_dir=world.projects_dir)
+    settings.context.code_map_chars = 0
+    save_project(settings, projects_dir=world.projects_dir)
+    jobs = world.jobs(FakeRunner(plan_transcript(world.tmp_path / "bad.jsonl", "no block")))
+    jobs.start("demo")
+    done = jobs.wait("demo", 30)
+    assert done.state == "failed"
+    assert step_events(world, done.run_id) == [
+        ("graphify", "skipped"),
+        ("code_map", "skipped"),
+        ("read", "running"),
+        ("read", "failed"),
+    ]
 
 
 def test_uncommitted_changes_only_give_a_note(world: World) -> None:

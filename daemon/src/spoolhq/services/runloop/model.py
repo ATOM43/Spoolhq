@@ -296,6 +296,7 @@ STEPS = ("worktree", "implement", "gates", "review", "policy", "integrate")
 PLAN_STEPS = ("stack", "code_map", "ui_spec", "plan")
 """A plan run's steps, ``stack`` only in a project that has none; every
 reader of ``step`` events ignores names it doesn't know."""
+DESCRIBE_STEPS = ("graphify", "code_map", "read")
 STEP_STATES = ("running", "passed", "failed", "skipped")
 
 
@@ -310,7 +311,7 @@ def record_step(
     """Append a ``step`` event; the worktree step comes before attempt 1. ``extra``
     adds fields (the gates step's ``gate`` and ``done``) or replaces them (in a plan run
     ``attempt`` counts the times a step's agent was asked)."""
-    assert name in (*STEPS, *PLAN_STEPS) and state in STEP_STATES  # noqa: S101 - a programming error
+    assert name in (*STEPS, *PLAN_STEPS, *DESCRIBE_STEPS) and state in STEP_STATES  # noqa: S101 - a programming error
     payload = {"step": name, "state": state, "attempt": attempt.number if attempt else 1}
     run_log.append_event(
         run_id,

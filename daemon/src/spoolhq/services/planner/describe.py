@@ -37,7 +37,9 @@ from spoolhq.services.projects import Claim, FeatureText, Project, plan_files, r
 NO_DESCRIPTION = "The description couldn't be read"
 ONLY_DOCS = "Only documentation shows it, no code"
 NO_FILES = "None of the files it names is in the repository"
-TEXT_MAX = 16_000
+TEXT_MAX = 20_000
+BUILT = "How it is built"
+"""The heading of the structure, which is named like a feature when it is left out."""
 MAX_FEATURES, MAX_FILES, MAX_ENTRIES = 40, 5, 20
 NAME_MAX, WHAT_MAX, LINE_MAX, LONG_MAX = 80, 500, 250, 800
 FULL_MAX = 4_000
@@ -257,7 +259,7 @@ def _render(
         files = ", ".join(code(path) for path in feature.files[:max_files])
         parts += [f"### {feature.name}", _cut(feature.what, what_max), f"Files: {files}"]
     lists = {
-        "How it is built": [f"{code(path)}: {what}" for path, what in found.structure],
+        BUILT: [f"{code(path)}: {what}" for path, what in found.structure],
         "Data": found.data,
         "Other services": found.outside,
         "Commands": [f"{name}: {code(command)}" for name, command in commands.items()],
@@ -275,12 +277,17 @@ def description_text(
     """``CONTEXT.md``, at most ``TEXT_MAX`` characters. When it doesn't fit, the features' texts
     get shorter, then the structure goes, then the last features."""
     every = found.features
+    left: list[FeatureText] = []
     for what_max, max_files in _SHORTER:
         text = _render(project, found, commands, what_max, max_files)
         if len(text) <= TEXT_MAX:
             break
     else:
-        found = replace(found, structure=())
+        if found.structure:
+            left = [
+                FeatureText(name=BUILT, what="; ".join(f"{p}: {w}" for p, w in found.structure))
+            ]
+            found = replace(found, structure=())
         while len(text := _render(project, found, commands, what_max, max_files)) > TEXT_MAX:
             if len(found.features) == 1:  # only the user's own commands can be that long
                 text = text[: TEXT_MAX - 1].rstrip() + "\n"
@@ -291,7 +298,7 @@ def description_text(
     return DescriptionText(
         text=text,
         shortened=tuple(f for f in full[:there] if len(f.what) > what_max),
-        left_out=tuple(full[there:]),
+        left_out=(*left, *full[there:]),
     )
 
 

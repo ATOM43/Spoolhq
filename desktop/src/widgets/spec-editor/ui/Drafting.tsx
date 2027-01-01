@@ -9,13 +9,17 @@ import {
 import type { ReactNode } from "react";
 
 import { backendLabel } from "@/entities/agent";
-import type { ContextView, DescribeJob } from "@/entities/project";
+import {
+  DESCRIBE_STEPS,
+  type ContextView,
+  type DescribeJob,
+} from "@/entities/project";
 import { OpenSettingsLink } from "@/features/settings";
 import { cn, formatElapsed, useNow } from "@/shared/lib";
 import { Button, ReasonButton } from "@/shared/ui";
 
 import { WRITING } from "../model/plan";
-import { stepIndex, STEPS } from "../model/steps";
+import { stepIndex } from "../model/steps";
 
 type StepState = "done" | "running" | "waiting" | "skipped";
 const LOOK: Record<
@@ -125,7 +129,7 @@ export function Working({
         </ReasonButton>
       </div>
       <ol aria-label="Steps" className="flex flex-col gap-1.5">
-        {STEPS.map(([step, title], index) => {
+        {DESCRIBE_STEPS.map(([step, title], index) => {
           const state = stateOf(step, index);
           const look = LOOK[state];
           return (

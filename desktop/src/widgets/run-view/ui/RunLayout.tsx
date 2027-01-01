@@ -67,17 +67,17 @@ export function RunLayout({
 }) {
   const rows = useMemo(() => toRows(events), [events]);
   const steps = useMemo(() => {
-    const states = stepStates(events);
+    const states = stepStates(events, run.kind);
     if (replay) {
       // A step the attempt left running never finished.
       for (const [step, state] of Object.entries(states)) {
         if (state === "running") {
-          states[step as keyof typeof states] = "skipped" satisfies StepState;
+          states[step] = "skipped" satisfies StepState;
         }
       }
     }
     return states;
-  }, [events, replay]);
+  }, [events, replay, run.kind]);
   const live = useMemo(
     () => (replay ? NO_EVENTS : liveDetails(events)),
     [events, replay],
@@ -126,7 +126,7 @@ export function RunLayout({
           </span>
         ) : null}
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          {result ?? <StepIndicator states={steps} />}
+          {result ?? <StepIndicator kind={run.kind} states={steps} />}
         </div>
         <span className="flex items-center gap-1 font-mono text-sm text-ink-muted">
           <Clock aria-hidden className="size-4" />

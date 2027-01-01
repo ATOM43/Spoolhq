@@ -11,7 +11,9 @@ export function planBlocker(
   spec: string,
   save: SaveState,
 ): string | null {
-  if (spec.trim() === "") {
+  // The daemon knows the starter text that a new project gets; `missing` is it or a blank one.
+  const starter = save === "saved" && project.context?.state === "missing";
+  if (spec.trim() === "" || starter) {
     return "Write at least an objective first";
   }
   if (project.context?.described) {

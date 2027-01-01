@@ -159,6 +159,22 @@ describe("toRows", () => {
 });
 
 describe("stepStates", () => {
+  it("has a description's own steps for a describe run", () => {
+    const step = (name: string, state: string) =>
+      ev("step", { step: name, state });
+    expect(
+      stepStates(
+        [
+          step("graphify", "skipped"),
+          step("code_map", "skipped"),
+          step("read", "running"),
+          step("read", "passed"),
+        ],
+        "describe",
+      ),
+    ).toEqual({ graphify: "skipped", code_map: "skipped", read: "passed" });
+  });
+
   it("takes each step's latest state, and earlier steps count as passed", () => {
     const states = stepStates([
       ev("step", { step: "implement", state: "running" }),

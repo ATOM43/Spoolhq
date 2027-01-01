@@ -224,6 +224,26 @@ describe("Spec tab", () => {
     );
   });
 
+  it("Generate plan is off on the untouched starter text, until it is edited", async () => {
+    disk = "# demo\n\n## Goal\n";
+    const context = {
+      state: "missing" as const,
+      offered: false,
+      described: false,
+    };
+    show({ ...PROJECT, context });
+    await source();
+    const generate = screen.getByRole("button", { name: "Generate plan" });
+    expect(generate).toBeDisabled();
+    expect(generate).toHaveAccessibleDescription(
+      "Write at least an objective first",
+    );
+    await type("# Objective\nShip it.");
+    expect(generate).toHaveAccessibleDescription(
+      "Save the spec first: press Ctrl+S or wait a second",
+    );
+  });
+
   it.each(["unconfirmed", "confirmed"] as const)(
     "Generate plan is off for an %s description of the code",
     async (state) => {

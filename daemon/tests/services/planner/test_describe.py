@@ -20,6 +20,7 @@ from spoolhq.services.planner import (
     parse_description,
 )
 from spoolhq.services.planner.describe import (
+    BUILT,
     FULL_MAX,
     MAX_FEATURES,
     NO_DESCRIPTION,
@@ -256,21 +257,25 @@ def test_the_text_has_a_limit(size: int) -> None:
     assert text.count("\n### ") == MAX_FEATURES and text.endswith("- test: `t`\n")
 
 
+PAD = {"test": "t" * 4000}
+"""Leaves the features less room, so that they get shorter."""
+
+
 def test_a_text_is_shortened_at_a_sentence_and_only_as_far_as_needed() -> None:
     what = f"First {'a' * 100}. Second {'b' * 100}. Third {'c' * 200}."
     many = [feature(name=f"F{n}", what=what) for n in range(MAX_FEATURES)]
-    text = description_text("demo", parse(features=many), {}).text
+    text = description_text("demo", parse(features=many), PAD).text
     assert f"\n\nFirst {'a' * 100}. Second {'b' * 100}.\n\nFiles" in text and "Third" not in text
     words = [feature(name=f"F{n}", what="word " * 99) for n in range(MAX_FEATURES)]
-    assert " word…\n" in description_text("demo", parse(features=words), {}).text
+    assert " word…\n" in description_text("demo", parse(features=words), PAD).text
 
 
 def test_when_nothing_else_helps_the_last_features_go() -> None:
     many = [feature(name=f"F{n}", what="w" * 500) for n in range(MAX_FEATURES)]
-    text = description_text("demo", parse(features=many), {"test": "t" * 12_000}).text
+    text = description_text("demo", parse(features=many), {"test": "t" * 16_000}).text
     assert len(text) <= TEXT_MAX
     assert 1 <= text.count("\n### ") < MAX_FEATURES and "### F0\n" in text
-    assert len(description_text("demo", parse(), {"test": "t" * 20_000}).text) <= TEXT_MAX
+    assert len(description_text("demo", parse(), {"test": "t" * 24_000}).text) <= TEXT_MAX
 
 
 def numbered(count: int, what: str) -> list[dict[str, Any]]:
@@ -293,7 +298,7 @@ def test_a_text_that_fits_lost_nothing() -> None:
 def test_fewer_files_alone_are_not_a_loss() -> None:
     files = ["src/loans.py", "tests/test_loans.py", "README.md", "src", "docs/guide.html"]
     many = [feature(name=f"F{n}", what="w" * 320 + ".", files=files) for n in range(40)]
-    written = description_text("demo", parse(features=many), {})
+    written = description_text("demo", parse(features=many), PAD)
     assert "docs/guide.html" not in written.text  # the file names are what went
     assert (written.shortened, written.left_out) == ((), ())
 
@@ -301,13 +306,13 @@ def test_fewer_files_alone_are_not_a_loss() -> None:
 def test_some_are_shortened() -> None:
     """Only those that lost a part, each with the whole text."""
     features = [*numbered(30, LONG), *(feature(name=f"S{n}", what="Short.") for n in range(10))]
-    written = description_text("demo", parse(features=features), {"test": "t" * 3000})
+    written = description_text("demo", parse(features=features), {"test": "t" * 7000})
     assert "Third" not in written.text and "Short." in written.text
     assert written.shortened == entries(range(30), LONG) and written.left_out == ()
 
 
 def test_all_are_shortened() -> None:
-    written = description_text("demo", parse(features=numbered(40, LONG)), {})
+    written = description_text("demo", parse(features=numbered(40, LONG)), PAD)
     assert written.shortened == entries(range(40), LONG) and written.left_out == ()
 
 
@@ -319,12 +324,25 @@ def test_a_text_over_the_limit_of_one_feature_is_kept_in_full() -> None:
 
 
 def test_features_are_left_out() -> None:
-    written = description_text("demo", parse(features=numbered(40, LONG)), {"test": "t" * 12_000})
+    written = description_text("demo", parse(features=numbered(40, LONG)), {"test": "t" * 16_000})
     there = written.text.count("\n### ")
     assert 1 <= there < 40
     assert written.shortened == entries(range(there), LONG)
     assert written.left_out == entries(range(there, 40), LONG)
     assert len(written.text) <= TEXT_MAX
+
+
+def test_the_structure_is_named_when_it_is_left_out() -> None:
+    structure = [{"path": "src", "what": "Loans"}, {"path": "docs", "what": "Guides"}]
+    answer = parse(features=numbered(40, "Short."), structure=structure)
+    fits = description_text("demo", answer, {})
+    assert "## How it is built" in fits.text and fits.left_out == ()
+    full = len(fits.text)
+    written = description_text("demo", answer, {"test": "t" * (TEXT_MAX - full)})
+    assert "## How it is built" not in written.text
+    assert written.left_out == (FeatureText(name=BUILT, what="src: Loans; docs: Guides"),)
+    both = description_text("demo", answer, {"test": "t" * (TEXT_MAX - 1_500)})
+    assert [entry.name for entry in both.left_out][:1] == [BUILT] and len(both.left_out) > 1
 
 
 # The commit ---------------------------------------------------------------------------

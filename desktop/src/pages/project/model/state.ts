@@ -4,6 +4,9 @@ import { formatTokens, formatUsage as formatProjectUsage } from "@/shared/lib";
 
 export type Tab = "spec" | "tickets" | "run" | "settings";
 
+/** A text drafted from the code is there, and nothing uses it before the user confirms it. */
+const CONFIRM_TEXT = "Confirm the text in the Spec tab";
+
 /** One row of the screens spec's section 8 table: what the header offers, and where a
  * project opens. */
 export type PanelState =
@@ -88,7 +91,11 @@ function idleReason(project: ProjectDetail): string {
   const first = idle?.ticket_ids[0] ?? "";
   switch (idle?.code) {
     case undefined:
-      return !project.has_spec ? "Write a spec first" : "Generate a plan first";
+      return project.context?.state === "unconfirmed"
+        ? CONFIRM_TEXT
+        : !project.has_spec
+          ? "Write a spec first"
+          : "Generate a plan first";
     case "all_done":
       return "All tickets done";
     case "plan_not_approved":
@@ -214,6 +221,9 @@ export function guidance(project: ProjectDetail, state: PanelState): string {
     return "Planning · the planner is drafting tickets";
   }
   if (project.total === 0) {
+    if (project.context?.state === "unconfirmed") {
+      return CONFIRM_TEXT;
+    }
     return project.has_spec
       ? "No plan yet · write the spec, then generate a plan"
       : "No spec yet · write the spec first";

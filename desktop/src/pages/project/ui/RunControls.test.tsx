@@ -426,6 +426,19 @@ describe("the guidance line", () => {
     );
   });
 
+  it("asks to confirm a text that waits, instead of No spec yet", () => {
+    const waits = project({
+      total: 0,
+      has_spec: false,
+      context: { state: "unconfirmed", offered: true, described: true },
+    });
+    const confirm = "Confirm the text in the Spec tab";
+    expect(line(waits)).toBe(confirm);
+    expect(panelState(waits, current(null, false))).toMatchObject({
+      reason: confirm,
+    });
+  });
+
   it("doesn't say No spec yet once a ticket exists", () => {
     const added = project({
       done: 0,

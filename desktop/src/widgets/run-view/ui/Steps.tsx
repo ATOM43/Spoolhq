@@ -8,16 +8,7 @@ import {
 
 import { cn } from "@/shared/lib";
 
-import { STEPS, type Step, type StepState } from "../model/transcript";
-
-const LABEL: Record<Step, string> = {
-  worktree: "Worktree",
-  implement: "Implement",
-  gates: "Gates",
-  review: "Review",
-  policy: "Policy",
-  integrate: "Integrate",
-};
+import { stepsOf, type StepState } from "../model/transcript";
 
 const LOOK: Record<StepState, { icon: typeof CircleCheck; className: string }> =
   {
@@ -31,15 +22,22 @@ const LOOK: Record<StepState, { icon: typeof CircleCheck; className: string }> =
     skipped: { icon: CircleMinus, className: "text-ink-muted opacity-60" },
   };
 
-/** Worktree → Implement → Gates → Review → Policy → Integrate, each icon + label. */
-export function StepIndicator({ states }: { states: Record<Step, StepState> }) {
+/** The steps of a run, each icon + label: Worktree → … → Integrate for a ticket's. */
+export function StepIndicator({
+  kind,
+  states,
+}: {
+  /** The run's kind, which decides its steps. */
+  kind: string;
+  states: Record<string, StepState>;
+}) {
   return (
     <ol
       aria-label="Steps"
       className="flex flex-wrap items-center gap-1 text-sm"
     >
-      {STEPS.map((step, index) => {
-        const state = states[step];
+      {stepsOf(kind).map(([step, label], index) => {
+        const state = states[step] ?? "pending";
         const { icon: Icon, className } = LOOK[state];
         return (
           <li
@@ -55,7 +53,7 @@ export function StepIndicator({ states }: { states: Record<Step, StepState> }) {
               <span aria-hidden className="mx-1 h-px w-4 bg-border" />
             ) : null}
             <Icon aria-hidden className="size-4" />
-            {LABEL[step]}
+            {label}
             <span className="sr-only">: {state}</span>
           </li>
         );

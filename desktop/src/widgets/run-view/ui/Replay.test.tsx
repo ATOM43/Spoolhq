@@ -86,6 +86,7 @@ const event = (seq: number, number: number): EventEnvelope => ({
 /** Each events page, held until the test lets it go. */
 let pages: (() => void)[];
 let total: number;
+let kind: string;
 const calls = {
   attempt: vi.fn<(attempt: number) => void>(),
   current: vi.fn<() => void>(),
@@ -130,6 +131,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   pages = [];
   total = 1;
+  kind = "ticket";
   GET.mockImplementation((path, init) => {
     const params = (
       init as {
@@ -189,7 +191,7 @@ beforeEach(() => {
     }
     switch (path) {
       case "/api/projects/{name}/runs/{run_id}":
-        return ok(RUN);
+        return ok({ ...RUN, kind });
       case "/api/projects/{name}/runs/{run_id}/events": {
         const number = params.query?.attempt ?? 0;
         const after = params.query?.after ?? 0;
@@ -242,6 +244,17 @@ describe("Replay", () => {
     expect(
       region.queryByRole("button", { name: "Show current run" }),
     ).toBeNull();
+  });
+
+  it("shows the steps of a description, not those of a ticket", async () => {
+    kind = "describe";
+    show(2);
+    const steps = within(await screen.findByRole("list", { name: "Steps" }));
+    expect(steps.getAllByRole("listitem").map((s) => s.textContent)).toEqual([
+      "Getting Graphify: pending",
+      "Mapping the code: pending",
+      "Reading the project: pending",
+    ]);
   });
 
   it("lists what the block resolver changed on the ticket", async () => {

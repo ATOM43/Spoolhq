@@ -17,6 +17,7 @@ from spoolhq.services.agents import AgentRunner, Outcome
 from spoolhq.services.codegraph import MAPPING
 from spoolhq.services.git import GitError, run_git, status_entries
 from spoolhq.services.planner import (
+    BUILT,
     DescribeResult,
     Description,
     PlannerError,
@@ -41,6 +42,7 @@ from spoolhq.services.runloop.model import (
     NotFoundError,
     RunActiveError,
     record_phase,
+    record_step,
     user_errors,
 )
 from spoolhq.services.runloop.planning import PlanJobs
@@ -160,8 +162,17 @@ class DescribeJobs:
         record_phase(work.run_log, work.attempt.run_id, "describe", line, work.attempt)
 
     def _step(self, work: _Work, step: Step) -> None:
+        """Go on to ``step``, and record how the one before it ended, for the run's replay."""
+        job = work.job
+        if step != job.step and job.step not in job.skipped:
+            self._record_step(work, job.step, "passed")
         with self._lock:
-            work.job.step = step
+            job.step = step
+        self._record_step(work, step, "running")
+
+    @staticmethod
+    def _record_step(work: _Work, step: Step, state: str) -> None:
+        record_step(work.run_log, work.attempt.run_id, step, state, work.attempt)
 
     def _map(self, work: _Work) -> str | None:
         """The code map; without one the agent reads on its own, and a note says why."""
@@ -180,6 +191,8 @@ class DescribeJobs:
             with self._lock:
                 work.job.notes.append(lines[-1])
                 work.job.skipped = list(MAP_STEPS[MAP_STEPS.index(work.job.step) :])
+            for step in work.job.skipped:
+                self._record_step(work, step, "skipped")
         return found
 
     def _work(self, work: _Work) -> None:
@@ -192,11 +205,15 @@ class DescribeJobs:
             append_transcript(work.attempt, message)
 
         try:
+            for step in job.skipped:
+                self._record_step(work, step, "skipped")
+            if not job.skipped:
+                self._record_step(work, job.step, "running")
             if status_entries(work.settings.repo_path):
                 self._note(work, DIRTY)
             code_map = self._map(work)
-            self._step(work, "read")
             if not work.cancel.is_set():
+                self._step(work, "read")
                 result = describe_project(
                     work.settings,
                     work.commit,
@@ -218,6 +235,8 @@ class DescribeJobs:
         stopped = result is not None and result.outcome is Outcome.CANCELLED
         cancelled = not written and (stopped or work.cancel.is_set())
         try:
+            if not cancelled:
+                self._record_step(work, job.step, "failed" if error else "passed")
             self._record(work, result, cancelled, error)
         except Exception:
             logger.exception("cannot record the description", extra={"project": job.project})
@@ -228,8 +247,11 @@ class DescribeJobs:
     def _keep(self, work: _Work, found: Description) -> None:
         commands = work.settings.commands.model_dump(exclude_none=True)
         written = description_text(work.job.project, found, commands)
-        if left := len(written.left_out):
-            self._note(work, f"The text is full, so {left} features are left out")
+        if written.left_out:
+            built = written.left_out[0].name == BUILT
+            features = len(written.left_out) - built
+            left = [f'"{BUILT}"'] * built + [f"{features} features"] * (features > 0)
+            self._note(work, f"The text is full. Left out: {' and '.join(left)}")
         drafted = Drafted(
             written.text, work.commit, found.unconfirmed, written.shortened, written.left_out
         )

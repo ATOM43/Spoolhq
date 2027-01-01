@@ -20,6 +20,7 @@ export {
 } from "./model/confirmation";
 export {
   CONTEXT_POLL_MS,
+  DESCRIBE_STEPS,
   useCancelDescription,
   useConfirmContext,
   useContextView,

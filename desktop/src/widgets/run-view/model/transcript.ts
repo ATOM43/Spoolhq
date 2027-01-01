@@ -1,3 +1,4 @@
+import { DESCRIBE_STEPS } from "@/entities/project";
 import { toolTarget, type RunEvent } from "@/entities/run";
 
 /** One transcript row. All text in it is untrusted agent or tool output. */
@@ -185,15 +186,21 @@ export function toRows(events: readonly RunEvent[]): Row[] {
   return rows;
 }
 
-export const STEPS = [
-  "worktree",
-  "implement",
-  "gates",
-  "review",
-  "policy",
-  "integrate",
+const TICKET_STEPS = [
+  ["worktree", "Worktree"],
+  ["implement", "Implement"],
+  ["gates", "Gates"],
+  ["review", "Review"],
+  ["policy", "Policy"],
+  ["integrate", "Integrate"],
 ] as const;
-export type Step = (typeof STEPS)[number];
+
+/** What a run of this kind goes through: each step and its title. */
+export const stepsOf = (
+  kind: string,
+): readonly (readonly [string, string])[] =>
+  kind === "describe" ? DESCRIBE_STEPS : TICKET_STEPS;
+
 export type StepState = "pending" | "running" | "passed" | "failed" | "skipped";
 
 /** Each step's state from the attempt's `step` events. A step before one that has
@@ -201,12 +208,14 @@ export type StepState = "pending" | "running" | "passed" | "failed" | "skipped";
  * made before attempt 1). */
 export function stepStates(
   events: readonly RunEvent[],
-): Record<Step, StepState> {
-  const states = Object.fromEntries(
-    STEPS.map((step) => [step, "pending"]),
-  ) as Record<Step, StepState>;
+  kind = "ticket",
+): Record<string, StepState> {
+  const steps = stepsOf(kind).map(([step]) => step);
+  const states: Record<string, StepState> = Object.fromEntries(
+    steps.map((step) => [step, "pending"]),
+  );
   for (const event of events) {
-    const step = STEPS.find((name) => name === event.data.step);
+    const step = steps.find((name) => name === event.data.step);
     const state = event.data.state;
     if (
       event.type === "step" &&
@@ -219,8 +228,8 @@ export function stepStates(
       states[step] = state;
     }
   }
-  const last = STEPS.findLastIndex((step) => states[step] !== "pending");
-  for (const step of STEPS.slice(0, Math.max(last, 0))) {
+  const last = steps.findLastIndex((step) => states[step] !== "pending");
+  for (const step of steps.slice(0, Math.max(last, 0))) {
     if (states[step] === "pending") {
       states[step] = "passed";
     }
