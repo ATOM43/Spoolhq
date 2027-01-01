@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **162 tickets in 6 phases, about 447.5 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **163 tickets in 6 phases, about 449 hours** for one developer.
 
 **What v1 includes**
 
@@ -201,7 +201,7 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T140](docs/plan/T140-open-project.md) | Open project | 5 Release | T138, T139, T157, T159, T160 | 2.5 |
 | [T141](docs/plan/T141-context-md-is-drafted-from-the-code.md) | CONTEXT.md is drafted from the code | 5 Release | T162 | 4 |
 | [T142](docs/plan/T142-feature-briefs-and-planning-one-feature.md) | Feature briefs, and planning one feature | 5 Release | T137 | 4 |
-| [T143](docs/plan/T143-add-feature-in-the-app.md) | Add feature in the app | 5 Release | T141, T142, T164, T165, T166 | 3.5 |
+| [T143](docs/plan/T143-add-feature-in-the-app.md) | New work in the app | 5 Release | T141, T142, T164, T165, T166 | 3.5 |
 | [T144](docs/plan/T144-a-finished-feature-goes-into-context-md.md) | A finished feature goes into CONTEXT.md | 5 Release | T142 | 3 |
 | [T145](docs/plan/T145-report-bug.md) | Report bug | 5 Release | T142, T143 | 3 |
 | [T146](docs/plan/T146-a-bug-ticket-proves-the-bug.md) | A bug ticket proves the bug | 5 Release | T145 | 4 |
@@ -226,11 +226,12 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T165](docs/plan/T165-the-design-run-looks-only-at-a-features-screens.md) | The design run looks only at a feature's screens | 5 Release | T142 | 3.5 |
 | [T166](docs/plan/T166-discard-a-feature-and-the-features-routes.md) | Discard a feature, and the features' routes | 5 Release | T142 | 2 |
 | [T167](docs/plan/T167-discarding-a-feature-puts-the-ui-draft-back.md) | Discarding a feature puts the UI draft back | 5 Release | T165, T166 | 1.5 |
-|  | **Total** |  |  | **447.5** |
+| [T168](docs/plan/T168-remove-the-drafting-of-single-tickets.md) | Remove the drafting of single tickets | 5 Release | T143 | 1.5 |
+|  | **Total** |  |  | **449** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T47 → T82 → T78 → T84 → T79 → T115 → T101 → T102 → T103 → T111 → T121 → T122 → T123 → T125 → T131 → T132 → T133 → T134 → T135 → T136 → T150 → T156 → T137 → T138 → T139 → T159 → T160 → T140 → T163 → T162 → T141 → T164 → T143 → T145 → T146 → T153 → T154 → T26 (135.5 h).
 
-Order of work: T136 → T150 → T156 → T137 → T138 → T139 → T157 → T159 → T160 → T158 → (try it on a real project) → T140 → T163 → T162 → T141 → T164 → T142 → T166 → T165 → T143 → T167 → T145 → T146 → T151 → T152 → T153 → T154 → T155 → T144 → T148 → T147 → T149 → T74 → T161 → T53 → T119 → T26.
+Order of work: T136 → T150 → T156 → T137 → T138 → T139 → T157 → T159 → T160 → T158 → (try it on a real project) → T140 → T163 → T162 → T141 → T164 → T142 → T166 → T165 → T143 → T167 → T145 → T146 → T151 → T152 → T153 → T154 → T155 → T144 → T148 → T147 → T149 → T74 → T168 → T161 → T53 → T119 → T26.
 
 ## Phase 0 — Scaffolding
 
