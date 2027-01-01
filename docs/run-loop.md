@@ -175,6 +175,7 @@ A plan for a [new stack](planner.md#a-new-stack) starts with a ticket that build
 - A removed package waits at the merge, as for every ticket.
 - Install before implementing is skipped while the justfile has no recipe `install` (`T12 attempt 1 · install · skipped, the justfile has no recipe for it yet`). An install command of your own runs.
 - The prompt's section says which justfile and commands are there and which recipes are missing, and that product code and existing tests stay. The reviewer is told that a change to either is a fault.
+- A test that the ticket leaves out because it failed before is reported by the reviewer as a product problem, `breaks` with the weight `edge`, with its name and what it shows to be wrong. It never stops the ticket, and after the merge it is under [follow-ups](review.md#follow-ups).
 
 The gates, the test guard, the secret scan, the review, the retry limits and the sandbox are the same as for every ticket.
 

@@ -38,3 +38,5 @@ What a new stack has, existing code now has too: one `stack.json`, one check at 
 Node and Rust are covered by tests only. The app was checked by its tests, not in a browser.
 
 Decisions 1009–1021.
+
+**Leftovers, done with T172 (2027-01-01).** The reviewer of such a ticket reports each test that is left out because it failed before as `breaks` with the weight `edge`, so after the merge it is under Follow-ups. The planner sees the lines that SpoolHQ adds to the ticket in `<added_scope>`, and its own scope holds only what is special about the project. No real model run checked the two new texts. Decisions 1022 and 1023.

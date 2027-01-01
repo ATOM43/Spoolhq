@@ -94,9 +94,14 @@ class Setup:
     def __init__(self, make_loop: LoopFactory, transcripts: Transcripts, registry: RunRegistry):
         self.make_loop, self.transcripts, self.registry = make_loop, transcripts, registry
 
-    def __call__(self, *attempts: dict[str, str], gates: Sequence[GateRun] = (PASSING,)) -> Run:
+    def __call__(
+        self,
+        *attempts: dict[str, str],
+        gates: Sequence[GateRun] = (PASSING,),
+        review: Path | None = None,
+    ) -> Run:
         self.implementer = FakeRunner([self.transcripts.implement(files) for files in attempts])
-        self.reviewer = FakeRunner([self.transcripts.review("approve", file="justfile")])
+        self.reviewer = FakeRunner([review or self.transcripts.review("approve", file="justfile")])
         self.loop, self.gates = self.make_loop(
             self.implementer,
             self.reviewer,

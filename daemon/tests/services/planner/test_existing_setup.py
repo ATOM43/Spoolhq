@@ -89,6 +89,7 @@ def test_the_first_ticket_sets_the_commands_up(
     for text in (
         "The project has code, but no test command yet.",
         "a test that fails already is left out by its name",
+        "holds only what is special about this project",
         "Besides the tickets for the " + ("feature" if feature else "product"),
         "## What the first ticket sets up",
         "The code is there already: Python with uv",
@@ -98,6 +99,10 @@ def test_the_first_ticket_sets_the_commands_up(
         assert text in prompt
     assert "has no code yet" not in prompt and "isn't in the repository yet" not in prompt
     found = bodies(projects_dir)
+    told = prompt.split("\n<added_scope>\n")[1].split("\n</added_scope>")[0].splitlines()
+    assert "- Change no product code and no existing test" in told
+    assert found["T01"].count("\n- ") > len(told) > 5
+    assert all(found["T01"].count(line) == 1 for line in told)  # the same lines, each once
     assert "Change no product code" in found["T01"] and "Change no product" not in found["T02"]
     assert "Add a `justfile`" not in found["T01"]
     assert plan_overview("demo", projects_dir=projects_dir).setup_ticket == "T01"
@@ -112,6 +117,7 @@ def test_an_edited_setup_ticket_stays_the_only_one(
     first.write_text(first.read_text("utf-8") + "\nMy note\n", encoding="utf-8")
     runner = plan({"tickets": new_stack_plan()["tickets"][1:]})
     assert "T01 in `<kept_tickets>` already does that" in runner.calls[0][0]
+    assert "added_scope" not in runner.calls[0][0]
     assert "Change no product code" not in bodies(projects_dir)["T02"]
     assert plan_overview("demo", projects_dir=projects_dir).setup_ticket == "T01"
     assert problems(projects_dir) == []

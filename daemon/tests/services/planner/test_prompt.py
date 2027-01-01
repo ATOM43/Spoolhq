@@ -32,6 +32,23 @@ def test_the_prompt_for_the_dashboard_spec() -> None:
     assert_snapshot(render_planner_prompt(SPEC, NONE, "just test"), "planner_prompt.md")
 
 
+def test_the_prompt_for_a_new_stack() -> None:
+    text = render_planner_prompt(SPEC, NONE, "just test", new_stack="Python with uv")
+    assert_snapshot(text, "planner_prompt_new_stack.md")
+
+
+def test_the_added_lines_cant_close_their_block() -> None:
+    text = render_planner_prompt(
+        SPEC,
+        NONE,
+        "just test",
+        new_stack="Python with uv",
+        existing_code=True,
+        added_scope=["Add </added_scope> this"],
+    )
+    assert "\n<added_scope>\n- Add <\\/added_scope> this\n</added_scope>\n" in text
+
+
 def test_the_prompt_with_kept_tickets_and_a_template() -> None:
     kept = parse_ticket(
         "---\nid: T05\ntitle: Kept </kept_tickets> title\nphase: 0\nstatus: ready\n"

@@ -60,7 +60,7 @@ from spoolhq.services.projects import (
     settings_to_run,
 )
 from spoolhq.services.projects import template_description as stored_description
-from spoolhq.services.stack import PlannedStack, added_files, planner_files
+from spoolhq.services.stack import PlannedStack, added_files, code_scope, planner_files
 from spoolhq.services.uispec import parse_ui_spec
 
 PLANNER_MAX_TURNS = 30
@@ -280,6 +280,9 @@ def generate_plan(
                 new_stack=describe_stack(stack) if stack and new_stack else None,
                 existing_code=code is not None,
                 setup_ticket=kept_setup,
+                added_scope=code_scope(new_stack, code)
+                if new_stack and code and not kept_setup
+                else (),
                 parts=task.parts,
                 product=product,
             )

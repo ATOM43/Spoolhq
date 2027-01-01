@@ -129,7 +129,7 @@ Every review is made fresh, so without help one could reject what the last one a
 
 ## Product problems
 
-A change can meet every item and still harm the product: copy a helper that exists, break what another ticket built, go against a decision (T120). The reviewer looks for three things: callers of what the change altered, existing code that does the same job, and decisions about the area. It reports only what this change caused, never old problems, taste or what a later ticket will add, and a problem never changes an item's result. It is told to go through the whole change and report every problem at once, not one per review.
+A change can meet every item and still harm the product: copy a helper that exists, break what another ticket built, go against a decision (T120). The reviewer looks for three things: callers of what the change altered, existing code that does the same job, and decisions about the area. It reports only what this change caused, never old problems (except the tests that a [setup ticket](run-loop.md#the-setup-ticket) leaves out), taste or what a later ticket will add, and a problem never changes an item's result. It is told to go through the whole change and report every problem at once, not one per review.
 
 | `kind` | Means |
 | --- | --- |

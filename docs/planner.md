@@ -114,7 +114,7 @@ Exactly the languages found, at most 10 names each. A name that its registry doe
 
 **The commands** are `just install`, `just lint`, `just test` and `just lock`, each only when it isn't set. There is no format command: it would rewrite every file. A command that is set stays, and the ticket writes no recipe for it.
 
-**The setup ticket** follows the rules of a new stack's: it comes first, every other new ticket depends on it, and it builds no screen. Code adds to its scope (`code_scope`):
+**The setup ticket** follows the rules of a new stack's: it comes first, every other new ticket depends on it, and it builds no screen. Code adds to its scope (`code_scope`) the lines below. The planner sees them word for word in `<added_scope>` and is told that its own scope for that ticket holds only what is special about this project. Code drops nothing that it repeats all the same.
 
 - the missing recipes, in the justfile that is there or a new one, and what `just lock` and `just install` may do
 - the approved packages with exact versions, as development dependencies in the manifest that is there; everything else declared stays as it is
@@ -264,6 +264,7 @@ A project can override the prompt with `<workspace>/prompts/planner.md.j2`, rend
 | `shell_reads` | `True` when the planner's backend reads only through shell commands (Codex): the prompt then says to read with `cat`, `sed -n`, `rg` and `ls` and not to run the project's commands, instead of naming `Read`, `Glob` and `Grep`. Missing counts as `False` (decision 693) |
 | `template_pending` | `True` when approval applies the stack: the template's files are then in the planner's [view](#what-the-planner-reads), not in the repository |
 | `new_stack`, `setup_ticket`, `existing_code` | `None`, or the [new stack](#a-new-stack) the first ticket sets up, and the id of a kept ticket that does it already. With `existing_code` the stack is what [is there](#existing-code-without-a-test-command), with the packages and commands that the ticket adds |
+| `added_scope` | The lines that SpoolHQ adds to the scope of [that ticket](#existing-code-without-a-test-command) in existing code, else `[]` |
 | `ui_spec` | `None`, or `text` (the [UI spec](#the-design-run)) and `note` (why it was cut, or `None`) |
 | `parts` | The [spec's parts](#the-plan-against-the-task), each with `id` and `text` (its first 80 characters). An own prompt without them, or that doesn't ask for `coverage`, still gives a plan: it is asked about once, then one warning says so. The same goes for [`understood`](#what-the-planner-understood) |
 | `gates` | The gates the project declares, in run order (`install`, `format`, `lint`, `test`, `smoke`, `acceptance`, `file_size`, `test_guard`, `secret_scan`, as configured) |

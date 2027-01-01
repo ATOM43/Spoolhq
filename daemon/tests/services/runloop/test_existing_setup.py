@@ -7,9 +7,12 @@ from pathlib import Path
 import pytest
 
 from spoolhq.services.projects import load_project, save_project
+from spoolhq.services.runloop import follow_ups
 from spoolhq.services.runs import RunStatus
 from tests.conftest import fake_tool_cmd, run_git, write_code
 from tests.services.runloop import test_setup as new_stack
+from tests.services.runloop.conftest import Transcripts
+from tests.services.runloop.test_product import problem
 from tests.services.runloop.test_setup import Setup, justfile, package, pyproject
 
 pytestmark = pytest.mark.integration
@@ -24,6 +27,7 @@ WAS = {
     ".npmrc": "registry=https://packages.example\n",
     "loans.py": "def late(): return 1\n",
 }
+LEFT_OUT = "This ticket leaves out tests that failed before it"
 GROUP = '[dependency-groups]\ndev = ["pytest==9.0.0", "ruff==0.14.0"]\n'
 DONE = {"justfile": justfile(), "pyproject.toml": pyproject("rich", "click>=8", more=GROUP)}
 
@@ -182,6 +186,33 @@ def test_the_users_own_commands_stay(setup: Setup, code: Path, projects_dir: Pat
 def test_the_reviewer_sees_product_code_as_a_fault(setup: Setup, repo: Path) -> None:
     setup(DONE)
     assert "A change to product code" in setup.reviewer.calls[0][0]
+    assert LEFT_OUT in setup.reviewer.calls[0][0]
+
+
+def test_the_reviewer_of_a_new_stack_hears_nothing_of_it(setup: Setup) -> None:
+    setup(new_stack.FILES)
+    assert LEFT_OUT not in setup.reviewer.calls[0][0]
+
+
+@pytest.mark.usefixtures("code")
+def test_a_test_that_is_left_out_lets_the_ticket_through_and_is_a_follow_up(
+    setup: Setup, repo: Path, transcripts: Transcripts
+) -> None:
+    write_code(repo, {"tests/test_late.py": "def test_late(): assert False\n"})
+    found = problem(
+        kind="breaks",
+        weight="edge",
+        file="pyproject.toml",
+        location="dependency-groups",
+        against={"file": "tests/test_late.py", "location": "test_late"},
+        problem="test_late is left out: late() counts the day of return as late.",
+    )
+    run = setup(DONE, review=transcripts.review("", file="justfile", product=[found]))
+    assert run.status is RunStatus.DONE, run.reason
+    assert len(setup.attempts(run)) == 1
+    [kept] = follow_ups(setup.log)
+    assert (kept.ticket_id, kept.kind, kept.against.location) == ("T01", "breaks", "test_late")
+    assert kept.problem.startswith("test_late is left out")
 
 
 def test_after_the_merge_its_rules_are_gone(setup: Setup, code: Path, repo: Path) -> None:
