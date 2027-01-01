@@ -4,6 +4,9 @@ is there or from a design run (``services/planner/ui_spec.py``).
 The draft is ``<workspace>/UI.md``; ``.spoolhq/ui-spec.json`` records its hash and the
 hash of what it was made from. A draft that isn't as SpoolHQ wrote it is the user's: it is
 checked and used, never overwritten. The table is in ``docs/planner.md``.
+
+A feature starts from the approved spec on the default branch instead (``ui_changes.py``), and
+only a draft of its own is used again. The user's changes in another one stop planning.
 """
 
 import dataclasses
@@ -14,13 +17,24 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from spoolhq.services.agents import AgentRunner, Outcome
 from spoolhq.services.agents.runner import EventCallback, RawCallback
 from spoolhq.services.context import ContextError, template_text
 from spoolhq.services.planner import PlannerError, feature_task, load_existing, read_spec
 from spoolhq.services.planner.planner import PROMPTS_DIR
-from spoolhq.services.planner.prompt import UI_SPEC_TEMPLATE
+from spoolhq.services.planner.prompt import (
+    UI_CHANGES_TEMPLATE,
+    UI_COMMON_TEMPLATE,
+    UI_SPEC_TEMPLATE,
+)
+from spoolhq.services.planner.ui_changes import (
+    FeatureStart,
+    author_ui_changes,
+    feature_start,
+    still_built,
+)
 from spoolhq.services.planner.ui_claims import (
     RECORD_FILE,
     UI_SPEC_FILE,
@@ -31,6 +45,14 @@ from spoolhq.services.planner.ui_claims import (
     route_problems,
 )
 from spoolhq.services.planner.ui_images import described_images
+from spoolhq.services.planner.ui_present import (
+    UiWork,
+    own_ids,
+    own_part,
+    present_ui,
+    read_work,
+    with_edits,
+)
 from spoolhq.services.planner.ui_routes import FoundRoute, found_routes
 from spoolhq.services.planner.ui_spec import (
     MAX_LISTED,
@@ -70,6 +92,8 @@ class UiSpecStep:
     """The design run, when one was needed."""
     reused: str | None = None
     """Why the draft that was there needed no design run."""
+    work: UiWork | None = None
+    """For a feature: its part of ``text``."""
 
     @property
     def cancelled(self) -> bool:
@@ -101,17 +125,27 @@ def _inputs(
     routes: Sequence[FoundRoute],
     notes: Sequence[Mapping[str, str]],
     product: str | None = None,
+    start: FeatureStart | None = None,
 ) -> str:
     """The hash of what a design run is made from; of the repository's code only the UI
     files and the routes in it count. Without ``notes`` on the images it is as it was before
-    there were any."""
+    there were any. ``start`` is what a feature's run starts from."""
     try:
         images = [[f, _sha256((settings.repo_path / f).read_bytes())] for f in found.images]
     except OSError as exc:
         raise PlannerError(f"cannot read a reference image: {exc}") from exc
     code = [files.ui, [[found.route, found.files] for found in routes]]
     said = [notes] if notes else []
-    parts = [task, description, prompt, images, *code, *said, *([product] if product else [])]
+    parts: list[object] = [
+        task,
+        description,
+        prompt,
+        images,
+        *code,
+        *said,
+        *([product] if product else []),
+    ]
+    parts += start.inputs() if start else []
     return _sha256(json.dumps(parts).encode("utf-8"))
 
 
@@ -123,6 +157,7 @@ def _write(
     inputs: str,
     found: References,
     routes: Sequence[str],
+    work: UiWork | None,
 ) -> None:
     """The record first, then the draft, each in one rename. A crash between them leaves
     the old draft, which ``replaces`` still recognises as SpoolHQ's own."""
@@ -139,6 +174,8 @@ def _write(
     }
     if committed := read_record(workspace).get("committed"):  # what approval wrote last
         record["committed"] = committed
+    if work is not None:
+        record["feature"] = work.record()
     target = workspace / RECORD_FILE
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -146,6 +183,29 @@ def _write(
         write_atomic(workspace / UI_SPEC_FILE, text)
     except OSError as exc:
         raise PlannerError(f"cannot write {UI_SPEC_FILE}: {exc}") from exc
+
+
+def _prompt_text(name: str, prompts: Path) -> str:
+    """The template with what it shares, unless the project has its own."""
+    text = template_text(name, override_dir=prompts)
+    common = template_text(UI_COMMON_TEMPLATE, override_dir=prompts)
+    return text + common if UI_COMMON_TEMPLATE in text else text
+
+
+def _not_mine(path: Path, planning: str | None, made_for: str | None) -> str:
+    """The user's changes in the draft of another plan are never overwritten before they are
+    approved."""
+    return (
+        f"{path} has your changes for {made_for or 'the whole product'}. Copy what you need from"
+        f" it and delete it, then plan {planning or 'again'}"
+    )
+
+
+def _old_base(feature: str, branch: str) -> str:
+    return (
+        f"{UI_SPEC_FILE} has your changes for {feature}, but the UI spec on {branch} changed"
+        f" since it was written. Copy your changes, delete {UI_SPEC_FILE} and plan {feature} again"
+    )
 
 
 def ensure_ui_spec(
@@ -166,8 +226,9 @@ def ensure_ui_spec(
 ) -> UiSpecStep:
     """The UI spec for ``settings``' plan. ``report`` gets a line when a design run starts
     and one when it ends. With a ``stack`` that approval will apply, its settings and
-    description count instead of the project's. With a ``feature`` its brief is the task, and
-    ``CONTEXT.md`` stands beside it. Raises PlannerError for what stops planning
+    description count instead of the project's. With a ``feature`` its brief is the task,
+    ``CONTEXT.md`` stands beside it, and the run answers only with what changes in the approved
+    spec; without such a spec it writes the whole one. Raises PlannerError for what stops planning
     before an agent starts, the planner's own reasons included, and whatever ``runner.run``
     raises."""
     if stack is not None:
@@ -181,15 +242,22 @@ def ensure_ui_spec(
     planned = feature_task(settings.name, feature, projects_dir=projects_dir) if feature else None
     task = planned.brief.task if planned else read_spec(workspace)
     product = planned.product if planned else None
-    load_existing(settings.name, projects_dir=projects_dir, feature=feature)
+    existing = load_existing(settings.name, projects_dir=projects_dir, feature=feature)
     if settings.commands.test is None:
         raise PlannerError(NO_TEST_COMMAND)
-    _policy, found = design_policy(settings, home)
+    present = present_ui(settings) if feature else None
+    start: FeatureStart | None = None
+    fresh: UiWork | None = None
+    if present is not None and feature is not None:
+        fresh = UiWork(feature, present.commit, present.digest)
+        if present.spec is not None:
+            start = feature_start(settings, feature, present, present.spec, existing.kept)
+    _policy, found = design_policy(settings, home, present.images if start and present else ())
     try:
         if template_description is None:
             template_description = stored_description(settings.name, projects_dir=projects_dir)
-        prompt = template_text(UI_SPEC_TEMPLATE, override_dir=prompts)
-    except (ProjectError, OSError, UnicodeDecodeError) as exc:
+        prompt = _prompt_text(UI_CHANGES_TEMPLATE if start else UI_SPEC_TEMPLATE, prompts)
+    except (ContextError, ProjectError, OSError, UnicodeDecodeError) as exc:
         raise PlannerError(str(exc)) from exc
     files = repo_files(settings)
     code_routes = found_routes(settings, files)
@@ -204,89 +272,122 @@ def ensure_ui_spec(
         code_routes,
         image_notes,
         product,
+        start,
     )
-    skipped = skipped_note(settings, found.skipped)
-    notes = (skipped,) if skipped else ()
+    notes = [note] if (note := skipped_note(settings, found.skipped)) else []
+    if present is not None and start is None and present.wrong:
+        why = "; ".join(present.wrong.values())
+        notes.append(
+            f"the UI spec on {settings.default_branch} can't be used, so the whole one is "
+            f"written: {why}"
+        )
 
-    def use(data: bytes, run: UiSpecResult | None = None, *more: str) -> UiSpecStep:
+    def use(
+        data: bytes, work: UiWork | None, run: UiSpecResult | None = None, *more: str
+    ) -> UiSpecStep:
         """The draft ``data`` for the planner, or its errors."""
         try:
-            parsed = parse_ui_spec(data.decode("utf-8"))
+            parsed = parse_ui_spec(data.decode("utf-8"), reachable=own_ids(work))
         except UnicodeDecodeError as exc:
             return UiSpecStep(error=f"cannot read {path}: {exc}", path=path, run=run)
         problems = list(parsed.problems)
         if parsed.spec is not None:
-            problems += check_references(parsed.spec, found.images)
+            images = start.images if start else found.images
+            problems += check_references(parsed.spec, images)
             problems += check_sources(parsed.spec, files.tracked)
+            work = with_edits(settings, work, parsed.spec)
+        if start is not None and work is not None:
+            stop = still_built(start.feature, work.screens or (), work.shell, start.in_work)
+            if stop is not None:
+                return UiSpecStep(error=stop, path=path, run=run)
         errors = [p.message for p in problems if p.level == "error"]
         if parsed.spec is None or errors:
             error = f"fix {path} first: " + "; ".join(errors)
             return UiSpecStep(error=". ".join([error, *more]), path=path, run=run)
         changes = recorded_changes(workspace, data)
-        routes = [p.message for p in route_problems(settings, parsed.spec, files)]
+        routes = [p.message for p in route_problems(settings, own_part(parsed.spec, work), files)]
         listed = [
             *(f"since the last spec: {change}" for change in changes[:MAX_LISTED]),
             *routes[:MAX_LISTED],
         ]
         return UiSpecStep(
             text=data.decode("utf-8") if parsed.spec.no_ui is None else None,
-            summary=describe_ui_spec(parsed.spec, found, len(changes), len(routes)),
+            summary=describe_ui_spec(parsed.spec, found, len(changes), len(routes), work),
             notes=(*notes, *listed, *more),
             path=path,
             run=run,
+            work=work,
         )
 
     before, record = _read(path), read_record(workspace)
-    if before:
-        digest = _sha256(before)
-        changed = record.get("inputs") != inputs
-        if digest not in (record.get("draft"), record.get("replaces")):
-            why = (
-                "the task, the images, the UI files or the prompt changed since "
-                f"{UI_SPEC_FILE} was written; delete it to have a new one written"
-            )
-            step = use(before, None, *((why,) if "inputs" in record and changed else ()))
-            return dataclasses.replace(step, reused="edited by you, used as it is")
-        if digest == record.get("draft") and not changed:
-            step = use(before)
-            if step.error is None:
-                return dataclasses.replace(step, reused="unchanged, reused")
-    # Here a draft is SpoolHQ's own. One from an older format is no help.
-    previous = parse_ui_spec(before.decode("utf-8", "replace")).spec
-    report(f"design run started, reference images: {len(found.images)}")
-    try:
-        result = author_ui_spec(
-            settings,
-            runner,
-            task,
-            home=home,
-            cancel=cancel,
-            template_description=template_description,
-            code_map=code_map,
-            override_dir=prompts,
-            on_raw=on_raw,
-            on_event=on_event,
-            on_retry=on_retry,
-            previous=previous,
-            image_notes=image_notes,
-            product=product,
+    recorded = read_work(record)
+    made_for = recorded.feature if recorded else None
+    mine = made_for == feature
+    edited = bool(before) and _sha256(before) not in (record.get("draft"), record.get("replaces"))
+    changed = record.get("inputs") != inputs
+    if edited and not mine and _sha256(before) != record.get("approved"):
+        return UiSpecStep(error=_not_mine(path, feature, made_for), path=path)
+    if edited and mine:
+        if fresh and recorded and fresh.present != recorded.present:
+            error = _old_base(fresh.feature, settings.default_branch)
+            return UiSpecStep(error=error, path=path)
+        why = (
+            "the task, the images, the UI files or the prompt changed since "
+            f"{UI_SPEC_FILE} was written; delete it to have a new one written"
         )
+        more = (why,) if "inputs" in record and changed else ()
+        step = use(before, recorded, None, *more)
+        return dataclasses.replace(step, reused="edited by you, used as it is")
+    if mine and before and _sha256(before) == record.get("draft") and not changed:
+        step = use(before, recorded)
+        if step.error is None:
+            return dataclasses.replace(step, reused="unchanged, reused")
+    report(f"design run started, reference images: {len(found.images)}")
+    common: dict[str, Any] = {
+        "home": home,
+        "cancel": cancel,
+        "template_description": template_description,
+        "code_map": code_map,
+        "override_dir": prompts,
+        "on_raw": on_raw,
+        "on_event": on_event,
+        "on_retry": on_retry,
+        "image_notes": image_notes,
+    }
+    try:
+        if start is not None:
+            result = author_ui_changes(settings, runner, start, task, product or "", **common)
+        else:
+            # Here a draft is SpoolHQ's own. One from an older format is no help, and a feature
+            # starts from nothing that only this machine has.
+            previous = None if feature else parse_ui_spec(before.decode("utf-8", "replace")).spec
+            result = author_ui_spec(
+                settings, runner, task, previous=previous, product=product, **common
+            )
     except ContextError as exc:
         raise PlannerError(str(exc)) from exc
     if cancel.is_set():  # also just after the agent's last word: nothing is written
         error = result.error or "design run ended: cancelled"
         result = dataclasses.replace(result, outcome=Outcome.CANCELLED, text=None, error=error)
-    if result.text is None:
+    if result.error is not None:
         report(f"design run failed: {result.error}")
         return UiSpecStep(error=result.error, path=path, run=result)
+    if result.no_screens is not None:
+        summary = f"no screens: {result.no_screens}"
+        report(f"design run finished: {summary}")
+        return UiSpecStep(summary=summary, notes=tuple(notes), run=result)
+    text = result.text or ""
     now = _read(path)
-    if now and now != before:
+    if now and now != before and not mine:
+        step = UiSpecStep(error=_not_mine(path, feature, made_for), path=path, run=result)
+    elif now and now != before:
         kept = f"{UI_SPEC_FILE} changed during the design run, so it was kept as it is"
-        step = use(now, result, kept)
+        step = use(now, recorded, result, kept)
     else:
-        spec = parse_ui_spec(result.text).spec
-        routes = [p.message for p in route_problems(settings, spec, files)] if spec else []
-        _write(workspace, result, result.text, now, inputs, found, routes)
-        step = use(result.text.encode("utf-8"), result)
+        work = result.work or fresh
+        spec = parse_ui_spec(text, reachable=own_ids(work)).spec
+        missing = route_problems(settings, own_part(spec, work), files) if spec else []
+        _write(workspace, result, text, now, inputs, found, [p.message for p in missing], work)
+        step = use(text.encode("utf-8"), work, result, *result.notes)
     report(f"design run finished: {step.summary or step.error}")
     return step

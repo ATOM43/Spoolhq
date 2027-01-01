@@ -9,6 +9,7 @@ from spoolhq.services.planner import (
     design_policy,
     feature_task,
     load_existing,
+    present_ui,
     read_spec,
 )
 from spoolhq.services.projects import Project, check_plannable, run_data_dir, settings_to_run
@@ -40,7 +41,8 @@ def check_plan(
             feature_task(project, feature, projects_dir=projects_dir)
         load_existing(project, projects_dir=projects_dir, feature=feature)
         if settings.context.ui_spec:
-            design_policy(settings, home)
+            present = present_ui(settings) if feature is not None else None
+            design_policy(settings, home, present.images if present else ())
     except PlannerError as exc:
         # As in api/errors.py: "no feature …" is how the services say that it is unknown.
         unknown = str(exc).startswith("no feature ")

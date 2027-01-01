@@ -270,6 +270,7 @@ class PlanJobs:
                     cancel=cancel,
                     code_map=code_map,
                     ui_spec=step.text,
+                    ui_work=step.work,
                     stack=stack,
                     feature=feature,
                 )

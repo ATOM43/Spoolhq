@@ -5,60 +5,16 @@ ticket is approved with that plan. Otherwise those of the committed spec on the 
 branch, never of a worktree. Everything in both is untrusted text.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
-from spoolhq.services.git import GitError, branch_sha
-from spoolhq.services.planner.ui_commit import committed_ui, drafted_with_ui, read_draft_spec
-from spoolhq.services.projects import Project, load_project, run_data_dir
+from spoolhq.services.git import GitError
+from spoolhq.services.planner.ui_commit import drafted_with_ui, read_draft_spec
+from spoolhq.services.planner.ui_present import committed_spec
+from spoolhq.services.projects import load_project, run_data_dir
 from spoolhq.services.scheduler import NewTicket, UiScreens
 from spoolhq.services.tickets import TicketMeta, list_tickets
-from spoolhq.services.uispec import (
-    SPEC_FILE,
-    UiSpec,
-    is_ours,
-    join_spec,
-    parse_ui_spec,
-    screen_file,
-)
-
-# Stands in for a screen whose file can't be used, so that the others can still be read.
-_STUB = "## Screen: {}\nroute: none\nstatus: existing\nsource: x\nreference: none\n"
-
-
-def _read(files: dict[str, str]) -> tuple[UiSpec | None, dict[str, str]]:
-    """The spec in ``files``, and what is wrong with it by file; None when that is more than
-    single screens."""
-    wrong: dict[str, str] = {}
-    while True:
-        found: dict[str, str] = {}
-        try:
-            parsed = parse_ui_spec(join_spec(files))
-        except KeyError as exc:
-            found[str(exc.args[0])] = "it is missing"
-        else:
-            if parsed.spec is not None:
-                return parsed.spec, wrong
-            errors = [problem for problem in parsed.problems if problem.level == "error"]
-            for problem in errors:
-                # The line is the joined text's, so it isn't shown.
-                why = problem.message.removeprefix(f"{problem.section}, line {problem.line}: ")
-                name = problem.section.removeprefix("screen ").strip("'")
-                if screen_file(name) in files.keys() - wrong.keys():
-                    found.setdefault(screen_file(name), why)
-            if not found:
-                return None, {SPEC_FILE: errors[0].message}
-        wrong |= found
-        files = files | {path: _STUB.format(Path(path).stem) for path in found}
-
-
-def committed_spec(settings: Project) -> tuple[UiSpec | None, dict[str, str]]:
-    """The spec on the default branch, and what is wrong with it by file. A screen whose file
-    is wrong is only a stub in it. No spec and nothing wrong: there is none. Raises GitError."""
-    sha = branch_sha(settings.repo_path, settings.default_branch)
-    there = committed_ui(settings.repo_path, sha) if sha else {}
-    files = {path: text for path, text in there.items() if text is not None and is_ours(text)}
-    return _read(files) if SPEC_FILE in files else (None, {})
+from spoolhq.services.uispec import screen_file
 
 
 def ui_screens(project: str, *, projects_dir: Path) -> UiScreens:
@@ -70,7 +26,7 @@ def ui_screens(project: str, *, projects_dir: Path) -> UiScreens:
     workspace = run_data_dir(project, projects_dir)
     tickets = list_tickets(project, projects_dir=projects_dir).tickets
     committed = drafted_with_ui(workspace, tickets) is None
-    wrong: dict[str, str] = {}
+    wrong: Mapping[str, str] = {}
     if committed:
         try:
             spec, wrong = committed_spec(settings)

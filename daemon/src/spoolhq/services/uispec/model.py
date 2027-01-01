@@ -62,6 +62,11 @@ class Problem:
     message: str
     """Complete on its own: it starts with the section and the line, if there is one."""
 
+    @property
+    def why(self) -> str:
+        """The message without its section and line, for a text that its reader doesn't see."""
+        return self.message.removeprefix(f"{self.section}, line {self.line}: ")
+
 
 @dataclass(frozen=True)
 class Section:
@@ -133,6 +138,11 @@ class UnknownScreenError(ValueError):
 def problem(code: str, line: int, section: str, text: str) -> Problem:
     where = f"{section}, line {line}: " if section else ""
     return Problem(code, CODES[code], line, section, where + text)
+
+
+def text_size(text: str) -> int:
+    """Characters as the limits count them: a Windows line ending is one."""
+    return len(text) - text.count("\r\n")
 
 
 def quote(text: str) -> str:

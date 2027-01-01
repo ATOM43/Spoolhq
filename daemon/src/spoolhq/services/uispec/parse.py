@@ -6,6 +6,7 @@ characters of a value from the file.
 
 import re
 import unicodedata
+from collections.abc import Collection
 from typing import cast, get_args
 
 from spoolhq.services.uispec.model import (
@@ -24,6 +25,7 @@ from spoolhq.services.uispec.model import (
     UiSpec,
     problem,
     quote,
+    text_size,
 )
 from spoolhq.services.uispec.scan import Block, heading, scan
 
@@ -47,9 +49,12 @@ Values = dict[str, list[tuple[int, str]]]
 """Per field, the line and the value of each time it is given."""
 
 
-def parse_ui_spec(text: str) -> ParsedUiSpec:
-    """The spec in ``text``, or None when it has an error, and every problem found."""
-    parser = _Parser(text.removeprefix(BOM).split("\n"))
+def parse_ui_spec(text: str, reachable: Collection[str] | None = None) -> ParsedUiSpec:
+    """The spec in ``text``, or None when it has an error, and every problem found.
+    ``reachable`` are the ids of the screens that need a way in when they are ``new``; by
+    default all of them, as in the spec of a whole plan. In a spec that grew by features the
+    others are there already, whatever their status says."""
+    parser = _Parser(text.removeprefix(BOM).split("\n"), reachable)
     spec = parser.parse()
     problems = tuple(sorted(parser.problems, key=lambda found: found.line))
     failed = any(found.level == "error" for found in problems)
@@ -57,8 +62,9 @@ def parse_ui_spec(text: str) -> ParsedUiSpec:
 
 
 class _Parser:
-    def __init__(self, lines: list[str]) -> None:
+    def __init__(self, lines: list[str], reachable: Collection[str] | None) -> None:
         self.lines = lines
+        self.reachable = reachable
         self.problems: list[Problem] = []
 
     def add(self, code: str, line: int, section: str, text: str) -> None:
@@ -92,10 +98,10 @@ class _Parser:
                 first = shared[name][1].line
                 self.add("duplicate-section", line, name, f"is already on line {first}")
             text = self.text(block.start, block.end)
-            before, size = size, size + _size(text)
+            before, size = size, size + text_size(text)
             if before <= MAX_SHARED_CHARS < size:
                 total = sum(
-                    _size(self.text(other.start, other.end))
+                    text_size(self.text(other.start, other.end))
                     for other in found.blocks
                     if other.name.casefold() in _NAMES
                 )
@@ -189,14 +195,15 @@ class _Parser:
 
     def check_reachable(self, screens: list[Screen], known: set[str]) -> None:
         """Every new screen has a way in from one that exists, if any does."""
-        if len(known) > MAX_SCREENS or all(screen.status == "new" for screen in screens):
+        there = known - set(known if self.reachable is None else self.reachable)
+        if len(known) > MAX_SCREENS or not (there or any(s.status != "new" for s in screens)):
             return
         # A screen with a wrong status or 'from' has its own error, so it counts as reached.
         reached = known - {screen.id for screen in screens}
         waiting = []
         for screen in screens:
             wrong = any(s == screen.id or s not in known for s in screen.from_screens)
-            if screen.status != "new" or wrong:
+            if screen.status != "new" or wrong or screen.id in there:
                 reached.add(screen.id)
             else:
                 waiting.append(screen)
@@ -216,7 +223,7 @@ class _Parser:
         """The screen, or None without a usable status."""
         line, section = block.start + 1, _label(screen_id)
         text = self.text(block.start, block.end)
-        if (size := _size(text)) > MAX_SCREEN_CHARS:
+        if (size := text_size(text)) > MAX_SCREEN_CHARS:
             message = f"has {size} characters, at most {MAX_SCREEN_CHARS}"
             self.add("screen-too-long", line, section, message)
         values, body = self.fields(block, section, FIELDS, MAX_SCREEN_CHARS)
@@ -366,11 +373,6 @@ class _Parser:
 
 def _label(screen_id: str) -> str:
     return f"screen {quote(screen_id)}"
-
-
-def _size(text: str) -> int:
-    """Characters as the limits count them: a Windows line ending is one."""
-    return len(text) - text.count("\r\n")
 
 
 def _split_mark(value: str) -> tuple[str, Mark | None]:

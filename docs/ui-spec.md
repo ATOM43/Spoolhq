@@ -2,7 +2,7 @@
 
 One Markdown file that describes the UI of a whole plan. Every ticket runs in a fresh agent session, so without it each UI ticket guesses what the app looks like. With it, a UI ticket gets the shared rules plus its own screens, and nothing else.
 
-The [design run](planner.md#the-design-run) writes the file before the planner starts, as `UI.md` in the project's workspace (next to `CONTEXT.md`, not in the repository). You can edit it in the app (the Spec tab's **UI** part) or in any editor: SpoolHQ then checks and uses it, and never overwrites it. The app shows it read-only while planning runs and once the plan is approved: from then on the agents read the committed files, so a change needs a new plan. Approving the plan commits it to the repository, as [several files](#the-committed-files). The planner gets it and names in each ticket the [screens it builds](planner.md#screens-and-the-app-shell); its implementer and its reviewer get [those screens](#what-a-ticket-gets). The code that reads the format is `services/uispec/`.
+The [design run](planner.md#the-design-run) writes the file before the planner starts, as `UI.md` in the project's workspace (next to `CONTEXT.md`, not in the repository). You can edit it in the app (the Spec tab's **UI** part) or in any editor: SpoolHQ then checks and uses it, and never overwrites it. (Once it is approved, a feature's run may replace it.) The app shows it read-only while planning runs and once the plan is approved: from then on the agents read the committed files, so a change needs a new plan. Approving the plan commits it to the repository, as [several files](#the-committed-files). The planner gets it and names in each ticket the [screens it builds](planner.md#screens-and-the-app-shell); its implementer and its reviewer get [those screens](#what-a-ticket-gets). The code that reads the format is `services/uispec/`.
 
 ## Example
 
@@ -173,7 +173,7 @@ screen 'reminders', line 41: status must be existing, changed or new, not 'plann
 | `unused-image` | note | No screen uses an image |
 | `route-not-found` | note | The last fixed part of an existing or changed screen's route is in no UI file's path or text |
 
-`missing-image`, `no-reference` and `unused-image` come from `check_references(spec, images)`, which compares a parsed spec with the images that exist. `missing-source-file` comes from `check_sources(spec, files)`, with the repository's tracked files. `route-not-found` comes from `check_routes(spec, found)`: `route_parts(spec)` gives the part to look for (`runs` for `/projects/:id/runs`; none for `/` and a route of parameters only), and the caller searches. The rest come from `parse_ui_spec(text)`.
+`missing-image`, `no-reference` and `unused-image` come from `check_references(spec, images)`, which compares a parsed spec with the images that exist. `missing-source-file` comes from `check_sources(spec, files)`, with the repository's tracked files. `route-not-found` comes from `check_routes(spec, found)`: `route_parts(spec)` gives the part to look for (`runs` for `/projects/:id/runs`; none for `/` and a route of parameters only), and the caller searches. The rest come from `parse_ui_spec(text, reachable)`, where `reachable` are the ids of the new screens that need a way in, by default all. For [a feature](planner.md#the-design-run-for-a-feature) these are the screens that it adds, and for the committed files none: what is approved is there or gets built.
 
 `compare_specs(last, new, files, explained)` lists what changed from one spec to the next ([the design run](planner.md#the-design-run) shows it). These are changes, not problems, and they have no code.
 
@@ -193,6 +193,8 @@ Line endings are always LF. Each file starts with this line:
 A file with this first line is SpoolHQ's: a later approval replaces it, or deletes it when its screen is no longer in the spec. A file without it is yours. When yours stands where one of the spec's files goes, the plan can't be approved, and the problem names it.
 
 **A finished screen keeps its description.** An `existing` screen needs no text. When it already has a file of SpoolHQ's, that file gets the new heading and fields and always keeps the text it has, also when the new spec has another one. Without such a file the new spec's text is used. The result has to be a valid spec again; if a kept text makes a screen too long, say, the plan can't be approved until you fix its file.
+
+**A feature changes only its own files.** Its [design run](planner.md#the-design-run-for-a-feature) starts from these files, and `merge_spec(present, answer)` puts its sections in. A file whose sections say the same stays as it is (`keep_unchanged`), with your own changes in it.
 
 `split_spec(spec, before)` makes the files from a spec and the ones SpoolHQ committed before; `join_spec(files)` puts them back together as the text of one spec, which `parse_ui_spec` reads.
 

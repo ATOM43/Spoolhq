@@ -8,14 +8,12 @@ from checked screen ids, and ``commit_files`` refuses links.
 
 import hashlib
 import json
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
-from functools import lru_cache
 from pathlib import Path
 
 from spoolhq.services.agents.images import SIGNATURES
 from spoolhq.services.git import (
-    CommitFiles,
     GitError,
     branch_sha,
     checked_out,
@@ -33,6 +31,14 @@ from spoolhq.services.planner.model import PlannerError
 from spoolhq.services.planner.screens import screen_warnings, unknown_screens
 from spoolhq.services.planner.store import PLAN_FILE
 from spoolhq.services.planner.ui_claims import RECORD_FILE, UI_SPEC_FILE, read_record
+from spoolhq.services.planner.ui_present import (
+    UiWork,
+    committed_ui,
+    our_files,
+    read_work,
+    spec_digest,
+    with_edits,
+)
 from spoolhq.services.planner.ui_spec import IMAGE_ENDINGS, plural
 from spoolhq.services.planner.ui_spec_view import read_ui_spec
 from spoolhq.services.projects import Project
@@ -41,10 +47,10 @@ from spoolhq.services.scheduler import PlanProblem
 from spoolhq.services.tickets import Ticket
 from spoolhq.services.uispec import (
     SCREENS_DIR,
-    SPEC_FILE,
     UiSpec,
     is_ours,
     join_spec,
+    keep_unchanged,
     parse_ui_spec,
     split_spec,
 )
@@ -53,6 +59,7 @@ IMAGES_MESSAGE = "docs: add UI reference images"
 SPEC_MESSAGE = "docs: UI spec for the approved plan"
 IMAGES, SPEC = "the UI reference images", "the UI spec"
 COMMITTED = "The UI spec is already committed"
+CHANGED = "The UI spec changed since {0} was planned. Plan it again"
 
 
 class UiFilesError(PlannerError):
@@ -82,19 +89,11 @@ class UiCheck:
     """What approving commits; None without a UI or with a problem in the file."""
     commit: UiCommit | None = None
     """None when approving commits nothing."""
+    work: UiWork | None = None
+    """For a feature: its part of ``spec``."""
 
 
 # --- what is committed now --------------------------------------------------------------
-
-
-@lru_cache(maxsize=8)  # the plan banner asks for it again and again
-def committed_ui(repo: Path, sha: str) -> Mapping[str, str | None]:
-    """The text of each file at the spec's paths in ``sha``; None for a link or a folder."""
-    commit = CommitFiles(repo, sha)
-    folder, _, name = SPEC_FILE.rpartition("/")
-    paths = [SPEC_FILE] if name in commit.names(folder) else []
-    paths += [f"{SCREENS_DIR}/{name}" for name in commit.names(SCREENS_DIR)]
-    return {path: commit.read(path) for path in paths}
 
 
 @dataclass(frozen=True)
@@ -106,29 +105,36 @@ class _Files:
     """What to write, and as None what to delete."""
 
 
-def _files(settings: Project, spec: UiSpec) -> _Files:
-    """The spec's files against the default branch. Raises UiFilesError and GitError."""
+def _files(settings: Project, spec: UiSpec, work: UiWork | None) -> _Files:
+    """The spec's files against the default branch. Of a feature's spec every file that it
+    doesn't change stays as it is there. Raises UiFilesError and GitError."""
     repo, branch = settings.repo_path, settings.default_branch
     base = branch_sha(repo, branch)
     there = committed_ui(repo, base) if base else {}
-    ours = {path: text for path, text in there.items() if text is not None and is_ours(text)}
-    wanted = split_spec(spec, ours)
+    ours = our_files(there)
+    if work is None or work.screens is None:
+        wanted = split_spec(spec, ours)
+    else:  # its draft has every description already
+        wanted = keep_unchanged(split_spec(spec, {}), ours)
     if taken := [path for path in wanted if path in there and path not in ours]:
         raise UiFilesError(
             f"{', '.join(taken)} on {branch} isn't SpoolHQ's, and the UI spec goes there."
             " Move it and commit that, or set context.ui_spec to false"
         )
+    changes: dict[str, bytes | None] = {
+        path: text.encode("utf-8") for path, text in wanted.items() if ours.get(path) != text
+    }
+    changes |= dict.fromkeys(path for path in ours if path not in wanted)
+    # Without a change it is committed already, by an approval that stopped after that.
+    if work is not None and changes and spec_digest(ours) != work.present:
+        raise UiFilesError(CHANGED.format(work.feature))
     # Only a description kept from a committed file can be wrong here.
-    joined = parse_ui_spec(join_spec(wanted))
+    joined = parse_ui_spec(join_spec(wanted), reachable=())
     if errors := [p.message for p in joined.problems if p.level == "error"]:
         raise UiFilesError(
             f"A description kept from {SCREENS_DIR} on {branch} doesn't fit: {errors[0]}."
             " Fix its file"
         )
-    changes: dict[str, bytes | None] = {
-        path: text.encode("utf-8") for path, text in wanted.items() if ours.get(path) != text
-    }
-    changes |= dict.fromkeys(path for path in ours if path not in wanted)
     return _Files(base, wanted, changes)
 
 
@@ -190,6 +196,15 @@ def drafted_with_ui(workspace: Path, tickets: Sequence[Ticket]) -> list[str] | N
     return done if isinstance(done, list) else None
 
 
+def drafted_work(workspace: Path) -> UiWork | None:
+    """The feature's part of the UI spec that the waiting plan was made with."""
+    try:
+        plan = json.loads((workspace / PLAN_FILE).read_text(encoding="utf-8"))
+        return read_work(plan["ui_spec"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def read_draft_spec(settings: Project, workspace: Path) -> tuple[UiSpec | None, list[str]]:
     """``UI.md`` and its errors."""
     try:
@@ -224,21 +239,26 @@ def check_ui(settings: Project, workspace: Path, tickets: Sequence[Ticket]) -> U
         problems.append(_invalid(f"{UI_SPEC_FILE} has errors: {errors[0]}{more}. {fix}"))
     if spec is None:
         return UiCheck(tuple(problems))
+    try:
+        work = with_edits(settings, drafted_work(workspace), spec)
+    except PlannerError as exc:
+        return UiCheck((*problems, _invalid(str(exc))))
     problems += unknown_screens(tickets, spec)
-    warnings = screen_warnings(tickets, spec, done)
+    warnings = screen_warnings(tickets, work.narrow(spec) if work else spec, done)
     if errors or spec.no_ui is not None:
         return UiCheck(tuple(problems), tuple(warnings))
     commit = None
     try:
-        files, images = _files(settings, spec), _new_images(settings)
-        warnings += _edited(settings, workspace, files)
+        files, images = _files(settings, spec, work), _new_images(settings)
+        if work is None:  # a feature starts from what the user wrote there
+            warnings += _edited(settings, workspace, files)
         if files.changes or images:
             commit = UiCommit(bool(files.changes), images, settings.context.ui_references_dir)
     except UiFilesError as exc:
         problems.append(_invalid(str(exc)))
     except (GitError, OSError) as exc:
         problems.append(_invalid(f"The UI spec can't be compared with the repository: {exc}"))
-    return UiCheck(tuple(problems), tuple(warnings), spec, commit)
+    return UiCheck(tuple(problems), tuple(warnings), spec, commit, work)
 
 
 # --- the commits ------------------------------------------------------------------------
@@ -277,10 +297,10 @@ def _commit_images(settings: Project, images: Sequence[str]) -> str:
         raise PlannerError(f"{exc}. Nothing changed") from exc
 
 
-def spec_changes(settings: Project, spec: UiSpec) -> dict[str, bytes | None]:
+def spec_changes(settings: Project, ui: UiCheck) -> dict[str, bytes | None]:
     """The spec's files that differ from the default branch as it is now, for a commit that
     has more than them. Raises UiFilesError and GitError."""
-    return _files(settings, spec).changes
+    return _files(settings, ui.spec, ui.work).changes if ui.spec is not None else {}
 
 
 def commit_new_images(settings: Project, report: Callable[[str], None]) -> bool:
@@ -305,24 +325,29 @@ def record_committed(
     settings: Project, workspace: Path, at: str | None, wanted: Collection[str] | None = None
 ) -> None:
     """Remember the hashes of the spec's files as git stored them in ``at``, which can change
-    line endings; without ``wanted`` of every file that is SpoolHQ's. Raises GitError and
-    OSError."""
+    line endings; without ``wanted`` of every file that is SpoolHQ's. And the draft's, which
+    has nothing to lose any more. Raises GitError and OSError."""
     there = committed_ui(settings.repo_path, at) if at else {}
     if wanted is None:
         wanted = [path for path, text in there.items() if text is not None and is_ours(text)]
     record = read_record(workspace)
     record["committed"] = {path: _digest(there.get(path)) for path in wanted}
+    draft = workspace / UI_SPEC_FILE
+    if draft.is_file():
+        record["approved"] = hashlib.sha256(draft.read_bytes()).hexdigest()
     (workspace / RECORD_FILE).parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(record, indent=2, ensure_ascii=False) + "\n"
     write_atomic(workspace / RECORD_FILE, text)
 
 
-def _commit_spec(settings: Project, spec: UiSpec) -> tuple[str | None, str | None, _Files]:
+def _commit_spec(
+    settings: Project, spec: UiSpec, work: UiWork | None
+) -> tuple[str | None, str | None, _Files]:
     """The new commit, None without a change; the commit that has the files; and the files."""
     repo, branch, remote = settings.repo_path, settings.default_branch, settings.git.remote
 
     def commit(_base: str | None) -> tuple[str | None, str | None, _Files]:
-        files = _files(settings, spec)  # compared with what is there now
+        files = _files(settings, spec, work)  # compared with what is there now
         if not files.changes:
             return None, files.base, files
         sha = commit_files(
@@ -334,7 +359,11 @@ def _commit_spec(settings: Project, spec: UiSpec) -> tuple[str | None, str | Non
 
 
 def commit_ui(
-    settings: Project, workspace: Path, spec: UiSpec, report: Callable[[str], None]
+    settings: Project,
+    workspace: Path,
+    spec: UiSpec,
+    report: Callable[[str], None],
+    work: UiWork | None = None,
 ) -> None:
     """Commit the new reference images, then the spec's files, and record their hashes.
     ``report`` gets a line per commit. Raises PlannerError, which says what is committed
@@ -345,7 +374,7 @@ def commit_ui(
             sha = _commit_images(settings, images)
             done = ". The reference images are already committed"
             _report_images(settings, images, sha, report)
-        new, at, files = _commit_spec(settings, spec)
+        new, at, files = _commit_spec(settings, spec, work)
         if new is not None:
             report(f"committed the UI spec to docs/ui ({new[:7]})")
         done = f". {COMMITTED}"

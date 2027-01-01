@@ -54,6 +54,11 @@ def select(spec: UiSpec, screen_ids: Collection[str]) -> str:
     return joined([section.text for section in spec.shared] + screens)
 
 
+def same_text(one: str, other: str) -> bool:
+    """Whether two sections differ at most in their line endings and the blank lines after."""
+    return one.replace("\r\n", "\n").rstrip() == other.replace("\r\n", "\n").rstrip()
+
+
 def joined(texts: list[str]) -> str:
     """The sections in a row. The file's last one may lack its line ending, which it
     needs when another follows, or that one's heading would end up on its last line."""

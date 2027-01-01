@@ -96,10 +96,10 @@ def _approve(
         # Recomputed so the flag on the approved ticket reflects the user's edits.
         ticket.meta.unanchored_criteria = ticket_unanchored(ticket)
     if in_repository:
-        approve_in_repository(settings, drafts, waiting, ui.spec, projects_dir, report)
+        approve_in_repository(settings, drafts, waiting, ui, projects_dir, report)
         return tuple(ticket.id for ticket in drafts)
     if ui.spec is not None:
-        commit_ui(settings, workspace, ui.spec, report)
+        commit_ui(settings, workspace, ui.spec, report, ui.work)
     writes: dict[Path, str] = {}
     for ticket in drafts:
         ticket.meta.status = "ready"

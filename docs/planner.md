@@ -144,6 +144,39 @@ A project can replace the prompt with `<workspace>/prompts/ui-spec.md.j2`. Its v
 | `previous_errors` | `None`, or the list of errors on a retry |
 | `shell_reads` | As for the planner |
 
+### The design run for a feature
+
+A plan for [one feature](#planning-one-feature) doesn't write the whole spec again. `author_ui_changes` (`services/planner/ui_changes.py`) gives the agent the approved spec, the agent answers only with the sections that the feature adds or changes, and `merge_spec` (`services/uispec/merge.py`) puts them in. Everything else stays byte for byte, in its order.
+
+**It starts from the files on the default branch** ([the committed files](ui-spec.md#the-committed-files)), never from `UI.md`, so every clone starts from the same. What you changed in those files yourself is the present spec. Without a spec there, or with a `spec.md` that can't be used, the whole spec is written as above, with the brief as the task; the second case says why in a note.
+
+**The agent gets** the brief in `<task>`, `CONTEXT.md` in `<product>`, and the inputs of the full run with these differences:
+
+- `<present_spec>`: the shared sections, a line per screen (id, route, status, sources), then the screens' sections, up to 40,000 characters of them. A note names the screens that didn't fit.
+- `<routes_found>` has only the routes that no screen of the spec has, and needs no answer.
+- `<write_again>`: what can't be used as it is, each with the reason: a screen whose file is damaged, and a screen or a shell with a `source` or a `reference` that isn't there any more. `gone` is allowed for a screen when none of its sources is left.
+- `<in_work>`: the screens and the shell that open approved tickets build, with the tickets' ids.
+- Only the reference images that no screen of the present spec uses.
+
+**The answer** ends with an `<images>` block when there were images, and one of two blocks:
+
+- `<ui_changes>`: whole sections in the [format](ui-spec.md#sections). One takes the place of the section of its name or id, a new screen goes to the end. New assumptions go below the present ones; over the limit of the shared sections the oldest go, and a note says how many. `<gone>` before it is a JSON list of `{"id", "reason"}`; `from` lines that name such a screen go with it.
+- `<no_screens>`: why nothing that a person sees changes, in one line of at most 200 characters.
+
+The result goes through the checks of the full run. These are errors too, and the one more attempt gets all of them: `existing` for a screen that isn't in `<write_again>`, `new` for one that the spec has, a part of `<write_again>` that is neither answered nor gone, an id in `<gone>` that isn't allowed there, a section twice, and both blocks or none. Only the feature's own new screens need a way in by `from`.
+
+**A screen that is still being built** stops planning before any other check, without a second attempt, and nothing is written: `F02 changes the screen 'loans', which T33 still builds. Plan F02 once T33 is done`. It names every such screen, and the shell. Drafts and finished tickets don't count.
+
+**Only the answer's sections are work.** Their ids, and whether the shell is among them, stand under `feature` in `ui-spec.json` and under `ui_spec.feature` in `plan.json`, with the commit that the run started from. The planner gets the shared sections, those screens in full, and a line for every other screen, which says that it is there already. Code treats every other screen and the shell as `existing`, whatever its status says, so no ticket is asked for it and a ticket that names it loses it. What you change in the draft counts as the feature's too.
+
+**Without a screen** the step is done with `no screens: <reason>`. The tickets have no `screens`, `plan.json` has no `ui_spec`, and approving commits nothing for the UI.
+
+**The draft** is `UI.md` here too, with the whole spec. Planned again, the feature's own draft is used when nothing it is made from changed: the brief, `CONTEXT.md`, the present spec and what is in work count as well. One that you edited is used as it is, unless the spec on the default branch changed since: then planning stops and asks you to copy your changes and delete `UI.md`. Changes of yours in the draft of *another* plan that you haven't approved stop planning too, because this run would overwrite them. Discarding a feature leaves its `UI.md` where it is ([T167](plan/T167-discarding-a-feature-puts-the-ui-draft-back.md)).
+
+**What you see** is `UI spec: 1 screen changed, 1 new, 14 unchanged`, with `written again`, `gone` and the shell when there are any. The counts of what to look at are about the feature's screens and assumptions only.
+
+A project can replace the prompt with `<workspace>/prompts/ui_changes.md.j2`. It and `ui-spec.md.j2` import their common rules and the format from `ui-common.md.j2`, which can be replaced too. Its variables are those of the full run without `earlier_decisions`, and `product`, `present_spec` (`text` and `note`), `write_again` and `in_work` (JSON lines, empty when there are none).
+
 ## The agent
 
 A fresh `claude` process with the reviewer's read-only policy (`AgentPolicy.read_only_for`): tools `Read`, `Glob` and `Grep` only, the same credential deny list, working folder the project's repository or its [view](#what-the-planner-reads). Nothing is written by the agent, so no worktree is needed. The budget is 30 turns and, when `agents.budget_per_ticket.tokens` is set, at most that many weighted tokens over both attempts together (the planner counts as one ticket). The role is `agents.planner`, falling back to `agents.default` ([agents](agents.md#roles-and-backends)).
@@ -406,7 +439,7 @@ The code is `services/planner/features.py`, `services/planner/discarding.py` and
 - **The prompt** says: plan only the brief, a small one is one ticket, and use what the code has. The rule about judging the size of the whole project is left out.
 - **The tickets** get `feature: F01` in their frontmatter. Only code writes it. What a model says about it is ignored, and an edit keeps it.
 - **Their phases** come after the highest phase of the kept tickets; the plan's own stages count from there.
-- **The design run** comes first, as for a whole plan, when `context.ui_spec` is on and the project needs one. The brief is its task, with `CONTEXT.md` beside it. It still writes the whole UI spec (T165 changes that).
+- **The design run** comes first, as for a whole plan, when `context.ui_spec` is on and the project needs one. The brief is its task, with `CONTEXT.md` beside it. It [answers only with what the feature changes](#the-design-run-for-a-feature) in the approved UI spec.
 - **It replaces** only this feature's drafts that nobody edited. Everything else stays byte for byte, and a run may go on beside it.
 
 **One plan waits at a time.** While drafts of F01 wait, planning another feature or the whole product is refused: `Approve or discard the drafts of F01 first`. The same holds the other way around (`the drafts of the plan`). Drafts written by hand don't count. [Discarding](#discarding-a-feature) F01 makes room for another plan.
@@ -435,6 +468,7 @@ A project that was [described from its code](#describing-an-existing-project) ha
 - **Only drafts on this machine go**: never an approved ticket or a file in the repository, and nothing is committed. `plan.json` goes when it is the plan of this feature, else it stays byte for byte. A ticket run may go on beside it.
 - **Everything goes or nothing does**, under the ticket lock. A backup that can't be removed at the very end stays as a hidden file, which nothing reads.
 - **Edited** is a draft whose hash isn't the one in `plan.json`, or that has none there. Whoever discards names the edited drafts that may be lost. When they aren't the present ones, nothing changes: `The drafts of F01 changed. Look at them again`.
+- **`UI.md`** and its record stay as the feature's design run left them ([T167](plan/T167-discarding-a-feature-puts-the-ui-draft-back.md)). The next feature doesn't start from them.
 - **A planner that still works on it** writes nothing: `cannot write the plan; nothing changed: no feature F01 …`. The number may be another feature's by then, and that is refused too.
 - **A brief that can't be read** can be discarded by its id, with its draft tickets. So can one whose file is gone (`The brief of F01 is gone`), as long as a draft ticket names it. Several files with one id go together, and the question names them. When the repository has another brief with the id, only the draft file and the draft tickets here go.
 
@@ -468,9 +502,11 @@ What that pass writes is kept as written, emoji and accents included. A characte
 1. **New reference images.** While the default branch is checked out, the untracked PNG and JPEG files in `context.ui_references_dir` that git doesn't ignore are committed on their own, as `docs: add UI reference images`. No other file is ever added: anything else that is uncommitted, a staged image included, stops the approval with `repo … has uncommitted changes; commit or stash them first`, before the first commit. With another branch checked out the images stay as they are.
 2. **The spec's [files](ui-spec.md#the-committed-files)** go to the default branch in one commit, `docs: UI spec for the approved plan`. `commit_files` writes it in a temporary worktree, never through a link, and only fast-forwards the branch. If a ticket merged meanwhile, the files are compared with the new state and tried again, at most 3 times. Without a change there is no commit, and the checkout may then have uncommitted changes.
 
-If a commit fails, no ticket changes and the message says why. If a later step fails, the commits stay, the message ends with `The UI spec is already committed`, and approving again makes no second commit. `ui-spec.json` records the SHA-256 of each committed file under `committed`; that is how the next draft knows that you changed one on the default branch (`docs/ui/screens/demands.md was changed after SpoolHQ wrote it. Approving replaces it`). A plan with `No UI` commits nothing and leaves committed files as they are. The approve dialog says beforehand what is committed, and `spool plan approve` prints each commit.
+If a commit fails, no ticket changes and the message says why. If a later step fails, the commits stay, the message ends with `The UI spec is already committed`, and approving again makes no second commit. `ui-spec.json` records the SHA-256 of each committed file under `committed`; that is how the next draft knows that you changed one on the default branch (`docs/ui/screens/demands.md was changed after SpoolHQ wrote it. Approving replaces it`). A plan with `No UI`, and a feature that changes no screen, commits nothing and leaves committed files as they are. The approve dialog says beforehand what is committed, and `spool plan approve` prints each commit.
 
 With `git.remote` both commits are [pushed first](github.md#spoolhqs-own-commits). If the push of the images fails, they are untracked again and the message ends with `Nothing changed`.
+
+**A feature's spec** replaces only the files that it changes, `spec.md` with its list of screens included; every other one stays byte for byte. It is right only for the spec it was made from. When that one changed on the default branch in the meantime, approving stops with `The UI spec changed since F02 was planned. Plan it again`.
 
 Tickets [can't change the files](run-loop.md#the-approved-ui-spec).
 

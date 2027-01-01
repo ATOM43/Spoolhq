@@ -8,7 +8,8 @@ request) or ``describe.md.j2`` (describing an existing project) there.
 """
 
 import json
-from collections.abc import Mapping, Sequence
+import re
+from collections.abc import Collection, Mapping, Sequence
 from itertools import takewhile
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ from spoolhq.services.context import (
     escape_closing_tag,
     keep_connected,
     keep_head,
+    normalize_newlines,
     render_template,
 )
 from spoolhq.services.notes import ROOT, NotesHome
@@ -24,15 +26,19 @@ from spoolhq.services.planner.evidence import Source, trim_evidence
 from spoolhq.services.planner.model import one_line
 from spoolhq.services.planner.store import Existing
 from spoolhq.services.planner.task_parts import SHOWN, Part
+from spoolhq.services.planner.ui_present import UiWork
 from spoolhq.services.planner.ui_routes import MAX_ROUTES
 from spoolhq.services.planner.validate import next_id
 from spoolhq.services.scheduler import UiScreens
 from spoolhq.services.tickets import Ticket
-from spoolhq.services.uispec import parse_ui_spec, screen_file, shared_text
+from spoolhq.services.uispec import Screen, UiSpec, parse_ui_spec, screen_file, shared_text
 
 PLANNER_TEMPLATE = "planner.md.j2"
 DRAFT_TEMPLATE = "ticket-draft.md.j2"
 UI_SPEC_TEMPLATE = "ui-spec.md.j2"
+UI_CHANGES_TEMPLATE = "ui_changes.md.j2"
+UI_COMMON_TEMPLATE = "ui-common.md.j2"
+"""What the two design prompts share."""
 DESCRIBE_TEMPLATE = "describe.md.j2"
 MAX_UI_SPEC_CHARS = 40_000
 """A longer UI spec reaches the planner without the text of its screens."""
@@ -70,6 +76,8 @@ UI_SPEC_CUT = (
     f"[trimmed: the UI spec is over {MAX_UI_SPEC_CHARS:,} characters, so each screen has only "
     "its heading and fields here]"
 )
+
+_STATUS_RE = re.compile(r"(?im)^([ \t]*status[ \t]*:).*$")
 
 
 def _kept(tickets: Sequence[Ticket]) -> list[dict[str, Any]]:
@@ -113,14 +121,48 @@ def _evidence(parts: Sequence[Source], chars: int) -> dict[str, Any] | None:
     return {"text": escape_closing_tag(text, "evidence"), "note": note}
 
 
-def ui_spec_block(ui_spec: str) -> dict[str, str | None]:
+def _heads(screens: Sequence[Screen]) -> list[str]:
+    return ["\n".join(takewhile(str.strip, screen.text.split("\n"))) for screen in screens]
+
+
+def _feature_spec(spec: UiSpec, work: UiWork) -> tuple[str, str | None]:
+    """The shared sections, the feature's own screens, and a line for every other one. A shell
+    that the feature doesn't change says that it exists, whatever the spec says."""
+    shared = shared_text(spec)
+    if not work.shell:  # its status is its first field of that name
+        for section in spec.shared:
+            if section.name == "Shell":
+                there = _STATUS_RE.sub(r"\1 existing", section.text, count=1)
+                shared = shared.replace(section.text, there, 1)
+    own = [screen for screen in spec.screens if screen.id in (work.screens or ())]
+    lines = [
+        f"- {screen.id}: {screen.route or 'none'}, is there already"
+        for screen in spec.screens
+        if screen not in own
+    ]
+    rest = ["\n".join(["Every other screen, which no ticket builds:", *lines])] if lines else []
+
+    def text(screens: Sequence[str]) -> str:
+        return "\n\n".join(part.rstrip() for part in (shared, *screens, *rest)) + "\n"
+
+    whole = text([screen.text for screen in own])
+    if len(whole) <= MAX_UI_SPEC_CHARS:
+        return whole, None
+    return text(_heads(own)), UI_SPEC_CUT
+
+
+def ui_spec_block(ui_spec: str, work: UiWork | None = None) -> dict[str, str | None]:
     """A UI spec (untrusted, already checked) for its tag block. Over the limit, the shared sections
-    stay whole and each screen keeps its heading and fields, with a note."""
+    stay whole and each screen keeps its heading and fields, with a note. Of a feature's spec
+    only what is its ``work`` is there in full."""
     note = None
-    spec = parse_ui_spec(ui_spec).spec if len(ui_spec) > MAX_UI_SPEC_CHARS else None
-    if spec is not None:
-        screens = ["\n".join(takewhile(str.strip, s.text.split("\n"))) for s in spec.screens]
-        ui_spec, note = "\n\n".join([shared_text(spec).rstrip(), *screens]), UI_SPEC_CUT
+    if work is not None and work.screens is not None:
+        spec = parse_ui_spec(ui_spec, reachable=()).spec
+        if spec is not None:
+            ui_spec, note = _feature_spec(spec, work)
+    elif len(ui_spec) > MAX_UI_SPEC_CHARS and (spec := parse_ui_spec(ui_spec).spec):
+        ui_spec = "\n\n".join([shared_text(spec).rstrip(), *_heads(spec.screens)])
+        note = UI_SPEC_CUT
     return {"text": escape_closing_tag(ui_spec, "ui_spec"), "note": note}
 
 
@@ -197,10 +239,94 @@ def render_ui_spec_prompt(
     text, _ = render_template(UI_SPEC_TEMPLATE, variables, override_dir=override_dir)
     if product:
         text = text.rstrip() + PRODUCT.format(product=escape_closing_tag(product, "product"))
-    if not image_notes:
-        return text
-    notes = "\n".join(json.dumps(note, ensure_ascii=False) for note in image_notes)
-    return text.rstrip() + IMAGE_NOTES.format(notes=escape_closing_tag(notes, "image_notes"))
+    return text.rstrip() + _image_notes(image_notes) if image_notes else text
+
+
+def _image_notes(notes: Sequence[Mapping[str, str]]) -> str:
+    """What the user says about the images, for the end of a prompt."""
+    lines = "\n".join(json.dumps(note, ensure_ascii=False) for note in notes)
+    return IMAGE_NOTES.format(notes=escape_closing_tag(lines, "image_notes")) if notes else ""
+
+
+def _json_lines(items: Sequence[Mapping[str, Any]], tag: str) -> str:
+    """The items (untrusted), one JSON object per line."""
+    lines = [json.dumps(item, ensure_ascii=False) for item in items]
+    return escape_closing_tag("\n".join(lines), tag)
+
+
+def present_spec_block(spec: UiSpec, stubs: Collection[str]) -> dict[str, str | None]:
+    """The approved spec (untrusted): the shared sections, every screen on a line, and the
+    screens' own text while it fits. ``stubs`` are the ids of those whose file can't be used."""
+    lines = [
+        {
+            "id": screen.id,
+            "route": screen.route,
+            "status": screen.status,
+            "sources": [source.path for source in screen.sources],
+        }
+        for screen in spec.screens
+        if screen.id not in stubs
+    ] + [{"id": screen_id, "unusable": True} for screen_id in stubs]
+    texts, left, size = [], [], 0
+    for screen in spec.screens:
+        if screen.id in stubs:
+            continue
+        if size + len(screen.text) > MAX_UI_SPEC_CHARS:
+            left.append(screen.id)
+            continue
+        size += len(screen.text)
+        texts.append(screen.text.strip("\r\n"))
+    note = None
+    if left:
+        note = (
+            f"[trimmed: over {MAX_UI_SPEC_CHARS:,} characters, so these screens have only their "
+            f"line here: {', '.join(left)}. Read docs/ui/screens/<id>.md for one that the feature "
+            "touches]"
+        )
+    parts = [shared_text(spec).strip("\r\n"), _json_lines(lines, "present_spec"), *texts]
+    text = normalize_newlines("\n\n".join(parts))
+    return {"text": escape_closing_tag(text, "present_spec"), "note": note}
+
+
+def render_ui_changes_prompt(
+    task: str,
+    product: str,
+    present_spec: Mapping[str, str | None],
+    *,
+    template_description: str | None = None,
+    code_map: str | None = None,
+    code_map_chars: int = 0,
+    has_images: bool = False,
+    previous_errors: Sequence[str] = (),
+    override_dir: Path | None = None,
+    shell_reads: bool = False,
+    ui_files: Sequence[str] = (),
+    routes_found: Sequence[tuple[str, Sequence[str]]] = (),
+    write_again: Sequence[Mapping[str, Any]] = (),
+    in_work: Sequence[Mapping[str, Any]] = (),
+    image_notes: Sequence[Mapping[str, str]] = (),
+) -> str:
+    """The prompt of one feature's design run. ``task`` is its brief, ``present_spec`` comes
+    from ``present_spec_block``, and ``routes_found`` are the routes that no screen has.
+    ``write_again`` and ``in_work`` are what ``ui_changes`` found. All untrusted."""
+    variables: dict[str, Any] = {
+        "task": escape_closing_tag(task, "task"),
+        "product": escape_closing_tag(product, "product"),
+        "present_spec": present_spec,
+        "write_again": _json_lines(write_again, "write_again"),
+        "in_work": _json_lines(in_work, "in_work"),
+        "template": (
+            escape_closing_tag(template_description, "template") if template_description else None
+        ),
+        "code_map": _code_map(code_map, code_map_chars),
+        "ui_files": _whole_lines(ui_files, "ui_files", MAX_UI_FILES_CHARS),
+        "routes_found": _routes_found(routes_found),
+        "has_images": has_images,
+        "previous_errors": list(previous_errors) or None,
+        "shell_reads": shell_reads,
+    }
+    text, _ = render_template(UI_CHANGES_TEMPLATE, variables, override_dir=override_dir)
+    return text.rstrip() + _image_notes(image_notes) if image_notes else text
 
 
 def render_planner_prompt(
@@ -220,6 +346,7 @@ def render_planner_prompt(
     shell_reads: bool = False,
     home: NotesHome = ROOT,
     ui_spec: str | None = None,
+    ui_work: UiWork | None = None,
     template_pending: bool = False,
     new_stack: str | None = None,
     setup_ticket: str | None = None,
@@ -233,7 +360,8 @@ def render_planner_prompt(
     ``evidence`` (``collect_evidence``'s parts) to ``evidence_chars``, last parts first.
     ``shell_reads``: the backend reads only through shell commands (Codex).
     ``home``: where SpoolHQ writes its notes, which no item may rest on.
-    ``ui_spec`` (untrusted): the plan's UI spec, or None without a UI.
+    ``ui_spec`` (untrusted): the plan's UI spec, or None without a UI. ``ui_work``: which
+    part of it is the feature's.
     ``template_pending``: the template is chosen, and applied when the plan is approved.
     ``new_stack`` (untrusted): the stack the plan's first ticket sets up, when no template
     fits; ``setup_ticket`` a kept ticket that does it already.
@@ -258,7 +386,7 @@ def render_planner_prompt(
         "gates": list(gates),
         "commands": list(commands),
         "notes": home,
-        "ui_spec": ui_spec_block(ui_spec) if ui_spec else None,
+        "ui_spec": ui_spec_block(ui_spec, ui_work) if ui_spec else None,
         "shell_reads": shell_reads,
         "parts": [
             {"id": part.id, "text": escape_closing_tag(one_line(part.text)[:SHOWN], "parts")}

@@ -45,6 +45,7 @@ from spoolhq.services.context.product import PlanTicket, ProductView, product_bl
 from spoolhq.services.context.render import (
     IMPLEMENTER_TEMPLATE,
     build_implementer_prompt,
+    normalize_newlines,
     product_vars,
     render_template,
     spec_block,
@@ -85,6 +86,7 @@ __all__ = [
     "keep_connected",
     "keep_head",
     "product_blocks",
+    "normalize_newlines",
     "product_vars",
     "read_repo_docs",
     "render_template",

@@ -10,15 +10,12 @@ is not asked again. Nothing is written here; ``runloop/ui_spec.py`` keeps the dr
 
 import json
 import os
-import re
 import threading
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
-from typing import Annotated, Any
-
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+from typing import Any
 
 from spoolhq.core.tokens import weighted_tokens
 from spoolhq.services.agents import (
@@ -39,56 +36,20 @@ from spoolhq.services.agents import (
 from spoolhq.services.agents.runner import EventCallback, RawCallback
 from spoolhq.services.planner.model import PlannerError, one_line
 from spoolhq.services.planner.prompt import render_ui_spec_prompt
+from spoolhq.services.planner.ui_answer import Answer, ImageNote, check_answer
 from spoolhq.services.planner.ui_claims import (
     earlier_decisions,
     repo_files,
 )
-from spoolhq.services.planner.ui_routes import MAX_ROUTES, RouteNote, found_routes, read_routes
+from spoolhq.services.planner.ui_present import UiWork
+from spoolhq.services.planner.ui_routes import MAX_ROUTES, RouteNote, found_routes
 from spoolhq.services.projects import Project
-from spoolhq.services.uispec import (
-    UiSpec,
-    check_references,
-    check_sources,
-    compare_specs,
-    parse_ui_spec,
-)
+from spoolhq.services.uispec import UiSpec
 
 UI_SPEC_MAX_TURNS = 60
 ATTEMPTS = 2
 IMAGE_ENDINGS = (".png", ".jpg", ".jpeg")
-MAX_SHOWS = 200
 MAX_LISTED = 10
-_FENCE_RE = re.compile(r"\A```[A-Za-z]*\n(.*)\n```\Z", re.DOTALL)
-
-
-def _shows(value: str | None) -> str | None:
-    if value is None:
-        return None
-    value = one_line(value)
-    if not value:
-        raise ValueError("must say what the image shows, or be null")
-    if len(value) > MAX_SHOWS:
-        raise ValueError(f"has {len(value)} characters, at most {MAX_SHOWS}")
-    return value
-
-
-def _unused(value: str | None) -> str | None:
-    return one_line(value) or None if value is not None else None
-
-
-class ImageNote(BaseModel):
-    """What the agent said about one reference image."""
-
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-
-    file: str
-    shows: Annotated[str | None, AfterValidator(_shows)]
-    """None when the agent couldn't see the image."""
-    unused: Annotated[str | None, AfterValidator(_unused)] = Field(default=None)
-    """Why no screen uses the image."""
-
-
-_IMAGES = TypeAdapter(tuple[ImageNote, ...])
 
 
 @dataclass(frozen=True)
@@ -103,6 +64,11 @@ class UiSpecResult:
     """What changed since the last spec; empty without one."""
     routes: tuple[RouteNote, ...]
     """What the agent said about each route that code found."""
+    notes: tuple[str, ...]
+    work: UiWork | None
+    """For a feature: its part of the spec. None when the whole spec was written."""
+    no_screens: str | None
+    """For a feature: why it changes no screen. Then there is no ``text`` and no ``error``."""
     attempts: int
     input_tokens: int
     output_tokens: int
@@ -142,12 +108,16 @@ def reference_files(settings: Project) -> References:
     return References(tuple(sorted(images)), tuple(sorted(skipped)))
 
 
-def design_policy(settings: Project, home: Path) -> tuple[AgentPolicy, References]:
-    """The planner's read-only policy with the reference images; raises PlannerError for
-    an image that may not reach an agent, or too many."""
+def design_policy(
+    settings: Project, home: Path, known: Collection[str] = ()
+) -> tuple[AgentPolicy, References]:
+    """The planner's read-only policy with the reference images, without those ``known`` from
+    the present spec, and the images it has; raises PlannerError for an image that may not reach
+    an agent, or too many."""
     policy = AgentPolicy.read_only_for(settings.repo_path, home, role="planner")
     try:
         found = reference_files(settings)
+        found = replace(found, images=tuple(i for i in found.images if i not in known))
         return with_images(policy, settings.context.ui_references_dir, found.images), found
     except PolicyError as exc:
         raise PlannerError(str(exc)) from exc
@@ -168,109 +138,7 @@ def plural(count: int, word: str) -> str:
     return f"{count} {word}{'' if count == 1 else 's'}"
 
 
-# --- the answer -------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class Answer:
-    text: str
-    images: tuple[ImageNote, ...]
-    errors: tuple[str, ...]
-    changes: tuple[str, ...] = ()
-    routes: tuple[RouteNote, ...] = ()
-
-
-def _block(text: str, tag: str) -> str | None:
-    """The last ``<tag>`` block, without a code fence around all of it."""
-    end = text.rfind(f"</{tag}>")
-    start = text.rfind(f"<{tag}>", 0, end) if end >= 0 else -1
-    if start < 0:
-        return None
-    block = text[start + len(tag) + 2 : end].strip()
-    fence = _FENCE_RE.match(block)
-    return fence[1] if fence else block
-
-
-def _image_notes(text: str, sent: Sequence[str]) -> tuple[tuple[ImageNote, ...], list[str]]:
-    """The ``<images>`` block, and what is wrong with it: one entry per image sent."""
-    block = _block(text, "images")
-    if block is None:
-        return (), ["no <images> block in the final message"] if sent else []
-    try:
-        notes = _IMAGES.validate_json(block)
-    except ValidationError as exc:
-        return (), [
-            f"<images> {'.'.join(str(part) for part in error['loc'])}: {error['msg']}"
-            for error in exc.errors()
-        ]
-    listed = [note.file for note in notes]
-    errors = [f"<images>: no entry for {file}" for file in sent if file not in listed]
-    for file in dict.fromkeys(listed):
-        if file not in sent:
-            errors.append(f"<images>: {one_line(file)[:MAX_SHOWS]!r} is not a reference image")
-        elif listed.count(file) > 1:
-            errors.append(f"<images>: {file} has more than one entry")
-    return notes, errors
-
-
-def check_answer(
-    final_text: str,
-    sent: Sequence[str],
-    unopened: Collection[str] = (),
-    *,
-    files: Collection[str] = (),
-    routes: Sequence[str] = (),
-    previous: UiSpec | None = None,
-    final: bool = False,
-) -> Answer:
-    """The final message's spec and images with every problem in them. ``sent`` are the
-    images the agent got, ``unopened`` those it should have opened with Read but didn't,
-    ``files`` the repository's tracked files, ``routes`` those it got, ``previous`` the last
-    spec. In the ``final`` answer a screen that is gone is only a change."""
-    # Half a surrogate pair can't be written to a file.
-    final_text = final_text.encode("utf-8", "replace").decode("utf-8").replace("\r\n", "\n")
-    notes, errors = _image_notes(final_text, sent)
-    errors += [f"{file} was never opened with Read: open every image" for file in unopened]
-    block = _block(final_text, "ui_spec")
-    parsed = parse_ui_spec(block + "\n") if block is not None else None
-    spec = parsed.spec if parsed is not None else None
-    said: tuple[RouteNote, ...] = ()
-    if routes:
-        said, wrong = read_routes(_block(final_text, "routes"), routes, spec)
-        errors += wrong
-    changes: tuple[str, ...] = ()
-    if previous is not None and spec is not None:
-        found = compare_specs(previous, spec, files, [r.route for r in said if r.reason])
-        changes = tuple(change.text for change in found)
-        errors += [
-            f"{change.text}: add it with its id, or say in <routes> why its route is no screen"
-            for change in found
-            if change.unexplained and not final
-        ]
-    if parsed is None:
-        return Answer("", notes, (*errors, "no <ui_spec> block in the final message"))
-    text = f"{block}\n"
-    errors += [p.message for p in parsed.problems if p.level == "error"]
-    if spec is not None:
-        errors += [p.message for p in check_references(spec, sent) if p.level == "error"]
-        errors += [p.message for p in check_sources(spec, files)]
-        if spec.no_ui is None and all(s.name != "Assumptions" for s in spec.shared):
-            errors.append("the file has no '## Assumptions' section")
-        used = {ref.path: screen.id for screen in spec.screens for ref in screen.references}
-        for note in notes:
-            if note.file not in sent:
-                continue
-            if note.unused and note.file in used:
-                errors.append(
-                    f"{note.file} is a reference of screen '{used[note.file]}' and has a reason "
-                    "in 'unused': it can't be both"
-                )
-            elif not note.unused and note.file not in used:
-                errors.append(
-                    f"no screen uses {note.file}: make it its screen's reference, or say in "
-                    "'unused' why no screen uses it"
-                )
-    return Answer(text, notes, tuple(errors), changes, said)
+# --- the run ----------------------------------------------------------------------------
 
 
 class _Listener:
@@ -308,7 +176,103 @@ def _hear(listener: _Listener, also: EventCallback | None, event: AgentEvent) ->
         also(event)
 
 
-# --- the run ----------------------------------------------------------------------------
+def run_design(
+    settings: Project,
+    runner: AgentRunner,
+    policy: AgentPolicy,
+    render: Callable[[Sequence[str]], str],
+    check: Callable[[str, Sequence[str], bool], Answer],
+    *,
+    cancel: threading.Event,
+    on_raw: RawCallback | None,
+    on_event: EventCallback | None,
+    on_retry: Callable[[], None] | None,
+) -> UiSpecResult:
+    """The agent's run, and a second one with the errors of the first. ``render`` makes the
+    prompt with them; ``check`` reads the final message, with the images that weren't opened and
+    whether it is the last attempt."""
+    if refused := repo_settings_refusal(runner, settings.repo_path):
+        raise PlannerError(refused)
+    attached = reads_with_shell(runner.name)  # Codex gets the images with the prompt
+    limit = settings.agents.budget_per_ticket
+    cap = limit.tokens if limit is not None else None
+    results: list[RunResult] = []
+    errors: tuple[str, ...] = ()
+
+    def finish(error: str | None, answer: Answer | None = None) -> UiSpecResult:
+        costs = [r.cost_micro_usd for r in results if r.cost_micro_usd is not None]
+        return UiSpecResult(
+            outcome=results[-1].outcome,
+            error=error,
+            text=answer.text if answer and answer.no_screens is None else None,
+            images=answer.images if answer else (),
+            changes=answer.changes if answer else (),
+            routes=answer.routes if answer else (),
+            notes=answer.notes if answer else (),
+            work=answer.work if answer else None,
+            no_screens=answer.no_screens if answer else None,
+            attempts=len(results),
+            input_tokens=sum(r.input_tokens for r in results),
+            output_tokens=sum(r.output_tokens for r in results),
+            cache_read_tokens=sum(r.cache_read_tokens for r in results),
+            cost_micro_usd=sum(costs) if costs else None,
+        )
+
+    final: list[str] = []
+
+    def capture(message: dict[str, Any]) -> None:
+        if message.get("type") == "result" and isinstance(message.get("result"), str):
+            final.append(message["result"])
+        if on_raw is not None:
+            on_raw(message)
+
+    for attempt in range(ATTEMPTS):
+        used = sum(
+            weighted_tokens(r.input_tokens, r.output_tokens, r.cache_read_tokens) for r in results
+        )
+        if cap is not None and used >= cap:
+            return finish(f"design run: budget used up: {used:,} of {cap:,} weighted tokens")
+        if attempt > 0 and on_retry is not None:
+            on_retry()
+        final.clear()
+        heard = _Listener()
+        prompt = render(errors)
+        left = None if cap is None else cap - used
+        try:
+            result = runner.run(
+                prompt,
+                policy,
+                Budget(max_turns=UI_SPEC_MAX_TURNS, max_usd=None, max_tokens=left),
+                on_event=partial(_hear, heard, on_event),
+                on_raw=capture,
+                cancel=cancel,
+            )
+        except PolicyError as exc:  # an image changed since it was checked
+            raise PlannerError(str(exc)) from exc
+        results.append(result)
+        if result.outcome is not Outcome.COMPLETED:
+            error = f"design run ended: {result.outcome.value}"
+            error += f": {result.error}" if result.error else ""
+            if policy.images and result.outcome is Outcome.ERROR:
+                count = plural(len(policy.images), "reference image")
+                error += f" ({count} sent; the model may not support images)"
+            return finish(error)
+        # The full text: RunResult.summary keeps only its end, and Codex sends no result.
+        text = final[-1] if final else heard.message or result.summary
+        unopened = () if attached else heard.unopened(policy)
+        answer = check(text, unopened, attempt == ATTEMPTS - 1)
+        if answer.stop is not None:
+            return finish(answer.stop)
+        if any(note.shows is None for note in answer.images):
+            return finish(
+                f"the planner's model {result.model or runner.name} can't read the reference "
+                "images: choose another model for the planner, or remove the images from "
+                f"{settings.context.ui_references_dir}"
+            )
+        if not answer.errors:
+            return finish(None, answer)
+        errors = answer.errors
+    return finish("design run's UI spec is invalid: " + "; ".join(errors))
 
 
 def author_ui_spec(
@@ -335,55 +299,15 @@ def author_ui_spec(
     starts (an image that can't be sent, repo settings the backend can't override) and whatever
     ``runner.run`` raises then; everything after that is in the result."""
     policy, found = design_policy(settings, home)
-    if refused := repo_settings_refusal(runner, settings.repo_path):
-        raise PlannerError(refused)
     files = repo_files(settings)
     routes = found_routes(settings, files)
     listed = [found.route for found in routes[:MAX_ROUTES]]
     earlier = None
     if previous is not None:
         earlier = earlier_decisions(settings, previous, files, [r.route for r in routes])
-    attached = reads_with_shell(runner.name)  # Codex gets the images with the prompt
-    limit = settings.agents.budget_per_ticket
-    cap = limit.tokens if limit is not None else None
-    results: list[RunResult] = []
-    errors: tuple[str, ...] = ()
 
-    def finish(error: str | None, answer: Answer | None = None) -> UiSpecResult:
-        costs = [r.cost_micro_usd for r in results if r.cost_micro_usd is not None]
-        return UiSpecResult(
-            outcome=results[-1].outcome,
-            error=error,
-            text=answer.text if answer else None,
-            images=answer.images if answer else (),
-            changes=answer.changes if answer else (),
-            routes=answer.routes if answer else (),
-            attempts=len(results),
-            input_tokens=sum(r.input_tokens for r in results),
-            output_tokens=sum(r.output_tokens for r in results),
-            cache_read_tokens=sum(r.cache_read_tokens for r in results),
-            cost_micro_usd=sum(costs) if costs else None,
-        )
-
-    final: list[str] = []
-
-    def capture(message: dict[str, Any]) -> None:
-        if message.get("type") == "result" and isinstance(message.get("result"), str):
-            final.append(message["result"])
-        if on_raw is not None:
-            on_raw(message)
-
-    for attempt in range(ATTEMPTS):
-        used = sum(
-            weighted_tokens(r.input_tokens, r.output_tokens, r.cache_read_tokens) for r in results
-        )
-        if cap is not None and used >= cap:
-            return finish(f"design run: budget used up: {used:,} of {cap:,} weighted tokens")
-        if attempt > 0 and on_retry is not None:
-            on_retry()
-        final.clear()
-        heard = _Listener()
-        prompt = render_ui_spec_prompt(
+    def render(errors: Sequence[str]) -> str:
+        return render_ui_spec_prompt(
             task,
             template_description=template_description,
             code_map=code_map,
@@ -391,51 +315,33 @@ def author_ui_spec(
             has_images=bool(found.images),
             previous_errors=errors,
             override_dir=override_dir,
-            shell_reads=attached,
+            shell_reads=reads_with_shell(runner.name),
             ui_files=[path for path, _ in files.ui],
             routes_found=[(found.route, found.files) for found in routes],
             earlier_decisions=earlier,
             image_notes=image_notes,
             product=product,
         )
-        left = None if cap is None else cap - used
-        try:
-            result = runner.run(
-                prompt,
-                policy,
-                Budget(max_turns=UI_SPEC_MAX_TURNS, max_usd=None, max_tokens=left),
-                on_event=partial(_hear, heard, on_event),
-                on_raw=capture,
-                cancel=cancel,
-            )
-        except PolicyError as exc:  # an image changed since it was checked
-            raise PlannerError(str(exc)) from exc
-        results.append(result)
-        if result.outcome is not Outcome.COMPLETED:
-            error = f"design run ended: {result.outcome.value}"
-            error += f": {result.error}" if result.error else ""
-            if found.images and result.outcome is Outcome.ERROR:
-                count = plural(len(found.images), "reference image")
-                error += f" ({count} sent; the model may not support images)"
-            return finish(error)
-        # The full text: RunResult.summary keeps only its end, and Codex sends no result.
-        text = final[-1] if final else heard.message or result.summary
-        answer = check_answer(
+
+    def check(text: str, unopened: Sequence[str], final: bool) -> Answer:
+        return check_answer(
             text,
             found.images,
-            () if attached else heard.unopened(policy),
+            unopened,
             files=files.tracked,
             routes=listed,
             previous=previous,
-            final=attempt == ATTEMPTS - 1,
+            final=final,
         )
-        if any(note.shows is None for note in answer.images):
-            return finish(
-                f"the planner's model {result.model or runner.name} can't read the reference "
-                "images: choose another model for the planner, or remove the images from "
-                f"{settings.context.ui_references_dir}"
-            )
-        if not answer.errors:
-            return finish(None, answer)
-        errors = answer.errors
-    return finish("design run's UI spec is invalid: " + "; ".join(errors))
+
+    return run_design(
+        settings,
+        runner,
+        policy,
+        render,
+        check,
+        cancel=cancel,
+        on_raw=on_raw,
+        on_event=on_event,
+        on_retry=on_retry,
+    )

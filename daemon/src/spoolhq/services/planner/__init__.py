@@ -100,7 +100,13 @@ from spoolhq.services.planner.ui_images import (
     list_ui_images,
     remove_ui_image,
 )
-from spoolhq.services.planner.ui_screens import committed_spec, screens_for, ui_screens
+from spoolhq.services.planner.ui_present import (
+    PresentUi,
+    UiWork,
+    committed_spec,
+    present_ui,
+)
+from spoolhq.services.planner.ui_screens import screens_for, ui_screens
 from spoolhq.services.planner.ui_spec import (
     UiSpecResult,
     author_ui_spec,
@@ -141,7 +147,10 @@ __all__ = [
     "generated_at",
     "UiSpecResult",
     "check_ui",
+    "PresentUi",
+    "UiWork",
     "committed_spec",
+    "present_ui",
     "screens_for",
     "ui_screens",
     "UiSpecView",

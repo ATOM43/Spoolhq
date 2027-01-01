@@ -27,6 +27,7 @@ from spoolhq.services.planner.checks import GATE, check_problems, marker
 from spoolhq.services.planner.criteria import NO_INTERFACE, unanchored
 from spoolhq.services.planner.model import PlannedTicket, PlannerError, PlanNotes
 from spoolhq.services.planner.setup import setup_problems
+from spoolhq.services.planner.ui_present import UiWork
 from spoolhq.services.projects import Project, plan_in, run_data_dir
 from spoolhq.services.projects.yaml_io import dump, to_node
 from spoolhq.services.scheduler import (
@@ -267,6 +268,7 @@ def write_plan(
     choice: Choice | None = None,
     setup: str | None = None,
     ui_spec: bool = False,
+    ui_work: UiWork | None = None,
     unmatched: Mapping[str, Sequence[str]] | None = None,
     template_files: Mapping[str, int] | None = None,
     notes: PlanNotes | None = None,
@@ -277,7 +279,8 @@ def write_plan(
     everything else is kept, and a new ticket whose number was taken gets the next free one.
     The new hashes go to ``plan.json``, with the stack the plan waits for (``choice``) and
     the ticket that sets a new one up (``setup``), and that the plan has a UI spec
-    (``ui_spec``), and each ticket's ``allow_deletions`` that matched no file (``unmatched``),
+    (``ui_spec``; ``ui_work`` is a feature's part of it), and each ticket's
+    ``allow_deletions`` that matched no file (``unmatched``),
     the files that only the template brings (``template_files``, with their sizes), and what the
     comparison with the task found (``notes``). ``brief`` is the feature's that the plan is
     for, as the planner read it.
@@ -291,11 +294,16 @@ def write_plan(
             at = now or datetime.now(UTC)
             files = {UNMATCHED: unmatched or {}, TEMPLATE_FILES: template_files or {}}
             notes = notes or PlanNotes()
+            ui = _ui_record(ui_work) if ui_spec else None
             return _write_plan(
-                project, drafts, used, projects_dir, at, choice, setup, ui_spec, files, notes, brief
+                project, drafts, used, projects_dir, at, choice, setup, ui, files, notes, brief
             )
     except (OSError, TicketError, SchedulerError) as exc:
         raise PlannerError(f"cannot write the plan; nothing changed: {exc}") from exc
+
+
+def _ui_record(work: UiWork | None) -> dict[str, Any]:
+    return {"feature": work.record()} if work else {}
 
 
 def _notes_record(notes: PlanNotes, renamed: Mapping[str, str]) -> dict[str, object]:
@@ -332,7 +340,7 @@ def _write_plan(
     now: datetime,
     choice: Choice | None,
     setup: str | None,
-    ui_spec: bool,
+    ui_spec: dict[str, Any] | None,
     globs_and_files: Mapping[str, Mapping[str, Any]],
     notes: PlanNotes,
     brief: Brief | None,
@@ -373,9 +381,9 @@ def _write_plan(
     elif choice is not None and choice.stack is not None and setup is not None:
         record["stack"] = choice.stack.model_dump(mode="json")
         record["setup"] = renamed.get(setup, setup)
-    if ui_spec:  # a ticket that is done by now builds none of its screens
+    if ui_spec is not None:  # a ticket that is done by now builds none of its screens
         done = [ticket.id for ticket in existing.kept if ticket.meta.status == "done"]
-        record["ui_spec"] = {"done": done}
+        record["ui_spec"] = {"done": done, **ui_spec}
     if unmatched := globs_and_files[UNMATCHED]:
         record[UNMATCHED] = {renamed.get(i, i): list(globs) for i, globs in unmatched.items()}
     if globs_and_files[TEMPLATE_FILES]:

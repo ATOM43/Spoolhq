@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,15 @@ from typer.testing import CliRunner, Result
 
 from spoolhq.cli import app, feature, plan
 from spoolhq.services.agents import FakeRunner
-from tests.conftest import FakeBackend, answered, plan_transcript
+from spoolhq.services.projects import load_project, save_project
+from spoolhq.services.uispec import parse_ui_spec, split_spec
+from tests.conftest import (
+    FIXTURES_DIR,
+    FakeBackend,
+    answered,
+    commit_file,
+    plan_transcript,
+)
 from tests.repo_plan import snapshot
 from tests.services.planner.test_features import (
     TASK,
@@ -17,6 +26,9 @@ from tests.services.planner.test_features import (
     planned,
     write,
 )
+
+EXAMPLE = (FIXTURES_DIR / "uispec" / "example.md").read_text("utf-8")
+NO_IMAGE = "reference: none"
 
 pytestmark = pytest.mark.usefixtures("library")
 
@@ -94,6 +106,35 @@ def test_plan_shows_what_plan_generate_shows(
     assert spool("show", "demo", "F01").output.splitlines()[1].startswith("state: open")
     result = spool("edit", "demo", "F01", "--file", "-", text="Other.")
     assert "F01 is approved. Describe the change as a new feature" in result.output
+
+
+def test_plan_says_why_a_feature_has_no_screens(
+    library: Path,  # noqa: F811
+    projects_dir: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = load_project("demo", projects_dir=projects_dir)
+    settings.context.ui_spec = True
+    save_project(settings, projects_dir=projects_dir)
+    example = EXAMPLE.replace("reference: docs/ui/references/loans.png (current)", NO_IMAGE)
+    example = example.replace("reference: docs/ui/references/reminders.png (target)", NO_IMAGE)
+    spec = parse_ui_spec(re.sub("source: .*", "source: app.py", example)).spec
+    assert spec is not None
+    for path, text in split_spec(spec, {}).items():
+        commit_file(settings.repo_path, path, text, "spec")
+    spool("add", "demo", "--title", "Loan reminders", text=TASK.split("\n\n", 1)[1])
+    answer = answered({"tickets": [planned("T03")]}, TASK)
+    reason = "<no_screens>Only the export changes.</no_screens>"
+    files = [
+        plan_transcript(tmp_path / "a.jsonl", reason),
+        plan_transcript(tmp_path / "b.jsonl", answer),
+    ]
+    monkeypatch.setattr(plan, "make_runner", lambda _project: FakeRunner(files))
+    result = spool("plan", "demo", "F01")
+    assert result.exit_code == 0, result.output
+    assert "no screens: Only the export changes." in result.output
+    assert "None" not in result.output and "UI.md" not in result.output
 
 
 def drafts(library: Path) -> None:  # noqa: F811

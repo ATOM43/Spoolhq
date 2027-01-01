@@ -13,7 +13,7 @@ class Change:
     """A screen is gone although a source file of it is still there, and nothing says why."""
 
 
-def _covered(route: str | None, explained: Collection[str]) -> bool:
+def covered(route: str | None, explained: Collection[str]) -> bool:
     """Whether ``explained`` has ``route``; a nested one (``runs``) covers ``/p/:id/runs``."""
     if route is None:
         return False
@@ -60,7 +60,7 @@ def compare_specs(
             left = next((s.path for s in screen.sources if s.path in files), None)
             if left:
                 text += f", its source file {quote(left)} is still there"
-            missing = left is not None and not _covered(screen.route, explained)
+            missing = left is not None and not covered(screen.route, explained)
             changes.append(Change(text, missing))
             continue
         if now.route != screen.route:

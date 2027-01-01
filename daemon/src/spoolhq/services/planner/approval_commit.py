@@ -14,7 +14,12 @@ from pathlib import Path
 from spoolhq.services.git import GitError, branch_sha
 from spoolhq.services.planner.model import PlannerError
 from spoolhq.services.planner.store import WaitingStack
-from spoolhq.services.planner.ui_commit import commit_new_images, record_committed, spec_changes
+from spoolhq.services.planner.ui_commit import (
+    UiCheck,
+    commit_new_images,
+    record_committed,
+    spec_changes,
+)
 from spoolhq.services.projects import (
     Plan,
     Project,
@@ -39,7 +44,6 @@ from spoolhq.services.tickets import (
     render_approved,
     write_states,
 )
-from spoolhq.services.uispec import UiSpec
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +67,7 @@ def approve_in_repository(
     settings: Project,
     drafts: Sequence[Ticket],
     waiting: WaitingStack | None,
-    ui: UiSpec | None,
+    ui: UiCheck,
     projects_dir: Path,
     report: Callable[[str], None],
 ) -> None:
@@ -88,7 +92,7 @@ def approve_in_repository(
     states = {t.id: TicketState(status="ready", tracker_ref=t.meta.tracker_ref) for t in drafts}
     message = f"docs: approve {id_ranges([ticket.id for ticket in drafts])}"
     message += f" for {', '.join(features)}" if features else ""
-    images = ui is not None and commit_new_images(settings, report)
+    images = ui.spec is not None and commit_new_images(settings, report)
     try:
         with apply_stack(waiting.stack, projects_dir=projects_dir) if waiting else nullcontext():
             take_back = write_states(workspace, states)
@@ -100,7 +104,7 @@ def approve_in_repository(
                     message,
                     remote=settings.git.remote,
                     check=check,
-                    also=lambda: spec_changes(settings, ui) if ui is not None else {},
+                    also=lambda: spec_changes(settings, ui),
                 )
             except BaseException:
                 take_back()
@@ -110,7 +114,7 @@ def approve_in_repository(
         raise PlannerError(f"{exc}{done}") from exc
     if sha is not None:
         report(f"committed the plan ({sha[:7]})")
-    _clean_up(settings, workspace, ui=ui is not None)
+    _clean_up(settings, workspace, ui=ui.spec is not None)
 
 
 def finish_approval(settings: Project, projects_dir: Path) -> tuple[str, ...]:

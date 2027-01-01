@@ -35,7 +35,8 @@ from spoolhq.services.git import (
     commit_on,
 )
 from spoolhq.services.planner.model import PlannerError, one_line
-from spoolhq.services.planner.ui_spec import MAX_SHOWS, reference_files
+from spoolhq.services.planner.ui_answer import MAX_SHOWS
+from spoolhq.services.planner.ui_spec import reference_files
 from spoolhq.services.projects import Project, edit_lock
 from spoolhq.services.projects.yaml_io import write_atomic
 

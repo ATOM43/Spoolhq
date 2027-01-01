@@ -1,0 +1,153 @@
+{#- What the prompts of the design run share: `ui-spec.md.j2` for a whole plan and
+    `ui_changes.md.j2` for one feature. "format" is copied from docs/ui-spec.md (a test
+    compares). -#}
+{% macro reading(shell_reads) %}
+{%- if shell_reads %} You read files by running read-only shell commands such as `cat`, `sed -n`, `rg` and `ls` in your working directory; nothing you run can change a file. Don't run the project's commands (tests, lint, builds).
+{%- else %} You can read files (Read, Glob, Grep), but you cannot change them or run commands.
+{%- endif %}{% endmacro %}
+{% macro screen_rules() %}
+- New screens use the shell, the tokens and the components that are there, by their names in the code. Name a new shared component only when none of them fits, and say why.
+- When the code has a UI, every `new` screen says with `from` which screen leads to it, and that screen's text (or the shell's) says how: which link, button or entry.
+- A task that only fixes or adjusts what is there adds no screen. The affected screen is `changed`: `### Today` says how it works now, `### Change` says what changes and that everything else on the screen stays as it is.{% endmacro %}
+{% macro image_rules() %}
+- Look at every reference image. Describe it by what is visible in it, not by its file name or by what the task leads you to expect, and map it to the screen it shows with that screen's `reference` lines. One screen can have several images. An image of the app as it is now gets `(current)`, a design to build gets `(target)`. When the task doesn't say which one an image is, compare it with the code. If you still can't tell, call it `(current)` and write that under `## Assumptions`. If you can't see an image, say so with `"shows": null`; never guess what it shows.
+- Take the layout from the images, and the content from the task. The shell and the components come from the code, or from the images when the code has none. An image may show another product: a label, field or action in it that the task doesn't call for stays out of the spec.
+- A screen without an image gets `reference: none`. Describe it from the shell, the components and the screens that have an image. Don't invent another layout for it.{% endmacro %}
+{% macro word_rules() %}
+- Go through the task sentence by sentence and find what it leaves open: whatever a builder would still have to guess, such as which options a choice offers and which one is the default, the order of a list, or what happens after an action. For each, choose the simplest answer, write it into the screen, and list it under `## Assumptions`, one line each, starting with `- `: what was open, and what you chose. With nothing open, write `None.` The section is always there, except with `## No UI`.
+- Give concrete words: the labels, the columns, the empty, loading and error states, and where each action leads. No general phrases such as "clean and modern".{% endmacro %}
+{% macro previous(previous_errors) %}
+{% if previous_errors %}
+
+## Your previous answer was invalid:
+
+{% for error in previous_errors %}
+- {{ error }}
+{% endfor %}
+
+Answer again from scratch, following the format and the output rules exactly.
+{% endif %}{% endmacro %}
+{% macro format() %}
+The example is about another project: take its form, never its content.
+
+```markdown
+# UI spec
+
+## Shell
+status: changed
+source: frontend/src/app/AppShell.tsx
+
+### Today
+Header with the library's name, a branch selector and a search field.
+Left navigation: Loans, Readers.
+
+### Change
+Left navigation: a new entry, Reminders, after Readers.
+
+## Tokens
+Spacing in steps of 4 px. Text 14 px. Red only for overdue loans.
+
+## Components
+Button, Field, Panel, DataTable, DueBadge, MonthCalendar.
+
+## Flows
+Overdue loan -> Send reminder -> Reminders. A reminder links back to its loan.
+
+## Assumptions
+- Only one branch is open at a time.
+
+## Screen: loans
+route: /loans
+status: changed
+source: frontend/src/pages/loans/ui/LoansPage.tsx
+reference: docs/ui/references/loans.png (current)
+
+### Today
+A table of loans with their due dates.
+
+### Change
+An overdue loan gets a Send reminder button.
+
+## Screen: readers
+route: /readers
+status: existing
+source: frontend/src/pages/readers/ui/ReadersPage.tsx
+reference: none
+
+## Screen: reminders
+route: /reminders
+status: new
+from: loans
+reference: docs/ui/references/reminders.png (target)
+
+A DataTable of reminders: book, reader, date sent, state. The empty state says how to send one.
+```
+
+A task without a UI has only this, and nothing else:
+
+```markdown
+# UI spec
+
+## No UI
+The task is a command-line tool.
+```
+
+### Sections
+
+A section starts at a line `## <name>` outside a fenced code block and runs to the next one. `###` and deeper headings belong to the section's text. As in Markdown, up to three spaces may stand before a heading or a fence.
+
+| Section | Rules |
+| --- | --- |
+| `Shell` | Required, with the [fields of the shell](#fields-of-the-shell) |
+| `Tokens`, `Components`, `Flows` | A note when missing |
+| `Assumptions` | Optional |
+| `Screen: <id>` | One per screen. The id is lower-case letters, digits and hyphens, doesn't start with a hyphen, has at most 40 characters and is unique |
+| `No UI` | The reason why the task has no UI; can't stand next to any other section |
+
+Names are matched without regard to case, and each section stands at most once. Any other `##` section is an error. Only a title (`# UI spec`) belongs before the first section: no ticket gets any other text there.
+
+### Fields of the shell
+
+`status` and `source`, written like a screen's fields and with the same rules for paths. No other field is allowed there.
+
+| `status` | `source` | Text |
+| --- | --- | --- |
+| `existing` | at least one | what is there today |
+| `changed` | at least one | `### Today` and `### Change`, both filled |
+| `new` | not allowed | required |
+
+`status` is required and stands once.
+
+### Fields of a screen
+
+`key: value` lines directly under the heading, up to the first blank line. Keys are matched without regard to case.
+
+| Field | How often | Value |
+| --- | --- | --- |
+| `route` | once | a path starting with `/` without spaces (`/projects/:id`), or `none` for a dialog or a desktop view |
+| `status` | once | `existing`, `changed` or `new` |
+| `reference` | once or more | a repo-relative path, optionally followed by ` (current)` or ` (target)`; or `none`, alone |
+| `from` | any number, see below | the id of another screen, which leads to this one |
+| `source` | any number | a repo-relative source file |
+
+Paths use `/`, are not absolute, and have no `..`, no backslash and no control or invisible characters.
+
+| Status | `source` | Reference mark | Text |
+| --- | --- | --- | --- |
+| `existing` | at least one | `(current)` required | optional |
+| `changed` | at least one | `(current)` or `(target)` required | `### Today` and `### Change`, both filled |
+| `new` | not allowed | none or `(target)`; none means target | required |
+
+`reference: none` needs no mark, whatever the status.
+
+If the file has an `existing` or `changed` screen, every `new` screen must be reachable from one of them by following `from` lines, directly or through other new screens. In a file where every screen is new, `from` is optional.
+
+### Limits
+
+Counted in characters, with the headings; a Windows line ending counts as one.
+
+- All shared sections together (or `No UI`): 6,000
+- Each screen: 5,000
+- Screens: 60
+
+In a field block longer than its section may be, unknown fields and lines that aren't fields are listed only up to that limit; the section is too long anyway.{% endmacro %}

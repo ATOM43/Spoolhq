@@ -10,7 +10,7 @@ from collections.abc import Mapping
 
 from spoolhq.services.uispec.model import Screen, UiSpec
 from spoolhq.services.uispec.scan import scan
-from spoolhq.services.uispec.select import joined, shared_text
+from spoolhq.services.uispec.select import joined, same_text, shared_text
 
 SPEC_FILE = "docs/ui/spec.md"
 SCREENS_DIR = "docs/ui/screens"
@@ -63,6 +63,16 @@ def split_spec(spec: UiSpec, before: Mapping[str, str]) -> dict[str, str]:
         path = screen_file(screen.id)
         files[path] = f"{FIRST_LINE}\n\n{_screen_section(screen, before.get(path))}"
     return files
+
+
+def keep_unchanged(files: Mapping[str, str], before: Mapping[str, str]) -> dict[str, str]:
+    """``files``, each as it is in ``before`` when its sections say the same there."""
+    return {
+        path: before[path]
+        if path in before and same_text(_sections(before[path]), _sections(text))
+        else text
+        for path, text in files.items()
+    }
 
 
 def join_spec(files: Mapping[str, str]) -> str:

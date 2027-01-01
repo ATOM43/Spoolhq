@@ -22,7 +22,7 @@ from spoolhq.services.planner.store import (
     template_files,
     waiting_stack,
 )
-from spoolhq.services.planner.ui_commit import UiCommit, check_ui
+from spoolhq.services.planner.ui_commit import UiCommit, check_ui, drafted_with_ui
 from spoolhq.services.planner.ui_spec_view import ui_spec_warning
 from spoolhq.services.projects import Project, load_project, run_data_dir
 from spoolhq.services.scheduler import InputProblem, PlanProblem, input_problems
@@ -113,6 +113,9 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
     problems += ui.problems
     if waiting is not None and waiting.problem:
         problems.append(PlanProblem("stack_changed", (), waiting.problem))
+    feature = next((t.meta.feature for t in drafts if t.meta.feature), None)
+    # A feature that changes no screen has nothing to do with the ``UI.md`` that lies there.
+    with_ui = feature is None or drafted_with_ui(workspace, drafts) is not None
     return PlanOverview(
         state=state,
         generated_at=generated_at(workspace),
@@ -123,7 +126,7 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
             *criteria_warnings(listing.tickets),
             *interface_warnings(listing.tickets),
             *unvalidated_warning(listing.tickets),
-            *(ui_spec_warning(settings, workspace) if drafts else ()),
+            *(ui_spec_warning(settings, workspace) if drafts and with_ui else ()),
             *ui.warnings,
             *draft_warnings(
                 listing.tickets, workspace, waiting.setup if waiting else None, settings.commands
@@ -135,5 +138,5 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
         missing_inputs=missing_inputs(drafts, settings, workspace, template=waiting is not None),
         not_built=not_built(listing.tickets, workspace),
         understood=understood(listing.tickets, workspace),
-        feature=next((t.meta.feature for t in drafts if t.meta.feature), None),
+        feature=feature,
     )

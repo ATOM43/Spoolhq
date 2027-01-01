@@ -357,7 +357,8 @@ def generate(project: str, description: str | None = None, feature: str | None =
             fail(f"error: {step.error}")
         if step.summary is not None:
             typer.echo(step.summary)
-            typer.echo(f"  {step.path}")
+            if step.path is not None:
+                typer.echo(f"  {step.path}")
         for note in step.notes:
             typer.echo(f"note: {note}")
         result = generate_plan(
@@ -368,6 +369,7 @@ def generate(project: str, description: str | None = None, feature: str | None =
             template_description=description,
             cancel=threading.Event(),
             ui_spec=step.text,
+            ui_work=step.work,
             stack=stack,
             feature=feature,
         )

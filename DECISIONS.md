@@ -988,3 +988,11 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 982 · A planner writes only for the brief it read, by file name · docs/decisions/projects-tickets.md
 983 · A backup that can't be removed doesn't undo a change · docs/decisions/projects-tickets.md
 984 · A feature whose brief is gone stays listed, by its draft tickets · docs/decisions/projects-tickets.md
+985 · A feature's design run answers with sections, and code puts them in · docs/decisions/projects-tickets.md
+986 · In the committed spec no screen needs a way in, and in a feature's only its own · docs/decisions/projects-tickets.md
+987 · A gone screen takes the `from` lines that name it along · docs/decisions/projects-tickets.md
+988 · A missing reference image and a shell count as "write again" too · docs/decisions/projects-tickets.md
+989 · An edited draft of another plan stops a feature's design run · docs/decisions/projects-tickets.md
+990 · An edited draft is not used when the approved spec changed after it · docs/decisions/projects-tickets.md
+991 · The answer "no screens" isn't kept · docs/decisions/projects-tickets.md
+992 · The two design prompts share macros, not a base template · docs/decisions/projects-tickets.md

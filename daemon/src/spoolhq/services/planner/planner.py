@@ -47,6 +47,7 @@ from spoolhq.services.planner.store import (
 )
 from spoolhq.services.planner.task_checks import Task
 from spoolhq.services.planner.task_parts import split_task
+from spoolhq.services.planner.ui_present import UiWork, own_ids
 from spoolhq.services.planner.validate import CheckedPlan, check_plan, parse_plan
 from spoolhq.services.projects import (
     NO_TEST_COMMAND,
@@ -109,6 +110,7 @@ def generate_plan(
     cancel: threading.Event,
     code_map: str | None = None,
     ui_spec: str | None = None,
+    ui_work: UiWork | None = None,
     stack: PlannedStack | None = None,
     feature: str | None = None,
 ) -> PlanResult:
@@ -119,7 +121,8 @@ def generate_plan(
     the workspace's ``TEMPLATE.md`` is used, if there is one. ``code_map`` is the code
     graph's summary, cut to ``context.code_map_chars``; the evidence inventory
     (``collect_evidence``) is cut to ``context.evidence_chars``. ``ui_spec`` is the checked
-    UI spec the plan must follow, None without a UI. With a ``stack`` that approval will
+    UI spec the plan must follow, None without a UI, and ``ui_work`` a feature's part of it: only
+    that has work for a ticket. With a ``stack`` that approval will
     apply, its settings and description count instead of the project's; a new stack's first
     ticket must set the project up. ``on_retry`` is
     called before an invalid answer is asked again. The tickets are written against what is
@@ -158,7 +161,7 @@ def generate_plan(
         + len(product or "")
         + (min(len(code_map), context.code_map_chars) if code_map else 0)
     )
-    used += len(ui_spec_block(ui_spec)["text"] or "") if ui_spec else 0
+    used += len(ui_spec_block(ui_spec, ui_work)["text"] or "") if ui_spec else 0
     evidence_chars = max(0, min(context.evidence_chars, context.max_chars - used))
     shown = sample_data(settings, spec).files if evidence_chars else {}
     task = Task(spec, split_task(spec), shown)
@@ -202,6 +205,7 @@ def generate_plan(
             choice=stack.choice if stack else None,
             setup=checked.setup,
             ui_spec=spec_parts is not None,
+            ui_work=ui_work,
             unmatched=checked.unmatched,
             template_files=added,
             notes=checked.notes,
@@ -228,7 +232,9 @@ def generate_plan(
     new_stack = stack.choice.stack if stack else None
     kept_setup = _kept_setup(project, projects_dir, existing) if new_stack else None
     gates, notes = declared_gates(settings), notes_home(FolderFiles(settings.repo_path))
-    spec_parts = parse_ui_spec(ui_spec).spec if ui_spec else None
+    spec_parts = parse_ui_spec(ui_spec, reachable=own_ids(ui_work)).spec if ui_spec else None
+    if spec_parts and ui_work:
+        spec_parts = ui_work.narrow(spec_parts)
     commands = declared_commands(settings.commands)
     usable: CheckedPlan | None = None  # the first answer, when it only has things to ask about
     with planner_files(settings, stack) as files:
@@ -268,6 +274,7 @@ def generate_plan(
                 shell_reads=reads_with_shell(runner.name),
                 home=notes,
                 ui_spec=ui_spec,
+                ui_work=ui_work,
                 template_pending=stack is not None,
                 new_stack=describe_new_stack(new_stack, settings.commands) if new_stack else None,
                 setup_ticket=kept_setup,

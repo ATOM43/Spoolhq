@@ -9,10 +9,12 @@ from typing import get_args
 from spoolhq.services.planner.model import PlannerError, one_line
 from spoolhq.services.planner.ui_claims import (
     UI_SPEC_FILE,
+    read_record,
     recorded_changes,
     repo_files,
     route_problems,
 )
+from spoolhq.services.planner.ui_present import UiWork, own_ids, own_part, read_work, with_edits
 from spoolhq.services.planner.ui_spec import References, plural, reference_files
 from spoolhq.services.projects import Project
 from spoolhq.services.scheduler import PlanProblem
@@ -39,13 +41,20 @@ def assumption_count(spec: UiSpec) -> int:
     return len(lines)
 
 
-def _to_check(spec: UiSpec, found: References, changes: int, routes: int) -> list[str]:
+def _to_check(
+    spec: UiSpec, found: References, changes: int, routes: int, work: UiWork | None
+) -> list[str]:
     """The non-zero counts of what the user should look at."""
     unused = [p for p in check_references(spec, found.images) if p.code == "unused-image"]
-    without = sum(not s.references for s in spec.screens if s.status != "existing")
+    screens = own_part(spec, work).screens
+    without = sum(not s.references for s in screens if s.status != "existing")
+    feature = work is not None and work.screens is not None
     counts = [
         (without, f"{without} without an image"),
-        (n := assumption_count(spec), plural(n, "assumption")),
+        (
+            n := work.assumptions if work and feature else assumption_count(spec),
+            plural(n, "assumption"),
+        ),
         (len(unused), plural(len(unused), "unused image")),
         (len(found.skipped), plural(len(found.skipped), "skipped file")),
         (changes, f"{plural(changes, 'change')} since the last spec"),
@@ -54,11 +63,38 @@ def _to_check(spec: UiSpec, found: References, changes: int, routes: int) -> lis
     return [text for count, text in counts if count]
 
 
-def describe_ui_spec(spec: UiSpec, found: References, changes: int = 0, routes: int = 0) -> str:
+def _feature_line(spec: UiSpec, work: UiWork) -> str:
+    """``UI spec: 1 screen changed, 1 new, 14 unchanged``, and the shell when it changes."""
+    own = own_part(spec, work).screens
+    by_status = Counter(screen.status for screen in own)
+    counts = [
+        (by_status["changed"], "changed"),
+        (by_status["new"], "new"),
+        (by_status["existing"], "written again"),
+        (len(work.gone), "gone"),
+        (len(spec.screens) - len(own), "unchanged"),
+    ]
+    (first, what), *rest = [found for found in counts if found[0]] or [(0, "changed")]
+    parts = [f"{plural(first, 'screen')} {what}", *(f"{count} {word}" for count, word in rest)]
+    if work.shell and spec.shell is not None:
+        parts.append(f"shell {'written again' if spec.shell.status == 'existing' else 'changed'}")
+    return f"UI spec: {', '.join(parts)}"
+
+
+def describe_ui_spec(
+    spec: UiSpec,
+    found: References,
+    changes: int = 0,
+    routes: int = 0,
+    work: UiWork | None = None,
+) -> str:
     """``UI spec: 5 screens (4 existing, 1 new), 1 without an image, 3 assumptions`` or
     ``no UI: <reason>``. ``changes`` counts what changed since the last spec,
-    ``routes`` the routes that weren't found."""
-    if spec.no_ui is None:
+    ``routes`` the routes that weren't found. Of a feature's spec only its own part,
+    ``work``, is counted."""
+    if work is not None and work.screens is not None:
+        first = _feature_line(spec, work)
+    elif spec.no_ui is None:
         first = f"UI spec: {plural(len(spec.screens), 'screen')}"
         by_status = Counter(screen.status for screen in spec.screens)
         if by_status:
@@ -68,7 +104,7 @@ def describe_ui_spec(spec: UiSpec, found: References, changes: int = 0, routes: 
         reason = one_line(spec.no_ui)
         cut = reason[: MAX_REASON - 1] + "…" if len(reason) > MAX_REASON else reason
         first = f"no UI: {cut}"
-    return ", ".join([first, *_to_check(spec, found, changes, routes)])
+    return ", ".join([first, *_to_check(spec, found, changes, routes, work)])
 
 
 def ui_spec_warning(settings: Project, workspace: Path) -> list[PlanProblem]:
@@ -78,17 +114,19 @@ def ui_spec_warning(settings: Project, workspace: Path) -> list[PlanProblem]:
         return []
     try:
         data = path.read_bytes()
-        spec = parse_ui_spec(data.decode("utf-8")).spec
+        work = read_work(read_record(workspace))
+        spec = parse_ui_spec(data.decode("utf-8"), reachable=own_ids(work)).spec
         if spec is None:
             return []
+        work = with_edits(settings, work, spec)
         found = reference_files(settings)
-        routes = len(route_problems(settings, spec, repo_files(settings)))
+        routes = len(route_problems(settings, own_part(spec, work), repo_files(settings)))
     except (OSError, UnicodeDecodeError, PlannerError):
         return []
     changes = len(recorded_changes(workspace, data))
-    if not _to_check(spec, found, changes, routes):
+    if not _to_check(spec, found, changes, routes, work):
         return []
-    summary = describe_ui_spec(spec, found, changes, routes)
+    summary = describe_ui_spec(spec, found, changes, routes, work)
     return [PlanProblem("ui_spec", (), f"{summary}. Check {path}")]
 
 
@@ -129,7 +167,8 @@ def read_ui_spec(settings: Project, workspace: Path) -> UiSpecView | None:
     text = data.decode("utf-8", "replace").replace("\r\n", "\n")  # saved on Windows
     if not text.strip():
         return None
-    parsed = parse_ui_spec(text)
+    work = read_work(read_record(workspace))
+    parsed = parse_ui_spec(text, reachable=own_ids(work))
     if parsed.spec is None:
         errors = tuple(p for p in parsed.problems if p.level == "error")
         return UiSpecView(path, None, None, text, errors)
@@ -137,11 +176,13 @@ def read_ui_spec(settings: Project, workspace: Path) -> UiSpecView | None:
         found, files = reference_files(settings), repo_files(settings)
     except OSError as exc:
         raise PlannerError(f"cannot check {path}: {exc}") from exc
-    routes = len(route_problems(settings, parsed.spec, files))
+    work = with_edits(settings, work, parsed.spec)
+    routes = len(route_problems(settings, own_part(parsed.spec, work), files))
     problems = [
         *check_references(parsed.spec, found.images),
         *check_sources(parsed.spec, files.tracked),
     ]
-    summary = describe_ui_spec(parsed.spec, found, len(recorded_changes(workspace, data)), routes)
+    changes = len(recorded_changes(workspace, data))
+    summary = describe_ui_spec(parsed.spec, found, changes, routes, work)
     errors = tuple(sorted((p for p in problems if p.level == "error"), key=lambda p: p.line))
     return UiSpecView(path, summary, parsed.spec, None, errors)
