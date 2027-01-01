@@ -322,6 +322,7 @@ def test_an_approved_draft_that_is_no_text_stays(library: Library) -> None:  # n
 def test_a_link_is_not_followed(library: Library, name: str) -> None:  # noqa: F811
     library.plan(ANSWER)
     path, outside = library.workspace / name, library.tmp / "outside"
+    library.registry.close()  # Windows renames no folder with an open file in it
     path.rename(outside)
     try:
         path.symlink_to(outside, target_is_directory=outside.is_dir())

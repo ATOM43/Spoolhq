@@ -202,7 +202,7 @@ def test_a_missing_program(
     assert setup_refusal(project) == "This stack needs just and uv, which aren't installed"
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="needs symlink rights")
+@pytest.mark.usefixtures("symlinks")
 def test_a_link_is_no_manifest(project: Project, git_repo: Path, tmp_path: Path) -> None:
     (tmp_path / "secret").write_text("{", encoding="utf-8")
     (git_repo / "package.json").symlink_to(tmp_path / "secret")

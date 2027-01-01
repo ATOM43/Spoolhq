@@ -460,3 +460,11 @@ A follow-up to [T95](T95-the-automatic-block-resolver.md).
 ## The night of T141 on macOS and Windows (2027-01-01)
 
 - **Result.** "Other systems" run 53122059727 tested `e7851a7` (T141, with T160, T162 and T163): macOS and Windows are green, daemon tests, Rust, templates and packages. The port fix after T140 holds, which only macOS could show.
+
+## The night of T145's plan on macOS and Windows (2027-01-01)
+
+- **Result.** "Other systems" run 53191474689 tested `b4312df` (with T167, T169 and T171). macOS, Rust, templates and packages are green. The Windows daemon tests had 2 failures among 6,513, and 2 skips that no list names. All four are in the tests; no product fault was found.
+- **Read-only files.** `test_a_fresh_clone_plans_like_the_first_machine` deleted a repository with `shutil.rmtree`, which stops at git's read-only files there. It now uses `remove_path`, as SpoolHQ does.
+- **An open file.** `test_a_link_is_not_followed[.spoolhq]` renamed the folder that holds the run log, which Windows refuses while the log is open. The test closes it first. The cause is inferred from the message, not seen on Windows.
+- **Skips.** `test_a_link_is_no_manifest` now skips only where no link can be made. `test_text_of_the_repository_is_data` needs a file name that Windows doesn't allow, and is in the list.
+- Only Windows can confirm these, in the next night.

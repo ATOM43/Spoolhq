@@ -1,7 +1,6 @@
 """A feature's design run, its plan and its approval, from the approved spec on ``main``."""
 
 import json
-import shutil
 from collections.abc import Callable, Iterator
 from datetime import date
 from pathlib import Path
@@ -10,6 +9,7 @@ from typing import Any
 import pytest
 
 from spoolhq.services.agents import FakeRunner
+from spoolhq.services.git import remove_path
 from spoolhq.services.planner import (
     PlannerError,
     PlanOverview,
@@ -410,7 +410,7 @@ def test_a_fresh_clone_plans_like_the_first_machine(library: Library) -> None:
     (library.workspace / RECORD_FILE).unlink()
     clone = library.tmp / "clone"
     run_git(library.tmp, "clone", "--quiet", str(library.repo), str(clone))
-    shutil.rmtree(library.repo)
+    remove_path(library.repo)  # git's files are read-only, which stops rmtree on Windows
     clone.rename(library.repo)
 
     second, run = library.plan(ANSWER)
