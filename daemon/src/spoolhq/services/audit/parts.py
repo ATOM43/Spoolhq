@@ -15,6 +15,7 @@ from spoolhq.services.audit.cycles import measure_cycles
 from spoolhq.services.audit.files import measure_files
 from spoolhq.services.audit.look import Failed, Look, Measured, NotMeasured, Stopped
 from spoolhq.services.audit.model import PARTS, Finding, Part, PartName, Report, in_order
+from spoolhq.services.audit.reading import carried, measure_read
 from spoolhq.services.audit.secrets import measure_secrets
 from spoolhq.services.gates import SandboxError, redact
 from spoolhq.services.git import GitError
@@ -31,6 +32,7 @@ MEASURES: dict[PartName, Callable[[Look], Measured]] = {
     "lint": measure_lint,
     "tests": measure_tests,
     "coverage": measure_coverage,
+    "read": measure_read,
 }
 
 
@@ -60,16 +62,17 @@ def audit(
 ) -> Report:
     """Measure every part; ``on_part`` hears of each before it (None) and after it. It
     has no number yet. Raises Stopped on a cancel."""
-    findings: list[Finding] = []
     started_at = now()
     for name in PARTS:
         look.check_cancel()
         on_part(name, None)
         part, found = _measure(look, name)
         look.done[name] = part
-        findings += found
+        look.found += found
         on_part(name, part)
-    kept, left_out = in_order(findings)
+    if look.done["read"].state != "measured":
+        look.found += carried(look).values()
+    kept, left_out = in_order(look.found)
     report = Report(
         number=0,
         commit=look.commit,
@@ -78,6 +81,8 @@ def audit(
         parts=list(look.done.values()),
         findings=kept,
         left_out=left_out,
+        target=look.target or (look.before.target if look.before else None),
+        wish=look.reading.wish if look.reading else None,
     )
     return _clean(look, report)
 

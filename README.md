@@ -92,11 +92,13 @@ uv run --directory daemon spool bug add my-app --title "Lost card" --happened "C
 uv run --directory daemon spool bug plan my-app B01
 ```
 
-What is wrong with the code, as far as code can measure it: sizes, secrets, import cycles, the project's own commands. No agent is asked and nothing is changed ([how](docs/audit.md)):
+What is wrong with the code: first code measures sizes, secrets, import cycles and the project's own commands, then an agent reads the worst files and proposes the structure to aim for. Nothing is changed, and you decide what counts ([how](docs/audit.md)):
 
 ```sh
-uv run --directory daemon spool audit run my-app
+uv run --directory daemon spool audit run my-app [--measure-only]
 uv run --directory daemon spool audit show my-app --all
+uv run --directory daemon spool audit leave-out my-app 3c971ebaf176
+uv run --directory daemon spool audit target my-app --confirm
 ```
 
 Tickets are markdown files in the workspace's `tickets/` folder; you can also write them by hand ([format](docs/ticket-format.md), [plan rules](docs/scheduler.md)):

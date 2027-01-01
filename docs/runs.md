@@ -6,7 +6,7 @@ The code is `services/runs/`: the database in `db.py`, `RunLog` in `log.py`, the
 
 ## Runs and attempts
 
-A **run** is one execution of the loop for one ticket, from being picked until it ends. Its `kind` is `ticket`; a run of kind `plan` is the [planner](planner.md) generating a project's plan (`start_plan_run()`): its ticket id is `plan`, its one attempt has kind `plan` and its folder is `runs/plan/<NNN>/`. A run of kind `draft` is the planner [drafting tickets](planner.md#drafting-tickets) from a request (`start_plan_run(RunKind.DRAFT)`), the same way with ticket id `draft` and `runs/draft/<NNN>/`. The run loop's resume skips both. A run of kind `audit` is an [audit](audit.md): ticket id `audit`, `runs/audit/<NNN>/`, one step per part and no tokens.
+A **run** is one execution of the loop for one ticket, from being picked until it ends. Its `kind` is `ticket`; a run of kind `plan` is the [planner](planner.md) generating a project's plan (`start_plan_run()`): its ticket id is `plan`, its one attempt has kind `plan` and its folder is `runs/plan/<NNN>/`. A run of kind `draft` is the planner [drafting tickets](planner.md#drafting-tickets) from a request (`start_plan_run(RunKind.DRAFT)`), the same way with ticket id `draft` and `runs/draft/<NNN>/`. The run loop's resume skips both. A run of kind `audit` is an [audit](audit.md): ticket id `audit`, `runs/audit/<NNN>/`, one step per part, the tokens of the agent that reads in the last one, and no transcript.
 
 | Status | Meaning |
 | --- | --- |

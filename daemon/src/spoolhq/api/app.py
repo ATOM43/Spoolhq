@@ -203,6 +203,7 @@ def create_app(
                 projects_dir=settings.projects_dir,
                 worktrees_dir=settings.worktrees_dir,
                 home=home_dir(),
+                runner=(agents.planner or agents.implementer) if agents else None,
             )
             try:
                 yield

@@ -88,6 +88,7 @@ def measure_cycles(look: Look) -> Measured:
     except NoCodeMap as exc:
         raise NotMeasured(str(exc)) from exc
     edges = {(a, b) for a, b in found if a in own and b in own}
+    look.edges = edges
     findings = []
     for group in groups(edges):
         look.check_cancel()

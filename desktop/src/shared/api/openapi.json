@@ -908,7 +908,7 @@
     "/api/projects/{name}/audit": {
       "get": {
         "summary": "Get Audit",
-        "description": "The job, and the last report with what changed since the one before.",
+        "description": "The job, the last report with what changed since the one before, and what the user\ndecided, whose ETag this is.",
         "operationId": "get_audit_api_projects__name__audit_get",
         "security": [
           {
@@ -954,7 +954,7 @@
       },
       "post": {
         "summary": "Start Audit",
-        "description": "Start measuring the last commit of the default branch in a temporary copy; 409 with the\nreason while something else works on the project.",
+        "description": "Start looking at the last commit of the default branch in a temporary copy: code measures,\nthen the planner's agent reads; 409 with the reason while something else works on the\nproject.",
         "operationId": "start_audit_api_projects__name__audit_post",
         "security": [
           {
@@ -975,6 +975,23 @@
             "description": "Project name."
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/StartAudit"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "description": "Successful Response",
@@ -1030,6 +1047,82 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AuditJobView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{name}/audit/choice": {
+      "put": {
+        "summary": "Put Choice",
+        "description": "Keep what the user decided: the findings to leave out, by id, and the structure to aim for.\n``confirmed`` without a ``target`` takes the last report's. 409 for an unknown finding.",
+        "operationId": "put_choice_api_projects__name__audit_choice_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          },
+          {
+            "name": "if-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The ETag from the last GET.",
+              "title": "If-Match"
+            },
+            "description": "The ETag from the last GET."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Choice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Choice"
                 }
               }
             }
@@ -6367,7 +6460,8 @@
               "install",
               "lint",
               "tests",
-              "coverage"
+              "coverage",
+              "read"
             ],
             "title": "Step"
           },
@@ -6428,13 +6522,36 @@
                 "type": "null"
               }
             ]
+          },
+          "choice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Choice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "choice_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Choice Error"
           }
         },
         "type": "object",
         "required": [
           "job",
           "report",
-          "comparison"
+          "comparison",
+          "choice",
+          "choice_error"
         ],
         "title": "AuditView"
       },
@@ -6642,6 +6759,36 @@
           "output"
         ],
         "title": "CheckedCommand"
+      },
+      "Choice": {
+        "properties": {
+          "leave_out": {
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{12}$"
+            },
+            "type": "array",
+            "title": "Leave Out"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Target"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confirmed": {
+            "type": "boolean",
+            "title": "Confirmed",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Choice"
       },
       "ClaimView": {
         "properties": {
@@ -8911,16 +9058,30 @@
             "title": "Id"
           },
           "kind": {
-            "type": "string",
-            "enum": [
-              "secret",
-              "install",
-              "test",
-              "no_tests",
-              "cycle",
-              "long_file",
-              "maybe_secret",
-              "lint"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "secret",
+                  "install",
+                  "test",
+                  "no_tests",
+                  "cycle",
+                  "long_file",
+                  "maybe_secret",
+                  "lint"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "security",
+                  "layers",
+                  "duplicate",
+                  "dead_code",
+                  "error_handling"
+                ]
+              }
             ],
             "title": "Kind"
           },
@@ -8960,7 +9121,10 @@
           },
           "source": {
             "type": "string",
-            "const": "measured",
+            "enum": [
+              "measured",
+              "read"
+            ],
             "title": "Source",
             "default": "measured"
           },
@@ -8979,6 +9143,46 @@
             "type": "array",
             "title": "Cycle",
             "default": []
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/Place"
+            },
+            "type": "array",
+            "title": "Places",
+            "default": []
+          },
+          "looked_at": {
+            "type": "boolean",
+            "title": "Looked At",
+            "default": true
           }
         },
         "type": "object",
@@ -10271,7 +10475,8 @@
               "install",
               "lint",
               "tests",
-              "coverage"
+              "coverage",
+              "read"
             ],
             "title": "Part"
           },
@@ -10328,7 +10533,8 @@
               "install",
               "lint",
               "tests",
-              "coverage"
+              "coverage",
+              "read"
             ],
             "title": "Name"
           },
@@ -10415,6 +10621,29 @@
           "text"
         ],
         "title": "PhaseLine"
+      },
+      "Place": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "title": "File"
+          },
+          "line": {
+            "type": "integer",
+            "title": "Line"
+          },
+          "quote": {
+            "type": "string",
+            "title": "Quote"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "line",
+          "quote"
+        ],
+        "title": "Place"
       },
       "PlanApproved": {
         "properties": {
@@ -11664,20 +11893,29 @@
               },
               "type": "array"
             },
-            "propertyNames": {
-              "enum": [
-                "secret",
-                "install",
-                "test",
-                "no_tests",
-                "cycle",
-                "long_file",
-                "maybe_secret",
-                "lint"
-              ]
-            },
             "type": "object",
             "title": "Left Out"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Target"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wish": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wish"
           }
         },
         "type": "object",
@@ -12614,6 +12852,30 @@
         "type": "object",
         "title": "StackCommands"
       },
+      "StartAudit": {
+        "properties": {
+          "wish": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wish"
+          },
+          "measure_only": {
+            "type": "boolean",
+            "title": "Measure Only",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "StartAudit"
+      },
       "StartDescription": {
         "properties": {
           "replace": {
@@ -12736,6 +12998,65 @@
           "field"
         ],
         "title": "StepView"
+      },
+      "Target": {
+        "properties": {
+          "keep": {
+            "type": "boolean",
+            "title": "Keep"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 800,
+            "title": "Summary"
+          },
+          "folders": {
+            "items": {
+              "$ref": "#/components/schemas/TargetFolder"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Folders"
+          },
+          "rules": {
+            "items": {
+              "type": "string",
+              "maxLength": 250
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Rules"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "keep",
+          "summary"
+        ],
+        "title": "Target",
+        "description": "The structure to aim for."
+      },
+      "TargetFolder": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Path"
+          },
+          "what": {
+            "type": "string",
+            "maxLength": 250,
+            "title": "What"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path",
+          "what"
+        ],
+        "title": "TargetFolder"
       },
       "TaskPart": {
         "properties": {

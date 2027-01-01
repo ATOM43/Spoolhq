@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from spoolhq.services.agents import AgentRunner, FakeRunner
 from spoolhq.services.audit import PARTS, last_reports
 from spoolhq.services.creation import CheckRefused, CommandChecks
 from spoolhq.services.git import CHECKS_WORKTREE, WorktreeManager, recover_worktrees
@@ -24,9 +25,10 @@ from spoolhq.services.runloop import (
 )
 from spoolhq.services.runloop.auditing import AUDITED
 from spoolhq.services.runs import AttemptKind, EventKind, RunKind, RunRegistry, RunStatus
-from tests.conftest import commit_file, fake_tool_cmd, run_git
+from tests.conftest import DASHBOARD_PLAN, commit_file, fake_tool_cmd, run_git
 from tests.repo_plan import make_repo_project, snapshot
-from tests.services.audit.conftest import AWS
+from tests.services.audit.conftest import AWS, TOKEN, reader, said
+from tests.services.runloop.test_drafting import NotReady
 
 pytestmark = pytest.mark.integration
 PASS = fake_tool_cmd("pass")
@@ -47,7 +49,14 @@ class Work:
 
 
 class World:
-    def __init__(self, workspace: Path, repo: Path, home: Path, tmp_path: Path) -> None:
+    def __init__(
+        self,
+        workspace: Path,
+        repo: Path,
+        home: Path,
+        tmp_path: Path,
+        runner: AgentRunner | None = None,
+    ) -> None:
         self.workspace, self.repo, self.home = workspace, repo, home
         self.projects_dir, self.worktrees = workspace.parent, tmp_path / "wt"
         self.registry = RunRegistry("test-instance")
@@ -61,6 +70,7 @@ class World:
             projects_dir=self.projects_dir,
             worktrees_dir=self.worktrees,
             home=home,
+            runner=runner or NotReady(DASHBOARD_PLAN),
         )
 
     def commands(self, **commands: str | None) -> None:
@@ -96,7 +106,7 @@ def test_a_job_leaves_a_report_and_nothing_else(world: World) -> None:
     started = world.jobs.start("demo")
     assert (started.state, started.step) == ("running", "files")
     done = world.jobs.wait("demo", 60)
-    assert (done.state, done.error, done.step) == ("succeeded", None, "coverage")
+    assert (done.state, done.error, done.step) == ("succeeded", None, "read")
     assert (snapshot(world.repo), world.worktree_list()) == before
     assert not (world.worktrees / "demo").exists()
     (report,) = last_reports(world.workspace)
@@ -135,19 +145,22 @@ def test_the_next_audit_can_start_as_soon_as_one_ended(world: World) -> None:
         assert last_reports(world.workspace)[0].number == number
 
 
-def test_an_unconfirmed_plan_runs_no_command(
+def test_an_unconfirmed_plan_runs_no_command_and_no_agent(
     git_repo: Path, projects_dir: Path, home: Path, tmp_path: Path
 ) -> None:
     marker = tmp_path / "ran"
     command = json.dumps(fake_tool_cmd("marker", marker.as_posix()))
     plan = f"commands: {{install: {command}, lint: {command}, test: {command}}}\n"
     workspace = make_repo_project(git_repo, projects_dir, {"project.yaml": plan})
-    world = World(workspace, git_repo, home, tmp_path)
+    commit_file(git_repo, "app.py", "x = 1\n", "code")
+    runner = reader(tmp_path, said())
+    world = World(workspace, git_repo, home, tmp_path, runner)
     world.jobs.start("demo")
     assert world.jobs.wait("demo", 60).state == "succeeded"
     (report,) = last_reports(workspace)
     assert report.part("files").state == "measured"
-    for part in (report.part("install"), report.part("lint")):
+    assert runner.calls == []
+    for part in (report.part("install"), report.part("lint"), report.part("read")):
         assert part.state == "not_measured" and "confirm" in (part.reason or "")
     assert not marker.exists()
     world.registry.close()
@@ -246,3 +259,105 @@ def test_closing_stops_it(world: World) -> None:
     world.jobs.close()
     job = world.jobs.latest("demo")
     assert job is not None and job.state == "cancelled"
+
+
+ANSWER = said(
+    {
+        "kind": "security",
+        "severity": "high",
+        "file": "app.py",
+        "line": 1,
+        "quote": f'k = "{AWS}"',
+        "text": f"The key {AWS} is in the code.",
+    }
+)
+
+
+def state(world: World) -> object:
+    git = [
+        run_git(world.repo, *args)
+        for args in (("for-each-ref",), ("ls-files", "-s"), ("status", "--porcelain"))
+    ]
+    return snapshot(world.repo), git, world.worktree_list()
+
+
+def kept(world: World) -> str:
+    """Everything of the project on this machine, the run log with its events too."""
+    log = world.registry.get("demo").run_log
+    files = [path.read_bytes() for path in world.workspace.rglob("*") if path.is_file()]
+    return b"".join(files).decode("utf-8", "replace") + str(log.events_since(0, limit=10_000))
+
+
+def test_an_agent_reads_last_and_changes_nothing(world: World, tmp_path: Path) -> None:
+    before = state(world)
+    runner = reader(tmp_path, ANSWER)
+    jobs = World(world.workspace, world.repo, world.home, tmp_path, runner).jobs
+    jobs.start("demo", wish=f"Logins\nare slow: {TOKEN}")
+    done = jobs.wait("demo", 60)
+    assert (done.state, done.error) == ("succeeded", None) and state(world) == before
+    (report,) = last_reports(world.workspace)
+    assert [item.kind for item in report.findings] == ["secret", "security", "no_tests"]
+    assert report.wish == "Logins are slow: [redacted: GitHub token]"
+    ((prompt, policy),) = runner.calls
+    assert policy.read_only and policy.worktree == world.worktrees / "demo" / CHECKS_WORKTREE
+    assert "Logins are slow" in prompt and AWS not in prompt and TOKEN not in prompt
+    registry = RunRegistry("other")
+    log = registry.open(world.workspace).run_log
+    (attempt,) = log.list_attempts(done.run_id)
+    assert attempt.input_tokens == 1_000
+    events = str(log.events_since(0, limit=10_000))
+    assert "is in the code" not in events
+    registry.close()
+    world.registry.open(world.workspace)
+    everything = kept(world)
+    assert AWS not in everything and TOKEN not in everything and "The key" in everything
+
+
+@pytest.mark.parametrize("case", ["no agent", "fails", "measure only", "unreadable"])
+def test_without_an_answer_the_measured_report_is_kept(
+    world: World, tmp_path: Path, case: str
+) -> None:
+    runner: AgentRunner = NotReady(DASHBOARD_PLAN)
+    if case == "fails":
+        runner = FakeRunner([])
+    if case in ("unreadable", "measure only"):
+        runner = reader(tmp_path, "no", "no")
+    other = World(world.workspace, world.repo, world.home, tmp_path, runner)
+    other.jobs.start("demo", measure_only=case == "measure only")
+    assert other.jobs.wait("demo", 60).state == "succeeded"
+    (report,) = last_reports(world.workspace)
+    part = report.part("read")
+    state, reason = {
+        "no agent": ("not_measured", "No agent is ready to read the code"),
+        "fails": ("failed", "unexpected error (RuntimeError)"),
+        "measure only": ("not_measured", "only what code measures"),
+        "unreadable": ("failed", "couldn't be read"),
+    }[case]
+    assert part.state == state and reason in (part.reason or "")
+    assert [item.kind for item in report.findings] == ["secret", "no_tests"]
+    assert len(getattr(runner, "calls", [])) == {"unreadable": 2}.get(case, 0)
+    other.registry.close()
+
+
+def test_cancelled_while_the_agent_reads(world: World, tmp_path: Path) -> None:
+    before = state(world)
+    runner = FakeRunner(DASHBOARD_PLAN, stall_s=60)
+    other = World(world.workspace, world.repo, world.home, tmp_path, runner)
+    other.jobs.start("demo")
+    other.until("read")
+    while not runner.calls:
+        time.sleep(0.01)
+    assert other.jobs.cancel("demo").state == "cancelled"
+    assert last_reports(world.workspace) == [] and state(world) == before
+    other.registry.close()
+
+
+def test_what_refuses_an_audit_before_it_starts(world: World) -> None:
+    with pytest.raises(RunLoopError, match="2,000"):
+        world.jobs.start("demo", wish="w" * 2_001)
+    path = world.workspace / ".spoolhq" / "audit" / "choice.json"
+    path.parent.mkdir(parents=True)
+    path.write_text("{", encoding="utf-8")
+    with pytest.raises(RunLoopError, match="Repair or delete"):
+        world.jobs.start("demo")
+    assert path.read_text(encoding="utf-8") == "{" and world.registry.why_held("demo") is None

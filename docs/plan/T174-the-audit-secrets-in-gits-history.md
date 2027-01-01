@@ -8,6 +8,7 @@ Left out of T151 because of its size.
 - A finding for each secret that isn't in the code any more: file, pattern and the newest commit that added it, never the value. Its weight is between a failing test and "no tests".
 - Of a merge only the lines count that none of its parents has. Binary files and allowed secrets are left out.
 - When the part stopped early, a finding of the audit before that it didn't see is "not looked at", not gone.
+- Left out of T173 for the same reason: the agent that reads also says of each uncertain secret (`maybe_secret`) whether it looks `real`, `made_up` or `unsure`. The report shows it, and it changes no weight.
 
 Done when:
 

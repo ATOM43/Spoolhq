@@ -1072,3 +1072,15 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 1066 · What a part without a full result didn't find isn't gone · docs/decisions/runloop.md
 1067 · A found secret is also taken out of paths and test names · docs/decisions/runloop.md
 1068 · Secrets in git's history are T174 · docs/decisions/runloop.md
+1069 · An uncertain secret is a kind of its own · docs/decisions/runloop.md
+1070 · The tests share one temporary folder that goes with them · docs/decisions/core.md
+1071 · Each source of points gives a file at most one point · docs/decisions/runloop.md
+1072 · Documentation and data are never picked for the agent · docs/decisions/runloop.md
+1073 · The agent gets a fresh copy of the commit · docs/decisions/runloop.md
+1074 · An audit keeps no transcript of its agent · docs/decisions/runloop.md
+1075 · A report carries every earlier finding of an agent · docs/decisions/runloop.md
+1076 · The same kind at the same place is the same finding · docs/decisions/runloop.md
+1077 · A single finding that can't be read is dropped, not the answer · docs/decisions/runloop.md
+1078 · A damaged choice refuses the audit · docs/decisions/runloop.md
+1079 · An unattended run keeps what the user left out before · docs/decisions/runloop.md
+1080 · What an agent takes an uncertain secret for is T174 · docs/decisions/runloop.md

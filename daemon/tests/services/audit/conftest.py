@@ -1,5 +1,6 @@
 """A small repository of its own, and audits of it without a daemon."""
 
+import json
 import shlex
 import sys
 import threading
@@ -9,10 +10,11 @@ from typing import Any
 
 import pytest
 
-from spoolhq.services.audit import Finding, Look, Part, PartName, Report, audit
+from spoolhq.services.agents import AgentRunner, FakeRunner
+from spoolhq.services.audit import Choice, Finding, Look, Part, PartName, Reading, Report, audit
 from spoolhq.services.git import detached_worktree, only_reading, run_git_bytes
 from spoolhq.services.projects import init_project, load_project, save_project
-from tests.conftest import UNSANDBOXED, run_git, set_identity
+from tests.conftest import UNSANDBOXED, plan_transcript, run_git, set_identity
 
 SAY = """\
 import pathlib, sys
@@ -74,6 +76,11 @@ class World:
         refused: str | None = None,
         limit_s: int = 60,
         on_part: Callable[[PartName, Part | None], None] = lambda name, part: None,
+        runner: AgentRunner | None = None,
+        before: Report | None = None,
+        choice: Choice | None = None,
+        wish: str | None = None,
+        code_map: str | None = None,
     ) -> Report:
         commit = run_git(self.repo, "rev-parse", "main").strip()
         path = self.tmp_path / "wt" / "T00"
@@ -89,13 +96,38 @@ class World:
                 UNSANDBOXED,
                 refused=refused,
                 cancel=self.cancel,
+                before=before,
+                choice=choice or Choice(),
             )
+            if runner is not None:
+                look.reading = Reading(lambda: runner, lambda folder: code_map, wish)
             return audit(look, on_part, lambda: "2027-01-01T00:00:00Z")
 
 
 @pytest.fixture
 def world(git_repo: Path, projects_dir: Path, home: Path, tmp_path: Path) -> World:
     return World(git_repo, projects_dir, home, tmp_path)
+
+
+TARGET = {"keep": False, "summary": "All in one place.", "folders": [], "rules": []}
+
+
+def said(*findings: dict[str, Any], **fields: Any) -> dict[str, Any]:
+    return {"findings": [*findings], "target": TARGET, "earlier": [], **fields}
+
+
+def block(answer: dict[str, Any]) -> str:
+    return f"Done.\n<audit>{json.dumps(answer)}</audit>"
+
+
+def reader(tmp_path: Path, *answers: dict[str, Any] | str) -> FakeRunner:
+    """An agent that gives each of ``answers`` once, in turn."""
+    paths = []
+    for answer in answers:
+        path = tmp_path / f"answer-{len(list(tmp_path.glob('answer-*')))}.jsonl"
+        text = answer if isinstance(answer, str) else block(answer)
+        paths.append(plan_transcript(path, text))
+    return FakeRunner(paths)
 
 
 def found(report: Report, kind: str) -> list[Finding]:

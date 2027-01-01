@@ -57,9 +57,26 @@ class ApiClient:
     def post(self, path: str, body: dict[str, Any] | None = None) -> Any:
         return self._request("POST", path, body)
 
+    def get_with_etag(self, path: str) -> tuple[Any, str]:
+        response = self._send("GET", path)
+        return response.json(), response.headers.get("ETag", "")
+
+    def put(self, path: str, body: dict[str, Any], etag: str) -> Any:
+        return self._send("PUT", path, body, {"If-Match": etag}).json()
+
     def _request(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        response = self._send(method, path, body)
+        return None if response.status_code == 204 else response.json()
+
+    def _send(
+        self,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> httpx.Response:
         try:
-            response = self._http.request(method, path, json=body)
+            response = self._http.request(method, path, json=body, headers=headers)
         except httpx.ConnectError as exc:
             raise DaemonNotRunning(f"daemon not running at {self._http.base_url}") from exc
         except httpx.TimeoutException as exc:
@@ -75,7 +92,7 @@ class ApiClient:
                 raise ApiError(detail)
         if response.is_error:
             raise ApiError(f"daemon returned HTTP {response.status_code} for {path}")
-        return None if response.status_code == 204 else response.json()
+        return response
 
     def version(self) -> str:
         try:

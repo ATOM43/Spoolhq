@@ -4,7 +4,8 @@ The spec, the template description, the request and the tickets are untrusted: e
 only ever a variable, escaped for its own tag block, never template source. A project
 can override a template with ``<workspace>/prompts/planner.md.j2`` (planning),
 ``ui-spec.md.j2`` (the design run), ``ticket-draft.md.j2`` (drafting tickets from a
-request) or ``describe.md.j2`` (describing an existing project) there.
+request), ``describe.md.j2`` (describing an existing project) or ``audit.md.j2`` (what an
+agent reads in an audit) there.
 """
 
 import json
@@ -34,6 +35,9 @@ from spoolhq.services.uispec import Screen, UiSpec, parse_ui_spec, screen_file, 
 PLANNER_TEMPLATE = "planner.md.j2"
 DRAFT_TEMPLATE = "ticket-draft.md.j2"
 DESCRIBE_TEMPLATE = "describe.md.j2"
+AUDIT_TEMPLATE = "audit.md.j2"
+MAX_AUDIT_LIST_CHARS = 12_000
+"""For the files that the audit's agent reads, and for the folders."""
 MAX_UI_SPEC_CHARS = 40_000
 """A longer UI spec reaches the planner without the text of its screens."""
 MAX_SCREENS_CHARS = 8_000
@@ -333,4 +337,35 @@ def render_describe_prompt(
         "shell_reads": shell_reads,
     }
     text, _ = render_template(DESCRIBE_TEMPLATE, variables, override_dir=override_dir)
+    return text
+
+
+def render_audit_prompt(
+    files: Sequence[str],
+    folders: Sequence[str],
+    measured: Sequence[Mapping[str, Any]],
+    earlier: Sequence[Mapping[str, Any]],
+    *,
+    structure: Mapping[str, Any] | None = None,
+    wish: str | None = None,
+    previous_error: str | None = None,
+    override_dir: Path | None = None,
+    code_map: str | None = None,
+    code_map_chars: int = 0,
+    shell_reads: bool = False,
+) -> str:
+    """The prompt of the agent that reads in an audit. Everything from the repository and from
+    an earlier answer is untrusted."""
+    variables: dict[str, Any] = {
+        "files": _whole_lines(files, "worst_files", MAX_AUDIT_LIST_CHARS),
+        "folders": _whole_lines(folders, "folders", MAX_AUDIT_LIST_CHARS, "folders"),
+        "measured": _json_lines(measured, "measured"),
+        "earlier": _json_lines(earlier, "earlier_findings"),
+        "structure": _json_lines([structure], "structure") if structure else "",
+        "wish": escape_closing_tag(wish, "wish") if wish else "",
+        "code_map": _code_map(code_map, code_map_chars),
+        "previous_error": previous_error,
+        "shell_reads": shell_reads,
+    }
+    text, _ = render_template(AUDIT_TEMPLATE, variables, override_dir=override_dir)
     return text

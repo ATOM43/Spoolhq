@@ -1,5 +1,5 @@
 """Asking the planner's agent for one block of JSON: read-only, and once more with the reason
-when the answer can't be read. Drafting tickets and describing a project do it."""
+when the answer can't be read. Drafting tickets, describing a project and the audit do it."""
 
 import json
 import re
@@ -68,6 +68,7 @@ def ask[T](
     *,
     unreadable: str,
     max_tokens: int | None,
+    max_turns: int = PLANNER_MAX_TURNS,
     cancel: threading.Event,
     model: str | None = None,
     on_raw: RawCallback | None = None,
@@ -113,7 +114,7 @@ def ask[T](
         result = runner.run(
             prompt(reason),
             policy,
-            Budget(max_turns=PLANNER_MAX_TURNS, max_usd=None, max_tokens=left),
+            Budget(max_turns=max_turns, max_usd=None, max_tokens=left),
             model=model,
             on_event=_ignore,
             on_raw=capture,

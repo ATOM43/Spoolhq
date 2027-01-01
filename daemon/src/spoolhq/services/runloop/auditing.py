@@ -1,5 +1,7 @@
 """Auditing a project on the daemon (T151): ``services/audit`` in a worker thread, recorded in
-the run log as a run of kind ``audit`` with one step per part. No agent and no tokens.
+the run log as a run of kind ``audit`` with one step per part. In the last one the planner's
+agent reads; the run has its tokens, and no transcript, since that would say where the security
+holes are and could hold a secret that only the scan knows.
 
 Like a move of the plan (``moving.py``) an audit holds the project: it is refused while
 something works there, and nothing starts until it is over. Only the end writes something, the
@@ -14,16 +16,23 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from spoolhq.services.agents import AgentRunner
 from spoolhq.services.audit import (
     PARTS,
     Look,
+    NotMeasured,
     Part,
     PartName,
+    Reading,
     Report,
     Stopped,
     audit,
+    last_reports,
+    read_choice,
     save_report,
+    without_secrets,
 )
+from spoolhq.services.audit.choice import Choice
 from spoolhq.services.git import (
     CHECKS_WORKTREE,
     GitError,
@@ -31,6 +40,7 @@ from spoolhq.services.git import (
     only_reading,
     run_git,
 )
+from spoolhq.services.planner import one_line
 from spoolhq.services.projects import (
     NotConfirmed,
     Project,
@@ -40,6 +50,7 @@ from spoolhq.services.projects import (
 )
 from spoolhq.services.runloop import sandbox
 from spoolhq.services.runloop.deleting import ProjectDeletions
+from spoolhq.services.runloop.drafting import AgentNotReadyError, planner_runner
 from spoolhq.services.runloop.model import (
     NotFoundError,
     RunActiveError,
@@ -47,6 +58,7 @@ from spoolhq.services.runloop.model import (
     record_step,
     user_errors,
 )
+from spoolhq.services.runloop.prompting import folder_code_map, plan_notes
 from spoolhq.services.runs import (
     Attempt,
     AttemptKind,
@@ -65,6 +77,7 @@ logger = logging.getLogger(__name__)
 CANCEL_WAIT_S = 15.0
 SHUTDOWN_WAIT_S = 20.0
 AUDITED = "it is being audited"
+MAX_WISH = 2_000
 STEP_OF = {"measured": "passed", "not_measured": "skipped", "failed": "failed"}
 
 
@@ -85,6 +98,8 @@ class _Work:
     settings: Project
     refused: str | None
     commit: str
+    choice: Choice
+    reading: Reading | None
     run_log: RunLog
     attempt: Attempt
     cancel: threading.Event
@@ -110,16 +125,23 @@ class AuditJobs:
         projects_dir: Path,
         worktrees_dir: Path,
         home: Path,
+        runner: AgentRunner | None = None,
     ) -> None:
+        """Without ``runner``, each project's ``agents.planner`` backend is used."""
         self._registry, self._deletions = registry, deletions
         self._projects_dir, self._worktrees_dir = projects_dir, worktrees_dir
-        self._home = home
+        self._home, self._runner = home, runner
         self._lock = threading.Lock()
         self._jobs: dict[str, tuple[AuditJob, threading.Event, threading.Thread]] = {}
         deletions.forgets.append(self._forget)
 
-    def start(self, project: str) -> AuditJob:
-        """Start an audit of ``project``; RunLoopError with the reason if it can't."""
+    def start(
+        self, project: str, *, wish: str | None = None, measure_only: bool = False
+    ) -> AuditJob:
+        """Start an audit of ``project``; RunLoopError with the reason if it can't. ``wish``:
+        what bothers the user. With ``measure_only`` no agent is asked."""
+        if wish and len(wish) > MAX_WISH:
+            raise RunLoopError(f"What bothers you may have at most {MAX_WISH:,} characters")
         run_data = run_data_dir(project, self._projects_dir) if project else Path()
         if not project or not run_data.is_dir():
             raise NotFoundError(f"no project '{project}'")
@@ -130,13 +152,15 @@ class AuditJobs:
             self._deletions.settle(project)
             if what := self._deletions.busy(project):
                 raise RunActiveError(what)
-            return self._start(project, run_data)
+            return self._start(project, run_data, one_line(wish or ""), measure_only)
         except BaseException:
             self._registry.release(project)
             raise
 
-    def _start(self, project: str, run_data: Path) -> AuditJob:
+    def _start(self, project: str, run_data: Path, wish: str, measure_only: bool) -> AuditJob:
         settings, refused = _settings(project, self._projects_dir)
+        with user_errors():
+            choice = read_choice(run_data)
         branch = f"refs/heads/{settings.default_branch}"
         found = run_git(["rev-parse", "--verify", "--quiet", branch], settings.repo_path)
         if found.returncode != 0:
@@ -148,7 +172,12 @@ class AuditJobs:
         run = run_log.start_plan_run(RunKind.AUDIT)
         attempt = run_log.start_attempt(run.id, AttemptKind.AUDIT)
         job, cancel = AuditJob(project, run.id, run.started_at), threading.Event()
-        work = _Work(job, settings, refused, found.stdout.strip(), run_log, attempt, cancel)
+        commit = found.stdout.strip()
+        reading = None
+        if not measure_only:
+            reading = self._reading(settings, run_data, run_log, attempt, cancel)
+            reading.wish = without_secrets(wish) or None
+        work = _Work(job, settings, refused, commit, choice, reading, run_log, attempt, cancel)
         thread = threading.Thread(
             target=self._work, args=(work,), name=f"audit-{project}", daemon=True
         )
@@ -156,6 +185,28 @@ class AuditJobs:
             self._jobs[project] = (job, cancel, thread)
         thread.start()
         return copy.deepcopy(job)
+
+    def _reading(
+        self,
+        settings: Project,
+        run_data: Path,
+        run_log: RunLog,
+        attempt: Attempt,
+        cancel: threading.Event,
+    ) -> Reading:
+        def runner() -> AgentRunner:
+            try:
+                return planner_runner(settings, self._runner, self._home, "read the code")
+            except AgentNotReadyError as exc:
+                raise NotMeasured(str(exc)) from exc
+
+        def code_map(folder: Path) -> str | None:
+            say = plan_notes(run_log, attempt)
+            return folder_code_map(
+                settings, run_data, self._home, say=say, folder=folder, cancel=cancel
+            )
+
+        return Reading(runner, code_map)
 
     def _work(self, work: _Work) -> None:
         job, error, report = work.job, None, None
@@ -200,15 +251,19 @@ class AuditJobs:
             only_reading(settings.repo_path),
             detached_worktree(settings.repo_path, path, work.commit) as worktree,
         ):
+            run_data = run_data_dir(job.project, self._projects_dir)
             look = Look(
                 worktree,
                 work.commit,
                 settings,
-                run_data_dir(job.project, self._projects_dir),
+                run_data,
                 self._home,
                 sandbox.gate_sandbox(settings, self._home),
                 refused=work.refused,
                 cancel=work.cancel,
+                reading=work.reading,
+                before=next(iter(last_reports(run_data)), None),
+                choice=work.choice,
             )
             return audit(look, on_part, lambda: format_ts(utc_now()))
 
@@ -224,6 +279,14 @@ class AuditJobs:
         if state == "succeeded" and report is not None:
             count = len(report.findings) + sum(map(len, report.left_out.values()))
             reason = f"{count} finding{'' if count == 1 else 's'}"
+        if work.reading and (used := work.reading.used):
+            work.run_log.record_usage(
+                work.attempt.id,
+                used.input_tokens,
+                used.output_tokens,
+                used.cost_micro_usd,
+                used.cache_read_tokens,
+            )
         work.run_log.finish_attempt(work.attempt.id, attempt)
         work.run_log.set_run_status(work.job.run_id, run, reason)
 

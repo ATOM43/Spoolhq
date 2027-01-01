@@ -38,7 +38,7 @@ def detached_worktree(repo: Path, path: Path, commit: str) -> Iterator[Path]:
     finally:
         try:
             _remove_worktree(repo, path)
-            if not any(path.parent.iterdir()):
+            if path.parent.is_dir() and not any(path.parent.iterdir()):
                 path.parent.rmdir()
         except (GitError, OSError):
             logger.warning("couldn't remove a temporary worktree", extra={"path": str(path)})

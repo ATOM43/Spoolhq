@@ -31,7 +31,8 @@ class Comparison(BaseModel):
     gone_left_out: int
     """More that are gone, of those that the report before left out."""
     not_looked_at: list[Finding]
-    """Findings of the report before whose part wasn't measured this time, or not to its end."""
+    """Findings of the report before whose part wasn't measured this time, or not to its end,
+    and those that the agent didn't look at again, which are in this report too."""
     numbers: list[NumberChange]
 
 
@@ -54,6 +55,8 @@ def _numbers(report: Report) -> Iterator[tuple[tuple[PartName, str], int | float
 
 def compare(before: Report, now: Report) -> Comparison:
     def whole(report: Report, kind: Kind) -> bool:
+        if KINDS[kind] == "read" and report is now:
+            return True  # a report has every earlier one that isn't gone
         part = report.part(KINDS[kind])
         return part.state == "measured" and part.complete
 
@@ -66,13 +69,16 @@ def compare(before: Report, now: Report) -> Comparison:
         number=before.number,
         commit=before.commit,
         new=[i.id for i in now.findings if i.id in fresh and whole(before, i.kind)],
-        left=[i.id for i in now.findings if i.id in old],
+        left=[i.id for i in now.findings if i.id in old and i.looked_at],
         not_looked_at_before=[
             i.id for i in now.findings if i.id in fresh and not whole(before, i.kind)
         ],
         gone=[item for item in missing if item.id in gone],
         gone_left_out=len(gone - {item.id for item in missing}),
-        not_looked_at=[item for item in missing if item.id not in gone],
+        not_looked_at=[
+            *(item for item in now.findings if not item.looked_at),
+            *(item for item in missing if item.id not in gone),
+        ],
         numbers=[
             NumberChange(part=key[0], name=key[1], before=was.get(key), now=now_is.get(key))
             for key in dict.fromkeys((*now_is, *was))

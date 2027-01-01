@@ -1,12 +1,31 @@
-"""Response models of an audit: the job, the last report and what changed since the one before."""
+"""Models of an audit: its start, the job, the last report, what changed since the one before
+and what the user decided."""
 
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
-from spoolhq.services.audit import Comparison, PartName, Report, compare, last_reports
+from spoolhq.services.audit import (
+    Choice,
+    ChoiceError,
+    Comparison,
+    PartName,
+    Report,
+    compare,
+    last_reports,
+    read_choice,
+)
 from spoolhq.services.runloop import AuditJob
+
+
+class StartAudit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    wish: str | None = Field(default=None, max_length=2_000)
+    """What bothers the user; the agent looks at it first."""
+    measure_only: bool = False
+    """No agent reads the code."""
 
 
 class AuditJobView(BaseModel):
@@ -30,12 +49,22 @@ class AuditView(BaseModel):
     """The last report. Its texts are from the repository (untrusted)."""
     comparison: Comparison | None
     """With the report before it; null for the first one."""
+    choice: Choice | None
+    """What the user decided; null when its file can't be read. The answer's ETag is its own."""
+    choice_error: str | None
 
     @classmethod
     def of(cls, run_data: Path, job: AuditJob | None) -> "AuditView":
         now, before = (*last_reports(run_data), None, None)[:2]
+        choice, error = None, None
+        try:
+            choice = read_choice(run_data)
+        except ChoiceError as exc:
+            error = str(exc)
         return cls(
             job=None if job is None else AuditJobView.of(job),
             report=now,
             comparison=compare(before, now) if now and before else None,
+            choice=choice,
+            choice_error=error,
         )

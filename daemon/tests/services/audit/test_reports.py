@@ -5,8 +5,17 @@ from typing import Any
 
 import pytest
 
-from spoolhq.services.audit import KINDS, PARTS, Part, Report, compare, last_reports, save_report
-from spoolhq.services.audit.model import Finding, Kind, finding, in_order
+from spoolhq.services.audit import PARTS, Part, Report, compare, last_reports, save_report
+from spoolhq.services.audit.model import (
+    KINDS,
+    ORDER,
+    WEIGHTS,
+    Finding,
+    Kind,
+    Severity,
+    finding,
+    in_order,
+)
 from tests.conftest import fake_tool_cmd
 from tests.services.audit.conftest import AWS, TOKEN, World, found
 
@@ -19,12 +28,39 @@ def report(*findings: Finding, **states: Any) -> Report:
 
 
 def test_worst_first_then_the_larger_number_then_the_path() -> None:
-    found = [finding(kind, "a", "r", "t") for kind in reversed(KINDS)]
+    found = [finding(kind, "a", "r", "t", severity=s) for kind, s in reversed(ORDER)]
     found += [finding("lint", "b", "r", "t", number=9), finding("lint", "0", "r", "t")]
     kept, left_out = in_order(found)
-    assert [item.kind for item in kept[:8]] == [*KINDS]
-    assert [item.file for item in kept[7:]] == ["b", "0", "a"] and left_out == {}
+    assert [(item.kind, item.severity) for item in kept[: len(ORDER)]] == [*ORDER]
+    assert [item.file for item in kept[len(ORDER) - 1 :]] == ["b", "0", "a"] and left_out == {}
     assert in_order(reversed(found)) == (kept, left_out)
+
+
+def test_the_order_holds_what_was_asked_for() -> None:
+    def weight(kind: Kind, severity: Severity | None = None) -> int:
+        return WEIGHTS[kind, severity]
+
+    assert ORDER[:2] == (("secret", None), ("security", "high"))
+    assert weight("test") > weight("security", "medium") > weight("cycle")
+    others = [row for row in ORDER if KINDS[row[0]] == "read" and row[0] != "security"]
+    assert len(others) == 12 and len(set(ORDER)) == len(ORDER)
+    assert all(weight("cycle") > weight(*row) > weight("lint") for row in others)
+    assert weight("long_file") > weight("maybe_secret") > weight("lint")
+
+
+def test_what_an_agent_read_is_never_cut() -> None:
+    many = [finding("long_file", f"{n:04}", "r", "t") for n in range(510)]
+    low = finding("dead_code", "a", "r", "t", severity="low")
+    kept, left_out = in_order([*many, low])
+    assert len(kept) == 500 and kept[-1] == low and len(left_out["long_file"]) == 11
+
+
+def test_a_report_from_before_the_agent_read() -> None:
+    old = report()
+    old.parts = [part for part in old.parts if part.name != "read"]
+    read = finding("layers", "a", "r", "t", severity="high")
+    change = compare(old, report(read))
+    assert (change.new, change.not_looked_at_before) == ([], [read.id])
 
 
 def test_the_id_is_of_the_fault_only() -> None:

@@ -106,7 +106,8 @@ def test_what_may_be_no_secret_is_a_kind_of_its_own(world: World) -> None:
     ]
     assert report.part("secrets").numbers == {"secrets": 1, "uncertain": 7, "allowed": 0}
     weights = {item.kind: item.weight for item in report.findings}
-    assert weights["secret"] > WEIGHTS["long_file"] > weights["maybe_secret"] > WEIGHTS["lint"]
+    assert weights["secret"] > WEIGHTS["long_file", None] > weights["maybe_secret"]
+    assert weights["maybe_secret"] > WEIGHTS["lint", None]
 
 
 def test_allowed_secrets_are_counted_and_no_finding(world: World) -> None:

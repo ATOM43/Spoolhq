@@ -60,7 +60,8 @@ QUIET = {
     "POST /api/repos/inspect",  # reads files
     f"POST {P}/confirm",
     f"POST {P}/commands/check/cancel",
-    f"POST {P}/audit",  # measures, and leaves out the commands: test_auditing.py
+    f"POST {P}/audit",  # leaves out the commands and the agent: test_auditing.py
+    f"PUT {P}/audit/choice",
     f"POST {P}/audit/cancel",
     f"PUT {P}/settings",
     f"PUT {P}/spec",
@@ -129,7 +130,8 @@ THROUGH_THE_DAEMON = (
 )
 QUIET_COMMANDS = set(
     "agents,serve,egress-probe,version,init,project validate,project confirm,project delete,"
-    "project move-plan,audit run,audit show,context confirm,context show,"
+    "project move-plan,audit run,audit show,audit leave-out,audit target,"
+    "context confirm,context show,"
     "tickets list,tickets show,tickets new,tickets edit,tickets set-status,plan check,plan next,"
     "feature add,feature list,feature show,feature edit,feature discard,"
     "bug add,bug list,bug show,bug edit,bug discard,"

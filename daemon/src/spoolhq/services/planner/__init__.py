@@ -18,7 +18,7 @@ This package may import ``services.agents``, ``services.context``, ``services.ga
 
 from spoolhq.services.planner.acceptance import Authored, author_cases, check_answer
 from spoolhq.services.planner.approval import approve_plan
-from spoolhq.services.planner.asking import Unreadable
+from spoolhq.services.planner.asking import Answer, Unreadable, ask, read_block
 from spoolhq.services.planner.case_rules import Refusal, case_refusal
 from spoolhq.services.planner.checks import check_problems, declared_gates, unvalidated_warning
 from spoolhq.services.planner.describe import (
@@ -28,6 +28,7 @@ from spoolhq.services.planner.describe import (
     describe_project,
     description_text,
     parse_description,
+    plain,
 )
 from spoolhq.services.planner.discarding import (
     Drafts,
@@ -77,6 +78,7 @@ from spoolhq.services.planner.planner import PLANNER_MAX_TURNS, generate_plan, r
 from spoolhq.services.planner.prompt import (
     DRAFT_TEMPLATE,
     PLANNER_TEMPLATE,
+    render_audit_prompt,
     render_draft_prompt,
     render_planner_prompt,
 )
@@ -125,6 +127,11 @@ from spoolhq.services.planner.ui_spec_view import (
 from spoolhq.services.planner.validate import CheckedPlan, check_plan, next_id, parse_plan
 
 __all__ = [
+    "Answer",
+    "ask",
+    "plain",
+    "read_block",
+    "render_audit_prompt",
     "Drafts",
     "FeatureDetail",
     "and_list",

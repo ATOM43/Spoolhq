@@ -295,14 +295,16 @@ export interface paths {
         };
         /**
          * Get Audit
-         * @description The job, and the last report with what changed since the one before.
+         * @description The job, the last report with what changed since the one before, and what the user
+         *     decided, whose ETag this is.
          */
         get: operations["get_audit_api_projects__name__audit_get"];
         put?: never;
         /**
          * Start Audit
-         * @description Start measuring the last commit of the default branch in a temporary copy; 409 with the
-         *     reason while something else works on the project.
+         * @description Start looking at the last commit of the default branch in a temporary copy: code measures,
+         *     then the planner's agent reads; 409 with the reason while something else works on the
+         *     project.
          */
         post: operations["start_audit_api_projects__name__audit_post"];
         delete?: never;
@@ -325,6 +327,27 @@ export interface paths {
          * @description Stop the job; answers once its copy is removed (at most 15 s).
          */
         post: operations["cancel_audit_api_projects__name__audit_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/audit/choice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Choice
+         * @description Keep what the user decided: the findings to leave out, by id, and the structure to aim for.
+         *     ``confirmed`` without a ``target`` takes the last report's. 409 for an unknown finding.
+         */
+        put: operations["put_choice_api_projects__name__audit_choice_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1948,7 +1971,7 @@ export interface components {
              * Step
              * @enum {string}
              */
-            step: "files" | "secrets" | "cycles" | "install" | "lint" | "tests" | "coverage";
+            step: "files" | "secrets" | "cycles" | "install" | "lint" | "tests" | "coverage" | "read";
             /** Started At */
             started_at: string;
             /** Error */
@@ -1959,6 +1982,9 @@ export interface components {
             job: components["schemas"]["AuditJobView"] | null;
             report: components["schemas"]["Report"] | null;
             comparison: components["schemas"]["Comparison"] | null;
+            choice: components["schemas"]["Choice"] | null;
+            /** Choice Error */
+            choice_error: string | null;
         };
         /** BackendView */
         BackendView: {
@@ -2020,6 +2046,17 @@ export interface components {
             status: "passed" | "failed" | "timed_out" | "error";
             /** Output */
             output: string;
+        };
+        /** Choice */
+        Choice: {
+            /** Leave Out */
+            leave_out?: string[];
+            target?: components["schemas"]["Target"] | null;
+            /**
+             * Confirmed
+             * @default false
+             */
+            confirmed: boolean;
         };
         /**
          * ClaimView
@@ -2820,11 +2857,8 @@ export interface components {
         Finding: {
             /** Id */
             id: string;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "secret" | "install" | "test" | "no_tests" | "cycle" | "long_file" | "maybe_secret" | "lint";
+            /** Kind */
+            kind: ("secret" | "install" | "test" | "no_tests" | "cycle" | "long_file" | "maybe_secret" | "lint") | ("security" | "layers" | "duplicate" | "dead_code" | "error_handling");
             /** Weight */
             weight: number;
             /** Number */
@@ -2838,9 +2872,9 @@ export interface components {
             /**
              * Source
              * @default measured
-             * @constant
+             * @enum {string}
              */
-            source: "measured";
+            source: "measured" | "read";
             /**
              * Files
              * @default []
@@ -2851,6 +2885,20 @@ export interface components {
              * @default []
              */
             cycle: string[];
+            /** Severity */
+            severity?: ("high" | "medium" | "low") | null;
+            /** Quote */
+            quote?: string | null;
+            /**
+             * Places
+             * @default []
+             */
+            places: components["schemas"]["Place"][];
+            /**
+             * Looked At
+             * @default true
+             */
+            looked_at: boolean;
         };
         /** FolderView */
         FolderView: {
@@ -3318,7 +3366,7 @@ export interface components {
              * Part
              * @enum {string}
              */
-            part: "files" | "secrets" | "cycles" | "install" | "lint" | "tests" | "coverage";
+            part: "files" | "secrets" | "cycles" | "install" | "lint" | "tests" | "coverage" | "read";
             /** Name */
             name: string;
             /** Before */
@@ -3332,7 +3380,7 @@ export interface components {
              * Name
              * @enum {string}
              */
-            name: "files" | "secrets" | "cycles" | "install" | "lint" | "tests" | "coverage";
+            name: "files" | "secrets" | "cycles" | "install" | "lint" | "tests" | "coverage" | "read";
             /**
              * State
              * @enum {string}
@@ -3369,6 +3417,15 @@ export interface components {
             id: number;
             /** Text */
             text: string;
+        };
+        /** Place */
+        Place: {
+            /** File */
+            file: string;
+            /** Line */
+            line: number;
+            /** Quote */
+            quote: string;
         };
         /** PlanApproved */
         PlanApproved: {
@@ -3789,6 +3846,9 @@ export interface components {
             left_out?: {
                 [key: string]: string[];
             };
+            target?: components["schemas"]["Target"] | null;
+            /** Wish */
+            wish?: string | null;
         };
         /**
          * ResolutionView
@@ -4061,6 +4121,16 @@ export interface components {
             /** Test */
             test?: string | null;
         };
+        /** StartAudit */
+        StartAudit: {
+            /** Wish */
+            wish?: string | null;
+            /**
+             * Measure Only
+             * @default false
+             */
+            measure_only: boolean;
+        };
         /** StartDescription */
         StartDescription: {
             /**
@@ -4095,6 +4165,27 @@ export interface components {
             output: string | null;
             /** Field */
             field: string | null;
+        };
+        /**
+         * Target
+         * @description The structure to aim for.
+         */
+        Target: {
+            /** Keep */
+            keep: boolean;
+            /** Summary */
+            summary: string;
+            /** Folders */
+            folders?: components["schemas"]["TargetFolder"][];
+            /** Rules */
+            rules?: string[];
+        };
+        /** TargetFolder */
+        TargetFolder: {
+            /** Path */
+            path: string;
+            /** What */
+            what: string;
         };
         /** TaskPart */
         TaskPart: {
@@ -5449,7 +5540,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StartAudit"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {
@@ -5490,6 +5585,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditJobView"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_choice_api_projects__name__audit_choice_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag from the last GET. */
+                "if-match"?: string | null;
+            };
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Choice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Choice"];
                 };
             };
             /** @description An error. */
