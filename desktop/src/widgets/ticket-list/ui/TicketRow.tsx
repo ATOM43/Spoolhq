@@ -65,14 +65,14 @@ export function TicketRow({
         <TicketChip id={ticket.id} onOpen={onOpen} />
       </td>
       <td className="py-2 pr-3">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-48 flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={(event) => {
               event.stopPropagation();
               onOpen(ticket.id);
             }}
-            className="text-left text-sm outline-none hover:underline focus-visible:underline"
+            className="text-left text-sm wrap-anywhere outline-none hover:underline focus-visible:underline"
           >
             {meta.title}
           </button>

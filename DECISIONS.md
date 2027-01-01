@@ -1029,3 +1029,8 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 1023 · The planner sees the lines that SpoolHQ adds to the setup ticket, word for word · docs/decisions/projects-tickets.md
 1024 · Why a plan stayed is a file of its own in the run data · docs/decisions/projects-tickets.md
 1025 · The reason for uncommitted changes is a fixed sentence · docs/decisions/projects-tickets.md
+1026 · The groups by feature come from the tickets, not from the list of features · docs/decisions/desktop.md
+1027 · Opening a group whose tickets are all done and hidden turns on Show done · docs/decisions/desktop.md
+1028 · The id of a brief that is gone isn't a button · docs/decisions/desktop.md
+1029 · The rows don't get the feature's id in the list by status · docs/decisions/desktop.md
+1030 · Ticket titles break anywhere, in a column of at least 192 pixels · docs/decisions/desktop.md

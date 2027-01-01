@@ -521,6 +521,7 @@ The project panel has one button for planning, in the Spec tab and in the Ticket
 - **What stands in the way of planning** is shown before anything is saved, with a link to where it is solved. Save for later still works.
 - **Plan everything in CONTEXT.md instead** is there as long as no ticket is approved and `CONTEXT.md` wasn't drafted from the code.
 - **The Tickets tab** lists briefs without tickets with Plan, Edit and Discard. The draft's banner names its feature. Re-plan and Retry plan the same thing again: the feature or the whole product.
+- **Group by: Feature**, in the toolbar of the Tickets tab once a ticket has a feature, shows one group per feature, the newest first, with its id, title, state and "2 of 5 done", and the tickets without a feature last. That count is always of all its tickets, whatever the search, the phase filter or **Show done** hide. Done features start closed. A brief that can't be read or is gone still has its group. The choice is remembered per project on this computer.
 - **An approved brief** can be read from its tickets, and changed only by describing a new feature.
 
 ### Discarding a feature

@@ -1,3 +1,4 @@
+import type { Feature, useFeatures } from "@/entities/feature";
 import type { Ticket, TicketStatus } from "@/entities/ticket";
 
 /** The list's groups, in the screens spec's order (Draft first, before approval). */
@@ -36,6 +37,45 @@ export function groupTickets(
     status,
     tickets: tickets.filter((ticket) => ticket.meta.status === status),
   })).filter((group) => group.tickets.length > 0);
+}
+
+type Features = NonNullable<ReturnType<typeof useFeatures>["data"]>;
+
+export interface FeatureTickets {
+  /** Null: the tickets without a feature. */
+  id: string | null;
+  feature: Feature | null;
+  /** Why there is an id and no feature: its brief can't be read, or is gone. */
+  problem: "unreadable" | "gone" | null;
+  /** All of them, as the groups by status have them: by status, then by id. */
+  tickets: Ticket[];
+}
+
+/** One group per feature that a ticket names, the newest first, then those without one. */
+export function featureGroups(
+  tickets: readonly Ticket[],
+  { features, invalid }: Features,
+): FeatureTickets[] {
+  const groups = new Map<string | null, Ticket[]>();
+  for (const ticket of groupTickets(tickets).flatMap((g) => g.tickets)) {
+    const id = ticket.meta.feature ?? null;
+    groups.set(id, [...(groups.get(id) ?? []), ticket]);
+  }
+  const number = (id: string | null) =>
+    id === null ? -1 : Number(id.slice(1));
+  return [...groups]
+    .sort(([a], [b]) => number(b) - number(a))
+    .map(([id, own]) => {
+      const feature = features.find((f) => f.id === id) ?? null;
+      const there = invalid.some((f) => f.id === id && f.file_name !== null);
+      const problem = there ? "unreadable" : "gone";
+      return {
+        id,
+        feature,
+        problem: id === null || feature ? null : problem,
+        tickets: own,
+      };
+    });
 }
 
 export const phases = (tickets: readonly Ticket[]): number[] =>

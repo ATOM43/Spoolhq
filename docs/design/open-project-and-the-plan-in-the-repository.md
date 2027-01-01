@@ -21,7 +21,7 @@ Most people start with a project that already exists. SpoolHQ was made for new o
 ## Two kinds of text
 
 - `CONTEXT.md` describes the product as it is. It never says "add X".
-- A feature brief is one short file per feature. The planner plans from it, its tickets link to it, and it stays as the record of why something exists. A bug report is the same kind of file.
+- A feature brief is one short file per feature. The planner plans from it, its tickets link to it, and it stays as the record of why something exists. A bug report is the same kind of file. The Tickets tab can group the tickets by feature, to show how far each one is (T169).
 
 ## Where things live
 

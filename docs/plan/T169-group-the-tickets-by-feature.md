@@ -14,8 +14,18 @@ The Tickets tab groups by status only. In a project with several features one ca
 
 Done when:
 
-- [ ] The list can be grouped by feature, and the choice is there again after a restart
-- [ ] A project without a feature looks as before
-- [ ] Every ticket is in exactly one group
-- [ ] A very long title doesn't break the layout at 900 px
-- [ ] `just lint` and `just test` pass locally, and the work is pushed
+- [x] The list can be grouped by feature, and the choice is there again after a restart
+- [x] A project without a feature looks as before
+- [x] Every ticket is in exactly one group
+- [x] A very long title doesn't break the layout at 900 px
+- [x] `just lint` and `just test` pass locally, and the work is pushed
+
+## Progress
+
+Only the app changed. `TicketList.tsx` was at the line limit and is now split by what its parts do: `Board` (banner, toolbar, list), `Toolbar`, `StatusGroup` and `FeatureGroup`. `featureGroups` in `model/groups.ts` makes the groups from the tickets and looks up title and state in the features, and `model/group-by.ts` remembers the choice in the webview's `localStorage`, the first thing the app keeps there.
+
+- **Looked at** in a browser with a scratch daemon, three features, at 1280 and 900 pixels, light and dark. That found two things, both fixed: a ticket title of 80 characters without a space made the table wider than the window, and the id of a brief that is gone opened a dialog with only an error.
+- **The two parts that T171 hadn't looked at** are fine: the banner with a setup ticket, and the Commands section while that ticket waits. Only `just lock` there says "Change it in project.yaml" and not that T01 sets it up.
+- The browser had a stand-in for the Tauri bridge, so the real window wasn't looked at.
+
+Decisions 1026–1030.
