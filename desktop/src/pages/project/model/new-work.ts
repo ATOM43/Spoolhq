@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 
+import { kindOf, type BriefKind } from "@/entities/feature";
 import { isPlanning, usePlan, waitingDrafts } from "@/entities/plan";
 import {
   CONFIRM_FIRST,
@@ -40,13 +41,19 @@ export function useNewWork(
   project: ProjectDetail,
   show: (tab: "spec" | "tickets") => void,
 ) {
-  const [open, setOpen] = useState<{ feature: string | null } | null>(null);
+  const [open, setOpen] = useState<{
+    feature: string | null;
+    kind?: BriefKind;
+  } | null>(null);
   const [spec, setSpec] = useState(SPEC_LOADING);
   const plan = usePlan(project.name).data;
   const planner = usePlannerBlocker(project.name);
   const planning = isPlanning(plan);
 
-  const blockerFor = (feature: string | null): WorkBlocker | null => {
+  const blockerFor = (
+    feature: string | null,
+    kind: BriefKind = feature === null ? "feature" : kindOf(feature),
+  ): WorkBlocker | null => {
     const openSpec = {
       link: "Open Spec",
       go: () => {
@@ -90,14 +97,17 @@ export function useNewWork(
     if (planning) {
       return { reason: PLANNING, ...openTickets };
     }
-    if (project.context?.state === "missing") {
-      return { reason: DESCRIBE_FIRST, ...openSpec };
-    }
-    if (project.context?.state === "unconfirmed") {
-      return { reason: CONFIRM_TEXT_FIRST, ...openSpec };
-    }
-    if (spec.feature !== null) {
-      return { reason: spec.feature, ...openSpec, appOnly: true };
+    // A bug is planned from its report and the code.
+    if (kind === "feature") {
+      if (project.context?.state === "missing") {
+        return { reason: DESCRIBE_FIRST, ...openSpec };
+      }
+      if (project.context?.state === "unconfirmed") {
+        return { reason: CONFIRM_TEXT_FIRST, ...openSpec };
+      }
+      if (spec.feature !== null) {
+        return { reason: spec.feature, ...openSpec, appOnly: true };
+      }
     }
     if (project.setup_refusal) {
       return {
@@ -123,6 +133,10 @@ export function useNewWork(
       : null,
     onNewWork: useCallback(() => {
       setOpen({ feature: null });
+    }, []),
+    /** The same once more, for a brief that is approved. */
+    onNewOf: useCallback((kind: BriefKind) => {
+      setOpen({ feature: null, kind });
     }, []),
     onOpenBrief: useCallback((feature: string) => {
       setOpen({ feature });

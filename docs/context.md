@@ -36,6 +36,8 @@ A project that also has a smoke command that runs gets the section "Markers on t
 
 The implementer, the reviewer, the resolver and the writer of acceptance cases get the brief of the ticket's [feature](planner.md#planning-one-feature) in a block `<feature>`, beside `CONTEXT.md`. It is cut like the spec, and the budget gives it its room before the spec. For acceptance cases the brief and then the spec share half of `context.max_chars`.
 
+A ticket of a [bug](planner.md#planning-a-bug) has its report there, under `# Bug: <title>`.
+
 It explains the ticket and never adds to it: other tickets may build the rest of the brief, and the reviewer judges by "Done when". A brief may come from a repository, so it is untrusted like every other text. Without a `feature`, or when the brief can't be read, the prompt is as it was before.
 
 ## Problems with the rest of the product

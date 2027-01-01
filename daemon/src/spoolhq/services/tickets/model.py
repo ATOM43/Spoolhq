@@ -11,7 +11,7 @@ from typing import Literal, get_args
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 from spoolhq.core.globs import glob_matches
-from spoolhq.core.ids import FEATURE_ID_RE, FEATURE_ID_RULE, TICKET_ID_RE, TICKET_ID_RULE
+from spoolhq.core.ids import BRIEF_ID_RE, BRIEF_ID_RULE, TICKET_ID_RE, TICKET_ID_RULE
 
 TicketStatus = Literal["draft", "ready", "running", "awaiting_approval", "blocked", "done"]
 TICKET_STATUSES: tuple[str, ...] = get_args(TicketStatus)
@@ -110,8 +110,8 @@ class TicketMeta(BaseModel):
     @field_validator("feature")
     @classmethod
     def _feature_id(cls, value: str | None) -> str | None:
-        if value is not None and not FEATURE_ID_RE.fullmatch(value):
-            raise ValueError(FEATURE_ID_RULE)
+        if value is not None and not BRIEF_ID_RE.fullmatch(value):
+            raise ValueError(BRIEF_ID_RULE)
         return value
 
     @field_validator("id")

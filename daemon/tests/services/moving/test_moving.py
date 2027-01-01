@@ -265,17 +265,29 @@ def test_the_question_says_who_can_read_it(world: World) -> None:
     assert asked.tickets == 5 and json.dumps(asked.files).count("tickets/") == 5
 
 
-def test_briefs_move_with_the_plan_and_drafts_stay(world: World) -> None:
+@pytest.mark.parametrize(
+    ("kind", "letter", "body"),
+    [
+        ("features", "F", "Text.  \n"),
+        ("bugs", "B", "## What should have happened\n\nA.  \n\n## What happened\n\nB.\n"),
+    ],
+)
+def test_briefs_move_with_the_plan_and_drafts_stay(
+    world: World, kind: str, letter: str, body: str
+) -> None:
     def brief(number: int, title: str) -> str:
-        return f"---\nid: F0{number}\ntitle: {title}  # mine\ncreated: 2027-01-02\n---\n\nText.  \n"
+        head = f"---\nid: {letter}0{number}\ntitle: {title}  # mine\ncreated: 2027-01-02\n---\n\n"
+        return head + body
 
-    folder = world.workspace / "features"
+    folder = world.workspace / kind
     folder.mkdir()
-    (folder / "F01-old.md").write_bytes(brief(1, "Old").replace("\n", "\r\n").encode())
-    (folder / "F02-idea.md").write_bytes(brief(2, "Idea").encode())
-    for name, feature in (("T01-tagged.md", "F01"), ("T04-next.md", "F01"), ("T06-idea.md", "F02")):
+    (folder / f"{letter}01-old.md").write_bytes(brief(1, "Old").replace("\n", "\r\n").encode())
+    (folder / f"{letter}02-idea.md").write_bytes(brief(2, "Idea").encode())
+    for name, number in (("T01-tagged.md", 1), ("T04-next.md", 1), ("T06-idea.md", 2)):
         path = world.workspace / "tickets" / name
-        text = path.read_bytes().decode().replace("phase: 2", f"feature: {feature}\nphase: 2")
+        text = (
+            path.read_bytes().decode().replace("phase: 2", f"feature: {letter}0{number}\nphase: 2")
+        )
         path.write_bytes(text.replace("\r\n", "\n").encode())
 
     def briefs() -> dict[str, bytes]:
@@ -287,10 +299,10 @@ def test_briefs_move_with_the_plan_and_drafts_stay(world: World) -> None:
         return {feature.brief.id: feature.state for feature in found.features}
 
     before, plan, was = briefs(), world.plan(), states()
-    assert was == {"F01": "open", "F02": "draft"}
+    assert was == {f"{letter}01": "open", f"{letter}02": "draft"}
     world.move("repository")
-    assert set(briefs()) == {"F02-idea.md"}  # nobody approved it
-    assert world.committed()["features/F01-old.md"] == before["F01-old.md"]
+    assert set(briefs()) == {f"{letter}02-idea.md"}  # nobody approved it
+    assert world.committed()[f"{kind}/{letter}01-old.md"] == before[f"{letter}01-old.md"]
     assert states() == was
     world.move("machine")
     assert (briefs(), world.plan(), states()) == (before, plan, was)

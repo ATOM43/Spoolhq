@@ -24,7 +24,7 @@ from spoolhq.services.scheduler import (
     next_ready,
     ticket_files_lock,
 )
-from spoolhq.services.tickets import Ticket, list_tickets, load_ticket
+from spoolhq.services.tickets import Report, Ticket, list_tickets, load_ticket
 from tests.conftest import answered, design_answer, plan_transcript, with_screens
 from tests.services.runloop.conftest import Hooked, LoopFactory, Transcripts, write_ticket
 
@@ -532,25 +532,33 @@ def add_brief(projects_dir: Path) -> str:
     return add_feature("demo", "Goodbyes", BRIEF, projects_dir=projects_dir).task
 
 
-def test_a_feature_is_planned_while_a_ticket_runs(
+@pytest.mark.parametrize("work", ["F01", "B01"])
+def test_a_feature_or_bug_is_planned_while_a_ticket_runs(
     plans: Callable[..., PlanJobs],
     make_loop: LoopFactory,
     transcripts: Transcripts,
     registry: RunRegistry,
     project: Path,
     projects_dir: Path,
+    work: str,
 ) -> None:
-    task = add_brief(projects_dir)
+    if work == "F01":
+        task = add_brief(projects_dir)
+    else:
+        text = Report("No goodbye.", "It says goodbye.", "").text
+        task = add_feature("demo", "Silence", text, kind="bug", projects_dir=projects_dir).task
     release = threading.Event()
     implementer = Hooked(FakeRunner([transcripts.implement()]), lambda _policy: release.wait(20))
     loop, _ = make_loop(implementer, [transcripts.review("approve")])
     ticket_run = loop.start("demo")
     try:
         answer = answered({"tickets": [planned("T04", "T01", "T03")]}, task)
-        plan = go(plans(answer), registry, "F01")
-        assert (plan.status, plan.reason) == (RunStatus.DONE, "1 draft tickets written for F01")
+        if work == "B01":
+            answer["coverage"][1] = {"part": "S2", "items": ["T04.1"]}
+        plan = go(plans(answer), registry, work)
+        assert (plan.status, plan.reason) == (RunStatus.DONE, f"1 draft tickets written for {work}")
         assert loop.current("demo").active
-        assert tickets(projects_dir)["T04"].meta.feature == "F01"
+        assert tickets(projects_dir)["T04"].meta.feature == work
     finally:
         release.set()
         loop.wait("demo", 30)

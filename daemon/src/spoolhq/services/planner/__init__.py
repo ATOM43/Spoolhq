@@ -80,6 +80,7 @@ from spoolhq.services.planner.prompt import (
     render_draft_prompt,
     render_planner_prompt,
 )
+from spoolhq.services.planner.screens import builds_screens
 from spoolhq.services.planner.store import (
     PLAN_FILE,
     Existing,
@@ -156,6 +157,7 @@ __all__ = [
     "check_ui",
     "PresentUi",
     "UiWork",
+    "builds_screens",
     "committed_spec",
     "present_ui",
     "screens_for",

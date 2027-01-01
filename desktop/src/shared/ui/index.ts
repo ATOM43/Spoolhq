@@ -8,6 +8,7 @@ export {
   CardHeader,
   CardTitle,
 } from "./card";
+export { Choice } from "./choice";
 export { CopyButton, CopyCommand } from "./copy-command";
 export { useCopy } from "./use-copy";
 export { Dialog } from "./dialog";

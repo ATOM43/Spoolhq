@@ -24,9 +24,10 @@ export function Toolbar({
   onFilters: (filters: Filters) => void;
   showDone: boolean;
   onShowDone: (show: boolean) => void;
-  /** Null: no ticket has a feature, so there is nothing to choose. */
+  /** Null: no ticket has a brief, so there is nothing to choose. */
   groupBy: {
     value: GroupBy;
+    hasBugs: boolean;
     /** Why it can't be changed now. */
     blocked: string | null;
     onChange: (value: GroupBy) => void;
@@ -76,7 +77,9 @@ export function Toolbar({
               }}
             >
               <option value="status">Status</option>
-              <option value="feature">Feature</option>
+              <option value="feature">
+                {groupBy.hasBugs ? "Feature or bug" : "Feature"}
+              </option>
             </select>
           </WithReason>
         </span>

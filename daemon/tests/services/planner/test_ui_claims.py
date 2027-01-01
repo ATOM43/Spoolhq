@@ -6,7 +6,6 @@ from pathlib import Path
 import pytest
 
 from spoolhq.services.planner import PlannerError
-from spoolhq.services.planner.prompt import MAX_UI_FILES_CHARS, render_ui_spec_prompt
 from spoolhq.services.planner.ui_claims import (
     UI_ENDINGS,
     RepoFiles,
@@ -14,6 +13,7 @@ from spoolhq.services.planner.ui_claims import (
     repo_files,
     route_problems,
 )
+from spoolhq.services.planner.ui_prompts import MAX_UI_FILES_CHARS, render_ui_spec_prompt
 from spoolhq.services.projects import Project, load_project
 from spoolhq.services.uispec import UiSpec, parse_ui_spec
 from tests.conftest import run_git

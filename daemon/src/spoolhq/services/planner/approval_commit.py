@@ -81,13 +81,14 @@ def approve_in_repository(
     features = sorted({t.meta.feature for t in drafts if t.meta.feature})
     briefs = [find_brief(plan, feature) for feature in features]
     files |= {brief.path: brief.source for brief in briefs if not brief.committed}
-    files |= plan.spec_to_approve(name)
+    if not any(brief.kind == "bug" for brief in briefs):  # its plan needs no confirmed spec
+        files |= plan.spec_to_approve(name)
     if waiting is not None:
         files |= stack_files(waiting.stack, waiting.setup, plan)
 
     def check(changed: Plan) -> None:
         check_approved(changed, [ticket.file_name for ticket in drafts])
-        check_briefs(changed, [brief.file_name for brief in briefs])
+        check_briefs(changed, [brief.path for brief in briefs])
 
     check_change(name, plan, files, check=check)
     states = {t.id: TicketState(status="ready", tracker_ref=t.meta.tracker_ref) for t in drafts}

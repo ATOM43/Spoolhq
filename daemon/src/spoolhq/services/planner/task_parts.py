@@ -7,7 +7,7 @@ nothing here reads the text for its meaning.
 
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from spoolhq.services.planner.model import NotBuilt, PlanNote, one_line
@@ -30,6 +30,8 @@ _REF_RE = re.compile(r"(T\d{2,3})\.(\d{1,4})")
 class Part:
     id: str
     text: str
+    section: str = field(default="", compare=False)
+    """The last heading of the first two levels above it."""
 
 
 def shorten(text: str, chars: int) -> str:
@@ -37,19 +39,20 @@ def shorten(text: str, chars: int) -> str:
     return text if len(text) <= chars else text[: chars - 1] + "…"
 
 
-def _blocks(task: str) -> list[tuple[int, str]]:
-    """Each list item and paragraph with the number of the heading it is under. An item keeps
+def _blocks(task: str) -> list[tuple[tuple[int, str], str]]:
+    """Each list item and paragraph with the number of the heading it is under, and the text of
+    the last one of the first two levels. An item keeps
     everything indented under it, a nested list too; code blocks of their own are left out."""
-    blocks: list[tuple[int, str]] = []
+    blocks: list[tuple[tuple[int, str], str]] = []
     lines: list[str] = []
     item: int | None = None  # the open item's indentation
-    section, blank, fence = 0, False, ""
+    section, top, blank, fence = 0, "", False, ""
 
     def close() -> None:
         nonlocal item
         text = "\n".join(lines)
         if any(map(str.isalnum, text)):
-            blocks.append((section, text))
+            blocks.append(((section, top), text))
         lines.clear()
         item = None
 
@@ -81,6 +84,8 @@ def _blocks(task: str) -> list[tuple[int, str]]:
         elif _HEADING_RE.match(line):
             close()
             section += 1
+            if not text.startswith("###"):
+                top = text.strip("# ")
         elif bare[0] in "-=*_" and bare == bare[0] * len(bare):
             if item is None and lines and bare[0] in "-=":  # it underlines a heading
                 lines.clear()
@@ -107,7 +112,7 @@ def split_task(task: str) -> tuple[Part, ...]:
     # shortcut: more than 200 headings with one part each stay as they are.
     blocks = _blocks(task)
     while (extra := len(blocks) - MAX_PARTS) > 0:
-        joined: list[tuple[int, str]] = []
+        joined: list[tuple[tuple[int, str], str]] = []
         for section, text in blocks:
             if extra > 0 and joined and joined[-1][0] == section and "\0" not in joined[-1][1]:
                 joined[-1] = (section, f"{joined[-1][1]}\0{text}")  # \0: joined in this pass
@@ -117,7 +122,7 @@ def split_task(task: str) -> tuple[Part, ...]:
         if len(joined) == len(blocks):
             break
         blocks = [(section, text.replace("\0", "\n")) for section, text in joined]
-    return tuple(Part(f"S{n}", text) for n, (_, text) in enumerate(blocks, 1))
+    return tuple(Part(f"S{n}", text, top) for n, ((_, top), text) in enumerate(blocks, 1))
 
 
 def _items_problem(refs: Any, items: Mapping[str, Sequence[str]], test_item: str) -> str | None:
@@ -138,12 +143,22 @@ def _items_problem(refs: Any, items: Mapping[str, Sequence[str]], test_item: str
     return None
 
 
+def _has_first(entry: Mapping[str, Any]) -> bool:
+    """Whether the entry, whose items are checked, names the first one of a ticket."""
+    return any(int(ref.partition(".")[2]) == 1 for ref in entry.get("items") or ())
+
+
 def check_coverage(
-    raw: Any, parts: Sequence[Part], items: Mapping[str, Sequence[str]], test_item: str
+    raw: Any,
+    parts: Sequence[Part],
+    items: Mapping[str, Sequence[str]],
+    test_item: str,
+    *,
+    first: str = "",
 ) -> tuple[list[PlanNote], list[NotBuilt]]:
     """What is wrong with the plan's ``coverage``, and the parts that it says aren't built.
     ``raw`` is the agent's (untrusted), ``items`` the "Done when" texts per ticket, kept ones
-    included."""
+    included. The parts under the heading ``first`` need the first item of a ticket."""
     if not parts:
         return [], []
     if not isinstance(raw, list):
@@ -177,6 +192,8 @@ def check_coverage(
                 problem = f'is "{why}" without a note'
         elif why != CONTEXT:
             problem = "has no item and no reason"
+        if not problem and first and part.section == first and not _has_first(found[0]):
+            problem = "says what should happen, so a ticket's first item has to cover it"
         if problem:
             notes.append(
                 PlanNote("uncovered_part", None, f"{part.id} {problem}", shorten(part.text, 120))

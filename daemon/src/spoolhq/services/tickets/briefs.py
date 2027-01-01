@@ -1,5 +1,6 @@
-"""Feature briefs: ``features/F01-<slug>.md`` in the plan's folder, what the user wants of one
-feature in their own words. A plan is made from a brief, and its tickets name it (``feature``).
+"""Briefs: ``features/F01-<slug>.md`` in the plan's folder, what the user wants of one feature in
+their own words, and ``bugs/B01-<slug>.md``, the report of a bug (``reports.py``). A plan is made
+from a brief, and its tickets name it (``feature``).
 
 A brief is a draft on this machine until its plan is approved. With the plan in the repository
 it goes there in the same commit. Briefs may come from a repository, so their text is untrusted.
@@ -14,20 +15,24 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError, ValidationInfo, field_validator
 
-from spoolhq.core.ids import FEATURE_ID_RE, FEATURE_ID_RULE, slugify
-from spoolhq.services.projects import FEATURES_DIR, Plan, ProjectError, etag_of
+from spoolhq.core.ids import BRIEF_ID_RE, BRIEF_ID_RULE, BriefKind, brief_kind, slugify
+from spoolhq.services.projects import BRIEF_DIRS, Plan, ProjectError, etag_of
 from spoolhq.services.projects.errors import PLAN_DIR, format_errors
 from spoolhq.services.projects.plan import same_text
 from spoolhq.services.projects.yaml_io import dump, to_node, to_plain
 from spoolhq.services.tickets import document
 from spoolhq.services.tickets.errors import TicketError, TicketValidationError
 from spoolhq.services.tickets.model import FILE_ID_CONTEXT
+from spoolhq.services.tickets.reports import TEXT_MAX, Report, read_report
 from spoolhq.services.tickets.store import InvalidTicket, Ticket
 
 TITLE_MAX = 80
-TEXT_MAX = 20_000
-_FILE_NAME_RE = re.compile(r"(?P<id>F\d+)-.+\.md")
-_FILE_NAME_RULE = "file name must be <id>-<slug>.md, like F01-loan-reminders.md"
+_FOLDERS: dict[BriefKind, str] = dict(zip(("feature", "bug"), BRIEF_DIRS, strict=True))
+_PATH_RE = re.compile(r"(?:features/(?P<feature>F\d+)|bugs/(?P<bug>B\d+))-.+\.md")
+_FILE_NAME_RULE: dict[BriefKind, str] = {
+    "feature": "file name must be <id>-<slug>.md, like F01-loan-reminders.md",
+    "bug": "file name must be <id>-<slug>.md, like B01-late-fine.md",
+}
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
 FeatureState = Literal["draft", "open", "done"]
@@ -43,8 +48,8 @@ class _BriefMeta(BaseModel):
     @field_validator("id")
     @classmethod
     def _id_matches_file(cls, value: str, info: ValidationInfo) -> str:
-        if not FEATURE_ID_RE.fullmatch(value):
-            raise ValueError(FEATURE_ID_RULE)
+        if not BRIEF_ID_RE.fullmatch(value):
+            raise ValueError(BRIEF_ID_RULE)
         if value != (file_id := (info.context or {}).get(FILE_ID_CONTEXT)):
             raise ValueError(f"{value!r} does not match the file name prefix {file_id!r}")
         return value
@@ -65,12 +70,22 @@ class Brief:
     title: str
     created: date
     text: str
-    """The markdown below the frontmatter, with ``\\n`` line endings."""
+    """The markdown below the frontmatter, with ``\\n`` line endings. Of a bug its sections in
+    their order, whatever the file's is."""
     file_name: str
     source: bytes
     """The whole file, byte for byte."""
     committed: bool = False
     """It is in the repository's plan."""
+
+    @property
+    def kind(self) -> BriefKind:
+        return brief_kind(self.id)
+
+    @property
+    def report(self) -> Report | None:
+        """What a bug's text says; None for a feature."""
+        return read_report(self.text) if self.kind == "bug" else None
 
     @property
     def path(self) -> str:
@@ -89,7 +104,8 @@ class Brief:
     @property
     def task(self) -> str:
         """What an agent reads."""
-        return f"# {self.title}\n\n{self.text}"
+        mark = "Bug: " if self.kind == "bug" else ""
+        return f"# {mark}{self.title}\n\n{self.text}"
 
 
 @dataclass(frozen=True)
@@ -107,19 +123,26 @@ def without_control(text: str) -> str:
 
 
 def brief_path(file_name: str) -> str:
-    return f"{FEATURES_DIR}/{file_name}"
+    """Where a brief whose name holds its id lies in the plan's folder."""
+    return f"{_FOLDERS[brief_kind(file_name)]}/{file_name}"
+
+
+def path_kind(path: str) -> BriefKind:
+    """What a file is about, from its folder, also when its name holds no id."""
+    return "bug" if path.startswith(f"{_FOLDERS['bug']}/") else "feature"
 
 
 def _number(feature_id: str) -> int:
     return int(feature_id[1:])
 
 
-def parse_brief(source: bytes, file_name: str, *, committed: bool = False) -> Brief:
-    """Raises TicketValidationError listing every problem."""
-    where = f"{PLAN_DIR}/{brief_path(file_name)}" if committed else brief_path(file_name)
-    name = _FILE_NAME_RE.fullmatch(file_name)
-    if name is None or not file_name.isprintable():
-        raise TicketValidationError([f"{where!r}: {_FILE_NAME_RULE}"])
+def parse_brief(source: bytes, path: str, *, committed: bool = False) -> Brief:
+    """The brief of either kind at ``path`` in the plan's folder. Raises TicketValidationError
+    listing every problem."""
+    where = f"{PLAN_DIR}/{path}" if committed else path
+    file_id, kind = _prefix(path), path_kind(path)
+    if file_id is None or not path.isprintable():
+        raise TicketValidationError([f"{where!r}: {_FILE_NAME_RULE[kind]}"])
     try:
         text = source.decode("utf-8")
     except UnicodeDecodeError as exc:
@@ -132,62 +155,83 @@ def parse_brief(source: bytes, file_name: str, *, committed: bool = False) -> Br
     errors: list[str] = []
     meta: _BriefMeta | None = None
     try:
-        context = {FILE_ID_CONTEXT: name["id"]}
+        context = {FILE_ID_CONTEXT: file_id}
         meta = _BriefMeta.model_validate(to_plain(parts.doc), context=context)
     except ValidationError as exc:
         errors += format_errors(exc, _BriefMeta, prefix=where)
-    if not body.strip():
+    if kind == "bug":
+        try:
+            body = read_report(body).text
+        except TicketValidationError as exc:
+            errors += [f"{where}: {error}" for error in exc.errors]
+    elif not body.strip():
         errors.append(f"{where}: the text must not be empty")
-    if len(body) > TEXT_MAX:
+    elif len(body) > TEXT_MAX:
         errors.append(f"{where}: the text has {len(body):,} characters, at most {TEXT_MAX:,}")
     if errors or meta is None:
         raise TicketValidationError(errors)
+    file_name = path.partition("/")[2]
     return Brief(meta.id, meta.title, meta.created, body, file_name, source, committed)
 
 
 def new_brief(
     feature_id: str, title: str, text: str, created: date, file_name: str | None = None
 ) -> Brief:
-    """A brief as SpoolHQ writes it. Raises TicketValidationError for a title or text that
-    isn't allowed."""
+    """A brief as SpoolHQ writes it; a bug's ``text`` is a report (``read_report``). Raises
+    TicketValidationError for a title or text that isn't allowed."""
     title = title.strip()
+    wrong: list[str] = []
+    if brief_kind(feature_id) == "bug":
+        try:
+            text = read_report(text).text
+        except TicketValidationError as exc:
+            # A good one in its place, to find out about the title too.
+            wrong, text = exc.errors, Report("x", "x").text
     meta = dump(to_node({"id": feature_id, "title": title, "created": created}))
     body = text.replace("\r\n", "\n").replace("\r", "\n").strip("\n")
     source = f"---\n{meta}---\n\n{body}\n".encode("utf-8", "replace")
-    return parse_brief(source, file_name or f"{feature_id}-{slugify(title)}.md")
+    path = brief_path(file_name or f"{feature_id}-{slugify(title)}.md")
+    try:
+        brief = parse_brief(source, path)
+    except TicketValidationError as exc:
+        raise TicketValidationError([*exc.errors, *wrong]) from exc
+    if wrong:
+        raise TicketValidationError(wrong)
+    return brief
 
 
 def _files(plan: Plan) -> list[tuple[str, bool]]:
-    """Every brief's file name, and whether it is the one in the repository."""
+    """Every brief's path in the plan's folder, and whether it is the one in the repository."""
     try:
-        committed = plan.committed.brief_names() if plan.committed is not None else []
+        committed = plan.committed.brief_paths() if plan.committed is not None else []
     except ProjectError as exc:
         raise TicketError(str(exc)) from exc
-    return [(name, True) for name in committed] + [(name, False) for name in plan.brief_names()]
+    return [(name, True) for name in committed] + [(name, False) for name in plan.brief_paths()]
 
 
-def _prefix(file_name: str) -> str | None:
-    found = _FILE_NAME_RE.fullmatch(file_name)
-    return found["id"] if found else None
+def _prefix(path: str) -> str | None:
+    found = _PATH_RE.fullmatch(path)
+    return found["feature"] or found["bug"] if found else None
 
 
-def brief_id(file_name: str) -> str | None:
+def brief_id(path: str) -> str | None:
     """The id that a brief's file name holds, also when the file can't be read."""
-    found = _prefix(file_name)
-    return found if found and FEATURE_ID_RE.fullmatch(found) else None
+    found = _prefix(path)
+    return found if found and BRIEF_ID_RE.fullmatch(found) else None
 
 
 def _read(plan: Plan, name: str, committed: bool) -> bytes:
     try:
         if committed and plan.committed is not None:
-            return plan.committed.read(brief_path(name)) or b""
+            return plan.committed.read(name) or b""
         return plan.read_brief(name)
     except (ProjectError, OSError) as exc:
         raise TicketValidationError([str(exc)]) from exc
 
 
 def briefs_of(plan: Plan) -> BriefListing:
-    """Every brief of ``plan``. Of two files with one id none counts, but the one in the
+    """Every brief of ``plan``, the features first; ``file_name`` of an invalid one is its path in
+    the plan's folder. Of two files with one id none counts, but the one in the
     repository counts against a draft. A draft that says what the one in the repository says is
     left from an approval that stopped early, and is no brief of its own."""
     files = _files(plan)
@@ -202,12 +246,18 @@ def briefs_of(plan: Plan) -> BriefListing:
                 continue
             brief = parse_brief(source, name, committed=committed)
             if len(same) > 1:
-                raise TicketValidationError([f"more than one file for {brief.id}: {same}"])
+                names = [n.partition("/")[2] for n in same]
+                raise TicketValidationError([f"more than one file for {brief.id}: {names}"])
             if there:
+                again = (
+                    "Report yours again as a new bug."
+                    if brief.kind == "bug"
+                    else "Add yours again as a new feature."
+                )
                 raise TicketValidationError(
                     [
                         f"{brief.path}: the repository has another {brief.id} by now, "
-                        f"{there[0]!r}. Add yours again as a new feature. "
+                        f"{there[0].partition('/')[2]!r}. {again} "
                         "This draft can be discarded"
                     ]
                 )
@@ -215,25 +265,25 @@ def briefs_of(plan: Plan) -> BriefListing:
         except TicketValidationError as exc:
             # A key of the frontmatter can hold anything, and the errors name it.
             invalid.append(InvalidTicket(name, [without_control(e) for e in exc.errors]))
-    return BriefListing(sorted(briefs, key=lambda b: _number(b.id)), invalid)
+    return BriefListing(sorted(briefs, key=lambda b: (b.kind == "bug", _number(b.id))), invalid)
 
 
 def check_same_brief(plan: Plan, brief: Brief) -> None:
     """TicketError when the brief was discarded since it was read. Its number may be another
     feature's by now."""
     if find_brief(plan, brief.id).file_name != brief.file_name:
-        raise TicketError(f"{brief.id} was discarded, and is another feature now")
+        raise TicketError(f"{brief.id} was discarded, and is another {brief.kind} now")
 
 
-def check_briefs(plan: Plan, file_names: Collection[str]) -> None:
+def check_briefs(plan: Plan, paths: Collection[str]) -> None:
     """TicketError unless each of these briefs can be read and has its id alone."""
-    bad = [f for f in briefs_of(plan).invalid if f.file_name in file_names]
+    bad = [f for f in briefs_of(plan).invalid if f.file_name in paths]
     if bad:
         raise TicketError("; ".join(error for file in bad for error in file.errors))
 
 
 def draft_briefs(plan: Plan, feature_id: str) -> tuple[list[str], bool]:
-    """The names of the draft files with this id, damaged ones too, and whether the repository
+    """The paths of the draft files with this id, damaged ones too, and whether the repository
     has a brief with it. A file that says what the
     repository's says is no draft, as in ``briefs_of``."""
     files = [(name, committed) for name, committed in _files(plan) if brief_id(name) == feature_id]
@@ -250,7 +300,7 @@ def draft_briefs(plan: Plan, feature_id: str) -> tuple[list[str], bool]:
 
 
 def unknown_feature(plan: Plan, feature_id: str) -> str:
-    return f"no feature {feature_id} in project {plan.run_data.name!r}"
+    return f"no {brief_kind(feature_id)} {feature_id} in project {plan.run_data.name!r}"
 
 
 def find_brief(plan: Plan, feature_id: str) -> Brief:
@@ -274,11 +324,14 @@ def brief_text(plan: Plan, feature_id: str | None) -> str | None:
         return None
 
 
-def next_feature_id(plan: Plan, tickets: Iterable[Ticket]) -> str:
-    """One above the highest number that a brief or a ticket has; a damaged file counts too."""
+def next_brief_id(plan: Plan, tickets: Iterable[Ticket], kind: BriefKind = "feature") -> str:
+    """One above the highest number that a brief of this kind or a ticket has; a damaged file
+    counts too."""
     taken = [found for name, _ in _files(plan) if (found := _prefix(name))]
     taken += [ticket.meta.feature for ticket in tickets if ticket.meta.feature]
-    return f"F{max(map(_number, taken), default=0) + 1:02d}"
+    letter = "B" if kind == "bug" else "F"
+    numbers = [_number(brief) for brief in taken if brief.startswith(letter)]
+    return f"{letter}{max(numbers, default=0) + 1:02d}"
 
 
 def feature_state(feature_id: str, tickets: Iterable[Ticket]) -> FeatureState:
@@ -291,7 +344,7 @@ def feature_state(feature_id: str, tickets: Iterable[Ticket]) -> FeatureState:
 
 def drop_brief_drafts(plan: Plan) -> None:
     """Remove the drafts that say what the repository's briefs say."""
-    committed = set(plan.committed.brief_names()) if plan.committed is not None else set()
-    for name in committed.intersection(plan.brief_names()):
+    committed = set(plan.committed.brief_paths()) if plan.committed is not None else set()
+    for name in committed.intersection(plan.brief_paths()):
         if same_text(plan.read_brief(name), _read(plan, name, True)):
-            (plan.run_data / brief_path(name)).unlink(missing_ok=True)
+            (plan.run_data / name).unlink(missing_ok=True)

@@ -15,7 +15,7 @@ from spoolhq.services.tickets import (
     feature_state,
     find_brief,
     new_brief,
-    next_feature_id,
+    next_brief_id,
     parse_brief,
     parse_ticket,
 )
@@ -54,12 +54,12 @@ def test_a_new_brief_reads_back() -> None:
     assert (made.file_name, made.title) == ("F01-loan-reminders.md", "Loan: reminders")
     assert (made.created, made.text) == (DAY, "One.\n\n- two")
     assert made.task == "# Loan: reminders\n\nOne.\n\n- two"
-    assert parse_brief(made.source, made.file_name) == made
+    assert parse_brief(made.source, made.path) == made
 
 
 def test_crlf_says_the_same() -> None:
-    unix = parse_brief(brief(text="a\n\nb").encode(), "F01-x.md")
-    windows = parse_brief(brief(text="a\n\nb").replace("\n", "\r\n").encode(), "F01-x.md")
+    unix = parse_brief(brief(text="a\n\nb").encode(), "features/F01-x.md")
+    windows = parse_brief(brief(text="a\n\nb").replace("\n", "\r\n").encode(), "features/F01-x.md")
     assert (windows.text, windows.digest) == (unix.text, unix.digest)
     assert windows.source != unix.source
 
@@ -81,7 +81,7 @@ def test_the_limits() -> None:
     ("name", "data", "why"),
     [
         ("F01.md", brief().encode(), "file name must be"),
-        ("F1-x.md", brief("F1").encode(), "id: must be F followed by at least 2 digits"),
+        ("F1-x.md", brief("F1").encode(), "id: must be F or B followed by at least 2 digits"),
         ("F02-x.md", brief().encode(), "'F01' does not match the file name prefix 'F02'"),
         ("F01-x.md", b"no frontmatter", "must start with a '---' line"),
         ("F01-x.md", b"---\n- a\n---\nx", "must be a mapping of fields"),
@@ -94,18 +94,18 @@ def test_the_limits() -> None:
 )
 def test_a_damaged_brief_says_why(name: str, data: bytes, why: str) -> None:
     with pytest.raises(TicketValidationError, match=why):
-        parse_brief(data, name)
+        parse_brief(data, f"features/{name}")
 
 
 def test_ids_count_on_from_every_place(folder: Path, projects_dir: Path, git_repo: Path) -> None:
     plan = open_plan("demo", projects_dir=projects_dir)
-    assert next_feature_id(plan, []) == "F01"
+    assert next_brief_id(plan, []) == "F01"
     write(folder, "F01-a.md", brief())
     write(folder, "F04-a.md", b"damaged")  # its number is taken all the same
-    assert next_feature_id(plan, []) == "F05"
-    assert next_feature_id(plan, [ticket(1, "done", "F07")]) == "F08"  # its brief was deleted
+    assert next_brief_id(plan, []) == "F05"
+    assert next_brief_id(plan, [ticket(1, "done", "F07")]) == "F08"  # its brief was deleted
     write(folder, "F99-a.md", brief("F99"))
-    assert next_feature_id(plan, []) == "F100"
+    assert next_brief_id(plan, []) == "F100"
 
 
 def test_only_the_damaged_one_fails(folder: Path, projects_dir: Path) -> None:
@@ -117,13 +117,60 @@ def test_only_the_damaged_one_fails(folder: Path, projects_dir: Path) -> None:
     plan = open_plan("demo", projects_dir=projects_dir)
     found = briefs_of(plan)
     assert [b.id for b in found.briefs] == ["F02", "F10"]
-    assert [f.file_name for f in found.invalid] == ["F03-c.md", "F04-one.md", "F04-two.md"]
+    assert [f.file_name for f in found.invalid] == [
+        f"features/{name}" for name in ("F03-c.md", "F04-one.md", "F04-two.md")
+    ]
     with pytest.raises(TicketError, match="more than one file for F04"):
         find_brief(plan, "F04")
     with pytest.raises(TicketError, match="^no feature F09 in project 'demo'$"):
         find_brief(plan, "F09")
     assert brief_text(plan, "F02") == "# Reminders\n\nRemind them."
     assert [brief_text(plan, i) for i in (None, "F03", "F04", "F09")] == [None] * 4
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("place", ["machine", "repository"])
+def test_both_kinds_side_by_side(git_repo: Path, projects_dir: Path, place: str) -> None:
+    """Each kind has its own numbers, and a damaged one fails only itself."""
+    report = "## What happened\n\nIt is lost.\n\n## What should have happened\n\nIt is found."
+    files: dict[str, str | bytes] = {
+        "features/F01-a.md": brief("F01"),
+        "features/F02-b.md": b"\xff",
+        "features/F03-c.md": brief("B03", text=report),  # a bug among the features
+        "bugs/B01-a.md": brief("B01", text=report),
+        "bugs/B02-b.md": brief("B02"),  # without its sections
+        "bugs/B04-d.md": brief("B04", text=report),
+    }
+    if place == "repository":
+        make_repo_project(git_repo, projects_dir, {"project.yaml": "", **files})
+    else:
+        workspace = init_project("demo", git_repo, projects_dir=projects_dir).path
+        for name, data in files.items():
+            (workspace / name).parent.mkdir(exist_ok=True)
+            write(workspace, name, data)
+    plan = open_plan("demo", projects_dir=projects_dir)
+    found = briefs_of(plan)
+    assert [(b.id, b.kind, b.path) for b in found.briefs] == [
+        ("F01", "feature", "features/F01-a.md"),
+        ("B01", "bug", "bugs/B01-a.md"),
+        ("B04", "bug", "bugs/B04-d.md"),
+    ]
+    assert [Path(file.file_name).name for file in found.invalid] == [
+        "F02-b.md",
+        "F03-c.md",
+        "B02-b.md",
+    ]
+    assert found.briefs[1].task == f"# Bug: Reminders\n\n{report}"
+    assert found.briefs[0].report is None and found.briefs[1].report is not None
+    named = [ticket(1, "done", "B07"), ticket(2, "done", "F05")]
+    assert [next_brief_id(plan, t, kind) for t in ([], named) for kind in ("feature", "bug")] == [
+        "F04",
+        "B05",
+        "F06",
+        "B08",
+    ]
+    with pytest.raises(TicketError, match="^no bug B09 in project 'demo'$"):
+        find_brief(plan, "B09")
 
 
 @pytest.mark.integration
@@ -145,7 +192,7 @@ def test_briefs_in_the_repository(git_repo: Path, projects_dir: Path) -> None:
     assert briefs == [("F02", True), ("F06", False)]
     assert ".spoolhq/features/F03-c.md: not UTF-8" in errors[0]
     assert ".spoolhq/features/F05-link.md: is a link" in errors[1]
-    assert next_feature_id(open_plan("demo", projects_dir=projects_dir), []) == "F07"
+    assert next_brief_id(open_plan("demo", projects_dir=projects_dir), []) == "F07"
 
     # A teammate's brief took the number of a draft: the repository's counts.
     commit_plan(git_repo, {"features/F06-theirs.md": brief("F06", "Theirs")})
@@ -178,5 +225,5 @@ def test_the_state_comes_from_the_tickets() -> None:
 
 def test_a_ticket_names_a_feature_or_nothing() -> None:
     assert ticket(1, "draft", None).meta.feature is None
-    with pytest.raises(TicketValidationError, match="feature: must be F followed by"):
+    with pytest.raises(TicketValidationError, match="feature: must be F or B followed by"):
         ticket(1, "draft", "T01")

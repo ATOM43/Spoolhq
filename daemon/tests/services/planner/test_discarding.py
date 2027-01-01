@@ -314,7 +314,7 @@ def test_two_files_with_one_id_go_together(
     (library / "features/F1-x.md").write_text("x", encoding="utf-8")
     (library / "features/notes.md").write_text("x", encoding="utf-8")
     drafts = feature_detail("demo", "F01", projects_dir=projects_dir).drafts
-    assert drafts.briefs == ("F01-loan-reminders.md", "F01-other.md")
+    assert drafts.briefs == ("features/F01-loan-reminders.md", "features/F01-other.md")
     discard(projects_dir)
     assert sorted(path.name for path in (library / "features").iterdir()) == ["F1-x.md", "notes.md"]
 

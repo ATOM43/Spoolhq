@@ -1,7 +1,11 @@
 import { LoaderCircle, RotateCw } from "lucide-react";
 import { useCallback, useState } from "react";
 
-import { useFeature, type SavedBrief } from "@/entities/feature";
+import {
+  useFeature,
+  type BriefKind,
+  type SavedBrief,
+} from "@/entities/feature";
 import { useGeneratePlan } from "@/entities/plan";
 import {
   Button,
@@ -17,15 +21,15 @@ import { BriefView } from "./BriefView";
 
 interface Props {
   project: string;
-  /** What is open: new work, or the brief of a feature; null when closed. */
-  open: { feature: string | null } | null;
-  /** Why this feature can't be planned now, as far as the app knows. */
-  blockerFor: (id: string | null) => WorkBlocker | null;
+  /** What is open: new work, maybe of a kind, or a saved brief; null when closed. */
+  open: { feature: string | null; kind?: BriefKind } | null;
+  /** Why this brief can't be planned now, as far as the app knows. */
+  blockerFor: (id: string | null, kind: BriefKind) => WorkBlocker | null;
   /** The plan of the whole product, where it may still be made, and why not now. */
   everything: { blocker: string | null } | null;
   onClose: () => void;
   /** Open new work in place of a brief. */
-  onNew: () => void;
+  onNew: (kind: BriefKind) => void;
   /** Saved or planned: show the tickets. */
   onDone: () => void;
 }
@@ -75,6 +79,7 @@ export function NewWorkDialog(props: Props) {
             <BriefForm
               project={project}
               opened={null}
+              kind={open.kind ?? "feature"}
               blockerFor={props.blockerFor}
               onGuard={setGuard}
               onCancel={cancel}
@@ -148,6 +153,7 @@ function Opened({
       <BriefForm
         project={project}
         opened={form}
+        kind={form.feature.kind}
         blockerFor={blockerFor}
         onGuard={onGuard}
         onCancel={onCancel}

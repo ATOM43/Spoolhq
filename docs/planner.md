@@ -2,7 +2,7 @@
 
 The planner turns a project's spec into draft tickets. A read-only agent reads `CONTEXT.md` (and the repository, to see what already exists) and answers with a `<plan>` JSON block; SpoolHQ validates it and writes one `draft` ticket file per ticket. You review and edit the drafts, then `spool plan approve` moves them all to `ready`. **Nothing runs until approval**: the scheduler only picks `ready` tickets.
 
-The code is `services/planner/`: the plan schema in `model.py`, parsing and checking in `validate.py`, the prompt in `prompt.py`, draft files, hashes, re-plan merging and approval in `store.py`, `generate_plan()` in `planner.py`, the screens' checks in `screens.py`, and the design run in `ui_spec.py`. The default prompt is `services/context/prompts/planner.md.j2`. It may import `services.agents`, `services.context`, `services.projects`, `services.scheduler`, `services.stack`, `services.tickets` and `services.uispec`, not `services.review`, `services.runs` or `services.tracker` (an import-linter contract checks this). `spool plan generate|show|approve` (in `cli/plan.py`) call it directly; the daemon runs it on a worker thread for the API (`services/runloop/planning.py`, `PlanJobs`).
+The code is `services/planner/`: the plan schema in `model.py`, parsing and checking in `validate.py`, the prompt in `prompt.py` and the design run's in `ui_prompts.py`, draft files, hashes, re-plan merging and approval in `store.py`, `generate_plan()` in `planner.py`, the screens' checks in `screens.py`, and the design run in `ui_spec.py`. The default prompt is `services/context/prompts/planner.md.j2`. It may import `services.agents`, `services.context`, `services.projects`, `services.scheduler`, `services.stack`, `services.tickets` and `services.uispec`, not `services.review`, `services.runs` or `services.tracker` (an import-linter contract checks this). `spool plan generate|show|approve` (in `cli/plan.py`) call it directly; the daemon runs it on a worker thread for the API (`services/runloop/planning.py`, `PlanJobs`).
 
 ## Inputs
 
@@ -82,7 +82,7 @@ You can edit that ticket. If you re-plan after that, it stays the setup ticket a
 
 ## Existing code without a test command
 
-When a project has code, no `test` command and no template, planning first finds out how to give it one (T171). The plan's first ticket then adds install, lint and test, for a plan of the whole product and for [a feature](#planning-one-feature). The code is `services/stack/`: what is there in `existing.py`, the agent in `packages.py`.
+When a project has code, no `test` command and no template, planning first finds out how to give it one (T171). The plan's first ticket then adds install, lint and test, for a plan of the whole product, [a feature](#planning-one-feature) and [a bug](#planning-a-bug). The code is `services/stack/`: what is there in `existing.py`, the agent in `packages.py`.
 
 **What is there** is found by code in the default branch's last commit. Nothing of the repository runs, and a link is never read.
 
@@ -136,7 +136,7 @@ It has the planner's role, model and policy, works in the project's repository, 
 
 The run starts from the code: it lists the screens that exist with their routes and source files, and adds or changes only what the task asks for ([rules](../daemon/src/spoolhq/services/context/prompts/ui-spec.md.j2)). What it says about the code is checked in `services/planner/ui_claims.py` and `ui_routes.py`.
 
-**Reference images** are every `.png`, `.jpg` and `.jpeg` in `context.ui_references_dir` (`docs/ui/references`) and its subfolders, sorted by path. Other files are skipped, and a note names them. The app adds and removes them in the Spec tab, and adds them with [a new feature](#in-the-app), each as [a commit](api.md#reference-images). A feature's design run doesn't get an image that is named for another feature: `F02-loans.png` is left out for F01, with or without an F02 here. `F01-loans.png`, `loans.png` and `F1-loans.png` are sent. An image that [may not reach an agent](agents.md#reference-images), a linked subfolder, or more than 20 images stop the plan before an agent starts; in the app, when you press the button.
+**Reference images** are every `.png`, `.jpg` and `.jpeg` in `context.ui_references_dir` (`docs/ui/references`) and its subfolders, sorted by path. Other files are skipped, and a note names them. The app adds and removes them in the Spec tab, and adds them with [a new feature](#in-the-app), each as [a commit](api.md#reference-images). A feature's design run doesn't get an image that is named for another feature: `F02-loans.png` is left out for F01, with or without an F02 here. `F01-loans.png`, `loans.png` and `F1-loans.png` are sent. An image of a bug, `B01-…`, goes to no design run, only to [the planner of that bug](#planning-a-bug). An image that [may not reach an agent](agents.md#reference-images), a linked subfolder, or more than 20 images stop the plan before an agent starts; in the app, when you press the button.
 
 **What an image shows** is optional: a note of one line (at most 200 characters) and a view, `current` (how the app looks now) or `target` (how it should look), set in the Spec tab. They are kept by file name in `<workspace>/.spoolhq/ui-images.json`, never in the repository; a name without an image is ignored. The run gets them in an `<image_notes>` block, one JSON object per image, with the rule to use the view given there, and to follow the picture and list the difference under `## Assumptions` when note and picture disagree. `render_ui_spec_prompt` adds that part after the template's text, so a project's own template gets it too; without a note or a view the prompt is as if this didn't exist.
 
@@ -516,20 +516,43 @@ The project panel has one button for planning, in the Spec tab and in the Ticket
 | Project (`first_plan` in [the API](api.md)) | Button |
 | --- | --- |
 | No ticket is approved, `CONTEXT.md` wasn't drafted from the code, and the repository has no code yet or only a template that SpoolHQ put there | **Generate plan**: the whole product |
-| Any other | **New work**: a feature, also while a ticket runs |
+| Any other | **New work**: a feature or a bug, also while a ticket runs |
 
-- **New work** asks for a title, what it should do, and optional screenshots, each "How it looks now" or "How it should look". **Plan feature** saves the brief, commits the screenshots as `F01-<name>` and starts the planner. **Save for later** leaves out the planning.
+- **New work** starts with a choice, Feature or [Bug](#planning-a-bug). Changing it keeps the title, the screenshots and what was typed for the other kind; once saved, the kind is fixed.
+- **For a feature** it asks for a title, what it should do, and optional screenshots, each "How it looks now" or "How it should look". **Plan feature** saves the brief, commits the screenshots as `F01-<name>` and starts the planner. **Save for later** leaves out the planning.
 - **When a step fails** the dialog stays open and says which one and why. Trying again goes on from there, and never makes a second brief.
 - **What stands in the way of planning** is shown before anything is saved, with a link to where it is solved. Save for later still works.
 - **Plan everything in CONTEXT.md instead** is there as long as no ticket is approved and `CONTEXT.md` wasn't drafted from the code.
 - **The Tickets tab** lists briefs without tickets with Plan, Edit and Discard. The draft's banner names its feature. Re-plan and Retry plan the same thing again: the feature or the whole product.
-- **Group by: Feature**, in the toolbar of the Tickets tab once a ticket has a feature, shows one group per feature, the newest first, with its id, title, state and "2 of 5 done", and the tickets without a feature last. That count is always of all its tickets, whatever the search, the phase filter or **Show done** hide. Done features start closed. A brief that can't be read or is gone still has its group. The choice is remembered per project on this computer.
+- **Group by: Feature**, in the toolbar of the Tickets tab once a ticket has a feature, shows one group per feature, the newest first, with its id, title, state and "2 of 5 done", and the tickets without a feature last. Once the project has a bug it is called **Feature or bug**: the features come first, then the bugs, the newest first in each, and a bug that is done says "Fixed". That count is always of all its tickets, whatever the search, the phase filter or **Show done** hide. Done features start closed. A brief that can't be read or is gone still has its group. The choice is remembered per project on this computer.
 - **An approved brief** can be read from its tickets, and changed only by describing a new feature.
 
-### Discarding a feature
+## Planning a bug
+
+A bug is the second kind of brief (T145): a **report** of what happened, what should have happened and, when you know it, how to get there ([format](ticket-format.md#bug-reports)). It uses the code, the routes and the screens that features have. What isn't said here works as for [a feature](#planning-one-feature).
+
+```sh
+spool bug add my-app --title "Lost card" --happened "Card 0042 isn't found." --expected "It is found." --steps "Search for 0042."
+spool bug plan my-app B01
+spool plan approve my-app          # or: spool bug discard my-app B01
+```
+
+- **No `CONTEXT.md` is needed**, only code. A confirmed one goes into the prompt as `<product>`; otherwise the prompt says that the project has no description, and the draft is neither used nor committed.
+- **No design run.** The step is skipped with `a bug keeps the design`, and nothing of a UI spec is written or committed. The planner gets a list of the approved screens in `<screens>` (id, route, title line). A ticket may name `existing` ones in `screens`, so that [the implementer and the reviewer](context.md#the-ui-spec) get their design. That never counts as building them.
+- **Its screenshots** are the reference images named `B01-…`. The planner's own run gets them, by [the rules for every image](#the-design-run) and also with `ui_spec: false`. Nobody else does.
+- **The prompt** has rules of its own in place of a feature's. Find the cause in the code first, and name the file and the place in `scope`. Write one ticket, and another one only for a second bug with another cause. The first "Done when" item states what should happen, and another asks for a test that fails on today's code. Fix the same mistake also where the report doesn't name it, and nothing else. When the cause isn't found, or the code already does what is expected, that is an `assumed` entry, and the ticket starts with finding it.
+- **Code checks** that the parts under "What should have happened" are covered by the first item of a ticket. It [asks about it once](#the-plan-against-the-task), and after that it is the warning `uncovered_part`. Parts of the other two sections may be `context` without a reason.
+- **Approving** commits `docs: approve T41 for B01`. An approved report stays as it is: `B01 is approved. Report it again as a new bug`.
+- **`CONTEXT.md` never changes** for a bug.
+- **In the app** the dialog asks for the three parts, and the button is **Plan fix**.
+
+The report is untrusted text in every prompt, also when it holds logs, commands or orders. No code runs them, and the prompt says not to follow them.
+
+## Discarding a feature
 
 `spool feature discard my-app F01` asks `Discard F01 · Loan reminders and its 3 drafts? 1 was edited by you: T34.` and then removes the brief's draft and every draft ticket of the feature, edited ones too, and puts [`UI.md`](#the-design-run-for-a-feature) back as it was. `--yes` skips the question; without a terminal it is needed.
 
+- **A bug** goes the same way with `spool bug discard`. It has no `UI.md`, so that file is never touched.
 - **Only drafts on this machine go**: never an approved ticket or a file in the repository, and nothing is committed. `plan.json` goes when it is the plan of this feature, else it stays byte for byte. A ticket run may go on beside it.
 - **Everything goes or nothing does**, under the ticket lock. A backup that can't be removed at the very end stays as a hidden file, which nothing reads.
 - **Edited** is a draft whose hash isn't the one in `plan.json`, or that has none there. The feature's `UI.md` counts too, when it isn't as the design run wrote it: `2 were edited by you: T34 and UI.md.` Whoever discards names the edited drafts that may be lost. When they aren't the present ones, nothing changes: `The drafts of F01 changed. Look at them again`.
@@ -630,6 +653,7 @@ Tickets drafted from a request (Add ticket) don't ask for checks yet; their item
 | `spool plan show <project>` | The drafts with their estimates, dependencies and, with a UI, their screens, the total, [what the planner understood](#what-the-planner-understood), and the plan problems (or `none`). |
 | `spool plan approve <project> [--yes]` | Names [files that aren't ready](#files-the-user-has-to-provide) and asks first. Commits the plan's [UI spec](#approving-a-plan-with-a-ui) and new reference images and prints both commits. Puts a chosen template into the repository, or approves a new stack's dependencies for its setup ticket, and prints what it set. Moves every draft to `ready` and writes the generated tickets' acceptance cases, or exits 1 naming every problem. |
 | `spool feature add\|list\|show\|edit\|plan\|discard <project> …` | Writes, lists, shows and changes [feature briefs](#planning-one-feature), plans one and [discards](#discarding-a-feature) one. `edit <id>` takes `--title`, `--file <path>` (`-` is stdin) or both. `show` also says what stands in the way. |
+| `spool bug add\|list\|show\|edit\|plan\|discard <project> …` | The same for [bugs](#planning-a-bug). `add` takes `--title`, `--happened`, `--expected` and `--steps`, or `--file` with [the three headings](ticket-format.md#bug-reports). `edit` changes only what you give, and `--steps ""` removes the steps. Each of the two commands refuses the other kind: `F01 is a feature. Use spool feature`. |
 
 They run locally; the daemon is not needed. `generate` uses your logged-in `claude`, like `spool review`.
 

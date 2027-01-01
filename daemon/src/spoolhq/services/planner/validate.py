@@ -14,7 +14,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from spoolhq.core.ids import TICKET_ID_RE, id_key
+from spoolhq.core.ids import TICKET_ID_RE, brief_kind, id_key
 from spoolhq.services.notes import ROOT, NotesHome
 from spoolhq.services.planner.checks import item_problems
 from spoolhq.services.planner.commands import unrunnable_items
@@ -177,8 +177,9 @@ def check_plan(
     tickets: list[Ticket] = []
     ordered = sorted(output.tickets, key=lambda planned: id_key(planned.id))
     setup = (kept_setup or ordered[0].id) if new_stack else None
+    bug = feature is not None and brief_kind(feature) == "bug"
     assigned = assign_screens(
-        ordered, existing.kept, ui_spec, setup if kept_setup is None else None
+        ordered, existing.kept, ui_spec, setup if kept_setup is None else None, bug=bug
     )
     ordered = list(assigned.tickets)
     if feature is not None:

@@ -1,6 +1,7 @@
 import { CircleCheck, ImagePlus, X } from "lucide-react";
 import { useRef } from "react";
 
+import type { BriefKind } from "@/entities/feature";
 import { IMAGE_VIEWS, useUiReferences } from "@/entities/plan";
 import { Button, ReasonButton } from "@/shared/ui";
 
@@ -11,6 +12,7 @@ import type { Shot } from "../model/shots";
  * app's own. */
 export function Screenshots({
   project,
+  kind,
   shots,
   sent,
   refused,
@@ -19,6 +21,7 @@ export function Screenshots({
   onChange,
 }: {
   project: string;
+  kind: BriefKind;
   shots: readonly Shot[];
   /** The ids of those that are in the repository already. */
   sent: readonly number[];
@@ -30,7 +33,7 @@ export function Screenshots({
 }) {
   const picker = useRef<HTMLInputElement>(null);
   const references = useUiReferences(project);
-  const blocker = useShotsBlocker(project);
+  const blocker = useShotsBlocker(project, kind);
   return (
     <section aria-label="Screenshots" className="flex flex-col gap-2 text-sm">
       <div className="flex flex-wrap items-center gap-3">
@@ -141,9 +144,9 @@ export function Screenshots({
         </ul>
       ) : null}
       <p className="break-words text-ink-muted">
-        {references.data?.enabled === false
+        {blocker === OFF
           ? `${OFF}.`
-          : `Screenshots are committed to ${references.data?.folder ?? "docs/ui/references"} in the repository.`}
+          : `${kind === "bug" ? "The planner sees them. " : ""}Screenshots are committed to ${references.data?.folder ?? "docs/ui/references"} in the repository.`}
       </p>
     </section>
   );

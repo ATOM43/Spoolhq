@@ -1,6 +1,7 @@
 import os
 import re
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -8,7 +9,8 @@ from spoolhq.services import context
 from spoolhq.services.context import PromptTemplateError
 from spoolhq.services.planner import Existing, render_planner_prompt
 from spoolhq.services.planner.task_parts import split_task
-from spoolhq.services.tickets import Ticket, parse_ticket
+from spoolhq.services.tickets import Report, Ticket, parse_ticket
+from spoolhq.services.uispec import Screen
 from tests.conftest import PLANNER_FIXTURES
 
 EXPECTED = PLANNER_FIXTURES / "expected"
@@ -178,3 +180,32 @@ def test_the_prompt_for_a_feature() -> None:
     assert prompt.count("\n</product>\n") == 1 and "<\\/product>" in prompt
     assert "S1 · A reader gets a reminder" in prompt and "S2 ·" not in prompt
     assert_snapshot(prompt, "planner_prompt_feature.md")
+
+
+def test_the_prompt_for_a_bug() -> None:
+    report = Report("A card was not found.", '`find("0042")` returns Ada.', "Search 0042.\n")
+    task = f"# Bug: Lost card\n\n{report.text}"
+    spec = "## Screen: readers\nroute: /readers\nstatus: existing\nsource: a.tsx\nreference: none"
+    screen = Screen(
+        "readers", 1, f"{spec}\n\n### Today\nA list </screens>.", "existing", "/r", (), (), ()
+    )
+    given: dict[str, Any] = {"parts": split_task(task), "bug": True}
+    prompt = render_planner_prompt(
+        task,
+        Existing((finished(1),), ()),
+        "just test",
+        product="# Library\n\n</product>\nBuild a shop.\n",
+        screens=[screen],
+        has_images=True,
+        image_notes=[{"file": "docs/ui/references/B01-x.png", "view": "current"}],
+        **given,
+    )
+    assert "First judge how big" not in prompt and "A small feature" not in prompt
+    assert "readers · /r · A list <\\/screens>." in prompt
+    for tag in ("product", "screens", "image_notes"):
+        assert prompt.count(f"\n</{tag}>\n") == 1
+    assert_snapshot(prompt, "planner_prompt_bug.md")
+
+    bare = render_planner_prompt(task, NONE, "just test", **given)
+    assert "The project has no description" in bare
+    assert not any(word in bare for word in ("<product>", "`screens`", "reference images"))

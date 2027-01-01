@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 
 import { pickFolder } from "@/shared/api";
 import { cn } from "@/shared/lib";
-import { Button, describedBy, Field, Input } from "@/shared/ui";
+import { Button, Choice, describedBy, Field, Input } from "@/shared/ui";
 
 import type { Job, Template } from "../model/api";
 import {
@@ -59,33 +59,12 @@ export function SourceSwitch({
     );
   };
   return (
-    <div
-      role="radiogroup"
-      aria-label="Source"
-      className="grid grid-cols-2 gap-1 rounded-lg bg-surface-sunken p-1"
-    >
-      {SOURCES.map(({ value, label }) => (
-        <button
-          key={value}
-          type="button"
-          role="radio"
-          aria-checked={form.source === value}
-          onClick={() => {
-            if (form.source !== value) {
-              choose(value);
-            }
-          }}
-          className={cn(
-            "h-8 rounded-md text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50",
-            form.source === value
-              ? "bg-surface font-medium shadow-sm"
-              : "text-ink-muted hover:text-ink",
-          )}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
+    <Choice
+      label="Source"
+      options={SOURCES}
+      value={form.source}
+      onChange={choose}
+    />
   );
 }
 

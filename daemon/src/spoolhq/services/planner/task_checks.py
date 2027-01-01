@@ -49,6 +49,8 @@ class Task:
     parts: tuple[Part, ...]
     files: Mapping[str, DataFile]
     """The sample data the planner was shown."""
+    first: str = ""
+    """The heading whose parts the first item of a ticket has to cover."""
 
 
 def ask(note: PlanNote) -> str:
@@ -83,7 +85,9 @@ def check_task(
             notes.append(
                 PlanNote("large_ticket", ticket.id, f"{message}, more than {LARGE_TICKET}")
             )
-    uncovered, not_built = check_coverage(output.coverage, task.parts, items, test_item)
+    uncovered, not_built = check_coverage(
+        output.coverage, task.parts, items, test_item, first=task.first
+    )
     misread, understood = check_understood(output.understood, task.parts)
     sizes = {ticket.id: ticket.expected_lines for ticket in planned if ticket.expected_lines}
     return PlanNotes((*uncovered, *notes), tuple(not_built), understood, misread, sizes)

@@ -66,7 +66,7 @@ Unknown keys are errors, so a typo never silently falls back to a default. Value
 | `unanchored_criteria` | no | `false` | Set by the planner and at approval: the ticket has a `needs_examples` key that is empty, and no "Done when" item names a concrete value. Never blocks. |
 | `screens` | no | `[]` | Ids of the [UI spec](ui-spec.md)'s screens the ticket builds or changes, each once. Written only when not empty, by the planner or when you [add or edit a ticket](api.md#adding-a-ticket) ([planner](planner.md#screens-and-the-app-shell)). |
 | `ui_shell` | no | `false` | `true` for the ticket that builds or changes the app's shell. Written only when true. |
-| `feature` | no | `null` | The [feature](#feature-briefs) the ticket was planned for, like `F01`. Only SpoolHQ writes it, and an edit in the app keeps it. |
+| `feature` | no | `null` | The id of the brief the ticket was planned for: a [feature](#feature-briefs) like `F01`, or a [bug](#bug-reports) like `B01`. Only SpoolHQ writes it, and an edit in the app keeps it. |
 
 ### allow_deletions
 
@@ -172,6 +172,36 @@ A reader gets a reminder two days before a loan ends. It names the book.
 - **Its state comes from its tickets**: `draft` with none or only drafts, `done` when all are done, else `open`. So every clone shows the same.
 - It is a draft on this machine until its plan is approved, and can be edited until then. After that: `F01 is approved. Describe the change as a new feature`. With the plan in the repository the approval's commit takes it to `.spoolhq/features/`. Until then it can also be [discarded](planner.md#discarding-a-feature).
 - A damaged brief only fails itself: `spool feature list` names it, and a ticket of it runs without one. Two files with one id both fail. If the repository got another brief with a draft's id, the draft fails and says so. All of these can be discarded by their id. A file whose name holds no valid id is yours to fix or remove.
+
+## Bug reports
+
+A report of a [bug](planner.md#planning-a-bug) is a brief of the second kind: `bugs/<id>-<slug>.md` in the plan's folder, for example `bugs/B01-lost-card.md`. It has the same frontmatter, and its text has fixed sections, which code writes and reads:
+
+```markdown
+---
+id: B01
+title: Lost card
+created: 2027-01-02
+---
+
+## What happened
+
+A search for card 0042 says that there is no such reader.
+
+## What should have happened
+
+The reader with card 0042 is shown.
+
+## How to get there
+
+Search for 0042.
+```
+
+- `id` is `B` and at least two digits. Bugs have their own numbers, so `F01` and `B01` are two briefs.
+- The first two sections are needed: `Say what should have happened`. `## How to get there` may be missing. Together the three texts have at most 20,000 characters.
+- In a file you write yourself the sections may come in any order. One that is there twice, or text before the first heading, is an error.
+- A heading inside a section can't start a new one: when SpoolHQ writes the report, `#` and `##` get two levels deeper. A code block that is left open is closed.
+- Everything else is as for a feature: its state, its drafts, damaged files, and approval, which takes it to `.spoolhq/bugs/`.
 
 ## A plan in the repository
 

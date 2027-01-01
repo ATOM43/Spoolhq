@@ -45,7 +45,7 @@ def _to_check(
     spec: UiSpec, found: References, changes: int, routes: int, work: UiWork | None
 ) -> list[str]:
     """The non-zero counts of what the user should look at."""
-    images = [i for i in found.images if work is None or not is_others(i, work.feature)]
+    images = [i for i in found.images if not is_others(i, work.feature if work else None)]
     unused = [p for p in check_references(spec, images) if p.code == "unused-image"]
     screens = own_part(spec, work).screens
     without = sum(not s.references for s in screens if s.status != "existing")

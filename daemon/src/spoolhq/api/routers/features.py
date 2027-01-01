@@ -1,9 +1,9 @@
-"""Feature briefs: list, add, read, edit and discard them, and plan one (token required). Thin:
-the work is ``services.planner``'s and ``services.runloop``'s."""
+"""Briefs of features and bugs: list, add, read, edit and discard them, and plan one (token
+required). Thin: the work is ``services.planner``'s and ``services.runloop``'s."""
 
 from fastapi import APIRouter, Request, Response, Security, status
 
-from spoolhq.api.errors import edit_conflict, service_errors
+from spoolhq.api.errors import ApiError, edit_conflict, service_errors
 from spoolhq.api.params import (
     FeatureId,
     IfMatch,
@@ -22,6 +22,7 @@ from spoolhq.api.schemas.features import (
 from spoolhq.api.schemas.plan import PlanStarted
 from spoolhq.api.schemas.runs import RunView
 from spoolhq.api.security import bearer_scheme
+from spoolhq.core.ids import brief_kind
 from spoolhq.services.planner import add_feature, list_features
 from spoolhq.services.projects import EditConflict
 from spoolhq.services.runloop import (
@@ -64,7 +65,9 @@ def post_feature(
     workspace(request, name)
     with service_errors():
         projects_dir = settings(request).projects_dir
-        brief = add_feature(name, body.title, body.text, projects_dir=projects_dir)
+        brief = add_feature(
+            name, body.title, body.brief_text(), kind=body.kind, projects_dir=projects_dir
+        )
         return _view(name, brief.id, request, response)
 
 
@@ -91,9 +94,13 @@ def put_feature(
     changed since."""
     workspace(request, name)
     expected = require_if_match(if_match)
+    if body.kind != (kind := brief_kind(feature_id)):
+        raise ApiError(422, "validation_error", f"{feature_id} is a {kind}, and stays one")
     with service_errors():
         try:
-            edit_in_daemon(_plans(request), name, feature_id, body.title, body.text, expected)
+            edit_in_daemon(
+                _plans(request), name, feature_id, body.title, body.brief_text(), expected
+            )
         except EditConflict as exc:
             present = _view(name, feature_id, request, response)
             raise edit_conflict(exc, present) from exc

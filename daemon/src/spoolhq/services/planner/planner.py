@@ -17,6 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from spoolhq.core.ids import brief_kind
 from spoolhq.core.tokens import weighted_tokens
 from spoolhq.services.agents import (
     AgentEvent,
@@ -47,10 +48,13 @@ from spoolhq.services.planner.store import (
 )
 from spoolhq.services.planner.task_checks import Task
 from spoolhq.services.planner.task_parts import split_task
-from spoolhq.services.planner.ui_present import UiWork, own_ids
+from spoolhq.services.planner.ui_images import described_images
+from spoolhq.services.planner.ui_present import UiWork, own_ids, present_ui
+from spoolhq.services.planner.ui_spec import design_policy
 from spoolhq.services.planner.validate import CheckedPlan, check_plan, parse_plan
 from spoolhq.services.projects import (
     NO_TEST_COMMAND,
+    Project,
     ProjectError,
     SpecNotConfirmed,
     check_plannable,
@@ -61,7 +65,8 @@ from spoolhq.services.projects import (
 )
 from spoolhq.services.projects import template_description as stored_description
 from spoolhq.services.stack import PlannedStack, added_files, code_scope, planner_files
-from spoolhq.services.uispec import parse_ui_spec
+from spoolhq.services.tickets import EXPECTED
+from spoolhq.services.uispec import UiSpec, narrowed, parse_ui_spec, screen_file
 
 PLANNER_MAX_TURNS = 30
 SPEC_FILE = "CONTEXT.md"
@@ -96,6 +101,17 @@ def _kept_setup(project: str, projects_dir: Path, existing: Existing) -> str | N
     return waiting.setup if waiting and waiting.setup in kept else None
 
 
+def _approved_screens(settings: Project) -> UiSpec | None:
+    """The approved UI spec for a bug's plan, in which nothing is to be built; without the
+    screens whose file can't be used. None without a screen."""
+    present = present_ui(settings)
+    if present.spec is None or present.spec.no_ui is not None:
+        return None
+    spec = narrowed(present.spec, (), shell=False)
+    usable = tuple(s for s in spec.screens if screen_file(s.id) not in present.wrong)
+    return dataclasses.replace(spec, screens=usable) if usable else None
+
+
 def generate_plan(
     project: str,
     runner: AgentRunner,
@@ -114,8 +130,8 @@ def generate_plan(
     stack: PlannedStack | None = None,
     feature: str | None = None,
 ) -> PlanResult:
-    """Plan ``project`` from its ``CONTEXT.md``, or only its ``feature`` from that one's brief,
-    and write the drafts.
+    """Plan ``project`` from its ``CONTEXT.md``, or only its ``feature``, which may be a bug, from
+    that one's brief, and write the drafts.
 
     ``home`` is the SpoolHQ home (denied to the agent). Without ``template_description``
     the workspace's ``TEMPLATE.md`` is used, if there is one. ``code_map`` is the code
@@ -153,6 +169,11 @@ def generate_plan(
     policy = AgentPolicy.read_only_for(settings.repo_path, home, role="planner")
     if refused := repo_settings_refusal(runner, settings.repo_path):
         raise PlannerError(refused)
+    bug = feature is not None and brief_kind(feature) == "bug"
+    image_notes: list[dict[str, str]] = []
+    if bug:
+        policy, found = design_policy(settings, home, feature=feature)
+        image_notes = described_images(settings, workspace, found.images)
     evidence = collect_evidence(settings, spec)
     context = settings.context
     # Counted against the context budget: what the specs and code map leave, at most the cap.
@@ -164,7 +185,7 @@ def generate_plan(
     used += len(ui_spec_block(ui_spec, ui_work)["text"] or "") if ui_spec else 0
     evidence_chars = max(0, min(context.evidence_chars, context.max_chars - used))
     shown = sample_data(settings, spec).files if evidence_chars else {}
-    task = Task(spec, split_task(spec), shown)
+    task = Task(spec, split_task(spec), shown, first=EXPECTED if bug else "")
     limit = settings.agents.budget_per_ticket
     results: list[RunResult] = []
     errors: list[str] = []
@@ -236,6 +257,7 @@ def generate_plan(
     spec_parts = parse_ui_spec(ui_spec, reachable=own_ids(ui_work)).spec if ui_spec else None
     if spec_parts and ui_work:
         spec_parts = ui_work.narrow(spec_parts)
+    screens = _approved_screens(settings) if bug and context.ui_spec else None
     commands = declared_commands(settings.commands)
     usable: CheckedPlan | None = None  # the first answer, when it only has things to ask about
     with planner_files(settings, stack) as files:
@@ -285,6 +307,10 @@ def generate_plan(
                 else (),
                 parts=task.parts,
                 product=product,
+                bug=bug,
+                screens=screens.screens if screens else (),
+                has_images=bool(policy.images),
+                image_notes=image_notes,
             )
             result = runner.run(
                 prompt,
@@ -311,7 +337,7 @@ def generate_plan(
                     new_stack=new_stack,
                     code=code,
                     kept_setup=kept_setup,
-                    ui_spec=spec_parts,
+                    ui_spec=screens or spec_parts,
                     files=files.names,
                     commands=commands,
                     task=task,

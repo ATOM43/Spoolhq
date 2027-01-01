@@ -8,11 +8,13 @@ and the planner's ticket file names (``services/planner``) both use it.
 
 import re
 import unicodedata
+from typing import Literal
 
 TICKET_ID_RE = re.compile(r"T\d{2,3}")
 TICKET_ID_RULE = "must be T followed by 2 or 3 digits, like T04"
-FEATURE_ID_RE = re.compile(r"F\d{2,}", re.ASCII)
-FEATURE_ID_RULE = "must be F followed by at least 2 digits, like F01"
+BriefKind = Literal["feature", "bug"]
+BRIEF_ID_RE = re.compile(r"[FB]\d{2,}", re.ASCII)
+BRIEF_ID_RULE = "must be F or B followed by at least 2 digits, like F01 or B01"
 
 MAX_SLUG_LENGTH = 40
 EMPTY_SLUG = "ticket"
@@ -24,6 +26,11 @@ def check_ticket_id(ticket_id: str) -> str:
     if not isinstance(ticket_id, str) or not TICKET_ID_RE.fullmatch(ticket_id):
         raise ValueError(f"invalid ticket id {ticket_id!r}: {TICKET_ID_RULE}")
     return ticket_id
+
+
+def brief_kind(brief_id: str) -> BriefKind:
+    """What a brief is about, from its id: ``F01`` is a feature, ``B01`` a bug."""
+    return "bug" if brief_id.startswith("B") else "feature"
 
 
 def id_key(ticket_id: str) -> tuple[int, str]:

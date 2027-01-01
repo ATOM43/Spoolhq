@@ -1,9 +1,14 @@
 import { CircleX, LoaderCircle, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
-import { useFeature, type SavedBrief } from "@/entities/feature";
+import {
+  useFeature,
+  type BriefKind,
+  type SavedBrief,
+} from "@/entities/feature";
 import {
   Button,
+  Choice,
   describedBy,
   Field,
   Input,
@@ -11,14 +16,15 @@ import {
   Textarea,
 } from "@/shared/ui";
 
-import { useShotsBlocker, type WorkBlocker } from "../model/blocker";
+import { OFF, useShotsBlocker, type WorkBlocker } from "../model/blocker";
 import {
   briefBlocker,
   briefErrors,
   counter,
+  emptyBrief,
   TEXT_MAX,
   TITLE_MAX,
-  type BriefInput,
+  wholeText,
 } from "../model/brief";
 import { KINDS } from "../model/kinds";
 import { useSaveWork } from "../model/save";
@@ -26,13 +32,22 @@ import { readShots, type Shot } from "../model/shots";
 import { BlockerLink } from "./BlockerLink";
 import { Screenshots } from "./Screenshots";
 
-const EMPTY: BriefInput = { title: "", text: "" };
-const HELP = "What it should do, for whom, and what must not change. Markdown.";
+const CHOICES = (["feature", "bug"] as const).map((value) => ({
+  value,
+  label: KINDS[value].name,
+}));
+
+/** React only focuses, which does nothing in a dialog that isn't open yet; when it opens, the
+ * browser goes by the attribute, and else to the first control. */
+const focusFirst = (input: HTMLInputElement | null) => {
+  input?.setAttribute("autofocus", "");
+};
 
 /** A new brief, or a saved one that isn't approved yet. */
 export function BriefForm({
   project,
   opened,
+  kind: firstKind,
   blockerFor,
   onGuard,
   onCancel,
@@ -42,8 +57,10 @@ export function BriefForm({
   project: string;
   /** Null: a new one. */
   opened: SavedBrief | null;
-  /** Why this feature can't be planned now, as far as the app knows. */
-  blockerFor: (id: string | null) => WorkBlocker | null;
+  /** The kind it starts with. */
+  kind: BriefKind;
+  /** Why this brief can't be planned now, as far as the app knows. */
+  blockerFor: (id: string | null, kind: BriefKind) => WorkBlocker | null;
   /** Whether leaving would lose something, and whether it is being saved. */
   onGuard: (guard: { dirty: boolean; busy: boolean }) => void;
   onCancel: () => void;
@@ -55,12 +72,17 @@ export function BriefForm({
   const [shots, setShots] = useState<Shot[]>([]);
   const [refused, setRefused] = useState<string[]>([]);
   const work = useSaveWork(project, opened);
-  const saved = work.saved ?? EMPTY;
+  const saved = work.saved ?? emptyBrief(firstKind);
   const [input, setInput] = useState(saved);
-  const shotsBlocker = useShotsBlocker(project);
+  const { kind } = input;
+  const { name, about, parts, help, plan } = KINDS[kind];
+  const shotsBlocker = useShotsBlocker(project, kind);
   const now = useFeature(project, work.id).data?.feature;
 
-  const typed = input.title !== saved.title || input.text !== saved.text;
+  // Of both kinds: a new one that was typed and isn't in sight would get lost too.
+  const typed = (
+    ["title", "text", "happened", "expected", "steps"] as const
+  ).some((key) => input[key] !== saved[key]);
   const unsent = shots.some((shot) => !work.sent.includes(shot.id));
   const dirty = typed || unsent;
   const busy = work.step !== null;
@@ -70,7 +92,7 @@ export function BriefForm({
 
   const errors = briefErrors(input);
   // The daemon's word counts once it knows the feature; before, what the app knows.
-  const local = blockerFor(work.id);
+  const local = blockerFor(work.id, kind);
   const planned = (now?.tickets.length ?? 0) > 0;
   const planReason = now
     ? (now.plan_blocked ?? (local?.appOnly ? local.reason : null))
@@ -78,10 +100,11 @@ export function BriefForm({
   const first =
     work.step ??
     (work.failure?.conflict ? "Reload or keep yours first" : null) ??
-    briefBlocker(input);
-  const save = async (plan: boolean) => {
-    if (await work.run(input, shots, plan)) {
-      onSaved(plan);
+    briefBlocker(input) ??
+    (unsent && shotsBlocker === OFF ? "Remove the screenshots first" : null);
+  const save = async (planned: boolean) => {
+    if (await work.run(input, shots, planned)) {
+      onSaved(planned);
     }
   };
   const add = (files: readonly File[]) => {
@@ -102,7 +125,7 @@ export function BriefForm({
 
   return (
     <form
-      aria-label={opened ? `Brief of ${opened.feature.id}` : "New feature"}
+      aria-label={opened ? `Brief of ${opened.feature.id}` : `New ${kind}`}
       className="flex flex-col gap-5"
       onSubmit={(event) => {
         event.preventDefault();
@@ -125,16 +148,32 @@ export function BriefForm({
         }
       }}
     >
-      {KINDS.map((kind) => (
-        <p key={kind.id} className="text-sm">
-          <span className="font-semibold">{kind.name}</span>{" "}
-          <span className="text-ink-muted">{kind.about}</span>
+      {work.id === null ? (
+        <div className="flex flex-col gap-2 text-sm">
+          <Choice
+            label="Kind"
+            options={CHOICES}
+            value={kind}
+            // After a lost answer it may be saved already, as the kind it was sent as.
+            disabled={busy || work.failure?.unsure === true}
+            onChange={(next) => {
+              setInput({ ...input, kind: next });
+              setRefused([]);
+            }}
+          />
+          <p className="text-ink-muted">{about}</p>
+        </div>
+      ) : (
+        <p className="text-sm">
+          <span className="font-semibold">{name}</span>{" "}
+          <span className="text-ink-muted">{about}</span>
         </p>
-      ))}
+      )}
       <Field id={`${id}-title`} label="Title" error={errors.title}>
         <Input
           id={`${id}-title`}
           autoFocus
+          ref={focusFirst}
           value={input.title}
           disabled={busy}
           aria-invalid={errors.title !== null}
@@ -145,28 +184,35 @@ export function BriefForm({
         />
         <Count text={input.title} max={TITLE_MAX} />
       </Field>
-      <Field
-        id={`${id}-text`}
-        label="What it should do"
-        hint={HELP}
-        error={errors.text}
-      >
-        <Textarea
-          id={`${id}-text`}
-          rows={8}
-          className="max-h-[40vh]"
-          value={input.text}
-          disabled={busy}
-          aria-invalid={errors.text !== null}
-          aria-describedby={describedBy(`${id}-text`)}
-          onChange={(event) => {
-            setInput({ ...input, text: event.target.value });
-          }}
-        />
-        <Count text={input.text} max={TEXT_MAX} />
-      </Field>
+      {parts.map(({ key, label, hint, rows }, index) => (
+        <Field
+          key={key}
+          id={`${id}-${key}`}
+          label={label}
+          hint={hint ?? (index === parts.length - 1 ? help : undefined)}
+          // The limit is for the parts together, so it is said once, under the last one.
+          error={index === parts.length - 1 ? errors.text : null}
+        >
+          <Textarea
+            id={`${id}-${key}`}
+            rows={rows}
+            className="max-h-[40vh]"
+            value={input[key]}
+            disabled={busy}
+            aria-invalid={errors.text !== null}
+            aria-describedby={describedBy(`${id}-${key}`)}
+            onChange={(event) => {
+              setInput({ ...input, [key]: event.target.value });
+            }}
+          />
+          {index === parts.length - 1 ? (
+            <Count text={wholeText(input)} max={TEXT_MAX} />
+          ) : null}
+        </Field>
+      ))}
       <Screenshots
         project={project}
+        kind={kind}
         shots={shots}
         sent={work.sent}
         refused={refused}
@@ -282,7 +328,7 @@ export function BriefForm({
               reason={first ?? planReason}
               onClick={() => void save(true)}
             >
-              Plan feature
+              {plan}
             </ReasonButton>
           )}
         </div>

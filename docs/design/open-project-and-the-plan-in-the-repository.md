@@ -1,6 +1,6 @@
 # Open project, Add feature, Report bug, and the plan in the repository
 
-Designed on 2026-12-30. Built by T136 to T147 and T162 to T172. The button for a feature became **New work** (T143), which bugs join with T145. Until a ticket is done, its part here is a plan and not a description of what SpoolHQ does.
+Designed on 2026-12-30. Built by T136 to T147 and T162 to T172. The button for a feature became **New work** (T143), and a bug is its second kind (T145). Until a ticket is done, its part here is a plan and not a description of what SpoolHQ does.
 
 ## Why
 
@@ -15,13 +15,13 @@ Most people start with a project that already exists. SpoolHQ was made for new o
 2. **Existing project:** it opens with what is there: without commands, with uncommitted changes, or with a failing test (T170). Each later step asks only for what it needs. SpoolHQ finds the commands, makes the code map with its own copy of Graphify, which it fetches on first use, and drafts `CONTEXT.md`: what the product does today. The user reads, corrects and confirms it.
 3. **Generate plan** is only for a new or empty project. After the first plan, and in an existing project from the start, the buttons are **Add feature** and **Report bug**.
 4. **Add feature:** the user writes a short brief: what it should do and for whom, with screenshots if there are any. The design run and the planner work from the brief, with `CONTEXT.md` as background. The new tickets are drafts above the list and are approved as today. Older tickets keep running, and new ones may depend on them.
-5. **Report bug:** what happened, what was expected, how to get there. A small bug is one ticket; the planner splits a bigger one. The ticket proves the bug first: a test that fails on main and passes on the branch.
+5. **Report bug** (built by T145 as the kind Bug of New work): what happened, what should have happened, how to get there. A bug is one ticket, unless the report holds two with different causes. With T146 the ticket proves the bug first: a test that fails on main and passes on the branch.
 6. **When a feature's last ticket merges,** its gist goes into `CONTEXT.md`. A bug doesn't change `CONTEXT.md`, unless the text itself was wrong.
 
 ## Two kinds of text
 
 - `CONTEXT.md` describes the product as it is. It never says "add X".
-- A feature brief is one short file per feature. The planner plans from it, its tickets link to it, and it stays as the record of why something exists. A bug report is the same kind of file. The Tickets tab can group the tickets by feature, to show how far each one is (T169).
+- A feature brief is one short file per feature. The planner plans from it, its tickets link to it, and it stays as the record of why something exists. A bug report is the same kind of file. The Tickets tab can group the tickets by feature or bug, to show how far each one is (T169, T145).
 
 ## Where things live
 

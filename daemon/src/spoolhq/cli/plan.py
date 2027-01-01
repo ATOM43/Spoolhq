@@ -14,6 +14,7 @@ import typer
 
 from spoolhq.cli.common import fail, hours, settings, table
 from spoolhq.core.config import home_dir
+from spoolhq.core.ids import brief_kind
 from spoolhq.services.agents import AgentRunner, BackendUnavailableError
 from spoolhq.services.agents.endpoint import RefusedRunner
 from spoolhq.services.endpoints.resolve import role_problem
@@ -237,7 +238,8 @@ def _understood(project: str) -> list[str]:
             lines.append(f"    {entry.text} ({about})")
     again = "Correct the task and run: spool plan generate"
     if plan.feature:
-        again = f"Correct the brief of {plan.feature} and run: spool feature plan"
+        command = f"spool {brief_kind(plan.feature)} plan"
+        again = f"Correct the brief of {plan.feature} and run: {command}"
     target = f"{project} {plan.feature}" if plan.feature else project
     return [*lines, f"  Something wrong? {again} {target}"]
 

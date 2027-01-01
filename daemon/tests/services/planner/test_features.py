@@ -138,7 +138,7 @@ def test_add_edit_and_list(library: Path, projects_dir: Path) -> None:
         ("F01", "draft", ()),
         ("F02", "draft", ()),
     ]
-    assert [file.file_name for file in found.invalid] == ["F03-bad.md"]
+    assert [file.file_name for file in found.invalid] == ["features/F03-bad.md"]
     before = snapshot(library / "features")
     with pytest.raises(TicketError, match="the text must not be empty"):
         edit_feature("demo", "F01", " \n", projects_dir=projects_dir)

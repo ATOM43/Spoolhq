@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from spoolhq.core.ids import brief_kind
 from spoolhq.services.agents import AgentRunner, Outcome
 from spoolhq.services.agents.runner import EventCallback, RawCallback
 from spoolhq.services.context import ContextError, template_text
@@ -31,11 +32,6 @@ from spoolhq.services.planner import (
     read_spec,
 )
 from spoolhq.services.planner.planner import PROMPTS_DIR
-from spoolhq.services.planner.prompt import (
-    UI_CHANGES_TEMPLATE,
-    UI_COMMON_TEMPLATE,
-    UI_SPEC_TEMPLATE,
-)
 from spoolhq.services.planner.ui_changes import (
     FeatureStart,
     author_ui_changes,
@@ -59,6 +55,11 @@ from spoolhq.services.planner.ui_present import (
     present_ui,
     read_work,
     with_edits,
+)
+from spoolhq.services.planner.ui_prompts import (
+    UI_CHANGES_TEMPLATE,
+    UI_COMMON_TEMPLATE,
+    UI_SPEC_TEMPLATE,
 )
 from spoolhq.services.planner.ui_routes import FoundRoute, found_routes
 from spoolhq.services.planner.ui_spec import (
@@ -85,6 +86,8 @@ from spoolhq.services.scheduler import SchedulerError, ticket_files_lock
 from spoolhq.services.stack import PlannedStack
 from spoolhq.services.tickets import Brief, TicketError, check_same_brief
 from spoolhq.services.uispec import check_references, check_sources, parse_ui_spec
+
+BUG_KEEPS = "a bug keeps the design"
 
 
 @dataclass(frozen=True)
@@ -245,14 +248,16 @@ def ensure_ui_spec(
     and one when it ends. With a ``stack`` that approval will apply, its settings and
     description count instead of the project's. With a ``feature`` its brief is the task,
     ``CONTEXT.md`` stands beside it, and the run answers only with what changes in the approved
-    spec; without such a spec it writes the whole one. Raises PlannerError for what stops planning
-    before an agent starts, the planner's own reasons included, and whatever ``runner.run``
-    raises."""
+    spec; without such a spec it writes the whole one. A bug has no design run. Raises
+    PlannerError for what stops planning before an agent starts, the planner's own reasons
+    included, and whatever ``runner.run`` raises."""
     if stack is not None:
         settings = stack.settings
         template_description = template_description or stack.design_description
     if not settings.context.ui_spec:
         return UiSpecStep()
+    if feature is not None and brief_kind(feature) == "bug":
+        return UiSpecStep(reused=BUG_KEEPS)
     workspace = run_data_dir(settings.name, projects_dir)
     path = workspace / UI_SPEC_FILE
     prompts = workspace / PROMPTS_DIR

@@ -47,7 +47,7 @@ from spoolhq.services.projects.files import (
     write_if_match,
 )
 from spoolhq.services.projects.folders import (
-    FEATURES_DIR,
+    BRIEF_DIRS,
     TICKETS_DIR,
     hide_workspace,
     is_name_taken,
@@ -131,7 +131,7 @@ __all__ = [
     "RoleSettings",
     "ProjectError",
     "ProjectValidationError",
-    "FEATURES_DIR",
+    "BRIEF_DIRS",
     "TICKETS_DIR",
     "TemplateInfo",
     "Tracker",

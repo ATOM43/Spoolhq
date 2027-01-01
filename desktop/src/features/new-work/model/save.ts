@@ -17,7 +17,7 @@ import {
 } from "@/entities/plan";
 import { DaemonError } from "@/shared/api";
 
-import type { BriefInput } from "./brief";
+import { bodyOf, inputOf, sameBrief, type BriefInput } from "./brief";
 import { freeName, type Shot } from "./shots";
 
 export interface SaveFailure {
@@ -26,6 +26,8 @@ export interface SaveFailure {
   conflict: SavedBrief | null;
   /** Whether it was to be planned too. */
   plan: boolean;
+  /** It may be saved all the same: the answer got lost. */
+  unsure: boolean;
 }
 
 const messageOf = (error: unknown) =>
@@ -36,15 +38,13 @@ const refusal = (error: unknown) =>
     ? error.detail
     : null;
 
-const inputOf = ({ feature }: SavedBrief): BriefInput => ({
-  title: feature.title ?? "",
-  text: feature.text ?? "",
-});
-
 /** What one dialog has done so far, so that a retry goes on from there. */
 interface Done {
   brief: SavedBrief | null;
-  /** The features before a brief was sent whose answer never came, and its title. */
+  /** What the brief was last made from. The daemon may have changed it: a heading in a report
+   * gets deeper. */
+  from: BriefInput | null;
+  /** The briefs before a brief was sent whose answer never came, and what it said. */
   asked: { before: string[]; input: BriefInput } | null;
   /** The name each screenshot is sent under, kept for a retry. */
   names: Map<number, string>;
@@ -60,12 +60,13 @@ interface Done {
 export function useSaveWork(project: string, opened: SavedBrief | null) {
   const done = useRef<Done>({
     brief: opened,
+    from: opened && inputOf(opened.feature),
     asked: null,
     names: new Map(),
     unsure: new Set(),
   });
   const [id, setId] = useState(opened?.feature.id ?? null);
-  const [saved, setSaved] = useState(opened && inputOf(opened));
+  const [saved, setSaved] = useState(opened && inputOf(opened.feature));
   const [sent, setSent] = useState<readonly number[]>([]);
   const [step, setStep] = useState<string | null>(null);
   const [failure, setFailure] = useState<SaveFailure | null>(null);
@@ -83,12 +84,15 @@ export function useSaveWork(project: string, opened: SavedBrief | null) {
     const made = features.find(
       (feature) =>
         !asked.before.includes(feature.id) &&
+        feature.kind === asked.input.kind &&
         feature.title === asked.input.title.trim(),
     );
     if (made === undefined) {
       return null;
     }
-    return loadFeature(project, made.id);
+    const found = await loadFeature(project, made.id);
+    done.current.from = inputOf(found.feature);
+    return found;
   };
   const create = async (input: BriefInput): Promise<SavedBrief> => {
     const found = await findLost();
@@ -98,7 +102,9 @@ export function useSaveWork(project: string, opened: SavedBrief | null) {
     const before = (await listFeatures(project)).features.map((f) => f.id);
     done.current.asked = { before, input };
     try {
-      return await createFeature(project, input);
+      const made = await createFeature(project, bodyOf(input));
+      done.current.from = input;
+      return made;
     } catch (error) {
       if (refusal(error)) {
         done.current.asked = null;
@@ -112,12 +118,9 @@ export function useSaveWork(project: string, opened: SavedBrief | null) {
     now.asked = null;
     const { feature, etag } = now.brief;
     setId(feature.id);
-    // Compared as the daemon stores it, without the blanks around it.
-    const same =
-      feature.title === input.title.trim() &&
-      feature.text === input.text.replace(/^\n+|\n+$/g, "");
-    if (!same) {
-      now.brief = await saveFeature(project, feature.id, input, etag);
+    if (now.from === null || !sameBrief(now.from, input)) {
+      now.brief = await saveFeature(project, feature.id, bodyOf(input), etag);
+      now.from = input;
     }
     setSaved(input);
     return feature.id;
@@ -181,6 +184,7 @@ export function useSaveWork(project: string, opened: SavedBrief | null) {
           ? { feature: refused.current as FeatureDetail, etag: changed }
           : null,
         plan,
+        unsure: done.current.asked !== null,
       });
       return false;
     } finally {
@@ -204,10 +208,12 @@ export function useSaveWork(project: string, opened: SavedBrief | null) {
     run,
     /** Go on from the brief as it is on disk now: its text, for the form. */
     takeOver: (brief: SavedBrief): BriefInput => {
+      const input = inputOf(brief.feature);
       done.current.brief = brief;
-      setSaved(inputOf(brief));
+      done.current.from = input;
+      setSaved(input);
       setFailure(null);
-      return inputOf(brief);
+      return input;
     },
   };
 }

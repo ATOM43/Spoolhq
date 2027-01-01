@@ -1,4 +1,5 @@
-/** A feature: a brief of something new, and the tickets that were planned from it. */
+/** A brief, of a feature or a bug, and the tickets that were planned from it. */
+export { kindOf, type BriefKind } from "./model/kind";
 export {
   createFeature,
   discardFeature,

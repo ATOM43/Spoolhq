@@ -17,7 +17,7 @@ from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from spoolhq.core.ids import FEATURE_ID_RE
+from spoolhq.core.ids import BRIEF_ID_RE, brief_kind
 from spoolhq.core.tokens import weighted_tokens
 from spoolhq.services.agents import (
     AgentEvent,
@@ -36,13 +36,13 @@ from spoolhq.services.agents import (
 )
 from spoolhq.services.agents.runner import EventCallback, RawCallback
 from spoolhq.services.planner.model import PlannerError, one_line
-from spoolhq.services.planner.prompt import render_ui_spec_prompt
 from spoolhq.services.planner.ui_answer import Answer, ImageNote, check_answer
 from spoolhq.services.planner.ui_claims import (
     earlier_decisions,
     repo_files,
 )
 from spoolhq.services.planner.ui_present import UiWork
+from spoolhq.services.planner.ui_prompts import render_ui_spec_prompt
 from spoolhq.services.planner.ui_routes import MAX_ROUTES, RouteNote, found_routes
 from spoolhq.services.projects import Project
 from spoolhq.services.uispec import UiSpec
@@ -109,24 +109,27 @@ def reference_files(settings: Project) -> References:
     return References(tuple(sorted(images)), tuple(sorted(skipped)))
 
 
-def is_others(image: str, feature: str) -> bool:
-    """Whether the name says that the image is another feature's (``F02-list.png``)."""
+def is_others(image: str, brief: str | None) -> bool:
+    """Whether the image isn't for a run about ``brief``, None for the whole product: its name
+    says that it is another one's (``F02-list.png``). A bug's is only for that bug, which gets no
+    other image."""
     start, hyphen, _ = PurePosixPath(image).name.partition("-")
-    return bool(hyphen and FEATURE_ID_RE.fullmatch(start)) and start != feature
+    owner = start if hyphen and BRIEF_ID_RE.fullmatch(start) else None
+    if owner == brief or owner is None:
+        return owner is None and brief is not None and brief_kind(brief) == "bug"
+    return brief is not None or brief_kind(owner) == "bug"
 
 
 def design_policy(
     settings: Project, home: Path, known: Collection[str] = (), feature: str | None = None
 ) -> tuple[AgentPolicy, References]:
     """The planner's read-only policy with the reference images, without those ``known`` from
-    the present spec and, for a ``feature``, those of another one, and the images it has; raises
-    PlannerError for an image that may not reach an agent, or too many."""
+    the present spec and those that ``is_others`` rules out for ``feature``, and the images it
+    has; raises PlannerError for an image that may not reach an agent, or too many."""
     policy = AgentPolicy.read_only_for(settings.repo_path, home, role="planner")
     try:
         found = reference_files(settings)
-        images = [i for i in found.images if i not in known]
-        if feature is not None:
-            images = [i for i in images if not is_others(i, feature)]
+        images = [i for i in found.images if i not in known and not is_others(i, feature)]
         found = replace(found, images=tuple(images))
         return with_images(policy, settings.context.ui_references_dir, found.images), found
     except PolicyError as exc:

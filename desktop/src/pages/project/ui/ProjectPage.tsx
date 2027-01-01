@@ -436,7 +436,7 @@ function Loaded({
         blockerFor={work.blockerFor}
         everything={work.everything}
         onClose={work.onClose}
-        onNew={work.onNewWork}
+        onNew={work.onNewOf}
         onDone={() => {
           work.onClose();
           goTo("tickets");

@@ -10,7 +10,6 @@ from spoolhq.services.tickets.briefs import (
     BriefListing,
     FeatureState,
     brief_id,
-    brief_path,
     brief_text,
     briefs_of,
     check_briefs,
@@ -20,8 +19,9 @@ from spoolhq.services.tickets.briefs import (
     feature_state,
     find_brief,
     new_brief,
-    next_feature_id,
+    next_brief_id,
     parse_brief,
+    path_kind,
     unknown_feature,
     without_control,
 )
@@ -58,6 +58,7 @@ from spoolhq.services.tickets.model import (
     path_problems,
     unmatched_globs,
 )
+from spoolhq.services.tickets.reports import EXPECTED, Report
 from spoolhq.services.tickets.state import (
     STATE_FILE,
     DamagedState,
@@ -94,7 +95,6 @@ __all__ = [
     "BriefListing",
     "FeatureState",
     "brief_id",
-    "brief_path",
     "brief_text",
     "briefs_of",
     "check_briefs",
@@ -104,8 +104,11 @@ __all__ = [
     "feature_state",
     "find_brief",
     "new_brief",
-    "next_feature_id",
+    "next_brief_id",
     "parse_brief",
+    "path_kind",
+    "EXPECTED",
+    "Report",
     "unknown_feature",
     "without_control",
     "read_states",

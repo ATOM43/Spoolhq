@@ -1,4 +1,4 @@
-"""One feature of a project: its brief, its state and its drafts, and whether it can be
+"""One feature or bug of a project: its brief, its state and its drafts, and whether it can be
 planned. ``generate_plan`` plans it, ``approve_plan`` approves it, ``discard_feature`` removes
 it. See ``docs/planner.md``."""
 
@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+from spoolhq.core.ids import BriefKind, brief_kind
 from spoolhq.services.planner.model import PlannerError
 from spoolhq.services.planner.store import recorded_feature
 from spoolhq.services.projects import (
@@ -36,11 +37,15 @@ from spoolhq.services.tickets import (
     find_brief,
     list_tickets,
     new_brief,
-    next_feature_id,
+    next_brief_id,
+    path_kind,
     project_run_data,
 )
 
-APPROVED = "{} is approved. Describe the change as a new feature"
+APPROVED: dict[BriefKind, str] = {
+    "feature": "{} is approved. Describe the change as a new feature",
+    "bug": "{} is approved. Report it again as a new bug",
+}
 GONE = "The brief of {} is gone"
 CHANGED = "{} changed since its plan was made. Plan it again"
 DESCRIBE_FIRST = "Describe the project first: one sentence in CONTEXT.md is enough"
@@ -79,6 +84,14 @@ class FeatureListing:
     """The briefs that can't be read."""
     gone: list[GoneBrief]
 
+    def of_kind(self, kind: BriefKind) -> "FeatureListing":
+        """Those in the folder of ``kind``, and the gone ones with an id of it."""
+        return FeatureListing(
+            [feature for feature in self.features if feature.brief.kind == kind],
+            [file for file in self.invalid if path_kind(file.file_name) == kind],
+            [feature for feature in self.gone if brief_kind(feature.id) == kind],
+        )
+
 
 def _feature(brief: Brief, tickets: Sequence[Ticket]) -> Feature:
     own = [ticket for ticket in tickets if ticket.meta.feature == brief.id]
@@ -86,13 +99,13 @@ def _feature(brief: Brief, tickets: Sequence[Ticket]) -> Feature:
 
 
 def _gone(found: BriefListing, tickets: Sequence[Ticket]) -> list[GoneBrief]:
-    """The features of draft ``tickets`` without any file of theirs, by number."""
+    """The briefs that draft ``tickets`` name and that have no file, features first."""
     there = {brief.id for brief in found.briefs}
     there |= {known for file in found.invalid if (known := brief_id(file.file_name))}
     named = {t.meta.feature for t in tickets if t.meta.status == "draft" and t.meta.feature}
     return [
         GoneBrief(i, feature_state(i, tickets), tuple(t.id for t in tickets if t.meta.feature == i))
-        for i in sorted(named - there, key=lambda i: int(i[1:]))
+        for i in sorted(named - there, key=lambda i: (brief_kind(i) == "bug", int(i[1:])))
     ]
 
 
@@ -105,7 +118,7 @@ def _find(plan: Plan, feature_id: str, tickets: Sequence[Ticket]) -> Brief:
 
 
 def list_features(project: str, *, projects_dir: Path) -> FeatureListing:
-    """Every feature, by number. Raises TicketError when the plan can't be read."""
+    """Every feature, by number, then every bug. Raises TicketError when the plan can't be read."""
     run_data = project_run_data(project, projects_dir=projects_dir)
     found = briefs_of(plan_in(run_data))
     tickets = list_tickets(project, projects_dir=projects_dir).tickets
@@ -128,14 +141,20 @@ def _write(run_data: Path, brief: Brief) -> None:
 
 
 def add_feature(
-    project: str, title: str, text: str, *, projects_dir: Path, today: date | None = None
+    project: str,
+    title: str,
+    text: str,
+    *,
+    kind: BriefKind = "feature",
+    projects_dir: Path,
+    today: date | None = None,
 ) -> Brief:
-    """Write a new brief as a draft on this machine. TicketValidationError names what is wrong
-    with the title or the text."""
+    """Write a new brief as a draft on this machine; a bug's ``text`` is a ``Report``'s.
+    TicketValidationError names what is wrong with the title or the text."""
     run_data = project_run_data(project, projects_dir=projects_dir)
     with ticket_files_lock(run_data):
         tickets = list_tickets(project, projects_dir=projects_dir).tickets
-        feature_id = next_feature_id(plan_in(run_data), tickets)
+        feature_id = next_brief_id(plan_in(run_data), tickets, kind)
         brief = new_brief(feature_id, title, text, today or date.today())
         _write(run_data, brief)
     return brief
@@ -145,7 +164,7 @@ def check_editable(project: str, feature_id: str, *, projects_dir: Path) -> Feat
     """The feature; TicketError with the reason when its brief can't be changed."""
     feature = get_feature(project, feature_id, projects_dir=projects_dir)
     if feature.approved:
-        raise TicketError(APPROVED.format(feature_id))
+        raise TicketError(APPROVED[feature.brief.kind].format(feature_id))
     return feature
 
 
@@ -208,11 +227,11 @@ def is_first_plan(settings: Project, tickets: Sequence[Ticket], described: bool)
 
 @dataclass(frozen=True)
 class FeatureTask:
-    """What a plan for one feature is made from."""
+    """What a plan for one feature or bug is made from."""
 
     brief: Brief
-    product: str
-    """``CONTEXT.md``: background, never a task."""
+    product: str | None
+    """``CONTEXT.md``: background, never a task. None for a bug without a confirmed one."""
 
 
 def feature_task(project: str, feature_id: str, *, projects_dir: Path) -> FeatureTask:
@@ -227,12 +246,13 @@ def feature_task(project: str, feature_id: str, *, projects_dir: Path) -> Featur
     except (TicketError, ProjectError) as exc:
         raise PlannerError(str(exc)) from exc
     if feature.state != "draft":
-        raise PlannerError(APPROVED.format(feature_id))
-    product = spec_text(project, projects_dir=projects_dir)
-    if state == "unconfirmed":
-        raise PlannerError(CONFIRM_FIRST)
-    if state == "missing" or product is None:
-        raise PlannerError(DESCRIBE_FIRST)
+        raise PlannerError(APPROVED[feature.brief.kind].format(feature_id))
+    product = spec_text(project, projects_dir=projects_dir) if state == "confirmed" else None
+    if feature.brief.kind == "feature":
+        if state == "unconfirmed":
+            raise PlannerError(CONFIRM_FIRST)
+        if product is None:
+            raise PlannerError(DESCRIBE_FIRST)
     if not code and (settings.commands.test is None or not tickets):
         raise PlannerError(PLAN_FIRST)
     if settings.commands.test is None and (refused := setup_refusal(settings)):

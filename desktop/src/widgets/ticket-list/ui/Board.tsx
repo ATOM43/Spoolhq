@@ -92,6 +92,10 @@ export function Board({
     : features.isError
       ? "The features couldn't be loaded"
       : null;
+  const hasBugs = [
+    ...(features.data?.features ?? []),
+    ...(features.data?.invalid ?? []),
+  ].some((brief) => brief.kind === "bug");
   const by = hasFeatures && blocked === null ? chosen : "status";
   const row = (ticket: Ticket) => (
     <TicketRow
@@ -129,7 +133,9 @@ export function Board({
         showDone={showDone}
         onShowDone={setShowDone}
         groupBy={
-          hasFeatures ? { value: by, blocked, onChange: setChosen } : null
+          hasFeatures
+            ? { value: by, hasBugs, blocked, onChange: setChosen }
+            : null
         }
         add={add}
       />
@@ -169,6 +175,7 @@ export function Board({
               ? featureGroups(tickets, features.data).map((group) => (
                   <FeatureGroup
                     key={group.id}
+                    without={hasBugs ? "a feature or bug" : "a feature"}
                     group={group}
                     shown={group.tickets.filter((t) => matches(t, filters))}
                     showDone={showDone}

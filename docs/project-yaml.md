@@ -231,7 +231,7 @@ The list is `SHARED_KEYS` and `LOCAL_KEYS` in `services/projects/model.py`; a te
 - The spec is a draft in the workspace's `CONTEXT.md` until the first approval commits it. After that, saving it is one commit, `docs: edit the spec`.
 - `TEMPLATE.md` and `setup.json` are read from `.spoolhq/` too, under the same rules. A damaged one stops only what needs it: a damaged `setup.json` gives no ticket special rules.
 - How a change is committed, and what refuses it, is in [Changing the plan](#changing-the-plan).
-- Approved [feature briefs](ticket-format.md#feature-briefs) are read from `.spoolhq/features/` under the same rules; a damaged one fails only itself.
+- Approved [feature briefs](ticket-format.md#feature-briefs) are read from `.spoolhq/features/` and [bug reports](ticket-format.md#bug-reports) from `.spoolhq/bugs/`, under the same rules; a damaged one fails only itself.
 - Approved tickets come from the same commit, their status from this machine ([ticket format](ticket-format.md#a-plan-in-the-repository)).
 
 ### Confirming the commands
@@ -277,7 +277,7 @@ There are two ways, and both do the same:
 
 Each shows the files, says what the commit does and who can read it, and asks. If it can't be done now, it says why.
 
-- **Into the repository** is one commit, `docs: move SpoolHQ's plan into the repository`: the approved tickets without their status and tracker reference, the briefs of approved features, the spec unless it is the starter text, the shared settings, `TEMPLATE.md` and `setup.json`. Drafts, a starter spec and every local setting stay on this machine; so does a comment that holds a local setting, like `# agents:`. Your commands stay confirmed.
+- **Into the repository** is one commit, `docs: move SpoolHQ's plan into the repository`: the approved tickets without their status and tracker reference, the briefs of approved features and bugs, the spec unless it is the starter text, the shared settings, `TEMPLATE.md` and `setup.json`. Drafts, a starter spec and every local setting stay on this machine; so does a comment that holds a local setting, like `# agents:`. Your commands stay confirmed.
 - **Done tickets keep their proof.** One without a tag or a note in the branch's history gets its tag, if the run log knows its commit, or a progress note: "Finished before the plan moved into the repository on 2027-01-02".
 - **Back to the machine** is one commit, `docs: move SpoolHQ's plan out of the repository`, that removes everything in `.spoolhq/`. Status and tracker references go back into the tickets.
 - **It is refused**, with nothing changed and what to do about it, while a run, planning or drafting is going on, when a ticket is `running` or `awaiting_approval`, when a file of the plan can't be read, when the checkout isn't clean, when the remote can't be reached or refuses the push, when the repository already has a `.spoolhq/`, and when your own draft of the spec would be overwritten. Nothing starts in the project while the plan moves.

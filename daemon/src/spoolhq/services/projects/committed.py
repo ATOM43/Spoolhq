@@ -24,8 +24,8 @@ from spoolhq.services.git.commit_folder import (
 from spoolhq.services.projects.committed_notes import NOTE_PATHS, noted_tickets, to_read
 from spoolhq.services.projects.errors import FILE_NAME, PLAN_DIR, ProjectError
 from spoolhq.services.projects.folders import (
+    BRIEF_DIRS,
     CONTEXT_FILE,
-    FEATURES_DIR,
     SETUP_NAME,
     TEMPLATE_FILE,
     TICKETS_DIR,
@@ -45,7 +45,8 @@ PLAN_FILES = (FILE_NAME, CONTEXT_FILE, *EXTRAS)
 class CommittedPlan:
     commit: str
     files: Mapping[str, bytes]
-    """Path in ``.spoolhq/`` → content: ``PLAN_FILES``, ``tickets/*.md`` and ``features/*.md``."""
+    """Path in ``.spoolhq/`` → content: ``PLAN_FILES``, ``tickets/*.md``, ``features/*.md``
+    and ``bugs/*.md``."""
     refused: Mapping[str, str]
     """Path in ``.spoolhq/`` (``""``: the folder itself) → why it isn't read."""
     notes: frozenset[str] = frozenset()
@@ -64,7 +65,7 @@ class CommittedPlan:
     def problems(self) -> list[str]:
         """Why the plan as a whole can't be read; a refused ticket or brief only fails
         itself."""
-        alone = (*EXTRAS, FEATURES_DIR)
+        alone = (*EXTRAS, *BRIEF_DIRS)
         whole = [path for path in sorted(self.refused) if "/" not in path and path not in alone]
         return [self._problem(path) for path in whole]
 
@@ -76,9 +77,9 @@ class CommittedPlan:
         """Every file in ``tickets/``, refused ones too."""
         return self._names(TICKETS_DIR)
 
-    def brief_names(self) -> list[str]:
-        """Every file in ``features/``, likewise."""
-        return self._names(FEATURES_DIR)
+    def brief_paths(self) -> list[str]:
+        """The path in ``.spoolhq/`` of every file in ``features/`` and ``bugs/``, likewise."""
+        return [f"{folder}/{name}" for folder in BRIEF_DIRS for name in self._names(folder)]
 
     def _names(self, folder: str) -> list[str]:
         prefix = f"{folder}/"
@@ -176,9 +177,9 @@ def _too_large(entries: Mapping[str, TreeEntry]) -> str | None:
 
 
 def _is_ours(path: str) -> bool:
-    """``bugs/`` and anything else unknown is ignored, like a hidden file."""
+    """Anything unknown is ignored, like a hidden file."""
     folder, _, name = path.partition("/")
-    if folder not in (TICKETS_DIR, FEATURES_DIR):
+    if folder not in (TICKETS_DIR, *BRIEF_DIRS):
         return path in ("", *PLAN_FILES)
     return "/" not in name and not name.startswith(".")
 
@@ -188,6 +189,6 @@ def _refusal(path: str, entry: TreeEntry) -> str | None:
         return "is a link, and links are not followed"
     if entry.mode == SUBMODULE:
         return "is a submodule, which is not read"
-    if path in ("", TICKETS_DIR, FEATURES_DIR):
+    if path in ("", TICKETS_DIR, *BRIEF_DIRS):
         return "is a file, not a folder"
     return "is over 1 MB" if entry.size > MAX_BYTES else None

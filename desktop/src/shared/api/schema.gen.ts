@@ -2594,17 +2594,29 @@ export interface components {
         };
         /**
          * FeatureDetailView
-         * @description One feature. It has no title, date and text when its brief can't be read or is gone.
+         * @description One feature or bug. It has no title, date and text when its brief can't be read or is
+         *     gone.
          */
         FeatureDetailView: {
             /** Id */
             id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "feature" | "bug";
             /** Title */
             title: string | null;
             /** Created */
             created: string | null;
             /** Text */
             text: string | null;
+            /** Happened */
+            happened: string | null;
+            /** Expected */
+            expected: string | null;
+            /** Steps */
+            steps: string | null;
             /** Errors */
             errors: string[];
             /**
@@ -2632,12 +2644,27 @@ export interface components {
             /** Edited */
             edited: string[];
         };
-        /** FeatureInput */
+        /**
+         * FeatureInput
+         * @description A feature has a ``text``; a bug has the three fields instead.
+         */
         FeatureInput: {
+            /**
+             * Kind
+             * @default feature
+             * @enum {string}
+             */
+            kind: "feature" | "bug";
             /** Title */
             title: string;
             /** Text */
-            text: string;
+            text?: string | null;
+            /** Happened */
+            happened?: string | null;
+            /** Expected */
+            expected?: string | null;
+            /** Steps */
+            steps?: string | null;
         };
         /** FeatureList */
         FeatureList: {
@@ -2660,6 +2687,11 @@ export interface components {
         FeatureView: {
             /** Id */
             id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "feature" | "bug";
             /** Title */
             title: string;
             /**
@@ -2888,6 +2920,11 @@ export interface components {
         InvalidFeature: {
             /** Id */
             id: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "feature" | "bug";
             /** File Name */
             file_name: string | null;
             /** Errors */
@@ -6804,7 +6841,7 @@ export interface operations {
             path: {
                 /** @description Project name. */
                 name: string;
-                /** @description Feature id, like F01. */
+                /** @description A feature's id or a bug's, like F01 or B01. */
                 feature_id: string;
             };
             cookie?: never;
@@ -6841,7 +6878,7 @@ export interface operations {
             path: {
                 /** @description Project name. */
                 name: string;
-                /** @description Feature id, like F01. */
+                /** @description A feature's id or a bug's, like F01 or B01. */
                 feature_id: string;
             };
             cookie?: never;
@@ -6879,7 +6916,7 @@ export interface operations {
             path: {
                 /** @description Project name. */
                 name: string;
-                /** @description Feature id, like F01. */
+                /** @description A feature's id or a bug's, like F01 or B01. */
                 feature_id: string;
             };
             cookie?: never;
@@ -6913,7 +6950,7 @@ export interface operations {
             path: {
                 /** @description Project name. */
                 name: string;
-                /** @description Feature id, like F01. */
+                /** @description A feature's id or a bug's, like F01 or B01. */
                 feature_id: string;
             };
             cookie?: never;

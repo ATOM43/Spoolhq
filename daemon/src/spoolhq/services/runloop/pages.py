@@ -9,7 +9,7 @@ from pathlib import Path
 from spoolhq.services.context import PageMarkers
 from spoolhq.services.gates import NO_SPEC, DuePage, DueUi
 from spoolhq.services.git import GitError
-from spoolhq.services.planner import committed_spec
+from spoolhq.services.planner import builds_screens, committed_spec
 from spoolhq.services.projects import Project
 from spoolhq.services.tickets import Ticket, list_tickets
 from spoolhq.services.uispec import UiSpec
@@ -40,7 +40,7 @@ def due_ui(project: Project, projects_dir: Path, current: Ticket | None = None) 
         done.add(current.id)
     pages: list[DuePage] = []
     for screen in spec.screens:
-        naming = {t.id for t in tickets if screen.id in t.meta.screens}
+        naming = {t.id for t in tickets if screen.id in t.meta.screens and builds_screens(t)}
         if screen.route is None or not (screen.status == "existing" or naming & done):
             continue
         complete = screen.status == "existing" or naming <= done

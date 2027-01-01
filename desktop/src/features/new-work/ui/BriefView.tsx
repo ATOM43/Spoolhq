@@ -1,7 +1,13 @@
 import { CircleX, Lock, Plus } from "lucide-react";
 
-import { FeatureStateLabel, type FeatureDetail } from "@/entities/feature";
+import {
+  FeatureStateLabel,
+  type BriefKind,
+  type FeatureDetail,
+} from "@/entities/feature";
 import { Button, Markdown } from "@/shared/ui";
+
+import { KINDS } from "../model/kinds";
 
 /** A brief that can't be changed, as it was approved. Its text is untrusted. */
 export function BriefView({
@@ -10,8 +16,8 @@ export function BriefView({
   onClose,
 }: {
   feature: FeatureDetail;
-  /** Describe the change as new work. */
-  onNew: () => void;
+  /** Describe the change as new work of the same kind. */
+  onNew: (kind: BriefKind) => void;
   onClose: () => void;
 }) {
   return (
@@ -20,7 +26,7 @@ export function BriefView({
         <h3 className="font-semibold break-words">{feature.title}</h3>
       ) : null}
       <p className="flex flex-wrap items-center gap-x-3 text-sm text-ink-muted">
-        <FeatureStateLabel state={feature.state} />
+        <FeatureStateLabel feature={feature} />
         {feature.created ? <span>Created {feature.created}</span> : null}
       </p>
       {feature.errors.length > 0 ? (
@@ -55,9 +61,14 @@ export function BriefView({
       ) : null}
       <div className="flex flex-wrap justify-end gap-2">
         {feature.approved ? (
-          <Button variant="outline" onClick={onNew}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              onNew(feature.kind);
+            }}
+          >
             <Plus aria-hidden />
-            Describe a change as a new feature
+            {KINDS[feature.kind].again}
           </Button>
         ) : null}
         <Button variant="outline" onClick={onClose}>

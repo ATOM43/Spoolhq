@@ -53,6 +53,7 @@ const brief = (
   title = `Title of ${id}`,
 ): Schemas["FeatureView"] => ({
   id,
+  kind: id.startsWith("B") ? "bug" : "feature",
   title,
   created: "2026-12-30",
   state,
@@ -219,6 +220,41 @@ describe("grouping the tickets", () => {
     const own = ids.map((id, n) => ticket(`T0${String(n)}`, id, "ready"));
     const found = featureGroups(own, { features: [], invalid: [] });
     expect(found.map((g) => g.id)).toEqual(["F100", "F10", "F09", "F02", null]);
+  });
+
+  it("has the bugs after the features, the newest first in each", async () => {
+    const ids = ["B02", "F01", null, "B10", "F02"];
+    tickets = ids.map((id, n) => ticket(`T0${String(n)}`, id, "ready"));
+    tickets.push(ticket("T09", "B03", "done"));
+    features = () =>
+      ok({
+        features: [
+          ...FEATURES,
+          brief("B02"),
+          brief("B10"),
+          brief("B03", "done"),
+        ],
+        invalid: [],
+      });
+    show();
+    await waitFor(async () => {
+      expect(await choice()).toBeEnabled();
+    });
+    await user.selectOptions(await choice(), "Feature or bug");
+    expect(list()).toEqual([
+      "F02 T04",
+      "F01 T01",
+      "B10 T03",
+      "B03",
+      "B02 T00",
+      "Without a feature or bug T02",
+    ]);
+    expect(head("B03")).toBe("B03Title of B03Fixed1 of 1 done");
+    const icons = (id: string) =>
+      screen
+        .getByRole("button", { name: `Open the brief of ${id}` })
+        .querySelectorAll("svg").length;
+    expect([icons("B02"), icons("F02")]).toEqual([1, 0]);
   });
 
   it("offers no choice without a feature that has tickets", async () => {

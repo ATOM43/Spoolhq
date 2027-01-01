@@ -8,6 +8,7 @@ the draft and ``UI.md`` as they are later. Pure; screen ids are untrusted.
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
+from spoolhq.core.ids import brief_kind
 from spoolhq.services.planner.model import PlannedTicket
 from spoolhq.services.planner.setup import behind
 from spoolhq.services.scheduler import PlanProblem
@@ -35,6 +36,11 @@ def _uncovered(spec: UiSpec, named: Collection[str]) -> tuple[str, ...]:
     return tuple(s.id for s in spec.screens if s.status != "existing" and s.id not in named)
 
 
+def builds_screens(ticket: Ticket) -> bool:
+    """Whether the ticket's ``screens`` are its work. A bug's only say where the bug shows."""
+    return brief_kind(ticket.meta.feature or "") == "feature"
+
+
 def uncovered_error(screens: Sequence[str]) -> str:
     listed = ", ".join(map(quote, screens))
     return f"no ticket names {listed} in its `screens`; add each to the ticket that builds it"
@@ -45,10 +51,12 @@ def assign_screens(
     kept: Sequence[Ticket],
     spec: UiSpec | None,
     setup: str | None = None,
+    *,
+    bug: bool = False,
 ) -> Assigned:
     """Check ``planned`` together with the ``kept`` tickets that aren't done, which are never
     changed. ``setup`` is the planned ticket that sets a new stack up. Without a ``spec``
-    both fields are cleared."""
+    both fields are cleared. The tickets of a ``bug`` keep the ``existing`` screens they name."""
     if spec is None:
         cleared = {"screens": (), "ui_shell": False}
         return Assigned(tuple(ticket.model_copy(update=cleared) for ticket in planned))
@@ -64,7 +72,7 @@ def assign_screens(
             errors.append(
                 f"{ticket.id}: unknown screen {', '.join(unknown)}; the UI spec has: {known}"
             )
-        there = [screen for screen in ticket.screens if status.get(screen) == "existing"]
+        there = [s for s in ticket.screens if status.get(s) == "existing" and not bug]
         fixed += [
             f"{ticket.id}: {quote(s)} exists already, removed from its screens" for s in there
         ]
@@ -102,7 +110,7 @@ def assign_screens(
     elif shell == "new" and len(builders + already) == 1:
         _wait_for_shell(tickets, open_, (builders + already)[0], fixed, errors)
     named = {s for ticket in tickets for s in ticket.screens}
-    named |= {s for ticket in open_ for s in ticket.meta.screens}
+    named |= {s for ticket in open_ if builds_screens(ticket) for s in ticket.meta.screens}
     return Assigned(tuple(tickets), tuple(fixed), tuple(errors), _uncovered(spec, named))
 
 
@@ -154,7 +162,7 @@ def screen_warnings(
     """One ``uncovered_screens`` for the plan, and ``ui_shell`` for a shell that isn't built
     exactly once or that a ticket with screens doesn't wait for. These never block approval.
     A ticket done since the plan was made still counts, unlike those ``done_before``."""
-    counted = [ticket for ticket in tickets if ticket.id not in done_before]
+    counted = [t for t in tickets if t.id not in done_before and builds_screens(t)]
     warnings: list[PlanProblem] = []
     if missing := _uncovered(spec, {s for ticket in counted for s in ticket.meta.screens}):
         message = f"No ticket builds: {', '.join(missing)}"

@@ -14,10 +14,10 @@ from spoolhq.services.planner.prompt import (
     MAX_UI_SPEC_CHARS,
     UI_SPEC_CUT,
     render_planner_prompt,
-    render_ui_spec_prompt,
     ui_spec_block,
 )
 from spoolhq.services.planner.store import Existing
+from spoolhq.services.planner.ui_prompts import render_ui_spec_prompt
 from spoolhq.services.planner.ui_spec import (
     UI_SPEC_MAX_TURNS,
     check_answer,

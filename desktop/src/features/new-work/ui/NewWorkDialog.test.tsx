@@ -62,7 +62,11 @@ const detail = (id: string, extra: Partial<Detail> = {}): Detail => ({
   id,
   title: "Loan reminders",
   created: "2026-12-30",
+  kind: id.startsWith("B") ? "bug" : "feature",
   text: "Remind readers.",
+  happened: null,
+  expected: null,
+  steps: null,
   errors: [],
   state: "draft",
   approved: false,
@@ -85,15 +89,28 @@ const etag = () => `"v${String(version)}"`;
 const onClose = vi.fn();
 const onNew = vi.fn();
 const onDone = vi.fn();
+const asked = vi.fn<(kind: string) => void>();
 let blocker: WorkBlocker | null;
 
+/** As the daemon keeps what it was sent: in a report a heading gets deeper. */
+function stored(body: Init["body"]): Partial<Detail> {
+  const report = (value: unknown) =>
+    (typeof value === "string" ? value : "").trim().replace(/^## /gm, "#### ");
+  return body?.kind === "bug"
+    ? {
+        title: String(body.title).trim(),
+        text: "## What happened",
+        happened: report(body.happened),
+        expected: report(body.expected),
+        steps: report(body.steps),
+      }
+    : { title: String(body?.title).trim(), text: String(body?.text) };
+}
 function addBrief({ body }: Init) {
-  const id = `F${String(briefs.length + 1).padStart(2, "0")}`;
-  const made = detail(id, {
-    title: String(body?.title).trim(),
-    text: String(body?.text),
-    plan_blocked: blocked,
-  });
+  const letter = body?.kind === "bug" ? "B" : "F";
+  const own = briefs.filter((brief) => brief.id.startsWith(letter));
+  const id = `${letter}${String(own.length + 1).padStart(2, "0")}`;
+  const made = detail(id, { ...stored(body), plan_blocked: blocked });
   briefs.push(made);
   return ok(made, etag());
 }
@@ -143,10 +160,7 @@ beforeEach(() => {
       return addImage(init);
     }
     version += 1;
-    const now = detail("F01", {
-      title: String(init.body?.title),
-      text: String(init.body?.text),
-    });
+    const now = detail(init.params?.path?.feature_id ?? "", stored(init.body));
     briefs = [now];
     return ok(now, etag());
   });
@@ -171,7 +185,10 @@ function show(
         <NewWorkDialog
           project="demo"
           open={open}
-          blockerFor={() => blocker}
+          blockerFor={(_id, kind) => {
+            asked(kind);
+            return blocker;
+          }}
           everything={everything}
           onClose={() => {
             setOpen(null);
@@ -234,13 +251,16 @@ const sentImages = () =>
     .map(([, init]) => [init.params?.query?.file_name, init.body?.view]);
 
 describe("a new feature", () => {
-  it("says what it is, and hints at no other kind", async () => {
+  it("is the first of the two kinds, and the one that is chosen", async () => {
     await show();
     await title();
-    expect(screen.getByText("Feature")).toBeVisible();
-    expect(screen.queryByRole("radio")).toBeNull();
-    expect(screen.queryByRole("combobox")).toBeNull();
-    expect(screen.queryByText(/bug/i)).toBeNull();
+    const kinds = within(screen.getByRole("radiogroup", { name: "Kind" }));
+    expect(kinds.getAllByRole("radio").map((kind) => kind.textContent)).toEqual(
+      ["Feature", "Bug"],
+    );
+    expect(kinds.getByRole("radio", { name: "Feature" })).toBeChecked();
+    expect(screen.queryByText("One bug per report.")).toBeNull();
+    expect(await title()).toHaveAttribute("autofocus"); // and not the choice above it
   });
 
   it("saves the brief, then each screenshot, then starts the planner", async () => {
@@ -366,6 +386,222 @@ describe("a new feature", () => {
   });
 });
 
+const kind = (name: string) => screen.getByRole("radio", { name });
+const part = (name: string) => screen.getByRole("textbox", { name });
+const HAPPENED = "What happened";
+const EXPECTED = "What should have happened";
+const STEPS = "How to get there (optional)";
+const report = async () => {
+  await title();
+  await userEvent.click(kind("Bug"));
+  set(await title(), "Lost card");
+  set(part(HAPPENED), "The card was not found.");
+  set(part(EXPECTED), "It is found.");
+};
+const puts = () => PUT.mock.calls.filter(([path]) => path === ONE);
+
+describe("a bug", () => {
+  it("is saved with its parts, then its screenshots, then planned", async () => {
+    uiSpec = false; // the planner sees them all the same
+    await show();
+    await report();
+    set(part(STEPS), "## Search 0042");
+    expect(screen.getByText("One bug per report.")).toBeVisible();
+    await choose(file("card.png"));
+    expect(
+      await screen.findByText(
+        "The planner sees them. Screenshots are committed to docs/ui/references in the repository.",
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("combobox", { name: "What card.png shows" }),
+    ).toHaveDisplayValue("How it looks now");
+    await userEvent.click(button("Plan fix"));
+    await waitFor(() => {
+      expect(onDone).toHaveBeenCalled();
+    });
+    expect(POST).toHaveBeenCalledWith("/api/projects/{name}/features", {
+      params: { path: { name: "demo" } },
+      body: {
+        kind: "bug",
+        title: "Lost card",
+        happened: "The card was not found.",
+        expected: "It is found.",
+        steps: "## Search 0042",
+      },
+    });
+    expect(puts()).toEqual([]); // what the daemon changed isn't sent again
+    expect(sentImages()).toEqual([["B01-card.png", "current"]]);
+    expect(POST).toHaveBeenLastCalledWith(`${ONE}/plan`, {
+      params: { path: { name: "demo", feature_id: "B01" } },
+    });
+    expect(asked).toHaveBeenLastCalledWith("bug");
+  });
+
+  it("asks for each missing part, and not for the steps", async () => {
+    await show();
+    await report();
+    for (const [name, reason] of [
+      [HAPPENED, "Say what happened first"],
+      [EXPECTED, "Say what should have happened first"],
+    ] as const) {
+      const before = (part(name) as HTMLTextAreaElement).value;
+      set(part(name), " \n");
+      why("Plan fix")(reason);
+      why("Save for later")(reason);
+      set(part(name), before);
+    }
+    expect(button("Plan fix")).toBeEnabled();
+    set(await title(), " ");
+    why("Plan fix")("Give it a title first");
+  });
+
+  it("counts its parts together", async () => {
+    await show();
+    await report();
+    set(part(HAPPENED), "x".repeat(10_000));
+    set(part(EXPECTED), "x".repeat(9_000));
+    set(part(STEPS), "x".repeat(1_000));
+    expect(screen.getByText("20,000 of 20,000 characters")).toBeVisible();
+    expect(button("Plan fix")).toBeEnabled();
+    set(part(STEPS), "x".repeat(1_001));
+    expect(screen.getByText("At most 20,000 characters")).toBeVisible();
+    why("Plan fix")("Shorten the text marked in red first");
+  });
+
+  it("keeps the title, the screenshots and each kind's text when it changes", async () => {
+    await show();
+    await fill();
+    await choose(file("card.png"));
+    await userEvent.click(kind("Bug"));
+    expect(await title()).toHaveValue("Loan reminders");
+    expect(await chosen()).toEqual(["card.png"]);
+    expect(screen.queryByRole("textbox", { name: /should do/ })).toBeNull();
+    set(part(HAPPENED), "Nothing came.");
+    await userEvent.click(kind("Feature"));
+    expect(text()).toHaveValue("Remind readers.");
+    await userEvent.click(kind("Bug"));
+    expect(part(HAPPENED)).toHaveValue("Nothing came.");
+    // What isn't in sight is asked about too.
+    await userEvent.click(kind("Feature"));
+    set(text(), "");
+    set(await title(), "");
+    await userEvent.click(button("Remove card.png"));
+    await userEvent.click(button("Cancel"));
+    expect(
+      screen.getByRole("dialog", { name: "Close without saving?" }),
+    ).toBeVisible();
+  });
+
+  it("lets a feature go on only without screenshots that nobody would see", async () => {
+    uiSpec = false;
+    await show();
+    await report();
+    await choose(file("card.png"));
+    await chosen();
+    await userEvent.click(kind("Feature"));
+    set(text(), "Remind readers.");
+    why("Plan feature")("Remove the screenshots first");
+    await userEvent.click(button("Remove card.png"));
+    expect(button("Plan feature")).toBeEnabled();
+  });
+
+  it("keeps its kind once it is saved, and a retry saves it once", async () => {
+    await show();
+    await report();
+    set(part(STEPS), "## Search");
+    const before = POST.getMockImplementation() as Handler;
+    POST.mockImplementation((path, init) =>
+      path.endsWith("/plan")
+        ? refused(409, "conflict", "busy")
+        : before(path, init),
+    );
+    await userEvent.click(button("Plan fix"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "B01 is saved, but the planner didn't start: busy",
+    );
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getByText("Bug")).toBeVisible();
+    POST.mockImplementation(before);
+    await userEvent.click(button("Plan fix"));
+    await waitFor(() => {
+      expect(onDone).toHaveBeenCalled();
+    });
+    expect(briefs.map((brief) => brief.id)).toEqual(["B01"]);
+    expect(puts()).toEqual([]);
+  });
+
+  it("keeps its kind while an answer is missing", async () => {
+    briefs = [detail("F01", { title: "Lost card" })]; // the same title, another kind
+    await show();
+    await report();
+    POST.mockImplementationOnce((_path, init) => {
+      void addBrief(init);
+      return lost();
+    });
+    await userEvent.click(button("Save for later"));
+    await screen.findByRole("alert");
+    expect(kind("Feature")).toBeDisabled();
+    await userEvent.click(button("Save for later"));
+    await waitFor(() => {
+      expect(onDone).toHaveBeenCalled();
+    });
+    expect(briefs.map((brief) => brief.id)).toEqual(["F01", "B01"]);
+  });
+
+  it("may change its kind after a refusal", async () => {
+    POST.mockImplementationOnce(() => refused(422, "invalid", "no"));
+    await show();
+    await report();
+    await userEvent.click(button("Save for later"));
+    await screen.findByRole("alert");
+    expect(kind("Feature")).toBeEnabled();
+  });
+
+  const SAVED = { happened: "Lost.", expected: "Found.", steps: "" };
+
+  it("opens with its parts, and keeps mine over a newer one", async () => {
+    briefs = [detail("B01", SAVED)];
+    await show("B01");
+    expect(await screen.findByRole("form")).toHaveAccessibleName(
+      "Brief of B01",
+    );
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(part(EXPECTED)).toHaveValue("Found.");
+    set(part(STEPS), "Search.");
+    PUT.mockImplementationOnce(() =>
+      refused(412, "edit_conflict", "changed", {
+        etag: '"v9"',
+        current: detail("B01", { ...SAVED, happened: "Gone." }),
+      }),
+    );
+    await userEvent.click(button("Save for later"));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Keep mine" }),
+    );
+    await waitFor(() => {
+      expect(onDone).toHaveBeenCalled();
+    });
+    expect(puts().at(-1)?.[1]).toMatchObject({
+      params: { header: { "if-match": '"v9"' } },
+      body: { kind: "bug", ...SAVED, steps: "Search." },
+    });
+  });
+
+  it("is reported again as a bug once it is approved", async () => {
+    const approved = {
+      approved: true,
+      state: "done",
+      edit_blocked: "B01 is approved. Report it again as a new bug",
+    } as const;
+    briefs = [detail("B01", { ...SAVED, ...approved })];
+    await show("B01");
+    expect(await screen.findByText("Fixed")).toBeVisible();
+    await userEvent.click(button("Report it again as a new bug"));
+    expect(onNew).toHaveBeenCalledWith("bug");
+  });
+});
+
 describe("when a step fails", () => {
   it("says so, and a retry saves the brief once", async () => {
     POST.mockImplementationOnce(() => refused(409, "conflict", "locked"));
@@ -401,7 +637,11 @@ describe("when a step fails", () => {
     expect(PUT).toHaveBeenCalledWith(
       ONE,
       expect.objectContaining({
-        body: { title: "Loan reminders", text: "Remind them twice." },
+        body: {
+          kind: "feature",
+          title: "Loan reminders",
+          text: "Remind them twice.",
+        },
       }),
     );
     expect(POST).toHaveBeenLastCalledWith(
@@ -585,7 +825,7 @@ describe("a saved brief", () => {
         path: { name: "demo", feature_id: "F01" },
         header: { "if-match": '"v1"' },
       },
-      body: { title: "Loan reminders", text: "Other text." },
+      body: { kind: "feature", title: "Loan reminders", text: "Other text." },
     });
   });
 
@@ -622,7 +862,7 @@ describe("a saved brief", () => {
         path: { name: "demo", feature_id: "F01" },
         header: { "if-match": '"disk"' },
       },
-      body: { title: "Mine", text: "Remind readers." },
+      body: { kind: "feature", title: "Mine", text: "Remind readers." },
     });
   });
 

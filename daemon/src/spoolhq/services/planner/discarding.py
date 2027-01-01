@@ -27,7 +27,6 @@ from spoolhq.services.tickets import (
     Ticket,
     TicketError,
     brief_id,
-    brief_path,
     briefs_of,
     draft_briefs,
     feature_state,
@@ -48,7 +47,7 @@ class Drafts:
     """What of a feature lies only on this machine."""
 
     briefs: tuple[str, ...]
-    """The names of its draft files: none once it is approved, several when they share an id, and
+    """The paths of its draft files: none once it is approved, several when they share an id, and
     none when the file is gone."""
     committed: bool
     """The repository has a brief with its id."""
@@ -100,7 +99,7 @@ def feature_drafts(project: str, feature_id: str, *, projects_dir: Path) -> Draf
         raise TicketError(unknown_feature(plan, feature_id))
     hashes = recorded_hashes(run_data)
     planned = recorded_feature(run_data)
-    paths = [run_data / brief_path(name) for name in briefs]
+    paths = [run_data / path for path in briefs]
     paths += [ticket_path(project, t.file_name, projects_dir=projects_dir) for t in tickets]
     paths += [run_data / PLAN_FILE] if planned and planned[0] == feature_id else []
     ui = put_back(run_data, feature_id)

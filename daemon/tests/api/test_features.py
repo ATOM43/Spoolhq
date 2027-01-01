@@ -15,7 +15,7 @@ from spoolhq.api import create_app
 from spoolhq.api.params import FeatureId
 from spoolhq.cli import app as cli
 from spoolhq.core.config import load_settings
-from spoolhq.core.ids import FEATURE_ID_RE
+from spoolhq.core.ids import BRIEF_ID_RE
 from spoolhq.services.agents import FakeRunner
 from spoolhq.services.runloop import Agents
 from spoolhq.services.runloop.planning import _Job
@@ -81,9 +81,13 @@ def test_add_read_edit_and_discard(api: TestClient, library: Path) -> None:  # n
     body = made.json()
     assert body == {
         "id": "F01",
+        "kind": "feature",
         "title": "Loan reminders",
         "created": body["created"],
         "text": BRIEF,
+        "happened": None,
+        "expected": None,
+        "steps": None,
         "errors": [],
         "state": "draft",
         "approved": False,
@@ -103,7 +107,7 @@ def test_add_read_edit_and_discard(api: TestClient, library: Path) -> None:  # n
 
     write(library, "T34", "draft", more=FEATURE)
     found = api.get(URL).json()
-    keys = ("id", "title", "created", "state", "approved", "tickets")
+    keys = ("id", "kind", "title", "created", "state", "approved", "tickets")
     now = api.get(F01).json()
     assert found == {"features": [{key: now[key] for key in keys}], "invalid": []}
     assert (now["tickets"], now["edited"]) == (["T34"], ["T34"])
@@ -183,7 +187,7 @@ def test_the_pattern_of_an_id_is_the_services_own() -> None:
     [path] = FeatureId.__metadata__  # type: ignore[attr-defined]
     pattern = next(m.pattern for m in path.metadata if hasattr(m, "pattern"))
     for value in ("F01", "F100", "F1", "f01", "F", "xF01", "F01x"):
-        assert bool(re.search(pattern, value)) == bool(FEATURE_ID_RE.fullmatch(value))
+        assert bool(re.search(pattern, value)) == bool(BRIEF_ID_RE.fullmatch(value))
 
 
 # --- refusals -------------------------------------------------------------------------------
@@ -360,7 +364,7 @@ def test_a_brief_that_is_gone(api: TestClient, library: Path) -> None:  # noqa: 
     gone = "The brief of F01 is gone"
     assert api.get(URL).json() == {
         "features": [],
-        "invalid": [{"id": "F01", "file_name": None, "errors": [gone]}],
+        "invalid": [{"id": "F01", "kind": "feature", "file_name": None, "errors": [gone]}],
     }
     found = api.get(F01).json()
     assert (found["title"], found["errors"], found["edited"]) == (None, [gone], ["T34"])
@@ -370,3 +374,66 @@ def test_a_brief_that_is_gone(api: TestClient, library: Path) -> None:  # noqa: 
     assert message(api.put(F01, json=NEW, headers={"If-Match": '"x"'})) == gone
     assert api.post(f"{F01}/discard", json={"edited": ["T34"]}).status_code == 200
     assert message(api.get(F01), 404).startswith("no feature F01")
+
+
+# --- bugs -----------------------------------------------------------------------------------
+
+BUG = {"kind": "bug", "title": "Late", "happened": "It was 20.", "expected": "At most 5."}
+B01 = f"{URL}/B01"
+
+
+def test_a_bug_has_three_fields_in_place_of_the_text(api: TestClient, library: Path) -> None:  # noqa: F811
+    api.post(URL, json=NEW)
+    made = api.post(URL, json=BUG)
+    assert made.status_code == 201, made.text
+    body = made.json()
+    assert (body["id"], body["steps"]) == ("B01", "")
+    assert {key: body[key] for key in BUG} == BUG
+    assert body["text"].startswith("## What happened\n\nIt was 20.")
+    assert body["plan_blocked"] is None
+    edited = api.put(
+        B01, json={**BUG, "steps": "## Return it"}, headers={"If-Match": made.headers["ETag"]}
+    )
+    assert edited.json()["steps"] == "#### Return it"
+    old = api.put(B01, json=BUG, headers={"If-Match": made.headers["ETag"]})
+    assert old.status_code == 412 and old.json()["error"]["current"]["steps"] == "#### Return it"
+
+    (library / "bugs/B02-x.md").write_text("x", encoding="utf-8")
+    write(library, "T34", "draft", more="feature: B03\n")
+    found = api.get(URL).json()
+    assert [(f["id"], f["kind"]) for f in found["features"]] == [("F01", "feature"), ("B01", "bug")]
+    assert [(f["id"], f["kind"], f["file_name"]) for f in found["invalid"]] == [
+        ("B02", "bug", "B02-x.md"),
+        ("B03", "bug", None),
+    ]
+    assert api.post(f"{B01}/discard", json={"edited": []}).status_code == 200
+    assert message(api.get(B01), 404) == "no bug B01 in project 'demo'"
+
+
+@pytest.mark.parametrize(
+    ("body", "why"),
+    [
+        ({**BUG, "expected": " "}, "Say what should have happened"),
+        ({"kind": "bug", "title": "x"}, "Say what happened\nSay what should have happened"),
+        ({**BUG, "text": "x"}, "a bug has happened, expected and steps, not text"),
+        ({**NEW, "steps": "x"}, "a feature has text, not happened, expected and steps"),
+        ({"title": "x"}, "a feature needs text"),
+        ({**BUG, "kind": "chore"}, "'feature' or 'bug'"),
+    ],
+)
+def test_what_a_body_lacks(api: TestClient, library: Path, body: Any, why: str) -> None:  # noqa: F811
+    assert why in message(api.post(URL, json=body), 422)
+    assert not (library / "bugs").exists() and not (library / "features").exists()
+
+
+def test_a_kind_stays(api: TestClient, library: Path) -> None:  # noqa: F811
+    for body, other, why in (
+        (NEW, BUG, "F01 is a feature, and stays one"),
+        (BUG, NEW, "B01 is a bug, and stays one"),
+    ):
+        made = api.post(URL, json=body)
+        before = snapshot(library)
+        url = f"{URL}/{made.json()['id']}"
+        refused = api.put(url, json=other, headers={"If-Match": made.headers["ETag"]})
+        assert message(refused, 422) == why
+        assert snapshot(library) == before

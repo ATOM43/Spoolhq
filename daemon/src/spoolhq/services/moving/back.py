@@ -29,7 +29,7 @@ from spoolhq.services.projects.committed import CommittedPlan, read_commit, read
 from spoolhq.services.projects.confirmed import CHECK_FIRST, CONFIRMED_FILE, is_confirmed
 from spoolhq.services.projects.cut import join_settings
 from spoolhq.services.projects.errors import FILE_NAME, PLAN_DIR
-from spoolhq.services.projects.folders import CONTEXT_FILE, FEATURES_DIR
+from spoolhq.services.projects.folders import BRIEF_DIRS, CONTEXT_FILE
 from spoolhq.services.projects.open_move import end_move, write_move
 from spoolhq.services.projects.plan import CONTEXT_TEMPLATE, is_starter, same_text
 from spoolhq.services.projects.two_files import load
@@ -108,7 +108,7 @@ def new_files(job: Job, found: Found) -> dict[str, str]:
         if (path := approved_path(ticket.file_name)) in files:
             check_name(path)
             files[path] = render_on_machine(ticket)
-    for path in (p for p in files if p.startswith(f"{FEATURES_DIR}/")):
+    for path in (p for p in files if p.partition("/")[0] in BRIEF_DIRS):
         check_name(path)
     draft = read_own(job.run_data, CONTEXT_FILE)
     if CONTEXT_FILE not in files:

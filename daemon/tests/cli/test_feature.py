@@ -268,3 +268,77 @@ def test_show_says_what_stands_in_the_way(library: Path) -> None:  # noqa: F811
     shown = spool("show", "demo", "F02").output
     assert shown.startswith("F02\nstate: draft\ntickets: none\nerror: features/F02-x.md: not UTF-8")
     assert "can't be discarded" not in shown
+
+
+# --- bugs -----------------------------------------------------------------------------------
+
+
+def bug(*args: str, text: str | None = None) -> Result:
+    return CliRunner().invoke(app, ["bug", *args], input=text)
+
+
+FIELDS = ("--happened", "It was 20 euros.", "--expected", "Never more than 5.")
+REPORT = (
+    "## What happened\n\nIt was 20 euros.\n\n## What should have happened\n\nNever more than 5.\n"
+)
+
+
+def test_report_list_show_and_change_a_bug(tmp_path: Path) -> None:
+    assert bug("list", "demo").output == "no bugs\n"
+    spool("add", "demo", "--title", "Loan reminders", text="Remind them.")
+    made = bug("add", "demo", "--title", "Late", *FIELDS)
+    assert made.output == "added B01 · Late\nplan it: spool bug plan demo B01\n"
+    file = tmp_path / "bug.md"
+    file.write_text(f"{REPORT}\n## How to get there\n\nReturn it.\n", encoding="utf-8")
+    assert bug("add", "demo", "--title", "Two", "--file", str(file)).exit_code == 0
+    assert [line.split()[0] for line in bug("list", "demo").output.splitlines()] == [
+        "ID",
+        "B01",
+        "B02",
+    ]
+    assert "B0" not in spool("list", "demo").output and "F01" in spool("list", "demo").output
+
+    assert bug("show", "demo", "B01").output.endswith(f"\n\n{REPORT}")
+    assert bug("edit", "demo", "B01", "--steps", "Return\na book.").output == "changed B01\n"
+    assert bug("show", "demo", "B01").output.endswith("## How to get there\n\nReturn\na book.\n")
+    assert bug("edit", "demo", "B01", "--steps", "", "--title", "Fine").exit_code == 0
+    shown = bug("show", "demo", "B01").output
+    assert shown.startswith("B01 · Fine\n") and shown.endswith(f"\n\n{REPORT}")
+    assert bug("edit", "demo", "B01", "--file", "-", text=file.read_text("utf-8")).exit_code == 0
+    assert bug("discard", "demo", "B01", "--yes").output == "discarded B01\n"
+
+
+@pytest.mark.parametrize(
+    ("args", "why"),
+    [
+        (
+            ("add", "demo", "--title", "x", "--happened", "a"),
+            "error: Say what should have happened",
+        ),
+        (("add", "demo", "--title", "x"), "error: Say what happened\nerror: Say what should"),
+        (("add", "demo", "--title", "x", *FIELDS, "--file", "-"), "not both"),
+        (("edit", "demo", "B01", "--expected", " "), "Say what should have happened"),
+        (("edit", "demo", "B01"), "nothing to change"),
+        (("edit", "demo", "B09", "--steps", "x"), "no bug B09 in project 'demo'"),
+        (("show", "demo", "B9"), "no bug B9 in"),
+    ],
+)
+def test_a_bug_that_is_refused(args: tuple[str, ...], why: str) -> None:
+    bug("add", "demo", "--title", "Late", *FIELDS)
+    result = bug(*args)
+    assert result.exit_code == 1 and why in result.output
+
+
+@pytest.mark.parametrize(
+    "args", [("show",), ("edit", "--title", "x"), ("plan",), ("discard", "--yes")]
+)
+def test_each_command_refuses_the_other_kind(args: tuple[str, ...], library: Path) -> None:  # noqa: F811
+    spool("add", "demo", "--title", "Loan reminders", text="Remind them.")
+    bug("add", "demo", "--title", "Late", *FIELDS)
+    before = snapshot(library)
+    command, *more = args
+    there = bug(command, "demo", "F01", *more)
+    assert (there.exit_code, there.output) == (1, "error: F01 is a feature. Use spool feature\n")
+    here = spool(command, "demo", "B01", *more)
+    assert (here.exit_code, here.output) == (1, "error: B01 is a bug. Use spool bug\n")
+    assert snapshot(library) == before

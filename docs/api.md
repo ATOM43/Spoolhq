@@ -52,8 +52,8 @@ The OpenAPI schema is at `/openapi.json` and `/docs` while the daemon runs. The 
 | `PUT`, `PATCH`, `DELETE /api/projects/{name}/ui-references/{file_name}` | add, describe or remove one; each answers with the new list |
 | `POST /api/projects/{name}/plan/cancel` | stops the planner and returns its run; 409 `conflict` when none is running ([planner.md](planner.md#api)) |
 | `POST /api/projects/{name}/plan/generate`, `/plan/approve` | see [planner.md](planner.md#api); approve answers 409 `plan_invalid` with the problems while [any exist](#plan-summary) |
-| `GET`, `POST /api/projects/{name}/features` | every [feature](#features) and the briefs that can't be read, or add one: `{"title", "text"}`, 201 with its ETag |
-| `GET`, `PUT /api/projects/{name}/features/{id}` | one feature with its text and what stands in the way, or change its title and text (`If-Match`) |
+| `GET`, `POST /api/projects/{name}/features` | every [feature and bug](#features) and the briefs that can't be read, or add one: `{"title", "text"}`, for a bug `{"kind": "bug", "title", "happened", "expected", "steps"}`, 201 with its ETag |
+| `GET`, `PUT /api/projects/{name}/features/{id}` | one brief with its text and what stands in the way, or change its title and text (`If-Match`) |
 | `POST /api/projects/{name}/features/{id}/plan` | draft tickets for it alone: 202 like `plan/generate` |
 | `POST /api/projects/{name}/features/{id}/discard` | `{"edited"}`: remove its draft brief and all its draft tickets, and put the UI draft back |
 | `POST /api/projects/{name}/run/next`, `/run/all`, `/run/ticket/{id}` | start a run (201); 409 `conflict` naming the role when [a role can't run](run-loop.md#every-role-is-checked), as for `run/resume`, unblock and reject |
@@ -191,7 +191,7 @@ After the approval, `waiting_commands` is `{ticket, commands}` until that ticket
 | --- | --- |
 | `state` | `planning` while the planner runs in this daemon, else `draft` (any draft ticket), `approved` (tickets, none draft) or `none` (no tickets) |
 | `generated_at` | when the planner last wrote the plan (`.spoolhq/plan.json`), or null |
-| `feature` | the [feature](planner.md#planning-one-feature) that the waiting drafts are for, like `F01`, or null for a plan of the whole product |
+| `feature` | the [feature](planner.md#planning-one-feature) or [bug](planner.md#planning-a-bug) that the waiting drafts are for, like `F01` or `B01`, or null for a plan of the whole product |
 | `ticket_count`, `total_h` | the drafts and their summed estimate while the plan is a draft (what approving moves), every ticket otherwise |
 | `problems` | each `{code, message, ticket_ids}`, in this order: `invalid_ticket` (a file that doesn't load; `ticket_ids` from its file name), `unknown_dependency` (the ticket and the missing id), `cycle` (its members in work order, from the lowest id: `T07`, `T08`, `T09` for T07 → T08 → T09 → T07), `duplicate_id`, `missing_done_when` (a ticket that isn't done and has no "Done when" items), `feature_changed` (a feature's brief isn't as it was planned, or is gone), `setup_ticket` (the ticket that sets a new stack up is gone, or a ticket doesn't depend on it), `ui_spec_invalid` (`UI.md` is missing, can't be read or has errors, [its files](ui-spec.md#the-committed-files) can't go into the repository, or the UI spec there changed since the feature was planned), `unknown_screen` (a ticket names a screen that `UI.md` doesn't have), then `stack_changed` (the project is no longer what the plan's stack was chosen for) |
 | `warnings` | the same shape, never blocking: `unanchored_criteria` and `undeclared_interface` per ticket, `unrunnable_command` per item, one `unvalidated_checks`, one `ui_spec`, one `uncovered_screens` (the screens no ticket builds; of a feature's plan only the feature's own), `ui_spec_edited` per committed file of the UI spec that you changed and approving replaces, `ui_shell`, with the tickets to look at or none when no ticket builds the shell ([planner](planner.md#screens-and-the-app-shell)), one `small_tickets`, `large_ticket` and `unmatched_deletions` per ticket ([planner](planner.md#warnings-about-size-deletions-and-commands)), and `uncovered_part` per part of the spec, `untested_interface` and `no_data_value` per ticket ([planner](planner.md#the-plan-against-the-task)), and one `not_understood` when the plan doesn't say how it read the task |
@@ -228,13 +228,16 @@ Without problems every draft becomes `ready` (200 `{"approved": [...]}`); with n
 
 ## Features
 
-A [feature](planner.md#planning-one-feature) is a brief and the tickets planned from it. The routes do what `spool feature` does, with the same words when they refuse. An id is `F` and at least two digits, else 422.
+A [feature](planner.md#planning-one-feature) is a brief and the tickets planned from it. The routes do what `spool feature` does, with the same words when they refuse. A [bug](planner.md#planning-a-bug) is the second kind of brief and has the same routes, as `spool bug`. An id is `F` or `B` and at least two digits, else 422.
 
-`GET …/features` gives `features`, each `{id, title, created, state, approved, tickets}`, and `invalid`, the briefs that can't be read: `{id, file_name, errors}`, where `id` is null when the file's name holds none. A feature that only draft tickets still name is there too, with `file_name` null and `The brief of F01 is gone`. `GET …/features/{id}`, POST and PUT answer with one feature and its ETag:
+`kind` is `feature` or `bug`. POST and PUT take it, with `feature` as the default. A feature has `text`; a bug has `happened`, `expected` and, if you like, `steps` in its place. The fields of the other kind are 422, and so is a PUT with another kind than the brief has: `B01 is a bug, and stays one`.
+
+`GET …/features` gives `features`, each `{id, kind, title, created, state, approved, tickets}`, and `invalid`, the briefs that can't be read: `{id, kind, file_name, errors}`, where `id` is null when the file's name holds none. A feature that only draft tickets still name is there too, with `file_name` null and `The brief of F01 is gone`. `GET …/features/{id}`, POST and PUT answer with one feature and its ETag:
 
 | Field | Meaning |
 | --- | --- |
 | `title`, `created`, `text` | the brief, untrusted; all null when it can't be read or is gone, and then there is no ETag |
+| `happened`, `expected`, `steps` | the parts of a bug's report, `steps` empty when there are none; null for a feature. `text` is then the whole report with its headings |
 | `errors` | what is wrong with the files that have its id, else empty. Beside a brief of the repository it names the draft here that has the same id |
 | `state`, `approved` | `draft`, `open` or `done`; `approved` once a ticket of it is, or its brief is in the repository |
 | `tickets`, `edited` | the ids of its tickets, and of the drafts that the user changed; `UI.md` is in `edited` too when the user changed the one that its design run wrote |

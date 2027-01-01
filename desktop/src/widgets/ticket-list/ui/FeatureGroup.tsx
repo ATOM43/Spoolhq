@@ -11,9 +11,10 @@ const PROBLEM = {
   gone: "The brief is gone",
 } as const;
 
-/** The tickets of one feature, or those without one. */
+/** The tickets of one brief, or those without one. */
 export function FeatureGroup({
   group: { id, feature, problem, tickets },
+  without,
   shown,
   showDone,
   onShowDone,
@@ -21,6 +22,8 @@ export function FeatureGroup({
   row,
 }: {
   group: FeatureTickets;
+  /** What the tickets lack that are in none: "a feature". */
+  without: string;
   /** Those of its tickets that match the search and the filter. */
   shown: readonly Ticket[];
   showDone: boolean;
@@ -38,8 +41,8 @@ export function FeatureGroup({
   const Chevron = expanded ? ChevronDown : ChevronRight;
   return (
     <tbody
-      aria-label={id ?? "Without a feature"}
-      data-group={id ?? "without a feature"}
+      aria-label={id ?? `Without ${without}`}
+      data-group={id ?? `without ${without}`}
     >
       <tr className="border-t bg-surface-sunken text-xs">
         <th
@@ -52,7 +55,7 @@ export function FeatureGroup({
               type="button"
               aria-expanded={expanded}
               aria-label={
-                id === null ? "Tickets without a feature" : `Tickets of ${id}`
+                id === null ? `Tickets without ${without}` : `Tickets of ${id}`
               }
               onClick={() => {
                 if (rows.length === 0) {
@@ -66,7 +69,7 @@ export function FeatureGroup({
               <Chevron aria-hidden className="size-3.5" />
             </button>
             {id === null ? (
-              "Without a feature"
+              `Without ${without}`
             ) : problem === "gone" ? (
               <span className="font-mono">{id}</span>
             ) : (
@@ -84,7 +87,7 @@ export function FeatureGroup({
               </span>
             ) : null}
             <span className="flex shrink-0 items-center gap-2 font-normal whitespace-nowrap">
-              {feature ? <FeatureStateLabel state={feature.state} /> : null}
+              {feature ? <FeatureStateLabel feature={feature} /> : null}
               <span className="text-ink-muted">
                 {done} of {tickets.length} done
               </span>

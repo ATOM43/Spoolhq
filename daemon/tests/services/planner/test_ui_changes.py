@@ -10,9 +10,6 @@ import pytest
 
 from spoolhq.services.planner.prompt import (
     MAX_UI_SPEC_CHARS,
-    present_spec_block,
-    render_ui_changes_prompt,
-    render_ui_spec_prompt,
     ui_spec_block,
 )
 from spoolhq.services.planner.ui_answer import Answer
@@ -24,6 +21,11 @@ from spoolhq.services.planner.ui_changes import (
     in_work,
 )
 from spoolhq.services.planner.ui_present import PresentUi, UiWork, read_work
+from spoolhq.services.planner.ui_prompts import (
+    present_spec_block,
+    render_ui_changes_prompt,
+    render_ui_spec_prompt,
+)
 from spoolhq.services.tickets import Ticket
 from spoolhq.services.tickets.store import parse_ticket
 from spoolhq.services.uispec import UiSpec, parse_ui_spec

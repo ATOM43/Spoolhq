@@ -393,6 +393,17 @@ describe("New work on the page", () => {
     expect(dialog.queryByText(/can't be planned now/)).toBeNull();
   });
 
+  it.each(["missing", "unconfirmed"])(
+    "a bug can be planned with CONTEXT.md %s",
+    async (state) => {
+      detail = project({ context: { ...CONFIRMED, state } });
+      const dialog = await openDialog();
+      expect(await dialog.findByText(/can't be planned now/)).toBeVisible();
+      await userEvent.click(dialog.getByRole("radio", { name: "Bug" }));
+      expect(dialog.queryByText(/can't be planned now/)).toBeNull();
+    },
+  );
+
   it("a link closes the dialog and goes there", async () => {
     detail = project({ context: { ...CONFIRMED, state: "missing" } });
     const dialog = await openDialog();

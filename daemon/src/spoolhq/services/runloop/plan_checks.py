@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from spoolhq.core.ids import brief_kind
 from spoolhq.services.agents import AgentRunner
 from spoolhq.services.endpoints.resolve import role_problem
 from spoolhq.services.planner import (
@@ -40,12 +41,16 @@ def check_plan(
         else:
             feature_task(project, feature, projects_dir=projects_dir)
         load_existing(project, projects_dir=projects_dir, feature=feature)
-        if settings.context.ui_spec:
+        bug = feature is not None and brief_kind(feature) == "bug"
+        if bug:  # its planner gets its images, whatever the UI spec's setting
+            design_policy(settings, home, feature=feature)
+        elif settings.context.ui_spec:
             present = present_ui(settings) if feature is not None else None
             design_policy(settings, home, present.images if present else (), feature)
     except PlannerError as exc:
-        # As in api/errors.py: "no feature …" is how the services say that it is unknown.
-        unknown = str(exc).startswith("no feature ")
+        # As in api/errors.py: "no feature …" and "no bug …" are how the
+        # services say that it is unknown.
+        unknown = str(exc).startswith(("no feature ", "no bug "))
         raise (NotFoundError if unknown else RunLoopError)(str(exc)) from exc
     if runner is None and (problem := role_problem(settings.agents, "planner", home)):
         raise RunLoopError(problem)

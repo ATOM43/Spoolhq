@@ -1,4 +1,4 @@
-import type { Feature, useFeatures } from "@/entities/feature";
+import { kindOf, type Feature, type useFeatures } from "@/entities/feature";
 import type { Ticket, TicketStatus } from "@/entities/ticket";
 
 /** The list's groups, in the screens spec's order (Draft first, before approval). */
@@ -42,7 +42,7 @@ export function groupTickets(
 type Features = NonNullable<ReturnType<typeof useFeatures>["data"]>;
 
 export interface FeatureTickets {
-  /** Null: the tickets without a feature. */
+  /** Null: the tickets without a brief. */
   id: string | null;
   feature: Feature | null;
   /** Why there is an id and no feature: its brief can't be read, or is gone. */
@@ -51,7 +51,8 @@ export interface FeatureTickets {
   tickets: Ticket[];
 }
 
-/** One group per feature that a ticket names, the newest first, then those without one. */
+/** One group per brief that a ticket names: the features, then the bugs, the newest first in
+ * each, then the tickets without one. */
 export function featureGroups(
   tickets: readonly Ticket[],
   { features, invalid }: Features,
@@ -61,10 +62,11 @@ export function featureGroups(
     const id = ticket.meta.feature ?? null;
     groups.set(id, [...(groups.get(id) ?? []), ticket]);
   }
-  const number = (id: string | null) =>
-    id === null ? -1 : Number(id.slice(1));
+  const place = (id: string | null) =>
+    id === null ? 2 : kindOf(id) === "bug" ? 1 : 0;
+  const number = (id: string | null) => Number(id?.slice(1) ?? 0);
   return [...groups]
-    .sort(([a], [b]) => number(b) - number(a))
+    .sort(([a], [b]) => place(a) - place(b) || number(b) - number(a))
     .map(([id, own]) => {
       const feature = features.find((f) => f.id === id) ?? null;
       const there = invalid.some((f) => f.id === id && f.file_name !== null);

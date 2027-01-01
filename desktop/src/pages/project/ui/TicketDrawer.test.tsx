@@ -379,6 +379,7 @@ describe("ticket drawer", () => {
           ? ok({
               state: "draft",
               generated_at: null,
+              feature: null,
               ticket_count: 1,
               total_h: 2,
               problems: [

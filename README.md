@@ -85,6 +85,13 @@ uv run --directory daemon spool feature plan my-app F01      # then review and a
 uv run --directory daemon spool feature discard my-app F01   # or drop the brief and its drafts
 ```
 
+A bug is reported the same way ([how](docs/planner.md#planning-a-bug)). Its ticket names the cause, and asks for a test that fails today:
+
+```sh
+uv run --directory daemon spool bug add my-app --title "Lost card" --happened "Card 0042 isn't found." --expected "It is found."
+uv run --directory daemon spool bug plan my-app B01
+```
+
 Tickets are markdown files in the workspace's `tickets/` folder; you can also write them by hand ([format](docs/ticket-format.md), [plan rules](docs/scheduler.md)):
 
 ```sh

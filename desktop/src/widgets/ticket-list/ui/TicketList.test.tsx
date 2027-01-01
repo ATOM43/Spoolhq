@@ -82,7 +82,11 @@ const DETAIL: Schemas["FeatureDetailView"] = {
   id: "F02",
   title: "Loan reminders",
   created: "2026-12-30",
+  kind: "feature",
   text: "Remind readers.",
+  happened: null,
+  expected: null,
+  steps: null,
   errors: [],
   state: "draft",
   approved: false,
@@ -188,6 +192,7 @@ const brief = (
   extra: Partial<Schemas["FeatureView"]> = {},
 ): Schemas["FeatureView"] => ({
   id,
+  kind: id.startsWith("B") ? "bug" : "feature",
   title: `Title of ${id}`,
   created: "2026-12-30",
   state: "draft",
@@ -1503,6 +1508,14 @@ describe("Tickets tab", () => {
       expect(POST).toHaveBeenCalledWith(...planned("F01"));
     });
 
+    it("plans a saved bug like a feature", async () => {
+      features.features = [brief("F01"), brief("B01")];
+      show(project({ first_plan: false }));
+      await user.click(await button("Plan B01"));
+      expect(POST).toHaveBeenCalledWith(...planned("B01"));
+      expect(blockerFor).toHaveBeenCalledWith("B01");
+    });
+
     it("says why a saved brief can't be planned, with the way there", async () => {
       const go = vi.fn();
       blockerFor.mockReturnValue({ reason: "Wait", link: "Go there", go });
@@ -1534,8 +1547,18 @@ describe("Tickets tab", () => {
 
     it("shows briefs that can't be read, and discards where there is an id", async () => {
       features.invalid = [
-        { id: "F03", file_name: null, errors: ["The brief of F03 is gone"] },
-        { id: null, file_name: "x.md", errors: ["the name has no id"] },
+        {
+          id: "F03",
+          kind: "feature",
+          file_name: null,
+          errors: ["The brief of F03 is gone"],
+        },
+        {
+          id: null,
+          kind: "bug",
+          file_name: "x.md",
+          errors: ["the name has no id"],
+        },
       ];
       show(project({ first_plan: false }));
       expect(await screen.findByText("The brief of F03 is gone")).toBeVisible();

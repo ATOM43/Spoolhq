@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from spoolhq.services.planner.prompt import render_ui_spec_prompt
 from spoolhq.services.planner.ui_claims import repo_files
+from spoolhq.services.planner.ui_prompts import render_ui_spec_prompt
 from spoolhq.services.planner.ui_routes import MAX_ROUTES, found_routes, read_routes
 from spoolhq.services.projects import Project, load_project
 from spoolhq.services.uispec import UiSpec

@@ -24,8 +24,8 @@ from spoolhq.services.projects.errors import (
     SpecNotConfirmed,
 )
 from spoolhq.services.projects.folders import (
+    BRIEF_DIRS,
     CONTEXT_FILE,
-    FEATURES_DIR,
     TICKETS_DIR,
     run_data_dir,
 )
@@ -238,13 +238,13 @@ class Plan:
     def read_ticket(self, name: str) -> bytes:
         return (self.run_data / TICKETS_DIR / name).read_bytes()
 
-    def brief_names(self) -> list[str]:
-        """The names of the feature briefs in the workspace, by the rules of
+    def brief_paths(self) -> list[str]:
+        """The briefs in the workspace, like ``features/F01-x.md``, by the rules of
         ``ticket_names``."""
-        return self._names(FEATURES_DIR)
+        return [f"{folder}/{name}" for folder in BRIEF_DIRS for name in self._names(folder)]
 
-    def read_brief(self, name: str) -> bytes:
-        return (self.run_data / FEATURES_DIR / name).read_bytes()
+    def read_brief(self, path: str) -> bytes:
+        return (self.run_data / path).read_bytes()
 
 
 def plan_in(run_data: Path) -> Plan:

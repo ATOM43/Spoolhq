@@ -1041,3 +1041,13 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 1035 · A design run writes only for the brief it read, under the ticket lock · docs/decisions/projects-tickets.md
 1036 · The record alone says whose draft it is, also with `ui_spec: false` · docs/decisions/projects-tickets.md
 1037 · The question joins the edited drafts with "and" · docs/decisions/projects-tickets.md
+1038 · A bug is a second kind of brief, told by its id's letter · docs/decisions/projects-tickets.md
+1039 · Inside, a brief is named by its path in the plan's folder · docs/decisions/projects-tickets.md
+1040 · The agents read `# Bug: <title>`, and their prompts stay as they are · docs/decisions/projects-tickets.md
+1041 · A heading in a report gets two levels deeper, and an open code block is closed · docs/decisions/projects-tickets.md
+1042 · A bug's ticket names screens and builds none · docs/decisions/projects-tickets.md
+1043 · A bug's image goes to no design run, the whole product's included · docs/decisions/projects-tickets.md
+1044 · Approving a bug leaves a drafted `CONTEXT.md` uncommitted · docs/decisions/projects-tickets.md
+1045 · The missing expectation is an uncovered part · docs/decisions/projects-tickets.md
+1046 · The kind can't be changed while an answer is missing · docs/decisions/projects-tickets.md
+1047 · The design run's prompts are a file of their own · docs/decisions/projects-tickets.md

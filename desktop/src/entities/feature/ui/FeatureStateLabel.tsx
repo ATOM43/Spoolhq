@@ -8,14 +8,18 @@ const LOOK = {
   done: { icon: <CircleCheck />, label: "Done", tone: "text-success" },
 } as const;
 
-export function FeatureStateLabel({ state }: { state: Feature["state"] }) {
+export function FeatureStateLabel({
+  feature: { kind, state },
+}: {
+  feature: Pick<Feature, "kind" | "state">;
+}) {
   const { icon, label, tone } = LOOK[state];
   return (
     <span
       className={`inline-flex items-center gap-1.5 text-xs [&_svg]:size-3.5 ${tone}`}
     >
       <span aria-hidden>{icon}</span>
-      {label}
+      {kind === "bug" && state === "done" ? "Fixed" : label}
     </span>
   );
 }

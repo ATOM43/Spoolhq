@@ -16,7 +16,6 @@ from spoolhq.services.projects.yaml_io import write_atomic
 from spoolhq.services.tickets import (
     TicketError,
     approved_path,
-    brief_path,
     feature_state,
     parse_brief,
     parse_ticket,
@@ -80,13 +79,13 @@ def to_commit(name: str, run_data: Path, *, skip_invalid: bool = False) -> dict[
 
 
 def _approved_briefs(plan: Plan, run_data: Path, *, skip_invalid: bool) -> dict[str, bytes]:
-    """The briefs of features with an approved ticket. Another one is a draft and stays."""
+    """The briefs with an approved ticket. Another one is a draft and stays."""
     listing = tickets_of(plan)
     found = {}
-    for name in plan.brief_names():
-        data = read_own(run_data, brief_path(name)) or b""
+    for path in plan.brief_paths():
+        data = read_own(run_data, path) or b""
         try:
-            brief = parse_brief(data, name)
+            brief = parse_brief(data, path)
         except TicketError:
             if skip_invalid:
                 continue
@@ -141,7 +140,7 @@ def place_files(run_data: Path, files: Mapping[str, str]) -> Callable[[], None]:
 def machine_files(run_data: Path) -> dict[str, bytes]:
     """The plan's files in the workspace, drafts and ``project.yaml`` included."""
     names = [f"{TICKETS_DIR}/{name}" for name in Plan(run_data).ticket_names()]
-    names += map(brief_path, Plan(run_data).brief_names())
+    names += Plan(run_data).brief_paths()
     names += [FILE_NAME, CONTEXT_FILE, *map(_local, EXTRAS)]
     found = {name: read_own(run_data, name) for name in names}
     return {name: data for name, data in found.items() if data is not None}

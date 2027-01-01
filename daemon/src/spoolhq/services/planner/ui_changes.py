@@ -19,7 +19,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, TypeAdapter, Validat
 from spoolhq.services.agents import AgentRunner, reads_with_shell
 from spoolhq.services.agents.runner import EventCallback, RawCallback
 from spoolhq.services.planner.model import one_line
-from spoolhq.services.planner.prompt import present_spec_block, render_ui_changes_prompt
+from spoolhq.services.planner.screens import builds_screens
 from spoolhq.services.planner.ui_answer import (
     Answer,
     block_of,
@@ -30,6 +30,7 @@ from spoolhq.services.planner.ui_answer import (
 )
 from spoolhq.services.planner.ui_claims import repo_files
 from spoolhq.services.planner.ui_present import PresentUi, UiWork
+from spoolhq.services.planner.ui_prompts import present_spec_block, render_ui_changes_prompt
 from spoolhq.services.planner.ui_routes import FoundRoute, found_routes
 from spoolhq.services.planner.ui_spec import (
     UiSpecResult,
@@ -98,9 +99,9 @@ class FeatureStart:
 
 
 def in_work(tickets: Sequence[Ticket]) -> InWork:
-    """Drafts and finished tickets don't count."""
+    """Drafts and finished tickets don't count, and a bug's tickets build no screen."""
     screens: dict[str, list[str]] = defaultdict(list)
-    open_ = [ticket for ticket in tickets if ticket.meta.status not in ("draft", "done")]
+    open_ = [t for t in tickets if t.meta.status not in ("draft", "done") and builds_screens(t)]
     for ticket in open_:
         for screen in ticket.meta.screens:
             screens[screen].append(ticket.id)

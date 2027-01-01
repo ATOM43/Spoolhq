@@ -20,7 +20,7 @@ from spoolhq.services.planner import (
 from spoolhq.services.projects import Commands, ProjectError, load_project, save_project
 from spoolhq.services.stack import apply, ensure_stack, new_stack, read_setup
 from spoolhq.services.stack.setup import SETUP_FILE, Setup
-from spoolhq.services.tickets import list_tickets
+from spoolhq.services.tickets import Report, list_tickets
 from tests.conftest import (
     CODE,
     make_github_remote,
@@ -75,13 +75,16 @@ def problems(projects_dir: Path) -> list[str]:
     return [p.code for p in plan_overview("demo", projects_dir=projects_dir).problems]
 
 
-@pytest.mark.parametrize("feature", [False, True])
+@pytest.mark.parametrize("subject", ["product", "feature", "fix"])
 def test_the_first_ticket_sets_the_commands_up(
-    plan: Plan, code_project: Path, projects_dir: Path, feature: bool
+    plan: Plan, code_project: Path, projects_dir: Path, subject: str
 ) -> None:
     work = None
-    if feature:
+    if subject == "feature":
         work = add_feature("demo", "Late loans", TASK, projects_dir=projects_dir).id
+    elif subject == "fix":
+        report = Report("It prints nothing.", TASK, "").text
+        work = add_feature("demo", "No loans", report, kind="bug", projects_dir=projects_dir).id
     loose = new_stack_plan(b={"depends_on": []})
     runner = plan(loose, new_stack_plan(), feature=work)
     assert "T02: must depend on T01" in runner.calls[1][0]
@@ -90,7 +93,7 @@ def test_the_first_ticket_sets_the_commands_up(
         "The project has code, but no test command yet.",
         "a test that fails already is left out by its name",
         "holds only what is special about this project",
-        "Besides the tickets for the " + ("feature" if feature else "product"),
+        f"Besides the tickets for the {subject} itself",
         "## What the first ticket sets up",
         "The code is there already: Python with uv",
         "Packages to add:\n- Python (pyproject.toml): pytest, ruff",
