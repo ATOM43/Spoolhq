@@ -27,6 +27,22 @@ describe("FailureBadge", () => {
     expect(screen.queryByText(/denied/)).toBeNull();
   });
 
+  it("names a bug's tests that pass without the fix (T146)", () => {
+    render(
+      <FailureBadge
+        attempt={{
+          failure: {
+            kind: "bug_proof",
+            failed: ["bug_proof"],
+            fingerprint: "bug_proof:bug_proof",
+            stop: null,
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText("Failed: Bug proof")).toBeInTheDocument();
+  });
+
   it("warns when the agent couldn't run the project's checks (T128)", () => {
     const text =
       "The agent couldn't run just test: its packages weren't available offline";

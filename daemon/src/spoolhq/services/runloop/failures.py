@@ -43,6 +43,8 @@ class FailureClass(StrEnum):
     SMOKE = "smoke"
     UI_SHELL = "ui_shell"
     ACCEPTANCE = "acceptance"
+    BUG_PROOF = "bug_proof"
+    """A bug's tests pass on the code without the fix (T146)."""
     REVIEW = "review"
     AGENT_ERROR = "agent_error"
     USAGE_LIMITED = "usage_limited"

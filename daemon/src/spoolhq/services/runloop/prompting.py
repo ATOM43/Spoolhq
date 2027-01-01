@@ -28,6 +28,7 @@ from spoolhq.services.git import conflict_files, hides_plan, run_git
 from spoolhq.services.projects import Project, plan_in, spec_text
 from spoolhq.services.runloop.acceptance import worktree_cases
 from spoolhq.services.runloop.artifacts import item_result
+from spoolhq.services.runloop.bug_proof import for_bug
 from spoolhq.services.runloop.commands import agent_commands
 from spoolhq.services.runloop.failing import changed_tests, failing_names, shown
 from spoolhq.services.runloop.model import RunContext, record_phase
@@ -350,6 +351,7 @@ def implementer_prompt(ctx: RunContext, attempt: Attempt, *, network: bool) -> s
         commands=ctx.project.commands.for_implementer(network=network),
         offline=not network,
         plan_hidden=hides_plan(repo),
+        bug_proof=for_bug(ctx),
         smoke_by_spoolhq=not network and bool(ctx.project.commands.smoke),
         previous=previous,
         max_chars=ctx.project.context.max_chars,

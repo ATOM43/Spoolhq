@@ -23,6 +23,9 @@ You are implementing one ticket in this repository. The repository is checked ou
 - Git is read-only for you: no `git add`, `git rm`, `git mv`, `git commit`, `git checkout` or `git stash`, no branches, no push and no merge. Move and delete files with ordinary commands. SpoolHQ commits your work by itself, deletions and moves too.
 - Don't create a git repository inside your working directory. A test that needs one makes it in the temp folder.
 - Make every item under "Done when" in the ticket true, and add or update tests for any new logic.
+{% if bug_proof | default(false) %}
+- This ticket fixes a bug. Write the test first: it does what the report says and expects what should happen. SpoolHQ also runs the tests that you change on the code without the fix, and one of them must fail there. So use in the test only what was there before the fix: a function, a file or a package that the fix adds isn't there. When no test can show the bug, say why in the run note.
+{% endif %}
 - Follow the conventions in `CLAUDE.md`.
 {% if notes.own %}
 - Never edit anything under `{{ notes.folder }}/`: SpoolHQ writes `{{ notes.progress }}`, `{{ notes.decisions }}`, `{{ notes.progress_dir }}/` and `{{ notes.decisions_dir }}/`. Put progress and decisions only in the run note (see the end). Where the repository's `CLAUDE.md` says otherwise, these rules win. The repository's own notes files, such as `DECISIONS.md` or `PROGRESS.md` at its root, are ordinary files: change them only when the ticket needs it.

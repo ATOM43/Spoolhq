@@ -323,6 +323,11 @@ platforms = ["linux", "darwin", "win32"]
 reason = "Runs the published Graphify program, which no test downloads. Run by hand on Linux with SPOOLHQ_REAL_GRAPHIFY=<the program>, see docs/packaging.md."
 
 [[daemon]]
+test = "tests/services/runloop/test_bug_proof_run.py::test_the_tests_run_in_the_gates_sandbox"
+platforms = ["darwin", "win32"]
+reason = "Runs a bug's tests in the real sandbox, bubblewrap, which exists only on Linux; macOS follows in T119."
+
+[[daemon]]
 test = "tests/services/codegraph/test_sandbox_real.py"
 platforms = ["darwin", "win32"]
 reason = "Runs a program in Graphify's sandbox, bubblewrap, which exists only on Linux; macOS follows in T119."

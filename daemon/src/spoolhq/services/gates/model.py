@@ -18,9 +18,11 @@ GateName = Literal[
     "file_size",
     "test_guard",
     "secret_scan",
+    "bug_proof",
 ]
 """The command gates, plus the built-in ones: the app shell (``ui_shell.py``), file size
-(``size.py``), the test guard (``test_guard.py``) and the secret scan (``secrets.py``).
+(``size.py``), the test guard (``test_guard.py``) the secret scan (``secrets.py``)
+and, for a bug's ticket, the bug proof (``runloop/bug_proof.py``).
 ``format`` is the format gate, which runs ``commands.format_check`` (or
 ``commands.format`` and asks git) right before ``lint``."""
 GATE_NAMES: tuple[GateName, ...] = ("install", "lint", "test")
@@ -33,6 +35,8 @@ UI_SHELL: GateName = "ui_shell"
 """Judges what the smoke command reported about the UI's pages, right after it."""
 ACCEPTANCE: GateName = "acceptance"
 """The ticket's own acceptance cases (``acceptance.py``), right after ``ui_shell``."""
+BUG_PROOF: GateName = "bug_proof"
+"""A bug's ticket: its tests, run on the code without the fix, as the last gate."""
 
 
 class GateStatus(StrEnum):
@@ -100,10 +104,34 @@ class GateResult:
 
 
 @dataclass(frozen=True)
+class BugProof:
+    """What a bug's tests did on the code without the fix; kept in ``gates.json``."""
+
+    status: GateStatus
+    reason: str
+    put: tuple[str, ...] = ()
+    """The branch's test files that were put on the old code."""
+    tests: tuple[str, ...] = ()
+    """The tests that failed there. Not in ``GateResult.failing_tests``, which are to be fixed."""
+    output: str = ""
+    """The trimmed output, for the reviewer. Untrusted."""
+    log: str = ""
+    """The full output, relative to the workspace."""
+    duration_s: float = 0.0
+    key: tuple[str, ...] = ()
+    """The old commit, the hash of the files and the two commands: with the same ones the
+    result is used again. Empty for one that says nothing about them."""
+    taken_from: int | None = None
+    """The earlier attempt it is the result of."""
+
+
+@dataclass(frozen=True)
 class GateRun:
     results: tuple[GateResult, ...]
     ui_report: UiReport | None = None
     """What a passed smoke command said about the pages; None when it wasn't asked."""
+    bug_proof: BugProof | None = None
+    """Only for a bug's ticket; its row is among ``results``."""
 
     @property
     def passed(self) -> bool:

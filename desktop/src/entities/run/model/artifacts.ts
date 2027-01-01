@@ -87,6 +87,7 @@ const BUILT_IN: Record<string, string> = {
   file_size: "File size",
   test_guard: "Test guard",
   secret_scan: "Secret scan",
+  bug_proof: "Bug proof",
 };
 
 /** How a gate is named in the UI: the command gates by name, the built-in ones in words. */

@@ -500,3 +500,11 @@ def test_the_agent_may_run_any_command_and_git_is_read_only() -> None:
         assert f"`git {command}`" in text
     assert "deletions and moves too" in text
     assert "There is no network" in text and "Don't delete the installed packages" in text
+
+
+def test_a_bugs_ticket_gets_its_rule_and_nothing_else() -> None:
+    inputs = fixture_inputs()
+    plain = build_implementer_prompt(inputs).text
+    prompt = build_implementer_prompt(dataclasses.replace(inputs, bug_proof=True)).text
+    [rule] = [line for line in prompt.splitlines() if line.startswith("- This ticket fixes a bug.")]
+    assert prompt.replace(f"{rule}\n", "") == plain

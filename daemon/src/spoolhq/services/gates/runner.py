@@ -79,6 +79,7 @@ def run_gates(
     smoke_enabled: bool = True,
     status: Callable[[Path], Sequence[str]] | None = None,
     ui_pages: Sequence[DuePage] = (),
+    cancel: threading.Event | None = None,
 ) -> GateRun:
     """Run install, format, lint, test and smoke in ``worktree``; each gate's output goes to
     ``<log_dir>/<gate>.log``. ``on_gate(name, done)`` is called before each gate that
@@ -93,7 +94,7 @@ def run_gates(
     caller that passes ``status`` (its ``git status`` entries), as the run loop does: it
     fails if the worktree changed, and the change is left for the caller to commit. In
     every other case it is skipped, never passed. Smoke is asked to report on ``ui_pages``;
-    what it said is the run's ``ui_report``.
+    what it said is the run's ``ui_report``. Setting ``cancel`` stops a command like a timeout.
 
     Each command runs in ``sandbox``; SandboxError when that can't start, never a result.
     """
@@ -134,6 +135,7 @@ def run_gates(
             timeout_s=timeouts.get(name) or timeouts["lint"],  # format: lint's limit
             log_path=log_path,
             cap_bytes=cap_bytes,
+            cancel=cancel,
             log_label=(log_path.relative_to(log_root) if log_root else log_path).as_posix(),
         )
         if name == FORMAT:

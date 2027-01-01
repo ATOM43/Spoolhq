@@ -1,0 +1,48 @@
+
+ RUN  v5.1.2 /repo
+
+ ❯ gone.test.mjs (0 test)
+ ❯ desk.test.mjs (2 tests | 1 failed) 4ms
+   ❯ desk (2)
+     × has a limit 3ms
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  gone.test.mjs [ gone.test.mjs ]
+Error: Cannot find module './shelf.mjs' imported from /repo/gone.test.mjs
+ ❯ gone.test.mjs:2:1
+      1| import { expect, it } from "vitest";
+      2| import { shelf } from "./shelf.mjs";
+       | ^
+      3| it("shelf", () => { expect(shelf).toBe(1); });
+      4|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  desk.test.mjs > desk > has a limit
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ desk.test.mjs:3:124
+      1| import { describe, expect, it } from "vitest";
+      2| import { borrow } from "./desk.mjs";
+      3| describe("desk", () => { it("lends", () => { expect(borrow(1)).toBe(tr…
+       |                                                                                                                            ^
+      4|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  1 failed | 1 passed (2)
+   Start at  21:47:24
+   Duration  101ms (transform 56%, import 20%, tests 12%, worker 11%, environment 1%)
+

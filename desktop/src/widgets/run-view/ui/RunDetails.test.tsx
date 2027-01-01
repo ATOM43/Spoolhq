@@ -454,6 +454,33 @@ describe("Gates panel", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows a bug proof that couldn't be decided, open and as text", async () => {
+    const output = `No test is changed\n\n${XSS}`;
+    reports.gates = {
+      ...GATES,
+      passed: true,
+      results: [
+        {
+          name: "bug_proof",
+          command: "bug proof",
+          state: "not_checked",
+          duration_ms: 0,
+          output,
+          first_failure_line: null,
+          truncated: false,
+        },
+      ],
+    };
+    stored = [step("gates", "passed")];
+    await showLive();
+    const row = await within(details()).findByRole("button", {
+      name: /Bug proof.*bug proof.*Not checked/,
+    });
+    expect(row).toHaveAttribute("aria-expanded", "true");
+    expect(details()).toHaveTextContent("No test is changed");
+    expect(details().querySelector("script, a")).toBeNull();
+  });
+
   it("shows the pages the app shell gate judged, with its notes as text", async () => {
     const output = `✓ /books (screen 'books')\nnote: /a (screen 'a') has other links: '${XSS}'`;
     reports.gates = {

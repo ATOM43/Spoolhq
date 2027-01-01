@@ -274,7 +274,7 @@ class LocalIntegrator:
             conclude_merge(path, message, without=PLAN_DIR)
             approved = ctx.run_log.list_attempts(ctx.run.id)[-1]
             try:
-                gate_run = run_gates(ctx, approved, f"{tid} · integrate")
+                gate_run = run_gates(ctx, approved, f"{tid} · integrate", merging=True)
             except SandboxError:
                 sweep(ctx)
                 undo_merge(path)  # else the resumed integration finds main merged: no gates

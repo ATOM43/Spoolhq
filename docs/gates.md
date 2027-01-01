@@ -20,9 +20,9 @@ Each gate gets a `GateResult`: `name`, `command`, `status`, `exit_code`, `durati
 | `timed_out` | The timeout passed; `exit_code` is `None`. |
 | `skipped` | Install didn't pass, the command isn't set (format: no command it may run, with the reason as its excerpt), or (smoke) the gate is turned off. |
 | `error` | The program wasn't found or couldn't start; `excerpt` holds the message. |
-| `not_checked` | Smoke: the project declares no smoke command. Acceptance: the ticket has no cases. Not a pass. |
+| `not_checked` | Smoke: the project declares no smoke command. Acceptance: the ticket has no cases. Bug proof: nothing to run, or the result says nothing. Not a pass. |
 
-`GateRun` holds the results (in a run, the five plus [acceptance](#acceptance) and the built-in [file size](#file-size), [test guard](#test-guard) and [secret scan](#secret-scan)), `passed` (none failed, timed out or errored; `skipped` and `not_checked` don't fail a run), `first_failure` (the first gate that failed, timed out or errored) and `failed_commands` (every gate that didn't pass, in run order, comma separated: the block reason's detail). `to_gate_failures()` returns the failed and timed-out gates as plain dicts with the fields of T10's `GateFailure` (`command`, `exit_code`, `timed_out`, `output_excerpt`). Two runs on the same worktree give equal results apart from `duration_s`.
+`GateRun` holds the results (in a run, the five plus [acceptance](#acceptance) and the built-in [file size](#file-size), [test guard](#test-guard) and [secret scan](#secret-scan), and for a bug's ticket the [bug proof](#bug-proof)), `passed` (none failed, timed out or errored; `skipped` and `not_checked` don't fail a run), `first_failure` (the first gate that failed, timed out or errored) and `failed_commands` (every gate that didn't pass, in run order, comma separated: the block reason's detail). `to_gate_failures()` returns the failed and timed-out gates as plain dicts with the fields of T10's `GateFailure` (`command`, `exit_code`, `timed_out`, `output_excerpt`). Two runs on the same worktree give equal results apart from `duration_s`.
 
 ## Format
 
@@ -350,6 +350,40 @@ A hit reads `Possible secret in config.py:3 (Anthropic key)`, one per line (at m
 **Redaction.** The same patterns (all but `high-entropy string`) are redacted in what SpoolHQ stores, as it is written: a match becomes `[redacted: <name>]` (for a private key, each line of its body) in agent events, `transcript.jsonl`, `diff.patch`, `gates.json` and gate logs, so the Run tab, the artifact API and the event stream never show it ([runs](runs.md#redaction)). A high-entropy value is redacted only once this gate flags it, in that attempt's files and events. The worktree and the ticket branch keep the original file, so the implementer's retry (or you) can fix it; **Discard** removes both.
 
 **Allowed:** files matching `gates.secret_scan_allow` (globs, default `[]`, for fixtures with fake keys), and any line carrying the comment `spoolhq:allow-secret`.
+
+## Bug proof
+
+The last gate, `bug_proof` ("Bug proof"), runs a bug ticket's tests on the code **without** the fix, where at least one has to fail (T146, `services/runloop/bug_proof.py`).
+
+**Who has it.** Only a ticket whose brief is a [bug](planner.md#planning-a-bug) that can be read. A setup ticket, a feature's ticket and any other don't have it in their list at all. It runs in an attempt once install, lint and test passed on the branch, otherwise it is `skipped`.
+
+**What it does:**
+
+1. It takes the files that the branch adds, changes or renames and that match `gates.test_paths`, since the merge base with main, so main merged into the branch never counts. Files of the plan, acceptance cases and lockfiles don't count either.
+2. It makes a temporary detached worktree of the merge base, `<worktrees>/<project>/T000`. That is never a ticket's id, so the clean-up at the next start removes one that a crash left behind.
+3. Git writes the files there as they are in the branch's last commit. A link on the way is replaced, not followed, and a path that leaves the worktree is refused. A changed file that is itself a link is left out, and the reason says so. The old path of a renamed test goes, as in the branch.
+4. `install` and then `test` run there, each [as in any gate](#what-runs): the same sandbox, environment, timeouts, cap, redaction and cancelling. Their logs are `<attempt>/bug_proof/install.log` and `test.log`.
+5. The worktree is removed, whatever happened. Your checkout, the ticket's worktree and the branch aren't touched.
+
+| On the code without the fix | Status |
+| --- | --- |
+| The test command passes | `failed` |
+| It fails and names at least one test | `passed` |
+| It fails and names none, or only whole files that can't be loaded | `not_checked` |
+| It times out | `not_checked` |
+| Install fails, or a program can't start | `not_checked` |
+| No test file is changed | `not_checked` |
+| The only tests changed are Rust tests in files that hold other code too | `not_checked` |
+
+Its output starts with a line that says why, such as `1 test fails without the fix: tests/test_desk.py::test_limit`. Names are read as for [failing tests](#failing-tests), and for Jest from its `●` lines.
+
+- **`failed` goes back** to the implementer like any other gate, with the [failure class](run-loop.md#failure-classes) `bug_proof`. The text says to write a test that does what the report says, expects what should happen and uses only what the code had before the fix.
+- **`passed` isn't the last word.** Code knows only that a test failed there. Whether it failed because of the bug, and not for a function that the fix adds, is [the reviewer's](review.md#a-bugs-tests) to judge.
+- **`not_checked` never stops a ticket by itself.** It is the reviewer's to judge too.
+- **It is used again.** The result is kept in `gates.json` with the merge base, a hash of the files and the two commands. While all are the same, the next attempt of the run takes it, and its reason ends in `(as in attempt 1: nothing it depends on changed)`. A run that was stopped keeps none.
+- **A merge doesn't repeat it.** When main moved and the other gates run again, the result of the approved attempt stays.
+
+What it can't see: a file that a test needs but that doesn't match `gates.test_paths`, such as a fixture beside a test in `src/`, isn't put there. A test that fails now and then can fail there by chance. Code only names the tests that failed, so a test that failed on main before counts too.
 
 ## No shell
 

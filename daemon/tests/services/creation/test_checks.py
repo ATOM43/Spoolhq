@@ -20,8 +20,8 @@ from spoolhq.services.creation import (
     StackCommands,
     checks,
 )
-from spoolhq.services.creation.checks import CHECKS_WORKTREE, NO_COPY
-from spoolhq.services.git import GitError
+from spoolhq.services.creation.checks import NO_COPY
+from spoolhq.services.git import CHECKS_WORKTREE, GitError
 from spoolhq.services.projects import NotConfirmed, load_project, save_project
 from spoolhq.services.projects.commands_check import CHECK_FILE, OUTPUT_CHARS, failed_checks
 from tests.conftest import commit_file, fake_tool_cmd, run_git
@@ -176,7 +176,7 @@ def test_no_copy_undoes_nothing(
     def refuse(*args: object) -> None:
         raise GitError("disk full")
 
-    monkeypatch.setattr(checks, "_remove_worktree", refuse)
+    monkeypatch.setattr(checks, "detached_worktree", refuse)
     job = open_code(jobs, git_repo, PASS)
     assert (job.state, job.steps[-1].state) == ("succeeded", "skipped")
     assert job.steps[-1].message == f"{NO_COPY}: disk full"

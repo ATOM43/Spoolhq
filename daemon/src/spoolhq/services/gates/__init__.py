@@ -53,11 +53,13 @@ from spoolhq.services.gates.coverage import (
 from spoolhq.services.gates.detail import failure_detail, same_test
 from spoolhq.services.gates.model import (
     ACCEPTANCE,
+    BUG_PROOF,
     FORMAT,
     GATE_NAMES,
     GATE_OK,
     SMOKE,
     UI_SHELL,
+    BugProof,
     DoneWhenCheck,
     FileChange,
     GateCheck,
@@ -68,9 +70,12 @@ from spoolhq.services.gates.model import (
     GateStatus,
 )
 from spoolhq.services.gates.output import (
+    build_excerpt,
+    clean,
     excerpt_summary,
     first_failure,
     fit_excerpts,
+    named_tests,
     split_lines,
 )
 from spoolhq.services.gates.runner import (
@@ -117,6 +122,11 @@ from spoolhq.services.gates.ui_report import DuePage
 from spoolhq.services.gates.ui_shell import NO_SPEC, DueUi, check_ui_shell
 
 __all__ = [
+    "BUG_PROOF",
+    "BugProof",
+    "build_excerpt",
+    "clean",
+    "named_tests",
     "ACCEPTANCE",
     "DEFAULT_ACCEPTANCE_DIR",
     "STEP_REF",

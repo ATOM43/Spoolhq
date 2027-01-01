@@ -168,6 +168,7 @@ FailureKind = Literal[
     "smoke",
     "ui_shell",
     "acceptance",
+    "bug_proof",
     "review",
     "agent_error",
     "usage_limited",

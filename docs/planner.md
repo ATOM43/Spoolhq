@@ -542,6 +542,7 @@ spool plan approve my-app          # or: spool bug discard my-app B01
 - **Its screenshots** are the reference images named `B01-…`. The planner's own run gets them, by [the rules for every image](#the-design-run) and also with `ui_spec: false`. Nobody else does.
 - **The prompt** has rules of its own in place of a feature's. Find the cause in the code first, and name the file and the place in `scope`. Write one ticket, and another one only for a second bug with another cause. The first "Done when" item states what should happen, and another asks for a test that fails on today's code. Fix the same mistake also where the report doesn't name it, and nothing else. When the cause isn't found, or the code already does what is expected, that is an `assumed` entry, and the ticket starts with finding it.
 - **Code checks** that the parts under "What should have happened" are covered by the first item of a ticket. It [asks about it once](#the-plan-against-the-task), and after that it is the warning `uncovered_part`. Parts of the other two sections may be `context` without a reason.
+- **When the ticket runs**, SpoolHQ runs its tests on the code without the fix, and one has to fail there: the [bug proof](gates.md#bug-proof).
 - **Approving** commits `docs: approve T41 for B01`. An approved report stays as it is: `B01 is approved. Report it again as a new bug`.
 - **`CONTEXT.md` never changes** for a bug.
 - **In the app** the dialog asks for the three parts, and the button is **Plan fix**.

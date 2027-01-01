@@ -7,8 +7,14 @@ from pathlib import Path
 
 import spoolhq
 from spoolhq.core.ids import TICKET_ID_RE
-from spoolhq.services.creation.checks import CHECKS_WORKTREE
-from spoolhq.services.git import KEPT_PREFIX, GitError, kept_refs, run_git, status_entries
+from spoolhq.services.git import (
+    KEPT_PREFIX,
+    TEMPORARY_WORKTREES,
+    GitError,
+    kept_refs,
+    run_git,
+    status_entries,
+)
 from spoolhq.services.git.remote import REMOTE_REF_PREFIX
 from spoolhq.services.git.runner import common_dir
 from spoolhq.services.projects import (
@@ -207,7 +213,8 @@ def report(name: str, folders: Folders) -> DeletionReport:
     """What deleting ``name`` would remove; changes nothing."""
     listing = list_tickets(name, projects_dir=folders.projects_dir)
     repo = project_repo(name, projects_dir=folders.projects_dir)
-    trees = [path for path in ticket_worktrees(name, folders) if path.name != CHECKS_WORKTREE]
+    found = ticket_worktrees(name, folders)
+    trees = [path for path in found if path.name not in TEMPORARY_WORKTREES]
     uncommitted, has_remote, unpushed = (
         _git_state(name, repo, folders) if repo is not None else (None, False, None)
     )

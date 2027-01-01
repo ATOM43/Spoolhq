@@ -1,0 +1,55 @@
+FAIL src/desk.test.js
+  ● Console
+
+    console.log
+      lent
+
+      at Object.log (src/desk.test.js:3:31)
+
+  ● desk › has a limit
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      2 | describe("desk", () => {
+      3 |   it("lends", () => { console.log("lent"); expect(borrow(1)).toBe(true); });
+    > 4 |   it("has a limit", () => { expect(borrow(5)).toBe(true); });
+        |                                               ^
+      5 | });
+      6 | test("returns a book", () => { expect(returned()).toBe(1); });
+      7 |
+
+      at Object.toBe (src/desk.test.js:4:47)
+
+  ● returns a book
+
+    TypeError: returned is not a function
+
+      4 |   it("has a limit", () => { expect(borrow(5)).toBe(true); });
+      5 | });
+    > 6 | test("returns a book", () => { expect(returned()).toBe(1); });
+        |                                       ^
+      7 |
+
+      at Object.returned (src/desk.test.js:6:39)
+
+FAIL src/gone.test.js
+  ● Test suite failed to run
+
+    Cannot find module './shelf' from 'src/gone.test.js'
+
+    > 1 | const shelf = require("./shelf");
+        |               ^
+      2 | test("shelf", () => { expect(shelf).toBe(1); });
+      3 |
+
+      at Resolver._throwModNotFoundError (node_modules/jest-resolve/build/index.js:1031:11)
+      at Object.require (src/gone.test.js:1:15)
+
+Test Suites: 2 failed, 2 total
+Tests:       2 failed, 1 passed, 3 total
+Snapshots:   0 total
+Time:        0.34 s
+Ran all test suites.

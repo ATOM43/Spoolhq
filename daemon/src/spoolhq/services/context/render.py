@@ -55,7 +55,7 @@ DEFAULT_LABEL = "default"
 
 LEFT_TAG = "left_by_reviews"
 ASKED_TAG = "asked_before"
-_AS_THEY_ARE = ("markers", "smoke_by_spoolhq", "offline", "plan_hidden")
+_AS_THEY_ARE = ("markers", "smoke_by_spoolhq", "offline", "plan_hidden", "bug_proof")
 _TEMPLATE_NAME_RE = re.compile(r"[a-z][a-z0-9_-]*\.md\.j2")
 _FIT_ATTEMPTS = 3
 CHANGED_TESTS_MAX = 20

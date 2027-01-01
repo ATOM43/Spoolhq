@@ -1051,3 +1051,13 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 1045 · The missing expectation is an uncovered part · docs/decisions/projects-tickets.md
 1046 · The kind can't be changed while an answer is missing · docs/decisions/projects-tickets.md
 1047 · The design run's prompts are a file of their own · docs/decisions/projects-tickets.md
+1048 · The bug proof is a module of the run loop, not of the gates · docs/decisions/runloop.md
+1049 · `T000` is the folder of the proof's worktree · docs/decisions/runloop.md
+1050 · Git writes the test files into the old code · docs/decisions/runloop.md
+1051 · A renamed test's old path goes too · docs/decisions/runloop.md
+1052 · A changed link is left out and named · docs/decisions/runloop.md
+1053 · The tests that fail without the fix aren't in `failing_tests` · docs/decisions/runloop.md
+1054 · Only the same test files passing again are no progress · docs/decisions/runloop.md
+1055 · Jest's tests are read for the bug proof alone · docs/decisions/runloop.md
+1056 · The reviewer gets the run note when no test was changed · docs/decisions/runloop.md
+1057 · A found high-entropy value is also redacted in an attempt's subfolders · docs/decisions/runloop.md

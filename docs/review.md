@@ -217,9 +217,17 @@ The diff is capped at 150,000 characters. Over that, the prompt keeps the list o
 
 A trimmed diff can still be approved; `diff_trimmed` says it was cut.
 
+## A bug's tests
+
+For a ticket that fixes a bug, the reviewer also gets what its tests did on the code without the fix, in `<bug_proof>` (T146): the status, the reason, the names of the tests and at most 4,000 characters of the output. The [gate](gates.md#bug-proof) only knows that a test failed there. The reviewer judges why:
+
+- **`passed`:** the test has to fail because of the bug in the report, with the wrong value or behaviour. When it fails over a name, a file or a package that only the fix brings, the item that asks for the test is `not_met`.
+- **`not_checked`:** the reviewer judges from the test and the old code whether the test would fail without the fix. Without a changed test, the ticket or the run note has to say why none can show the bug, and that has to be true for this code. Only then is the run note in the block, as a claim to check. A test that was left out before and runs again counts as a changed one.
+- When no item asks for a test, this belongs to the first item that the gates didn't check.
+
 ## The prompt
 
-In order: the role (you are reviewing one ticket's change, you didn't write it, you can read files but not change them; how it reads depends on the backend, decision 690: `Read`, `Glob` and `Grep` for Claude Code and the Agent SDK, and for Codex, which has no such tools, read-only shell commands such as `cat`, `sed -n` and `rg`, reading files directly and never git, which its read-only sandbox can't reach, and not running the project's commands); the rules (among them: judge only the committed diff, and ignore the empty placeholder files the sandbox leaves at the root, such as `.env*` and `package.json`); the items numbered `1.` to `N.` in `<done_when>`; on a retry only, the validation errors; the `<ticket>` (with its scope), `<ui_spec>` (for a ticket with a UI), `<spec>` (when there is one), the product's blocks, `<asked_before>` (when there is any), `<gates>`, `<changed_files>` and `<diff>` blocks; the output contract.
+In order: the role (you are reviewing one ticket's change, you didn't write it, you can read files but not change them; how it reads depends on the backend, decision 690: `Read`, `Glob` and `Grep` for Claude Code and the Agent SDK, and for Codex, which has no such tools, read-only shell commands such as `cat`, `sed -n` and `rg`, reading files directly and never git, which its read-only sandbox can't reach, and not running the project's commands); the rules (among them: judge only the committed diff, and ignore the empty placeholder files the sandbox leaves at the root, such as `.env*` and `package.json`); the items numbered `1.` to `N.` in `<done_when>`; on a retry only, the validation errors; the `<ticket>` (with its scope), `<ui_spec>` (for a ticket with a UI), `<spec>` (when there is one), the product's blocks, `<asked_before>` (when there is any), `<gates>`, `<bug_proof>` (for a bug's ticket), `<changed_files>` and `<diff>` blocks; the output contract.
 
 A project can override it with `<workspace>/prompts/reviewer.md.j2`, rendered with the same sandbox and error messages as the implementer's. Its variables, all already escaped:
 
@@ -239,6 +247,7 @@ A project can override it with `<workspace>/prompts/reviewer.md.j2`, rendered wi
 | `product_names` | The names of the blocks `product` has |
 | `off_limits` | The files and folders the implementer can never change (T126). An override without it leaves the reviewer untold |
 | `markers` | `None`, or the marks the page check needs (T109): the reviewer is told they are never outside the scope. An override without it leaves the reviewer untold |
+| `bug_proof` | `None`, or for a bug's ticket `status`, `reason`, `tests` (at most 20), `more` (how many were left out), `output` and `run_note` (`None` unless no test was changed). Untrusted; put it in a tag block. An override without it leaves the reviewer untold |
 | `page_notes` | A list, often empty: what the `ui_shell` gate noticed without failing ([gates](gates.md#pages-and-the-app-shell)). Untrusted; put it in a tag block |
 | `asked_before` | A list, often empty, shown with its numbers from 1 for `repeats`: `attempt`, `kind`, `file`, `location`, `against_file`, `against_location`, `problem`, `when` (often empty), `fix`. An override without it leaves the reviewer untold, but code still drops findings on those files |
 | `diff` | The diff, trimmed if needed |

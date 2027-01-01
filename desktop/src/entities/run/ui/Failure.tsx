@@ -1,5 +1,6 @@
 import {
   Bug,
+  BugOff,
   CircleAlert,
   CircleX,
   ClipboardCheck,
@@ -49,6 +50,7 @@ const KINDS: Record<Kind, { icon: LucideIcon; label: string }> = {
   smoke: { icon: Flame, label: "Smoke test" },
   ui_shell: { icon: PanelsTopLeft, label: "App shell" },
   acceptance: { icon: ClipboardCheck, label: "Acceptance" },
+  bug_proof: { icon: BugOff, label: "Bug proof" },
   review: { icon: MessageSquareWarning, label: "Review" },
   agent_error: { icon: Bug, label: "Agent error" },
   usage_limited: { icon: Gauge, label: "Usage limit" },

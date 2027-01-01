@@ -28,6 +28,24 @@ describe("gatesLine", () => {
     });
   });
 
+  it("names a bug proof in words", () => {
+    const report = (state: string) =>
+      ({
+        stopped: null,
+        results: [
+          { name: "test", state: "passed" },
+          { name: "bug_proof", state },
+        ],
+      }) as unknown as GatesReport;
+    expect(gatesLine(report("failed"), false).text).toBe(
+      "Gates: 1 of 2 passed · Bug proof failed",
+    );
+    expect(gatesLine(report("not_checked"), false)).toEqual({
+      tone: "passed",
+      text: "Gates: 1 of 1 passed · Bug proof not checked",
+    });
+  });
+
   it("says that the agent never started, unless gates ran", () => {
     const text = "Gates: not run (the agent never started)";
     const stopped = {

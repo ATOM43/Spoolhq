@@ -38,6 +38,9 @@ _ANSI_RE = re.compile(
 )
 _PYTEST_RE = re.compile(r"(?:FAILED|ERROR) (.+)")
 _VITEST_RE = re.compile(r"FAIL +(\S.* > .*\S)")
+_JEST_FILE_RE = re.compile(r"(?:FAIL|PASS) +(\S.*?)(?: \([\d.]+ m?s\))?")
+_JEST_TEST_RE = re.compile(r"  ● (\S.*)")
+_JEST_NO_TEST = ("Test suite failed to run", "Console", "Cannot log after tests are done")
 # Diagnostic shapes, matched at the line start by structure rather than tool name.
 _LOCATION_RE = re.compile(r"\s+--> \S+:\d+:\d+")  # ruff, rustc: "  --> app/x.py:44:101"
 _DIAGNOSTIC_RES = (
@@ -336,3 +339,25 @@ def failing_tests(text: str) -> tuple[str, ...]:
             names.append(vitest_match[1])
     names += rust_tests.rust_failing_tests(lines)
     return tuple(dict.fromkeys(name for name in names if name))
+
+
+def _jest_tests(lines: list[str]) -> list[str]:
+    """``<file> > <test>`` for each ``●`` line under Jest's ``FAIL <file>``."""
+    names: list[str] = []
+    file = None
+    for line in lines:
+        if match := _JEST_FILE_RE.fullmatch(line.strip()):
+            file = match[1] if line.strip().startswith("FAIL") else None
+        elif file and (test := _JEST_TEST_RE.fullmatch(line)):
+            if not test[1].startswith(_JEST_NO_TEST):
+                names.append(f"{file} > {test[1].strip()}")
+    return names
+
+
+def named_tests(text: str) -> tuple[str, ...]:
+    """The failing tests that are more than a whole file, which pytest names when it can't
+    load one; Jest's too, which ``failing_tests`` leaves out."""
+    lines = split_lines(text)
+    found = [name for name in failing_tests(text) if "::" in name or " > " in name]
+    found += [*rust_tests.rust_failing_tests(lines), *_jest_tests(lines)]
+    return tuple(dict.fromkeys(found))

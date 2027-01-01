@@ -7,9 +7,11 @@ from typing import Any
 from spoolhq.services.gates import UI_SHELL, GateRun, gate_checked
 from spoolhq.services.git import CommitFiles, GitError, run_git
 from spoolhq.services.projects import plan_in, spec_text
-from spoolhq.services.review import GateLine, ReviewInputs
+from spoolhq.services.review import BugProofView, GateLine, ReviewInputs
+from spoolhq.services.runloop import bug_proof
 from spoolhq.services.runloop.acceptance import review_cases
 from spoolhq.services.runloop.cargo_lock import PUT_BACK
+from spoolhq.services.runloop.failing import shown
 from spoolhq.services.runloop.guards import merge_base, off_limits, reviewed_change
 from spoolhq.services.runloop.lock_commits import is_lockfile
 from spoolhq.services.runloop.model import RunContext
@@ -80,6 +82,15 @@ def spoolhq_lockfiles(ctx: RunContext, files: tuple[str, ...]) -> tuple[str, ...
     return tuple(path for path in locks if path in ours and path not in theirs)
 
 
+def _bug_proof(ctx: RunContext, gate_run: GateRun) -> BugProofView | None:
+    """With the run note only when no test was changed: then the reason may stand only there."""
+    if (proof := gate_run.bug_proof) is None:
+        return None
+    note = None if proof.put else ctx.run.progress_note
+    reason, tests = bug_proof.reason(proof), tuple(shown(name) for name in proof.tests)
+    return BugProofView(proof.status.value, reason, tests, proof.output, note)
+
+
 def review_inputs(ctx: RunContext, gate_run: GateRun) -> ReviewInputs:
     items = [(item.text, item.check) for item in ctx.ticket.done_when]
     found = review_cases(ctx.worktree.path, ctx.project, ctx.ticket)
@@ -106,6 +117,7 @@ def review_inputs(ctx: RunContext, gate_run: GateRun) -> ReviewInputs:
         feature=brief_text(plan_in(ctx.workspace), ctx.ticket.meta.feature),
         ui=ticket_ui(ctx.project, ctx.projects_dir, ctx.ticket)[0],
         markers=markers,
+        bug_proof=_bug_proof(ctx, gate_run),
         page_notes=tuple(note for result in shown for note in result.notes),
         product=product_view(
             ctx.project,

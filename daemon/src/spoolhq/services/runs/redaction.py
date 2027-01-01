@@ -42,7 +42,7 @@ def redact_attempt(run_log: RunLog, attempt: Attempt, values: Iterable[str]) -> 
     if not pairs:
         return 0
     changed = 0
-    for path in attempt_dir(attempt.workspace, attempt).iterdir():
+    for path in attempt_dir(attempt.workspace, attempt).rglob("*"):
         if path.is_symlink() or not path.is_file():
             continue
         text = path.read_bytes().decode("utf-8", errors="surrogateescape")

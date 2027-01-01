@@ -13,9 +13,8 @@ from spoolhq.api import create_app
 from spoolhq.core.config import load_settings
 from spoolhq.devtools import dev_agents
 from spoolhq.services.creation import CreateProject, CreationJobs, Job
-from spoolhq.services.creation.checks import CHECKS_WORKTREE
 from spoolhq.services.creation.job import BASELINE_MESSAGE, CHECK_STOPPED
-from spoolhq.services.git import WorktreeManager, ensure_clean, recover_worktrees
+from spoolhq.services.git import CHECKS_WORKTREE, WorktreeManager, ensure_clean, recover_worktrees
 from spoolhq.services.projects import load_project
 from tests.conftest import REVIEW_FIXTURES, fake_tool_cmd, run_git, set_identity
 from tests.devtools.test_fake_runner import run_next

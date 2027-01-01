@@ -83,6 +83,14 @@ def test_a_found_value_is_redacted_in_the_attempts_files_and_events(
     assert {"text": RANDOM} in [e.payload for e in events.values() if e.attempt_id == other.id]
 
 
+def test_a_log_in_a_subfolder_is_redacted_too(run_log: RunLog, attempt: Attempt) -> None:
+    log = attempt_dir(attempt.workspace, attempt) / "bug_proof" / "test.log"
+    log.parent.mkdir()
+    log.write_text(f"got {RANDOM}\n", encoding="utf-8")
+    redact_attempt(run_log, attempt, [RANDOM])
+    assert log.read_text(encoding="utf-8") == f"got {HIDDEN}\n"
+
+
 def test_events_stay_append_only_after_a_redaction(
     run_log: RunLog, attempt: Attempt, workspace: Path
 ) -> None:

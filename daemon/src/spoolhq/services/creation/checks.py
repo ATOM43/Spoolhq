@@ -8,7 +8,6 @@ import copy
 import logging
 import threading
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,17 +15,13 @@ from typing import Literal
 
 from spoolhq.services.creation.request import StackCommands, allowed_commands
 from spoolhq.services.gates import GateName, GateResult, GateStatus, Unsandboxed, try_command
-from spoolhq.services.git import GitError, remove_path, run_git
+from spoolhq.services.git import CHECKS_WORKTREE, GitError, detached_worktree, run_git
 from spoolhq.services.projects import Commands, run_data_dir, settings_to_run
 from spoolhq.services.projects.commands_check import OUTPUT_CHARS, FailedCheck, record_checks
 
 logger = logging.getLogger(__name__)
 
 TIMEOUTS_S: dict[GateName, float] = {"install": 600.0, "lint": 300.0, "test": 300.0}
-CHECKS_WORKTREE = "T00"
-"""The temporary worktree's folder under ``<worktrees>/<project>``: shaped like a ticket
-id that is never assigned (numbers start at T01), so the T08 startup cleanup removes one
-a crashed daemon left behind."""
 GATE_MESSAGES = {
     GateStatus.FAILED: "The {gate} command failed",
     GateStatus.TIMED_OUT: "The {gate} command timed out",
@@ -34,32 +29,6 @@ GATE_MESSAGES = {
 }
 NO_COPY = "Couldn't make a copy of your last commit"
 CLOSE_WAIT_S = 15.0
-
-
-def _remove_worktree(repo: Path, path: Path) -> None:
-    run_git(["worktree", "remove", "--force", str(path)], repo)
-    if path.exists() or path.is_symlink():
-        remove_path(path)
-    run_git(["worktree", "prune"], repo)
-
-
-@contextmanager
-def checks_worktree(repo: Path, path: Path, branch: str) -> Iterator[Path]:
-    """A detached worktree of ``branch``'s last commit at ``path``, removed when the block
-    ends, whatever happens (a leftover from a crash is removed first)."""
-    _remove_worktree(repo, path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    ref = f"refs/heads/{branch}"
-    run_git(["worktree", "add", "--detach", "--quiet", str(path), ref], repo).check()
-    try:
-        yield path
-    finally:
-        try:
-            _remove_worktree(repo, path)
-            if not any(path.parent.iterdir()):
-                path.parent.rmdir()
-        except (GitError, OSError):
-            logger.warning("couldn't remove the checks worktree", extra={"path": str(path)})
 
 
 def check_each(
@@ -117,7 +86,7 @@ def check_last_commit(
     """Check ``commands`` on the last commit of ``branch`` and keep what failed for the project
     ``name``, whose commands are ``current``. GitError when there can be no copy."""
     path = worktrees_dir.expanduser() / name / CHECKS_WORKTREE
-    with checks_worktree(repo, path, branch) as worktree:
+    with detached_worktree(repo, path, f"refs/heads/{branch}") as worktree:
         commit = run_git(["rev-parse", "HEAD"], worktree).check().stdout.strip()
         for result in check_each(commands, worktree, cancel, timeouts):
             gate: GateName = result.name

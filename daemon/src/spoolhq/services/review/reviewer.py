@@ -30,7 +30,7 @@ from spoolhq.services.context import (
     ui_block,
 )
 from spoolhq.services.review.diff import trim_diff
-from spoolhq.services.review.model import GateCheck, ReviewInputs, ReviewResult
+from spoolhq.services.review.model import BugProofView, GateCheck, ReviewInputs, ReviewResult
 from spoolhq.services.review.verdict import (
     InvalidReview,
     check_review,
@@ -39,6 +39,8 @@ from spoolhq.services.review.verdict import (
 )
 
 REVIEWER_TEMPLATE = "reviewer.md.j2"
+BUG_TESTS_MAX = 20
+"""The most failing tests of a bug proof that are named."""
 DEFAULT_BUDGET = Budget(max_turns=30, max_usd=None, max_tokens=None, timeout_s=900)
 
 
@@ -69,6 +71,20 @@ def _gate_marks(check: GateCheck | None) -> dict[str, Any]:
     ]
     left = [esc(a.text) for a in check.assertions if not (a.cases or a.gates)]
     return {"gate": None, "partial": {"gate": said, "proved": proved, "left": left}}
+
+
+def _bug_proof_vars(proof: BugProofView | None) -> dict[str, Any] | None:
+    if proof is None:
+        return None
+    tag = "bug_proof"
+    return {
+        "status": proof.status,
+        "reason": escape_closing_tag(proof.reason, tag),
+        "tests": [escape_closing_tag(name, tag) for name in proof.tests[:BUG_TESTS_MAX]],
+        "more": max(len(proof.tests) - BUG_TESTS_MAX, 0),
+        "output": escape_closing_tag(proof.output, tag),
+        "run_note": escape_closing_tag(proof.run_note, tag) if proof.run_note else None,
+    }
 
 
 def render_review_prompt(
@@ -105,6 +121,7 @@ def render_review_prompt(
         "feature": spec_block(inputs.feature, f"{inputs.title}\n{inputs.body}", "feature"),
         "ui_spec": ui_block(inputs.ui),
         "markers": inputs.markers,
+        "bug_proof": _bug_proof_vars(inputs.bug_proof),
         "page_notes": [escape_closing_tag(note, "page_notes") for note in inputs.page_notes],
         "ticket": {
             name: escape_closing_tag(value, "ticket")

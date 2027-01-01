@@ -26,10 +26,42 @@ A bug's ticket names its report (`feature: B01`), and the planner asks for a tes
 
 Done when:
 
-- [ ] A test that passes without the fix is sent back
-- [ ] One that fails before and passes after goes on
-- [ ] What can't be decided goes to the reviewer with the output, and never blocks by itself
-- [ ] The main checkout, the ticket's worktree and their data stay untouched
-- [ ] Tickets that are no bugs work as before, prompts included
-- [ ] The real bug is fixed and merged, and its test fails on the old code
-- [ ] `just lint` and `just test` pass locally, and the work is pushed
+- [x] A test that passes without the fix is sent back
+- [x] One that fails before and passes after goes on
+- [x] What can't be decided goes to the reviewer with the output, and never blocks by itself
+- [x] The main checkout, the ticket's worktree and their data stay untouched
+- [x] Tickets that are no bugs work as before, prompts included
+- [x] The real bug is fixed and merged, and its test fails on the old code
+- [x] `just lint` and `just test` pass locally, and the work is pushed
+
+## Progress
+
+A bug's ticket has the gate `bug_proof`: its changed test files run on the code without the fix, where at least one test has to fail.
+
+- **The gate** is `services/runloop/bug_proof.py`, called at the end of `run_gates` in `quality.py`. It shares `services/git/detached.py` with the check of a project's commands. Git writes the files into the old code, and install and test run through the gates' own `run_gates`. `gates.json` keeps the result with what it depends on.
+- **The gates package** got the shape of the result, the names of tests (Jest's too, for this gate alone) and a way to cancel.
+- **The prompts** have their parts only for a bug's ticket. For any other ticket they are byte for byte as before.
+- **Seen** in the Run tab, the drawer, a pull request's text and `spool runs show`, which has a section "Bug proof:".
+- **Redaction** of a found high-entropy value now also reaches the logs in an attempt's subfolders.
+
+**A real run** on 2027-01-01 with Claude Code, `claude-opus-5-6`, in a scratch package for a library's loans. The fine for a late loan has no upper limit at the desk and in the reminder letter. The ticket was merged on its first attempt. The three commands took 20, 12 and 45 s:
+
+| Step | Time | Weighted tokens |
+| --- | --- | --- |
+| Plan | 20 s | not recorded |
+| Approve, with the acceptance cases | 12 s | not recorded |
+| Implement, with the first download of the code map's program | 28 s | 27,159 |
+| Gates | 0.6 s, of which the bug proof 0.34 s | none |
+| Review | 13 s | 31,508 |
+| Merge | 0.06 s | none |
+
+The fix computes the fine in one place for both. The gate said `4 tests fail without the fix`, with `assert 2250 == 1000` in its output. The reviewer on the item that asks for the test: "The uncapped calculation gives 90 * 25 = 2250, so it fails on the wrong value without the fix." Checked by hand on the old commit: the same 4 tests fail there, and all 7 pass after the merge. Nothing was changed after it, so there was no second run.
+
+Not done:
+
+- No real run in which the gate sends a ticket back or can't decide. Tests with real small repositories cover both, without a model.
+- The Run tab and the drawer were checked by tests, not looked at in a window.
+- The Rust checks and tests were skipped, since no Rust file changed.
+- Whether the tests that were red on Windows are green there shows in the next nightly run.
+
+Decisions 1048–1057.

@@ -71,6 +71,19 @@ class GateLine:
 
 
 @dataclass(frozen=True)
+class BugProofView:
+    """What a bug's tests did on the code without the fix; all of it is untrusted."""
+
+    status: str
+    reason: str
+    tests: tuple[str, ...] = ()
+    output: str = ""
+    run_note: str | None = None
+    """What the implementer said about its work, only when it changed no test: why none can show
+    the bug may stand only there. A claim to check, like the ticket's."""
+
+
+@dataclass(frozen=True)
 class ReviewInputs:
     ticket_id: str
     title: str
@@ -107,6 +120,8 @@ class ReviewInputs:
     no page is ever checked."""
     page_notes: tuple[str, ...] = ()
     """What that gate noticed without failing; untrusted."""
+    bug_proof: BugProofView | None = None
+    """Only for a ticket that fixes a bug."""
     product: ProductView | None = None
     """The product around the ticket (T120), and what a product problem is checked against.
     ``None``: the prompt doesn't ask for any, and one reported all the same is dropped."""

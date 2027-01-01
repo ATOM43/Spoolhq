@@ -10,6 +10,7 @@ imports only ``services.agents``, ``services.context`` and ``services.notes``. S
 
 from spoolhq.services.review.diff import DIFF_MAX_CHARS, trim_diff
 from spoolhq.services.review.model import (
+    BugProofView,
     Evidence,
     GateLine,
     ItemResult,
@@ -45,6 +46,7 @@ __all__ = [
     "REVIEWER_TEMPLATE",
     "CheckedReview",
     "Evidence",
+    "BugProofView",
     "GateLine",
     "InvalidReview",
     "ItemResult",

@@ -1,16 +1,18 @@
 """The gates step of an attempt: the command gates, then the gates the run loop adds
-(the app shell, acceptance, file size, test guard, secret scan), and the merge's event, which
-carries the coverage that landed. See ``docs/gates.md``."""
+(the app shell, acceptance, file size, test guard, secret scan, bug proof), and the merge's
+event, which carries the coverage that landed. See ``docs/gates.md``."""
 
 import dataclasses
 import json
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from functools import partial
 from pathlib import Path
 from typing import Any
 
 from spoolhq.services.gates import (
     ACCEPTANCE,
+    BUG_PROOF,
+    BugProof,
     Coverage,
     GateResult,
     GateRun,
@@ -25,6 +27,7 @@ from spoolhq.services.gates import (
 )
 from spoolhq.services.git import run_git
 from spoolhq.services.projects.commands_check import record_checks
+from spoolhq.services.runloop import bug_proof
 from spoolhq.services.runloop.acceptance_gate import acceptance_gate
 from spoolhq.services.runloop.failing import gate_results
 from spoolhq.services.runloop.gitlink import sweep, swept_status
@@ -193,7 +196,34 @@ def _unchecked_cases(gate_run: GateRun) -> str | None:
     return None
 
 
-def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
+def _with_proof(
+    ctx: RunContext,
+    attempt: Attempt,
+    gate_run: GateRun,
+    started: Callable[[str, tuple[GateResult, ...]], None],
+    *,
+    merging: bool,
+) -> GateRun:
+    """``gate_run`` with the bug proof, for a bug's ticket. Main moving changes nothing about
+    it, so a merge keeps the one the attempt was approved with."""
+    if not bug_proof.for_bug(ctx):
+        return gate_run
+    proof: BugProof | None
+    if merging:
+        proof = bug_proof.stored(ctx, attempt)
+    elif not bug_proof.due(gate_run):
+        proof = BugProof(GateStatus.SKIPPED, bug_proof.NOT_YET)
+    else:
+        started(BUG_PROOF, gate_run.results)
+        proof = bug_proof.prove(ctx, attempt)
+    if proof is None:
+        return gate_run
+    results = (*gate_run.results, bug_proof.row(proof))
+    return dataclasses.replace(gate_run, results=results, bug_proof=proof)
+
+
+def run_gates(ctx: RunContext, attempt: Attempt, label: str, *, merging: bool = False) -> GateRun:
+    """``merging``: main moved, so the approved work is checked with it merged in."""
     commands = ctx.project.commands.model_dump()
     fresh = clear_report(ctx)
     due = due_ui(ctx.project, ctx.projects_dir, ctx.ticket)
@@ -210,6 +240,7 @@ def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
             for r in done
         ]
         command = (name == "format" and commands.get("format_check")) or commands.get(name)
+        command = bug_proof.LABEL if name == BUG_PROOF else command
         extra = {"gate": name, "command": command or "", "done": rows}
         record_step(ctx.run_log, ctx.run.id, "gates", "running", attempt, extra)
 
@@ -233,6 +264,7 @@ def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
     written = fresh and coverage.total is not None
     ctx.coverage_report = Path(report).as_posix() if report and written else None
     gate_run = GateRun((*gate_run.results, pages, *built_in))
+    gate_run = _with_proof(ctx, attempt, gate_run, started, merging=merging)
     tests = [name for result in gate_run.results for name in result.failing_tests]
     data = {
         "passed": gate_run.passed,
@@ -242,6 +274,8 @@ def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
         "coverage_check": coverage.record(),
         "sandbox": ctx.sandbox.record(),
     }
+    if gate_run.bug_proof is not None:
+        data["bug_proof"] = dataclasses.asdict(gate_run.bug_proof)
     write_artifact(attempt, ArtifactName.GATES, json.dumps(data, indent=2, default=str))
     redact_attempt(ctx.run_log, attempt, found)  # under the run lock this worker holds
     first = gate_run.first_failure
@@ -252,6 +286,9 @@ def run_gates(ctx: RunContext, attempt: Attempt, label: str) -> GateRun:
         text = "✓ passed"
     else:
         text = f"✗ {first.name}" + (f" ({len(set(tests))} failing)" if tests else "")
+    proof = gate_run.bug_proof
+    if first is None and proof is not None and proof.status is GateStatus.NOT_CHECKED:
+        text += f" · ? bug proof: {bug_proof.reason(proof)}"
     if isinstance(ctx.sandbox, Unsandboxed):
         text += f" · no sandbox: {ctx.sandbox.reason}"
     ctx.phase("gates", f"{label} · gates · {text}", attempt)

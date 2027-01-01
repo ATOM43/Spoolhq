@@ -17,6 +17,7 @@ import typer
 from spoolhq.cli.common import fail, settings, table
 from spoolhq.services.projects import ProjectError, run_data_dir
 from spoolhq.services.runloop import (
+    GatesReport,
     describe,
     describe_lock,
     describe_resolutions,
@@ -98,16 +99,32 @@ def interrupted_text(entry: dict[str, Any]) -> str:
     return f"exit {entry['exit_code']}" + ("" if seconds is None else f", after {seconds:.0f} s")
 
 
-def _coverage(attempt: Attempt) -> str | None:
-    """The attempt's coverage check (T73): ``1  ✓ Coverage passed, 0.4 points to spare: …``;
-    None when its gates didn't run or are from before T73."""
+def _gates(attempt: Attempt) -> GatesReport | None:
+    """The attempt's gates; None when they didn't run, or for a damaged file, which hides its
+    lines, not the run."""
     path = attempt_files(attempt.workspace, attempt).get(ArtifactName.GATES.value)
     if path is None:
         return None
     try:
-        check = gates_report(json.loads(path.read_text(encoding="utf-8"))).coverage
+        return gates_report(json.loads(path.read_text(encoding="utf-8")))
     except (OSError, ValueError):
-        return None  # a damaged file hides its line, not the run
+        return None
+
+
+def _bug_proof(attempt: Attempt) -> str | None:
+    """What a bug's tests did on the code without the fix (T146): ``1  ✓ 1 test fails …``."""
+    results = report.results if (report := _gates(attempt)) else []
+    for gate in results:
+        if gate.name == "bug_proof" and gate.state != "skipped":
+            reason = gate.output.partition("\n")[0]
+            return f"{attempt.number}  {COVERAGE_MARKS[gate.state]} {reason}"
+    return None
+
+
+def _coverage(attempt: Attempt) -> str | None:
+    """The attempt's coverage check (T73): ``1  ✓ Coverage passed, 0.4 points to spare: …``;
+    None when its gates didn't run or are from before T73."""
+    check = report.coverage if (report := _gates(attempt)) else None
     if check is None:
         return None
     return f"{attempt.number}  {COVERAGE_MARKS[check.state]} {check.text}"
@@ -282,6 +299,10 @@ def show_command(
         typer.echo("\nAgent commands:")
         for line in commands:
             typer.echo(f"  {line}")
+    if proofs := [proof for attempt in attempts if (proof := _bug_proof(attempt))]:
+        typer.echo("\nBug proof:")
+        for proof in proofs:
+            typer.echo(f"  {proof}")
     if checks := [check for attempt in attempts if (check := _coverage(attempt))]:
         typer.echo("\nCoverage:")
         for check in checks:

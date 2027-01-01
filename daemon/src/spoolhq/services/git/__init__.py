@@ -11,6 +11,12 @@ service. See ``docs/git.md``.
 
 from spoolhq.core.ids import slugify
 from spoolhq.services.git.commit_files import CommitFiles
+from spoolhq.services.git.detached import (
+    CHECKS_WORKTREE,
+    PROOF_WORKTREE,
+    TEMPORARY_WORKTREES,
+    detached_worktree,
+)
 from spoolhq.services.git.diffstat import (
     ChangedFile,
     changed_paths,
@@ -108,6 +114,7 @@ from spoolhq.services.git.runner import (
     GitResult,
     check_git_version,
     run_git,
+    run_git_bytes,
 )
 from spoolhq.services.git.sparse import hides_plan
 from spoolhq.services.git.ticket_tags import (
@@ -129,6 +136,10 @@ from spoolhq.services.git.worktrees import (
 )
 
 __all__ = [
+    "CHECKS_WORKTREE",
+    "PROOF_WORKTREE",
+    "TEMPORARY_WORKTREES",
+    "detached_worktree",
     "PlanFolderError",
     "empty_plan_folder",
     "hide_plan",
@@ -238,6 +249,7 @@ __all__ = [
     "delete_worktrees",
     "remove_path",
     "run_git",
+    "run_git_bytes",
     "slugify",
     "has_branches",
     "has_commit",
