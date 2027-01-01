@@ -436,7 +436,7 @@ A project that was [described from its code](#describing-an-existing-project) ha
 - **Everything goes or nothing does**, under the ticket lock. A backup that can't be removed at the very end stays as a hidden file, which nothing reads.
 - **Edited** is a draft whose hash isn't the one in `plan.json`, or that has none there. Whoever discards names the edited drafts that may be lost. When they aren't the present ones, nothing changes: `The drafts of F01 changed. Look at them again`.
 - **A planner that still works on it** writes nothing: `cannot write the plan; nothing changed: no feature F01 …`. The number may be another feature's by then, and that is refused too.
-- **A brief that can't be read** can be discarded by its id, with its draft tickets. Several files with one id go together, and the question names them. When the repository has another brief with the id, only the draft file and the draft tickets here go.
+- **A brief that can't be read** can be discarded by its id, with its draft tickets. So can one whose file is gone (`The brief of F01 is gone`), as long as a draft ticket names it. Several files with one id go together, and the question names them. When the repository has another brief with the id, only the draft file and the draft tickets here go.
 
 It is refused, with nothing changed:
 

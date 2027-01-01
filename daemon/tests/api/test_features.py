@@ -124,7 +124,7 @@ def test_an_edit_needs_the_present_etag(api: TestClient, library: Path) -> None:
     present = api.put(F01, json={**NEW, "text": "Other."}, headers={"If-Match": old})
     before = snapshot(library)
     refused = api.put(F01, json=NEW, headers={"If-Match": old})
-    assert refused.status_code == 409
+    assert refused.status_code == 412
     error = refused.json()["error"]
     assert (error["code"], error["etag"]) == ("edit_conflict", present.headers["ETag"])
     assert (error["current"]["text"], error["current"]["id"]) == ("Other.", "F01")
@@ -337,3 +337,20 @@ def test_work_in_the_daemon_stands_in_the_way(
     thread.join()
     assert snapshot(library) == before
     assert api.post(f"{F01}/discard", json={"edited": []}).status_code == 200
+
+
+def test_a_brief_that_is_gone(api: TestClient, library: Path) -> None:  # noqa: F811
+    write(library, "T34", "draft", more=FEATURE)
+    gone = "The brief of F01 is gone"
+    assert api.get(URL).json() == {
+        "features": [],
+        "invalid": [{"id": "F01", "file_name": None, "errors": [gone]}],
+    }
+    found = api.get(F01).json()
+    assert (found["title"], found["errors"], found["edited"]) == (None, [gone], ["T34"])
+    assert (found["plan_blocked"], found["edit_blocked"]) == (gone, gone)
+    assert found["discard_blocked"] is None
+    assert message(api.post(f"{F01}/plan")) == gone
+    assert message(api.put(F01, json=NEW, headers={"If-Match": '"x"'})) == gone
+    assert api.post(f"{F01}/discard", json={"edited": ["T34"]}).status_code == 200
+    assert message(api.get(F01), 404).startswith("no feature F01")

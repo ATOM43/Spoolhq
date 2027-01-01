@@ -90,10 +90,10 @@ def problem_view(problem: PlanProblem) -> dict[str, Any]:
     return {"code": problem.code, "message": problem.message, "ticket_ids": problem.ticket_ids}
 
 
-def edit_conflict(exc: EditConflict, current: BaseModel, status_code: int = 412) -> ApiError:
+def edit_conflict(exc: EditConflict, current: BaseModel) -> ApiError:
     """The file's ETag and its content as its GET returns it."""
     content = current.model_dump(mode="json")
-    return ApiError(status_code, "edit_conflict", str(exc), etag=exc.etag, current=content)
+    return ApiError(412, "edit_conflict", str(exc), etag=exc.etag, current=content)
 
 
 @contextmanager

@@ -87,7 +87,7 @@ def put_feature(
     response: Response,
     if_match: IfMatch = None,
 ) -> FeatureDetailView:
-    """Change a draft; 409 with the reason when it can't be, and with the present one when it
+    """Change a draft; 409 with the reason when it can't be, 412 with the present one when it
     changed since."""
     workspace(request, name)
     expected = require_if_match(if_match)
@@ -96,7 +96,7 @@ def put_feature(
             edit_in_daemon(_plans(request), name, feature_id, body.title, body.text, expected)
         except EditConflict as exc:
             present = _view(name, feature_id, request, response)
-            raise edit_conflict(exc, present, status.HTTP_409_CONFLICT) from exc
+            raise edit_conflict(exc, present) from exc
         return _view(name, feature_id, request, response)
 
 

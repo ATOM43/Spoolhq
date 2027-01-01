@@ -227,11 +227,9 @@ def check_briefs(plan: Plan, file_names: Collection[str]) -> None:
 
 def draft_briefs(plan: Plan, feature_id: str) -> tuple[list[str], bool]:
     """The names of the draft files with this id, damaged ones too, and whether the repository
-    has a brief with it. TicketError when neither has one. A file that says what the
+    has a brief with it. A file that says what the
     repository's says is no draft, as in ``briefs_of``."""
     files = [(name, committed) for name, committed in _files(plan) if brief_id(name) == feature_id]
-    if not files:
-        raise TicketError(_unknown(plan, feature_id))
     there = [name for name, committed in files if committed]
 
     def is_left(name: str) -> bool:
@@ -244,7 +242,7 @@ def draft_briefs(plan: Plan, feature_id: str) -> tuple[list[str], bool]:
     return drafts, bool(there)
 
 
-def _unknown(plan: Plan, feature_id: str) -> str:
+def unknown_feature(plan: Plan, feature_id: str) -> str:
     return f"no feature {feature_id} in project {plan.run_data.name!r}"
 
 
@@ -255,7 +253,7 @@ def find_brief(plan: Plan, feature_id: str) -> Brief:
         if brief.id == feature_id:
             return brief
     bad = [e for f in listing.invalid if _prefix(f.file_name) == feature_id for e in f.errors]
-    raise TicketError("; ".join(bad) or _unknown(plan, feature_id))
+    raise TicketError("; ".join(bad) or unknown_feature(plan, feature_id))
 
 
 def brief_text(plan: Plan, feature_id: str | None) -> str | None:

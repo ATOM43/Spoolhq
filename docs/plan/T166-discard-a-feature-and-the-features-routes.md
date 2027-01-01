@@ -31,6 +31,6 @@ Done when:
 - **By hand**, with a scratch home, project and daemon and hand-written drafts: add, show, edit and discard, in the CLI at a terminal and without one, and with the routes. No model ran.
 - 828 added and 74 deleted lines without tests, docs and generated files.
 
-**Known limit**: when someone deleted a brief by hand and left its drafts, the feature is unknown, so the drafts have to be deleted by hand too.
+T165 settled two leftovers: an old ETag is 412, and a feature whose brief was deleted by hand stays listed and can be discarded.
 
 Decisions 977–983.

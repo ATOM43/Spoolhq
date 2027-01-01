@@ -217,18 +217,18 @@ Without problems every draft becomes `ready` (200 `{"approved": [...]}`); with n
 
 A [feature](planner.md#planning-one-feature) is a brief and the tickets planned from it. The routes do what `spool feature` does, with the same words when they refuse. An id is `F` and at least two digits, else 422.
 
-`GET …/features` gives `features`, each `{id, title, created, state, approved, tickets}`, and `invalid`, the briefs that can't be read: `{id, file_name, errors}`, where `id` is null when the file's name holds none. `GET …/features/{id}`, POST and PUT answer with one feature and its ETag:
+`GET …/features` gives `features`, each `{id, title, created, state, approved, tickets}`, and `invalid`, the briefs that can't be read: `{id, file_name, errors}`, where `id` is null when the file's name holds none. A feature that only draft tickets still name is there too, with `file_name` null and `The brief of F01 is gone`. `GET …/features/{id}`, POST and PUT answer with one feature and its ETag:
 
 | Field | Meaning |
 | --- | --- |
-| `title`, `created`, `text` | the brief, untrusted; all null when it can't be read, and then there is no ETag |
+| `title`, `created`, `text` | the brief, untrusted; all null when it can't be read or is gone, and then there is no ETag |
 | `errors` | what is wrong with the files that have its id, else empty. Beside a brief of the repository it names the draft here that has the same id |
 | `state`, `approved` | `draft`, `open` or `done`; `approved` once a ticket of it is, or its brief is in the repository |
 | `tickets`, `edited` | the ids of its tickets, and of the drafts that the user changed |
 | `plan_blocked`, `edit_blocked`, `discard_blocked` | why it can't be planned, edited or [discarded](planner.md#discarding-a-feature) now, or null. The same code refuses the action, and work going on in the daemon counts |
 
 - An unknown project or feature is 404. A title or text that isn't allowed is 422 with every problem, one per line. Any other refusal is 409.
-- PUT needs `If-Match` (else 428). An old ETag is **409** `edit_conflict` here, not 412, with the present `etag` and `current`; nothing changes.
+- PUT needs `If-Match` (else 428). An old ETag is 412 `edit_conflict` with the present `etag` and `current`, as for [every other file](#etags-and-edit-conflicts); nothing changes.
 - `discard` takes in `edited` the ids that the user agreed to lose, as GET gave them. When they aren't the present ones it is 409 and nothing changes. It answers `{"tickets", "edited"}`: what went, and which of it was edited.
 
 ## Reference images

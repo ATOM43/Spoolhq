@@ -21,6 +21,7 @@ from spoolhq.services.tickets.briefs import (
     new_brief,
     next_feature_id,
     parse_brief,
+    unknown_feature,
     without_control,
 )
 from spoolhq.services.tickets.checklist import parse_done_when, replace_item
@@ -103,6 +104,7 @@ __all__ = [
     "new_brief",
     "next_feature_id",
     "parse_brief",
+    "unknown_feature",
     "without_control",
     "read_states",
     "STATE_FILE",

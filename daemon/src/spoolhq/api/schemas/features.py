@@ -47,7 +47,8 @@ class FeatureView(BaseModel):
 class InvalidFeature(BaseModel):
     id: str | None
     """Null when the file's name holds none; such a file is only the user's to fix."""
-    file_name: str
+    file_name: str | None
+    """Null when the file is gone and only draft tickets still name the feature."""
     errors: list[str]
 
 
@@ -63,12 +64,13 @@ class FeatureList(BaseModel):
             invalid=[
                 InvalidFeature(id=brief_id(f.file_name), file_name=f.file_name, errors=f.errors)
                 for f in found.invalid
-            ],
+            ]
+            + [InvalidFeature(id=f.id, file_name=None, errors=[f.error]) for f in found.gone],
         )
 
 
 class FeatureDetailView(BaseModel):
-    """One feature, also when its brief can't be read: then it has no title, date and text."""
+    """One feature. It has no title, date and text when its brief can't be read or is gone."""
 
     id: str
     title: str | None

@@ -10,6 +10,7 @@ from spoolhq.services.agents import FakeRunner
 from spoolhq.services.planner import (
     PLAN_FILE,
     PlannerError,
+    approve_plan,
     check_discardable,
     discard_feature,
     edit_feature,
@@ -328,6 +329,42 @@ def test_a_key_of_a_brief_cannot_change_the_terminal(
     path.write_text(text, encoding="utf-8", newline="\n")
     [error] = feature_detail("demo", "F01", projects_dir=projects_dir).errors
     assert "unknown key" in error and "\x1b" not in error
+
+
+@pytest.mark.parametrize("statuses", [("draft", "draft"), ("draft", "ready")])
+def test_a_feature_whose_brief_is_gone(
+    library: Path,  # noqa: F811
+    projects_dir: Path,
+    go: Go,  # noqa: F811
+    statuses: tuple[str, str],
+) -> None:
+    before = snapshot(library)
+    add(projects_dir)
+    (library / "features/F01-loan-reminders.md").unlink()
+    for ticket_id, status in zip(("T03", "T04"), statuses, strict=True):
+        write(library, ticket_id, status, more=FEATURE)
+    gone = "The brief of F01 is gone"
+    state = "open" if "ready" in statuses else "draft"
+    found = list_features("demo", projects_dir=projects_dir)
+    assert (found.features, found.invalid) == ([], [])
+    assert [(f.id, f.state, f.tickets, f.error) for f in found.gone] == [
+        ("F01", state, ("T03", "T04"), gone)
+    ]
+    detail = feature_detail("demo", "F01", projects_dir=projects_dir)
+    assert (detail.brief, detail.errors, detail.state) == (None, (gone,), state)
+    with pytest.raises(TicketError, match=f"^{gone}$"):
+        edit_feature("demo", "F01", "x", projects_dir=projects_dir)
+    with pytest.raises(PlannerError, match=f"^{gone}$"):
+        go()
+    with pytest.raises(PlannerError, match=gone):
+        approve_plan("demo", projects_dir=projects_dir)
+    if state == "open":
+        assert refused(projects_dir, library) == "F01 is approved and can't be discarded"
+        return
+    with pytest.raises(TicketError, match="^The drafts of F01 changed"):
+        discard(projects_dir)
+    assert discard(projects_dir, "T03", "T04")[0] == ("T03", "T04")
+    assert snapshot(library) == before
 
 
 BRIEF = "---\nid: F01\ntitle: {}\ncreated: 2027-01-02\n---\n\nRemind them.\n"

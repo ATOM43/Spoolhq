@@ -157,6 +157,20 @@ def test_discard_without_a_terminal_needs_yes(library: Path) -> None:  # noqa: F
     assert spool("list", "demo").output == "no features\n"
 
 
+def test_a_brief_that_is_gone(library: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    monkeypatch.setattr(feature, "_at_a_terminal", lambda: True)
+    drafts(library)
+    (library / "features/F01-loan-reminders.md").unlink()
+    gone = "The brief of F01 is gone"
+    assert spool("list", "demo").output.splitlines()[1].endswith(f"T34, T35, T36  {gone}")
+    shown = spool("show", "demo", "F01").output
+    assert f"error: {gone}\ncan't be planned: {gone}\ncan't be edited: {gone}\n" in shown
+    assert "can't be discarded" not in shown
+    asked = "Discard F01 and its 3 drafts? [y/N]: "
+    assert spool("discard", "demo", "F01", text="y\n").output.startswith(asked)
+    assert spool("list", "demo").output == "no features\n"
+
+
 def test_edit_the_title(library: Path) -> None:  # noqa: F811
     spool("add", "demo", "--title", "Fines", text="Count them.")
     assert spool("edit", "demo", "F01", "--title", "Late fees").output == "changed F01\n"

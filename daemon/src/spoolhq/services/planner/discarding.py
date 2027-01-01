@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from spoolhq.core.ids import id_key
+from spoolhq.services.planner.features import GONE
 from spoolhq.services.planner.store import (
     PLAN_FILE,
     recorded_feature,
@@ -32,6 +33,7 @@ from spoolhq.services.tickets import (
     replace_all,
     ticket_path,
     tickets_of,
+    unknown_feature,
 )
 
 APPROVED = "{} is approved and can't be discarded"
@@ -43,7 +45,8 @@ class Drafts:
     """What of a feature lies only on this machine."""
 
     briefs: tuple[str, ...]
-    """The names of its draft files: none once it is approved, several when they share an id."""
+    """The names of its draft files: none once it is approved, several when they share an id, and
+    none when the file is gone."""
     committed: bool
     """The repository has a brief with its id."""
     tickets: tuple[str, ...]
@@ -87,6 +90,8 @@ def feature_drafts(project: str, feature_id: str, *, projects_dir: Path) -> Draf
     plan = plan_in(run_data)
     briefs, committed = draft_briefs(plan, feature_id)
     tickets = [ticket for ticket in _tickets_here(plan) if _is_draft_of(ticket, feature_id)]
+    if not (briefs or committed or tickets):
+        raise TicketError(unknown_feature(plan, feature_id))
     hashes = recorded_hashes(run_data)
     planned = recorded_feature(run_data)
     paths = [run_data / brief_path(name) for name in briefs]
@@ -102,17 +107,21 @@ def feature_drafts(project: str, feature_id: str, *, projects_dir: Path) -> Draf
 
 
 def feature_detail(project: str, feature_id: str, *, projects_dir: Path) -> FeatureDetail:
-    """TicketError for an unknown feature; a brief that can't be read is in ``errors``."""
+    """TicketError for an unknown feature; a brief that can't be read or is gone is in
+    ``errors``."""
     drafts = feature_drafts(project, feature_id, projects_dir=projects_dir)
     found = briefs_of(plan_in(project_run_data(project, projects_dir=projects_dir)))
     listing = list_tickets(project, projects_dir=projects_dir)
     own = [ticket for ticket in listing.tickets if ticket.meta.feature == feature_id]
     state = feature_state(feature_id, own)
     bad = [file for file in found.invalid if brief_id(file.file_name) == feature_id]
+    errors = [error for file in bad for error in file.errors]
+    if not (drafts.briefs or drafts.committed):
+        errors = [GONE.format(feature_id)]
     return FeatureDetail(
         id=feature_id,
         brief=next((brief for brief in found.briefs if brief.id == feature_id), None),
-        errors=tuple(error for file in bad for error in file.errors),
+        errors=tuple(errors),
         state=state,
         approved=drafts.committed or state != "draft",
         tickets=tuple(sorted({*_ids(own), *drafts.tickets}, key=id_key)),
@@ -147,7 +156,7 @@ def check_discardable(project: str, feature_id: str, *, projects_dir: Path) -> D
         ticket.meta.feature == feature_id and ticket.meta.status != "draft"
         for ticket in (*listing.tickets, *here.tickets)
     )
-    if approved or not drafts.briefs:
+    if approved or (drafts.committed and not drafts.briefs):
         raise TicketError(APPROVED.format(feature_id))
     if here.invalid:
         files = [f"tickets/{file.file_name}" for file in here.invalid]

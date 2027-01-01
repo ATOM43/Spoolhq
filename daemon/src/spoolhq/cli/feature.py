@@ -100,8 +100,10 @@ def list_command(project: ProjectArg) -> None:
         found = list_features(project, projects_dir=settings().projects_dir)
     except ERRORS as exc:
         _failed(exc)
-    if found.features:
-        for line in table([("ID", "STATE", "TICKETS", "TITLE"), *map(_line, found.features)]):
+    rows = [*map(_line, found.features)]
+    rows += [(f.id, f.state, ", ".join(f.tickets), f.error) for f in found.gone]
+    if rows:
+        for line in table([("ID", "STATE", "TICKETS", "TITLE"), *rows]):
             typer.echo(line)
     else:
         typer.echo("no features")
@@ -167,7 +169,8 @@ def _question(found: FeatureDetail) -> str:
         name = brief.title
     count, edited = len(drafts.tickets), drafts.edited
     what = f" and its {count} draft{'' if count == 1 else 's'}" if count else ""
-    question = f"Discard {found.id} · {name}{what}?"
+    title = f" · {name}" if name else ""  # its brief is gone
+    question = f"Discard {found.id}{title}{what}?"
     if edited:
         were = "was" if len(edited) == 1 else "were"
         question += f" {len(edited)} {were} edited by you: {', '.join(edited)}."

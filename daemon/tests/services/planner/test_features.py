@@ -354,7 +354,7 @@ def test_a_brief_that_changed_since_its_plan_stops_the_approval(
     (library / PLAN_FILE).unlink()  # nobody knows what the plan was made from
     assert message in str(plan_overview("demo", projects_dir=projects_dir).problems)
     (library / "features/F01-loan-reminders.md").unlink()
-    assert "no feature F01" in str(plan_overview("demo", projects_dir=projects_dir).problems)
+    assert "The brief of F01 is gone" in str(plan_overview("demo", projects_dir=projects_dir).problems)
 
 
 def test_the_plan_records_its_feature(library: Path, projects_dir: Path, go: Go) -> None:

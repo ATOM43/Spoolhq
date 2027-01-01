@@ -1096,7 +1096,7 @@ export interface paths {
         get: operations["get_feature_api_projects__name__features__feature_id__get"];
         /**
          * Put Feature
-         * @description Change a draft; 409 with the reason when it can't be, and with the present one when it
+         * @description Change a draft; 409 with the reason when it can't be, 412 with the present one when it
          *     changed since.
          */
         put: operations["put_feature_api_projects__name__features__feature_id__put"];
@@ -2522,7 +2522,7 @@ export interface components {
         };
         /**
          * FeatureDetailView
-         * @description One feature, also when its brief can't be read: then it has no title, date and text.
+         * @description One feature. It has no title, date and text when its brief can't be read or is gone.
          */
         FeatureDetailView: {
             /** Id */
@@ -2815,7 +2815,7 @@ export interface components {
             /** Id */
             id: string | null;
             /** File Name */
-            file_name: string;
+            file_name: string | null;
             /** Errors */
             errors: string[];
         };
