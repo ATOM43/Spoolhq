@@ -28,6 +28,7 @@ TITLE_MAX = 80
 TEXT_MAX = 20_000
 _FILE_NAME_RE = re.compile(r"(?P<id>F\d+)-.+\.md")
 _FILE_NAME_RULE = "file name must be <id>-<slug>.md, like F01-loan-reminders.md"
+_CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
 FeatureState = Literal["draft", "open", "done"]
 
@@ -77,6 +78,10 @@ class Brief:
         return brief_path(self.file_name)
 
     @property
+    def etag(self) -> str:
+        return etag_of(self.source)
+
+    @property
     def digest(self) -> str:
         """Of what it says, whatever its line endings: git may change those."""
         return etag_of(self.source.replace(b"\r\n", b"\n")).strip('"')
@@ -93,6 +98,12 @@ class BriefListing:
     """Sorted by number."""
     invalid: list[InvalidTicket]
     """Files that can't be read, each with its errors; they never stop another brief."""
+
+
+def without_control(text: str) -> str:
+    """``text`` for a terminal or a message: only tabs and line breaks are left of the control
+    characters."""
+    return _CONTROL_RE.sub("\ufffd", text)
 
 
 def brief_path(file_name: str) -> str:
@@ -160,6 +171,12 @@ def _prefix(file_name: str) -> str | None:
     return found["id"] if found else None
 
 
+def brief_id(file_name: str) -> str | None:
+    """The id that a brief's file name holds, also when the file can't be read."""
+    found = _prefix(file_name)
+    return found if found and FEATURE_ID_RE.fullmatch(found) else None
+
+
 def _read(plan: Plan, name: str, committed: bool) -> bytes:
     try:
         if committed and plan.committed is not None:
@@ -190,12 +207,14 @@ def briefs_of(plan: Plan) -> BriefListing:
                 raise TicketValidationError(
                     [
                         f"{brief.path}: the repository has another {brief.id} by now, "
-                        f"{there[0]!r}. Add yours again as a new feature and remove this file"
+                        f"{there[0]!r}. Add yours again as a new feature. "
+                        "This draft can be discarded"
                     ]
                 )
             briefs.append(brief)
         except TicketValidationError as exc:
-            invalid.append(InvalidTicket(name, exc.errors))
+            # A key of the frontmatter can hold anything, and the errors name it.
+            invalid.append(InvalidTicket(name, [without_control(e) for e in exc.errors]))
     return BriefListing(sorted(briefs, key=lambda b: _number(b.id)), invalid)
 
 
@@ -206,6 +225,29 @@ def check_briefs(plan: Plan, file_names: Collection[str]) -> None:
         raise TicketError("; ".join(error for file in bad for error in file.errors))
 
 
+def draft_briefs(plan: Plan, feature_id: str) -> tuple[list[str], bool]:
+    """The names of the draft files with this id, damaged ones too, and whether the repository
+    has a brief with it. TicketError when neither has one. A file that says what the
+    repository's says is no draft, as in ``briefs_of``."""
+    files = [(name, committed) for name, committed in _files(plan) if brief_id(name) == feature_id]
+    if not files:
+        raise TicketError(_unknown(plan, feature_id))
+    there = [name for name, committed in files if committed]
+
+    def is_left(name: str) -> bool:
+        try:
+            return name in there and same_text(_read(plan, name, False), _read(plan, name, True))
+        except TicketValidationError:
+            return False
+
+    drafts = [name for name, committed in files if not committed and not is_left(name)]
+    return drafts, bool(there)
+
+
+def _unknown(plan: Plan, feature_id: str) -> str:
+    return f"no feature {feature_id} in project {plan.run_data.name!r}"
+
+
 def find_brief(plan: Plan, feature_id: str) -> Brief:
     """TicketError for an unknown feature, and with the reason for one that can't be read."""
     listing = briefs_of(plan)
@@ -213,9 +255,7 @@ def find_brief(plan: Plan, feature_id: str) -> Brief:
         if brief.id == feature_id:
             return brief
     bad = [e for f in listing.invalid if _prefix(f.file_name) == feature_id for e in f.errors]
-    raise TicketError(
-        "; ".join(bad) or f"no feature {feature_id} in project {plan.run_data.name!r}"
-    )
+    raise TicketError("; ".join(bad) or _unknown(plan, feature_id))
 
 
 def brief_text(plan: Plan, feature_id: str | None) -> str | None:

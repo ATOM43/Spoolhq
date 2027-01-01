@@ -342,7 +342,9 @@ def _write_plan(
     listing = list_tickets(project, projects_dir=projects_dir)
     existing = _split(project, listing, projects_dir, brief.id if brief else None)
     if brief is not None:
-        find_brief(plan_in(workspace), brief.id)  # it may have been discarded meanwhile
+        # It may have been discarded meanwhile, and its number may be another feature's by now.
+        if find_brief(plan_in(workspace), brief.id).file_name != brief.file_name:
+            raise TicketError(f"{brief.id} was discarded, and is another feature now")
     # An invalid file is the user's, and its number is as taken as a valid one's.
     broken = [m["prefix"] for t in listing.invalid if (m := FILE_NAME_RE.fullmatch(t.file_name))]
     new = [name.split("-", 1)[0] for name in drafts]

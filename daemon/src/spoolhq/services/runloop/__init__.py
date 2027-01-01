@@ -33,6 +33,12 @@ from spoolhq.services.runloop.delivery import Delivery
 from spoolhq.services.runloop.describing import DescribeJob, DescribeJobs
 from spoolhq.services.runloop.details import TicketGit, TicketRuns, ticket_runs
 from spoolhq.services.runloop.drafting import AgentNotReadyError, DraftJob, DraftJobs
+from spoolhq.services.runloop.features import (
+    FeatureStatus,
+    discard_in_daemon,
+    edit_in_daemon,
+    feature_status,
+)
 from spoolhq.services.runloop.guards import off_limits
 from spoolhq.services.runloop.history import HistoryKind, describe_history, ticket_history
 from spoolhq.services.runloop.integration import LocalIntegrator, recover_integrations
@@ -164,6 +170,10 @@ __all__ = [
     "Mode",
     "NotBlockedError",
     "NotFoundError",
+    "FeatureStatus",
+    "discard_in_daemon",
+    "edit_in_daemon",
+    "feature_status",
     "PlanJobs",
     "UiText",
     "read_ui_text",

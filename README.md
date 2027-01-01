@@ -80,6 +80,7 @@ Later work starts from a brief of one feature. Only that is planned, also while 
 ```sh
 uv run --directory daemon spool feature add my-app --title "Loan reminders" --file reminders.md
 uv run --directory daemon spool feature plan my-app F01      # then review and approve as above
+uv run --directory daemon spool feature discard my-app F01   # or drop the brief and its drafts
 ```
 
 Tickets are markdown files in the workspace's `tickets/` folder; you can also write them by hand ([format](docs/ticket-format.md), [plan rules](docs/scheduler.md)):

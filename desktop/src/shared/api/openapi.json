@@ -3481,6 +3481,385 @@
         }
       }
     },
+    "/api/projects/{name}/features": {
+      "get": {
+        "summary": "Get Features",
+        "operationId": "get_features_api_projects__name__features_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Post Feature",
+        "description": "Write a brief as a draft on this machine; 422 with everything that is wrong with it.",
+        "operationId": "post_feature_api_projects__name__features_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeatureInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureDetailView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{name}/features/{feature_id}": {
+      "get": {
+        "summary": "Get Feature",
+        "description": "The feature, its brief's ETag in the header, and why an action isn't possible now.",
+        "operationId": "get_feature_api_projects__name__features__feature_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          },
+          {
+            "name": "feature_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^F[0-9]{2,}$",
+              "description": "Feature id, like F01.",
+              "title": "Feature Id"
+            },
+            "description": "Feature id, like F01."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureDetailView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Put Feature",
+        "description": "Change a draft; 409 with the reason when it can't be, and with the present one when it\nchanged since.",
+        "operationId": "put_feature_api_projects__name__features__feature_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          },
+          {
+            "name": "feature_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^F[0-9]{2,}$",
+              "description": "Feature id, like F01.",
+              "title": "Feature Id"
+            },
+            "description": "Feature id, like F01."
+          },
+          {
+            "name": "if-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The ETag from the last GET.",
+              "title": "If-Match"
+            },
+            "description": "The ETag from the last GET."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeatureInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureDetailView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{name}/features/{feature_id}/plan": {
+      "post": {
+        "summary": "Plan Feature",
+        "description": "Draft tickets for this feature alone, like ``plan/generate`` for the whole product.",
+        "operationId": "plan_feature_api_projects__name__features__feature_id__plan_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          },
+          {
+            "name": "feature_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^F[0-9]{2,}$",
+              "description": "Feature id, like F01.",
+              "title": "Feature Id"
+            },
+            "description": "Feature id, like F01."
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanStarted"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{name}/features/{feature_id}/discard": {
+      "post": {
+        "summary": "Discard Feature",
+        "description": "Remove its draft brief and all its draft tickets; 409, with nothing changed, when it\ncan't be or when ``edited`` aren't the present ones.",
+        "operationId": "discard_feature_api_projects__name__features__feature_id__discard_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          },
+          {
+            "name": "feature_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^F[0-9]{2,}$",
+              "description": "Feature id, like F01.",
+              "title": "Feature Id"
+            },
+            "description": "Feature id, like F01."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscardFeature"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureDiscarded"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{name}/ui-references": {
       "get": {
         "summary": "Get Ui References",
@@ -6877,6 +7256,22 @@
         ],
         "title": "DiffReport"
       },
+      "DiscardFeature": {
+        "properties": {
+          "edited": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Edited"
+          }
+        },
+        "type": "object",
+        "required": [
+          "edited"
+        ],
+        "title": "DiscardFeature"
+      },
       "Discarded": {
         "properties": {
           "ticket_id": {
@@ -7590,6 +7985,198 @@
         ],
         "title": "FailedCommandView"
       },
+      "FeatureDetailView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "created": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Errors"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "open",
+              "done"
+            ],
+            "title": "State"
+          },
+          "approved": {
+            "type": "boolean",
+            "title": "Approved"
+          },
+          "tickets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tickets"
+          },
+          "edited": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Edited"
+          },
+          "plan_blocked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Blocked"
+          },
+          "edit_blocked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edit Blocked"
+          },
+          "discard_blocked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discard Blocked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "created",
+          "text",
+          "errors",
+          "state",
+          "approved",
+          "tickets",
+          "edited",
+          "plan_blocked",
+          "edit_blocked",
+          "discard_blocked"
+        ],
+        "title": "FeatureDetailView",
+        "description": "One feature, also when its brief can't be read: then it has no title, date and text."
+      },
+      "FeatureDiscarded": {
+        "properties": {
+          "tickets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tickets"
+          },
+          "edited": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Edited"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tickets",
+          "edited"
+        ],
+        "title": "FeatureDiscarded"
+      },
+      "FeatureInput": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "text"
+        ],
+        "title": "FeatureInput"
+      },
+      "FeatureList": {
+        "properties": {
+          "features": {
+            "items": {
+              "$ref": "#/components/schemas/FeatureView"
+            },
+            "type": "array",
+            "title": "Features"
+          },
+          "invalid": {
+            "items": {
+              "$ref": "#/components/schemas/InvalidFeature"
+            },
+            "type": "array",
+            "title": "Invalid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "features",
+          "invalid"
+        ],
+        "title": "FeatureList"
+      },
       "FeatureTextView": {
         "properties": {
           "name": {
@@ -7608,6 +8195,53 @@
         ],
         "title": "FeatureTextView",
         "description": "A feature that ``CONTEXT.md`` has only in part, or not at all (untrusted)."
+      },
+      "FeatureView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "created": {
+            "type": "string",
+            "format": "date",
+            "title": "Created"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "open",
+              "done"
+            ],
+            "title": "State"
+          },
+          "approved": {
+            "type": "boolean",
+            "title": "Approved"
+          },
+          "tickets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tickets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "created",
+          "state",
+          "approved",
+          "tickets"
+        ],
+        "title": "FeatureView"
       },
       "FolderView": {
         "properties": {
@@ -8204,6 +8838,39 @@
           "duration_s"
         ],
         "title": "InterruptedCommandView"
+      },
+      "InvalidFeature": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "file_name",
+          "errors"
+        ],
+        "title": "InvalidFeature"
       },
       "InvalidTicketView": {
         "properties": {

@@ -51,6 +51,10 @@ The OpenAPI schema is at `/openapi.json` and `/docs` while the daemon runs. The 
 | `PUT`, `PATCH`, `DELETE /api/projects/{name}/ui-references/{file_name}` | add, describe or remove one; each answers with the new list |
 | `POST /api/projects/{name}/plan/cancel` | stops the planner and returns its run; 409 `conflict` when none is running ([planner.md](planner.md#api)) |
 | `POST /api/projects/{name}/plan/generate`, `/plan/approve` | see [planner.md](planner.md#api); approve answers 409 `plan_invalid` with the problems while [any exist](#plan-summary) |
+| `GET`, `POST /api/projects/{name}/features` | every [feature](#features) and the briefs that can't be read, or add one: `{"title", "text"}`, 201 with its ETag |
+| `GET`, `PUT /api/projects/{name}/features/{id}` | one feature with its text and what stands in the way, or change its title and text (`If-Match`) |
+| `POST /api/projects/{name}/features/{id}/plan` | draft tickets for it alone: 202 like `plan/generate` |
+| `POST /api/projects/{name}/features/{id}/discard` | `{"edited"}`: remove its draft brief and all its draft tickets |
 | `POST /api/projects/{name}/run/next`, `/run/all`, `/run/ticket/{id}` | start a run (201); 409 `conflict` naming the role when [a role can't run](run-loop.md#every-role-is-checked), as for `run/resume`, unblock and reject |
 | `POST /api/projects/{name}/run/unblock` | `{"tickets", "note", "reset_retries", "then"}`: unblock 1 to 50 tickets one after another (201, the current run), `then` `run_all` or `stop`; also accepted while Run all is going ([the queue](run-loop.md#the-unblock-queue)). 409 `not_blocked` with `problems` (`{code, message, ticket_ids}` each) changes nothing |
 | `DELETE /api/projects/{name}/run/unblock/{ticket_id}` | take a ticket out of the queue (204); 404 when it isn't in it |
@@ -208,6 +212,24 @@ Without problems every draft becomes `ready` (200 `{"approved": [...]}`); with n
 404 `not_found` when there is no `UI.md` yet, or when `context.ui_spec` is off.
 
 `GET …/plan/ui-spec/text` gives the file as it is stored, and in `read_only` why it can't be edited now, or null: planning runs, the plan is approved (`The UI spec is approved. To change it, generate a new plan`), or the file isn't UTF-8 or is over 1 MB. After a plan run that failed it can be edited; the next run keeps the edited text. `PUT` takes `{"content"}` with `If-Match` like [the spec](#etags-and-edit-conflicts), saves it also with errors, and answers 409 with that reason when it is read-only.
+
+## Features
+
+A [feature](planner.md#planning-one-feature) is a brief and the tickets planned from it. The routes do what `spool feature` does, with the same words when they refuse. An id is `F` and at least two digits, else 422.
+
+`GET …/features` gives `features`, each `{id, title, created, state, approved, tickets}`, and `invalid`, the briefs that can't be read: `{id, file_name, errors}`, where `id` is null when the file's name holds none. `GET …/features/{id}`, POST and PUT answer with one feature and its ETag:
+
+| Field | Meaning |
+| --- | --- |
+| `title`, `created`, `text` | the brief, untrusted; all null when it can't be read, and then there is no ETag |
+| `errors` | what is wrong with the files that have its id, else empty. Beside a brief of the repository it names the draft here that has the same id |
+| `state`, `approved` | `draft`, `open` or `done`; `approved` once a ticket of it is, or its brief is in the repository |
+| `tickets`, `edited` | the ids of its tickets, and of the drafts that the user changed |
+| `plan_blocked`, `edit_blocked`, `discard_blocked` | why it can't be planned, edited or [discarded](planner.md#discarding-a-feature) now, or null. The same code refuses the action, and work going on in the daemon counts |
+
+- An unknown project or feature is 404. A title or text that isn't allowed is 422 with every problem, one per line. Any other refusal is 409.
+- PUT needs `If-Match` (else 428). An old ETag is **409** `edit_conflict` here, not 412, with the present `etag` and `current`; nothing changes.
+- `discard` takes in `edited` the ids that the user agreed to lose, as GET gave them. When they aren't the present ones it is 409 and nothing changes. It answers `{"tickets", "edited"}`: what went, and which of it was edited.
 
 ## Reference images
 

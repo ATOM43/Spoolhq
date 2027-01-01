@@ -20,7 +20,7 @@ from spoolhq.services.deletion import (
 from spoolhq.services.runloop.describing import DescribeJobs
 from spoolhq.services.runloop.drafting import DraftJobs
 from spoolhq.services.runloop.loop import RunLoop
-from spoolhq.services.runloop.planning import PlanJobs
+from spoolhq.services.runloop.planning import CANCEL_FIRST, PlanJobs
 from spoolhq.services.runloop.polling import GitHubPoller
 from spoolhq.services.runs import RunRegistry
 from spoolhq.services.tracker.sync import TrackerSync
@@ -58,7 +58,7 @@ class ProjectDeletions:
         if self._loop.active(project):
             return "Cancel the run first"
         if self._plans.planning(project):
-            return "Cancel planning first"
+            return CANCEL_FIRST
         for busy, what in (
             (self._plans.writing_cases(project), "writing the acceptance cases"),
             (self._drafts.drafting(project), "drafting the ticket"),

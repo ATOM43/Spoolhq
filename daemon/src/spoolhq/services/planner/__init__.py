@@ -29,6 +29,13 @@ from spoolhq.services.planner.describe import (
     description_text,
     parse_description,
 )
+from spoolhq.services.planner.discarding import (
+    Drafts,
+    FeatureDetail,
+    check_discardable,
+    discard_feature,
+    feature_detail,
+)
 from spoolhq.services.planner.draft import (
     REQUEST_MAX,
     UNREADABLE,
@@ -44,6 +51,7 @@ from spoolhq.services.planner.features import (
     FeatureListing,
     add_feature,
     brief_problems,
+    check_editable,
     edit_feature,
     feature_task,
     get_feature,
@@ -107,6 +115,12 @@ from spoolhq.services.planner.ui_spec_view import (
 from spoolhq.services.planner.validate import CheckedPlan, check_plan, next_id, parse_plan
 
 __all__ = [
+    "Drafts",
+    "FeatureDetail",
+    "check_discardable",
+    "check_editable",
+    "discard_feature",
+    "feature_detail",
     "Feature",
     "FeatureListing",
     "add_feature",

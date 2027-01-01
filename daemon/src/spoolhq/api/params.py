@@ -15,6 +15,7 @@ ProjectName = Annotated[
     str, Path(pattern=r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$", description="Project name.")
 ]
 TicketId = Annotated[str, Path(pattern=r"^T\d{2,3}$", description="Ticket id, like T04.")]
+FeatureId = Annotated[str, Path(pattern=r"^F[0-9]{2,}$", description="Feature id, like F01.")]
 IfMatch = Annotated[str | None, Header(description="The ETag from the last GET.")]
 
 

@@ -170,8 +170,8 @@ A reader gets a reminder two days before a loan ends. It names the book.
 - `id` is `F` and at least two digits, as in the file name. `title` is one line of at most 80 characters. `created` is a date. Other keys are errors. The text below isn't blank and has at most 20,000 characters.
 - A new brief gets the number after the highest in the briefs on the machine, in the repository and in the tickets' `feature`. A gap is never filled.
 - **Its state comes from its tickets**: `draft` with none or only drafts, `done` when all are done, else `open`. So every clone shows the same.
-- It is a draft on this machine until its plan is approved, and can be edited until then. After that: `F01 is approved. Describe the change as a new feature`. With the plan in the repository the approval's commit takes it to `.spoolhq/features/`.
-- A damaged brief only fails itself: `spool feature list` names it, and a ticket of it runs without one. Two files with one id both fail. If the repository got another brief with a draft's id, the draft fails and says so.
+- It is a draft on this machine until its plan is approved, and can be edited until then. After that: `F01 is approved. Describe the change as a new feature`. With the plan in the repository the approval's commit takes it to `.spoolhq/features/`. Until then it can also be [discarded](planner.md#discarding-a-feature).
+- A damaged brief only fails itself: `spool feature list` names it, and a ticket of it runs without one. Two files with one id both fail. If the repository got another brief with a draft's id, the draft fails and says so. All of these can be discarded by their id. A file whose name holds no valid id is yours to fix or remove.
 
 ## A plan in the repository
 

@@ -1,5 +1,6 @@
 """Changing ticket files: several at once, and one only if nobody changed it meanwhile."""
 
+import logging
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
@@ -21,6 +22,8 @@ from spoolhq.services.tickets.store import (
     ticket_source,
     tickets_dir,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class TicketConflict(TicketError):
@@ -132,4 +135,7 @@ def replace_all(writes: Mapping[Path, str], deletes: Sequence[Path]) -> None:
             temp.unlink(missing_ok=True)
         raise
     for backup in moved.values():
-        backup.unlink(missing_ok=True)
+        try:
+            backup.unlink(missing_ok=True)
+        except OSError as exc:  # the change is made, and nothing reads a hidden file
+            logger.warning("cannot remove a backup", extra={"path": str(backup), "error": str(exc)})

@@ -1,7 +1,8 @@
 """One feature of a project: its brief, its state and its drafts, and whether it can be
-planned. ``generate_plan`` plans it, ``approve_plan`` approves it. See ``docs/planner.md``."""
+planned. ``generate_plan`` plans it, ``approve_plan`` approves it, ``discard_feature`` removes
+it. See ``docs/planner.md``."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -9,6 +10,7 @@ from pathlib import Path
 from spoolhq.services.planner.model import PlannerError
 from spoolhq.services.planner.store import recorded_feature
 from spoolhq.services.projects import (
+    EditConflict,
     ProjectError,
     context_state,
     has_code,
@@ -98,15 +100,36 @@ def add_feature(
     return brief
 
 
-def edit_feature(project: str, feature_id: str, text: str, *, projects_dir: Path) -> Brief:
-    """Change a draft's text; TicketError once it is approved."""
+def check_editable(project: str, feature_id: str, *, projects_dir: Path) -> Feature:
+    """The feature; TicketError with the reason when its brief can't be changed."""
+    feature = get_feature(project, feature_id, projects_dir=projects_dir)
+    if feature.approved:
+        raise TicketError(APPROVED.format(feature_id))
+    return feature
+
+
+def edit_feature(
+    project: str,
+    feature_id: str,
+    text: str | None = None,
+    *,
+    title: str | None = None,
+    if_match: str | None = None,
+    projects_dir: Path,
+    check: Callable[[], object] = lambda: None,
+) -> Brief:
+    """Change a draft's title, its text or both; TicketError once it is approved, EditConflict
+    when ``if_match`` is given and isn't its ETag. ``check`` raises while other work forbids it;
+    it is called under the lock."""
     run_data = project_run_data(project, projects_dir=projects_dir)
     with ticket_files_lock(run_data):
-        feature = get_feature(project, feature_id, projects_dir=projects_dir)
-        old = feature.brief
-        if feature.approved:
-            raise TicketError(APPROVED.format(feature_id))
-        brief = new_brief(old.id, old.title, text, old.created, old.file_name)
+        old = check_editable(project, feature_id, projects_dir=projects_dir).brief
+        check()
+        if if_match is not None and if_match.strip() != old.etag:
+            raise EditConflict(old.etag, old.source)
+        title = old.title if title is None else title
+        text = old.text if text is None else text
+        brief = new_brief(old.id, title, text, old.created, old.file_name)
         _write(run_data, brief)
     return brief
 

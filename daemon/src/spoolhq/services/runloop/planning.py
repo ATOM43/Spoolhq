@@ -21,7 +21,6 @@ from pathlib import Path
 from typing import Any
 
 from spoolhq.services.agents import AgentRunner
-from spoolhq.services.endpoints.resolve import role_problem
 from spoolhq.services.planner import (
     PlanInvalid,
     PlannerError,
@@ -29,18 +28,13 @@ from spoolhq.services.planner import (
     PlanResult,
     UiSpecView,
     approve_plan,
-    design_policy,
-    feature_task,
     generate_plan,
-    load_existing,
     plan_overview,
-    read_spec,
     read_ui_spec,
 )
 from spoolhq.services.projects import (
     NotConfirmed,
     Project,
-    check_plannable,
     load_project,
     run_data_dir,
     settings_to_run,
@@ -54,6 +48,7 @@ from spoolhq.services.runloop.model import (
     record_phase,
     user_errors,
 )
+from spoolhq.services.runloop.plan_checks import check_plan
 from spoolhq.services.runloop.plan_record import PlanSteps, add_usage, record_end
 from spoolhq.services.runloop.prompting import folder_code_map, plan_notes
 from spoolhq.services.runloop.transcript import Recorder
@@ -72,7 +67,6 @@ from spoolhq.services.runs import (
 from spoolhq.services.stack import (
     PlannedStack,
     StackError,
-    check_choosable,
     ensure_stack,
 )
 from spoolhq.services.tickets import Ticket
@@ -80,6 +74,7 @@ from spoolhq.services.tickets import Ticket
 logger = logging.getLogger(__name__)
 
 SHUTDOWN_WAIT_S = 20.0
+CANCEL_FIRST = "Cancel planning first"
 PLANNING = "Planning is running. Wait until it has finished, or cancel it"
 
 
@@ -127,41 +122,43 @@ class PlanJobs:
             raise NotFoundError(f"no project '{project}'")
         return workspace
 
+    def _check(self, project: str, feature: str | None) -> tuple[Project, AgentRunner]:
+        found = check_plan(
+            project, feature, projects_dir=self.projects_dir, home=self.home, runner=self.runner
+        )
+        for other in self.others if feature is not None else ():
+            if reason := other(project):
+                raise RunActiveError(reason)
+        return found
+
+    def _check_free(self, project: str) -> None:
+        """Hold ``_mutex``."""
+        self.refuse_held(project)
+        job = self._jobs.get(project)
+        if job is not None and job.thread.is_alive():
+            raise RunActiveError(
+                f"a plan is already being generated for '{project}' (run {job.run_id})"
+            )
+
+    def check_start(self, project: str, feature: str) -> None:
+        """RunLoopError with the reason when ``start`` would refuse now."""
+        self._check(project, feature)
+        with self._mutex:
+            self._check_free(project)
+
+    def refuse_held(self, project: str) -> None:
+        """RunLoopError while the plan is being moved or the project deleted."""
+        refuse_deleted(self._registry, project, self.projects_dir)
+
     def start(
         self, project: str, template_description: str | None = None, feature: str | None = None
     ) -> Run:
         """Start generating ``project``'s plan, or only its ``feature``'s; returns the ``plan``
         run (``running``)."""
         workspace = self._workspace(project)
-        with user_errors():
-            settings = settings_to_run(project, projects_dir=self.projects_dir)
-            if feature is None:
-                check_plannable(project, projects_dir=self.projects_dir)
-            if feature is None and settings.commands.test is None:
-                check_choosable(settings, projects_dir=self.projects_dir)
-        if self.runner is None and (problem := role_problem(settings.agents, "planner", self.home)):
-            raise RunLoopError(problem)
-        runner = self.runner or settings.agents.runner_for("planner")
-        try:
-            if feature is None:
-                read_spec(workspace)
-            else:
-                feature_task(project, feature, projects_dir=self.projects_dir)
-            load_existing(project, projects_dir=self.projects_dir, feature=feature)
-            if settings.context.ui_spec:
-                design_policy(settings, self.home)
-        except PlannerError as exc:
-            raise RunLoopError(str(exc)) from exc
-        for other in self.others if feature is not None else ():
-            if reason := other(project):
-                raise RunActiveError(reason)
+        settings, runner = self._check(project, feature)
         with self._mutex:
-            refuse_deleted(self._registry, project, self.projects_dir)
-            job = self._jobs.get(project)
-            if job is not None and job.thread.is_alive():
-                raise RunActiveError(
-                    f"a plan is already being generated for '{project}' (run {job.run_id})"
-                )
+            self._check_free(project)
             run_log = self._registry.open(workspace).run_log
             run = run_log.start_plan_run(planner=True)
             attempt = run_log.start_attempt(run.id, AttemptKind.PLAN, backend=runner.name)

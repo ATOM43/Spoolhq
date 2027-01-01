@@ -1,17 +1,21 @@
 """``spool feature``: write, list, show, change and plan a feature's brief."""
 
+import hashlib
+import json
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner, Result
 
-from spoolhq.cli import app, plan
+from spoolhq.cli import app, feature, plan
 from spoolhq.services.agents import FakeRunner
-from tests.conftest import answered, plan_transcript
+from tests.conftest import FakeBackend, answered, plan_transcript
+from tests.repo_plan import snapshot
 from tests.services.planner.test_features import (
     TASK,
     library,  # noqa: F401 - a fixture
     planned,
+    write,
 )
 
 pytestmark = pytest.mark.usefixtures("library")
@@ -19,6 +23,12 @@ pytestmark = pytest.mark.usefixtures("library")
 
 def spool(*args: str, text: str | None = None) -> Result:
     return CliRunner().invoke(app, ["feature", *args], input=text)
+
+
+@pytest.fixture(autouse=True)
+def planner(fake_backend: FakeBackend) -> None:
+    """The planner's program is there, so only the feature decides whether it can be planned."""
+    fake_backend("claude-code-cli", FakeRunner([]))
 
 
 def test_write_list_show_and_change(tmp_path: Path) -> None:
@@ -84,3 +94,92 @@ def test_plan_shows_what_plan_generate_shows(
     assert spool("show", "demo", "F01").output.splitlines()[1].startswith("state: open")
     result = spool("edit", "demo", "F01", "--file", "-", text="Other.")
     assert "F01 is approved. Describe the change as a new feature" in result.output
+
+
+def drafts(library: Path) -> None:  # noqa: F811
+    """F01 with three drafts as the planner wrote them."""
+    spool("add", "demo", "--title", "Loan reminders", text="Remind them.")
+    hashes = {}
+    for ticket_id in ("T34", "T35", "T36"):
+        write(library, ticket_id, "draft", more="feature: F01\n")
+        data = (library / f"tickets/{ticket_id}-old.md").read_bytes()
+        hashes[ticket_id] = hashlib.sha256(data).hexdigest()
+    (library / ".spoolhq").mkdir(exist_ok=True)
+    record = {"tickets": hashes, "feature": {"id": "F01", "brief": "x"}}
+    (library / ".spoolhq/plan.json").write_text(json.dumps(record), encoding="utf-8")
+
+
+def edit_by_hand(library: Path, ticket_id: str) -> None:  # noqa: F811
+    path = library / f"tickets/{ticket_id}-old.md"
+    path.write_bytes(path.read_bytes() + b"Mine.\n")
+
+
+def test_discard_asks_first(library: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    monkeypatch.setattr(feature, "_at_a_terminal", lambda: True)
+    drafts(library)
+    question = "Discard F01 · Loan reminders and its 3 drafts?"
+    before = snapshot(library)
+    result = spool("discard", "demo", "F01", text="n\n")
+    assert result.exit_code == 1 and result.output.startswith(f"{question} [y/N]: ")
+    edit_by_hand(library, "T34")
+    one = f"{question} 1 was edited by you: T34. [y/N]: "
+    assert spool("discard", "demo", "F01", text="n\n").output.startswith(one)
+    edit_by_hand(library, "T36")
+    two = f"{question} 2 were edited by you: T34, T36. [y/N]: "
+    assert spool("discard", "demo", "F01", text="\n").output.startswith(two)
+    assert snapshot(library).keys() == before.keys()
+    result = spool("discard", "demo", "F01", text="y\n")
+    assert result.exit_code == 0 and result.output.endswith("discarded F01, T34, T35, T36\n")
+    assert [path.name[:3] for path in sorted((library / "tickets").iterdir())] == ["T01", "T02"]
+
+    spool("add", "demo", "--title", "Fines", text="x")
+    write(library, "T03", "draft", more="feature: F01\n")
+    (library / "features/F01-fines.md").write_bytes(b"\xff")
+    asked = "Discard F01 · F01-fines.md and its 1 draft? 1 was edited by you: T03. [y/N]: "
+    assert spool("discard", "demo", "F01", text="y\n").output.startswith(asked)
+    spool("add", "demo", "--title", "Fines", text="x")
+    assert spool("discard", "demo", "F01", text="n\n").output.startswith(
+        "Discard F01 · Fines? [y/N]: "
+    )
+
+
+def test_discard_without_a_terminal_needs_yes(library: Path) -> None:  # noqa: F811
+    drafts(library)
+    edit_by_hand(library, "T34")
+    before = snapshot(library)
+    result = spool("discard", "demo", "F01", text="y\n")
+    assert result.exit_code == 1 and snapshot(library) == before
+    assert (
+        result.output == "error: not a terminal, so nothing was discarded; pass --yes to confirm\n"
+    )
+    result = spool("discard", "demo", "F01", "--yes")
+    assert (result.exit_code, result.output) == (0, "discarded F01, T34, T35, T36\n")
+    assert spool("list", "demo").output == "no features\n"
+
+
+def test_edit_the_title(library: Path) -> None:  # noqa: F811
+    spool("add", "demo", "--title", "Fines", text="Count them.")
+    assert spool("edit", "demo", "F01", "--title", "Late fees").output == "changed F01\n"
+    shown = spool("show", "demo", "F01").output
+    assert shown.startswith("F01 · Late fees\n") and shown.endswith("\n\nCount them.\n")
+    assert [path.name for path in (library / "features").iterdir()] == ["F01-fines.md"]
+    result = spool("edit", "demo", "F01")
+    assert result.exit_code == 1
+    assert result.output == "error: nothing to change; pass --title, --file or both\n"
+
+
+def test_show_says_what_stands_in_the_way(library: Path) -> None:  # noqa: F811
+    spool("add", "demo", "--title", "Loan reminders", text="Remind \x1b[2Jthem.")
+    shown = spool("show", "demo", "F01").output
+    assert "can't be" not in shown and "\x1b" not in shown and "Remind \ufffd[2Jthem." in shown
+    write(library, "T34", "ready", more="feature: F01\n")
+    approved = "F01 is approved. Describe the change as a new feature"
+    assert spool("show", "demo", "F01").output.splitlines()[3:6] == [
+        f"can't be planned: {approved}",
+        f"can't be edited: {approved}",
+        "can't be discarded: F01 is approved and can't be discarded",
+    ]
+    (library / "features/F02-x.md").write_bytes(b"\xff")
+    shown = spool("show", "demo", "F02").output
+    assert shown.startswith("F02\nstate: draft\ntickets: none\nerror: features/F02-x.md: not UTF-8")
+    assert "can't be discarded" not in shown

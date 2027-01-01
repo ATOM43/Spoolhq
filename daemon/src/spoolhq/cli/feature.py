@@ -1,4 +1,4 @@
-"""`spool feature`: describe one feature in a brief, plan only that, or change it.
+"""`spool feature`: describe one feature in a brief, plan only that, change or discard it.
 
 These call the services directly, like `spool plan`; the daemon is not needed.
 """
@@ -11,17 +11,22 @@ import typer
 
 from spoolhq.cli.common import fail, settings, table
 from spoolhq.cli.plan import generate
+from spoolhq.core.config import home_dir
 from spoolhq.services.planner import (
     Feature,
+    FeatureDetail,
     PlannerError,
     add_feature,
+    check_discardable,
+    discard_feature,
     edit_feature,
-    get_feature,
+    feature_detail,
     list_features,
 )
 from spoolhq.services.projects import ProjectError
+from spoolhq.services.runloop import FeatureStatus, feature_status
 from spoolhq.services.scheduler import SchedulerError
-from spoolhq.services.tickets import TicketError, TicketValidationError
+from spoolhq.services.tickets import TicketError, TicketValidationError, without_control
 
 feature_app = typer.Typer(
     name="feature",
@@ -50,6 +55,19 @@ def _failed(exc: Exception) -> NoReturn:
     if isinstance(exc, TicketValidationError):
         fail("\n".join(f"error: {error}" for error in exc.errors))
     fail(f"error: {exc}")
+
+
+def _status(project: str, feature: str) -> FeatureStatus:
+    try:
+        return feature_status(
+            project, feature, projects_dir=settings().projects_dir, home=home_dir()
+        )
+    except ERRORS as exc:
+        _failed(exc)
+
+
+def _at_a_terminal() -> bool:
+    return sys.stdin.isatty()
 
 
 def _line(feature: Feature) -> tuple[str, ...]:
@@ -94,28 +112,41 @@ def list_command(project: ProjectArg) -> None:
 
 @feature_app.command("show")
 def show_command(project: ProjectArg, feature: IdArg) -> None:
-    """A feature's brief, its state and its tickets."""
-    try:
-        found = get_feature(project, feature, projects_dir=settings().projects_dir)
-    except ERRORS as exc:
-        _failed(exc)
-    brief = found.brief
-    typer.echo(f"{brief.id} · {brief.title}")
-    typer.echo(f"state: {found.state}; created: {brief.created}")
+    """A feature's brief, its state and its tickets, and what stands in the way of planning,
+    editing and discarding it."""
+    status = _status(project, feature)
+    found, brief = status.detail, status.detail.brief
+    typer.echo(f"{found.id} · {brief.title}" if brief else found.id)
+    typer.echo(f"state: {found.state}" + (f"; created: {brief.created}" if brief else ""))
     typer.echo(f"tickets: {', '.join(found.tickets) or 'none'}")
-    typer.echo(f"\n{brief.text}")
+    for error in found.errors:
+        typer.echo(f"error: {error}")
+    for action, reason in (
+        ("planned", status.plan_blocked),
+        ("edited", status.edit_blocked),
+        ("discarded", status.discard_blocked),
+    ):
+        if reason is not None:
+            typer.echo(f"can't be {action}: {without_control(reason)}")
+    if brief is not None:  # it may come from a repository
+        typer.echo(f"\n{without_control(brief.text)}")
 
 
 @feature_app.command("edit")
 def edit_command(
     project: ProjectArg,
     feature: IdArg,
-    file: Annotated[str, typer.Option("--file", help="The new text; - is the standard input.")],
+    title: Annotated[str | None, typer.Option("--title", help="The new title.")] = None,
+    file: Annotated[
+        str | None, typer.Option("--file", help="The new text; - is the standard input.")
+    ] = None,
 ) -> None:
-    """Replace the text of a brief that isn't approved yet."""
-    text = _text(file)
+    """Replace the title, the text or both of a brief that isn't approved yet."""
+    if title is None and file is None:
+        fail("error: nothing to change; pass --title, --file or both")
+    text = _text(file) if file is not None else None
     try:
-        edit_feature(project, feature, text, projects_dir=settings().projects_dir)
+        edit_feature(project, feature, text, title=title, projects_dir=settings().projects_dir)
     except ERRORS as exc:
         _failed(exc)
     typer.echo(f"changed {feature}")
@@ -126,3 +157,40 @@ def plan_command(project: ProjectArg, feature: IdArg) -> None:
     """Run the planner on one feature's brief and write draft tickets, as
     `spool plan generate` does for the whole product."""
     generate(project, feature=feature)
+
+
+def _question(found: FeatureDetail) -> str:
+    """Names the draft files when the title isn't that of the one draft."""
+    drafts, brief = found.drafts, found.brief
+    name = ", ".join(file if file.isprintable() else repr(file) for file in drafts.briefs)
+    if brief is not None and not brief.committed:
+        name = brief.title
+    count, edited = len(drafts.tickets), drafts.edited
+    what = f" and its {count} draft{'' if count == 1 else 's'}" if count else ""
+    question = f"Discard {found.id} · {name}{what}?"
+    if edited:
+        were = "was" if len(edited) == 1 else "were"
+        question += f" {len(edited)} {were} edited by you: {', '.join(edited)}."
+    return question
+
+
+@feature_app.command("discard")
+def discard_command(
+    project: ProjectArg,
+    feature: IdArg,
+    yes: Annotated[bool, typer.Option("--yes", help="Don't ask.")] = False,
+) -> None:
+    """Remove a feature that isn't approved: its brief and all its drafts, edited ones too."""
+    projects_dir = settings().projects_dir
+    try:
+        check_discardable(project, feature, projects_dir=projects_dir)
+        found = feature_detail(project, feature, projects_dir=projects_dir)
+        if not yes:
+            if not _at_a_terminal():
+                fail("error: not a terminal, so nothing was discarded; pass --yes to confirm")
+            if not typer.confirm(_question(found)):
+                fail("not discarded")
+        gone = discard_feature(project, feature, found.drafts.edited, projects_dir=projects_dir)
+    except ERRORS as exc:
+        _failed(exc)
+    typer.echo(f"discarded {', '.join([feature, *gone.tickets])}")

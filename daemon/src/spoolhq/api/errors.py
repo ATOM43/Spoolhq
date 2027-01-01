@@ -58,9 +58,9 @@ class ErrorBody(BaseModel):
     message: str
     field: str | None = None
     etag: str | None = None
-    """412 ``edit_conflict``: the file's current ETag."""
+    """``edit_conflict``: the file's current ETag."""
     current: Any = None
-    """412 ``edit_conflict``: the file's current content, as its GET returns it."""
+    """``edit_conflict``: the file's current content, as its GET returns it."""
     problems: list[dict[str, Any]] | None = None
     """409 ``plan_invalid``: every problem, as ``GET …/plan`` lists them; ``not_blocked`` of
     ``run/unblock``: one for each ticket that can't be unblocked."""
@@ -90,9 +90,10 @@ def problem_view(problem: PlanProblem) -> dict[str, Any]:
     return {"code": problem.code, "message": problem.message, "ticket_ids": problem.ticket_ids}
 
 
-def edit_conflict(exc: EditConflict, current: BaseModel) -> ApiError:
-    """412 with the file's ETag and its content as its GET returns it."""
-    return ApiError(412, "edit_conflict", str(exc), etag=exc.etag, current=current.model_dump())
+def edit_conflict(exc: EditConflict, current: BaseModel, status_code: int = 412) -> ApiError:
+    """The file's ETag and its content as its GET returns it."""
+    content = current.model_dump(mode="json")
+    return ApiError(status_code, "edit_conflict", str(exc), etag=exc.etag, current=content)
 
 
 @contextmanager

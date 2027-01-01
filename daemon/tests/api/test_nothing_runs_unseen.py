@@ -50,6 +50,7 @@ START: dict[str, dict[str, Any] | None] = {
     f"POST {P}/tickets/{{ticket_id}}/reject": {"note": "again"},
     f"POST {P}/tickets/draft": {"request": "Say goodbye."},
     f"POST {P}/plan/generate": None,
+    f"POST {P}/features/{{feature_id}}/plan": None,
     f"POST {P}/context/draft": {},
     f"POST {P}/commands/test": {"gate": "test", "command": "MARK"},
 }
@@ -68,6 +69,9 @@ QUIET = {
     "POST /api/jobs/{job_id}/dismiss",
     f"POST {P}/tickets/draft/{{job_id}}/cancel",
     f"POST {P}/tickets/batch",
+    f"POST {P}/features",
+    f"PUT {P}/features/{{feature_id}}",
+    f"POST {P}/features/{{feature_id}}/discard",  # removes drafts
     f"POST {P}/tickets",
     f"PUT {P}/tickets/{{ticket_id}}",
     f"DELETE {P}/run/unblock/{{ticket_id}}",
@@ -117,7 +121,7 @@ QUIET_COMMANDS = set(
     "agents,serve,egress-probe,version,init,project validate,project confirm,project delete,"
     "project move-plan,context confirm,context show,"
     "tickets list,tickets show,tickets new,tickets edit,tickets set-status,plan check,plan next,"
-    "feature add,feature list,feature show,feature edit,"
+    "feature add,feature list,feature show,feature edit,feature discard,"
     "plan summary,plan show,plan approve,prompt show,runs list,runs show,run pause,run cancel,"
     "run discard,run follow-ups,run kept,run status,coverage reset,worktrees list,templates list,"
     "templates check,github sync,tracker status,tracker push,secrets set,endpoints test".split(",")
@@ -213,7 +217,7 @@ def test_no_route_starts_anything(daemon: TestClient, marker: Path, mark: str, r
     method, _, path = route.partition(" ")
     ticket = "T02" if path.endswith("/unblock") else "T03" if "/ticket/" in path else "T01"
     body = json.loads(json.dumps(START[route]).replace("MARK", mark.replace("\\", "\\\\")))
-    url = path.format(name="demo", ticket_id=ticket)
+    url = path.format(name="demo", ticket_id=ticket, feature_id="F01")
     answer = daemon.request(method, url, json=body)
     assert (answer.status_code, answer.json()["error"]["code"]) == (409, "not_confirmed")
     assert answer.json()["error"]["message"] == NOT_CONFIRMED

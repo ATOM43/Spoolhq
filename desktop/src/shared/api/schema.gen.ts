@@ -1061,6 +1061,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{name}/features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Features */
+        get: operations["get_features_api_projects__name__features_get"];
+        put?: never;
+        /**
+         * Post Feature
+         * @description Write a brief as a draft on this machine; 422 with everything that is wrong with it.
+         */
+        post: operations["post_feature_api_projects__name__features_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/features/{feature_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Feature
+         * @description The feature, its brief's ETag in the header, and why an action isn't possible now.
+         */
+        get: operations["get_feature_api_projects__name__features__feature_id__get"];
+        /**
+         * Put Feature
+         * @description Change a draft; 409 with the reason when it can't be, and with the present one when it
+         *     changed since.
+         */
+        put: operations["put_feature_api_projects__name__features__feature_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/features/{feature_id}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Plan Feature
+         * @description Draft tickets for this feature alone, like ``plan/generate`` for the whole product.
+         */
+        post: operations["plan_feature_api_projects__name__features__feature_id__plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/features/{feature_id}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Discard Feature
+         * @description Remove its draft brief and all its draft tickets; 409, with nothing changed, when it
+         *     can't be or when ``edited`` aren't the present ones.
+         */
+        post: operations["discard_feature_api_projects__name__features__feature_id__discard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{name}/ui-references": {
         parameters: {
             query?: never;
@@ -2164,6 +2251,11 @@ export interface components {
             /** Truncated */
             truncated: boolean;
         };
+        /** DiscardFeature */
+        DiscardFeature: {
+            /** Edited */
+            edited: string[];
+        };
         /** Discarded */
         Discarded: {
             /** Ticket Id */
@@ -2429,6 +2521,60 @@ export interface components {
             exit_code: number | null;
         };
         /**
+         * FeatureDetailView
+         * @description One feature, also when its brief can't be read: then it has no title, date and text.
+         */
+        FeatureDetailView: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string | null;
+            /** Created */
+            created: string | null;
+            /** Text */
+            text: string | null;
+            /** Errors */
+            errors: string[];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "draft" | "open" | "done";
+            /** Approved */
+            approved: boolean;
+            /** Tickets */
+            tickets: string[];
+            /** Edited */
+            edited: string[];
+            /** Plan Blocked */
+            plan_blocked: string | null;
+            /** Edit Blocked */
+            edit_blocked: string | null;
+            /** Discard Blocked */
+            discard_blocked: string | null;
+        };
+        /** FeatureDiscarded */
+        FeatureDiscarded: {
+            /** Tickets */
+            tickets: string[];
+            /** Edited */
+            edited: string[];
+        };
+        /** FeatureInput */
+        FeatureInput: {
+            /** Title */
+            title: string;
+            /** Text */
+            text: string;
+        };
+        /** FeatureList */
+        FeatureList: {
+            /** Features */
+            features: components["schemas"]["FeatureView"][];
+            /** Invalid */
+            invalid: components["schemas"]["InvalidFeature"][];
+        };
+        /**
          * FeatureTextView
          * @description A feature that ``CONTEXT.md`` has only in part, or not at all (untrusted).
          */
@@ -2437,6 +2583,27 @@ export interface components {
             name: string;
             /** What */
             what: string;
+        };
+        /** FeatureView */
+        FeatureView: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Created
+             * Format: date
+             */
+            created: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "draft" | "open" | "done";
+            /** Approved */
+            approved: boolean;
+            /** Tickets */
+            tickets: string[];
         };
         /** FolderView */
         FolderView: {
@@ -2642,6 +2809,15 @@ export interface components {
             exit_code: number;
             /** Duration S */
             duration_s: number | null;
+        };
+        /** InvalidFeature */
+        InvalidFeature: {
+            /** Id */
+            id: string | null;
+            /** File Name */
+            file_name: string;
+            /** Errors */
+            errors: string[];
         };
         /** InvalidTicketView */
         InvalidTicketView: {
@@ -6342,6 +6518,221 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlanApproved"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_features_api_projects__name__features_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeatureList"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    post_feature_api_projects__name__features_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeatureInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeatureDetailView"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_feature_api_projects__name__features__feature_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+                /** @description Feature id, like F01. */
+                feature_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeatureDetailView"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_feature_api_projects__name__features__feature_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag from the last GET. */
+                "if-match"?: string | null;
+            };
+            path: {
+                /** @description Project name. */
+                name: string;
+                /** @description Feature id, like F01. */
+                feature_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeatureInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeatureDetailView"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    plan_feature_api_projects__name__features__feature_id__plan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+                /** @description Feature id, like F01. */
+                feature_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanStarted"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    discard_feature_api_projects__name__features__feature_id__discard_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+                /** @description Feature id, like F01. */
+                feature_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscardFeature"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeatureDiscarded"];
                 };
             };
             /** @description An error. */

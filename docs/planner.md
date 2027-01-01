@@ -397,10 +397,10 @@ After the first plan a project grows by features. A feature is a **brief**, what
 ```sh
 spool feature add my-app --title "Loan reminders" --file reminders.md   # or the text from stdin
 spool feature plan my-app F01      # the same steps and result as `spool plan generate`
-spool plan approve my-app
+spool plan approve my-app          # or: spool feature discard my-app F01
 ```
 
-The code is `services/planner/features.py` and `services/tickets/briefs.py`; the planning itself is `generate_plan(…, feature="F01")`.
+The code is `services/planner/features.py`, `services/planner/discarding.py` and `services/tickets/briefs.py`; the planning itself is `generate_plan(…, feature="F01")`.
 
 - **The brief is the task.** Its parts, its evidence, its data files and "What the planner understood" come from it alone. `CONTEXT.md` goes into the prompt in a block of its own, `<product>`: what the product is today or was planned to be. It is background, and nothing is planned because it stands there.
 - **The prompt** says: plan only the brief, a small one is one ticket, and use what the code has. The rule about judging the size of the whole project is left out.
@@ -409,7 +409,7 @@ The code is `services/planner/features.py` and `services/tickets/briefs.py`; the
 - **The design run** comes first, as for a whole plan, when `context.ui_spec` is on and the project needs one. The brief is its task, with `CONTEXT.md` beside it. It still writes the whole UI spec (T165 changes that).
 - **It replaces** only this feature's drafts that nobody edited. Everything else stays byte for byte, and a run may go on beside it.
 
-**One plan waits at a time.** While drafts of F01 wait, planning another feature or the whole product is refused: `Approve or discard the drafts of F01 first`. The same holds the other way around (`the drafts of the plan`). Drafts written by hand don't count. Discarding a feature comes with T166; until then, delete its draft files from `tickets/`.
+**One plan waits at a time.** While drafts of F01 wait, planning another feature or the whole product is refused: `Approve or discard the drafts of F01 first`. The same holds the other way around (`the drafts of the plan`). Drafts written by hand don't count. [Discarding](#discarding-a-feature) F01 makes room for another plan.
 
 It is also refused, before an agent starts:
 
@@ -419,6 +419,7 @@ It is also refused, before an agent starts:
 | It [isn't confirmed](#describing-an-existing-project) | `Confirm CONTEXT.md first` |
 | The project has no test command, or neither a ticket nor code | `Generate the first plan from CONTEXT.md` |
 | The feature is approved | `F01 is approved. Describe the change as a new feature` |
+| The planner can't run here | The role's own reason, asked last because that starts its program |
 | In the daemon: planning, drafting or describing is going on, or the plan is being moved | What is going on |
 
 A project that was [described from its code](#describing-an-existing-project) has no whole plan to generate, and plans features.
@@ -426,6 +427,29 @@ A project that was [described from its code](#describing-an-existing-project) ha
 **Approving** takes the brief along. With the plan in the repository it goes into the same commit, `docs: approve T33, T34 for F01`. If the brief changed since the planning, approving is refused: `F01 changed since its plan was made. Plan it again`. That is the problem `feature_changed` in the plan's overview.
 
 **Who gets the brief**: the implementer, the reviewer, the resolver and the writer of acceptance cases, for a ticket with a `feature` ([context](context.md#the-tickets-feature)).
+
+### Discarding a feature
+
+`spool feature discard my-app F01` asks `Discard F01 · Loan reminders and its 3 drafts? 1 was edited by you: T34.` and then removes the brief's draft and every draft ticket of the feature, edited ones too. `--yes` skips the question; without a terminal it is needed.
+
+- **Only drafts on this machine go**: never an approved ticket or a file in the repository, and nothing is committed. `plan.json` goes when it is the plan of this feature, else it stays byte for byte. A ticket run may go on beside it.
+- **Everything goes or nothing does**, under the ticket lock. A backup that can't be removed at the very end stays as a hidden file, which nothing reads.
+- **Edited** is a draft whose hash isn't the one in `plan.json`, or that has none there. Whoever discards names the edited drafts that may be lost. When they aren't the present ones, nothing changes: `The drafts of F01 changed. Look at them again`.
+- **A planner that still works on it** writes nothing: `cannot write the plan; nothing changed: no feature F01 …`. The number may be another feature's by then, and that is refused too.
+- **A brief that can't be read** can be discarded by its id, with its draft tickets. Several files with one id go together, and the question names them. When the repository has another brief with the id, only the draft file and the draft tickets here go.
+
+It is refused, with nothing changed:
+
+| When | Message |
+| --- | --- |
+| A ticket of it is approved, or its brief is in the repository | `F01 is approved and can't be discarded` |
+| A ticket file on this machine can't be read | `tickets/T09-x.md can't be read and may belong to F01. Fix or remove it first` |
+| A file or folder to remove is a link | `features is a link, which SpoolHQ doesn't follow. Remove it first` |
+| A ticket of something else needs a draft | `T40 depends on T34, which belongs to F01. Change T40 first` |
+| In the daemon: the planner runs | `Cancel planning first` |
+| In the daemon: the plan is being moved, or the project deleted | `Nothing can start in 'my-app': the plan is being moved` |
+
+`spool feature show` and `GET …/features/{id}` say what stands in the way of planning, editing and discarding. Each reason is the message of the code that refuses it (`services/runloop/features.py`).
 
 ## Approval
 
@@ -504,7 +528,7 @@ Tickets drafted from a request (Add ticket) don't ask for checks yet; their item
 | `spool plan generate <project> [--template-description FILE]` | [Chooses the stack](#choosing-the-stack) of an empty project and prints it with its reason, a new stack with its dependencies. Runs the [design run](#the-design-run) when one is needed, then the planner (with the stored `TEMPLATE.md` when no file is given) and prints the number of drafts written with their hours, the kept and deleted tickets, the critical path, what the planner understood and any plan problems. Exits 1 with the error if the plan fails. |
 | `spool plan show <project>` | The drafts with their estimates, dependencies and, with a UI, their screens, the total, [what the planner understood](#what-the-planner-understood), and the plan problems (or `none`). |
 | `spool plan approve <project> [--yes]` | Names [files that aren't ready](#files-the-user-has-to-provide) and asks first. Commits the plan's [UI spec](#approving-a-plan-with-a-ui) and new reference images and prints both commits. Puts a chosen template into the repository, or approves a new stack's dependencies for its setup ticket, and prints what it set. Moves every draft to `ready` and writes the generated tickets' acceptance cases, or exits 1 naming every problem. |
-| `spool feature add\|list\|show\|edit\|plan <project> …` | Writes, lists, shows and changes [feature briefs](#planning-one-feature), and plans one. `edit <id> --file <path>` replaces the text; `-` is stdin. |
+| `spool feature add\|list\|show\|edit\|plan\|discard <project> …` | Writes, lists, shows and changes [feature briefs](#planning-one-feature), plans one and [discards](#discarding-a-feature) one. `edit <id>` takes `--title`, `--file <path>` (`-` is stdin) or both. `show` also says what stands in the way. |
 
 They run locally; the daemon is not needed. `generate` uses your logged-in `claude`, like `spool review`.
 
@@ -590,6 +614,5 @@ spool context confirm my-app    # says where it is committed, and asks
 
 - **The mark of a description stays on the machine that made it.** On a teammate's machine the committed text is a confirmed spec like any other, so Generate plan isn't refused there.
 - **A daemon killed in the middle of an approval puts nothing back.** If the template's commit is there but `project.yaml` has no commands, undo the commit or set the commands. With `git.remote`, a commit of images or a template that wasn't pushed yet needs one `git push`.
-- **A feature can't be planned through the API yet**, only with the CLI (T166).
 - **The spec isn't trimmed.** The whole `CONTEXT.md` goes into the prompt; a very large spec costs tokens on every turn.
 - **Ids are not renumbered.** A plan with an id below the next free one is retried, not fixed.

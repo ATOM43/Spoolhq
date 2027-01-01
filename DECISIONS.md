@@ -980,3 +980,10 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 974 · A draft brief fails when the repository has another one with its id · docs/decisions/projects-tickets.md
 975 · A brief that can't be read never stops a ticket · docs/decisions/projects-tickets.md
 976 · Discarding a feature and the features' routes are T166 · docs/decisions/projects-tickets.md
+977 · Discarding takes the edited drafts that the user agreed to lose · docs/decisions/projects-tickets.md
+978 · Discarding reads the ticket files on this machine on their own · docs/decisions/projects-tickets.md
+979 · What stands in the way is the refusal itself · docs/decisions/projects-tickets.md
+980 · An old ETag of a feature is 409, where other files give 412 · docs/decisions/projects-tickets.md
+981 · A feature whose brief can't be read has an answer, with empty fields · docs/decisions/projects-tickets.md
+982 · A planner writes only for the brief it read, by file name · docs/decisions/projects-tickets.md
+983 · A backup that can't be removed doesn't undo a change · docs/decisions/projects-tickets.md
