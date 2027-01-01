@@ -4,7 +4,7 @@ Oct 17, 2026 · @Atom
 
 ## Overview
 
-The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **161 tickets in 6 phases, about 445.5 hours** for one developer.
+The app turns a written task spec into an approved ticket plan, then has one coding agent implement the tickets in dependency order. Each ticket reaches main only after tests and an independent review pass. v1 is **161 tickets in 6 phases, about 446 hours** for one developer.
 
 **What v1 includes**
 
@@ -223,9 +223,9 @@ Each ticket's detail is its own file under `docs/plan/`, linked from its ID; add
 | [T162](docs/plan/T162-spoolhq-brings-graphify.md) | SpoolHQ brings Graphify | 5 Release | T140, T163 | 3 |
 | [T163](docs/plan/T163-open-project-in-the-app.md) | Open project in the app | 5 Release | T140 | 2.5 |
 | [T164](docs/plan/T164-context-md-from-the-code-in-the-app.md) | CONTEXT.md from the code, in the app | 5 Release | T141 | 2.5 |
-| [T165](docs/plan/T165-the-design-run-looks-only-at-a-features-screens.md) | The design run looks only at a feature's screens | 5 Release | T142 | 3 |
+| [T165](docs/plan/T165-the-design-run-looks-only-at-a-features-screens.md) | The design run looks only at a feature's screens | 5 Release | T142 | 3.5 |
 | [T166](docs/plan/T166-discard-a-feature-and-the-features-routes.md) | Discard a feature, and the features' routes | 5 Release | T142 | 2 |
-|  | **Total** |  |  | **445.5** |
+|  | **Total** |  |  | **446** |
 
 Critical path, if tickets ran in parallel: T01 → T02 → T04 → T05 → T06 → T13 → T19 → T20 → T32 → T47 → T82 → T78 → T84 → T79 → T115 → T101 → T102 → T103 → T111 → T121 → T122 → T123 → T125 → T131 → T132 → T133 → T134 → T135 → T136 → T150 → T156 → T137 → T138 → T139 → T159 → T160 → T140 → T163 → T162 → T141 → T164 → T143 → T145 → T146 → T153 → T154 → T26 (135.5 h).
 
