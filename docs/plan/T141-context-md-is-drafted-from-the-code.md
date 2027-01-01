@@ -32,7 +32,7 @@ Built for the daemon, the API and the CLI. That part alone is over the limit of 
 - **The state** is in `services/projects/context_state.py`, with the mark in `description.py`. `spec_text`, `has_spec` and `read_spec` leave an unconfirmed description out, so no prompt has it. Moving the plan doesn't commit one either.
 - **The job** is `services/runloop/describing.py`. A deletion and a move of the plan wait for it.
 
-**Real runs** on 2026-12-31, in clones of this repository. Nothing in a repository changed.
+**Real runs** on 2026-12-31 and 2027-01-01 (the last row), in clones of this repository. Nothing in a repository changed.
 
 | Run | Time | Tokens (weighted) | Features | Result |
 | --- | --- | --- | --- | --- |
@@ -40,7 +40,8 @@ Built for the daemon, the API and the CLI. That part alone is over the limit of 
 | Claude Code, all documentation deleted | 331 s | 861,104 | 39 | Nearly the same features; nothing unconfirmed |
 | Codex, `gpt-6-luna` | 72 s | 29,167 | 8 | Read little. "Move and delete tickets" is wrong; coverage, secrets, dependencies and updates are missing |
 | Claude Code, without documentation, changed prompt | 99 s | not finished | none | Ended at the account's usage limit; the job failed with the reason and the text stayed |
+| The same again, 2027-01-01 | 151 s | 440,891 | 34 | No cut words. Every feature's paths exist and the figures checked were right; some features are merged |
 
-The first two texts were cut in the middle of a word, because 40 features filled the 16,000 characters. Texts are now cut at a sentence and only as far as needed, and the prompt says how much room there is and that every action it names must have been seen in the code. The new cutting was checked on the saved answer of the second run; **the changed prompt has had no complete real run**.
+The first two texts were cut in the middle of a word, because 40 features filled the 16,000 characters. Texts are now cut at a sentence and only as far as needed, and the prompt says how much room there is and that every action it names must have been seen in the code. The last run confirmed both. **Shortening can still drop real details without saying so**: "Plan check, next ticket and progress" lost its sentence about `spool plan next` and `spool plan summary`. Showing that is part of [T164](T164-context-md-from-the-code-in-the-app.md).
 
 Decisions 961–965.
