@@ -20,6 +20,8 @@ logger = logging.getLogger(__name__)
 
 CONTEXT_FILE = "CONTEXT.md"
 TICKETS_DIR = "tickets"
+FEATURES_DIR = "features"
+"""The feature briefs (``services/tickets/briefs.py``)."""
 # The applied template's description, which the planner reads (docs/templates.md).
 TEMPLATE_FILE = "TEMPLATE.md"
 SETUP_NAME = "setup.json"

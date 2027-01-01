@@ -18,7 +18,7 @@ from pathlib import Path
 from spoolhq.services.agents import AgentRunner, Outcome
 from spoolhq.services.agents.runner import EventCallback, RawCallback
 from spoolhq.services.context import ContextError, template_text
-from spoolhq.services.planner import PlannerError, load_existing, read_spec
+from spoolhq.services.planner import PlannerError, feature_task, load_existing, read_spec
 from spoolhq.services.planner.planner import PROMPTS_DIR
 from spoolhq.services.planner.prompt import UI_SPEC_TEMPLATE
 from spoolhq.services.planner.ui_claims import (
@@ -100,6 +100,7 @@ def _inputs(
     files: RepoFiles,
     routes: Sequence[FoundRoute],
     notes: Sequence[Mapping[str, str]],
+    product: str | None = None,
 ) -> str:
     """The hash of what a design run is made from; of the repository's code only the UI
     files and the routes in it count. Without ``notes`` on the images it is as it was before
@@ -110,7 +111,7 @@ def _inputs(
         raise PlannerError(f"cannot read a reference image: {exc}") from exc
     code = [files.ui, [[found.route, found.files] for found in routes]]
     said = [notes] if notes else []
-    parts = [task, description, prompt, images, *code, *said]
+    parts = [task, description, prompt, images, *code, *said, *([product] if product else [])]
     return _sha256(json.dumps(parts).encode("utf-8"))
 
 
@@ -161,10 +162,12 @@ def ensure_ui_spec(
     on_event: EventCallback | None = None,
     on_retry: Callable[[], None] | None = None,
     stack: PlannedStack | None = None,
+    feature: str | None = None,
 ) -> UiSpecStep:
     """The UI spec for ``settings``' plan. ``report`` gets a line when a design run starts
     and one when it ends. With a ``stack`` that approval will apply, its settings and
-    description count instead of the project's. Raises PlannerError for what stops planning
+    description count instead of the project's. With a ``feature`` its brief is the task, and
+    ``CONTEXT.md`` stands beside it. Raises PlannerError for what stops planning
     before an agent starts, the planner's own reasons included, and whatever ``runner.run``
     raises."""
     if stack is not None:
@@ -175,8 +178,10 @@ def ensure_ui_spec(
     workspace = run_data_dir(settings.name, projects_dir)
     path = workspace / UI_SPEC_FILE
     prompts = workspace / PROMPTS_DIR
-    task = read_spec(workspace)
-    load_existing(settings.name, projects_dir=projects_dir)
+    planned = feature_task(settings.name, feature, projects_dir=projects_dir) if feature else None
+    task = planned.brief.task if planned else read_spec(workspace)
+    product = planned.product if planned else None
+    load_existing(settings.name, projects_dir=projects_dir, feature=feature)
     if settings.commands.test is None:
         raise PlannerError(NO_TEST_COMMAND)
     _policy, found = design_policy(settings, home)
@@ -190,7 +195,15 @@ def ensure_ui_spec(
     code_routes = found_routes(settings, files)
     image_notes = described_images(settings, workspace, found.images)
     inputs = _inputs(
-        settings, task, template_description, prompt, found, files, code_routes, image_notes
+        settings,
+        task,
+        template_description,
+        prompt,
+        found,
+        files,
+        code_routes,
+        image_notes,
+        product,
     )
     skipped = skipped_note(settings, found.skipped)
     notes = (skipped,) if skipped else ()
@@ -256,6 +269,7 @@ def ensure_ui_spec(
             on_retry=on_retry,
             previous=previous,
             image_notes=image_notes,
+            product=product,
         )
     except ContextError as exc:
         raise PlannerError(str(exc)) from exc

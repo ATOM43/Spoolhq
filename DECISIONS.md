@@ -971,3 +971,12 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 965 · The app part of T141 is T164 · docs/decisions/projects-tickets.md
 966 · What a shortened description lost is kept in the mark, whole, until it is confirmed · docs/decisions/projects-tickets.md
 967 · The bar doesn't say that no agent sees the user's own text · docs/decisions/projects-tickets.md
+968 · A feature's state comes from its tickets, and a brief is a file with no state · docs/decisions/projects-tickets.md
+969 · One plan waits at a time · docs/decisions/projects-tickets.md
+970 · A changed brief stops the approval, with the digest in `plan.json` · docs/decisions/projects-tickets.md
+971 · A feature's phases start after every kept ticket, edited drafts of the same feature included · docs/decisions/projects-tickets.md
+972 · Finished tickets are one line for the planner, in a whole plan too · docs/decisions/projects-tickets.md
+973 · The brief keeps the tag `<spec>` in the planner's prompt, and `CONTEXT.md` gets `<product>` · docs/decisions/projects-tickets.md
+974 · A draft brief fails when the repository has another one with its id · docs/decisions/projects-tickets.md
+975 · A brief that can't be read never stops a ticket · docs/decisions/projects-tickets.md
+976 · Discarding a feature and the features' routes are T166 · docs/decisions/projects-tickets.md

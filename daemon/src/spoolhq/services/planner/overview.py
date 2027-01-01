@@ -14,6 +14,7 @@ from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.planner.checks import declared_gates, unvalidated_warning
 from spoolhq.services.planner.criteria import criteria_warnings, interface_warnings
 from spoolhq.services.planner.draft_warnings import draft_warnings, not_built, understood
+from spoolhq.services.planner.features import brief_problems
 from spoolhq.services.planner.model import NotBuilt, Understood
 from spoolhq.services.planner.store import (
     PLAN_FILE,
@@ -63,6 +64,8 @@ class PlanOverview:
     """The parts of the task that the draft plan doesn't build."""
     understood: tuple[Understood, ...] = ()
     """How the planner read the task, its own assumptions first."""
+    feature: str | None = None
+    """The feature whose drafts wait for approval; None for a plan of the whole product."""
 
 
 def generated_at(workspace: Path) -> str | None:
@@ -105,6 +108,7 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
     hours = sum((Decimal(str(ticket.meta.estimate_h)) for ticket in counted), Decimal(0))
     problems = plan_problems(listing.tickets, listing.invalid, gates=gates, home=home)
     problems += waiting.setup_problems(listing.tickets) if waiting else []
+    problems += brief_problems(drafts, workspace)
     ui = check_ui(settings, workspace, listing.tickets)
     problems += ui.problems
     if waiting is not None and waiting.problem:
@@ -131,4 +135,5 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
         missing_inputs=missing_inputs(drafts, settings, workspace, template=waiting is not None),
         not_built=not_built(listing.tickets, workspace),
         understood=understood(listing.tickets, workspace),
+        feature=next((t.meta.feature for t in drafts if t.meta.feature), None),
     )

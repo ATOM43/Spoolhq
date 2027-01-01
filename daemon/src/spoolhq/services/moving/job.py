@@ -21,7 +21,7 @@ from spoolhq.services.projects.open_move import OpenMove, digest
 from spoolhq.services.projects.plan import Plan, RepoPlace
 from spoolhq.services.runs import RunLog, RunLogError
 from spoolhq.services.scheduler import SchedulerError
-from spoolhq.services.tickets import TicketError, TicketListing
+from spoolhq.services.tickets import BriefListing, TicketError, TicketListing
 
 logger = logging.getLogger(__name__)
 
@@ -71,10 +71,10 @@ class Job:
         return Plan(self.run_data, place).at(committed)
 
 
-def check_tickets(listing: TicketListing) -> None:
+def check_tickets(listing: TicketListing, briefs: BriefListing) -> None:
     """MoveRefused for a file that can't be read and for a ticket that something works on."""
-    if listing.invalid:
-        raise MoveRefused("\n".join(line for file in listing.invalid for line in file.errors))
+    if invalid := [*listing.invalid, *briefs.invalid]:
+        raise MoveRefused("\n".join(line for file in invalid for line in file.errors))
     for ticket in listing.tickets:
         if why := WAITS.get(ticket.meta.status):
             raise MoveRefused(f"{ticket.id} {why}. Finish or discard it, then move the plan")

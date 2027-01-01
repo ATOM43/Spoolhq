@@ -45,6 +45,7 @@ from spoolhq.services.tickets import (
     LOCAL_FIELDS,
     Ticket,
     TicketState,
+    briefs_of,
     check_approved,
     list_tickets,
     read_states,
@@ -74,7 +75,7 @@ def look(job: Job) -> Found:
     """What would move. Raises when something can't be read or is being worked on."""
     project = load_project(job.name, projects_dir=job.projects_dir)
     listing = list_tickets(job.name, projects_dir=job.projects_dir)
-    check_tickets(listing)
+    check_tickets(listing, briefs_of(Plan(job.run_data)))
     read_states(job.run_data)
     files = to_commit(job.name, job.run_data)
     local, shared = cut_settings((read_own(job.run_data, FILE_NAME) or b"").decode("utf-8"))

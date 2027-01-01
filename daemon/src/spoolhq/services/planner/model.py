@@ -126,6 +126,8 @@ class PlannedTicket(BaseModel):
     them and ``ui_shell``."""
     ui_shell: bool = False
     """The ticket builds or changes the app's shell."""
+    feature: Any = None
+    """Ignored: only code says what feature a ticket is for."""
 
     @field_validator("id")
     @classmethod

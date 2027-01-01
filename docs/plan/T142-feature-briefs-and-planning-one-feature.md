@@ -22,11 +22,36 @@ Planning means the whole product today: it reads `CONTEXT.md`, replaces every dr
 
 Done when:
 
-- [ ] A brief becomes draft tickets while another ticket runs
-- [ ] Approved, finished and edited tickets stay untouched
-- [ ] Every part of the brief has a check or a reason
-- [ ] A small brief gives one ticket, shown by a real run
-- [ ] Brief and tickets go into the repository with one commit, and a clone shows the feature and its state
-- [ ] Implementer and reviewer get the brief
-- [ ] Finished tickets cost the planner one line each
-- [ ] `just lint` and `just test` pass locally, and the work is pushed
+- [x] A brief becomes draft tickets while another ticket runs
+- [x] Approved, finished and edited tickets stay untouched
+- [x] Every part of the brief has a check or a reason
+- [x] A small brief gives one ticket, shown by a real run
+- [x] Brief and tickets go into the repository with one commit, and a clone shows the feature and its state
+- [x] Implementer and reviewer get the brief
+- [x] Finished tickets cost the planner one line each
+- [x] `just lint` and `just test` pass locally, and the work is pushed
+
+## Progress
+
+- **Briefs** are `services/tickets/briefs.py`: the file's format, which of two files with one id counts, the next id and the state. `services/projects/committed.py` and `plan.py` read `features/`, and a move of the plan takes the approved ones along.
+- **A feature** is `services/planner/features.py`: add, edit and list, when it can't be planned, and whether its brief changed since. `generate_plan(…, feature=)` and `PlanJobs.start(…, feature=)` plan it; `spool feature` is `cli/feature.py`.
+- **Agents**: `<feature>` in the prompts of the implementer, reviewer, resolver and the writer of acceptance cases, only for a ticket with a feature.
+- `render.py` and `planning.py` were near 500 lines; the context's slots moved to `services/context/slots.py` and the plan run's record to `services/runloop/plan_record.py`.
+- **Left out because of the size**: discarding and the routes, now [T166](T166-discard-a-feature-and-the-features-routes.md). What is here has 1,226 added and 245 deleted lines without tests, docs and generated files; about 150 of each were only moved.
+
+**The planner's prompt** for a whole plan with 30 finished tickets of this repository's usual length: 58,127 characters before, 18,137 now. Without any ticket it is 16,530, as before.
+
+**Real runs** on 2027-01-01 with Claude Code, `claude-opus-5-6`, in a clone of this repository at `c5e7076` with a short `CONTEXT.md`. Nothing was approved and nothing in the clone changed.
+
+| Brief | Time | Tokens (weighted) | Result |
+| --- | --- | --- | --- |
+| Sort the projects on Home, remembered on this computer | 34 s | 55,131 | 1 ticket, 2 h, 9 items |
+| Archive a project, and bring it back | 86 s | 214,843 | 1 ticket, 8 h, 16 items |
+
+Both needed one answer, had no warning and planned nothing from `CONTEXT.md`. The reserve wasn't needed. What could be better:
+
+- The second ticket is at both limits (8 hours, 16 items) and touches the daemon, the API and the app. Its estimate of 480 lines looks low.
+- It gives archiving no command, although the CLI starts runs. The list of assumptions says so, where the user can correct it.
+- A brief of one paragraph is one part, so "every part has a check" says little about its single sentences. A brief with a list is checked point by point.
+
+Decisions 968–976.

@@ -9230,6 +9230,17 @@
             "type": "array",
             "title": "Understood"
           },
+          "feature": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feature"
+          },
           "stack": {
             "anyOf": [
               {
@@ -9272,6 +9283,7 @@
           "missing_inputs",
           "not_built",
           "understood",
+          "feature",
           "stack",
           "ui_commit",
           "run"
@@ -11706,6 +11718,17 @@
             "type": "boolean",
             "title": "Ui Shell",
             "default": false
+          },
+          "feature": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feature"
           }
         },
         "additionalProperties": false,

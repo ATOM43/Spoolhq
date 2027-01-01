@@ -137,6 +137,14 @@ def _unmatched(
     return {ticket_id: globs for ticket_id, globs in found.items() if globs}
 
 
+def _after_kept(planned: Sequence[PlannedTicket], kept: Sequence[Ticket]) -> list[PlannedTicket]:
+    """The tickets in the phases after the highest kept one: the plan's own stages count from
+    there, whatever number it began with."""
+    first = min(ticket.phase for ticket in planned)
+    start = max((ticket.meta.phase for ticket in kept), default=-1) + 1
+    return [t.model_copy(update={"phase": start + t.phase - first}) for t in planned]
+
+
 def check_plan(
     output: PlanOutput,
     existing: Existing,
@@ -150,6 +158,7 @@ def check_plan(
     files: Sequence[str] | None = None,
     commands: Iterable[str] | None = None,
     task: Task | None = None,
+    feature: str | None = None,
 ) -> CheckedPlan:
     """Check ``output`` against the tickets that exist; raises InvalidPlan listing every
     problem but the items' checks, which ``rejected`` lists for a project with ``gates``.
@@ -159,7 +168,8 @@ def check_plan(
     ticket that does it already. The tickets' screens are checked against ``ui_spec``, and
     their ``allow_deletions`` against ``files``, None when those aren't known. ``commands`` are
     the project's declared ones, for the items that name one (None: not checked). The plan is
-    compared with ``task`` when it is given."""
+    compared with ``task`` when it is given. The tickets of a ``feature`` say so, and come in
+    phases after every kept ticket's."""
     errors = _id_errors(output, existing)
     drafts: dict[str, str] = {}
     tickets: list[Ticket] = []
@@ -169,6 +179,8 @@ def check_plan(
         ordered, existing.kept, ui_spec, setup if kept_setup is None else None
     )
     ordered = list(assigned.tickets)
+    if feature is not None:
+        ordered = _after_kept(ordered, existing.kept)
     unmatched = _unmatched(ordered, files) if files is not None else {}
     asked = [uncovered_error(assigned.uncovered)] if assigned.uncovered else []
     asked += [
@@ -192,7 +204,7 @@ def check_plan(
         scope = (*ordered[0].scope, *setup_scope(new_stack))
         ordered[0] = ordered[0].model_copy(update={"scope": scope})
     for planned in ordered:
-        name, text = draft_file_name(planned), render_draft(planned, test_command)
+        name, text = draft_file_name(planned), render_draft(planned, test_command, feature)
         try:
             tickets.append(parse_ticket(text, name))
         except TicketValidationError as exc:

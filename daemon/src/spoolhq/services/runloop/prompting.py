@@ -25,7 +25,7 @@ from spoolhq.services.context import (
 )
 from spoolhq.services.gates import CaseError, case_path, excerpt_summary, fit_excerpts, redact
 from spoolhq.services.git import conflict_files, hides_plan, run_git
-from spoolhq.services.projects import Project, spec_text
+from spoolhq.services.projects import Project, plan_in, spec_text
 from spoolhq.services.runloop.acceptance import worktree_cases
 from spoolhq.services.runloop.artifacts import item_result
 from spoolhq.services.runloop.commands import agent_commands
@@ -46,7 +46,7 @@ from spoolhq.services.runs import (
     RunLog,
     attempt_files,
 )
-from spoolhq.services.tickets import list_tickets
+from spoolhq.services.tickets import brief_text, list_tickets
 
 PROMPTS_DIR = "prompts"
 NOTE_CHARS = 400
@@ -327,6 +327,7 @@ def implementer_prompt(ctx: RunContext, attempt: Attempt, *, network: bool) -> s
         ),
         # A blank or starter CONTEXT.md is no spec: its section is left out.
         spec=spec_text(ctx.project.name, projects_dir=ctx.projects_dir),
+        feature=brief_text(plan_in(ctx.workspace), meta.feature),
         repo_docs=read_repo_docs(repo, ctx.project.context.decisions_lines, ctx.notes_home),
         commands=ctx.project.commands.for_implementer(network=network),
         offline=not network,

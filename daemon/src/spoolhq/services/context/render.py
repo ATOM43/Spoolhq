@@ -30,21 +30,11 @@ from jinja2.sandbox import SandboxedEnvironment
 from spoolhq.core.agent_policy import READ_ONLY_GIT
 from spoolhq.core.prompt_text import escape_closing_tag
 from spoolhq.services.context.budget import (
-    CLAUDE_MD_CAP,
     COMMAND_OUTPUT_MAX,
-    DECISIONS_CAP,
     GATE_EXCERPT_MAX,
     MIN_CONTEXT_ROOM,
-    PROGRESS_CAP,
-    Trimmed,
     cap_excerpt,
     cap_spec,
-    keep_connected,
-    keep_head,
-    keep_newest_entries,
-    newest_entries,
-    newest_lines,
-    select_spec,
     words,
 )
 from spoolhq.services.context.errors import ContextBudgetError, PromptTemplateError
@@ -55,8 +45,8 @@ from spoolhq.services.context.model import (
     ProductNote,
     RenderedPrompt,
 )
+from spoolhq.services.context.slots import context_slots, slot_sources
 from spoolhq.services.context.ui import ui_block
-from spoolhq.services.notes import ROOT
 
 PACKAGE = "spoolhq.services.context"
 TEMPLATE_DIR = "prompts"
@@ -187,13 +177,14 @@ def _template_line(exc: BaseException, filename: str) -> int | None:
     return line
 
 
-def spec_block(spec: str | None, ticket: str) -> dict[str, str | None] | None:
+def spec_block(spec: str | None, ticket: str, tag: str = "spec") -> dict[str, str | None] | None:
     """The ``spec`` variable of the reviewer's and the resolver's prompts: its text for
-    ``ticket``, capped and escaped, and a note when it was cut. None without a spec."""
+    ``ticket``, capped and escaped, and a note when it was cut. None without a spec. With the
+    ``tag`` "feature", the brief of the ticket's feature in the same way."""
     if spec is None:
         return None
     kept = cap_spec(spec, ticket)
-    return {"text": escape_closing_tag(kept.text, "spec"), "note": kept.note}
+    return {"text": escape_closing_tag(kept.text, tag), "note": kept.note}
 
 
 def render_template(
@@ -317,51 +308,6 @@ def _previous_vars(previous: PreviousAttempt | None) -> dict[str, Any] | None:
     }
 
 
-_Trimmer = Callable[[str, int, set[str]], Trimmed]
-
-
-def _decisions_trimmer(text: str, room: int, _: set[str]) -> Trimmed:
-    return keep_newest_entries(text, room, cap=DECISIONS_CAP)
-
-
-def _slots(inputs: ContextInputs) -> tuple[tuple[str, str, _Trimmer], ...]:
-    """(variable and tag name, label in cut notes, trimmer) in the order they are filled;
-    the code map comes last, within ``code_map_chars``."""
-    home, cap = inputs.repo_docs.home, inputs.code_map_chars
-    own: list[tuple[str, str, _Trimmer]] = []
-    if home.own:
-        own = [("repo_decisions", ROOT.decisions, _decisions_trimmer)]
-    return (
-        ("claude_md", "CLAUDE.md", lambda text, room, _: keep_head(text, room, cap=CLAUDE_MD_CAP)),
-        ("spec", "CONTEXT.md", lambda text, room, ws: select_spec(text, room, ticket_words=ws)),
-        (
-            "progress_log",
-            home.progress,
-            lambda text, room, _: keep_newest_entries(text, room, cap=PROGRESS_CAP),
-        ),
-        ("decisions", home.decisions, _decisions_trimmer),
-        *own,
-        ("code_map", "code map", lambda text, room, _: keep_connected(text, room, cap=cap)),
-    )
-
-
-def _slot_sources(inputs: ContextInputs) -> dict[str, str | None]:
-    docs = inputs.repo_docs
-    progress, decisions, repo = docs.progress_md, docs.decisions_md, docs.repo_decisions_md
-    return {
-        "claude_md": docs.claude_md,
-        "spec": inputs.spec,
-        "progress_log": newest_entries(progress, inputs.progress_entries) if progress else progress,
-        "decisions": (
-            newest_lines(decisions, inputs.decisions_lines)
-            if decisions and not docs.decisions_selected
-            else decisions
-        ),
-        "repo_decisions": newest_lines(repo, inputs.decisions_lines) if repo else repo,
-        "code_map": inputs.code_map if inputs.code_map_chars else None,
-    }
-
-
 def build_implementer_prompt(
     inputs: ContextInputs, *, override_dir: Path | None = None
 ) -> RenderedPrompt:
@@ -373,7 +319,7 @@ def build_implementer_prompt(
     PromptTemplateError for a broken override.
     """
     template = PromptTemplate(IMPLEMENTER_TEMPLATE, override_dir=override_dir)
-    slots = _slots(inputs)
+    slots = context_slots(inputs)
     variables: dict[str, Any] = {
         "ticket": _ticket_vars(inputs),
         "ui_spec": ui_block(inputs.ui, ()),
@@ -454,7 +400,7 @@ def build_implementer_prompt(
             cuts.append(f"UI spec: {note}")
 
     ticket_words = words(f"{inputs.ticket.title}\n{inputs.ticket.body}")
-    sources = _slot_sources(inputs)
+    sources = slot_sources(inputs)
     for name, label, trim in slots:
         raw = sources[name]
         prefix = f"{label}: "

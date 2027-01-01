@@ -67,12 +67,13 @@ A project is one workspace folder plus the git repository it works on. Workspace
   UI.md          # the plan's UI spec, written before the planner runs; approval commits it to docs/ui
   TEMPLATE.md    # the applied template's description (spool init --template only)
   tickets/       # one markdown file per ticket: <id>-<slug>.md
+  features/      # one brief per feature: F01-<slug>.md
   runs/          # one folder per attempt: runs/<ticket>/<NNN>/ (transcript, gates, diff, review)
   .spoolhq/
     state.db     # run log: runs, attempts, append-only events (SQLite)
 ```
 
-**The plan and the run data are two questions.** The plan is `project.yaml`, `CONTEXT.md` and `tickets/`; everything else in the folder is run data, which only this machine needs. Code asks `services/projects` for one of them: `run_data_dir(name, projects_dir)`, or `open_plan` / `plan_in` for a `Plan`, which hands out the settings, the spec and the tickets' texts and says where they are. Only `services/tickets` opens ticket files. `scripts/check_plan_access.py`, run by `just lint`, keeps it so.
+**The plan and the run data are two questions.** The plan is `project.yaml`, `CONTEXT.md`, `tickets/` and `features/`; everything else in the folder is run data, which only this machine needs. Code asks `services/projects` for one of them: `run_data_dir(name, projects_dir)`, or `open_plan` / `plan_in` for a `Plan`, which hands out the settings, the spec and the tickets' texts and says where they are. Only `services/tickets` opens ticket files. `scripts/check_plan_access.py`, run by `just lint`, keeps it so.
 
 A plan usually lies in the workspace, as above. With `plan: repository` (see [project-yaml.md](project-yaml.md#a-plan-in-the-repository-two-files)) the shared settings, the spec and the approved tickets are read from `.spoolhq/` in the last commit of the default branch (`services/projects/committed.py`): one git call finds the commit, and what was read is cached per commit. Which of those tickets are done comes from the repository's tags and progress notes, with one more git call; any other status is in the workspace, in `.spoolhq/ticket-state.json`; `list_tickets`, `load_ticket` and `save_ticket` put the two together, so no other code knows where the plan is.
 

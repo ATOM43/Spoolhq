@@ -101,7 +101,7 @@ QUIET = {
     "POST /api/settings/endpoints/test",
     "POST /api/shutdown",
 }
-RUNS_ITSELF = ("gates run demo", "review demo T01", "plan generate demo")
+RUNS_ITSELF = ("gates run demo", "review demo T01", "plan generate demo", "feature plan demo F01")
 THROUGH_THE_DAEMON = (
     "run next demo",
     "run all demo",
@@ -117,6 +117,7 @@ QUIET_COMMANDS = set(
     "agents,serve,egress-probe,version,init,project validate,project confirm,project delete,"
     "project move-plan,context confirm,context show,"
     "tickets list,tickets show,tickets new,tickets edit,tickets set-status,plan check,plan next,"
+    "feature add,feature list,feature show,feature edit,"
     "plan summary,plan show,plan approve,prompt show,runs list,runs show,run pause,run cancel,"
     "run discard,run follow-ups,run kept,run status,coverage reset,worktrees list,templates list,"
     "templates check,github sync,tracker status,tracker push,secrets set,endpoints test".split(",")

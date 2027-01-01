@@ -3026,6 +3026,8 @@ export interface components {
             not_built: components["schemas"]["NotBuiltPart"][];
             /** Understood */
             understood: components["schemas"]["UnderstoodEntry"][];
+            /** Feature */
+            feature: string | null;
             stack: components["schemas"]["PlanStackView"] | null;
             ui_commit: components["schemas"]["PlanUiCommit"] | null;
             run: components["schemas"]["PlanRunView"] | null;
@@ -3789,6 +3791,8 @@ export interface components {
              * @default false
              */
             ui_shell: boolean;
+            /** Feature */
+            feature?: string | null;
         };
         /** TicketUpdate */
         TicketUpdate: {

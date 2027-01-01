@@ -231,6 +231,7 @@ The list is `SHARED_KEYS` and `LOCAL_KEYS` in `services/projects/model.py`; a te
 - The spec is a draft in the workspace's `CONTEXT.md` until the first approval commits it. After that, saving it is one commit, `docs: edit the spec`.
 - `TEMPLATE.md` and `setup.json` are read from `.spoolhq/` too, under the same rules. A damaged one stops only what needs it: a damaged `setup.json` gives no ticket special rules.
 - How a change is committed, and what refuses it, is in [Changing the plan](#changing-the-plan).
+- Approved [feature briefs](ticket-format.md#feature-briefs) are read from `.spoolhq/features/` under the same rules; a damaged one fails only itself.
 - Approved tickets come from the same commit, their status from this machine ([ticket format](ticket-format.md#a-plan-in-the-repository)).
 
 ### Confirming the commands
@@ -257,7 +258,7 @@ Every change to `.spoolhq/` goes through one function, `change_plan` in `service
 - **Checked first.** The commit is read back before the branch moves: the limits, UTF-8, the settings and every changed ticket. A plan that SpoolHQ couldn't load is never committed: `SpoolHQ couldn't read the changed plan again: .spoolhq/: has 2,001 files, at most 2,000`.
 - **Nobody's change is lost.** The change is worked out again for every new state of the branch. If someone else changed the same file since you opened it: `.spoolhq/tickets/T04-x.md was changed in the repository meanwhile; reload it`. A change to another file is no problem.
 - **All or nothing.** Uncommitted changes in the checkout, a protected branch, a failed push and a branch that moved three times are refused with git's or SpoolHQ's message, and files, index, commits, drafts and state stay as they were. Without a change there is no commit.
-- **The message** is one of `docs: approve T04 to T09`, `docs: edit T04`, `docs: edit the spec` and `docs: edit the shared settings`. It never holds text from a ticket, the spec or a setting.
+- **The message** is one of `docs: approve T04 to T09`, `docs: approve T04 to T09 for F01`, `docs: edit T04`, `docs: edit the spec` and `docs: edit the shared settings`. It never holds text from a ticket, the spec or a setting.
 
 Agents [can't change the folder](run-loop.md#the-plan-in-the-repository), in any project.
 
@@ -270,7 +271,7 @@ There are two ways, and both do the same:
 
 Each shows the files, says what the commit does and who can read it, and asks. If it can't be done now, it says why.
 
-- **Into the repository** is one commit, `docs: move SpoolHQ's plan into the repository`: the approved tickets without their status and tracker reference, the spec unless it is the starter text, the shared settings, `TEMPLATE.md` and `setup.json`. Drafts, a starter spec and every local setting stay on this machine; so does a comment that holds a local setting, like `# agents:`. Your commands stay confirmed.
+- **Into the repository** is one commit, `docs: move SpoolHQ's plan into the repository`: the approved tickets without their status and tracker reference, the briefs of approved features, the spec unless it is the starter text, the shared settings, `TEMPLATE.md` and `setup.json`. Drafts, a starter spec and every local setting stay on this machine; so does a comment that holds a local setting, like `# agents:`. Your commands stay confirmed.
 - **Done tickets keep their proof.** One without a tag or a note in the branch's history gets its tag, if the run log knows its commit, or a progress note: "Finished before the plan moved into the repository on 2027-01-02".
 - **Back to the machine** is one commit, `docs: move SpoolHQ's plan out of the repository`, that removes everything in `.spoolhq/`. Status and tracker references go back into the tickets.
 - **It is refused**, with nothing changed and what to do about it, while a run, planning or drafting is going on, when a ticket is `running` or `awaiting_approval`, when a file of the plan can't be read, when the checkout isn't clean, when the remote can't be reached or refuses the push, when the repository already has a `.spoolhq/`, and when your own draft of the spec would be overwritten. Nothing starts in the project while the plan moves.

@@ -97,6 +97,9 @@ class DraftJobs:
         self._clock = clock
         self._lock = threading.Lock()
         self._jobs: dict[str, tuple[DraftJob, threading.Event, threading.Thread]] = {}
+        plans.others.append(
+            lambda p: f"tickets are being drafted for '{p}'" if self.drafting(p) else None
+        )
 
     def start(self, project: str, request: str) -> DraftJob:
         """Start drafting tickets for ``request``; RunLoopError with the reason if it can't."""

@@ -125,6 +125,7 @@ def test_plan_summary_none_draft_and_approved(
     assert get_plan(plan_client, token) == {
         "state": "none",
         "generated_at": None,
+        "feature": None,
         "ticket_count": 0,
         "total_h": 0.0,
         "problems": [],

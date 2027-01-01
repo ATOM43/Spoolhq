@@ -11,6 +11,7 @@ from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.planner.approval_commit import approve_in_repository, finish_approval
 from spoolhq.services.planner.checks import declared_gates
 from spoolhq.services.planner.criteria import ticket_unanchored
+from spoolhq.services.planner.features import brief_problems
 from spoolhq.services.planner.model import PlanInvalid, PlannerError
 from spoolhq.services.planner.store import plan_problems, waiting_stack
 from spoolhq.services.planner.ui_commit import COMMITTED, check_ui, commit_ui
@@ -73,6 +74,7 @@ def _approve(
     gates, home = declared_gates(settings), notes_home(FolderFiles(settings.repo_path))
     problems = plan_problems(listing.tickets, listing.invalid, gates=gates, home=home)
     problems += waiting.setup_problems(listing.tickets) if waiting else []
+    problems += brief_problems(listing.tickets, workspace)
     ui = check_ui(settings, workspace, listing.tickets)
     problems += ui.problems
     if problems:

@@ -23,6 +23,7 @@ from spoolhq.services.projects.context_state import (
     confirm_context,
     context_state,
     context_status,
+    has_code,
     keep_description,
     text_now,
 )
@@ -46,6 +47,7 @@ from spoolhq.services.projects.files import (
     write_if_match,
 )
 from spoolhq.services.projects.folders import (
+    FEATURES_DIR,
     TICKETS_DIR,
     hide_workspace,
     is_name_taken,
@@ -96,6 +98,7 @@ __all__ = [
     "confirm_context",
     "context_state",
     "context_status",
+    "has_code",
     "keep_description",
     "text_now",
     "EditConflict",
@@ -128,6 +131,7 @@ __all__ = [
     "RoleSettings",
     "ProjectError",
     "ProjectValidationError",
+    "FEATURES_DIR",
     "TICKETS_DIR",
     "TemplateInfo",
     "Tracker",

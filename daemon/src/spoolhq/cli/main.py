@@ -23,6 +23,7 @@ from spoolhq.cli.common import settings as _settings
 from spoolhq.cli.context import context_app
 from spoolhq.cli.coverage import coverage_app
 from spoolhq.cli.endpoints import endpoints_app
+from spoolhq.cli.feature import feature_app
 from spoolhq.cli.gates import gates_app
 from spoolhq.cli.github import github_app, secrets_app
 from spoolhq.cli.plan import plan_app
@@ -71,6 +72,7 @@ app = typer.Typer(
 app.add_typer(project_app)
 app.add_typer(tickets_app)
 app.add_typer(plan_app)
+app.add_typer(feature_app)
 app.add_typer(context_app)
 app.add_typer(prompt_app)
 app.add_typer(gates_app)

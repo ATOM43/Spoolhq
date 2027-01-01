@@ -22,11 +22,14 @@ from spoolhq.services.planner import (
     PlannerError,
     PlanResult,
     approve_plan,
+    brief_problems,
     check_problems,
     check_ui,
     declared_gates,
     draft_warnings,
+    feature_task,
     generate_plan,
+    load_existing,
     one_line,
     plan_overview,
     unvalidated_warning,
@@ -202,6 +205,7 @@ def _problem_lines(project: str, listing: TicketListing) -> list[str]:
     workspace = run_data_dir(project, projects_dir)
     ui = check_ui(loaded, workspace, listing.tickets)
     problems += [problem.message for problem in ui.problems]
+    problems += [problem.message for problem in brief_problems(listing.tickets, workspace)]
     warnings = (
         *unvalidated_warning(listing.tickets),
         *ui.warnings,
@@ -218,7 +222,8 @@ UNDERSTOOD = {"assumed": "Assumed", "stated": "Stated in the task"}
 
 def _understood(project: str) -> list[str]:
     """How the planner read the task, its own assumptions first."""
-    found = plan_overview(project, projects_dir=settings().projects_dir).understood
+    plan = plan_overview(project, projects_dir=settings().projects_dir)
+    found = plan.understood
     if not found:
         return []
     lines = ["What the planner understood:"]
@@ -228,7 +233,11 @@ def _understood(project: str) -> list[str]:
         for entry in entries:
             about = "; ".join(f"{part}: {text}" for part, text in entry.parts.items())
             lines.append(f"    {entry.text} ({about})")
-    return [*lines, f"  Something wrong? Correct the task and run: spool plan generate {project}"]
+    again = "Correct the task and run: spool plan generate"
+    if plan.feature:
+        again = f"Correct the brief of {plan.feature} and run: spool feature plan"
+    target = f"{project} {plan.feature}" if plan.feature else project
+    return [*lines, f"  Something wrong? {again} {target}"]
 
 
 WHY_NOT_BUILT = {"person": "only a person can do it", "out_of_scope": "out of scope"}
@@ -296,16 +305,26 @@ def generate_command(
     writes the UI spec (UI.md) first, unless context.ui_spec is false. In a project with
     no code and no commands, a template or a new stack is chosen before that; approving
     applies it."""
-    projects_dir = settings().projects_dir
     description = None
     if template_description is not None:
         try:
             description = template_description.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             fail(f"error: cannot read {template_description}: {exc}")
+    generate(project, description)
+
+
+def generate(project: str, description: str | None = None, feature: str | None = None) -> None:
+    """Plan the whole product, or one feature, and show the steps and the result."""
+    projects_dir = settings().projects_dir
     try:
-        check_plannable(project, projects_dir=projects_dir)
-    except ProjectError as exc:
+        if feature is None:
+            check_plannable(project, projects_dir=projects_dir)
+        else:
+            settings_to_run(project, projects_dir=projects_dir)
+            feature_task(project, feature, projects_dir=projects_dir)
+        load_existing(project, projects_dir=projects_dir, feature=feature)
+    except (PlannerError, ProjectError) as exc:
         fail(f"error: {exc}")
     typer.echo("planning… (this can take a few minutes)", err=True)
     runner = make_runner(project)
@@ -332,6 +351,7 @@ def generate_command(
             cancel=threading.Event(),
             report=lambda line: typer.echo(line, err=True),
             stack=stack,
+            feature=feature,
         )
         if step.error is not None:
             fail(f"error: {step.error}")
@@ -349,6 +369,7 @@ def generate_command(
             cancel=threading.Event(),
             ui_spec=step.text,
             stack=stack,
+            feature=feature,
         )
     except (PlannerError, ProjectError, BackendUnavailableError) as exc:
         fail(f"error: {exc}")
@@ -389,7 +410,8 @@ def show_command(project: ProjectArg) -> None:
         for line in table(rows):
             typer.echo(line)
         total = sum(t.meta.estimate_h for t in drafts)
-        typer.echo(f"\n{len(drafts)} drafts, {hours(total)}")
+        named = ", ".join(sorted({t.meta.feature for t in drafts if t.meta.feature}))
+        typer.echo(f"\n{len(drafts)} drafts{f' for {named}' if named else ''}, {hours(total)}")
     else:
         typer.echo("no draft tickets")
     for line in [*_understood(project), "problems:", *_problem_lines(project, listing)]:

@@ -1,0 +1,164 @@
+"""One feature of a project: its brief, its state and its drafts, and whether it can be
+planned. ``generate_plan`` plans it, ``approve_plan`` approves it. See ``docs/planner.md``."""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+from spoolhq.services.planner.model import PlannerError
+from spoolhq.services.planner.store import recorded_feature
+from spoolhq.services.projects import (
+    ProjectError,
+    context_state,
+    has_code,
+    load_project,
+    plan_in,
+    spec_text,
+)
+from spoolhq.services.projects.yaml_io import write_atomic
+from spoolhq.services.scheduler import PlanProblem, ticket_files_lock
+from spoolhq.services.tickets import (
+    Brief,
+    FeatureState,
+    InvalidTicket,
+    Ticket,
+    TicketError,
+    briefs_of,
+    feature_state,
+    find_brief,
+    list_tickets,
+    new_brief,
+    next_feature_id,
+    project_run_data,
+)
+
+APPROVED = "{} is approved. Describe the change as a new feature"
+CHANGED = "{} changed since its plan was made. Plan it again"
+DESCRIBE_FIRST = "Describe the project first: one sentence in CONTEXT.md is enough"
+CONFIRM_FIRST = "Confirm CONTEXT.md first"
+PLAN_FIRST = "Generate the first plan from CONTEXT.md"
+
+
+@dataclass(frozen=True)
+class Feature:
+    brief: Brief
+    state: FeatureState
+    tickets: tuple[str, ...]
+
+    @property
+    def approved(self) -> bool:
+        return self.brief.committed or self.state != "draft"
+
+
+@dataclass(frozen=True)
+class FeatureListing:
+    features: list[Feature]
+    invalid: list[InvalidTicket]
+    """The briefs that can't be read."""
+
+
+def _feature(brief: Brief, tickets: Sequence[Ticket]) -> Feature:
+    own = [ticket for ticket in tickets if ticket.meta.feature == brief.id]
+    return Feature(brief, feature_state(brief.id, own), tuple(ticket.id for ticket in own))
+
+
+def list_features(project: str, *, projects_dir: Path) -> FeatureListing:
+    """Every feature, by number. Raises TicketError when the plan can't be read."""
+    run_data = project_run_data(project, projects_dir=projects_dir)
+    found = briefs_of(plan_in(run_data))
+    tickets = list_tickets(project, projects_dir=projects_dir).tickets
+    return FeatureListing([_feature(brief, tickets) for brief in found.briefs], found.invalid)
+
+
+def get_feature(project: str, feature_id: str, *, projects_dir: Path) -> Feature:
+    """Raises TicketError for an unknown feature and for a brief that can't be read."""
+    run_data = project_run_data(project, projects_dir=projects_dir)
+    brief = find_brief(plan_in(run_data), feature_id)
+    return _feature(brief, list_tickets(project, projects_dir=projects_dir).tickets)
+
+
+def _write(run_data: Path, brief: Brief) -> None:
+    path = run_data / brief.path
+    path.parent.mkdir(exist_ok=True)
+    write_atomic(path, brief.source.decode("utf-8"))
+
+
+def add_feature(
+    project: str, title: str, text: str, *, projects_dir: Path, today: date | None = None
+) -> Brief:
+    """Write a new brief as a draft on this machine. TicketValidationError names what is wrong
+    with the title or the text."""
+    run_data = project_run_data(project, projects_dir=projects_dir)
+    with ticket_files_lock(run_data):
+        tickets = list_tickets(project, projects_dir=projects_dir).tickets
+        feature_id = next_feature_id(plan_in(run_data), tickets)
+        brief = new_brief(feature_id, title, text, today or date.today())
+        _write(run_data, brief)
+    return brief
+
+
+def edit_feature(project: str, feature_id: str, text: str, *, projects_dir: Path) -> Brief:
+    """Change a draft's text; TicketError once it is approved."""
+    run_data = project_run_data(project, projects_dir=projects_dir)
+    with ticket_files_lock(run_data):
+        feature = get_feature(project, feature_id, projects_dir=projects_dir)
+        old = feature.brief
+        if feature.approved:
+            raise TicketError(APPROVED.format(feature_id))
+        brief = new_brief(old.id, old.title, text, old.created, old.file_name)
+        _write(run_data, brief)
+    return brief
+
+
+def brief_problems(tickets: Sequence[Ticket], run_data: Path) -> list[PlanProblem]:
+    """One for each feature of the draft ``tickets`` whose brief isn't as it was planned."""
+    plan, planned = plan_in(run_data), recorded_feature(run_data)
+    drafts = [t for t in tickets if t.meta.status == "draft" and t.meta.feature]
+    problems = []
+    for feature_id in sorted({t.meta.feature for t in drafts if t.meta.feature}):
+        try:
+            brief = find_brief(plan, feature_id)
+            message = CHANGED.format(feature_id)
+            if planned == (brief.id, brief.digest):
+                continue
+        except TicketError as exc:
+            message = str(exc)
+        ids = tuple(t.id for t in drafts if t.meta.feature == feature_id)
+        problems.append(PlanProblem("feature_changed", ids, message))
+    return problems
+
+
+# Planning ---------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class FeatureTask:
+    """What a plan for one feature is made from."""
+
+    brief: Brief
+    product: str
+    """``CONTEXT.md``: background, never a task."""
+
+
+def feature_task(project: str, feature_id: str, *, projects_dir: Path) -> FeatureTask:
+    """The feature to plan. Raises PlannerError with the reason when it can't be planned now;
+    ``load_existing`` refuses it while another plan waits."""
+    try:
+        feature = get_feature(project, feature_id, projects_dir=projects_dir)
+        tickets = list_tickets(project, projects_dir=projects_dir).tickets
+        state = context_state(project, projects_dir=projects_dir)
+        settings = load_project(project, projects_dir=projects_dir)
+        new = not tickets and not has_code(settings)
+    except (TicketError, ProjectError) as exc:
+        raise PlannerError(str(exc)) from exc
+    if feature.state != "draft":
+        raise PlannerError(APPROVED.format(feature_id))
+    product = spec_text(project, projects_dir=projects_dir)
+    if state == "unconfirmed":
+        raise PlannerError(CONFIRM_FIRST)
+    if state == "missing" or product is None:
+        raise PlannerError(DESCRIBE_FIRST)
+    if settings.commands.test is None or new:
+        raise PlannerError(PLAN_FIRST)
+    return FeatureTask(feature.brief, product)

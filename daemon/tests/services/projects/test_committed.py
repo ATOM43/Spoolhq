@@ -47,12 +47,14 @@ def test_only_the_plans_own_files_are_read(repo: Path) -> None:
         "CONTEXT.md": "spec\r\n",
         "tickets/T02-b.md": ticket_text("T02"),
         "tickets/T01-a.md": ticket_text("T01"),
+        "features/F01-x.md": "x",
     }
     others = {
         "tickets/.T03-hidden.md": "x",
         "tickets/notes.txt": "x",
         "tickets/old/T04-deep.md": "x",
-        "features/F01-x.md": "x",
+        "features/.F02-hidden.md": "x",
+        "features/old/F03-deep.md": "x",
         "bugs/B01-x.md": "x",
     }
     commit = commit_plan(repo, {**files, **others})
@@ -61,6 +63,7 @@ def test_only_the_plans_own_files_are_read(repo: Path) -> None:
     assert plan.files == {name: text.encode() for name, text in files.items()}
     assert plan.refused == {}
     assert plan.ticket_names() == ["T01-a.md", "T02-b.md"]
+    assert plan.brief_names() == ["F01-x.md"]
 
 
 @pytest.mark.parametrize(

@@ -50,7 +50,7 @@ from spoolhq.services.runs import EventKind, Run, RunLog, RunStatus
 from spoolhq.services.runs.db import STATE_DIR
 from spoolhq.services.scheduler import apply_transition
 from spoolhq.services.stack import read_setup
-from spoolhq.services.tickets import Ticket, TicketError, list_tickets
+from spoolhq.services.tickets import Ticket, TicketError, brief_text, list_tickets
 
 logger = logging.getLogger(__name__)
 
@@ -287,6 +287,7 @@ def ensure_cases(
                 ticket,
                 runner,
                 spec=_spec(workspace),
+                feature=brief_text(plan_in(workspace), ticket.meta.feature),
                 home=home,
                 cancel=cancel or threading.Event(),
             )

@@ -106,11 +106,16 @@ def render_acceptance_prompt(
     gates: Mapping[str, str | None] | None = None,
     previous_errors: Sequence[str] = (),
     override_dir: Path | None = None,
+    feature: str | None = None,
 ) -> str:
-    """The pass's prompt; the spec gets at most half of ``max_chars``."""
+    """The pass's prompt; the brief of the ticket's ``feature`` and then the spec get at most
+    half of ``max_chars`` together."""
     items = [item.text for item in ticket.done_when]
     test_item = next((i for i, item in enumerate(items, 1) if is_test_item(item)), None)
-    trimmed = keep_head(escape_closing_tag(spec, "spec"), max_chars // 2) if spec else None
+    room = max_chars // 2
+    brief = keep_head(escape_closing_tag(feature, "feature"), room) if feature else None
+    room -= len(brief.text) if brief else 0
+    trimmed = keep_head(escape_closing_tag(spec, "spec"), room) if spec else None
     text, note = trim_evidence(list(evidence), evidence_chars) if evidence_chars else ("", None)
     declared = interface_commands(ticket)
 
@@ -127,6 +132,7 @@ def render_acceptance_prompt(
         "gates": gates or {},
         "test_item": test_item,
         "spec": {"text": trimmed.text, "note": trimmed.note} if trimmed else None,
+        "feature": {"text": brief.text, "note": brief.note} if brief else None,
         "evidence": (
             {"text": escape_closing_tag(text, "evidence"), "note": note} if text else None
         ),
@@ -256,11 +262,13 @@ def author_cases(
     home: Path,
     cancel: threading.Event,
     override_dir: Path | None = None,
+    feature: str | None = None,
 ) -> Authored:
-    """Run the pass for ``ticket``: read-only, in the project's repository, with the spec
-    and T69's evidence inventory."""
-    found = sample_identifiers(settings, spec)
-    evidence = [*([found] if found else []), *collect_evidence(settings, spec)]
+    """Run the pass for ``ticket``: read-only, in the project's repository, with the spec, the
+    brief of its ``feature`` and T69's evidence inventory."""
+    named = "\n\n".join(text for text in (feature, spec) if text) or None
+    found = sample_identifiers(settings, named)
+    evidence = [*([found] if found else []), *collect_evidence(settings, named)]
     # The ticket's declared commands are allowed too, exactly (``check_answer``).
     commands = list(settings.commands.for_implementer().values())
     has_start = bool(settings.gates.acceptance.start or settings.commands.start)
@@ -297,6 +305,7 @@ def author_cases(
             gates=gates,
             previous_errors=errors,
             override_dir=override_dir,
+            feature=feature,
         )
         result = runner.run(
             prompt,

@@ -18,7 +18,8 @@ from spoolhq.services.context.model import (
     RepoDocs,
     TicketView,
 )
-from spoolhq.services.context.render import _clean, _slot_sources, _slots, fenced
+from spoolhq.services.context.render import _clean, fenced
+from spoolhq.services.context.slots import context_slots, slot_sources
 
 PLAN_CAP = 10_000
 NEIGHBOUR_CAP = 4_000
@@ -138,8 +139,8 @@ def product_blocks(product: ProductView, ticket_id: str) -> dict[str, Any]:
         "related_tickets": _neighbours(product.tickets, ticket_id),
         "repo_decisions": None,  # only with SpoolHQ's notes in their own folder
     }
-    sources = _slot_sources(inputs)
-    for name, label, trim in _slots(inputs):
+    sources = slot_sources(inputs)
+    for name, label, trim in context_slots(inputs):
         if name not in ("progress_log", "decisions", "repo_decisions", "code_map"):
             continue
         prefix = f"{label}: "

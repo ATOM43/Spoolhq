@@ -56,6 +56,7 @@ const PLAN_RUN: NonNullable<Plan["run"]> = {
 const PLANNING: Plan = {
   state: "planning",
   generated_at: null,
+  feature: null,
   ticket_count: 0,
   total_h: 0,
   problems: [],

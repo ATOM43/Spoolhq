@@ -29,6 +29,7 @@ from spoolhq.services.notes import notes_home
 from spoolhq.services.projects import (
     Project,
     ProjectError,
+    open_plan,
     run_data_dir,
     settings_to_run,
     spec_text,
@@ -50,7 +51,13 @@ from spoolhq.services.runloop import (
     review_cases,
     ticket_ui,
 )
-from spoolhq.services.tickets import Ticket, TicketError, TicketValidationError, load_ticket
+from spoolhq.services.tickets import (
+    Ticket,
+    TicketError,
+    TicketValidationError,
+    brief_text,
+    load_ticket,
+)
 
 PROMPTS_DIR = "prompts"
 MARKS = {"met": "✓", "not_met": "✗", "not_checked": "? not checked"}
@@ -162,6 +169,7 @@ def review_command(
         worktree=folder,
         notes_home=home,
         spec=spec_text(project, projects_dir=projects_dir),
+        feature=brief_text(open_plan(project, projects_dir=projects_dir), ticket.meta.feature),
         ui=ui,
         markers=page_markers(project_settings, ticket),
         off_limits=off_limits(CommitFiles(folder, start_sha), project_settings, home),

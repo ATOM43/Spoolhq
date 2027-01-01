@@ -33,6 +33,7 @@ from spoolhq.services.notes import FolderFiles, notes_home
 from spoolhq.services.planner.checks import declared_gates
 from spoolhq.services.planner.commands import declared_commands
 from spoolhq.services.planner.evidence import collect_evidence, sample_data
+from spoolhq.services.planner.features import feature_task
 from spoolhq.services.planner.model import InvalidPlan, PlannerError, PlanResult
 from spoolhq.services.planner.prompt import render_planner_prompt, ui_spec_block
 from spoolhq.services.planner.setup import describe_new_stack
@@ -109,8 +110,10 @@ def generate_plan(
     code_map: str | None = None,
     ui_spec: str | None = None,
     stack: PlannedStack | None = None,
+    feature: str | None = None,
 ) -> PlanResult:
-    """Plan ``project`` from its ``CONTEXT.md`` and write the drafts.
+    """Plan ``project`` from its ``CONTEXT.md``, or only its ``feature`` from that one's brief,
+    and write the drafts.
 
     ``home`` is the SpoolHQ home (denied to the agent). Without ``template_description``
     the workspace's ``TEMPLATE.md`` is used, if there is one. ``code_map`` is the code
@@ -125,6 +128,7 @@ def generate_plan(
     template can't go into the repository, and whatever
     ``runner.run`` raises then; everything after the agent started is in the result.
     """
+    planned = feature_task(project, feature, projects_dir=projects_dir) if feature else None
     try:
         settings = stack.settings if stack else settings_to_run(project, projects_dir=projects_dir)
         if template_description is None and stack is not None:
@@ -132,12 +136,14 @@ def generate_plan(
         if template_description is None:
             # The description saved by `spool init --template` (TEMPLATE.md).
             template_description = stored_description(project, projects_dir=projects_dir)
-        check_plannable(project, projects_dir=projects_dir)
+        if planned is None:
+            check_plannable(project, projects_dir=projects_dir)
     except ProjectError as exc:
         raise PlannerError(str(exc)) from exc
     workspace = run_data_dir(project, projects_dir)
-    spec = read_spec(workspace)
-    existing = load_existing(project, projects_dir=projects_dir)
+    spec = planned.brief.task if planned else read_spec(workspace)
+    product = planned.product if planned else None
+    existing = load_existing(project, projects_dir=projects_dir, feature=feature)
     test_command = settings.commands.test
     if test_command is None:
         raise PlannerError(NO_TEST_COMMAND)
@@ -147,7 +153,11 @@ def generate_plan(
     evidence = collect_evidence(settings, spec)
     context = settings.context
     # Counted against the context budget: what the specs and code map leave, at most the cap.
-    used = len(spec) + (min(len(code_map), context.code_map_chars) if code_map else 0)
+    used = (
+        len(spec)
+        + len(product or "")
+        + (min(len(code_map), context.code_map_chars) if code_map else 0)
+    )
     used += len(ui_spec_block(ui_spec)["text"] or "") if ui_spec else 0
     evidence_chars = max(0, min(context.evidence_chars, context.max_chars - used))
     shown = sample_data(settings, spec).files if evidence_chars else {}
@@ -195,6 +205,7 @@ def generate_plan(
             unmatched=checked.unmatched,
             template_files=added,
             notes=checked.notes,
+            brief=planned.brief if planned else None,
         )
         if written is None:
             cancelled = finish("planner run ended: cancelled")
@@ -261,6 +272,7 @@ def generate_plan(
                 new_stack=describe_new_stack(new_stack, settings.commands) if new_stack else None,
                 setup_ticket=kept_setup,
                 parts=task.parts,
+                product=product,
             )
             result = runner.run(
                 prompt,
@@ -290,6 +302,7 @@ def generate_plan(
                     files=files.names,
                     commands=commands,
                     task=task,
+                    feature=feature,
                 )
             except InvalidPlan as exc:
                 if usable:

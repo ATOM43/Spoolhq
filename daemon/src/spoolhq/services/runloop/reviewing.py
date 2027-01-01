@@ -6,7 +6,7 @@ from typing import Any
 
 from spoolhq.services.gates import UI_SHELL, GateRun, gate_checked
 from spoolhq.services.git import CommitFiles, GitError, run_git
-from spoolhq.services.projects import spec_text
+from spoolhq.services.projects import plan_in, spec_text
 from spoolhq.services.review import GateLine, ReviewInputs
 from spoolhq.services.runloop.acceptance import review_cases
 from spoolhq.services.runloop.cargo_lock import PUT_BACK
@@ -20,6 +20,7 @@ from spoolhq.services.runloop.quality import offered_report
 from spoolhq.services.runloop.resolutions import ALL
 from spoolhq.services.runloop.screens import ticket_ui
 from spoolhq.services.runs import EventKind, RunLogError
+from spoolhq.services.tickets import brief_text
 
 
 def _git(ctx: RunContext, *args: str) -> str:
@@ -100,6 +101,7 @@ def review_inputs(ctx: RunContext, gate_run: GateRun) -> ReviewInputs:
         notes_home=ctx.notes_home,
         coverage_report=offered_report(ctx, files),
         spec=spec_text(ctx.project.name, projects_dir=ctx.projects_dir),
+        feature=brief_text(plan_in(ctx.workspace), ctx.ticket.meta.feature),
         ui=ticket_ui(ctx.project, ctx.projects_dir, ctx.ticket)[0],
         markers=markers,
         page_notes=tuple(note for result in shown for note in result.notes),

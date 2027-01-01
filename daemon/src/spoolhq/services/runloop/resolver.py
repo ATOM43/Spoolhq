@@ -31,7 +31,7 @@ from spoolhq.services.context import (
 from spoolhq.services.gates import CaseError, CaseFile, case_path, parse_case_file
 from spoolhq.services.git import CommitFiles, merge_head, run_git
 from spoolhq.services.planner.criteria import interface_commands
-from spoolhq.services.projects import Project, ProjectError, load_project, spec_text
+from spoolhq.services.projects import Project, ProjectError, load_project, plan_in, spec_text
 from spoolhq.services.review import trim_diff
 from spoolhq.services.runloop.artifacts import item_result
 from spoolhq.services.runloop.gitlink import broken_link
@@ -75,7 +75,7 @@ from spoolhq.services.runs import (
     append_transcript,
     attempt_files,
 )
-from spoolhq.services.tickets import Ticket, load_ticket
+from spoolhq.services.tickets import Ticket, brief_text, load_ticket
 
 logger = logging.getLogger(__name__)
 
@@ -253,6 +253,7 @@ def resolver_prompt(
     reviewed = _artifact(ctx, attempt, ArtifactName.REVIEW)
     failures = _artifact(ctx, attempt, ArtifactName.GATES).get("failures", [])
     asserted = {entry.item: entry.assertions for entry in cases.items}
+    words = f"{ctx.ticket.meta.title}\n{ctx.ticket.text}"
 
     def esc(value: object, tag: str) -> str:
         return escape_closing_tag(str(value), tag)
@@ -271,9 +272,9 @@ def resolver_prompt(
             }
             for index, item in enumerate(ctx.ticket.done_when, start=1)
         ],
-        "spec": spec_block(
-            spec_text(ctx.project.name, projects_dir=ctx.projects_dir),
-            f"{ctx.ticket.meta.title}\n{ctx.ticket.text}",
+        "spec": spec_block(spec_text(ctx.project.name, projects_dir=ctx.projects_dir), words),
+        "feature": spec_block(
+            brief_text(plan_in(ctx.workspace), ctx.ticket.meta.feature), words, "feature"
         ),
         "cases": esc(file, "cases") if file else None,
         "block": esc(block, "block"),

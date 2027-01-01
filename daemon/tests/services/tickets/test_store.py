@@ -606,6 +606,7 @@ def test_parse_ticket_parts() -> None:
     assert ticket.file_name == FILE_NAME
     assert ticket.body == VALID_BODY
     assert ticket.meta.model_dump() == {
+        "feature": None,
         "id": "T04",
         "title": "Project workspace and settings",
         "phase": 1,

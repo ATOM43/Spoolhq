@@ -58,6 +58,7 @@ function ticket(
 const PLAN: Plan = {
   state: "approved",
   generated_at: "2026-11-06T10:00:00+00:00",
+  feature: null,
   ticket_count: 0,
   total_h: 0,
   problems: [],
@@ -395,6 +396,7 @@ describe("Tickets tab", () => {
     plan = {
       state: "draft",
       generated_at: new Date(Date.now() - 3 * 60_000).toISOString(),
+      feature: null,
       ticket_count: 24,
       total_h: 61,
       problems: [

@@ -23,7 +23,12 @@ from spoolhq.services.projects.errors import (
     ProjectError,
     SpecNotConfirmed,
 )
-from spoolhq.services.projects.folders import CONTEXT_FILE, TICKETS_DIR, run_data_dir
+from spoolhq.services.projects.folders import (
+    CONTEXT_FILE,
+    FEATURES_DIR,
+    TICKETS_DIR,
+    run_data_dir,
+)
 
 CONTEXT_TEMPLATE = """\
 # {name}
@@ -218,7 +223,10 @@ class Plan:
         Sorted as strings: ``Path`` ordering ignores case on Windows, which would order the
         files differently there.
         """
-        folder = self.run_data / TICKETS_DIR
+        return self._names(TICKETS_DIR)
+
+    def _names(self, in_folder: str) -> list[str]:
+        folder = self.run_data / in_folder
         if not folder.is_dir():
             return []
         return sorted(
@@ -229,6 +237,14 @@ class Plan:
 
     def read_ticket(self, name: str) -> bytes:
         return (self.run_data / TICKETS_DIR / name).read_bytes()
+
+    def brief_names(self) -> list[str]:
+        """The names of the feature briefs in the workspace, by the rules of
+        ``ticket_names``."""
+        return self._names(FEATURES_DIR)
+
+    def read_brief(self, name: str) -> bytes:
+        return (self.run_data / FEATURES_DIR / name).read_bytes()
 
 
 def plan_in(run_data: Path) -> Plan:

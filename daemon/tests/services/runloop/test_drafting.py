@@ -10,7 +10,7 @@ import pytest
 
 from spoolhq.devtools.fake_runner import SCENARIOS_DIR, fill_drafts
 from spoolhq.services.agents import BackendInfo, FakeRunner
-from spoolhq.services.planner import UNREADABLE
+from spoolhq.services.planner import UNREADABLE, add_feature
 from spoolhq.services.runloop import (
     AgentNotReadyError,
     DraftJobs,
@@ -184,3 +184,18 @@ def test_close_cancels_running_jobs(
     threading.Thread(target=lambda: (drafts.close(), done.set()), daemon=True).start()
     assert done.wait(15)
     assert drafts.get("demo", job.id).state == "cancelled"
+
+
+def test_no_feature_is_planned_while_tickets_are_drafted(
+    run_project: Path, projects_dir: Path, home: Path, registry: RunRegistry, tmp_path: Path
+) -> None:
+    add_feature("demo", "Goodbyes", "Say goodbye.", projects_dir=projects_dir)
+    (run_project / "CONTEXT.md").write_text("# Greetings\n\nSay hello.\n", encoding="utf-8")
+    runner = dev_runner(delay_s=0.3)
+    plans = PlanJobs(registry, projects_dir=projects_dir, home=home, runner=FakeRunner([]))
+    drafts = make_jobs(registry, projects_dir, home, tmp_path, runner, plans)
+    job = drafts.start("demo", "split: add CSV export")
+    with pytest.raises(RunActiveError, match="^tickets are being drafted for 'demo'$"):
+        plans.start("demo", feature="F01")
+    drafts.cancel("demo", job.id)
+    drafts.wait("demo", job.id, 30)

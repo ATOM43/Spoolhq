@@ -39,6 +39,16 @@ from spoolhq.services.planner.draft import (
     parse_drafts,
 )
 from spoolhq.services.planner.draft_warnings import draft_warnings
+from spoolhq.services.planner.features import (
+    Feature,
+    FeatureListing,
+    add_feature,
+    brief_problems,
+    edit_feature,
+    feature_task,
+    get_feature,
+    list_features,
+)
 from spoolhq.services.planner.model import (
     MAX_ESTIMATE_H,
     MIN_ESTIMATE_H,
@@ -97,6 +107,14 @@ from spoolhq.services.planner.ui_spec_view import (
 from spoolhq.services.planner.validate import CheckedPlan, check_plan, next_id, parse_plan
 
 __all__ = [
+    "Feature",
+    "FeatureListing",
+    "add_feature",
+    "brief_problems",
+    "edit_feature",
+    "feature_task",
+    "get_feature",
+    "list_features",
     "UI_SPEC_FILE",
     "UiCommit",
     "ImageAbout",

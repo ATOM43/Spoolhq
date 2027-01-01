@@ -326,14 +326,14 @@ def author_ui_spec(
     on_retry: Callable[[], None] | None = None,
     previous: UiSpec | None = None,
     image_notes: Sequence[Mapping[str, str]] = (),
+    product: str | None = None,
 ) -> UiSpecResult:
-    """Run the design agent on ``task``. ``image_notes`` is what the user says about the
-    images. ``previous`` is the last spec (untrusted): the agent
-    gets only its decisions, and code compares the answer with it. ``on_retry`` is called
-    before an invalid answer is asked again. Raises
-    PlannerError before it starts (an image that can't be sent, repo settings the backend
-    can't override) and whatever ``runner.run`` raises then; everything after that is in
-    the result."""
+    """Run the design agent on ``task``, with ``product`` beside it when that is a feature's
+    brief. ``image_notes`` is what the user says about the images. ``previous`` is the last spec
+    (untrusted): the agent gets only its decisions, and code compares the answer with it.
+    ``on_retry`` is called before an invalid answer is asked again. Raises PlannerError before it
+    starts (an image that can't be sent, repo settings the backend can't override) and whatever
+    ``runner.run`` raises then; everything after that is in the result."""
     policy, found = design_policy(settings, home)
     if refused := repo_settings_refusal(runner, settings.repo_path):
         raise PlannerError(refused)
@@ -396,6 +396,7 @@ def author_ui_spec(
             routes_found=[(found.route, found.files) for found in routes],
             earlier_decisions=earlier,
             image_notes=image_notes,
+            product=product,
         )
         left = None if cap is None else cap - used
         try:

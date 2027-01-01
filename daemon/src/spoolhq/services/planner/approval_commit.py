@@ -9,7 +9,6 @@ drafts go last: until then they say what an approved ticket says, and count as n
 import logging
 from collections.abc import Callable, Sequence
 from contextlib import nullcontext
-from functools import partial
 from pathlib import Path
 
 from spoolhq.services.git import GitError, branch_sha
@@ -17,6 +16,7 @@ from spoolhq.services.planner.model import PlannerError
 from spoolhq.services.planner.store import WaitingStack
 from spoolhq.services.planner.ui_commit import commit_new_images, record_committed, spec_changes
 from spoolhq.services.projects import (
+    Plan,
     Project,
     ProjectError,
     change_plan,
@@ -31,7 +31,10 @@ from spoolhq.services.tickets import (
     TicketState,
     approved_path,
     check_approved,
+    check_briefs,
+    drop_brief_drafts,
     drop_leftovers,
+    find_brief,
     list_tickets,
     render_approved,
     write_states,
@@ -70,12 +73,21 @@ def approve_in_repository(
     name, workspace = settings.name, run_data_dir(settings.name, projects_dir)
     plan = plan_in(workspace)
     files = {approved_path(t.file_name): render_approved(t).encode("utf-8") for t in drafts}
+    features = sorted({t.meta.feature for t in drafts if t.meta.feature})
+    briefs = [find_brief(plan, feature) for feature in features]
+    files |= {brief.path: brief.source for brief in briefs if not brief.committed}
     files |= plan.spec_to_approve(name)
     if waiting is not None:
         files |= stack_files(waiting.stack, waiting.setup, plan)
-    check = partial(check_approved, file_names=[ticket.file_name for ticket in drafts])
+
+    def check(changed: Plan) -> None:
+        check_approved(changed, [ticket.file_name for ticket in drafts])
+        check_briefs(changed, [brief.file_name for brief in briefs])
+
     check_change(name, plan, files, check=check)
     states = {t.id: TicketState(status="ready", tracker_ref=t.meta.tracker_ref) for t in drafts}
+    message = f"docs: approve {id_ranges([ticket.id for ticket in drafts])}"
+    message += f" for {', '.join(features)}" if features else ""
     images = ui is not None and commit_new_images(settings, report)
     try:
         with apply_stack(waiting.stack, projects_dir=projects_dir) if waiting else nullcontext():
@@ -85,7 +97,7 @@ def approve_in_repository(
                     name,
                     plan,
                     files,
-                    f"docs: approve {id_ranges([ticket.id for ticket in drafts])}",
+                    message,
                     remote=settings.git.remote,
                     check=check,
                     also=lambda: spec_changes(settings, ui) if ui is not None else {},
@@ -117,13 +129,14 @@ def _clean_up(settings: Project, workspace: Path, *, ui: bool) -> list[str]:
     ids: list[str] = []
     try:
         ids = drop_leftovers(workspace)
+        drop_brief_drafts(plan_in(workspace))
         plan_in(workspace).drop_spec_draft()
         if ids:
             (workspace / STACK_FILE).unlink(missing_ok=True)
         if ids and ui:
             tip = branch_sha(settings.repo_path, settings.default_branch)
             record_committed(settings, workspace, tip)
-    except (OSError, GitError, ProjectError) as exc:
+    except (OSError, GitError, ProjectError, TicketError) as exc:
         logger.warning(
             "approved, but not cleaned up", extra={"project": settings.name, "error": str(exc)}
         )

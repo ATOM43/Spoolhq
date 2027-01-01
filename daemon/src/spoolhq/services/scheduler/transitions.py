@@ -228,6 +228,8 @@ def _apply_edit(
         known,
     ):
         raise TicketEditError(screen_problem.message, f"meta.{screen_problem.field}")
+    # An edit never moves a ticket to another feature.
+    meta = meta.model_copy(update={"feature": ticket.meta.feature})
     ticket.meta, ticket.body = meta, body
     for problem in validate_plan([*plan, ticket]) if deps_changed else []:
         if problem.code == "cycle" and ticket_id in problem.ticket_ids:

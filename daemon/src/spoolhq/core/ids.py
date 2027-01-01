@@ -11,6 +11,8 @@ import unicodedata
 
 TICKET_ID_RE = re.compile(r"T\d{2,3}")
 TICKET_ID_RULE = "must be T followed by 2 or 3 digits, like T04"
+FEATURE_ID_RE = re.compile(r"F\d{2,}", re.ASCII)
+FEATURE_ID_RULE = "must be F followed by at least 2 digits, like F01"
 
 MAX_SLUG_LENGTH = 40
 EMPTY_SLUG = "ticket"

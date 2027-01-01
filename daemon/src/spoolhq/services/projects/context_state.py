@@ -88,8 +88,11 @@ def _has_code(repo: Path, commit: str, acceptance_dir: str) -> bool:
 
 def _exists(settings: Project) -> bool:
     """The project was there before SpoolHQ: no template, and its default branch has files."""
-    if settings.template is not None:
-        return False
+    return settings.template is None and has_code(settings)
+
+
+def has_code(settings: Project) -> bool:
+    """Whether the default branch has a file that SpoolHQ didn't put there."""
     repo = settings.repo_path
     try:
         commit = branch_sha(repo, settings.default_branch)

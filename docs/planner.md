@@ -10,7 +10,7 @@ The code is `services/planner/`: the plan schema in `model.py`, parsing and chec
 | --- | --- | --- |
 | The spec | `<workspace>/CONTEXT.md`; missing is an error: `no CONTEXT.md in …: write the spec there first` | no |
 | A template description | `--template-description FILE` (the API's `template_description`); without one, the plan's `TEMPLATE.md`, written by `spool init --template` ([templates](templates.md)); otherwise none | no |
-| The kept tickets | Every ticket the plan must not touch (see [re-planning](#re-planning)), with its body | no |
+| The kept tickets | Every ticket the plan must not touch (see [re-planning](#re-planning)). A `done` one is one line: id, title and [feature](#planning-one-feature). An open one comes with its body | no |
 | A code map | The Graphify summary of the project's checkout, built through the daemon's plan jobs unless [there is none](codegraph.md#without-a-map) or `context.code_map_chars` is 0, cut to that cap ([code graph](codegraph.md)); `spool plan generate` without the daemon has none | no |
 | Evidence | Concrete values from the project's own files, from `collect_evidence` (`services/planner/evidence.py`), most useful first: each file of the [sample data](#the-sample-data) (path, headers or top-level keys, row or record count, the first and last three records, and each numeric column's smallest and largest value) after its totals, then, for a repo not made from a template that has a test command, the assertion lines with a number or quoted string in its tracked test files (`gates.test_paths`). Capped at `context.evidence_chars` and at what the spec and code map leave of `context.max_chars`; whole sources are dropped from the end, and a note names them (`[trimmed: kept the first 2 of 5 evidence sources; left out: …]`). No sources is an empty inventory and no block | no |
 | The planning rules | The prompt template | yes |
@@ -390,6 +390,43 @@ A missing or unreadable `plan.json` records nothing, so every draft is kept. If 
 
 **Writing is all-or-nothing.** Every new file (and `plan.json`) is first written as a hidden temp file next to its target; then the files being replaced or deleted are moved aside and the temp files renamed into place. Any error puts the old files back: `cannot write the plan; nothing changed: …`.
 
+## Planning one feature
+
+After the first plan a project grows by features. A feature is a **brief**, what you want in your own words ([format](ticket-format.md#feature-briefs)), and a plan for only that:
+
+```sh
+spool feature add my-app --title "Loan reminders" --file reminders.md   # or the text from stdin
+spool feature plan my-app F01      # the same steps and result as `spool plan generate`
+spool plan approve my-app
+```
+
+The code is `services/planner/features.py` and `services/tickets/briefs.py`; the planning itself is `generate_plan(…, feature="F01")`.
+
+- **The brief is the task.** Its parts, its evidence, its data files and "What the planner understood" come from it alone. `CONTEXT.md` goes into the prompt in a block of its own, `<product>`: what the product is today or was planned to be. It is background, and nothing is planned because it stands there.
+- **The prompt** says: plan only the brief, a small one is one ticket, and use what the code has. The rule about judging the size of the whole project is left out.
+- **The tickets** get `feature: F01` in their frontmatter. Only code writes it. What a model says about it is ignored, and an edit keeps it.
+- **Their phases** come after the highest phase of the kept tickets; the plan's own stages count from there.
+- **The design run** comes first, as for a whole plan, when `context.ui_spec` is on and the project needs one. The brief is its task, with `CONTEXT.md` beside it. It still writes the whole UI spec (T165 changes that).
+- **It replaces** only this feature's drafts that nobody edited. Everything else stays byte for byte, and a run may go on beside it.
+
+**One plan waits at a time.** While drafts of F01 wait, planning another feature or the whole product is refused: `Approve or discard the drafts of F01 first`. The same holds the other way around (`the drafts of the plan`). Drafts written by hand don't count. Discarding a feature comes with T166; until then, delete its draft files from `tickets/`.
+
+It is also refused, before an agent starts:
+
+| When | Message |
+| --- | --- |
+| `CONTEXT.md` is missing or the starter text | `Describe the project first: one sentence in CONTEXT.md is enough` |
+| It [isn't confirmed](#describing-an-existing-project) | `Confirm CONTEXT.md first` |
+| The project has no test command, or neither a ticket nor code | `Generate the first plan from CONTEXT.md` |
+| The feature is approved | `F01 is approved. Describe the change as a new feature` |
+| In the daemon: planning, drafting or describing is going on, or the plan is being moved | What is going on |
+
+A project that was [described from its code](#describing-an-existing-project) has no whole plan to generate, and plans features.
+
+**Approving** takes the brief along. With the plan in the repository it goes into the same commit, `docs: approve T33, T34 for F01`. If the brief changed since the planning, approving is refused: `F01 changed since its plan was made. Plan it again`. That is the problem `feature_changed` in the plan's overview.
+
+**Who gets the brief**: the implementer, the reviewer, the resolver and the writer of acceptance cases, for a ticket with a `feature` ([context](context.md#the-tickets-feature)).
+
 ## Approval
 
 `spool plan approve <project>` checks the whole plan again (invalid ticket files, the scheduler's plan validation, and a "Done when" checklist on every ticket that isn't done) and refuses with every problem named, for example `cannot approve the plan: cycle: T01 → T02 → T03 → T01`. Otherwise it moves every draft to `ready` through the [transition table](scheduler.md#status-transitions), in one step: only the `status` line of each file changes, and the files are swapped in the same all-or-nothing way. With no drafts it says `nothing to approve` (exit 1). The approved generated tickets then get their [acceptance cases](gates.md#acceptance) written by the planner's backend, the same selection and pass either way: approved through the daemon (the app, `POST …/plan/approve`) in a background `plan` run, approved with `spool plan approve` in the foreground, one line per ticket and a summary; a case the rules still refuse in the second answer is [left out](gates.md#acceptance) instead of failing the pass; a ticket whose pass failed gets another try when it first runs.
@@ -467,6 +504,7 @@ Tickets drafted from a request (Add ticket) don't ask for checks yet; their item
 | `spool plan generate <project> [--template-description FILE]` | [Chooses the stack](#choosing-the-stack) of an empty project and prints it with its reason, a new stack with its dependencies. Runs the [design run](#the-design-run) when one is needed, then the planner (with the stored `TEMPLATE.md` when no file is given) and prints the number of drafts written with their hours, the kept and deleted tickets, the critical path, what the planner understood and any plan problems. Exits 1 with the error if the plan fails. |
 | `spool plan show <project>` | The drafts with their estimates, dependencies and, with a UI, their screens, the total, [what the planner understood](#what-the-planner-understood), and the plan problems (or `none`). |
 | `spool plan approve <project> [--yes]` | Names [files that aren't ready](#files-the-user-has-to-provide) and asks first. Commits the plan's [UI spec](#approving-a-plan-with-a-ui) and new reference images and prints both commits. Puts a chosen template into the repository, or approves a new stack's dependencies for its setup ticket, and prints what it set. Moves every draft to `ready` and writes the generated tickets' acceptance cases, or exits 1 naming every problem. |
+| `spool feature add\|list\|show\|edit\|plan <project> …` | Writes, lists, shows and changes [feature briefs](#planning-one-feature), and plans one. `edit <id> --file <path>` replaces the text; `-` is stdin. |
 
 They run locally; the daemon is not needed. `generate` uses your logged-in `claude`, like `spool review`.
 
@@ -552,5 +590,6 @@ spool context confirm my-app    # says where it is committed, and asks
 
 - **The mark of a description stays on the machine that made it.** On a teammate's machine the committed text is a confirmed spec like any other, so Generate plan isn't refused there.
 - **A daemon killed in the middle of an approval puts nothing back.** If the template's commit is there but `project.yaml` has no commands, undo the commit or set the commands. With `git.remote`, a commit of images or a template that wasn't pushed yet needs one `git push`.
+- **A feature can't be planned through the API yet**, only with the CLI (T166).
 - **The spec isn't trimmed.** The whole `CONTEXT.md` goes into the prompt; a very large spec costs tokens on every turn.
 - **Ids are not renumbered.** A plan with an id below the next free one is retried, not fixed.

@@ -222,6 +222,8 @@ class ContextInputs:
     spec: str | None
     """The workspace's ``CONTEXT.md``; ``None`` if it does not exist."""
     repo_docs: RepoDocs
+    feature: str | None = None
+    """The brief of the ticket's feature (untrusted); ``None`` without one."""
     commands: Mapping[str, str] = field(default_factory=dict)
     """The project's stack commands, by name, in the order to list them."""
     previous: PreviousAttempt | None = None

@@ -66,6 +66,7 @@ Unknown keys are errors, so a typo never silently falls back to a default. Value
 | `unanchored_criteria` | no | `false` | Set by the planner and at approval: the ticket has a `needs_examples` key that is empty, and no "Done when" item names a concrete value. Never blocks. |
 | `screens` | no | `[]` | Ids of the [UI spec](ui-spec.md)'s screens the ticket builds or changes, each once. Written only when not empty, by the planner or when you [add or edit a ticket](api.md#adding-a-ticket) ([planner](planner.md#screens-and-the-app-shell)). |
 | `ui_shell` | no | `false` | `true` for the ticket that builds or changes the app's shell. Written only when true. |
+| `feature` | no | `null` | The [feature](#feature-briefs) the ticket was planned for, like `F01`. Only SpoolHQ writes it, and an edit in the app keeps it. |
 
 ### allow_deletions
 
@@ -151,6 +152,26 @@ Reading a ticket and saving it unchanged writes the same bytes. When SpoolHQ cha
 - Saves are atomic (temp file and rename), so a crash never leaves a half-written file.
 
 If a frontmatter cannot be updated line by line (it is written as one `{...}` flow mapping, say), SpoolHQ re-renders the whole frontmatter with ruamel.yaml instead; comments are kept, but spacing may change.
+
+## Feature briefs
+
+A brief says what you want of one [feature](planner.md#planning-one-feature). It is a file `features/<id>-<slug>.md` in the plan's folder, for example `features/F01-loan-reminders.md`:
+
+```markdown
+---
+id: F01
+title: Loan reminders
+created: 2027-01-02
+---
+
+A reader gets a reminder two days before a loan ends. It names the book.
+```
+
+- `id` is `F` and at least two digits, as in the file name. `title` is one line of at most 80 characters. `created` is a date. Other keys are errors. The text below isn't blank and has at most 20,000 characters.
+- A new brief gets the number after the highest in the briefs on the machine, in the repository and in the tickets' `feature`. A gap is never filled.
+- **Its state comes from its tickets**: `draft` with none or only drafts, `done` when all are done, else `open`. So every clone shows the same.
+- It is a draft on this machine until its plan is approved, and can be edited until then. After that: `F01 is approved. Describe the change as a new feature`. With the plan in the repository the approval's commit takes it to `.spoolhq/features/`.
+- A damaged brief only fails itself: `spool feature list` names it, and a ticket of it runs without one. Two files with one id both fail. If the repository got another brief with a draft's id, the draft fails and says so.
 
 ## A plan in the repository
 

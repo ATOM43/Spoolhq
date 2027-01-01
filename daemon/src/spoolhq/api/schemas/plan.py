@@ -37,7 +37,8 @@ class PlanProblemView(BaseModel):
     ``undeclared_interface``, ``unvalidated_checks``, ``ui_spec``, ``uncovered_screens``,
     ``ui_shell``, ``ui_spec_edited``, ``small_tickets``, ``unmatched_deletions``,
     ``unrunnable_command``, ``uncovered_part``, ``untested_interface``,
-    ``no_data_value``, ``large_ticket`` and ``not_understood``."""
+    ``no_data_value``, ``large_ticket`` and ``not_understood``. ``feature_changed`` is a
+    problem: the brief isn't as it was planned."""
     message: str
     ticket_ids: list[str]
     """The tickets it is about; a cycle's members in work order."""
@@ -174,6 +175,8 @@ class PlanView(BaseModel):
     understood: list[UnderstoodEntry]
     """How the planner read the task, the assumed entries first; empty once approved."""
 
+    feature: str | None
+    """The feature whose drafts wait, like ``F01``; null for a plan of the whole product."""
     stack: PlanStackView | None
     """Set while a draft made for a chosen template or a new stack waits for approval."""
     ui_commit: PlanUiCommit | None
@@ -205,6 +208,7 @@ class PlanView(BaseModel):
                 )
                 for e in plan.understood
             ],
+            feature=plan.feature,
             stack=PlanStackView.of(plan.stack, plan.setup_ticket)
             if plan.stack is not None
             else None,

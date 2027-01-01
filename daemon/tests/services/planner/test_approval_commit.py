@@ -11,7 +11,14 @@ from pathlib import Path
 import pytest
 
 from spoolhq.services.git import direct, own
-from spoolhq.services.planner import PlannerError, approval_commit, approve_plan
+from spoolhq.services.planner import (
+    PlannerError,
+    add_feature,
+    approval_commit,
+    approve_plan,
+    edit_feature,
+    get_feature,
+)
 from spoolhq.services.planner.approval_commit import id_ranges
 from spoolhq.services.projects import (
     committed,
@@ -140,6 +147,22 @@ def with_ui(world: World, **more: object) -> None:
     image.write_bytes(PNG)
 
 
+BRIEF = "features/F01-greetings.md"
+FOR_F01 = f"{APPROVED} for F01"
+
+
+def with_feature(world: World) -> dict[str, object]:
+    """The two drafts are of a feature; what ``plan.json`` says about it."""
+    brief = add_feature("demo", "Greetings", "Say hello.", projects_dir=world.projects_dir)
+    write_draft(world.workspace, "T01", "feature: F01\ntracker_ref: task-1\n")
+    write_draft(world.workspace, "T02", "feature: F01\n")
+    feature = {"id": brief.id, "brief": brief.digest}
+    plan = world.workspace / ".spoolhq" / "plan.json"
+    plan.parent.mkdir(exist_ok=True)
+    plan.write_text(json.dumps({"tickets": {}, "feature": feature}), encoding="utf-8")
+    return {"feature": feature}
+
+
 def with_template(world: World) -> None:
     choice = Choice(template="fixture", version="1", reason="It fits", inputs="x")
     write_choice(world.workspace, choice)
@@ -181,6 +204,72 @@ def test_approval_is_one_commit_and_a_second_clone_has_the_same_plan(
     with pytest.raises(PlannerError, match="nothing to approve"):
         world.approve()
     assert world.subjects() == [APPROVED]
+
+
+def test_a_features_brief_goes_into_the_same_commit(world: World, tmp_path: Path) -> None:
+    with_feature(world)
+    text = (world.workspace / BRIEF).read_text(encoding="utf-8")
+    assert world.approve() == ("T01", "T02")
+    assert world.subjects() == [FOR_F01]
+    assert world.git("log", "-1", "--format=%B", "main") == FOR_F01
+    assert world.git("diff", "--name-only", "main^", "main").splitlines() == [
+        ".spoolhq/CONTEXT.md",
+        f".spoolhq/{BRIEF}",
+        ".spoolhq/tickets/T01-greet.md",
+        ".spoolhq/tickets/T02-greet.md",
+    ]
+    assert world.show(BRIEF) == text
+    assert list((world.workspace / "features").iterdir()) == []
+
+    def state(name: str) -> tuple[bool, str, tuple[str, ...]]:
+        found = get_feature(name, "F01", projects_dir=world.projects_dir)
+        return found.brief.committed, found.state, found.tickets
+
+    clone = tmp_path / "clone"
+    run_git(tmp_path, "clone", "--quiet", str(world.bare or world.repo), str(clone))
+    make_mate(clone, world.projects_dir)
+    assert state("demo") == state("mate") == (True, "open", ("T01", "T02"))
+    for ticket_id in ("T01", "T02"):  # a finished ticket is its tag
+        run_git(clone, "tag", f"ticket/{ticket_id}", "main")
+    assert state("mate") == (True, "done", ("T01", "T02"))
+
+
+@pytest.mark.parametrize(
+    ("world", "why"),
+    [("local", "moves"), ("github", "moves"), ("github", "push"), ("local", "changed")],
+    indirect=["world"],
+)
+def test_a_refused_approval_leaves_the_brief(
+    world: World, why: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with_feature(world)
+    if why == "push":
+        assert world.bare is not None
+        write_hook(world.bare, "pre-receive", "exit 1")
+    elif why == "changed":
+        edit_feature("demo", "F01", "Wave.", projects_dir=world.projects_dir)
+    else:
+
+        def moving(*_args: object, **_kwargs: object) -> str:
+            raise own.BranchMovedError("main moved")
+
+        monkeypatch.setattr("spoolhq.services.projects.change.commit_files", moving)
+    before = world.state()
+    message = {"push": "cannot push to", "moves": "main moved 3 times"}
+    with pytest.raises(PlannerError, match=message.get(why, "F01 changed since its plan")):
+        world.approve()
+    assert world.state() == before
+    assert get_feature("demo", "F01", projects_dir=world.projects_dir).state == "draft"
+
+
+@GITHUB
+def test_a_teammates_brief_took_the_id(world: World) -> None:
+    with_feature(world)
+    mate = "---\nid: F01\ntitle: Theirs\ncreated: 2027-01-02\n---\n\nWave.\n"
+    world.push({"features/F01-theirs.md": mate})
+    with pytest.raises(PlannerError, match="another F01|more than one file for F01"):
+        world.approve()
+    assert (world.workspace / BRIEF).exists()
 
 
 def make_mate(clone: Path, projects_dir: Path) -> dict[str, str]:
@@ -413,15 +502,17 @@ STEPS: dict[str, tuple[object, str, bool]] = {
     ],
     indirect=["world"],
 )
+@pytest.mark.parametrize("feature", [False, True], ids=["product", "feature"])
 def test_after_a_stop_approving_again_finishes_the_job(
     world: World,
     step: str,
+    feature: bool,
     builtin_fixture: str,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A copy of every folder at the stop is what a killed process leaves behind."""
-    with_ui(world, template="fixture")
+    with_ui(world, template="fixture", **(with_feature(world) if feature else {}))
     with_template(world)
     owner, name, after = STEPS[step]
     folders = [world.repo, world.projects_dir, *([world.bare] if world.bare else [])]
@@ -455,9 +546,14 @@ def test_after_a_stop_approving_again_finishes_the_job(
     assert world.tickets() == {"T01": ("ready", "task-1"), "T02": ("ready", None)}
     assert world.git("ls-tree", "-r", "main") == done
     plan, template, images = world.subjects()  # none twice
-    assert (plan, images) == (APPROVED, IMAGES) and template.startswith(TEMPLATE)
+    assert (plan, images) == (FOR_F01 if feature else APPROVED, IMAGES) and template.startswith(
+        TEMPLATE
+    )
     assert world.git("status", "--porcelain") == ""
     assert list((world.workspace / "tickets").iterdir()) == []
+    if feature:
+        assert list((world.workspace / "features").iterdir()) == []
+        assert get_feature("demo", "F01", projects_dir=world.projects_dir).state == "open"
 
 
 @GITHUB

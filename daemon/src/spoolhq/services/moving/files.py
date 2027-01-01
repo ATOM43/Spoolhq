@@ -13,7 +13,16 @@ from spoolhq.services.projects.folders import CONTEXT_FILE, SETUP_NAME, TICKETS_
 from spoolhq.services.projects.open_move import digest
 from spoolhq.services.projects.plan import Plan, is_starter
 from spoolhq.services.projects.yaml_io import write_atomic
-from spoolhq.services.tickets import TicketError, approved_path, parse_ticket, render_approved
+from spoolhq.services.tickets import (
+    TicketError,
+    approved_path,
+    brief_path,
+    feature_state,
+    parse_brief,
+    parse_ticket,
+    render_approved,
+    tickets_of,
+)
 
 COPY = f"{PLAN_DIR}/before-move"
 NEW_COPY = f"{COPY}.new"
@@ -59,6 +68,7 @@ def to_commit(name: str, run_data: Path, *, skip_invalid: bool = False) -> dict[
             raise
         if ticket.meta.status != "draft":
             found[approved_path(file_name)] = render_approved(ticket).encode("utf-8")
+    found |= _approved_briefs(plan, run_data, skip_invalid=skip_invalid)
     for path in (CONTEXT_FILE, *EXTRAS):
         content = read_own(run_data, _local(path))
         if content is None:
@@ -66,6 +76,23 @@ def to_commit(name: str, run_data: Path, *, skip_invalid: bool = False) -> dict[
         text = content.decode("utf-8", "replace")
         if path != CONTEXT_FILE or not (plan.spec_unconfirmed or is_starter(text, name)):
             found[path] = content
+    return found
+
+
+def _approved_briefs(plan: Plan, run_data: Path, *, skip_invalid: bool) -> dict[str, bytes]:
+    """The briefs of features with an approved ticket. Another one is a draft and stays."""
+    listing = tickets_of(plan)
+    found = {}
+    for name in plan.brief_names():
+        data = read_own(run_data, brief_path(name)) or b""
+        try:
+            brief = parse_brief(data, name)
+        except TicketError:
+            if skip_invalid:
+                continue
+            raise
+        if feature_state(brief.id, listing.tickets) != "draft":
+            found[brief.path] = data
     return found
 
 
@@ -114,6 +141,7 @@ def place_files(run_data: Path, files: Mapping[str, str]) -> Callable[[], None]:
 def machine_files(run_data: Path) -> dict[str, bytes]:
     """The plan's files in the workspace, drafts and ``project.yaml`` included."""
     names = [f"{TICKETS_DIR}/{name}" for name in Plan(run_data).ticket_names()]
+    names += map(brief_path, Plan(run_data).brief_names())
     names += [FILE_NAME, CONTEXT_FILE, *map(_local, EXTRAS)]
     found = {name: read_own(run_data, name) for name in names}
     return {name: data for name, data in found.items() if data is not None}

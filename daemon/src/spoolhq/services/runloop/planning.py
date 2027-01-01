@@ -14,7 +14,7 @@ A ticket run may go on beside it: ``planner.write_plan`` writes under the ticket
 
 import logging
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,10 +27,10 @@ from spoolhq.services.planner import (
     PlannerError,
     PlanOverview,
     PlanResult,
-    UiSpecResult,
     UiSpecView,
     approve_plan,
     design_policy,
+    feature_task,
     generate_plan,
     load_existing,
     plan_overview,
@@ -52,9 +52,9 @@ from spoolhq.services.runloop.model import (
     RunActiveError,
     RunLoopError,
     record_phase,
-    record_step,
     user_errors,
 )
+from spoolhq.services.runloop.plan_record import PlanSteps, add_usage, record_end
 from spoolhq.services.runloop.prompting import folder_code_map, plan_notes
 from spoolhq.services.runloop.transcript import Recorder
 from spoolhq.services.runloop.ui_spec import UiSpecStep, ensure_ui_spec
@@ -72,7 +72,6 @@ from spoolhq.services.runs import (
 from spoolhq.services.stack import (
     PlannedStack,
     StackError,
-    StackResult,
     check_choosable,
     ensure_stack,
 )
@@ -99,36 +98,6 @@ class PlanRun:
     attempt: int | None
 
 
-class _Steps:
-    """A plan run's ``step`` events: at most one step runs, and ``end`` ends it."""
-
-    def __init__(self, run_log: RunLog, attempt: Attempt) -> None:
-        self._log, self._attempt = run_log, attempt
-        self._name: str | None = None
-        self._tries = 1
-
-    def _record(self, state: str, reused: str | None = None) -> None:
-        assert self._name is not None  # noqa: S101 - a programming error
-        extra = {"attempt": self._tries, **({"reused": reused} if reused else {})}
-        record_step(self._log, self._attempt.run_id, self._name, state, self._attempt, extra)
-
-    def start(self, name: str, *, running: bool = True) -> None:
-        """``running`` false is for a step that is about to be skipped."""
-        self._name, self._tries = name, 1
-        if running:
-            self._record("running")
-
-    def retry(self) -> None:
-        """The step's agent is asked again after an invalid answer."""
-        self._tries += 1
-        self._record("running")
-
-    def end(self, state: str, reused: str | None = None) -> None:
-        if self._name is not None:
-            self._record(state, reused)
-            self._name = None
-
-
 class PlanJobs:
     """Starts plan generation for the daemon's projects and approves plans."""
 
@@ -149,6 +118,8 @@ class PlanJobs:
         self._jobs: dict[str, _Job] = {}
         self._cases: dict[str, list[_Job]] = {}
         self._closing = False
+        self.others: list[Callable[[str], str | None]] = []
+        """Why a feature can't be planned now: what the other jobs do with a project."""
 
     def _workspace(self, project: str) -> Path:
         workspace = run_data_dir(project, self.projects_dir) if project else Path()
@@ -156,24 +127,34 @@ class PlanJobs:
             raise NotFoundError(f"no project '{project}'")
         return workspace
 
-    def start(self, project: str, template_description: str | None = None) -> Run:
-        """Start generating ``project``'s plan; returns the ``plan`` run (``running``)."""
+    def start(
+        self, project: str, template_description: str | None = None, feature: str | None = None
+    ) -> Run:
+        """Start generating ``project``'s plan, or only its ``feature``'s; returns the ``plan``
+        run (``running``)."""
         workspace = self._workspace(project)
         with user_errors():
             settings = settings_to_run(project, projects_dir=self.projects_dir)
-            check_plannable(project, projects_dir=self.projects_dir)
-            if settings.commands.test is None:
+            if feature is None:
+                check_plannable(project, projects_dir=self.projects_dir)
+            if feature is None and settings.commands.test is None:
                 check_choosable(settings, projects_dir=self.projects_dir)
         if self.runner is None and (problem := role_problem(settings.agents, "planner", self.home)):
             raise RunLoopError(problem)
         runner = self.runner or settings.agents.runner_for("planner")
         try:
-            read_spec(workspace)
-            load_existing(project, projects_dir=self.projects_dir)
+            if feature is None:
+                read_spec(workspace)
+            else:
+                feature_task(project, feature, projects_dir=self.projects_dir)
+            load_existing(project, projects_dir=self.projects_dir, feature=feature)
             if settings.context.ui_spec:
                 design_policy(settings, self.home)
         except PlannerError as exc:
             raise RunLoopError(str(exc)) from exc
+        for other in self.others if feature is not None else ():
+            if reason := other(project):
+                raise RunActiveError(reason)
         with self._mutex:
             refuse_deleted(self._registry, project, self.projects_dir)
             job = self._jobs.get(project)
@@ -187,7 +168,16 @@ class PlanJobs:
             cancel = threading.Event()
             thread = threading.Thread(
                 target=self._work,
-                args=(project, settings, runner, run_log, attempt, template_description, cancel),
+                args=(
+                    project,
+                    settings,
+                    runner,
+                    run_log,
+                    attempt,
+                    template_description,
+                    cancel,
+                    feature,
+                ),
                 name=f"plan-{project}",
                 daemon=True,
             )
@@ -204,10 +194,11 @@ class PlanJobs:
         attempt: Attempt,
         template_description: str | None,
         cancel: threading.Event,
+        feature: str | None,
     ) -> None:
         result: PlanResult | None = None
         step = UiSpecStep()
-        steps, recorder = _Steps(run_log, attempt), Recorder(run_log, attempt)
+        steps, recorder = PlanSteps(run_log, attempt), Recorder(run_log, attempt)
 
         def report(line: str) -> None:
             record_phase(run_log, attempt.run_id, "ui_spec", line, attempt)
@@ -232,7 +223,7 @@ class PlanJobs:
                     on_retry=steps.retry,
                 )
                 if chosen.run is not None:
-                    self._add_usage(run_log, attempt, chosen.run)
+                    add_usage(run_log, attempt, chosen.run)
                 stack, error = chosen.stack, chosen.error
                 if stack is not None:
                     line = f"stack: {stack.choice.template or 'new stack'}: {stack.choice.reason}"
@@ -258,9 +249,10 @@ class PlanJobs:
                     code_map=code_map,
                     report=report,
                     stack=stack,
+                    feature=feature,
                 )
                 if step.run is not None:
-                    self._add_usage(run_log, attempt, step.run)
+                    add_usage(run_log, attempt, step.run)
                 for note in step.notes:
                     report(note)
                 error = step.error
@@ -282,6 +274,7 @@ class PlanJobs:
                     code_map=code_map,
                     ui_spec=step.text,
                     stack=stack,
+                    feature=feature,
                 )
                 for line in (*result.fixed, *result.renumbered):
                     record_phase(run_log, attempt.run_id, "plan", line, attempt)
@@ -297,49 +290,10 @@ class PlanJobs:
             written = result is not None and result.error is None
             cancelled = cancel.is_set() and not written
             steps.end("skipped" if cancelled else "failed")  # only a step that still runs
-            self._record(run_log, attempt, result, error, step, cancelled)
+            stopped = "SpoolHQ stopped" if self._closing else None
+            record_end(run_log, attempt, result, error, step, cancelled, stopped, feature)
         except Exception:
             logger.exception("cannot record the plan run", extra={"project": project})
-
-    @staticmethod
-    def _add_usage(
-        run_log: RunLog, attempt: Attempt, used: PlanResult | UiSpecResult | StackResult
-    ) -> None:
-        run_log.record_usage(
-            attempt.id,
-            used.input_tokens,
-            used.output_tokens,
-            used.cost_micro_usd,
-            used.cache_read_tokens,
-        )
-
-    def _record(
-        self,
-        run_log: RunLog,
-        attempt: Attempt,
-        result: PlanResult | None,
-        error: str | None,
-        step: UiSpecStep,
-        cancelled: bool,
-    ) -> None:
-        if result is not None:
-            self._add_usage(run_log, attempt, result)
-        cancelled = cancelled or step.cancelled
-        reason: str | None
-        if error is None and result is not None:
-            reason = f"{len(result.written)} draft tickets written"
-            if result.rejected:
-                reason += f"; {len(result.rejected)} items to fix before approval"
-            if step.summary:
-                reason += f"; {step.summary}"
-            statuses = (AttemptStatus.APPROVED, RunStatus.DONE)
-        elif cancelled:
-            reason = "cancelled: SpoolHQ stopped" if self._closing else "cancelled by the user"
-            statuses = (AttemptStatus.CANCELLED, RunStatus.CANCELLED)
-        else:
-            reason, statuses = error, (AttemptStatus.ERROR, RunStatus.BLOCKED)
-        run_log.finish_attempt(attempt.id, statuses[0])
-        run_log.set_run_status(attempt.run_id, statuses[1], reason)
 
     def approve(self, project: str) -> tuple[str, ...]:
         """Move every draft of ``project`` to ``ready``; PlanInvalid lists the plan's

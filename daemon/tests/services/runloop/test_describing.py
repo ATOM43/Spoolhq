@@ -11,7 +11,7 @@ import pytest
 
 from spoolhq.devtools.fake_runner import SCENARIOS_DIR, fill_drafts
 from spoolhq.services.agents import AgentRunner, FakeRunner
-from spoolhq.services.planner import PlannerError, generate_plan
+from spoolhq.services.planner import PlannerError, add_feature, generate_plan
 from spoolhq.services.planner.describe import NO_DESCRIPTION
 from spoolhq.services.projects import (
     confirm_context,
@@ -466,3 +466,14 @@ def test_no_command_of_the_project_runs(world: World) -> None:
     assert jobs.wait("demo", 30).state == "succeeded"
     assert not marker.exists()
     assert open_plan("demo", projects_dir=world.projects_dir).spec_unconfirmed
+
+
+def test_no_feature_is_planned_while_the_project_is_described(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    add_feature("demo", "Goodbyes", "Say goodbye.", projects_dir=world.projects_dir)
+    jobs = world.jobs()
+    (world.workspace / "CONTEXT.md").write_text("# Greetings\n\nSay hello.\n", encoding="utf-8")
+    monkeypatch.setattr(jobs, "describing", lambda _project: True)
+    with pytest.raises(RunActiveError, match="^'demo' is being described$"):
+        world.plans.start("demo", feature="F01")

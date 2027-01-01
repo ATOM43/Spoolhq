@@ -5,6 +5,21 @@ YAML frontmatter (``TicketMeta``) and a free-form body kept byte for byte. The f
 is described in ``docs/ticket-format.md``.
 """
 
+from spoolhq.services.tickets.briefs import (
+    Brief,
+    BriefListing,
+    FeatureState,
+    brief_path,
+    brief_text,
+    briefs_of,
+    check_briefs,
+    drop_brief_drafts,
+    feature_state,
+    find_brief,
+    new_brief,
+    next_feature_id,
+    parse_brief,
+)
 from spoolhq.services.tickets.checklist import parse_done_when, replace_item
 from spoolhq.services.tickets.done import with_done
 from spoolhq.services.tickets.editor import (
@@ -70,6 +85,19 @@ from spoolhq.services.tickets.store import (
 )
 
 __all__ = [
+    "Brief",
+    "BriefListing",
+    "FeatureState",
+    "brief_path",
+    "brief_text",
+    "briefs_of",
+    "check_briefs",
+    "drop_brief_drafts",
+    "feature_state",
+    "find_brief",
+    "new_brief",
+    "next_feature_id",
+    "parse_brief",
     "read_states",
     "STATE_FILE",
     "render_on_machine",

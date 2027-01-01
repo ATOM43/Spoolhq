@@ -5,8 +5,8 @@ somewhere else (docs/architecture.md, "Projects"). Code asks `services/projects`
 them: `run_data_dir`, or `open_plan` / `plan_in`. Ticket files belong to `services/tickets`.
 
 Flags, outside `services/projects` and `services/moving`: `project_dir`, a path joined onto
-the projects folder, and a path that ends in `project.yaml`, `CONTEXT.md` or `tickets`, written
-out or through a constant. Outside `services/tickets` too: the functions that give a ticket
+the projects folder, and a path that ends in `project.yaml`, `CONTEXT.md`, `tickets` or `features`,
+written out or through a constant. Outside `services/tickets` too: the functions that give a ticket
 file's path. Run by `just lint`. Standard library only, so it runs before any dependency is
 installed.
 """
@@ -20,9 +20,9 @@ SOURCE = "daemon/src/spoolhq"
 PROJECTS = f"{SOURCE}/services/projects/"
 TICKETS = f"{SOURCE}/services/tickets/"
 MOVING = f"{SOURCE}/services/moving/"  # copies a plan from one place to the other
-PLAN_FILES = frozenset({"project.yaml", "CONTEXT.md", "tickets"})
+PLAN_FILES = frozenset({"project.yaml", "CONTEXT.md", "tickets", "features"})
 # Constants of services/projects that name a plan file.
-CONSTANTS = {"CONTEXT_FILE": "CONTEXT.md", "TICKETS_DIR": "tickets"}
+CONSTANTS = {"CONTEXT_FILE": "CONTEXT.md", "TICKETS_DIR": "tickets", "FEATURES_DIR": "features"}
 TICKET_PATHS = frozenset({"tickets_dir", "find_ticket_file", "read_ticket", "TICKETS_DIR"})
 
 

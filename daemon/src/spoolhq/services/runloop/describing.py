@@ -117,6 +117,7 @@ class DescribeJobs:
         self._loop, self._plans, self._drafts, self.runner = loop, plans, drafts, runner
         self._lock = threading.Lock()
         self._jobs: dict[str, tuple[DescribeJob, threading.Event, threading.Thread]] = {}
+        plans.others.append(lambda p: f"'{p}' is being described" if self.describing(p) else None)
 
     def start(self, project: str, *, replace: bool = False) -> DescribeJob:
         """Start describing ``project``; RunLoopError with the reason if it can't. ``replace``:

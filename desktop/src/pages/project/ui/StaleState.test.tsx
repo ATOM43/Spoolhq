@@ -135,6 +135,7 @@ function currentOf(run: Run | null, active: boolean): CurrentRun {
 const PLAN: Plan = {
   state: "approved",
   generated_at: null,
+  feature: null,
   ticket_count: 2,
   total_h: 4,
   problems: [],

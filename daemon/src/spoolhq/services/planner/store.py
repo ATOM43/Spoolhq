@@ -27,7 +27,7 @@ from spoolhq.services.planner.checks import GATE, check_problems, marker
 from spoolhq.services.planner.criteria import NO_INTERFACE, unanchored
 from spoolhq.services.planner.model import PlannedTicket, PlannerError, PlanNotes
 from spoolhq.services.planner.setup import setup_problems
-from spoolhq.services.projects import Project, run_data_dir
+from spoolhq.services.projects import Project, plan_in, run_data_dir
 from spoolhq.services.projects.yaml_io import dump, to_node
 from spoolhq.services.scheduler import (
     PlanProblem,
@@ -46,10 +46,12 @@ from spoolhq.services.stack import (
     template_is_there,
 )
 from spoolhq.services.tickets import (
+    Brief,
     InvalidTicket,
     Ticket,
     TicketError,
     TicketListing,
+    find_brief,
     list_tickets,
     project_run_data,
     replace_all,
@@ -71,6 +73,8 @@ NOT_BUILT = "not_built"
 UNDERSTOOD = "understood"
 """In ``plan.json``: the ``Understood`` entries, empty when none was usable. They stay there
 after approval."""
+FEATURE = "feature"
+"""In ``plan.json``: the ``id`` of the feature the plan is for and the ``brief``'s digest."""
 EXPECTED_LINES = "expected_lines"
 """In ``plan.json``: ticket id → the changed lines the planner expects."""
 STACK_CHANGED = (
@@ -104,10 +108,11 @@ def draft_file_name(planned: PlannedTicket) -> str:
     return f"{planned.id}-{slugify(planned.title)}.md"
 
 
-def render_draft(planned: PlannedTicket, test_command: str) -> str:
+def render_draft(planned: PlannedTicket, test_command: str, feature: str | None = None) -> str:
     """The text of a ``draft`` ticket file that round-trips through the tickets store.
     ``needs_examples`` is always written, empty when the planner gave none: its presence
-    marks the ticket as generated, so ``unanchored_criteria`` applies to it."""
+    marks the ticket as generated, so ``unanchored_criteria`` applies to it. ``feature`` is the
+    one it is planned for."""
     estimate = planned.estimate_h
     frontmatter = {
         "id": planned.id,
@@ -118,6 +123,8 @@ def render_draft(planned: PlannedTicket, test_command: str) -> str:
         "estimate_h": int(estimate) if estimate.is_integer() else estimate,
         "review_required": planned.review_required,
     }
+    if feature is not None:
+        frontmatter["feature"] = feature
     if planned.allow_deletions:
         frontmatter["allow_deletions"] = list(planned.allow_deletions)
     frontmatter["needs_examples"] = planned.needs_examples or ""
@@ -165,8 +172,31 @@ def recorded_hashes(workspace: Path) -> dict[str, str]:
     return {key: value for key, value in tickets.items() if isinstance(value, str)}
 
 
-def _split(project: str, listing: TicketListing, projects_dir: Path) -> Existing:
+def recorded_feature(workspace: Path) -> tuple[str, str] | None:
+    """The feature that the plan in ``plan.json`` is for, and its brief's digest."""
+    try:
+        found = json.loads((workspace / PLAN_FILE).read_text(encoding="utf-8"))[FEATURE]
+        return str(found["id"]), str(found["brief"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _split(
+    project: str, listing: TicketListing, projects_dir: Path, feature: str | None
+) -> Existing:
+    """Raises PlannerError while the drafts of another plan wait: one waits at a time. Drafts
+    that no planner wrote don't count."""
     recorded = recorded_hashes(run_data_dir(project, projects_dir))
+    others = {
+        ticket.meta.feature or ""
+        for ticket in listing.tickets
+        if ticket.meta.status == "draft"
+        and (ticket.meta.feature or ticket.id in recorded)
+        and ticket.meta.feature != feature
+    }
+    if others:
+        whose = min(others) or "the plan"
+        raise PlannerError(f"Approve or discard the drafts of {whose} first")
     kept: list[Ticket] = []
     replaceable: list[Ticket] = []
     for ticket in listing.tickets:
@@ -177,12 +207,13 @@ def _split(project: str, listing: TicketListing, projects_dir: Path) -> Existing
     return Existing(tuple(kept), tuple(replaceable))
 
 
-def load_existing(project: str, *, projects_dir: Path) -> Existing:
-    """Split the project's tickets; raises PlannerError if any ticket file is invalid."""
+def load_existing(project: str, *, projects_dir: Path, feature: str | None = None) -> Existing:
+    """Split the project's tickets for a plan of ``feature``, or of the whole product; raises
+    PlannerError if any ticket file is invalid, or while another plan waits."""
     try:
         with ticket_files_lock(project_run_data(project, projects_dir=projects_dir)):
             listing = list_tickets(project, projects_dir=projects_dir)
-            existing = _split(project, listing, projects_dir)
+            existing = _split(project, listing, projects_dir, feature)
     except (TicketError, SchedulerError, OSError) as exc:
         raise PlannerError(str(exc)) from exc
     if listing.invalid:
@@ -239,6 +270,7 @@ def write_plan(
     unmatched: Mapping[str, Sequence[str]] | None = None,
     template_files: Mapping[str, int] | None = None,
     notes: PlanNotes | None = None,
+    brief: Brief | None = None,
 ) -> Written | None:
     """Write ``drafts`` (file name → text) against the tickets there are now, read again under
     ``ticket_files_lock``: the drafts the planner wrote and nobody edited since are replaced,
@@ -247,7 +279,8 @@ def write_plan(
     the ticket that sets a new one up (``setup``), and that the plan has a UI spec
     (``ui_spec``), and each ticket's ``allow_deletions`` that matched no file (``unmatched``),
     the files that only the template brings (``template_files``, with their sizes), and what the
-    comparison with the task found (``notes``).
+    comparison with the task found (``notes``). ``brief`` is the feature's that the plan is
+    for, as the planner read it.
     None, with nothing changed, if ``cancel`` is set."""
     workspace = run_data_dir(project, projects_dir)
     try:
@@ -259,7 +292,7 @@ def write_plan(
             files = {UNMATCHED: unmatched or {}, TEMPLATE_FILES: template_files or {}}
             notes = notes or PlanNotes()
             return _write_plan(
-                project, drafts, used, projects_dir, at, choice, setup, ui_spec, files, notes
+                project, drafts, used, projects_dir, at, choice, setup, ui_spec, files, notes, brief
             )
     except (OSError, TicketError, SchedulerError) as exc:
         raise PlannerError(f"cannot write the plan; nothing changed: {exc}") from exc
@@ -302,11 +335,14 @@ def _write_plan(
     ui_spec: bool,
     globs_and_files: Mapping[str, Mapping[str, Any]],
     notes: PlanNotes,
+    brief: Brief | None,
 ) -> Written:
     workspace = run_data_dir(project, projects_dir)
     place = partial(ticket_path, project, projects_dir=projects_dir)
     listing = list_tickets(project, projects_dir=projects_dir)
-    existing = _split(project, listing, projects_dir)
+    existing = _split(project, listing, projects_dir, brief.id if brief else None)
+    if brief is not None:
+        find_brief(plan_in(workspace), brief.id)  # it may have been discarded meanwhile
     # An invalid file is the user's, and its number is as taken as a valid one's.
     broken = [m["prefix"] for t in listing.invalid if (m := FILE_NAME_RE.fullmatch(t.file_name))]
     new = [name.split("-", 1)[0] for name in drafts]
@@ -328,6 +364,8 @@ def _write_plan(
             for ticket_id in sorted(ids, key=id_key)
         },
     }
+    if brief is not None:
+        record[FEATURE] = {"id": brief.id, "brief": brief.digest}
     if choice is not None and choice.stack is None:
         record["template"] = choice.template
     elif choice is not None and choice.stack is not None and setup is not None:

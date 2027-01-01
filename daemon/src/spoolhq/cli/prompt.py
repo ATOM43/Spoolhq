@@ -20,9 +20,9 @@ from spoolhq.services.context import (
     read_repo_docs,
 )
 from spoolhq.services.notes import FolderFiles, notes_home
-from spoolhq.services.projects import ProjectError, load_project, run_data_dir, spec_text
+from spoolhq.services.projects import ProjectError, load_project, open_plan, run_data_dir, spec_text
 from spoolhq.services.runloop import asked_before, left_for, page_markers, ticket_ui
-from spoolhq.services.tickets import TicketError, list_tickets
+from spoolhq.services.tickets import TicketError, brief_text, list_tickets
 
 prompt_app = typer.Typer(
     name="prompt",
@@ -77,6 +77,7 @@ def show_command(
             review_required=ticket.meta.review_required,
         ),
         spec=spec_text(project, projects_dir=projects_dir),
+        feature=brief_text(open_plan(project, projects_dir=projects_dir), ticket.meta.feature),
         repo_docs=read_repo_docs(
             repo, project_settings.context.decisions_lines, notes_home(FolderFiles(repo))
         ),

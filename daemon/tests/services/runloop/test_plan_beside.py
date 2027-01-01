@@ -10,8 +10,8 @@ from typing import Any
 
 import pytest
 
-from spoolhq.services.agents import AgentPolicy, AgentRunner, FakeRunner
-from spoolhq.services.planner import store
+from spoolhq.services.agents import AgentPolicy, AgentRunner, FakeRunner, RunResult
+from spoolhq.services.planner import add_feature, store
 from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runloop import PlanJobs, RunLoopError
 from spoolhq.services.runs import EventKind, Run, RunRegistry, RunStatus
@@ -25,7 +25,7 @@ from spoolhq.services.scheduler import (
     ticket_files_lock,
 )
 from spoolhq.services.tickets import Ticket, list_tickets, load_ticket
-from tests.conftest import design_answer, plan_transcript, with_screens
+from tests.conftest import answered, design_answer, plan_transcript, with_screens
 from tests.services.runloop.conftest import Hooked, LoopFactory, Transcripts, write_ticket
 
 NEW = NewTicket(title="Mine", done_when="- [ ] it works")
@@ -87,8 +87,8 @@ def plans(
         jobs.close()
 
 
-def go(jobs: PlanJobs, registry: RunRegistry) -> Run:
-    run = jobs.start("demo")
+def go(jobs: PlanJobs, registry: RunRegistry, feature: str | None = None) -> Run:
+    run = jobs.start("demo", feature=feature)
     jobs.wait("demo", 30)
     assert not jobs.planning("demo")
     return registry.get("demo").run_log.get_run(run.id)
@@ -389,6 +389,8 @@ def test_a_cancel_changes_no_ticket_and_leaves_nothing_running(
 ) -> None:
     assert go(plans({"tickets": [planned("T04")]}), registry).status is RunStatus.DONE
     before = files(project)
+    from spoolhq.services.runloop import planning
+
     patch = pytest.MonkeyPatch()  # its own: undoing the shared one would undo the test home
     jobs: PlanJobs
 
@@ -402,8 +404,8 @@ def test_a_cancel_changes_no_ticket_and_leaves_nothing_running(
     acts = {"design": (cancel,), "planner": (nothing, cancel)}.get(when, ())
     jobs = plans(design_answer(), {"tickets": [planned("T04"), planned("T05")]}, ui=True, acts=acts)
     if when == "between":
-        real = jobs._add_usage
-        patch.setattr(jobs, "_add_usage", lambda *a: (real(*a), jobs.cancel("demo")))
+        real = planning.add_usage
+        patch.setattr(planning, "add_usage", lambda *a: (real(*a), jobs.cancel("demo")))
     if when == "before writing":
         ids = store.used_ids
         patch.setattr(store, "used_ids", lambda *a, **k: (jobs.cancel("demo"), ids(*a, **k))[1])
@@ -517,3 +519,79 @@ def test_what_code_changed_in_the_plan_is_in_the_runs_events(
     run = go(plans(ui=True, runner=runner), registry)
     assert run.status is RunStatus.DONE, run.reason
     assert phases(registry, run)[-1] == "T09 now depends on T08, which builds the app shell"
+
+
+# --- one feature --------------------------------------------------------------------------
+
+
+BRIEF = "Say goodbye.\n\n- It names the reader."
+
+
+def add_brief(projects_dir: Path) -> str:
+    """F01's brief; the task its plan is made from."""
+    return add_feature("demo", "Goodbyes", BRIEF, projects_dir=projects_dir).task
+
+
+def test_a_feature_is_planned_while_a_ticket_runs(
+    plans: Callable[..., PlanJobs],
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    registry: RunRegistry,
+    project: Path,
+    projects_dir: Path,
+) -> None:
+    task = add_brief(projects_dir)
+    release = threading.Event()
+    implementer = Hooked(FakeRunner([transcripts.implement()]), lambda _policy: release.wait(20))
+    loop, _ = make_loop(implementer, [transcripts.review("approve")])
+    ticket_run = loop.start("demo")
+    try:
+        answer = answered({"tickets": [planned("T04", "T01", "T03")]}, task)
+        plan = go(plans(answer), registry, "F01")
+        assert (plan.status, plan.reason) == (RunStatus.DONE, "1 draft tickets written for F01")
+        assert loop.current("demo").active
+        assert tickets(projects_dir)["T04"].meta.feature == "F01"
+    finally:
+        release.set()
+        loop.wait("demo", 30)
+    assert registry.get("demo").run_log.get_run(ticket_run.id).status is RunStatus.DONE
+
+
+def test_the_design_run_of_a_feature_gets_the_brief_and_the_product(
+    plans: Callable[..., PlanJobs], registry: RunRegistry, project: Path, projects_dir: Path
+) -> None:
+    task = add_brief(projects_dir)
+    answer = answered({"tickets": [planned("T04")]}, task)
+    seen: list[str] = []
+
+    class Seeing(FakeRunner):
+        def run(self, prompt: str, *args: Any, **kwargs: Any) -> RunResult:
+            seen.append(prompt)
+            return super().run(prompt, *args, **kwargs)
+
+    made = project / "answers"
+    made.mkdir()
+    files = [
+        plan_transcript(made / "d.jsonl", design_answer(), reads=["README.md"]),
+        plan_transcript(made / "p.jsonl", answer, reads=["README.md"]),
+    ]
+    runner = Seeing(files, render=with_screens)
+    assert go(plans(ui=True, runner=runner), registry, "F01").status is RunStatus.DONE
+    design, planner = seen
+    for prompt in seen:
+        assert task in prompt and "More hellos." in prompt.split("<product>\n")[1]
+    assert "More hellos." not in design.split("<product>\n")[0]
+    assert "\n<ui_spec>\n" in planner
+
+
+def test_a_feature_is_refused_beside_other_work_on_the_plan(
+    plans: Callable[..., PlanJobs], registry: RunRegistry, project: Path, projects_dir: Path
+) -> None:
+    jobs = plans()
+    with pytest.raises(RunLoopError, match="^no feature F01 in project 'demo'$"):
+        jobs.start("demo", feature="F01")
+    add_brief(projects_dir)
+    jobs.others.append(lambda project: f"'{project}' is being described")
+    with pytest.raises(RunLoopError, match="^'demo' is being described$"):
+        jobs.start("demo", feature="F01")
+    assert registry.get("demo").run_log.list_runs() == []

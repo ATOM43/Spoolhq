@@ -75,6 +75,13 @@ uv run --directory daemon spool context draft my-app         # reads only; print
 uv run --directory daemon spool context confirm my-app
 ```
 
+Later work starts from a brief of one feature. Only that is planned, also while a ticket runs ([how](docs/planner.md#planning-one-feature)):
+
+```sh
+uv run --directory daemon spool feature add my-app --title "Loan reminders" --file reminders.md
+uv run --directory daemon spool feature plan my-app F01      # then review and approve as above
+```
+
 Tickets are markdown files in the workspace's `tickets/` folder; you can also write them by hand ([format](docs/ticket-format.md), [plan rules](docs/scheduler.md)):
 
 ```sh

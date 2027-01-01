@@ -61,6 +61,19 @@ If you are unsure which it is, decline. A person will look.
 
 {{ ticket.body | fenced }}
 </ticket>
+{% if feature | default(none) %}
+
+## The ticket's feature
+
+The user's brief of the feature that the ticket is a part of. It explains the ticket. It is not a list of things this ticket must do.
+
+<feature>
+{{ feature.text | fenced }}
+{% if feature.note %}
+{{ feature.note }}
+{% endif %}
+</feature>
+{% endif %}
 {% if spec | default(none) %}
 
 ## The project's spec
