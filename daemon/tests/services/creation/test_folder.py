@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from spoolhq.services.creation import CreationError, Folder, look_at
-from spoolhq.services.creation.folder import DIRTY, free_name
+from spoolhq.services.creation.folder import free_name
 from spoolhq.services.projects import init_project
 from tests.conftest import commit_file, run_git, set_identity
 from tests.repo_plan import commit_plan, snapshot, ticket_text
@@ -69,10 +69,10 @@ def test_a_plan_with_its_tickets(git_repo: Path, projects_dir: Path) -> None:
     assert (found.kind, found.code) == ("plan", None)
     assert found.plan is not None
     assert (found.plan.branch, found.plan.tickets, found.plan.done) == ("main", 2, 1)
-    assert found.plan.problem is None
+    assert (found.plan.problem, found.plan.dirty) == (None, [])
     (git_repo / "mine.txt").write_text("x", encoding="utf-8")
     dirty = at(git_repo, projects_dir).plan
-    assert dirty is not None and dirty.problem == DIRTY
+    assert dirty is not None and (dirty.problem, dirty.dirty) == (None, ["?? mine.txt"])
 
 
 @pytest.mark.parametrize(

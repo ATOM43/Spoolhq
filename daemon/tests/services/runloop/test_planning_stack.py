@@ -142,7 +142,7 @@ def test_refusals_before_the_run(
     (git_repo / "app.py").write_text("", encoding="utf-8")
     run_git(git_repo, "add", "app.py")
     for start in (lambda: plans.start("demo"), lambda: drafts.start("demo", "add a page")):
-        with pytest.raises(RunLoopError, match="Set the stack commands in project.yaml first"):
+        with pytest.raises(RunLoopError, match="has no test command yet"):
             start()
     assert runner.calls == []
 

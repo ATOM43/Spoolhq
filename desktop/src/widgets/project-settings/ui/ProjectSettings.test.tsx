@@ -103,6 +103,9 @@ describe("Settings tab · Agents", () => {
       if (path === "/api/projects/{name}/agents/models") {
         return Promise.resolve({ data: models });
       }
+      if (path === "/api/projects/{name}/commands/check") {
+        return Promise.resolve({ data: null });
+      }
       throw new Error(`unexpected GET ${path}`);
     });
   });
@@ -209,6 +212,25 @@ describe("Settings tab · Agents", () => {
       },
     });
     expect(screen.getByText("Saved")).toBeInTheDocument();
+  });
+
+  it("saves a command with the other settings, and its 422 is at its field", async () => {
+    settings.commands = { test: "just test", smoke: "just smoke" };
+    PUT.mockRejectedValueOnce(
+      apiError(422, { field: "commands.lint", message: "shell syntax" }),
+    );
+    show();
+    await userEvent.type(await screen.findByLabelText("Lint"), "just lint");
+    await userEvent.clear(screen.getByLabelText("Test"));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(sentBody()).toEqual({
+      ...settings,
+      commands: { smoke: "just smoke", lint: "just lint" },
+    });
+    expect(sentEtag()).toBe('"e1"');
+    expect(await screen.findByText("shell syntax")).toBeVisible();
+    expect(screen.getByLabelText("Lint")).toBeInvalid();
+    expect(screen.queryByText(/Couldn't save/)).toBeNull();
   });
 
   it("sends a mapping only for roles with a model", async () => {

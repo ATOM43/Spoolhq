@@ -65,6 +65,7 @@ function creationJob(
     state: stepState,
     duration_s: null,
     passed: [],
+    failed: [],
     message: stepState === "failed" ? "The test command failed" : null,
     output: stepState === "failed" ? "FAILED test_example" : null,
     field: stepState === "failed" ? "commands.test" : null,
@@ -74,6 +75,7 @@ function creationJob(
     project: "demo",
     source: "empty",
     can_cancel: true,
+    complete: false,
     state,
     steps: [
       step("workspace", "Create workspace", "passed"),

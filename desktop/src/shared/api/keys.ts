@@ -39,6 +39,8 @@ export const queryKeys = {
   spec: (project: string) => ["spec", project] as const,
   // Not under ["projects"] either, so run events don't reset the Settings tab's form.
   projectSettings: (project: string) => ["project-settings", project] as const,
+  // Polled on its own while a check runs.
+  commandsCheck: (project: string) => ["commands-check", project] as const,
   // Its own entry: it caches the bare body, and the Settings tab's entry needs the ETag.
   runLimits: (project: string) =>
     ["project-settings", project, "limits"] as const,

@@ -102,7 +102,9 @@ def test_create_an_empty_project_and_poll_it(
     assert (detail["next_ticket"], detail["idle"]) == (None, None)
     run = client.post("/api/projects/demo/run/next", headers=auth(token))
     assert run.status_code == 409
-    assert run.json()["error"]["message"] == "Set the stack commands in project.yaml first"
+    assert (
+        run.json()["error"]["message"] == "This project has no test command yet. Set it in Settings"
+    )
     plan = client.post("/api/projects/demo/plan/generate", headers=auth(token))
     assert plan.status_code == 409
     assert plan.json()["error"]["message"] == "Write a spec first"
@@ -112,22 +114,24 @@ def test_create_an_empty_project_and_poll_it(
     run_git(repo, "add", "app.py")
     detail = client.get("/api/projects/demo", headers=auth(token)).json()
     assert detail["idle"]["code"] == "no_commands"
-    assert detail["idle"]["message"] == "Set the stack commands in project.yaml first"
+    assert detail["idle"]["message"] == "This project has no test command yet. Set it in Settings"
 
 
 @pytest.mark.integration
 def test_a_failing_test_command_and_its_rollback(
-    client: TestClient, token: str, git_repo: Path, projects_dir: Path
+    client: TestClient, token: str, tmp_path: Path, projects_dir: Path
 ) -> None:
     commands = {**PASS, "test": fake_tool_cmd("fail-test")}
-    response = post(client, token, source="existing", repo_path=str(git_repo), commands=commands)
+    repo = tmp_path / "new"
+    response = post(client, token, source="empty", repo_path=str(repo), commands=commands)
     job = finished(client, token, response.json()["job_id"])
     assert job["state"] == "failed"
     step = job["steps"][2]
     assert (step["state"], step["field"]) == ("failed", "commands.test")
     assert "FAILED tests/test_math.py::test_add" in step["output"]
     assert job["rollback"]["left"] == []
-    assert job["rollback"]["removed"] == [str(projects_dir / "demo"), str(projects_dir)]
+    removed = [str(repo), str(projects_dir / "demo"), str(projects_dir)]
+    assert job["rollback"]["removed"] == removed
     assert not projects_dir.exists()
 
 
@@ -202,8 +206,8 @@ def test_unsafe_requests_start_no_job(
         response = post(client, token, **template, template="fixture", repo_path=new, **extra)
         assert (response.status_code, response.json()["error"]["field"]) == (422, *extra)
     (git_repo / "dirty.txt").write_text("x", encoding="utf-8")
-    existing = {"source": "existing", "repo_path": str(git_repo), "commands": PASS}
-    assert refused(client, token, **existing) == "repo_path"
+    existing = {"source": "existing", "repo_path": str(git_repo), "commands": {"lint": "a | b"}}
+    assert refused(client, token, **existing) == "commands.lint"
     (projects_dir / "demo").mkdir(parents=True)
     assert refused(client, token, **empty, repo_path=new) == "name"
     response = post(client, token, source="nope", repo_path=new)

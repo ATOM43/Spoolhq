@@ -18,7 +18,7 @@ from spoolhq.services.creation import request as request_module
 from spoolhq.services.git import ChangedFile
 from spoolhq.services.projects import MergePolicy
 from spoolhq.services.runloop.policy import delivery_mode, evaluate
-from tests.conftest import fake_tool_cmd
+from tests.conftest import fake_tool_cmd, run_git
 
 COMMANDS = {gate: fake_tool_cmd("pass") for gate in ("install", "lint", "test")}
 
@@ -126,7 +126,7 @@ def test_a_new_repo_needs_a_new_or_empty_folder(
     )
 
 
-def test_an_existing_repo_must_be_a_clean_git_repo(
+def test_an_existing_repo_must_be_a_git_repo(
     tmp_path: Path, projects_dir: Path, home: Path, git_repo: Path
 ) -> None:
     plain = tmp_path / "plain"
@@ -141,20 +141,30 @@ def test_an_existing_repo_must_be_a_clean_git_repo(
     req = request(tmp_path, source="existing", repo_path=str(git_repo), commands=COMMANDS)
     assert check(req, projects_dir, home).branch == "main"
     (git_repo / "dirty.txt").write_text("x", encoding="utf-8")
-    field, message = refused(req, projects_dir, home)
-    assert field == "repo_path"
-    assert "uncommitted changes" in message
-    assert "?? dirty.txt" in message
+    assert check(req, projects_dir, home).branch == "main"  # opening leaves it alone
+    (git_repo / "sub").mkdir()
+    sub = request(tmp_path, source="existing", repo_path=str(git_repo / "sub"))
+    assert refused(sub, projects_dir, home)[1].startswith("Choose the repository's own folder")
+    run_git(git_repo, "checkout", "--quiet", "--detach")
+    detached = ("repo_path", "Check out a branch first; HEAD is detached")
+    assert refused(req, projects_dir, home) == detached
+    run_git(plain, "init", "--quiet")
+    bare = request(tmp_path, source="existing", repo_path=str(plain))
+    assert refused(bare, projects_dir, home) == ("repo_path", "The repository has no commits yet")
 
 
-def test_commands_are_required_unless_empty(
+def test_only_a_template_needs_every_command(
     tmp_path: Path, projects_dir: Path, home: Path, git_repo: Path
 ) -> None:
-    req = request(tmp_path, source="existing", repo_path=str(git_repo))
-    assert refused(req, projects_dir, home) == ("commands.install", "Set the install command")
+    template = {"source": "template", "template": "fastapi-react"}
     partial = {**COMMANDS, "test": " "}
-    req = request(tmp_path, source="existing", repo_path=str(git_repo), commands=partial)
-    assert refused(req, projects_dir, home) == ("commands.test", "Set the test command")
+    for commands, gate in (({}, "install"), (partial, "test")):
+        req = request(tmp_path, **template, commands=commands)
+        assert refused(req, projects_dir, home) == (f"commands.{gate}", f"Set the {gate} command")
+    for count in range(4):
+        commands = dict(list(COMMANDS.items())[:count])
+        req = request(tmp_path, source="existing", repo_path=str(git_repo), commands=commands)
+        assert check(req, projects_dir, home).commands == commands
     shell = request(tmp_path, commands={"lint": "ruff check . && mypy"})
     assert refused(shell, projects_dir, home)[0] == "commands.lint"
     some = check(request(tmp_path, commands={"test": "just test"}), projects_dir, home)

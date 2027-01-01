@@ -52,13 +52,14 @@ START: dict[str, dict[str, Any] | None] = {
     f"POST {P}/plan/generate": None,
     f"POST {P}/features/{{feature_id}}/plan": None,
     f"POST {P}/context/draft": {},
-    f"POST {P}/commands/test": {"gate": "test", "command": "MARK"},
+    f"POST {P}/commands/check": {"commands": {"test": "MARK"}},
 }
 """The routes that run a command, a gate or an agent of the project, with a body."""
 QUIET = {
     "POST /api/projects",  # refuses a repository that has a plan
     "POST /api/repos/inspect",  # reads files
     f"POST {P}/confirm",
+    f"POST {P}/commands/check/cancel",
     f"PUT {P}/settings",
     f"PUT {P}/spec",
     f"POST {P}/context/draft/cancel",
@@ -225,7 +226,7 @@ def test_no_route_starts_anything(daemon: TestClient, marker: Path, mark: str, r
     assert not marker.exists()
 
 
-@pytest.mark.parametrize("route", [f"POST {P}/run/next", f"POST {P}/commands/test"])
+@pytest.mark.parametrize("route", [f"POST {P}/run/next", f"POST {P}/commands/check"])
 def test_after_the_confirmation_it_starts(
     daemon: TestClient, marker: Path, mark: str, route: str
 ) -> None:
@@ -235,11 +236,14 @@ def test_after_the_confirmation_it_starts(
     assert refused.status_code == 409 and "other values by now" in refused.text
     assert daemon.post(url, json={"hash": shown["hash"]}).status_code == 204
     assert daemon.get("/api/projects/demo").json()["confirmation"] is None
-    body = {"gate": "test", "command": mark} if "commands" in route else None
+    body = {"commands": {"test": mark}} if "commands" in route else None
     path = route.partition(" ")[2].format(name="demo")
     assert daemon.post(path, json=body).status_code < 300
     daemon.app.state.runloop.wait("demo", 30)  # type: ignore[attr-defined]
-    assert marker.exists()
+    deadline = time.monotonic() + 30
+    while not marker.exists():
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
 
 
 def test_reading_editing_and_approving_work_and_write_no_cases(

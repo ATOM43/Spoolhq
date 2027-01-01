@@ -10,9 +10,14 @@ import {
 import { useState } from "react";
 
 import { ResumeOrDiscard } from "@/features/interrupted-run";
-import { OpenSettingsLink, useStartBlocker } from "@/features/settings";
-import { useProjectBlocker } from "@/entities/project";
-import { ConfirmDialog, ReasonButton } from "@/shared/ui";
+import { useStartCheck } from "@/features/project-commands";
+import {
+  openProjectSettings,
+  OpenSettingsLink,
+  useStartBlocker,
+} from "@/features/settings";
+import { useProject, useProjectBlocker } from "@/entities/project";
+import { Button, ConfirmDialog, ReasonButton } from "@/shared/ui";
 
 import { useRunAction, type RunAction } from "../model/run";
 import type { PanelState } from "../model/state";
@@ -31,6 +36,8 @@ export function RunControls({
   offline: string | null;
 }) {
   const action = useRunAction(project);
+  const startCheck = useStartCheck(project);
+  const noCommands = useProject(project).data?.idle?.code === "no_commands";
   const [confirmCancel, setConfirmCancel] = useState(false);
   const busy = action.isPending ? "Waiting for the daemon to answer" : null;
   const reason = offline ?? busy;
@@ -149,7 +156,9 @@ export function RunControls({
           <ReasonButton
             reason={startReason}
             onClick={() => {
-              run("next");
+              startCheck.ask(() => {
+                run("next");
+              });
             }}
           >
             <StepForward aria-hidden />
@@ -159,17 +168,33 @@ export function RunControls({
             variant="outline"
             reason={allReason}
             onClick={() => {
-              run("all");
+              startCheck.ask(() => {
+                run("all");
+              });
             }}
           >
             <Play aria-hidden />
             Run all
           </ReasonButton>
           <OpenSettingsLink reason={startReason} />
+          {noCommands ? (
+            <Button
+              variant="link"
+              size="sm"
+              className="px-0"
+              onClick={openProjectSettings}
+            >
+              Open Settings
+            </Button>
+          ) : null}
+          {startCheck.dialog}
         </>
       )}
       {action.error ? (
-        <p role="alert" className="w-full text-right text-sm text-danger">
+        <p
+          role="alert"
+          className="w-full text-right text-sm wrap-anywhere whitespace-pre-line text-danger"
+        >
           {action.error.message}
         </p>
       ) : null}

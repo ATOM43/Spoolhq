@@ -9,7 +9,7 @@ comes after it is refused. What gets deleted is in ``services/deletion``.
 
 from collections.abc import Callable
 
-from spoolhq.services.creation import CreationJobs
+from spoolhq.services.creation import CommandChecks, CreationJobs
 from spoolhq.services.deletion import (
     Deleted,
     DeletionRefused,
@@ -37,13 +37,14 @@ class ProjectDeletions:
         drafts: DraftJobs,
         descriptions: DescribeJobs,
         creation: CreationJobs,
+        checks: CommandChecks,
         github: GitHubPoller,
         tracker: TrackerSync,
         close_streams: Callable[[str], None],
     ) -> None:
         self._registry, self.folders = registry, folders
         self._loop, self._plans, self._drafts = loop, plans, drafts
-        self._descriptions = descriptions
+        self._descriptions, self._checks = descriptions, checks
         self._creation, self._github, self._tracker = creation, github, tracker
         self._close_streams = close_streams
 
@@ -64,6 +65,7 @@ class ProjectDeletions:
             (self._drafts.drafting(project), "drafting the ticket"),
             (self._descriptions.describing(project), "describing the project"),
             (self._creation.running(project) is not None, "creating the project"),
+            (self._checks.running(project), "checking the commands"),
         ):
             if busy:
                 return f"Wait until {what} is finished"
@@ -86,6 +88,7 @@ class ProjectDeletions:
             def close() -> None:
                 self._registry.drop(project)
                 self._descriptions.forget(project)
+                self._checks.forget(project)
                 self._close_streams(project)
 
             return delete_project(project, self.folders, delete_repo=delete_repo, close=close)

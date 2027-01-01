@@ -11,7 +11,11 @@ from pathlib import Path
 
 from spoolhq.services.git import GitError, commit_files, commit_on
 from spoolhq.services.projects.committed import CommittedPlan, read_commit, with_files
-from spoolhq.services.projects.confirmed import confirm_own_change, is_confirmed
+from spoolhq.services.projects.confirmed import (
+    confirm_own_change,
+    confirm_own_commands,
+    is_confirmed,
+)
 from spoolhq.services.projects.errors import PLAN_DIR, ProjectError
 from spoolhq.services.projects.plan import Plan, same_text
 from spoolhq.services.projects.two_files import shared_problems
@@ -80,9 +84,11 @@ def change_plan(
     before = {path: (there if seen is None else seen).get(path) for path in files}
 
     confirmed = False
+    last: str | None = None
 
     def commit(base: str | None) -> str | None:
-        nonlocal confirmed
+        nonlocal confirmed, last
+        last = base
         confirmed = base is not None and _was_confirmed(name, plan.at(read_commit(repo, base)))
         now = read_commit(repo, base).files if base is not None else {}
         for path, data in files.items():
@@ -113,6 +119,10 @@ def change_plan(
         sha = commit_on(repo, branch, remote, commit, WHAT)
         if sha is not None and confirmed:
             confirm_own_change(name, plan.at(read_commit(repo, sha)))
+        elif sha is not None and last is not None:
+            confirm_own_commands(
+                name, plan.at(read_commit(repo, last)), plan.at(read_commit(repo, sha))
+            )
     except GitError as exc:
         raise ProjectError(f"cannot change the plan: {exc}") from exc
     return sha

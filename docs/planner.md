@@ -35,7 +35,7 @@ The UI spec is one more input, in `<ui_spec>`, when the project has a UI: see th
 
 A project whose repository is still empty needs no commands to be planned: planning first chooses one of the [built-in templates](templates.md#sources) from the spec, and [approval](#approval) puts it into the repository. When none fits, it names [a new stack](#a-new-stack) instead. The code is `services/stack/`: when a stack is chosen in `choice.py`, the agent in `choose.py`, a new stack in `new_stack.py`, applying either in `apply.py`.
 
-**When.** All of this must hold (`can_choose`); otherwise nothing changes, and a project without a `test` command says "Set the stack commands in project.yaml first":
+**When.** All of this must hold (`can_choose`); otherwise nothing changes, and a project without a `test` command says "This project has no test command yet. Set it in Settings":
 
 - `project.yaml` has no command at all and no `template`.
 - The project is a whole repository, with the default branch checked out and a commit on it.
@@ -451,7 +451,7 @@ It is also refused, before an agent starts:
 | `CONTEXT.md` is missing or the starter text | `Describe the project first: one sentence in CONTEXT.md is enough` |
 | It [isn't confirmed](#describing-an-existing-project) | `Confirm CONTEXT.md first` |
 | The project has neither a ticket nor code | `Generate the first plan from CONTEXT.md` |
-| It has code but no test command | `Set the stack commands in project.yaml first` |
+| It has code but no test command | `This project has no test command yet. Set it in Settings` |
 | The feature is approved | `F01 is approved. Describe the change as a new feature` |
 | The planner can't run here | The role's own reason, asked last because that starts its program |
 | In the daemon: planning, drafting or describing is going on, or the plan is being moved | What is going on |

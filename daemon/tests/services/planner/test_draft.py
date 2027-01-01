@@ -357,7 +357,7 @@ def test_refusals_before_the_agent(
     settings = load_project("demo", projects_dir=projects_dir)
     settings.commands.test = None
     save_project(settings, projects_dir=projects_dir)
-    with pytest.raises(PlannerError, match="stack commands"):
+    with pytest.raises(PlannerError, match="no test command yet"):
         run(dev_runner(), projects_dir, home)
     with pytest.raises(PlannerError, match="no project"):
         draft_tickets(

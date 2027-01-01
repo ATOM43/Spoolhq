@@ -137,7 +137,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{name}/commands/test": {
+    "/api/projects/{name}/commands/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Commands Check
+         * @description The latest check since the daemon started; null when there was none.
+         */
+        get: operations["get_commands_check_api_projects__name__commands_check_get"];
+        put?: never;
+        /**
+         * Check Commands
+         * @description Run the commands once in a temporary copy of the last commit, without a shell and with
+         *     the gates' environment and timeouts. 409 while something else works on the project or its
+         *     commands aren't confirmed.
+         */
+        post: operations["check_commands_api_projects__name__commands_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/commands/check/cancel": {
         parameters: {
             query?: never;
             header?: never;
@@ -147,11 +173,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Try Stack Command
-         * @description Run ``command`` once in the project's repository, without a shell, with the gates'
-         *     environment and a 90 s timeout. It may change the checkout, as the gate would.
+         * Cancel Commands Check
+         * @description Stop the check; answers once its copy is removed (at most 15 s).
          */
-        post: operations["try_stack_command_api_projects__name__commands_test_post"];
+        post: operations["cancel_commands_check_api_projects__name__commands_check_cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -357,7 +382,7 @@ export interface paths {
         /**
          * Cancel Job
          * @description Stop the job and roll back; answers once the rollback is done (at most 15 s). A job
-         *     with ``can_cancel`` false goes on.
+         *     with ``can_cancel`` false goes on; a ``complete`` one only skips its last check.
          */
         post: operations["cancel_job_api_jobs__job_id__cancel_post"];
         delete?: never;
@@ -1885,6 +1910,27 @@ export interface components {
             /** After */
             after: string | null;
         };
+        /** CheckCommands */
+        CheckCommands: {
+            commands?: components["schemas"]["StackCommands"] | null;
+        };
+        /** CheckedCommand */
+        CheckedCommand: {
+            /**
+             * Gate
+             * @enum {string}
+             */
+            gate: "install" | "lint" | "test";
+            /** Command */
+            command: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "passed" | "failed" | "timed_out" | "error";
+            /** Output */
+            output: string;
+        };
         /**
          * ClaimView
          * @description What the documentation says and the code doesn't show (untrusted).
@@ -1897,36 +1943,21 @@ export interface components {
             /** Why */
             why: string;
         };
-        /**
-         * CommandTest
-         * @description A stack command to try in the project's repository, as its gate would run it.
-         */
-        CommandTest: {
+        /** CommandsCheckView */
+        CommandsCheckView: {
             /**
-             * Gate
+             * State
              * @enum {string}
              */
-            gate: "install" | "lint" | "test";
-            /** Command */
-            command: string;
-        };
-        /** CommandTestResult */
-        CommandTestResult: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "passed" | "failed" | "timed_out" | "error";
-            /** Exit Code */
-            exit_code: number | null;
-            /** Duration S */
-            duration_s: number;
-            /** Output */
-            output: string;
-            /** Output Truncated */
-            output_truncated: boolean;
-            /** Timeout S */
-            timeout_s: number;
+            state: "running" | "done" | "stopped" | "failed";
+            /** Commands */
+            commands: {
+                [key: string]: string;
+            };
+            /** Results */
+            results?: components["schemas"]["CheckedCommand"][];
+            /** Message */
+            message: string | null;
         };
         /** Confirm */
         Confirm: {
@@ -2513,6 +2544,27 @@ export interface components {
             /** Location */
             location: string;
         };
+        /** FailedCheck */
+        FailedCheck: {
+            /**
+             * Gate
+             * @enum {string}
+             */
+            gate: "install" | "lint" | "test";
+            /** Command */
+            command: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "failed" | "timed_out" | "error";
+            /** Commit */
+            commit: string;
+            /** Time */
+            time: string;
+            /** Output */
+            output: string;
+        };
         /** FailedCommandView */
         FailedCommandView: {
             /** Command */
@@ -2662,6 +2714,8 @@ export interface components {
             done: number;
             /** Problem */
             problem: string | null;
+            /** Dirty */
+            dirty: string[];
             /** Origin */
             origin: string | null;
             /** Origin Push Blocked */
@@ -2849,6 +2903,8 @@ export interface components {
             state: "running" | "succeeded" | "failed" | "cancelled";
             /** Can Cancel */
             can_cancel: boolean;
+            /** Complete */
+            complete: boolean;
             /** Steps */
             steps: components["schemas"]["StepView"][];
             rollback: components["schemas"]["RollbackView"] | null;
@@ -3360,6 +3416,8 @@ export interface components {
             /** Agents Problem */
             agents_problem?: string | null;
             confirmation?: components["schemas"]["Confirmation"] | null;
+            /** Commands Check */
+            commands_check?: components["schemas"]["FailedCheck"][];
             /** Tags Problem */
             tags_problem?: string | null;
             /**
@@ -3752,6 +3810,8 @@ export interface components {
             duration_s: number | null;
             /** Passed */
             passed: ("install" | "lint" | "test")[];
+            /** Failed */
+            failed: ("install" | "lint" | "test")[];
             /** Message */
             message: string | null;
             /** Output */
@@ -4794,7 +4854,39 @@ export interface operations {
             };
         };
     };
-    try_stack_command_api_projects__name__commands_test_post: {
+    get_commands_check_api_projects__name__commands_check_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandsCheckView"] | null;
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    check_commands_api_projects__name__commands_check_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -4806,9 +4898,41 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CommandTest"];
+                "application/json": components["schemas"]["CheckCommands"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandsCheckView"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancel_commands_check_api_projects__name__commands_check_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -4816,7 +4940,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CommandTestResult"];
+                    "application/json": components["schemas"]["CommandsCheckView"] | null;
                 };
             };
             /** @description An error. */

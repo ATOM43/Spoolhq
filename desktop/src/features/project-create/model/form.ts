@@ -151,10 +151,8 @@ export function remoteProblem(form: Form): string | null {
     : "Use a GitHub URL like https://github.com/o/r";
 }
 
-export const DIRTY_REASON = "Commit or stash the repo's changes first";
-
 /** Why Create is disabled, or null. */
-export function missing(form: Form, { code, plan }: Start): string | null {
+export function missing(form: Form, { plan }: Start): string | null {
   if (plan && plan.problem !== null) {
     return "This plan can't be opened yet";
   }
@@ -170,14 +168,8 @@ export function missing(form: Form, { code, plan }: Start): string | null {
   if (form.repo.trim() === "") {
     return "Choose the repo folder";
   }
-  if (code && !code.clean) {
-    return DIRTY_REASON;
-  }
-  if (plan) {
-    return null; // it brings its commands
-  }
   if (
-    form.source !== "empty" &&
+    form.source === "template" &&
     GATES.some((gate) => form.commands[gate].trim() === "")
   ) {
     return "Set the install, lint and test commands";
@@ -267,11 +259,17 @@ export function gateState(
   if (step.passed.includes(gate)) {
     return "passed";
   }
-  if (step.state === "failed" && step.field === `commands.${gate}`) {
+  if (
+    step.failed.includes(gate) ||
+    (step.state === "failed" && step.field === `commands.${gate}`)
+  ) {
     return "failed";
   }
   const next = GATES.find(
-    (g) => form.commands[g].trim() !== "" && !step.passed.includes(g),
+    (g) =>
+      form.commands[g].trim() !== "" &&
+      !step.passed.includes(g) &&
+      !step.failed.includes(g),
   );
   return step.state === "running" && next === gate ? "running" : null;
 }

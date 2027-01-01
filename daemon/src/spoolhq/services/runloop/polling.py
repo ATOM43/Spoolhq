@@ -271,11 +271,8 @@ class GitHubPoller:
         if local != remote_sha and is_ancestor(repo, local, remote_sha):
             try:
                 advance(repo, branch, remote_sha, local)
-            except RepoNotReadyError:
-                return (
-                    f"{tid}: PR #{number} merged; main checkout has uncommitted changes in "
-                    f"{repo}; waiting to fast-forward it"
-                )
+            except RepoNotReadyError as exc:
+                return f"{tid}: PR #{number} merged; waiting to fast-forward {branch}: {exc}"
         create_tag(repo, tag, merge)
         publish_tags(settings)
         if run.pr_branch is not None:

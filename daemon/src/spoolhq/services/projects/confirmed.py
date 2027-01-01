@@ -181,6 +181,23 @@ def confirm(name: str, plan: Plan, shown: str) -> None:
         (plan.run_data / CHECK_FIRST).unlink()
 
 
+def confirm_own_commands(name: str, before: Plan, after: Plan) -> None:
+    """The user changed commands in SpoolHQ, on top of values that still wait: only the ones
+    that differ between the two commits are confirmed."""
+    values = confirmed_values(after.run_data)
+    if values is None:  # nothing was ever confirmed, so everything is asked for
+        return
+    try:
+        old = values_of(name, before)["commands"]
+        changed = {k: v for k, v in values_of(name, after)["commands"].items() if v != old[k]}
+        if changed:
+            values["commands"] = {**values.get("commands", {}), **changed}
+            _write(after.run_data, values)
+    except (OSError, ProjectError) as exc:
+        extra = {"project": name, "error": str(exc)}
+        logger.warning("cannot store the confirmation", extra=extra)
+
+
 def confirm_own_change(name: str, plan: Plan) -> None:
     """The user made ``plan``'s commit in SpoolHQ, on top of values they had confirmed. When
     this can't be written they are asked, which is safe."""

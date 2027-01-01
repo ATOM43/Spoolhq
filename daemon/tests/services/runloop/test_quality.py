@@ -12,7 +12,8 @@ from typing import cast
 import pytest
 
 from spoolhq.services.gates import Coverage, GateRun, GateStatus
-from spoolhq.services.projects import load_project, save_project
+from spoolhq.services.projects import Commands, load_project, save_project
+from spoolhq.services.projects.commands_check import FailedCheck, failed_checks, record_checks
 from spoolhq.services.projects.model import GatesSettings
 from spoolhq.services.runloop import LocalIntegrator
 from spoolhq.services.runloop.model import RunContext
@@ -257,6 +258,28 @@ def test_a_merge_below_the_mark_does_not_lower_it(log: RunLog) -> None:
     merge(log, 99.4)
     assert merge(log, 98.8, "T02") == {"commit": "abc", "coverage": 98.8}
     assert mark(log) == 99.4
+
+
+def test_a_merge_forgets_the_failed_check_of_a_gate_that_passed(log: RunLog) -> None:
+    now = Commands(lint="just lint", test="just test")
+    data = {"status": "failed", "commit": "c", "time": "t", "output": ""}
+    failed = [
+        FailedCheck.model_validate({**data, "gate": gate, "command": f"just {gate}"})
+        for gate in ("lint", "test")
+    ]
+    record_checks(log.workspace, failed=failed)
+    run = log.start_run("T01")
+    attempt = log.start_attempt(run.id, AttemptKind.INITIAL)
+    results = [
+        {"name": "lint", "command": "just lint", "status": "failed"},
+        {"name": "test", "command": "just test", "status": "passed"},
+    ]
+    write_artifact(attempt, ArtifactName.GATES, json.dumps({"results": results}))
+    log.finish_attempt(attempt.id, "approved")
+    log.set_run_status(run.id, RunStatus.DONE)
+    assert len(failed_checks(log.workspace, now)) == 2
+    record_merge(log, run.id, "T01", {"commit": "abc"}, 5)
+    assert [e.gate for e in failed_checks(log.workspace, now)] == ["lint"]
 
 
 def test_the_mark_is_the_best_of_the_window_and_an_old_best_ages_out(log: RunLog) -> None:

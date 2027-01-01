@@ -116,8 +116,8 @@ def _hint(project: str, ticket_id: str) -> str:
 def waiting_message(project: Project, ticket_id: str, exc: RepoNotReadyError) -> str:
     if isinstance(exc, DirtyRepoError):
         return (
-            f"main checkout has uncommitted changes in {project.repo_path}; "
-            f"commit or stash them, then {_hint(project.name, ticket_id)}"
+            f"main checkout has uncommitted changes in {project.repo_path}; commit or stash "
+            f"them, then approve the ticket or {_hint(project.name, ticket_id)}:\n{exc.files}"
         )
     return f"{exc}; then {_hint(project.name, ticket_id)}"
 

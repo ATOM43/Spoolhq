@@ -167,7 +167,7 @@ def test_a_remote_filled_meanwhile_is_never_overwritten(
 
 def stays(job: Job, projects_dir: Path) -> str:
     """The project is there with its plan on this machine; the reason."""
-    last = job.steps[-1]
+    last = next(step for step in job.steps if step.name == "plan")
     assert (job.state, last.name, last.state, job.rollback) == (
         "succeeded",
         "plan",

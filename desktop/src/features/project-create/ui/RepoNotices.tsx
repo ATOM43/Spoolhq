@@ -1,7 +1,7 @@
 import { CircleCheck, Info, TriangleAlert } from "lucide-react";
 
 import type { Inspection } from "../model/api";
-import { DIRTY_REASON } from "../model/form";
+import { Uncommitted } from "./Uncommitted";
 
 /** Under the repo folder, for an existing repo: its state, its own agent settings,
  * and where SpoolHQ keeps its notes when the repo has its own. */
@@ -17,19 +17,7 @@ export function RepoNotices({ found }: { found: Inspection }) {
           Clean · on {found.branch}
         </p>
       ) : (
-        <div role="alert" className="rounded-lg border border-warning/40 p-3">
-          <p className="flex items-center gap-2 text-warning">
-            <TriangleAlert aria-hidden />
-            Uncommitted changes on {found.branch} · {DIRTY_REASON}
-          </p>
-          <ul className="mt-2 ml-6 max-h-32 overflow-auto font-mono text-xs">
-            {found.dirty.map((entry) => (
-              <li key={entry} className="whitespace-pre">
-                {entry}
-              </li>
-            ))}
-          </ul>
-        </div>
+        <Uncommitted entries={found.dirty} branch={found.branch} />
       )}
       {found.branch_notice ? (
         <p className="flex items-center gap-2 text-warning">

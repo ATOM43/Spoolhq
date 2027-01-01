@@ -17,6 +17,7 @@ import {
   NoteDialog,
   type NoteKind,
 } from "@/features/agent-note";
+import { useStartCheck } from "@/features/project-commands";
 import { OpenSettingsLink, useStartBlocker } from "@/features/settings";
 import { useProjectBlocker, useProject } from "@/entities/project";
 import { isRunLive, runsOneTicket, useCurrentRun } from "@/entities/run";
@@ -58,6 +59,7 @@ export function PrimaryAction({
   const current = useCurrentRun(project);
   const branch = useProject(project).data?.default_branch ?? "main";
   const agent = useStartBlocker(project);
+  const startCheck = useStartCheck(project);
   const halted = useProjectBlocker(project);
   const [note, setNote] = useState<NoteKind | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -113,7 +115,9 @@ export function PrimaryAction({
         <ReasonButton
           reason={reason}
           onClick={() => {
-            start.mutate();
+            startCheck.ask(() => {
+              start.mutate();
+            });
           }}
         >
           <Play aria-hidden />
@@ -128,6 +132,7 @@ export function PrimaryAction({
           </span>
         ) : null}
         <OpenSettingsLink reason={reason} project={project} />
+        {startCheck.dialog}
         <Failure error={start.error} what="start the run" />
       </Row>
     );
@@ -344,7 +349,10 @@ function Row({ children }: { children: ReactNode }) {
 
 function Failure({ error, what }: { error: Error | null; what: string }) {
   return error ? (
-    <p role="alert" className="w-full text-sm text-danger">
+    <p
+      role="alert"
+      className="w-full text-sm wrap-anywhere whitespace-pre-line text-danger"
+    >
       Couldn't {what}: {error.message}
     </p>
   ) : null;

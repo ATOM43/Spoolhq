@@ -484,11 +484,11 @@
         }
       }
     },
-    "/api/projects/{name}/commands/test": {
+    "/api/projects/{name}/commands/check": {
       "post": {
-        "summary": "Try Stack Command",
-        "description": "Run ``command`` once in the project's repository, without a shell, with the gates'\nenvironment and a 90 s timeout. It may change the checkout, as the gate would.",
-        "operationId": "try_stack_command_api_projects__name__commands_test_post",
+        "summary": "Check Commands",
+        "description": "Run the commands once in a temporary copy of the last commit, without a shell and with\nthe gates' environment and timeouts. 409 while something else works on the project or its\ncommands aren't confirmed.",
+        "operationId": "check_commands_api_projects__name__commands_check_post",
         "security": [
           {
             "HTTPBearer": []
@@ -513,18 +513,128 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CommandTest"
+                "$ref": "#/components/schemas/CheckCommands"
               }
             }
           }
         },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandsCheckView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "Get Commands Check",
+        "description": "The latest check since the daemon started; null when there was none.",
+        "operationId": "get_commands_check_api_projects__name__commands_check_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CommandTestResult"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CommandsCheckView"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Commands Check Api Projects  Name  Commands Check Get"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{name}/commands/check/cancel": {
+      "post": {
+        "summary": "Cancel Commands Check",
+        "description": "Stop the check; answers once its copy is removed (at most 15 s).",
+        "operationId": "cancel_commands_check_api_projects__name__commands_check_cancel_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CommandsCheckView"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Cancel Commands Check Api Projects  Name  Commands Check Cancel Post"
                 }
               }
             }
@@ -1064,7 +1174,7 @@
     "/api/jobs/{job_id}/cancel": {
       "post": {
         "summary": "Cancel Job",
-        "description": "Stop the job and roll back; answers once the rollback is done (at most 15 s). A job\nwith ``can_cancel`` false goes on.",
+        "description": "Stop the job and roll back; answers once the rollback is done (at most 15 s). A job\nwith ``can_cancel`` false goes on; a ``complete`` one only skips its last check.",
         "operationId": "cancel_job_api_jobs__job_id__cancel_post",
         "security": [
           {
@@ -6197,6 +6307,62 @@
         ],
         "title": "ChangeView"
       },
+      "CheckCommands": {
+        "properties": {
+          "commands": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StackCommands"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CheckCommands"
+      },
+      "CheckedCommand": {
+        "properties": {
+          "gate": {
+            "type": "string",
+            "enum": [
+              "install",
+              "lint",
+              "test"
+            ],
+            "title": "Gate"
+          },
+          "command": {
+            "type": "string",
+            "title": "Command"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failed",
+              "timed_out",
+              "error"
+            ],
+            "title": "Status"
+          },
+          "output": {
+            "type": "string",
+            "title": "Output"
+          }
+        },
+        "type": "object",
+        "required": [
+          "gate",
+          "command",
+          "status",
+          "output"
+        ],
+        "title": "CheckedCommand"
+      },
       "ClaimView": {
         "properties": {
           "claim": {
@@ -6228,82 +6394,58 @@
         "title": "ClaimView",
         "description": "What the documentation says and the code doesn't show (untrusted)."
       },
-      "CommandTest": {
+      "CommandsCheckView": {
         "properties": {
-          "gate": {
+          "state": {
             "type": "string",
             "enum": [
-              "install",
-              "lint",
-              "test"
+              "running",
+              "done",
+              "stopped",
+              "failed"
             ],
-            "title": "Gate"
+            "title": "State"
           },
-          "command": {
-            "type": "string",
-            "maxLength": 4096,
-            "minLength": 1,
-            "title": "Command"
-          }
-        },
-        "type": "object",
-        "required": [
-          "gate",
-          "command"
-        ],
-        "title": "CommandTest",
-        "description": "A stack command to try in the project's repository, as its gate would run it."
-      },
-      "CommandTestResult": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "passed",
-              "failed",
-              "timed_out",
-              "error"
-            ],
-            "title": "Status"
+          "commands": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": [
+                "install",
+                "lint",
+                "test"
+              ]
+            },
+            "type": "object",
+            "title": "Commands"
           },
-          "exit_code": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/CheckedCommand"
+            },
+            "type": "array",
+            "title": "Results"
+          },
+          "message": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Exit Code"
-          },
-          "duration_s": {
-            "type": "number",
-            "title": "Duration S"
-          },
-          "output": {
-            "type": "string",
-            "title": "Output"
-          },
-          "output_truncated": {
-            "type": "boolean",
-            "title": "Output Truncated"
-          },
-          "timeout_s": {
-            "type": "number",
-            "title": "Timeout S"
+            "title": "Message"
           }
         },
         "type": "object",
         "required": [
-          "status",
-          "exit_code",
-          "duration_s",
-          "output",
-          "output_truncated",
-          "timeout_s"
+          "state",
+          "commands",
+          "message"
         ],
-        "title": "CommandTestResult"
+        "title": "CommandsCheckView"
       },
       "Confirm": {
         "properties": {
@@ -7960,6 +8102,55 @@
         ],
         "title": "Evidence"
       },
+      "FailedCheck": {
+        "properties": {
+          "gate": {
+            "type": "string",
+            "enum": [
+              "install",
+              "lint",
+              "test"
+            ],
+            "title": "Gate"
+          },
+          "command": {
+            "type": "string",
+            "title": "Command"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "failed",
+              "timed_out",
+              "error"
+            ],
+            "title": "Status"
+          },
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "time": {
+            "type": "string",
+            "title": "Time"
+          },
+          "output": {
+            "type": "string",
+            "title": "Output"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "gate",
+          "command",
+          "status",
+          "commit",
+          "time",
+          "output"
+        ],
+        "title": "FailedCheck"
+      },
       "FailedCommandView": {
         "properties": {
           "command": {
@@ -8417,6 +8608,13 @@
             ],
             "title": "Problem"
           },
+          "dirty": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Dirty"
+          },
           "origin": {
             "anyOf": [
               {
@@ -8439,6 +8637,7 @@
           "tickets",
           "done",
           "problem",
+          "dirty",
           "origin",
           "origin_push_blocked"
         ],
@@ -8947,6 +9146,10 @@
             "type": "boolean",
             "title": "Can Cancel"
           },
+          "complete": {
+            "type": "boolean",
+            "title": "Complete"
+          },
           "steps": {
             "items": {
               "$ref": "#/components/schemas/StepView"
@@ -8972,6 +9175,7 @@
           "source",
           "state",
           "can_cancel",
+          "complete",
           "steps",
           "rollback"
         ],
@@ -10392,6 +10596,13 @@
               }
             ]
           },
+          "commands_check": {
+            "items": {
+              "$ref": "#/components/schemas/FailedCheck"
+            },
+            "type": "array",
+            "title": "Commands Check"
+          },
           "tags_problem": {
             "anyOf": [
               {
@@ -11655,6 +11866,18 @@
             "type": "array",
             "title": "Passed"
           },
+          "failed": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "install",
+                "lint",
+                "test"
+              ]
+            },
+            "type": "array",
+            "title": "Failed"
+          },
           "message": {
             "anyOf": [
               {
@@ -11696,6 +11919,7 @@
           "state",
           "duration_s",
           "passed",
+          "failed",
           "message",
           "output",
           "field"

@@ -1,5 +1,5 @@
 """Project endpoints: list, read and create projects (``spool init``), edit
-``project.yaml`` and ``CONTEXT.md`` with ETags, and try a stack command (token required)."""
+``project.yaml`` and ``CONTEXT.md`` with ETags (token required)."""
 
 import sqlite3
 from contextlib import suppress
@@ -19,8 +19,6 @@ from spoolhq.api.params import (
     workspace,
 )
 from spoolhq.api.schemas.projects import (
-    CommandTest,
-    CommandTestResult,
     Confirm,
     Confirmation,
     ConfirmChange,
@@ -40,7 +38,6 @@ from spoolhq.api.schemas.runs import RunView
 from spoolhq.api.security import bearer_scheme
 from spoolhq.services.creation import CreationError, CreationJobs
 from spoolhq.services.endpoints.resolve import needs_model
-from spoolhq.services.gates import Unsandboxed, try_command
 from spoolhq.services.planner import is_first_plan
 from spoolhq.services.projects import (
     NO_TEST_COMMAND,
@@ -59,11 +56,11 @@ from spoolhq.services.projects import (
     plan_in,
     save_project,
     save_spec,
-    settings_to_run,
     split_error,
     unconfirmed,
     write_if_match,
 )
+from spoolhq.services.projects.commands_check import failed_checks
 from spoolhq.services.projects.open_move import DamagedMove, Place, read_move
 from spoolhq.services.runloop import RunLoop, RunLoopError, go_on, tags_problem
 from spoolhq.services.runs import (
@@ -85,8 +82,7 @@ from spoolhq.services.tickets import (
 
 router = APIRouter(prefix="/api/projects", dependencies=[Security(bearer_scheme)])
 NEEDS_YOU = ("awaiting_approval", "blocked")
-# Below the desktop app's 120 s request timeout; a run uses the project's own timeouts.
-COMMAND_TEST_TIMEOUT_S = 90.0
+COMMANDS_IN_USE = "A run is using the commands. Change them when it is finished"
 
 
 def _load(
@@ -332,6 +328,7 @@ def get_project(name: ProjectName, request: Request) -> ProjectDetail:
         idle=idle,
         agents_problem=_agents_problem(name, project, request),
         confirmation=_confirmation(name, request),
+        commands_check=failed_checks(workspace(request, name), project.commands) if project else [],
         tags_problem=tags_problem(project) if project else None,
         first_plan=project is not None and is_first_plan(project, tickets, described),
         context=context,
@@ -375,6 +372,11 @@ def put_settings(
     expected = require_if_match(if_match)
     with service_errors():
         project = parse_project(name, body.settings)
+        loop: RunLoop = request.app.state.runloop
+        if loop.active(name):
+            before = load_project(name, projects_dir=settings(request).projects_dir)
+            if project.commands != before.commands:
+                raise ApiError(409, "conflict", COMMANDS_IN_USE)
         try:
             response.headers["ETag"] = write_if_match(
                 folder,
@@ -420,27 +422,3 @@ def put_spec(
             current = SpecFile(content=exc.data.decode("utf-8", errors="replace"))
             raise edit_conflict(exc, current) from exc
     return body
-
-
-@router.post("/{name}/commands/test")
-def try_stack_command(name: ProjectName, body: CommandTest, request: Request) -> CommandTestResult:
-    """Run ``command`` once in the project's repository, without a shell, with the gates'
-    environment and a 90 s timeout. It may change the checkout, as the gate would."""
-    workspace(request, name)
-    with service_errors():
-        project = settings_to_run(name, projects_dir=settings(request).projects_dir)
-    result = try_command(
-        body.gate,
-        body.command,
-        Path(project.repo),
-        COMMAND_TEST_TIMEOUT_S,
-        sandbox=Unsandboxed("the Test button runs a command you chose"),
-    )
-    return CommandTestResult(
-        status=result.status.value,  # type: ignore[arg-type]  # never skipped here
-        exit_code=result.exit_code,
-        duration_s=round(result.duration_s, 3),
-        output=result.excerpt,
-        output_truncated=result.output_truncated,
-        timeout_s=COMMAND_TEST_TIMEOUT_S,
-    )

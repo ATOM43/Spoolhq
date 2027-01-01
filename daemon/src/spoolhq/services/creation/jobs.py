@@ -130,8 +130,9 @@ class CreationJobs:
         return self.get(job_id)
 
     def cancel(self, job_id: str) -> Job:
-        """Stop the job and wait (up to 15 s) for its rollback; a job that ended stays, and
-        one that ``can_cancel`` says no for goes on."""
+        """Stop the job and wait (up to 15 s) for its rollback; a ``complete`` one only skips
+        the check of its commands. A job that ended stays, and one that ``can_cancel`` says no
+        for goes on."""
         with self._lock:
             found = self._jobs.get(job_id)
             if found is None:

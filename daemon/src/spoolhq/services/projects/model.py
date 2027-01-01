@@ -118,7 +118,7 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-NO_TEST_COMMAND = "Set the stack commands in project.yaml first"
+NO_TEST_COMMAND = "This project has no test command yet. Set it in Settings"
 """Why a project without a ``test`` command can't plan or run tickets."""
 
 

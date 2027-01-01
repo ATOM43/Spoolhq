@@ -24,7 +24,9 @@ from spoolhq.services.gates import (
     scan_secrets,
 )
 from spoolhq.services.git import run_git
+from spoolhq.services.projects.commands_check import record_checks
 from spoolhq.services.runloop.acceptance_gate import acceptance_gate
+from spoolhq.services.runloop.failing import gate_results
 from spoolhq.services.runloop.gitlink import sweep, swept_status
 from spoolhq.services.runloop.guards import ticket_changes
 from spoolhq.services.runloop.model import RunContext, record_phase, record_step
@@ -159,6 +161,10 @@ def record_merge(
     any, the coverage that landed and, when that moves the high-water mark (a new best, or
     an old one leaving the window), the new mark and the one before. Safe to repeat: a
     merge counts once in the window."""
+    if attempts := run_log.list_attempts(run_id):
+        results = gate_results(run_log.workspace, attempts[-1])
+        passed = [(r["name"], r["command"]) for r in results if r["status"] == "passed"]
+        record_checks(run_log.workspace, passed=passed)  # they pass now, whatever a check said
     if has_merged(run_log, run_id):
         return
     if withdrawn := run_withdrawn(run_log, run_id):

@@ -1,4 +1,5 @@
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -9,6 +10,7 @@ from typer.testing import CliRunner
 import spoolhq
 from spoolhq.cli import app
 from spoolhq.services.projects import load_project, open_plan
+from spoolhq.services.projects.model import NO_TEST_COMMAND
 from tests.conftest import commit_file, fake_tool_cmd, make_git_template, make_template, run_git
 
 runner = CliRunner()
@@ -28,11 +30,10 @@ def test_init_an_existing_repo_then_validate(projects_dir: Path, git_repo: Path)
     folder = projects_dir / "demo"
     assert result.output.splitlines()[:4] == [
         "passed   Create workspace",
-        "passed   Prepare repo",
+        "skipped  Put the plan into the repository",
         "passed   Check commands",
-        "skipped  Initial commit",
+        f"Created project 'demo' at {folder}",
     ]
-    assert f"Created project 'demo' at {folder}" in result.output
     pushed = "Tickets are pushed to main on ATOM43/spoolhq. Risky ones open a pull request."
     assert pushed in result.output.splitlines()
     assert "has no PROGRESS.md, DECISIONS.md, CLAUDE.md" in result.output
@@ -300,3 +301,27 @@ def test_init_keeps_the_plan_on_the_machine_when_asked(tmp_path: Path, projects_
     assert "Put the plan" not in result.output
     assert run_git(repo, "log", "--format=%s").splitlines() == ["Initial commit (SpoolHQ)"]
     assert open_plan("demo", projects_dir=projects_dir).place is None
+
+
+@pytest.mark.integration
+def test_init_opens_code_without_commands_and_with_a_failing_test(
+    git_repo: Path, projects_dir: Path
+) -> None:
+    commit_file(git_repo, "app.py", "x = 1\n", "code")
+    (git_repo / "mine.txt").write_text("x", encoding="utf-8")
+    bare = runner.invoke(app, ["init", "bare", "--repo", str(git_repo), "--plan", "machine"])
+    assert bare.exit_code == 0, bare.output
+    assert f"note: {NO_TEST_COMMAND}" in bare.output.splitlines()
+    assert load_project("bare", projects_dir=projects_dir).commands.test is None
+
+    failing = shlex.join(
+        [Path(sys.executable).as_posix(), "-c", "raise SystemExit('bad \\x1b[2J')"]
+    )
+    args = ["init", "red", "--repo", str(git_repo), "--plan", "machine", "--test", failing]
+    red = runner.invoke(app, args)
+    assert red.exit_code == 0, red.output
+    assert f"note: Your tests fail before any change: {failing}" in red.output.splitlines()
+    assert "  bad " in red.output and "\x1b" not in red.output
+    assert load_project("red", projects_dir=projects_dir).commands.test == failing
+    shell = runner.invoke(app, ["init", "no", "--repo", str(git_repo), "--test", "a && b"])
+    assert shell.exit_code == 1 and "commands.test: shell syntax" in shell.output

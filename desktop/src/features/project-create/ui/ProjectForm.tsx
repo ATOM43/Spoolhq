@@ -35,6 +35,7 @@ import { FoundPlan } from "./FoundPlan";
 import { ClickUpField, More, RemoteField } from "./More";
 import { PlanPlace } from "./PlanPlace";
 import { RepoNotices } from "./RepoNotices";
+import { SkipCheck } from "./SkipCheck";
 
 /** The element to focus for a request field. */
 const FIELD_IDS: Record<string, string> = {
@@ -118,7 +119,9 @@ export function ProjectForm({
   const final = job?.can_cancel === false;
   // Without an answer nobody knows when it finishes, so the way out is open again.
   const noCancel = running && final && !jobError ? NO_CANCEL : null;
-  const stoppable = running && !final;
+  // From here on a cancel only skips the check of the commands.
+  const complete = job?.complete === true;
+  const stoppable = running && !final && !complete;
 
   useEffect(() => {
     document.getElementById("project-name")?.focus();
@@ -241,6 +244,9 @@ export function ProjectForm({
       void cancelJob(jobId)
         .then((ended) => {
           // The dialog is closed by now; the toast says what the rollback couldn't delete.
+          if (ended.complete) {
+            showToast(`${ended.project} was already complete, so it stays`);
+          }
           if (ended.rollback && ended.rollback.left.length > 0) {
             showToast(cleanupToast(ended), "error");
           }
@@ -402,7 +408,9 @@ export function ProjectForm({
             />
           )}
         </div>
-        {stayed ? null : (
+        {stayed ? null : running && complete && !final && jobId !== null ? (
+          <SkipCheck job={jobId} />
+        ) : (
           <ReasonButton
             type="button"
             variant="outline"
@@ -439,7 +447,7 @@ export function ProjectForm({
         )}
       </div>
       <ConfirmDialog
-        open={confirming && running}
+        open={confirming && stoppable}
         title="Stop and remove what was created?"
         consequence="Creation stops, and the workspace and any folder this job made are deleted. An existing repo is left as it is."
         action="Stop and remove"

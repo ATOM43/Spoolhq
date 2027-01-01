@@ -46,7 +46,8 @@ def test_a_source_file_keeps_todays_message(
     track(git_repo, name)
     settings = load_project("demo", projects_dir=projects_dir)
     assert not can_choose(settings)
-    assert no_commands_reason(settings) == "Set the stack commands in project.yaml first"
+    message = "This project has no test command yet. Set it in Settings"
+    assert no_commands_reason(settings) == message
 
 
 def test_a_command_a_template_another_branch_or_no_commit(

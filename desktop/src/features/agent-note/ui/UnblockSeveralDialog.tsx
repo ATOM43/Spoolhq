@@ -188,7 +188,10 @@ export function UnblockSeveralDialog({
           Then continue with Run all
         </NoteOption>
         {send.isError ? (
-          <p role="alert" className="text-sm text-danger">
+          <p
+            role="alert"
+            className="text-sm wrap-anywhere whitespace-pre-line text-danger"
+          >
             {errors.size > 0
               ? "Nothing was unblocked: fix or untick the tickets marked above."
               : `Couldn't unblock them: ${send.error.message}`}

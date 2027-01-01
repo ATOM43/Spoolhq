@@ -299,7 +299,8 @@ def test_what_the_project_lacks(library: Path, projects_dir: Path, go: Go) -> No
     settings = load_project("demo", projects_dir=projects_dir)
     settings.commands.test = None
     save_project(settings, projects_dir=projects_dir)
-    assert refused(go) == "Set the stack commands in project.yaml first"  # it has code already
+    # It has code already.
+    assert refused(go) == "This project has no test command yet. Set it in Settings"
     (library / "CONTEXT.md").unlink()
     assert refused(go) == "Describe the project first: one sentence in CONTEXT.md is enough"
 

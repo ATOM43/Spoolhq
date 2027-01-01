@@ -32,6 +32,11 @@ class RepoNotReadyError(GitError):
 class DirtyRepoError(RepoNotReadyError):
     """The repository has uncommitted changes or untracked files."""
 
+    def __init__(self, message: str, files: str) -> None:
+        super().__init__(message)
+        self.files = files
+        """The changes, a ``git status`` entry per line."""
+
 
 class OperationInProgressError(RepoNotReadyError):
     """A rebase, merge, cherry-pick or revert is in progress."""
@@ -144,8 +149,9 @@ def ensure_clean(repo: Path, *, besides: Collection[str] = ()) -> None:
     lines = [f"  {entry}" for entry in entries[:MAX_LISTED_CHANGES]]
     if len(entries) > MAX_LISTED_CHANGES:
         lines.append(f"  … and {len(entries) - MAX_LISTED_CHANGES} more")
+    files = "\n".join(lines)
     raise DirtyRepoError(
-        f"repo {repo} has uncommitted changes; commit or stash them first:\n" + "\n".join(lines)
+        f"repo {repo} has uncommitted changes; commit or stash them first:\n{files}", files
     )
 
 

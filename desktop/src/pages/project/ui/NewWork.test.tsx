@@ -321,13 +321,13 @@ describe("New work on the page", () => {
       () => undefined,
     ],
     [
-      "Set the stack commands in project.yaml first",
+      "This project has no test command yet. Set it in Settings",
       "Open the project's settings",
       {
         idle: {
           code: "no_commands",
           ticket_ids: [],
-          message: "Set the stack commands in project.yaml first",
+          message: "This project has no test command yet. Set it in Settings",
         },
       },
       () => undefined,

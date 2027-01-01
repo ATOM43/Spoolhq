@@ -178,12 +178,55 @@ describe("run controls", () => {
   });
 
   it("no test command: says to set the stack commands", () => {
-    const message = "Set the stack commands in project.yaml first";
+    const message = "This project has no test command yet. Set it in Settings";
     show(
       project({ idle: { code: "no_commands", ticket_ids: [], message } }),
       current(null, false),
     );
     expectDisabled(message);
+    expect(button("Open Settings")).toBeEnabled();
+  });
+
+  it("asks once per start while the tests fail on their own", async () => {
+    const check = {
+      gate: "test",
+      command: "just test",
+      status: "failed",
+      commit: "c",
+      time: "t",
+      output: "",
+    } as const;
+    show(
+      project({ next_ticket: "T11", commands_check: [check] }),
+      current(null, false),
+    );
+    const question = "The tests failed at the last check. Start anyway?";
+    for (const [name, path] of [
+      [/^Run next/, "/api/projects/{name}/run/next"],
+      ["Run all", "/api/projects/{name}/run/all"],
+    ] as const) {
+      POST.mockClear();
+      await userEvent.click(button(name));
+      expect(screen.getByRole("dialog", { name: question })).toBeVisible();
+      await userEvent.click(button("Not now"));
+      expect(POST).not.toHaveBeenCalled();
+      await userEvent.click(button(name));
+      await userEvent.click(button("Start anyway"));
+      expect(POST).toHaveBeenCalledExactlyOnceWith(path, {
+        params: { path: { name: "demo" } },
+      });
+    }
+  });
+
+  it("names the files of an unclean checkout, a line each", async () => {
+    POST.mockRejectedValueOnce(
+      new Error("repo /code/demo has uncommitted changes:\n  ?? a.txt"),
+    );
+    show(project({ next_ticket: "T11" }), current(null, false));
+    await userEvent.click(button(/^Run next/));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("?? a.txt");
+    expect(alert).toHaveClass("whitespace-pre-line");
   });
 
   it("approved and idle: Run next names the ticket and starts it", async () => {

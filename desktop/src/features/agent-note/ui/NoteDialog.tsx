@@ -143,7 +143,10 @@ export function NoteDialog({
           </>
         ) : null}
         {send.isError ? (
-          <p role="alert" className="text-sm text-danger">
+          <p
+            role="alert"
+            className="text-sm wrap-anywhere whitespace-pre-line text-danger"
+          >
             Couldn't start the attempt: {send.error.message}
           </p>
         ) : null}

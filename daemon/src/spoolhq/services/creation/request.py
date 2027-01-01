@@ -17,11 +17,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from spoolhq.core.config import AgentDefaults
 from spoolhq.services.gates import GATE_NAMES, check_gate_command
 from spoolhq.services.git import (
-    DirtyRepoError,
     GitError,
     PushBlockedError,
     check_push,
-    ensure_clean,
     github_repo,
     has_branches,
     has_local_branch,
@@ -72,12 +70,13 @@ class CreateProject(BaseModel):
     """``^[a-z][a-z0-9-]{0,39}$``."""
     source: Source
     repo_path: str = Field(min_length=1, max_length=4096)
-    """Absolute. ``existing``, ``plan``: a clean git repository, for ``plan`` with a SpoolHQ
-    plan on its checked-out branch; otherwise a new or empty folder."""
+    """Absolute. ``existing``, ``plan``: a git repository with a commit, for ``plan`` with a
+    SpoolHQ plan on its checked-out branch; otherwise a new or empty folder."""
     template: str | None = Field(default=None, max_length=200)
     """For ``template`` only: a name from ``GET /api/templates``."""
     commands: StackCommands = Field(default_factory=StackCommands)
-    """Each one required unless ``source`` is ``empty``; none for ``plan``."""
+    """Each one required for ``template``, optional for ``existing`` and ``empty``; none for
+    ``plan``."""
     git_remote: str | None = Field(default=None, max_length=2048)
     merge_preset: MergePreset = "direct_unless_risky"
     clickup_list_id: str | None = Field(default=None, max_length=200)
@@ -169,21 +168,24 @@ def _check_nothing_shared(request: CreateProject) -> None:
             raise CreationError(name, PLAN_SETS_IT)
 
 
-def _commands(request: CreateProject) -> dict[str, str]:
-    commands: dict[str, str] = {}
-    if request.source == "plan":
-        return commands
+def allowed_commands(commands: StackCommands) -> dict[str, str]:
+    """The ones that are set, in gate order; CreationError names one that isn't allowed."""
+    found: dict[str, str] = {}
     for gate in GATE_NAMES:
-        value = (getattr(request.commands, gate) or "").strip()
-        if not value:
-            if request.source != "empty":
+        if value := (getattr(commands, gate) or "").strip():
+            try:
+                found[gate] = check_gate_command(value)
+            except ValueError as exc:
+                raise CreationError(f"commands.{gate}", str(exc)) from exc
+    return found
+
+
+def _commands(request: CreateProject) -> dict[str, str]:
+    commands = allowed_commands(request.commands)
+    if request.source == "template":
+        for gate in GATE_NAMES:
+            if gate not in commands:
                 raise CreationError(f"commands.{gate}", f"Set the {gate} command")
-            continue
-        try:
-            check_gate_command(value)
-        except ValueError as exc:
-            raise CreationError(f"commands.{gate}", str(exc)) from exc
-        commands[gate] = value
     return commands
 
 
@@ -236,10 +238,7 @@ def _check_existing(repo: Path) -> str:
             raise _refuse("Not a git repository")
         if (root := repo_root(repo)) is not None and not root.samefile(repo):
             raise _refuse(f"Choose the repository's own folder: {root}")
-        ensure_clean(repo)
         return current_branch(repo)
-    except DirtyRepoError as exc:
-        raise _refuse(str(exc)) from exc
     except GitError as exc:
         raise _refuse("git couldn't read the repository") from exc
 

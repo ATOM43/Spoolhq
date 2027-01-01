@@ -7,7 +7,7 @@ from pathlib import Path
 
 import spoolhq
 from spoolhq.core.ids import TICKET_ID_RE
-from spoolhq.services.creation.job import CHECKS_WORKTREE
+from spoolhq.services.creation.checks import CHECKS_WORKTREE
 from spoolhq.services.git import KEPT_PREFIX, GitError, kept_refs, run_git, status_entries
 from spoolhq.services.git.remote import REMOTE_REF_PREFIX
 from spoolhq.services.git.runner import common_dir

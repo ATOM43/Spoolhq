@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { Link } from "react-router";
 
 import { ProjectStatus, type ProjectDetail } from "@/entities/project";
-import { Checklist, useJob } from "@/features/project-create";
+import { Checklist, SkipCheck, useJob } from "@/features/project-create";
 import { Button, EmptyState } from "@/shared/ui";
 
 import { ProjectHeader } from "./ProjectHeader";
@@ -56,7 +56,14 @@ export function CreatingPanel({
           <ProjectStatus project={project} />
         </div>
       </div>
-      <div className="border-t p-6">{job ? <Checklist job={job} /> : null}</div>
+      <div className="flex flex-col items-start gap-3 border-t p-6">
+        {job ? (
+          <div className="w-full">
+            <Checklist job={job} />
+          </div>
+        ) : null}
+        {job?.complete && job.can_cancel ? <SkipCheck job={id} /> : null}
+      </div>
     </>
   );
 }

@@ -15,6 +15,7 @@ from spoolhq.api import errors
 from spoolhq.api.agents_problem import AgentsProblems
 from spoolhq.api.routers import agents as agents_router
 from spoolhq.api.routers import (
+    commands,
     context,
     deletion,
     drafts,
@@ -43,7 +44,7 @@ from spoolhq.api.security import LocalOnlyMiddleware
 from spoolhq.api.worktrees import check_git, recover_all_integrations, recover_all_worktrees
 from spoolhq.core.auth import load_or_create_token
 from spoolhq.core.config import Settings, ensure_home, home_dir
-from spoolhq.services.creation import CreationJobs
+from spoolhq.services.creation import CommandChecks, CreationJobs
 from spoolhq.services.deletion import Folders, delete_leftovers
 from spoolhq.services.moving import finish_open_moves
 from spoolhq.services.runloop import (
@@ -167,6 +168,19 @@ def create_app(
                 deleting=registry.held,
                 add_plan=lambda project: app.state.moves.add(project),
             )
+            app.state.command_checks = CommandChecks(
+                projects_dir=settings.projects_dir,
+                worktrees_dir=settings.worktrees_dir,
+                blocked=lambda project: (
+                    registry.why_held(project)
+                    or ("a run is going on" if app.state.runloop.active(project) else None)
+                    or (
+                        "the project is being created"
+                        if app.state.creation.running(project)
+                        else None
+                    )
+                ),
+            )
             app.state.deletions = ProjectDeletions(
                 registry,
                 folders,
@@ -175,6 +189,7 @@ def create_app(
                 drafts=app.state.drafts,
                 descriptions=app.state.descriptions,
                 creation=app.state.creation,
+                checks=app.state.command_checks,
                 github=app.state.github,
                 tracker=app.state.tracker,
                 close_streams=app.state.streams.close_project,
@@ -184,6 +199,7 @@ def create_app(
                 yield
             finally:
                 app.state.creation.close()
+                app.state.command_checks.close()
                 app.state.streams.close_all()
                 app.state.descriptions.close()
                 app.state.drafts.close()
@@ -212,6 +228,7 @@ def create_app(
         health,
         version,
         projects,
+        commands,
         context,
         deletion,
         moving,

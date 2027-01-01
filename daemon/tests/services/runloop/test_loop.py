@@ -434,7 +434,7 @@ def test_dirty_repository_is_refused_before_anything_starts(
     (repo / "notes.txt").write_text("wip\n", encoding="utf-8")
     loop, _ = make_loop([])
 
-    with pytest.raises(RunLoopError, match="has uncommitted changes"):
+    with pytest.raises(RunLoopError, match="has uncommitted changes(?s:.*)notes.txt"):
         loop.start("demo")
 
     assert registry.get("demo").run_log.list_runs() == []

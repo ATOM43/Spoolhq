@@ -22,12 +22,12 @@ The OpenAPI schema is at `/openapi.json` and `/docs` while the daemon runs. The 
 | `GET /api/jobs/{job_id}` | the creation job: `state` and its `steps`, plus `rollback` after a failure or cancel |
 | `POST /api/jobs/{job_id}/cancel` | stop the job and roll back; answers when the rollback is done (at most 15 s) |
 | `POST /api/jobs/{job_id}/dismiss` | 204: forget a job that ended, so the list stops showing what its rollback [left behind](#rollback); a running job stays |
-| `POST /api/projects/{name}/commands/test` | `{"gate", "command"}`: run one stack command once in the project's repository, [as its gate would](#trying-a-stack-command) |
+| `POST /api/projects/{name}/commands/check`, `GET` the same, `POST …/commands/check/cancel` | start, read or stop a [check of the stack commands](#checking-the-stack-commands) on the last commit |
 | `GET /api/projects/{name}/agents/models?backend=&base_url=` | model suggestions for a backend and where they came from: live from `base_url`'s models route, else the list shipped with the app; a dead endpoint is an empty list with a `reason` (T82) |
 | `POST /api/projects/{name}/agents/test` | `{"backend", "model", "base_url"}`: one tiny request outside the project; a fixed `outcome` and `message`, and the `model_used` the backend reported (T82) |
-| `GET /api/projects/{name}` | the summary plus `repo`, `default_branch`, `remote` (all three null while `settings_error` is set), `invalid_tickets`, `plan` (where the plan is, also while `settings_error` is set: `place`, `open_move`, the direction of a move that was cut short, and `gone`, when the repository should have the plan and doesn't), `first_plan` (true while the app offers [Generate plan](planner.md#in-the-app) and not New work), and what can run: `next_ticket` (what `run/next` would start, else null) and `idle` (`{code, ticket_ids, message}` when nothing can: `all_done`, `running`, `awaiting_approval`, `blocked`, `waiting`, `plan_not_approved` or `invalid_plan`; null with no tickets), `ready` (how many tickets could run now), `unblock_queued` (how many wait in the [unblock queue](run-loop.md#the-unblock-queue)), `agents_problem` (null, or why a role can't start, found with [the check a run makes](run-loop.md#every-role-is-checked), at most 20 s old), `tags_problem` (null, or which [ticket tags](github.md#tags) aren't on the remote yet) and `needs_model` (the default backend has no model) |
+| `GET /api/projects/{name}` | the summary plus `repo`, `default_branch`, `remote` (all three null while `settings_error` is set), `commands_check` (the stack commands that [failed on their own](project-yaml.md#checking-the-commands), empty when none did), `invalid_tickets`, `plan` (where the plan is, also while `settings_error` is set: `place`, `open_move`, the direction of a move that was cut short, and `gone`, when the repository should have the plan and doesn't), `first_plan` (true while the app offers [Generate plan](planner.md#in-the-app) and not New work), and what can run: `next_ticket` (what `run/next` would start, else null) and `idle` (`{code, ticket_ids, message}` when nothing can: `all_done`, `running`, `awaiting_approval`, `blocked`, `waiting`, `plan_not_approved` or `invalid_plan`; null with no tickets), `ready` (how many tickets could run now), `unblock_queued` (how many wait in the [unblock queue](run-loop.md#the-unblock-queue)), `agents_problem` (null, or why a role can't start, found with [the check a run makes](run-loop.md#every-role-is-checked), at most 20 s old), `tags_problem` (null, or which [ticket tags](github.md#tags) aren't on the remote yet) and `needs_model` (the default backend has no model) |
 | `POST /api/projects/{name}/confirm` | `{"hash"}`: 204, [confirm the commands](project-yaml.md#confirming-the-commands) that `GET /api/projects/{name}` showed in `confirmation` (`{hash, first, changes: [{name, before, after}]}`, null when there is nothing to confirm); 409 when the repository has other values by now |
-| `GET`, `PUT /api/projects/{name}/settings` | `project.yaml` as `{"settings": {...}}`, validated by the project model (a 422's `field` is the first problem's dotted path, e.g. `agents.backends.codex-cli.base_url`); [ETag](#etags-and-edit-conflicts); a save with a `tracker` block starts the sync thread |
+| `GET`, `PUT /api/projects/{name}/settings` | `project.yaml` as `{"settings": {...}}`, validated by the project model (a 422's `field` is the first problem's dotted path, e.g. `agents.backends.codex-cli.base_url`); [ETag](#etags-and-edit-conflicts); a save with a `tracker` block starts the sync thread; changing `commands` is 409 while a run is active |
 | `GET`, `PUT /api/projects/{name}/spec` | `CONTEXT.md` as `{"content": "..."}`; ETag |
 | `GET /api/projects/{name}/context` | [what `CONTEXT.md` is worth](#drafting-contextmd-from-the-code), and the job that drafts it |
 | `POST /api/projects/{name}/context/draft` | `{"replace"}` (default false): start drafting it from the code: 202 with the job, or 409 with the reason |
@@ -97,9 +97,9 @@ A secret's value is write-only: it goes to the OS keychain (service `spoolhq`, t
 | --- | --- |
 | `name` | `^[a-z][a-z0-9-]{0,39}$` ("Use lowercase letters, digits and hyphens, starting with a letter"); no project of that name may exist |
 | `source` | `template`, `existing`, `empty` or `plan` (a repository that has a SpoolHQ plan) |
-| `repo_path` | absolute. `existing`: a git repository with a branch checked out and no uncommitted changes (they are listed), without a SpoolHQ plan and not a folder inside it; `plan`: the same, with a plan on the checked-out branch; otherwise a folder that doesn't exist yet (its parent must) or is empty |
+| `repo_path` | absolute. `existing`: a git repository with a commit and a branch checked out, without a SpoolHQ plan and not a folder inside it; `plan`: the same, with a plan on the checked-out branch; otherwise a folder that doesn't exist yet (its parent must) or is empty |
 | `template` | `template` only: a name from `GET /api/templates`. No git URLs or local paths, since a Copier template can run code (`spool init` takes them; the request has no `template_ref` or `branch`) |
-| `commands` | `install`, `lint`, `test`; each required for `template` and `existing`, same no-shell rule as `project.yaml` |
+| `commands` | `install`, `lint`, `test`; each required for `template` and optional otherwise, same no-shell rule as `project.yaml` |
 | `git_remote`, `merge_preset`, `clickup_list_id` | optional. `git_remote` is never taken from the repo's origin; for `existing`, one the repo [blocks with a push URL](github.md#a-push-url-that-points-elsewhere-blocks-pushing) is refused, and for `template` and `empty` it must be reachable and have no branch: "This GitHub repository already has commits. Clone it and open the folder instead." `merge_preset` is `direct_unless_risky` (default), `always_pr` or `always_direct` ([below](#merge-presets)) |
 | `plan` | where the plan goes: `repository` (default) or `machine` ([two files](project-yaml.md#a-plan-in-the-repository-two-files)) |
 
@@ -107,13 +107,21 @@ With `source: "plan"` only `name`, `repo_path`, `git_remote` and `clickup_list_i
 
 The path comes from the webview, so it is untrusted: it is resolved, and refused when it is the disk root, the home folder itself, inside the projects folder, the worktrees folder or `~/.spoolhq`, or a symlink. Every check runs before the job starts; a refusal is 422 with `field` (`name`, `repo_path`, `template`, `commands.test`, …) and no job.
 
-The job then runs these steps, each `pending`, `running`, `passed`, `failed` or `skipped`, with `duration_s`:
+Uncommitted changes stop neither `existing` nor `plan`: SpoolHQ never commits, stashes or removes them.
+
+The job then runs its steps, each `pending`, `running`, `passed`, `failed` or `skipped`, with `duration_s`. For `template` and `empty`:
 
 1. **Create workspace** (`workspace`): `<projects>/<name>/` with `project.yaml`, the starter `CONTEXT.md`, `tickets/` and `runs/` (and `TEMPLATE.md` for a template).
-2. **Prepare repo** (`repo`): Copier generates the template into `repo_path` (no trust, [templates](templates.md#no-trust)); `existing` is only checked again, never written to; `empty` creates the folder if needed and runs `git init -b main`.
-3. **Check commands** (`commands`): install (600 s), then lint and test (300 s each), once each in the repo through the gates code (no shell, scrubbed environment). An unset command is skipped; with none the step is `skipped`. `passed` lists the commands that passed so far (the app shows "2 of 3 passed"). For `existing` they run in a temporary detached worktree of the repo's `HEAD` at `<worktrees>/<name>/T00` (made through `run_git`, hooks off), never in your checkout: they run on your last commit, and ignored files like `.env` aren't there. The worktree is removed afterwards, also on a failure or cancel; one a crashed daemon left behind is removed by the startup worktree cleanup (`T00` is never a ticket id). For `existing`, a command that fails reads "Your tests fail before any change: <command>", with its output.
-4. **Initial commit** (`commit`): `chore: generate from <template> <ref>` for a template, `git commit --allow-empty -m "Initial commit (SpoolHQ)"` for `empty` (hooks and signing off, your git identity required); skipped for `existing`. With a remote its title is "Initial commit and push": it is pushed to the branch of the same name, never forced. A failed push fails the job with the field `git_remote`.
+2. **Prepare repo** (`repo`): Copier generates the template into `repo_path` (no trust, [templates](templates.md#no-trust)); `empty` creates the folder if needed and runs `git init -b main`.
+3. **Check commands** (`commands`): install (600 s), then lint and test (300 s each), once each in the repo through the gates code (no shell, scrubbed environment). An unset command is skipped; with none the step is `skipped`. `passed` lists the commands that passed so far (the app shows "2 of 3 passed").
+4. **Initial commit** (`commit`): `chore: generate from <template> <ref>` for a template, `git commit --allow-empty -m "Initial commit (SpoolHQ)"` for `empty` (hooks and signing off, your git identity required). With a remote its title is "Initial commit and push": it is pushed to the branch of the same name, never forced. A failed push fails the job with the field `git_remote`.
 5. **Put the plan into the repository** (`plan`), only with `plan: "repository"`: the usual [move](project-yaml.md#moving-the-plan), with the commit `docs: add SpoolHQ's plan`, which is pushed when there is a remote. When it can't be done, the job still succeeds: the step is `skipped`, its `message` says why, and the plan stays on this machine.
+
+`existing` has the steps **Create workspace**, **Put the plan into the repository** (with `plan: "repository"`; skipped while there are uncommitted changes) and last, when the project is complete, **Check commands**. Each given command runs once in a temporary detached worktree of the branch's last commit at `<worktrees>/<name>/T00` (made through `run_git`, hooks off), never in your checkout, so ignored files like `.env` aren't there. Nothing that goes wrong here undoes the project:
+
+- A command that fails, times out or can't start is in `failed`, the step ends `skipped` with a line for each in `message` and the first one's `output`, and the project keeps the [failure](project-yaml.md#checking-the-commands). A failing test reads "Your tests fail before any change: <command>".
+- The other commands are still checked, but lint and test aren't when install didn't pass. Without a command the step is `skipped`.
+- The worktree is removed afterwards. One that a crashed daemon left behind is removed by the startup worktree cleanup (`T00` is never a ticket id).
 
 `source: "plan"` has one step, **Open the plan** (`open`). It writes the workspace and runs nothing; the project then waits until its commands are [confirmed](project-yaml.md#confirming-the-commands).
 
@@ -125,7 +133,7 @@ While a running job holds a project, `GET /api/projects` and `GET /api/projects/
 
 ### Rollback
 
-`can_cancel` says whether a cancel still undoes everything. It turns false when the first push or the last step begins; from then on `POST /api/jobs/{job_id}/cancel` changes nothing, waits and answers with the job as it ended. A failed first push still undoes what is on this machine.
+`can_cancel` says whether a cancel changes anything, and `complete` whether the project is there and stays. Before `complete`, a cancel undoes everything. While `existing` checks its commands both are true: a cancel only ends the check (the app's **Skip the check**). `can_cancel` turns false when the first push or **Put the plan into the repository** begins; then `POST /api/jobs/{job_id}/cancel` changes nothing, waits and answers with the job as it ended. A failed first push still undoes what is on this machine.
 
 On a failure or cancel the job deletes exactly the paths it created, newest first, and records the result in `rollback`: `removed` (each deleted path) and `left` (any it couldn't delete; empty when the rollback is complete). It never deletes or changes anything that existed before: a folder that existed empty stays, emptied of what the job wrote, and an existing repository is never touched. Deleting never follows a symlink. The projects folder is removed only if the job created it and it is still empty.
 
@@ -168,7 +176,7 @@ Each preset is written as `project.yaml` [`merge_policy`](merge-policy.md) keys:
 
 ### Projects without commands
 
-Stack commands are optional in `project.yaml`. Without a `test` command a project can't run tickets. While its repository is empty, a plan [chooses its stack](planner.md#choosing-the-stack): `plan/generate` works once there is a spec (409 "Write a spec first" before), `next_ticket` is null, and `idle` is null or `plan_not_approved`. Drafting a ticket answers 409 "Generate a plan first; it chooses the stack". In any other project without a `test` command, `run/next` and `plan/generate` answer 409 "Set the stack commands in project.yaml first", and the project detail's `idle` has code `no_commands` with that message.
+Stack commands are optional in `project.yaml`. Without a `test` command a project can't run tickets. While its repository is empty, a plan [chooses its stack](planner.md#choosing-the-stack): `plan/generate` works once there is a spec (409 "Write a spec first" before), `next_ticket` is null, and `idle` is null or `plan_not_approved`. Drafting a ticket answers 409 "Generate a plan first; it chooses the stack". In any other project without a `test` command, `run/next` and `plan/generate` answer 409 "This project has no test command yet. Set it in Settings", and the project detail's `idle` has code `no_commands` with that message.
 
 ## Plan summary
 
@@ -274,7 +282,7 @@ The URLs are fixed in the code (`services/secrets/check.py`); redirects are not 
 | `project` | SpoolHQ has a project on this very folder, however the path is spelled | `projects`, all their names |
 | `inside` | is a part of a repository | `root`, the repository's folder |
 | `no_git` | has files but no repository, or one without a commit | |
-| `plan` | a repository whose checked-out branch has a SpoolHQ plan | `plan`: `branch`, `tickets`, `done`, `problem`, why it can't be opened, or null, and `origin` and `origin_push_blocked` as in `code` |
+| `plan` | a repository whose checked-out branch has a SpoolHQ plan | `plan`: `branch`, `tickets`, `done`, `problem`, why it can't be opened, or null, `dirty` as in `code`, and `origin` and `origin_push_blocked` as in `code` |
 | `code` | any other git repository | `code`, below |
 
 It reads files and asks git, and starts nothing: no command, hook, filter or monitor that the repository names. Repo files are untrusted: symlinks are skipped and each is read up to 1 MB. A dirty repo is reported, not refused; one that git can't work with, or with no branch checked out, is 422. `code` has:
@@ -297,9 +305,13 @@ In the app, **Open project** asks this for the chosen folder and shows the next 
 
 `POST /api/shutdown` (token required) is how the desktop app quits a daemon it started ([packaging](packaging.md#closing-quitting-and-the-tray)). Each project's working run is cancelled the way `run/cancel` does it: the agent is stopped, the worktree and branch removed, the ticket goes back to `ready` and the run is marked `cancelled` ("cancelled by the user"), not `interrupted`; each run's worker gets 10 s. A paused run stays `paused`, and the next daemon takes it back. Then the event streams close (1001) and `spool serve` exits with code 0 once the answer is sent. The answer lists the cancelled runs as they ended; an idle daemon answers `{"cancelled": []}`.
 
-## Trying a stack command
+## Checking the stack commands
 
-Tries one stack command. It is split with the gates' rules (`shlex`, no shell syntax: `&&`, `|`, `;`, redirects and `$(` are 422 with `field: "command"`), its program is looked up on the gates' scrubbed `PATH`, and it runs in the project's `repo` with the gates' environment (no secrets), stdin closed and a 90 s timeout that stops the whole process tree. It can change the checkout, as the gate would. The answer is `{"status": "passed" | "failed" | "timed_out" | "error", "exit_code", "duration_s", "output", "output_truncated", "timeout_s"}`; `output` is the trimmed excerpt the gates show (for `error`, why the program couldn't start). The 90 s stays below the desktop app's 120 s request timeout; a run still uses the project's own `gates.timeouts`.
+`POST /api/projects/{name}/commands/check` with `{"commands": {"install", "lint", "test"}}` checks the ones given, such as a text that isn't saved yet; without `commands` it checks the project's own. Each runs once, in that order, on the default branch's last commit in a temporary worktree, as [at opening](#creating-a-project): no shell (shell syntax is 422 with `field: "commands.lint"`), the gates' environment and the project's `gates.timeouts`. Lint and test usually need the install command in the same copy, so the app sends it along. Nothing in the checkout changes.
+
+The answer is 202, because tests take longer than a request may. `GET` gives the latest check since the daemon started, or null: `state` (`running`, `done`, `stopped`, or `failed` when there could be no copy, for `message`), `commands`, and `results` with `gate`, `command`, `status` (`passed`, `failed`, `timed_out`, `error`) and the trimmed `output` without control characters. `…/cancel` stops it and answers once the copy is gone.
+
+It is 409 `not_confirmed` while the repository's commands [wait for you](project-yaml.md#confirming-the-commands), and 409 `conflict` while a run, another check, a move, a deletion or the creation of the project is going on. What failed is kept as `commands_check` ([project-yaml.md](project-yaml.md#checking-the-commands)).
 
 ## Errors
 
@@ -380,7 +392,7 @@ A project needs no spec to run such a ticket: `next_ticket` names it, and `run/n
 | the planner's backend can't run | `agent_unavailable` | `No agent is ready to draft tickets: the planner can't run: <reason>` |
 | a run is going | `run_locked` | `a run is already active in 'demo' (T07, run 3)` |
 | the plan is being generated | `run_locked` | `a plan is being generated for 'demo'` |
-| no `test` command | `conflict` | `Set the stack commands in project.yaml first` |
+| no `test` command | `conflict` | `This project has no test command yet. Set it in Settings` |
 
 `GET …/tickets/draft/{job_id}` reads the job while it runs and for an hour after it ends (then 404, like a job of another project). `state` is `running`, `succeeded`, `failed` (with `error`, for example `The planner's answer couldn't be read`) or `cancelled`. Once it succeeded, `drafts` holds 1 to 3 drafts in ref order:
 

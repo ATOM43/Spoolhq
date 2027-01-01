@@ -1,6 +1,6 @@
 # Open project, Add feature, Report bug, and the plan in the repository
 
-Designed on 2026-12-30. Built by T136 to T147 and T162 to T169. The button for a feature became **New work** (T143), which bugs join with T145. Until a ticket is done, its part here is a plan and not a description of what SpoolHQ does.
+Designed on 2026-12-30. Built by T136 to T147 and T162 to T172. The button for a feature became **New work** (T143), which bugs join with T145. Until a ticket is done, its part here is a plan and not a description of what SpoolHQ does.
 
 ## Why
 
@@ -12,7 +12,7 @@ Most people start with a project that already exists. SpoolHQ was made for new o
    - An empty folder, or "New project" in the same dialog: a new project.
    - A folder with code and no `.spoolhq/`: an existing project, step 2.
    - A folder with `.spoolhq/`: a SpoolHQ project, perhaps a teammate's. It opens with its plan. Its commands are shown and confirmed once before anything runs.
-2. **Existing project:** SpoolHQ finds the commands, makes the code map with its own copy of Graphify, which it fetches on first use, and drafts `CONTEXT.md`: what the product does today. The user reads, corrects and confirms it.
+2. **Existing project:** it opens with what is there: without commands, with uncommitted changes, or with a failing test (T170). Each later step asks only for what it needs. SpoolHQ finds the commands, makes the code map with its own copy of Graphify, which it fetches on first use, and drafts `CONTEXT.md`: what the product does today. The user reads, corrects and confirms it.
 3. **Generate plan** is only for a new or empty project. After the first plan, and in an existing project from the start, the buttons are **Add feature** and **Report bug**.
 4. **Add feature:** the user writes a short brief: what it should do and for whom, with screenshots if there are any. The design run and the planner work from the brief, with `CONTEXT.md` as background. The new tickets are drafts above the list and are approved as today. Older tickets keep running, and new ones may depend on them.
 5. **Report bug:** what happened, what was expected, how to get there. A small bug is one ticket; the planner splits a bigger one. The ticket proves the bug first: a test that fails on main and passes on the branch.

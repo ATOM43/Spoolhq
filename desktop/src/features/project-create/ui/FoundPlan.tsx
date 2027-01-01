@@ -10,6 +10,7 @@ import {
   type FoundPlan as Found,
 } from "../model/api";
 import { Looking } from "./FolderStep";
+import { Uncommitted } from "./Uncommitted";
 
 /** What a repository's plan has, and why it can't be opened. Its texts are plain text. */
 export function FoundPlan({
@@ -35,6 +36,7 @@ export function FoundPlan({
           {plan.done} done, on {plan.branch}
         </span>
       </p>
+      <Uncommitted entries={plan.dirty} branch={plan.branch} />
       {plan.problem === null ? null : (
         <>
           <p role="alert" className="flex items-start gap-2 text-danger">

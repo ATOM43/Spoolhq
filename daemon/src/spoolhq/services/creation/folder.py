@@ -31,7 +31,6 @@ from spoolhq.services.projects.two_files import shared_problems
 from spoolhq.services.tickets import TicketError, tickets_of
 
 Kind = Literal["new", "project", "plan", "code", "no_git", "inside"]
-DIRTY = "Commit or stash the repository's changes first"
 
 
 @dataclass(frozen=True)
@@ -41,6 +40,8 @@ class FoundPlan:
     done: int
     problem: str | None
     """Why it can't be opened."""
+    dirty: list[str]
+    """Uncommitted changes, which opening leaves alone, as in ``RepoInspection``."""
     origin: str | None
     origin_push_blocked: bool
     """Both as in ``RepoInspection``."""
@@ -133,7 +134,6 @@ def _plan(repo: Path, name: str, projects_dir: Path) -> FoundPlan:
         statuses = [ticket.meta.status for ticket in tickets_of(plan).tickets]
     except (ProjectError, TicketError) as exc:
         problems = problems or [str(exc)]
-    if not problems and status_entries(repo):
-        problems = [DIRTY]
-    problem = "\n".join(problems) or None
-    return FoundPlan(branch, len(statuses), statuses.count("done"), problem, *origin_of(repo))
+    problem, done = "\n".join(problems) or None, statuses.count("done")
+    dirty = status_entries(repo)
+    return FoundPlan(branch, len(statuses), done, problem, dirty, *origin_of(repo))

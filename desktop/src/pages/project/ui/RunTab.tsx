@@ -2,6 +2,7 @@ import { LoaderCircle, StepForward } from "lucide-react";
 import { useState } from "react";
 
 import { ResumeOrDiscard } from "@/features/interrupted-run";
+import { useStartCheck } from "@/features/project-commands";
 import { useStartBlocker } from "@/features/settings";
 import { isRunLive, type CurrentRun } from "@/entities/run";
 import { ReasonButton } from "@/shared/ui";
@@ -147,6 +148,7 @@ export function RunTab({
 function RunNext({ project, state }: { project: string; state: PanelState }) {
   const action = useRunAction(project);
   const agent = useStartBlocker(project);
+  const startCheck = useStartCheck(project);
   const reason =
     state.kind === "idle"
       ? state.reason
@@ -157,15 +159,28 @@ function RunNext({ project, state }: { project: string; state: PanelState }) {
           ? `${state.ticket} was interrupted — resume or discard it first`
           : "A run is already going";
   return (
-    <ReasonButton
-      size="sm"
-      reason={reason}
-      onClick={() => {
-        action.mutate("next");
-      }}
-    >
-      <StepForward aria-hidden />
-      Run next{state.kind === "ready" ? ` (${state.next})` : ""}
-    </ReasonButton>
+    <>
+      <ReasonButton
+        size="sm"
+        reason={reason}
+        onClick={() => {
+          startCheck.ask(() => {
+            action.mutate("next");
+          });
+        }}
+      >
+        <StepForward aria-hidden />
+        Run next{state.kind === "ready" ? ` (${state.next})` : ""}
+      </ReasonButton>
+      {startCheck.dialog}
+      {action.error ? (
+        <p
+          role="alert"
+          className="w-full text-sm wrap-anywhere whitespace-pre-line text-danger"
+        >
+          {action.error.message}
+        </p>
+      ) : null}
+    </>
   );
 }

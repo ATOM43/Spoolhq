@@ -5,6 +5,7 @@ import shlex
 import sys
 import time
 from collections.abc import Callable
+from itertools import product
 from pathlib import Path
 from typing import Any
 
@@ -197,7 +198,7 @@ def test_from_an_existing_repo(
         merge_preset="always_direct",
         git_remote="https://github.com/o/r",
     )
-    assert (job.state, states(job)) == ("succeeded", ["passed", "passed", "passed", "skipped"])
+    assert (job.state, states(job)) == ("succeeded", ["passed", "passed"])
     assert (snapshot(git_repo), git_state(git_repo)) == (before, git_before)
     project = load_project("demo", projects_dir=projects_dir)
     assert project.repo_path == git_repo.resolve()
@@ -233,8 +234,10 @@ def test_snapshot_ignores_git_maintenance_lock(git_repo: Path) -> None:
 
 
 @pytest.mark.usefixtures("builtin_fixture")
-@pytest.mark.parametrize("source", ["template", "existing", "empty"])
-@pytest.mark.parametrize("step", STEP_NAMES)
+@pytest.mark.parametrize(
+    ("source", "step"),
+    [*product(["template", "empty"], STEP_NAMES), ("existing", "workspace")],
+)
 def test_a_failure_after_any_step_leaves_only_what_existed(
     tmp_path: Path,
     projects_dir: Path,
@@ -291,11 +294,12 @@ def test_a_failing_test_command_names_its_field(
     tmp_path: Path, projects_dir: Path, home: Path, git_repo: Path
 ) -> None:
     commands = {**PASS, "test": fake_tool_cmd("fail-test")}
-    job = create(projects_dir, home, source="existing", repo_path=str(git_repo), commands=commands)
+    new = str(tmp_path / "new")
+    job = create(projects_dir, home, source="empty", repo_path=new, commands=commands)
     assert job.state == "failed"
     assert states(job) == ["passed", "passed", "failed", "pending"]
     step = job.steps[2]
-    assert step.message == f"Your tests fail before any change: {commands['test']}"
+    assert step.message == "The test command failed"
     assert step.field == "commands.test"
     assert step.passed == ["install", "lint"]
     assert step.output is not None
@@ -304,7 +308,7 @@ def test_a_failing_test_command_names_its_field(
 
 
 @pytest.mark.usefixtures("builtin_fixture")
-@pytest.mark.parametrize("source", ["template", "empty", "existing"])
+@pytest.mark.parametrize("source", ["template", "empty"])
 def test_a_real_failing_test_command_shows_its_own_output(
     source: str, tmp_path: Path, projects_dir: Path, home: Path, git_repo: Path
 ) -> None:

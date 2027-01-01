@@ -10,7 +10,7 @@ export function Toaster() {
   return (
     <div aria-live="polite" className="fixed bottom-4 left-4 z-50">
       {toast ? (
-        <p className="flex items-center gap-2 rounded-lg border bg-surface px-4 py-3 text-sm shadow-lg">
+        <p className="flex items-center gap-2 rounded-lg border bg-surface px-4 py-3 text-sm whitespace-pre-line shadow-lg">
           {toast.tone === "error" ? (
             <CircleX aria-hidden className="size-4 text-danger" />
           ) : (

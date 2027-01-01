@@ -55,11 +55,12 @@ from spoolhq.services.creation.inspect import branch_notice, committed_notes_hom
 from spoolhq.services.creation.request import MergePreset, Source, has_plan
 from spoolhq.services.github import github_token
 from spoolhq.services.notes import KEPT_IN_OWN_DIR, ROOT
-from spoolhq.services.projects import open_plan, run_data_dir
+from spoolhq.services.projects import load_project, open_plan, run_data_dir
 from spoolhq.services.projects.errors import move_command
 from spoolhq.services.projects.open_move import Place
 from spoolhq.services.projects.workspace import REPO_NOTES
 from spoolhq.services.runloop import Agents
+from spoolhq.services.stack import no_commands_reason
 from spoolhq.services.templates import TemplateError, load_contract, open_template
 
 app = typer.Typer(
@@ -204,7 +205,7 @@ def version() -> None:
 
 
 CommandOption = Annotated[
-    str | None, typer.Option(help="Stack command; required unless --source empty.")
+    str | None, typer.Option(help="Stack command; optional, but tickets need --test.")
 ]
 
 
@@ -260,7 +261,9 @@ def init(
 ) -> None:
     """Create a project: generate its repo from a template, use an existing git
     repository or start an empty one, check the stack commands and make the first
-    commit. A failed step undoes what was created. Same service as POST /api/projects,
+    commit. A failed step undoes what was created, except for an existing repository:
+    its commands are checked last, and one that fails is only reported. Same service as
+    POST /api/projects,
     which takes built-in templates only; a folder or URL template passes the same
     Copier safety check. A repository that has a SpoolHQ plan is opened with it: only
     the settings of this machine are asked for, and nothing runs."""
@@ -312,9 +315,17 @@ def init(
     workspace = run_data_dir(name, settings.projects_dir)
     typer.echo(f"Created project '{name}' at {workspace}")
     typer.echo(checked.delivery())
-    if (last := job.steps[-1]).name == "plan" and last.state == "skipped":
-        typer.echo(f"The plan stays on this machine: {last.message}")
+    skipped = {step.name: step for step in job.steps if step.state == "skipped"}
+    if stayed := skipped.get("plan"):
+        typer.echo(f"The plan stays on this machine: {stayed.message}")
         typer.echo(f"To move it later: {move_command(name, 'repository')}")
+    if (checked_last := skipped.get("commands")) and checked_last.message:
+        typer.echo(f"note: {checked_last.message}")
+        for line in (checked_last.output or "").splitlines():
+            typer.echo(f"  {line}")
+    if request.source == "existing" and "test" not in checked.commands:
+        created = load_project(name, projects_dir=settings.projects_dir)
+        typer.echo(f"note: {no_commands_reason(created)}")
     expected: tuple[str, ...] = REPO_NOTES
     if request.source == "existing" and committed_notes_home(checked.repo).own:
         typer.echo(KEPT_IN_OWN_DIR)

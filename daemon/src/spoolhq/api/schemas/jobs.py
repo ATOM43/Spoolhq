@@ -14,11 +14,13 @@ class StepView(BaseModel):
     duration_s: float | None
     passed: list[Literal["install", "lint", "test"]]
     """For ``commands``: the commands that passed so far, in order (empty for the rest)."""
+    failed: list[Literal["install", "lint", "test"]]
+    """For ``commands`` of existing code: the commands that didn't pass. The project stays."""
     message: str | None
     """For a failure: a fixed message. For a skipped ``plan``: why the plan stays on this
-    machine."""
+    machine. For skipped ``commands``: what didn't pass, a line each."""
     output: str | None
-    """For a failure: the trimmed output or error."""
+    """For a failure, also of skipped ``commands``: the trimmed output or error."""
     field: str | None
     """For a failure: the request field that caused it, like ``commands.test``."""
 
@@ -36,8 +38,10 @@ class JobView(BaseModel):
     source: Literal["template", "existing", "empty", "plan"]
     state: Literal["running", "succeeded", "failed", "cancelled"]
     can_cancel: bool
-    """False once something is on GitHub or in the user's repository: a cancel changes nothing
-    then."""
+    """False while a cancel changes nothing: something is on GitHub or in the user's
+    repository."""
+    complete: bool
+    """The project is there and stays: a cancel only skips the check of its commands."""
     steps: list[StepView]
     rollback: RollbackView | None
     """Set after a failure or cancel."""
@@ -51,6 +55,7 @@ class JobView(BaseModel):
                 "source": job.source,
                 "state": job.state,
                 "can_cancel": job.can_cancel,
+                "complete": job.complete,
                 "steps": [vars(step) for step in job.steps],
                 "rollback": vars(job.rollback) if job.rollback else None,
             }

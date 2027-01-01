@@ -49,6 +49,8 @@ class FoundPlanView(BaseModel):
     done: int
     problem: str | None
     """Why the plan can't be opened, as plain text; null when it can."""
+    dirty: list[str]
+    """``git status`` entries, as in ``RepoInspectionView``; opening changes nothing in them."""
     origin: str | None
     origin_push_blocked: bool
     """Both as in ``RepoInspectionView``."""

@@ -14,6 +14,7 @@ import {
 import { isPlanning, usePlan } from "@/entities/plan";
 import { isRunLive, useCurrentRun, useDropRunEvents } from "@/entities/run";
 import { NewWorkDialog } from "@/features/new-work";
+import { FailingCommands } from "@/features/project-commands";
 import { AgentsProblem, useProjectSettingsRequests } from "@/features/settings";
 import { DaemonError } from "@/shared/api";
 import {
@@ -284,11 +285,21 @@ function Loaded({
         project={project.name}
         settingsLink={chosen !== "settings"}
       />
+      <FailingCommands
+        project={project.name}
+        onOpenSettings={
+          chosen === "settings"
+            ? null
+            : () => {
+                goTo("settings");
+              }
+        }
+      />
       <TagsProblem problem={project.tags_problem ?? null} />
       <ConfirmDialog
         open={leaving !== null}
         title="Leave without saving?"
-        consequence="Your changes to the agent settings are not saved and will be lost."
+        consequence="Your changes to the settings are not saved and will be lost."
         action="Discard changes"
         destructive
         onCancel={() => {

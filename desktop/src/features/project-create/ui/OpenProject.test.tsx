@@ -85,6 +85,7 @@ const plan = (more: Partial<NonNullable<Folder["plan"]>> = {}) =>
       tickets: 31,
       done: 30,
       problem: null,
+      dirty: [],
       origin: null,
       origin_push_blocked: false,
       ...more,
@@ -101,6 +102,7 @@ const step = (
   state,
   duration_s: null,
   passed: [],
+  failed: [],
   message: null,
   output: null,
   field: null,
@@ -117,6 +119,7 @@ const job = (
   source,
   state,
   can_cancel: true,
+  complete: false,
   steps,
   rollback: null,
   ...more,
@@ -488,6 +491,17 @@ describe("a repository with a plan", () => {
     ).toBeVisible();
   });
 
+  it("opens with uncommitted changes, which it lists", async () => {
+    await openAt(plan({ dirty: [" M app.py"] }));
+    expect(
+      await screen.findByText(
+        "1 uncommitted change on main. Opening changes nothing in them.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByText("M app.py")).toBeVisible();
+    expect(button("Open project")).toBeEnabled();
+  });
+
   it("offers the origin and fills it in with one click only", async () => {
     await openAt(plan({ origin: ORIGIN }));
     await nameField();
@@ -607,6 +621,56 @@ describe("while it works, and after", () => {
     expect(button("Close")).toHaveAccessibleDescription(REASON);
     escape();
     expect(dialog()).not.toBeNull();
+  });
+
+  it("only skips the check once the project is complete", async () => {
+    const message = "The test command failed";
+    await run(
+      CODE,
+      job(
+        "existing",
+        "running",
+        [
+          step("commands", "running", {
+            passed: ["install"],
+            failed: ["lint"],
+          }),
+        ],
+        { complete: true },
+      ),
+    );
+    const skip = await screen.findByRole("button", { name: "Skip the check" });
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(
+      screen.getByText("If a command fails, the project opens all the same."),
+    ).toBeVisible();
+    jobReply = job(
+      "existing",
+      "succeeded",
+      [step("commands", "skipped", { failed: ["test"], message })],
+      { complete: true },
+    );
+    await userEvent.click(skip);
+    expect(POST).toHaveBeenCalledWith("/api/jobs/{job_id}/cancel", {
+      params: { path: { job_id: "j1" } },
+    });
+    expect(await screen.findByText("Panel at /p/demo?tab=spec")).toBeVisible();
+  });
+
+  it("can be closed while the commands are checked, without a question", async () => {
+    await run(
+      CODE,
+      job("existing", "running", [step("commands", "running")], {
+        complete: true,
+      }),
+    );
+    await screen.findByRole("button", { name: "Skip the check" });
+    await press("Close");
+    expect(dialog()).toBeNull();
+    expect(POST).not.toHaveBeenCalledWith(
+      "/api/jobs/{job_id}/cancel",
+      expect.anything(),
+    );
   });
 
   it.each<[Folder, Step["name"], string | null, string]>([

@@ -193,6 +193,7 @@ def test_the_app_opens_it_the_same_way(
         "tickets": 2,
         "done": 1,
         "problem": None,
+        "dirty": [],
         "origin": None,
         "origin_push_blocked": False,
     }

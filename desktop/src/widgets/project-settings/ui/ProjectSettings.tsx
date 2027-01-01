@@ -28,6 +28,13 @@ import {
   type LimitsForm,
 } from "@/features/limits-settings";
 import { PlanPlaceSection } from "@/features/plan-move";
+import {
+  COMMAND_FIELDS,
+  CommandsSection,
+  commandsFrom,
+  withCommands,
+  type CommandsForm,
+} from "@/features/project-commands";
 import { DeleteProjectSection } from "@/features/project-delete";
 import { openSettings } from "@/features/settings";
 import {
@@ -80,8 +87,8 @@ function Loading({ text }: { text: string }) {
   );
 }
 
-/** V2 · Settings tab: the project's own settings, Agents (T47), Unattended (T80) and Limits
- * (T129), then where its plan is (T160) and deleting it, also when its settings don't load. */
+/** V2 · Settings tab: the project's own settings, Agents (T47), Commands (T170), Unattended
+ * (T80) and Limits (T129), then where its plan is (T160) and deleting it, also when its settings don't load. */
 export function ProjectSettings({
   busy,
   ...props
@@ -171,12 +178,16 @@ function AgentsSection({
     unattendedFrom(loaded.settings),
   );
   const [limits, setLimits] = useState(() => limitsFrom(loaded.settings));
+  const [commands, setCommands] = useState(() => commandsFrom(loaded.settings));
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [conflict, setConflict] = useState<SettingsFile | null>(null);
   // Mine applied onto `base`: the other keys stay as `base` has them.
   const mine = (base: Record<string, unknown>) =>
-    withLimits(withUnattended(withAgents(base, form), unattended), limits);
+    withCommands(
+      withLimits(withUnattended(withAgents(base, form), unattended), limits),
+      commands,
+    );
   const dirty =
     JSON.stringify(mine(saved.settings)) !== JSON.stringify(saved.settings);
   const take = (file: SettingsFile) => {
@@ -184,6 +195,7 @@ function AgentsSection({
     setForm(formFrom(file.settings));
     setUnattended(unattendedFrom(file.settings));
     setLimits(limitsFrom(file.settings));
+    setCommands(commandsFrom(file.settings));
   };
 
   // Changed outside this form ("Use my default"): shown, unless there are edits here.
@@ -215,6 +227,10 @@ function AgentsSection({
   };
   const editLimits = (next: LimitsForm) => {
     setLimits(next);
+    setProblem(null);
+  };
+  const editCommands = (next: CommandsForm) => {
+    setCommands(next);
     setProblem(null);
   };
   const editBackend = (name: string, fields: Partial<BackendFields>) => {
@@ -268,6 +284,7 @@ function AgentsSection({
     ),
     ...UNATTENDED_FIELDS,
     ...LIMIT_FIELDS,
+    ...COMMAND_FIELDS,
   ];
   const otherProblem =
     problem && !shownFields.includes(problem.field ?? "") ? problem : null;
@@ -317,7 +334,17 @@ function AgentsSection({
           </p>
         ) : null}
       </div>
-      <section aria-labelledby="agents-heading" className="flex flex-col gap-5">
+      <CommandsSection
+        project={project}
+        settings={saved.settings}
+        form={commands}
+        errorFor={errorFor}
+        onChange={editCommands}
+      />
+      <section
+        aria-labelledby="agents-heading"
+        className="flex flex-col gap-5 border-t pt-3"
+      >
         <div className="flex flex-col gap-1">
           <h2 id="agents-heading" className="text-lg font-semibold">
             Agents

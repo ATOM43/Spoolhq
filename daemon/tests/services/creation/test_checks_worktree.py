@@ -13,8 +13,10 @@ from spoolhq.api import create_app
 from spoolhq.core.config import load_settings
 from spoolhq.devtools import dev_agents
 from spoolhq.services.creation import CreateProject, CreationJobs, Job
-from spoolhq.services.creation.job import BASELINE_MESSAGE, CHECKS_WORKTREE
+from spoolhq.services.creation.checks import CHECKS_WORKTREE
+from spoolhq.services.creation.job import BASELINE_MESSAGE, CHECK_STOPPED
 from spoolhq.services.git import WorktreeManager, ensure_clean, recover_worktrees
+from spoolhq.services.projects import load_project
 from tests.conftest import REVIEW_FIXTURES, fake_tool_cmd, run_git, set_identity
 from tests.devtools.test_fake_runner import run_next
 
@@ -84,8 +86,8 @@ def test_a_failing_baseline_is_the_repos_own_failure(
     jobs = jobs_for(projects_dir, home)
     command = fake_tool_cmd(test)
     job = jobs.wait(jobs.start(request(python_repo, command)).id, 60)
-    step = job.steps[2]
-    assert (job.state, step.state, step.field) == ("failed", "failed", "commands.test")
+    step = job.steps[-1]
+    assert (job.state, step.state, step.failed) == ("succeeded", "skipped", ["test"])
     assert step.message == BASELINE_MESSAGE.format(command=command)
     assert step.message.startswith("Your tests fail before any change: ")
     assert step.output
@@ -93,18 +95,22 @@ def test_a_failing_baseline_is_the_repos_own_failure(
     assert run_git(python_repo, "status", "--porcelain", "--ignored") == ""
 
 
-def test_cancel_removes_the_checks_worktree(
+def test_skipping_the_check_keeps_the_project(
     python_repo: Path, projects_dir: Path, home: Path
 ) -> None:
     jobs = jobs_for(projects_dir, home)
     job_id = jobs.start(request(python_repo, fake_tool_cmd("sleep"))).id
     deadline = time.monotonic() + 30
-    while jobs.get(job_id).steps[2].passed != ["install", "lint"]:
+    while jobs.get(job_id).steps[-1].passed != ["install", "lint"]:
         assert time.monotonic() < deadline
         time.sleep(0.05)
     assert (home / "worktrees" / "demo" / CHECKS_WORKTREE).is_dir()
-    cancelled: Job = jobs.cancel(job_id)
-    assert cancelled.state == "cancelled"
+    running = jobs.get(job_id)
+    assert (running.complete, running.can_cancel) == (True, True)
+    skipped: Job = jobs.cancel(job_id)
+    step = skipped.steps[-1]
+    assert (skipped.state, step.state, step.message) == ("succeeded", "skipped", CHECK_STOPPED)
+    assert load_project("demo", projects_dir=projects_dir).commands.lint == PASS
     assert_no_checks_worktree(python_repo, home)
 
 

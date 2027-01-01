@@ -147,7 +147,8 @@ A block here puts the worktree back on its branch, so the work can be inspected 
 **A dirty main checkout never blocks the ticket; integration waits.** If `main` is checked out and has uncommitted changes or untracked files, the ticket and the run stay in `awaiting_approval` with:
 
 ```text
-main checkout has uncommitted changes in /home/u/code/x; commit or stash them, then run spool run integrate demo T04
+main checkout has uncommitted changes in /home/u/code/x; commit or stash them, then approve the ticket or run spool run integrate demo T04:
+   M src/app.py
 ```
 
 SpoolHQ touches nothing there. Once the checkout is clean, `spool run integrate demo T04` merges. A rebase or merge in progress in the main checkout waits the same way. If `main` isn't checked out (another branch is), the checkout's state doesn't matter, because `update-ref` never touches the working copy.

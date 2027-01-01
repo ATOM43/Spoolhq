@@ -39,7 +39,7 @@ const REPO_HELP = {
   empty: "A new or empty folder; its parent must exist",
   plan: undefined,
   existing:
-    "A clean git repository; the stack commands run on a temporary copy, never in your checkout",
+    "The stack commands run on a temporary copy, never in your checkout",
 };
 
 export function SourceSwitch({
@@ -283,16 +283,13 @@ const GATE_LOOK: Record<
   failed: [<CircleX key="i" aria-hidden />, "Failed", "text-danger"],
 };
 
-function commandsHelp(source: Form["source"], detectedFrom?: string): string {
+function commandsHelp(source: Form["source"]): string {
   const gates = "Gates run these on every ticket.";
-  if (detectedFrom) {
-    return `Detected from ${detectedFrom}. ${gates}`;
-  }
   if (source === "template") {
     return `Filled in from the template. ${gates}`;
   }
   return source === "empty"
-    ? `Leave empty to set later in project.yaml. ${gates}`
+    ? `Leave empty to set later in Settings. ${gates}`
     : gates;
 }
 
@@ -316,6 +313,13 @@ export function Commands({
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-2 text-sm font-medium">Stack commands</legend>
+      {form.source === "existing" ? (
+        <p className="text-sm text-ink-muted">
+          {detectedFrom
+            ? `Found in ${detectedFrom}`
+            : "SpoolHQ found no commands. You can set them later in Settings."}
+        </p>
+      ) : null}
       {GATES.map((gate) => {
         const id = `command-${gate}`;
         const error = errorFor(`commands.${gate}`);
@@ -366,9 +370,7 @@ export function Commands({
           </div>
         );
       })}
-      <p className="text-sm text-ink-muted">
-        {commandsHelp(form.source, detectedFrom)}
-      </p>
+      <p className="text-sm text-ink-muted">{commandsHelp(form.source)}</p>
     </fieldset>
   );
 }

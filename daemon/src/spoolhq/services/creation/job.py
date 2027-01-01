@@ -1,35 +1,38 @@
 """One project creation, step by step, with rollback of only what it created.
 
-Steps: create the workspace, prepare the repo (Copier, a check only, or ``git init``),
+Steps of a new project: create the workspace, prepare the repo (Copier or ``git init``),
 check the stack commands through the gates, make the initial commit (and push it, with a
-remote), put the plan into the repository. That last step can fail without taking the
-project back. A repository that has a plan has one step only: open it. Every path the
-job creates is recorded as it is created; on a failure or cancel exactly those are
+remote), put the plan into the repository. Existing code: create the workspace, put the plan
+into the repository, check the commands (``checks.py``). Those last two can fail without
+taking the project back. A repository that has a plan has one step only: open it. Every path
+the job creates is recorded as it is created; on a failure or cancel exactly those are
 deleted, newest first, without following symlinks. An empty folder that existed keeps
-existing, emptied of what the job wrote; an existing repo is never written to: its
-commands run in a temporary detached worktree of ``HEAD`` (``checks_worktree``).
+existing, emptied of what the job wrote.
 """
 
 import logging
 import threading
 import time
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
 import spoolhq
+from spoolhq.services.creation.checks import (
+    GATE_MESSAGES,
+    NO_COPY,
+    check_each,
+    check_last_commit,
+)
 from spoolhq.services.creation.request import HAS_COMMITS, Checked, CreateProject, Source
-from spoolhq.services.gates import GateName, GateStatus, Unsandboxed, try_command
+from spoolhq.services.gates import GateStatus
 from spoolhq.services.git import (
-    DirtyRepoError,
     GitError,
     PushResult,
     RemoteError,
     commit_staged,
     default_branch_sha,
-    ensure_clean,
     only_reading,
     push,
     remote_branch,
@@ -38,6 +41,7 @@ from spoolhq.services.git import (
 )
 from spoolhq.services.moving import FIRST, MoveRefused, move_plan
 from spoolhq.services.projects import (
+    Commands,
     ProjectError,
     init_project,
     open_repository,
@@ -65,20 +69,12 @@ STEPS = (
 PUSHED_COMMIT = ("commit", "Initial commit and push")
 PLAN_STEP = ("plan", "Put the plan into the repository")
 OPEN_STEP = ("open", "Open the plan")
+COMMANDS_STEP = STEPS[2]
 OPTIONAL_COMMANDS = ("format", "format_check", "smoke", "start", "lock")
 """Copied from the template's contract into ``project.yaml``; never checked here."""
-TIMEOUTS_S: dict[GateName, float] = {"install": 600.0, "lint": 300.0, "test": 300.0}
 EMPTY_COMMIT_MESSAGE = "Initial commit (SpoolHQ)"
-CHECKS_WORKTREE = "T00"
-"""The temporary worktree's folder under ``<worktrees>/<project>``: shaped like a ticket
-id that is never assigned (numbers start at T01), so the T08 startup cleanup removes one
-a crashed daemon left behind."""
 BASELINE_MESSAGE = "Your tests fail before any change: {command}"
-GATE_MESSAGES = {
-    GateStatus.FAILED: "The {gate} command failed",
-    GateStatus.TIMED_OUT: "The {gate} command timed out",
-    GateStatus.ERROR: "The {gate} command couldn't start",
-}
+CHECK_STOPPED = "The check was stopped"
 
 logger = logging.getLogger(__name__)
 
@@ -91,10 +87,12 @@ class Step:
     duration_s: float | None = None
     passed: list[str] = field(default_factory=list)
     """For ``commands``: the gates that passed so far, in order."""
+    failed: list[str] = field(default_factory=list)
+    """For ``commands`` of existing code: the gates that didn't, which undoes nothing."""
     message: str | None = None
-    """For a failure: a fixed message, never request text. For a skipped ``plan``: why."""
+    """For a failure: what failed. For a skipped ``plan`` or ``commands``: why."""
     output: str | None = None
-    """For a failure: the trimmed output or error."""
+    """For a failure, also of a skipped ``commands``: the trimmed output or error."""
     field: str | None = None
     """For a failure: the request field that caused it, like ``commands.test``."""
 
@@ -113,8 +111,11 @@ class Job:
     source: Source
     state: JobState = "running"
     can_cancel: bool = True
-    """Cancelling still undoes everything. False once something is on GitHub or in the user's
+    """False while a cancel would change nothing: something is on GitHub or in the user's
     repository."""
+    complete: bool = False
+    """The project is there and stays. A cancel only skips the check of the commands; before
+    that it undoes everything."""
     steps: list[Step] = field(default_factory=lambda: [Step(*step) for step in STEPS])
     rollback: Rollback | None = None
     ended_at: float | None = None
@@ -126,10 +127,14 @@ class Job:
         steps = list(STEPS)
         if request.source == "plan":
             steps = [OPEN_STEP]
-        elif request.source != "existing" and request.git_remote is not None:
+        elif request.source == "existing":
+            steps = [STEPS[0]]
+        elif request.git_remote is not None:
             steps[-1] = PUSHED_COMMIT
         if request.source != "plan" and request.plan == "repository":
             steps.append(PLAN_STEP)
+        if request.source == "existing":
+            steps.append(COMMANDS_STEP)
         return cls(job_id, request.name, request.source, steps=[Step(*step) for step in steps])
 
 
@@ -146,31 +151,6 @@ class _Cancelled(Exception):
 Created = list[tuple[Path, Literal["path", "contents", "empty_dir"]]]
 """``path``: delete it; ``contents``: a folder that existed empty, delete what's in it;
 ``empty_dir``: delete the folder only if it is still empty."""
-
-
-def _remove_worktree(repo: Path, path: Path) -> None:
-    run_git(["worktree", "remove", "--force", str(path)], repo)
-    if path.exists() or path.is_symlink():
-        remove_path(path)
-    run_git(["worktree", "prune"], repo)
-
-
-@contextmanager
-def checks_worktree(repo: Path, path: Path) -> Iterator[Path]:
-    """A detached worktree of ``repo``'s ``HEAD`` at ``path``, removed when the block ends,
-    whatever happens (a leftover from a crash is removed first)."""
-    _remove_worktree(repo, path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    run_git(["worktree", "add", "--detach", "--quiet", str(path), "HEAD"], repo).check()
-    try:
-        yield path
-    finally:
-        try:
-            _remove_worktree(repo, path)
-            if not any(path.parent.iterdir()):
-                path.parent.rmdir()
-        except (GitError, OSError):
-            logger.warning("couldn't remove the checks worktree", extra={"path": str(path)})
 
 
 def roll_back(created: Created) -> Rollback:
@@ -216,12 +196,13 @@ class Runner:
         self.worktrees_dir = worktrees_dir
         self.cancel, self.lock = cancel, lock
         self.add_plan = add_plan or self._move_plan
-        self.stays = False
-        """The project is complete, so nothing undoes it any more."""
         self.created: Created = []
         self.template_ref = checked.template_ref
         self.template_name = checked.request.template
         """For a git template, the commit step 1 read, so step 2 renders the same one."""
+
+    def _step(self, name: str) -> Step:
+        return next(step for step in self.job.steps if step.name == name)
 
     def _set(self, step: Step, **changes: object) -> None:
         with self.lock:
@@ -252,7 +233,7 @@ class Runner:
         except BaseException as exc:
             logger.exception("project creation failed", extra={"project": self.job.project})
             self._fail(current, started, "Unexpected error", None, str(exc))
-            self._end("failed", None if self.stays else roll_back(self.created))
+            self._end("failed", None if self.job.complete else roll_back(self.created))
             if not isinstance(exc, Exception):
                 raise
 
@@ -318,14 +299,6 @@ class Runner:
 
     def _repo(self) -> bool:
         request, repo = self.checked.request, self.checked.repo
-        if request.source == "existing":
-            try:
-                ensure_clean(repo)
-            except DirtyRepoError as exc:
-                raise _Failed(
-                    "The repository has uncommitted changes", "repo_path", str(exc)
-                ) from exc
-            return False
         if self.checked.repo_existed:
             self.created.append((repo, "contents"))
         else:
@@ -349,45 +322,61 @@ class Runner:
         return False
 
     def _commands(self) -> bool:
-        if not self.checked.commands:
+        commands = self.checked.commands
+        if self.checked.request.source == "existing":
+            return self._check_afterwards()
+        if not commands:
             return True
-        repo = self.checked.repo
-        if self.checked.request.source != "existing":
-            self._check_commands(repo, existing=False)
-            return False
-        path = self.worktrees_dir.expanduser() / self.job.project / CHECKS_WORKTREE
-        try:
-            with checks_worktree(repo, path) as worktree:
-                self._check_commands(worktree, existing=True)
-        except GitError as exc:
-            raise _Failed("Couldn't make a copy of your last commit", None, str(exc)) from exc
+        step = self._step("commands")
+        for result in check_each(commands, self.checked.repo, self.cancel):
+            if result.status is not GateStatus.PASSED:
+                message = GATE_MESSAGES[result.status].format(gate=result.name)
+                raise _Failed(message, f"commands.{result.name}", result.excerpt)
+            self._set(step, passed=[*step.passed, result.name])
+        if self.cancel.is_set():
+            raise _Cancelled
         return False
 
-    def _check_commands(self, cwd: Path, *, existing: bool) -> None:
-        step = self.job.steps[2]
-        for gate, command in self.checked.commands.items():
-            name: GateName = gate  # type: ignore[assignment]  # keys are gate names
-            result = try_command(
-                name,
-                command,
-                cwd,
-                TIMEOUTS_S[name],
-                self.cancel,
-                sandbox=Unsandboxed("a command you gave, run while the project is created"),
-            )
-            if self.cancel.is_set():
-                raise _Cancelled
-            if result.status is not GateStatus.PASSED:
-                message = GATE_MESSAGES[result.status].format(gate=gate)
-                if existing and result.status is GateStatus.FAILED:
-                    message = BASELINE_MESSAGE.format(command=command)
-                raise _Failed(message, f"commands.{gate}", result.excerpt)
-            self._set(step, passed=[*step.passed, gate])
+    def _check_afterwards(self) -> bool:
+        """Existing code's own commands, on its last commit. The project is complete, so
+        whatever goes wrong undoes nothing."""
+        self._keep(can_cancel=True)
+        request, checked, step = self.checked.request, self.checked, self._step("commands")
+        if not checked.commands:
+            return True
+        said: list[str] = []
+        try:
+            for result in check_last_commit(
+                request.name,
+                checked.repo,
+                checked.branch,
+                checked.commands,
+                current=Commands(**checked.commands),
+                projects_dir=self.projects_dir,
+                worktrees_dir=self.worktrees_dir,
+                cancel=self.cancel,
+            ):
+                if result.status is GateStatus.PASSED:
+                    self._set(step, passed=[*step.passed, result.gate])
+                    continue
+                message = GATE_MESSAGES[result.status].format(gate=result.gate)
+                if result.status is GateStatus.FAILED and result.gate == "test":
+                    message = BASELINE_MESSAGE.format(command=result.command)
+                said.append(message)
+                failed = [*step.failed, result.gate]
+                self._set(step, failed=failed, output=step.output or result.output)
+        except (GitError, OSError) as exc:
+            said.append(f"{NO_COPY}: {exc}")
+        except Exception:
+            logger.exception("checking the commands failed", extra={"project": request.name})
+            said.append("Unexpected error")
+        if self.cancel.is_set():
+            said.append(CHECK_STOPPED)
+        self._set(step, message="\n".join(said) or None)
+        return bool(said)
 
     def _commit(self) -> bool:
         request, repo = self.checked.request, self.checked.repo
-        if request.source == "existing":
-            return True
         try:
             if request.source == "empty":
                 commit_staged(repo, EMPTY_COMMIT_MESSAGE, allow_empty=True)
@@ -406,6 +395,13 @@ class Runner:
             if self.cancel.is_set():
                 raise _Cancelled
             self.job.can_cancel = False
+
+    def _keep(self, *, can_cancel: bool) -> None:
+        """The project is complete, so nothing undoes it any more."""
+        with self.lock:
+            if self.cancel.is_set():
+                raise _Cancelled
+            self.job.complete, self.job.can_cancel = True, can_cancel
 
     def _push(self, url: str) -> None:
         """The first commit, so that the first ticket can be delivered. Never forced."""
@@ -426,8 +422,7 @@ class Runner:
 
     def _plan(self) -> bool:
         """The project is complete without this step, so whatever goes wrong undoes nothing."""
-        self._no_way_back()
-        self.stays = True
+        self._keep(can_cancel=False)
         try:
             self.add_plan(self.job.project)
         except MoveRefused as exc:
@@ -437,7 +432,7 @@ class Runner:
             why = "Unexpected error"
         else:
             return False
-        self._set(self.job.steps[-1], message=why)
+        self._set(self._step("plan"), message=why)
         return True
 
     def _move_plan(self, project: str) -> None:

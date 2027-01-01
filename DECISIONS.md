@@ -1003,3 +1003,12 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 997 · With draft tickets a brief can only be saved, not planned · docs/decisions/desktop.md
 998 · Generate plan in the Spec tab is off while a draft waits · docs/decisions/desktop.md
 999 · Dialogs handle Escape themselves, and open again when the browser closes them · docs/decisions/desktop.md
+1000 · Existing code is checked last, when the project is complete · docs/decisions/projects-tickets.md
+1001 · `complete` says that a cancel keeps the project · docs/decisions/api.md
+1002 · Checking a command is a job in a temporary copy, and `commands/test` is gone · docs/decisions/api.md
+1003 · Only failed checks are kept, by command and text · docs/decisions/projects-tickets.md
+1004 · Saving a command confirms that command and nothing else · docs/decisions/projects-tickets.md
+1005 · The commands can't be changed while a run is active · docs/decisions/projects-tickets.md
+1006 · A merge that waits names the files · docs/decisions/runloop.md
+1007 · Check sends the install command along · docs/decisions/desktop.md
+1008 · The line for a plan that stayed here is T172 · docs/decisions/desktop.md

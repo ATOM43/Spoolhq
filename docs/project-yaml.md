@@ -103,7 +103,7 @@ run:
 | `template.ref` | no | | The resolved commit for a git template (or a local git work tree), SpoolHQ's version for a built-in; left out for a plain folder. |
 | `commands.install` | no | | Non-empty command the gates run to install dependencies. It runs without a shell ([gates](gates.md#no-shell)): no `&&`, `\|\|`, `\|`, `;`, `>`, `<`, `` ` `` or `$(`; put anything longer in a justfile recipe. |
 | `commands.lint` | no | | Non-empty lint command; same rules. |
-| `commands.test` | no | | Non-empty test command; same rules. Without it the project can't run tickets, and only an empty repository can be planned, since its plan [chooses the stack](planner.md#choosing-the-stack); any other says "Set the stack commands in project.yaml first". The planner ends every ticket's "Done when" with `` `<test command>` passes ``. |
+| `commands.test` | no | | Non-empty test command; same rules. Without it the project can't run tickets, and only an empty repository can be planned, since its plan [chooses the stack](planner.md#choosing-the-stack); any other says "This project has no test command yet. Set it in Settings". The planner ends every ticket's "Done when" with `` `<test command>` passes ``. |
 | `commands.format`, `commands.format_check`, `commands.smoke`, `commands.start` | no | | Non-empty commands; same rules. `format_check` (or else, in the run loop only, `format`) is the [format gate](gates.md#format)'s command and `format` the formatting repair's; `smoke` is the [smoke gate](gates.md#smoke)'s; `start` (long-running) is checked by the template contract check. |
 | `agents.default` | no | `claude-code-cli` | A known backend: `claude-code-cli`, `codex-cli` or `claude-agent-sdk` ([agents](agents.md#roles-and-backends)). |
 | `agents.planner`, `agents.implementer`, `agents.reviewer` | no | `agents.default` | Per-role override: a backend name (same values as `agents.default`), or a mapping `{backend, model}` with `backend` a name or `default` (the default when left out) and `model` the role's own model. `agents.planner` is the backend of the [planner](planner.md). `spool agents --project <name>` shows what each role uses. |
@@ -242,10 +242,16 @@ Whoever can push to the repository writes its commands, so nothing of the projec
 - **Where**: the project's page in the app, or `spool project confirm <name>`. The first time it shows every value that is set, after that only what changed, before and after. A line break, a direction character or anything else that can't be seen is written out, like `\u{202e}`. Without a terminal the command prints the values and a hash, and `--hash <hash>` confirms exactly those.
 - **It is about what you saw.** If the repository has other values by then: "The repository has other values by now. Check the new ones".
 - **It is kept** in `<workspace>/.spoolhq/confirmed.json`, with the values and their hash. A missing or damaged file means not confirmed. Nothing in the repository, no setting and no agent can give it.
-- **Your own changes** in SpoolHQ (shared settings, a plan that brings its stack) count as confirmed when what was there before was. Anyone else's ask again.
+- **Your own changes** in SpoolHQ (shared settings, a plan that brings its stack) count as confirmed when what was there before was. Anyone else's ask again. While others still wait, saving a command confirms that command and nothing else.
 - **During a run** it is checked again for each next ticket, against the commit that ticket will use; the ticket that is running keeps the settings it started with ([run loop](run-loop.md#commands-that-arent-confirmed)).
 
 In code there is one way to get settings for running something, `settings_to_run` in `services/projects`; `load_project` is for everything else.
+
+### Checking the commands
+
+Install, lint and test can be checked on their own, before a ticket changes anything: as the last step of opening existing code, and with **Check** in the project's Settings or **Check again** ([API](api.md#checking-the-stack-commands)). They run on the last commit in a temporary copy.
+
+What fails is kept in `<workspace>/.spoolhq/commands-check.json`, only on this machine, since an output may hold secrets: per command its text, the status, the commit, the time and the last 4,000 characters of output. An entry counts only while the project's command has the same text. It goes when that command passes a check, or when a ticket is merged after its gate of that name passed with it. While there is one, the project's page says so, and starting a run with a failing test command asks first. The API doesn't refuse it.
 
 ### Opening a repository that has a plan
 

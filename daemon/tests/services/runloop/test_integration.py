@@ -425,7 +425,7 @@ def test_a_dirty_main_checkout_waits_then_integrates(
     assert (final.status, final.reason) == (
         RunStatus.AWAITING_APPROVAL,
         f"main checkout has uncommitted changes in {repo.resolve()}; commit or stash them, "
-        "then run spool run integrate demo T01",
+        "then approve the ticket or run spool run integrate demo T01:\n  ?? notes.txt",
     )
     assert status(projects_dir) == "awaiting_approval"
     assert notes.read_text(encoding="utf-8") == "mine\n"

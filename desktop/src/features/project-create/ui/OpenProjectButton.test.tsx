@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, DaemonError, pickFolder, type Schemas } from "@/shared/api";
 import { Toaster } from "@/shared/ui";
 
-import { DIRTY_REASON, NAME_RULE } from "../model/form";
+import { NAME_RULE } from "../model/form";
 import { CHECKS_HELP } from "./Checklist";
 import { CREATED_TOAST, OpenProjectButton } from "./OpenProjectButton";
 
@@ -57,6 +57,7 @@ function job(
     source: "template",
     state,
     can_cancel: true,
+    complete: false,
     rollback: null,
     steps: steps.map(([stepState, more], index) => ({
       name: NAMES[index] ?? "commit",
@@ -64,6 +65,7 @@ function job(
       state: stepState,
       duration_s: null,
       passed: [],
+      failed: [],
       message: null,
       output: null,
       field: null,
@@ -186,7 +188,7 @@ describe("A new project", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Leave empty to set later in project.yaml. Gates run these on every ticket.",
+        "Leave empty to set later in Settings. Gates run these on every ticket.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText(/merge policy: Direct unless risky/)).toBeVisible();
@@ -515,7 +517,7 @@ describe("An existing repo", () => {
 
   it("pre-fills the detected commands and says where they came from", async () => {
     await pick();
-    expect(await screen.findByText(/Detected from justfile\./)).toBeVisible();
+    expect(await screen.findByText("Found in justfile")).toBeVisible();
     expect(screen.getByLabelText("install")).toHaveValue("just install");
     expect(screen.getByLabelText("test")).toHaveValue("just test");
     expect(screen.getByLabelText("lint")).toHaveValue("");
@@ -532,7 +534,7 @@ describe("An existing repo", () => {
   const NOTHING =
     "Nothing is pushed. Tickets merge into main on this computer.";
   const openMore = async () => {
-    await screen.findByText(/Detected from justfile\./);
+    await screen.findByText("Found in justfile");
     await userEvent.click(screen.getByText("More"));
   };
 
@@ -697,7 +699,7 @@ describe("An existing repo", () => {
 
   it("sends no remote when the dialog is submitted unchanged", async () => {
     await pick();
-    await screen.findByText(/Detected from justfile\./);
+    await screen.findByText("Found in justfile");
     await userEvent.type(screen.getByLabelText("lint"), "just lint");
     await userEvent.click(create());
     await waitFor(() => {
@@ -726,24 +728,47 @@ describe("An existing repo", () => {
     expect(screen.queryByText(/Graphify/)).toBeNull();
   });
 
-  it("lists a dirty repo's files and keeps Create disabled", async () => {
+  it("lists a dirty repo's files as information, and it can be created", async () => {
     inspection = {
       ...INSPECTION,
       clean: false,
-      dirty: [" M src/app.py", "?? notes.txt"],
+      dirty: [" M src/app.py", "?? <b>notes</b>.txt"],
     };
     await pick();
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent(DIRTY_REASON);
-    expect(alert).toHaveTextContent("M src/app.py");
-    expect(alert).toHaveTextContent("?? notes.txt");
-    await userEvent.type(screen.getByLabelText("lint"), "just lint");
-    expect(create()).toBeDisabled();
+    expect(
+      screen.getByText(
+        "2 uncommitted changes on main. Opening changes nothing in them.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByText("M src/app.py")).toBeVisible();
+    expect(screen.getByText("?? <b>notes</b>.txt")).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(create()).toBeEnabled();
+  });
+
+  it.each([0, 1, 2, 3])("can be created with %i commands", async (count) => {
+    const all = { install: "i", lint: "l", test: "t" };
+    const some = Object.fromEntries(Object.entries(all).slice(0, count));
+    const none = { install: null, lint: null, test: null };
+    inspection = {
+      ...INSPECTION,
+      commands: { ...none, ...some, source: count ? "justfile" : null },
+    };
+    await pick();
+    const says = count
+      ? "Found in justfile"
+      : "SpoolHQ found no commands. You can set them later in Settings.";
+    expect(screen.getByText(says)).toBeVisible();
+    await userEvent.click(create());
+    const sent = POST.mock.calls.find(([path]) => path === "/api/projects");
+    expect(sent?.[1]).toMatchObject({
+      body: { source: "existing", commands: { ...none, ...some } },
+    });
   });
 
   it("shows the checks help on the existing repo's checklist", async () => {
     await pick();
-    await screen.findByText(/Detected from justfile\./);
+    await screen.findByText("Found in justfile");
     await userEvent.type(screen.getByLabelText("lint"), "just lint");
     await userEvent.click(create());
     expect(await screen.findByText(CHECKS_HELP)).toBeVisible();

@@ -14,7 +14,7 @@ just install && just test
 
 ## Create a project and look at its tickets
 
-A project is a workspace folder in `~/spoolhq-projects/` for a git repository (`SPOOLHQ_PROJECTS_DIR` to use another folder). `spool init` runs each stack command once before it creates the project, and undoes everything if one fails:
+A project is a workspace folder in `~/spoolhq-projects/` for a git repository (`SPOOLHQ_PROJECTS_DIR` to use another folder). `spool init` needs a repository with a commit. Stack commands are optional; the ones you give are checked last, on your last commit, and one that fails is reported while the project stays. Uncommitted changes are left alone. A new project, from a template or empty, is undone if a command fails:
 
 ```sh
 uv run --directory daemon spool init my-app --repo ~/code/my-app \

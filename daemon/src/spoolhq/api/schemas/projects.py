@@ -1,13 +1,13 @@
 """Request and response models of the project, settings and spec endpoints."""
 
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import BaseModel, Field
 
 from spoolhq.api.schemas.runs import RunView
 from spoolhq.services.creation import CreateProject, StackCommands
-from spoolhq.services.gates import check_gate_command
 from spoolhq.services.projects import ContextState
+from spoolhq.services.projects.commands_check import FailedCheck
 from spoolhq.services.projects.open_move import Place
 
 __all__ = ["CreateProject", "StackCommands"]  # the request model lives in the service
@@ -162,6 +162,9 @@ class ProjectDetail(ProjectSummary):
     when all can. At most 20 s old."""
     confirmation: Confirmation | None = None
     """Set while the repository's commands aren't confirmed: nothing of the project runs."""
+    commands_check: list[FailedCheck] = Field(default_factory=list)
+    """The stack commands, as they are now, that failed when they were last checked on their
+    own: a ticket can't pass until they do."""
     tags_problem: str | None = None
     """Tags of merged tickets that aren't on the remote yet; null when all are."""
     first_plan: bool = False
@@ -187,24 +190,3 @@ class SettingsFile(BaseModel):
 class SpecFile(BaseModel):
     content: str = Field(max_length=900_000)
     """``CONTEXT.md``, exactly as stored."""
-
-
-class CommandTest(BaseModel):
-    """A stack command to try in the project's repository, as its gate would run it."""
-
-    gate: Literal["install", "lint", "test"]
-    command: Annotated[
-        str, Field(min_length=1, max_length=4096), AfterValidator(check_gate_command)
-    ]
-    """An argument list as text (``just lint``); shell syntax is refused (422)."""
-
-
-class CommandTestResult(BaseModel):
-    status: Literal["passed", "failed", "timed_out", "error"]
-    """``error``: the program wasn't found or couldn't start."""
-    exit_code: int | None
-    duration_s: float
-    output: str
-    """The trimmed output (the error message for ``error``)."""
-    output_truncated: bool
-    timeout_s: float
