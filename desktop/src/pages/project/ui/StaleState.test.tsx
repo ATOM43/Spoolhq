@@ -70,6 +70,7 @@ function project(extra: Partial<ProjectDetail> = {}): ProjectDetail {
     ready: 0,
     unblock_queued: 0,
     needs_model: false,
+    first_plan: true,
     next_ticket: "T01",
     idle: null,
     ...extra,
@@ -245,6 +246,8 @@ beforeEach(() => {
     switch (path) {
       case "/api/projects/{name}":
         return ok(detail);
+      case "/api/projects/{name}/features":
+        return ok({ features: [], invalid: [] });
       case "/api/projects/{name}/plan":
         return ok(plan);
       case "/api/projects/{name}/tickets":
@@ -518,6 +521,7 @@ describe("a plan and a ticket run at once", () => {
         attempt: 1,
         status: "running",
         reason: null,
+        feature: null,
         started_at: "2026-12-06T10:01:00Z",
         ended_at: null,
       },

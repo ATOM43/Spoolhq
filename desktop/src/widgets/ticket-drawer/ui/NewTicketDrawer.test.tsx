@@ -85,6 +85,7 @@ describe("New ticket drawer", () => {
     ).toBeChecked();
     expect(await screen.findByRole("checkbox", { name: /T02/ })).toBeChecked();
     expect(POST).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Describe it|planner/i)).toBeNull();
 
     // A filled draft is unsaved text: leaving asks first.
     await userEvent.keyboard("{Escape}");

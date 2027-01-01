@@ -174,12 +174,13 @@ src/
   app/        # entry (main.tsx), providers (TanStack Query), router, global styles
   pages/      # one slice per route: home/, project/ (header, run controls, tabs)
   widgets/    # self-contained screen blocks: top-bar/, daemon-down-panel/,
-              # spec-editor/ (Spec tab: Task and UI; autosave, conflict bar, preview, Generate plan, reference images)
+              # spec-editor/ (Spec tab: Task and UI; autosave, conflict bar, preview, Generate plan or New work, reference images)
               # run-view/ (Run tab: header, steps, live transcript, result panel, Gates/Review/Diff, replay), run-history/ (past runs)
   features/   # user actions and behaviours: daemon-status/ (polling + retry),
               # settings/ (Settings dialog, default agents, why a project's agents can't start),
-              # agent-note/ (unblock one or several, request changes), project-create/ (Open project dialog)
-  entities/   # domain models and their query hooks: daemon/, project/, ticket/, run/, agent/
+              # agent-note/ (unblock one or several, request changes), project-create/ (Open project dialog),
+              # new-work/ (the New work dialog, a feature's brief, discarding it)
+  entities/   # domain models and their query hooks: daemon/, project/, ticket/, run/, agent/, feature/, plan/
   shared/     # no domain knowledge: api/ (typed client, event stream, query keys),
               # ui/ (Button, ReasonButton, ConfirmDialog, Markdown, Dialog, Field, Tabs, ...),
               # lib/, config/, styles/ (design tokens)

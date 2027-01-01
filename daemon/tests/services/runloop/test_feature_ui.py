@@ -242,6 +242,54 @@ def test_from_the_brief_to_the_approval(library: Library) -> None:
     }
 
 
+def add_image(library: Library, name: str) -> str:
+    path = library.repo / "docs/ui/references" / name
+    path.write_bytes(PNG)
+    run_git(library.repo, "add", "--", str(path))
+    run_git(library.repo, "commit", "--quiet", "--no-verify", "-m", name)
+    return path.relative_to(library.repo).as_posix()
+
+
+@pytest.mark.parametrize("has_spec", [True, False])
+def test_the_images_of_other_features_are_not_sent(library: Library, has_spec: bool) -> None:
+    if not has_spec:
+        run_git(library.repo, "rm", "-r", "--quiet", "docs/ui/spec.md", "docs/ui/screens")
+        run_git(library.repo, "commit", "--quiet", "--no-verify", "-m", "no spec")
+    old = [] if has_spec else list(IMAGES)  # the spec uses both
+    mine = [add_image(library, n) for n in ("F01-a.png", "F01x.png", "F1-x.png", "f02-x.png")]
+    mine.append(add_image(library, "list.png"))
+    other = [add_image(library, n) for n in ("F02-a.png", "F010-a.png", "F99-nobody.png")]
+
+    runner, _ = library.plan("Nothing.", "Nothing.", tickets=[])
+
+    sent = {path.relative_to(library.repo).as_posix() for path in runner.calls[0][1].images}
+    assert sent == {*mine, *old} and not sent & {*other}
+    assert not any(name in runner.calls[0][0] for name in other)
+
+
+def test_an_image_of_another_feature_is_not_an_unused_one(library: Library) -> None:
+    add_image(library, "F02-a.png")
+    _, run = library.plan(ANSWER)
+    assert run.status is RunStatus.DONE, run.reason
+    assert not any("unused image" in line for line in library.lines)
+    assert not any("unused image" in w.message for w in library.overview().warnings)
+
+
+def test_the_run_records_what_it_planned(library: Library) -> None:
+    jobs = PlanJobs(library.registry, projects_dir=library.projects, home=library.home)
+
+    def planned_last() -> str | None:
+        latest = jobs.latest("demo")
+        assert latest is not None
+        return latest.feature
+
+    library.plan("Nothing.", "Nothing.", tickets=[])
+    assert planned_last() == "F01"  # a failed one too, so that Retry can ask for it again
+    log = library.registry.get("demo").run_log
+    log.start_plan_run(planner=True)  # the whole product, and every run from before T143
+    assert planned_last() is None
+
+
 def test_a_plan_in_the_repository(in_repository: Library) -> None:
     library = in_repository
     before = library.spec_files()

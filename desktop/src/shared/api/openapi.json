@@ -9579,6 +9579,17 @@
             ],
             "title": "Reason"
           },
+          "feature": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feature"
+          },
           "started_at": {
             "type": "string",
             "title": "Started At"
@@ -9601,6 +9612,7 @@
           "attempt",
           "status",
           "reason",
+          "feature",
           "started_at",
           "ended_at"
         ],
@@ -10390,6 +10402,11 @@
               }
             ],
             "title": "Tags Problem"
+          },
+          "first_plan": {
+            "type": "boolean",
+            "title": "First Plan",
+            "default": false
           },
           "context": {
             "anyOf": [

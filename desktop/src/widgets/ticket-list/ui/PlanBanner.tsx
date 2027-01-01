@@ -1,20 +1,22 @@
-import { Check, ListChecks, RefreshCw, TriangleAlert } from "lucide-react";
+import { Check, ListChecks, Pencil, Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 
 import {
   problemLabel,
   useApprovePlan,
-  useGeneratePlan,
   usePlan,
   type Plan,
 } from "@/entities/plan";
 import type { Ticket } from "@/entities/ticket";
+import { FeatureChip, useFeatures } from "@/entities/feature";
+import { BlockerLink, type WorkBlocker } from "@/features/new-work";
 import { OpenSettingsLink, useStartBlocker } from "@/features/settings";
 import { formatTime, timeAgo } from "@/shared/lib";
-import { ConfirmDialog, ReasonButton, showToast } from "@/shared/ui";
+import { Button, ConfirmDialog, ReasonButton, showToast } from "@/shared/ui";
 
 import { approvalSummary, hours } from "../model/groups";
 import { MissingFileList, MissingFiles } from "./MissingFiles";
+import { ReplanButton } from "./ReplanButton";
 import { NotBuilt, TaskWarnings, WarningList } from "./TaskWarnings";
 import { ReadUiSpec, UiSpecLink } from "./UiSpecView";
 import { Understood } from "./Understood";
@@ -63,13 +65,16 @@ function uiCommitText(commit: Plan["ui_commit"]): string {
 }
 
 /** The draft banner: size, problems and never-blocking warnings as links,
- * Approve plan (D4) and Re-plan. */
+ * Approve plan (D4) and Re-plan; of a feature also its brief and Discard. */
 export function PlanBanner({
   project,
   plan,
   planning,
   tickets,
   onOpen,
+  onOpenBrief,
+  onDiscard,
+  blockerFor,
   onOpenSpec,
   onOpenUiSpec,
 }: {
@@ -79,14 +84,22 @@ export function PlanBanner({
   planning: boolean;
   tickets: readonly Ticket[];
   onOpen: (id: string) => void;
+  onOpenBrief: (id: string) => void;
+  onDiscard: (id: string) => void;
+  blockerFor: (id: string | null) => WorkBlocker | null;
   onOpenSpec: () => void;
   onOpenUiSpec: () => void;
 }) {
-  const [confirm, setConfirm] = useState<"approve" | "replan" | null>(null);
+  const [confirm, setConfirm] = useState(false);
   const approve = useApprovePlan(project);
-  const generate = useGeneratePlan(project);
+  const { feature } = plan;
+  const title = useFeatures(project).data?.features.find(
+    (f) => f.id === feature,
+  )?.title;
+  const blocker = feature === null ? null : blockerFor(feature);
   const { refetch, isFetching } = usePlan(project);
-  const agent = useStartBlocker(project);
+  const start = useStartBlocker(project);
+  const agent = feature === null ? start : null;
   const problems = plan.problems;
   // Never blocking: criteria with no concrete value (T69), no interface (T83), or
   // items written before each said how it is checked.
@@ -143,9 +156,18 @@ export function PlanBanner({
       ) : (
         <ListChecks aria-hidden className="mt-0.5 size-5 text-accent" />
       )}
-      <div className="min-w-0 flex-1 text-sm">
+      <div className="min-w-0 flex-1 basis-96 text-sm">
         <p className="font-semibold">
-          Draft plan · {count} · {hours(plan.total_h)}
+          {feature === null ? (
+            `Draft plan · ${count}`
+          ) : (
+            <span className="break-words">
+              <FeatureChip id={feature} onOpen={onOpenBrief} />
+              {title ? ` · ${title}` : ""} ·{" "}
+              {plural(plan.ticket_count, "draft ticket")}
+            </span>
+          )}{" "}
+          · {hours(plan.total_h)}
           {plan.generated_at ? (
             <span title={formatTime(plan.generated_at)}>
               {" "}
@@ -224,7 +246,17 @@ export function PlanBanner({
             No problems. Review the tickets, then approve to make them Ready.
           </p>
         )}
-        <Understood entries={plan.understood} onOpenSpec={onOpenSpec} />
+        <Understood
+          entries={plan.understood}
+          source={feature === null ? "Open Spec" : "Edit brief"}
+          onOpenSource={() => {
+            if (feature === null) {
+              onOpenSpec();
+            } else {
+              onOpenBrief(feature);
+            }
+          }}
+        />
         <WarningList
           label="Unanchored criteria"
           intro={`${plural(unanchored.length, "ticket")} with no concrete expected value in Done when. You can still approve; add values while you review:`}
@@ -272,22 +304,35 @@ export function PlanBanner({
       </div>
       <div className="flex flex-wrap items-start gap-2">
         <ReadUiSpec project={project} onOpenUiSpec={onOpenUiSpec} />
-        <ReasonButton
-          variant="outline"
-          reason={
-            planning
-              ? "Planner is running"
-              : generate.isPending
-                ? "Starting the planner…"
-                : agent
-          }
-          onClick={() => {
-            setConfirm("replan");
-          }}
-        >
-          <RefreshCw aria-hidden />
-          Re-plan
-        </ReasonButton>
+        {feature !== null ? (
+          <>
+            <Button
+              variant="outline"
+              onClick={() => {
+                onOpenBrief(feature);
+              }}
+            >
+              <Pencil aria-hidden />
+              Edit brief
+            </Button>
+            <ReasonButton
+              variant="outline"
+              reason={planning ? "Cancel planning first" : null}
+              onClick={() => {
+                onDiscard(feature);
+              }}
+            >
+              <Trash2 aria-hidden />
+              Discard
+            </ReasonButton>
+          </>
+        ) : null}
+        <ReplanButton
+          project={project}
+          feature={feature}
+          planning={planning}
+          blocker={blocker?.reason ?? agent}
+        />
         <ReasonButton
           reason={
             planning
@@ -299,24 +344,28 @@ export function PlanBanner({
                   : null
           }
           onClick={() => {
-            setConfirm("approve");
+            setConfirm(true);
           }}
         >
           <Check aria-hidden />
           Approve plan
         </ReasonButton>
       </div>
-      <OpenSettingsLink reason={agent} project={project} />
+      {feature === null ? (
+        <OpenSettingsLink reason={agent} project={project} />
+      ) : (
+        <BlockerLink blocker={blocker} />
+      )}
       <ConfirmDialog
-        open={confirm === "approve"}
+        open={confirm}
         title={`Approve ${count}?`}
         consequence={`${uiCommitText(plan.ui_commit)}${applies}The tickets become Ready. Nothing runs until you press Run next or Run all, and you can still edit a Ready ticket before it starts.`}
         action={`Approve ${count}`}
         onCancel={() => {
-          setConfirm(null);
+          setConfirm(false);
         }}
         onConfirm={() => {
-          setConfirm(null);
+          setConfirm(false);
           approve.mutate(undefined, {
             onError: (error) => {
               showToast(`Couldn't approve the plan: ${error.message}`, "error");
@@ -374,26 +423,6 @@ export function PlanBanner({
           ) : null}
         </dl>
       </ConfirmDialog>
-      <ConfirmDialog
-        open={confirm === "replan"}
-        title="Re-plan from the spec?"
-        consequence="The planner drafts tickets again. Draft tickets you haven't edited are replaced; edited and approved tickets are kept."
-        action="Re-plan"
-        onCancel={() => {
-          setConfirm(null);
-        }}
-        onConfirm={() => {
-          setConfirm(null);
-          generate.mutate(undefined, {
-            onError: (error) => {
-              showToast(
-                `Couldn't start the planner: ${error.message}`,
-                "error",
-              );
-            },
-          });
-        }}
-      />
     </section>
   );
 }

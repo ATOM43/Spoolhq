@@ -12,6 +12,7 @@ export function Dialog({
   title,
   description,
   closable = true,
+  onEscape,
   className,
   children,
 }: {
@@ -19,8 +20,10 @@ export function Dialog({
   onClose: () => void;
   title: string;
   description?: string | undefined;
-  /** False: Escape does nothing (the content offers the way out). */
+  /** False: Escape does nothing but `onEscape` (the content offers the way out). */
   closable?: boolean;
+  /** Escape in a dialog that isn't closable now: ask first. */
+  onEscape?: (() => void) | undefined;
   /** Extra classes, such as another width. */
   className?: string | undefined;
   children: ReactNode;
@@ -43,10 +46,25 @@ export function Dialog({
     <dialog
       ref={dialog}
       aria-label={title}
-      onClose={onClose}
+      onClose={(event) => {
+        // Chromium closes two dialogs at one Escape when nothing was clicked in between.
+        if (open && !closable) {
+          event.currentTarget.showModal();
+        } else {
+          onClose();
+        }
+      }}
       onCancel={(event) => {
         if (!closable) {
           event.preventDefault();
+          onEscape?.();
+        }
+      }}
+      // Canceled here too, where the browser gives no cancel event that can be.
+      onKeyDown={(event) => {
+        if (!closable && event.key === "Escape") {
+          event.preventDefault();
+          onEscape?.();
         }
       }}
       className={cn(

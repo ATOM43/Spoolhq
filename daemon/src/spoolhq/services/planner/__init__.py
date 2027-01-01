@@ -55,6 +55,7 @@ from spoolhq.services.planner.features import (
     edit_feature,
     feature_task,
     get_feature,
+    is_first_plan,
     list_features,
 )
 from spoolhq.services.planner.model import (
@@ -134,6 +135,7 @@ __all__ = [
     "edit_feature",
     "feature_task",
     "get_feature",
+    "is_first_plan",
     "list_features",
     "UI_SPEC_FILE",
     "UiCommit",

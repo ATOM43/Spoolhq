@@ -14,7 +14,7 @@ import type { ProjectDetail } from "@/entities/project";
 import { api, DaemonError, type Schemas } from "@/shared/api";
 
 import { AUTOSAVE_MS } from "../model/autosave";
-import { MAX_IMAGE_BYTES } from "../model/uploads";
+import { MAX_IMAGE_BYTES } from "@/entities/plan";
 import { SpecTab, type SpecPart } from "./SpecTab";
 
 vi.mock("@/shared/api", async (importOriginal) => {
@@ -82,6 +82,7 @@ let problems: { line: number; message: string }[];
 let planState: string;
 let client: QueryClient;
 
+const NOTHING = () => undefined; // stable, as the page's
 function Tab({ start }: { start: SpecPart }) {
   const [part, setPart] = useState<SpecPart>(start);
   return (
@@ -90,6 +91,9 @@ function Tab({ start }: { start: SpecPart }) {
       part={part}
       onPart={setPart}
       onViewPlan={vi.fn()}
+      onNewWork={vi.fn()}
+      blockerFor={() => null}
+      onBlockers={NOTHING}
     />
   );
 }

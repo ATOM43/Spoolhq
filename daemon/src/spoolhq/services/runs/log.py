@@ -6,7 +6,6 @@ a failed transaction publishes nothing.
 """
 
 import json
-import os
 import shutil
 import sqlite3
 import threading
@@ -21,6 +20,7 @@ from spoolhq.core.ids import check_ticket_id
 from spoolhq.services.runs import db
 from spoolhq.services.runs.bus import EventBus
 from spoolhq.services.runs.db import Clock
+from spoolhq.services.runs.files import RUNS_DIR, make_attempt_dir
 from spoolhq.services.runs.model import (
     AGENT_RUN_IDS,
     Attempt,
@@ -45,7 +45,6 @@ from spoolhq.services.runs.rows import (
     to_run,
 )
 
-RUNS_DIR = "runs"
 READ_ONLY_INSTANCE = "read-only"
 
 
@@ -211,10 +210,14 @@ class RunLog:
         """Start a run for ``ticket_id`` in status ``running``; event ``run.started``."""
         return self._start(check_ticket_id(ticket_id), RunKind.TICKET)
 
-    def start_plan_run(self, kind: RunKind = RunKind.PLAN, *, planner: bool = False) -> Run:
+    def start_plan_run(
+        self, kind: RunKind = RunKind.PLAN, *, planner: bool = False, feature: str | None = None
+    ) -> Run:
         """Start a ``plan`` (or ``draft``) run, ticket id the kind; event ``run.started``.
-        ``planner``: it drafts the plan (``latest_plan_run``), not acceptance cases."""
-        return self._start(kind.value, kind, {"planner": True} if planner else {})
+        ``planner``: it drafts the plan (``latest_plan_run``), not acceptance cases, and only
+        that of ``feature`` when given (``planned_feature``)."""
+        extra = {"planner": True} if planner else {}
+        return self._start(kind.value, kind, extra | ({"feature": feature} if feature else {}))
 
     def _start(self, ticket_id: str, kind: RunKind, extra: Mapping[str, Any] | None = None) -> Run:
         with self.transaction() as tx:
@@ -335,7 +338,7 @@ class RunLog:
                 attempt_id=attempt.id,
             )
             folder = self.workspace / rel_dir
-            _make_attempt_dir(folder)
+            make_attempt_dir(folder)
             tx.on_rollback(lambda: shutil.rmtree(folder, ignore_errors=True))
             return attempt
 
@@ -486,15 +489,3 @@ class RunLog:
                 (after_id, run_id, run_id, limit),
             ).fetchall()
         return [to_event(row) for row in rows]
-
-
-def _make_attempt_dir(folder: Path) -> None:
-    """Create a new attempt folder; an empty one left by a transaction that never
-    committed (the daemon died between mkdir and commit) is reused."""
-    try:
-        folder.mkdir(parents=True, exist_ok=False)
-    except FileExistsError:
-        if not folder.is_dir() or any(folder.iterdir()):
-            raise
-        os.rmdir(folder)
-        folder.mkdir(exist_ok=False)

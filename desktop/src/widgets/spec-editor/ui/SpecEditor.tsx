@@ -16,12 +16,18 @@ import {
   useGeneratePlan,
   usePlan,
 } from "@/entities/plan";
+import type { WorkBlocker } from "@/features/new-work";
 import { useStartBlocker } from "@/features/settings";
 import { queryKeys } from "@/shared/api";
 import { Button, ConfirmDialog, ReasonButton } from "@/shared/ui";
 
 import { useAutosave } from "../model/autosave";
-import { planBlocker, WRITING } from "../model/plan";
+import {
+  planBlocker,
+  saveBlocker,
+  WRITING,
+  type SpecBlockers,
+} from "../model/plan";
 import { ContextPanel } from "./ContextPanel";
 import { PlanButton, PlanFailure } from "./PlanBar";
 import { TextEditor, type TextEditorHandle } from "./TextEditor";
@@ -38,16 +44,22 @@ Who it is for, and what already exists.
 # Deliverables
 - …`;
 
-interface EditorProps {
+export interface SpecEditorProps {
   project: ProjectDetail;
   /** The editor is what the user sees: another tab or part isn't open instead. */
   active?: boolean;
   /** Planning… View: go to the Tickets tab. */
   onViewPlan: () => void;
+  onNewWork: () => void;
+  /** Why a feature can't be planned now, as far as the app knows. */
+  blockerFor: (id: string | null) => WorkBlocker | null;
+  /** What the text's state stands in the way of; must be stable. */
+  onBlockers: (blockers: SpecBlockers) => void;
 }
 
-/** V2 · Spec tab: CONTEXT.md with a live preview, autosave and Generate plan. */
-export function SpecEditor(props: EditorProps) {
+/** V2 · Spec tab: CONTEXT.md with a live preview, autosave, and Generate plan or New
+ * work. */
+export function SpecEditor(props: SpecEditorProps) {
   const spec = useSpec(props.project.name);
   if (spec.isPending) {
     return (
@@ -77,8 +89,11 @@ function Editor({
   project,
   active = true,
   onViewPlan,
+  onNewWork,
+  blockerFor,
+  onBlockers,
   loaded,
-}: EditorProps & { loaded: SpecFile }) {
+}: SpecEditorProps & { loaded: SpecFile }) {
   const queryClient = useQueryClient();
   const { name } = project;
   const save = useCallback(
@@ -115,11 +130,16 @@ function Editor({
   const writing = context.data?.job?.state === "running" ? WRITING : null;
   const blocker =
     writing ?? planBlocker(project, draft.text, draft.state) ?? agent;
+  const unsaved = writing ?? saveBlocker(draft.state);
+  useEffect(() => {
+    onBlockers({ everything: blocker, feature: unsaved });
+  }, [blocker, unsaved, onBlockers]);
   const failure =
     generate.error?.message ?? (generate.isPending ? null : planFailure(plan));
-  const start = () => {
-    generate.mutate();
-  };
+  // Retry plans the same again: what was just refused, or what the last run planned.
+  const failed = generate.error
+    ? generate.variables
+    : (plan?.run?.feature ?? null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState<{
     name: string;
@@ -202,7 +222,10 @@ function Editor({
               planning={isPlanning(plan)}
               blocker={blocker}
               pending={generate.isPending}
-              onGenerate={start}
+              onGenerate={() => {
+                generate.mutate(null);
+              }}
+              onNewWork={onNewWork}
               onViewPlan={onViewPlan}
             />
           </>
@@ -212,9 +235,16 @@ function Editor({
             {failure ? (
               <PlanFailure
                 project={project.name}
+                feature={failed}
                 reason={failure}
-                blocker={blocker}
-                onRetry={start}
+                blocker={
+                  failed === null
+                    ? blocker
+                    : (blockerFor(failed)?.reason ?? null)
+                }
+                onRetry={() => {
+                  generate.mutate(failed);
+                }}
               />
             ) : null}
 

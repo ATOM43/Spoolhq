@@ -76,6 +76,7 @@ const BODIES: Record<string, string> = {
     ready: 0,
     unblock_queued: 0,
     needs_model: false,
+    first_plan: true,
     next_ticket: null,
     idle: null,
     remaining_h: 0,
@@ -105,6 +106,7 @@ const BODIES: Record<string, string> = {
   }),
   "/api/projects/demo/spec": '{"content":""}',
   "/api/projects/demo/tickets": '{"tickets":[],"invalid":[]}',
+  "/api/projects/demo/features": JSON.stringify({ features: [], invalid: [] }),
   "/api/projects/demo/plan": JSON.stringify({
     state: "none",
     generated_at: null,

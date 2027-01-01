@@ -11,6 +11,7 @@ export {
   type UiReference,
   type UiText,
 } from "./model/ui";
+export { base64, IMAGE_VIEWS, MAX_IMAGE_BYTES } from "./model/images";
 export {
   isPlanning,
   planFailure,
@@ -20,6 +21,7 @@ export {
   useGeneratePlan,
   usePlan,
   useUiSpec,
+  waitingDrafts,
   type Plan,
   type PlanProblem,
   type UiSpec,

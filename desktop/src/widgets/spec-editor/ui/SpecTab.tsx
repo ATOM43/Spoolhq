@@ -1,10 +1,9 @@
 import { useState } from "react";
 
-import type { ProjectDetail } from "@/entities/project";
 import { cn } from "@/shared/lib";
 import { Button } from "@/shared/ui";
 
-import { SpecEditor } from "./SpecEditor";
+import { SpecEditor, type SpecEditorProps } from "./SpecEditor";
 import { UiSpecPart } from "./UiSpecPart";
 
 export type SpecPart = "task" | "ui";
@@ -19,15 +18,12 @@ export function SpecTab({
   active = true,
   part,
   onPart,
-  onViewPlan,
-}: {
-  project: ProjectDetail;
+  ...editor
+}: SpecEditorProps & {
   /** The Spec tab is open; it stays mounted behind the others. */
   active?: boolean;
   part: SpecPart;
   onPart: (part: SpecPart) => void;
-  /** Planning… View: go to the Tickets tab. */
-  onViewPlan: () => void;
 }) {
   const [opened, setOpened] = useState(part === "ui");
   if (part === "ui" && !opened) {
@@ -66,7 +62,7 @@ export function SpecTab({
         <SpecEditor
           project={project}
           active={active && part === "task"}
-          onViewPlan={onViewPlan}
+          {...editor}
         />
       </div>
       {opened ? (

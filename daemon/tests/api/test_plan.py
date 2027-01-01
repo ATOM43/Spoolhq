@@ -183,6 +183,7 @@ def test_the_plan_has_its_latest_run(
         "attempt": 1,
         "status": "done",
         "reason": "18 draft tickets written",
+        "feature": None,
     }
 
 

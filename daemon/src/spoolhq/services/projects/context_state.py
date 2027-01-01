@@ -31,7 +31,7 @@ from spoolhq.services.projects.workspace import load_project
 
 ContextState = Literal["missing", "unconfirmed", "confirmed"]
 MESSAGE = "docs: describe the project"
-DESCRIBED = "This text says what the project does today. Use “Describe it” for something new"
+DESCRIBED = "This text says what the project does today. Add a feature for something new"
 HAS_TEMPLATE = "The project was made from a template, so there was no code to describe"
 NO_CODE = "The default branch has no code to describe yet"
 CONFIRMED = "CONTEXT.md is confirmed already. Change it in the Spec tab"

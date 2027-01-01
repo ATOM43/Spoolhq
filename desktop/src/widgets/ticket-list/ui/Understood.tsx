@@ -31,10 +31,13 @@ function Entries({
  * open, what the task says is folded. Nothing without entries; it never blocks. */
 export function Understood({
   entries,
-  onOpenSpec,
+  source,
+  onOpenSource,
 }: {
   entries: Plan["understood"];
-  onOpenSpec: () => void;
+  /** What the planner read: the link to it. */
+  source: string;
+  onOpenSource: () => void;
 }) {
   if (entries.length === 0) {
     return null;
@@ -72,9 +75,9 @@ export function Understood({
           variant="link"
           size="sm"
           className="h-auto p-0"
-          onClick={onOpenSpec}
+          onClick={onOpenSource}
         >
-          Open Spec
+          {source}
         </Button>
       </p>
     </section>

@@ -92,7 +92,7 @@ It has the planner's role, model and policy, works in the project's repository, 
 
 The run starts from the code: it lists the screens that exist with their routes and source files, and adds or changes only what the task asks for ([rules](../daemon/src/spoolhq/services/context/prompts/ui-spec.md.j2)). What it says about the code is checked in `services/planner/ui_claims.py` and `ui_routes.py`.
 
-**Reference images** are every `.png`, `.jpg` and `.jpeg` in `context.ui_references_dir` (`docs/ui/references`) and its subfolders, sorted by path. Other files are skipped, and a note names them. The app adds and removes them in the Spec tab, each as [a commit](api.md#reference-images). An image that [may not reach an agent](agents.md#reference-images), a linked subfolder, or more than 20 images stop the plan before an agent starts; in the app, when you press the button.
+**Reference images** are every `.png`, `.jpg` and `.jpeg` in `context.ui_references_dir` (`docs/ui/references`) and its subfolders, sorted by path. Other files are skipped, and a note names them. The app adds and removes them in the Spec tab, and adds them with [a new feature](#in-the-app), each as [a commit](api.md#reference-images). A feature's design run doesn't get an image that is named for another feature: `F02-loans.png` is left out for F01, with or without an F02 here. `F01-loans.png`, `loans.png` and `F1-loans.png` are sent. An image that [may not reach an agent](agents.md#reference-images), a linked subfolder, or more than 20 images stop the plan before an agent starts; in the app, when you press the button.
 
 **What an image shows** is optional: a note of one line (at most 200 characters) and a view, `current` (how the app looks now) or `target` (how it should look), set in the Spec tab. They are kept by file name in `<workspace>/.spoolhq/ui-images.json`, never in the repository; a name without an image is ignored. The run gets them in an `<image_notes>` block, one JSON object per image, with the rule to use the view given there, and to follow the picture and list the difference under `## Assumptions` when note and picture disagree. `render_ui_spec_prompt` adds that part after the template's text, so a project's own template gets it too; without a note or a view the prompt is as if this didn't exist.
 
@@ -450,7 +450,8 @@ It is also refused, before an agent starts:
 | --- | --- |
 | `CONTEXT.md` is missing or the starter text | `Describe the project first: one sentence in CONTEXT.md is enough` |
 | It [isn't confirmed](#describing-an-existing-project) | `Confirm CONTEXT.md first` |
-| The project has no test command, or neither a ticket nor code | `Generate the first plan from CONTEXT.md` |
+| The project has neither a ticket nor code | `Generate the first plan from CONTEXT.md` |
+| It has code but no test command | `Set the stack commands in project.yaml first` |
 | The feature is approved | `F01 is approved. Describe the change as a new feature` |
 | The planner can't run here | The role's own reason, asked last because that starts its program |
 | In the daemon: planning, drafting or describing is going on, or the plan is being moved | What is going on |
@@ -460,6 +461,22 @@ A project that was [described from its code](#describing-an-existing-project) ha
 **Approving** takes the brief along. With the plan in the repository it goes into the same commit, `docs: approve T33, T34 for F01`. If the brief changed since the planning, approving is refused: `F01 changed since its plan was made. Plan it again`. That is the problem `feature_changed` in the plan's overview.
 
 **Who gets the brief**: the implementer, the reviewer, the resolver and the writer of acceptance cases, for a ticket with a `feature` ([context](context.md#the-tickets-feature)).
+
+### In the app
+
+The project panel has one button for planning, in the Spec tab and in the Tickets tab:
+
+| Project (`first_plan` in [the API](api.md)) | Button |
+| --- | --- |
+| No ticket is approved, `CONTEXT.md` wasn't drafted from the code, and the repository has no code yet or only a template that SpoolHQ put there | **Generate plan**: the whole product |
+| Any other | **New work**: a feature, also while a ticket runs |
+
+- **New work** asks for a title, what it should do, and optional screenshots, each "How it looks now" or "How it should look". **Plan feature** saves the brief, commits the screenshots as `F01-<name>` and starts the planner. **Save for later** leaves out the planning.
+- **When a step fails** the dialog stays open and says which one and why. Trying again goes on from there, and never makes a second brief.
+- **What stands in the way of planning** is shown before anything is saved, with a link to where it is solved. Save for later still works.
+- **Plan everything in CONTEXT.md instead** is there as long as no ticket is approved and `CONTEXT.md` wasn't drafted from the code.
+- **The Tickets tab** lists briefs without tickets with Plan, Edit and Discard. The draft's banner names its feature. Re-plan and Retry plan the same thing again: the feature or the whole product.
+- **An approved brief** can be read from its tickets, and changed only by describing a new feature.
 
 ### Discarding a feature
 

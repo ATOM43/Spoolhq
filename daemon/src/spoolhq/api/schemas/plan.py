@@ -58,6 +58,8 @@ class PlanRunView(BaseModel):
     """Its attempt's number, as in the run's event routes; null before it starts."""
     status: str
     reason: str | None
+    feature: str | None
+    """The feature it planned, like ``F01``; null for the whole product and for older runs."""
     started_at: str
     ended_at: str | None
 
@@ -69,6 +71,7 @@ class PlanRunView(BaseModel):
             attempt=found.attempt,
             status=run.status.value,
             reason=run.reason,
+            feature=found.feature,
             started_at=run.started_at,
             ended_at=run.ended_at,
         )

@@ -74,6 +74,7 @@ def test_list_and_get_projects(run_client: TestClient, token: str, run_project: 
     assert detail["next_ticket"] == "T07"
     assert detail["idle"] is None
     assert detail["remaining_h"] == 1
+    assert detail["first_plan"] is False
 
 
 def test_project_detail_says_why_nothing_can_run(
@@ -88,6 +89,7 @@ def test_project_detail_says_why_nothing_can_run(
     assert detail["next_ticket"] is None
     assert detail["idle"]["code"] == "plan_not_approved"
     assert detail["idle"]["ticket_ids"] == ["T07"]
+    assert detail["first_plan"] is True
     ticket.write_text(
         ticket.read_text(encoding="utf-8").replace("depends_on: []", "depends_on: [T99]"),
         encoding="utf-8",

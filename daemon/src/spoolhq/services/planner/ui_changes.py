@@ -357,7 +357,7 @@ def author_ui_changes(
 ) -> UiSpecResult:
     """Run the design agent on a feature's brief, ``task``. Its result is the whole spec, or the
     reason why no screen changes. Raises like ``author_ui_spec``."""
-    policy, found = design_policy(settings, home, start.present.images)
+    policy, found = design_policy(settings, home, start.present.images, start.feature)
     files = repo_files(settings)
     stubs = [s.id for s in start.spec.screens if screen_file(s.id) in start.present.wrong]
     block = present_spec_block(start.spec, stubs)

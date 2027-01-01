@@ -1,11 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
-import { addUiReference } from "@/entities/plan";
+import { addUiReference, base64, MAX_IMAGE_BYTES } from "@/entities/plan";
 import { DaemonError, queryKeys } from "@/shared/api";
-
-/** The daemon's limit; a larger file isn't even read. */
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 export interface Upload {
   id: number;
@@ -14,21 +11,6 @@ export interface Upload {
   error: string | null;
   /** It failed because an image of that name is there. */
   exists: boolean;
-}
-
-/** The file's bytes in base64, read in the webview. */
-function base64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const url = typeof reader.result === "string" ? reader.result : "";
-      resolve(url.slice(url.indexOf(",") + 1));
-    };
-    reader.onerror = () => {
-      reject(new Error("the file can't be read"));
-    };
-    reader.readAsDataURL(file);
-  });
 }
 
 /** Adds files one after the other, since each is a commit; one that fails stops no other. */
@@ -49,7 +31,10 @@ export function useUploads(project: string) {
       if (file.size > MAX_IMAGE_BYTES) {
         throw new Error("the image is over 5 MB");
       }
-      await addUiReference(project, file.name, await base64(file), replace);
+      await addUiReference(project, file.name, {
+        content: await base64(file),
+        replace,
+      });
       change(id, { state: "added" });
     } catch (failure) {
       change(id, {

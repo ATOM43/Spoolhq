@@ -23,6 +23,17 @@ export function planFailure(plan: Plan | undefined): string | null {
     : null;
 }
 
+/** Why planning `feature` (null: one that isn't saved yet) has to wait for other drafts. */
+export function waitingDrafts(
+  plan: Plan | undefined,
+  feature: string | null,
+): string | null {
+  return plan?.state === "draft" &&
+    (feature === null || plan.feature !== feature)
+    ? `Approve or discard the drafts of ${plan.feature ?? "the plan"} first`
+    : null;
+}
+
 /** The plan's state, size and problems. Its key sits under the project's tickets, so
  * the run events that refresh the tickets refresh it too. */
 export function usePlan(project: string, enabled = true) {
@@ -39,15 +50,20 @@ export function usePlan(project: string, enabled = true) {
   });
 }
 
-/** `POST …/plan/generate`; the run events then report the planner's progress. */
+/** Plan one feature, or with null the whole product; the run events then report the planner's
+ * progress. */
 export function useGeneratePlan(project: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () =>
+    mutationFn: (feature: string | null) =>
       body(
-        api.POST("/api/projects/{name}/plan/generate", {
-          params: { path: { name: project } },
-        }),
+        feature === null
+          ? api.POST("/api/projects/{name}/plan/generate", {
+              params: { path: { name: project } },
+            })
+          : api.POST("/api/projects/{name}/features/{feature_id}/plan", {
+              params: { path: { name: project, feature_id: feature } },
+            }),
       ),
     onSettled: () =>
       Promise.all([

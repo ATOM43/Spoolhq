@@ -10,8 +10,10 @@ from pathlib import Path
 from spoolhq.services.planner.model import PlannerError
 from spoolhq.services.planner.store import recorded_feature
 from spoolhq.services.projects import (
+    NO_TEST_COMMAND,
     EditConflict,
     Plan,
+    Project,
     ProjectError,
     context_state,
     has_code,
@@ -194,6 +196,16 @@ def brief_problems(tickets: Sequence[Ticket], run_data: Path) -> list[PlanProble
 # Planning ---------------------------------------------------------------------------------
 
 
+def is_first_plan(settings: Project, tickets: Sequence[Ticket], described: bool) -> bool:
+    """Whether the next plan is the one of the whole product: nothing is approved yet, and all
+    code there is came from a template. ``described``: ``CONTEXT.md`` was drafted from the
+    code."""
+    approved = any(ticket.meta.status != "draft" for ticket in tickets)
+    return (
+        not approved and not described and (settings.template is not None or not has_code(settings))
+    )
+
+
 @dataclass(frozen=True)
 class FeatureTask:
     """What a plan for one feature is made from."""
@@ -211,7 +223,7 @@ def feature_task(project: str, feature_id: str, *, projects_dir: Path) -> Featur
         tickets = list_tickets(project, projects_dir=projects_dir).tickets
         state = context_state(project, projects_dir=projects_dir)
         settings = load_project(project, projects_dir=projects_dir)
-        new = not tickets and not has_code(settings)
+        code = has_code(settings)
     except (TicketError, ProjectError) as exc:
         raise PlannerError(str(exc)) from exc
     if feature.state != "draft":
@@ -221,6 +233,8 @@ def feature_task(project: str, feature_id: str, *, projects_dir: Path) -> Featur
         raise PlannerError(CONFIRM_FIRST)
     if state == "missing" or product is None:
         raise PlannerError(DESCRIBE_FIRST)
-    if settings.commands.test is None or new:
+    if not code and (settings.commands.test is None or not tickets):
         raise PlannerError(PLAN_FIRST)
+    if settings.commands.test is None:
+        raise PlannerError(NO_TEST_COMMAND)
     return FeatureTask(feature.brief, product)

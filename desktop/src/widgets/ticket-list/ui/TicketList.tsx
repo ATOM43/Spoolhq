@@ -16,6 +16,7 @@ import {
   usePlan,
   type Plan,
 } from "@/entities/plan";
+import { useFeatures } from "@/entities/feature";
 import type { ProjectDetail } from "@/entities/project";
 import { isRunLive, useCurrentRun } from "@/entities/run";
 import {
@@ -24,6 +25,7 @@ import {
   type Ticket,
   type TicketStatus,
 } from "@/entities/ticket";
+import { DiscardFeature, type WorkBlocker } from "@/features/new-work";
 import { OpenSettingsLink, useStartBlocker } from "@/features/settings";
 import {
   Button,
@@ -44,6 +46,7 @@ import { BlockedBar } from "./BlockedBar";
 import { FollowUps } from "./FollowUps";
 import { PlanBanner } from "./PlanBanner";
 import { PlanningPanel } from "./PlanningPanel";
+import { SavedFeatures } from "./SavedFeatures";
 import { TicketRow } from "./TicketRow";
 
 const PROBLEM_TAG: Record<string, string> = {
@@ -72,6 +75,9 @@ export function TicketList({
   project,
   onOpen,
   onAdd,
+  onNewWork,
+  onOpenBrief,
+  blockerFor: blockerOf,
   onOpenSpec,
   onOpenUiSpec,
 }: {
@@ -79,24 +85,43 @@ export function TicketList({
   onOpen: (id: string) => void;
   /** Open the drawer on a new, empty ticket. */
   onAdd: () => void;
+  onNewWork: () => void;
+  /** Open a feature's brief. */
+  onOpenBrief: (id: string) => void;
+  /** Why a feature can't be planned now, as far as the app knows. */
+  blockerFor: (id: string | null) => WorkBlocker | null;
   onOpenSpec: () => void;
   /** The UI part of the Spec tab. */
   onOpenUiSpec: () => void;
 }) {
+  const blockerFor = (id: string | null) => {
+    const blocker = blockerOf(id);
+    return blocker?.inTickets ? { ...blocker, link: null } : blocker;
+  };
   const tickets = useTickets(project.name);
   const plan = usePlan(project.name);
+  const features = useFeatures(project.name);
+  const [discarding, setDiscarding] = useState<string | null>(null);
   const current = useCurrentRun(project.name).data;
   const running = isRunLive(current);
   const planning = isPlanning(plan.data);
   const add = (
-    <ReasonButton
-      variant="outline"
-      reason={running ? "Wait for the run to finish" : null}
-      onClick={onAdd}
-    >
-      <Plus aria-hidden />
-      Add ticket
-    </ReasonButton>
+    <span className="flex flex-wrap items-center gap-2">
+      <ReasonButton
+        variant="outline"
+        reason={running ? "Wait for the run to finish" : null}
+        onClick={onAdd}
+      >
+        <Plus aria-hidden />
+        Add ticket
+      </ReasonButton>
+      {project.first_plan ? null : (
+        <Button onClick={onNewWork}>
+          <Sparkles aria-hidden />
+          New work
+        </Button>
+      )}
+    </span>
   );
 
   if (tickets.isPending || plan.isPending) {
@@ -136,7 +161,15 @@ export function TicketList({
         project={project}
         plan={plan.data}
         hasTickets={!empty}
+        blockerFor={blockerFor}
         onOpenUiSpec={onOpenUiSpec}
+      />
+      <SavedFeatures
+        project={project.name}
+        features={features}
+        blockerFor={blockerFor}
+        onOpenBrief={onOpenBrief}
+        onDiscard={setDiscarding}
       />
       {!empty ? (
         <>
@@ -147,12 +180,26 @@ export function TicketList({
             tickets={tickets.data.tickets}
             add={add}
             onOpen={onOpen}
+            onOpenBrief={onOpenBrief}
+            onDiscard={setDiscarding}
+            blockerFor={blockerFor}
             onOpenSpec={onOpenSpec}
             onOpenUiSpec={onOpenUiSpec}
           />
           <FollowUps project={project.name} onOpen={onOpen} />
         </>
-      ) : planning ? null : project.has_spec ? (
+      ) : planning ? (
+        project.first_plan ? null : (
+          add
+        )
+      ) : !project.first_plan ? (
+        <EmptyState
+          icon={<Sparkles aria-hidden />}
+          title="No tickets yet."
+          description="Describe something new: the planner drafts its tickets for you to review and approve. Or add a ticket yourself."
+          action={add}
+        />
+      ) : project.has_spec ? (
         <NoPlan project={project.name} add={add} />
       ) : (
         <EmptyState
@@ -167,6 +214,13 @@ export function TicketList({
           }
         />
       )}
+      <DiscardFeature
+        project={project.name}
+        id={discarding}
+        onClose={() => {
+          setDiscarding(null);
+        }}
+      />
     </div>
   );
 }
@@ -178,6 +232,9 @@ function Board({
   tickets,
   add,
   onOpen,
+  onOpenBrief,
+  onDiscard,
+  blockerFor,
   onOpenSpec,
   onOpenUiSpec,
 }: {
@@ -187,6 +244,9 @@ function Board({
   tickets: Ticket[];
   add: ReactNode;
   onOpen: (id: string) => void;
+  onOpenBrief: (id: string) => void;
+  onDiscard: (id: string) => void;
+  blockerFor: (id: string | null) => WorkBlocker | null;
   onOpenSpec: () => void;
   onOpenUiSpec: () => void;
 }) {
@@ -213,6 +273,9 @@ function Board({
           planning={planning}
           tickets={tickets}
           onOpen={onOpen}
+          onOpenBrief={onOpenBrief}
+          onDiscard={onDiscard}
+          blockerFor={blockerFor}
           onOpenSpec={onOpenSpec}
           onOpenUiSpec={onOpenUiSpec}
         />
@@ -403,7 +466,7 @@ function NoPlan({ project, add }: { project: string; add: ReactNode }) {
             <ReasonButton
               reason={blocker}
               onClick={() => {
-                generate.mutate(undefined, {
+                generate.mutate(null, {
                   onError: (error) => {
                     showToast(
                       `Couldn't start the planner: ${error.message}`,

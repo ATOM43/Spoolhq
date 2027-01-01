@@ -50,6 +50,7 @@ const PLAN_RUN: NonNullable<Plan["run"]> = {
   attempt: 1,
   status: "running",
   reason: null,
+  feature: null,
   started_at: at(0),
   ended_at: null,
 };
@@ -170,6 +171,7 @@ const PROJECT: ProjectDetail = {
   ready: 0,
   unblock_queued: 0,
   needs_model: false,
+  first_plan: true,
   next_ticket: null,
   idle: null,
 };
@@ -182,6 +184,9 @@ function show() {
         project={PROJECT}
         onOpen={vi.fn()}
         onAdd={vi.fn()}
+        onNewWork={vi.fn()}
+        onOpenBrief={vi.fn()}
+        blockerFor={() => null}
         onOpenSpec={vi.fn()}
         onOpenUiSpec={onOpenUiSpec}
       />
@@ -234,6 +239,8 @@ beforeEach(() => {
     switch (path) {
       case "/api/projects/{name}/tickets":
         return ok({ tickets, invalid: [] });
+      case "/api/projects/{name}/features":
+        return ok({ features: [], invalid: [] });
       case "/api/projects/{name}/follow-ups":
         return ok({ items: [] });
       case "/api/projects/{name}/plan":

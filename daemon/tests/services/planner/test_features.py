@@ -17,14 +17,23 @@ from spoolhq.services.planner import (
     approve_plan,
     edit_feature,
     get_feature,
+    is_first_plan,
     list_features,
     plan_overview,
 )
-from spoolhq.services.projects import load_project, save_project
+from spoolhq.services.projects import init_project, load_project, save_project
+from spoolhq.services.projects.model import TemplateInfo
 from spoolhq.services.scheduler import NewTicket, create_ticket, edit_ticket
 from spoolhq.services.tickets import Ticket, TicketError, list_tickets, load_ticket
-from tests.conftest import commit_file, plan_transcript, set_identity
-from tests.repo_plan import commit_plan, confirm_now, make_repo_project
+from tests.conftest import commit_file, plan_transcript, run_git, set_identity
+from tests.repo_plan import (
+    commit_plan,
+    confirm_now,
+    local_settings,
+    make_repo_project,
+    ticket_text,
+    write_local,
+)
 from tests.services.planner.test_planner import plan, snapshot
 
 BRIEF = "A reader gets a reminder two days before a loan ends.\n\n- It names the book."
@@ -290,7 +299,7 @@ def test_what_the_project_lacks(library: Path, projects_dir: Path, go: Go) -> No
     settings = load_project("demo", projects_dir=projects_dir)
     settings.commands.test = None
     save_project(settings, projects_dir=projects_dir)
-    assert refused(go) == "Generate the first plan from CONTEXT.md"
+    assert refused(go) == "Set the stack commands in project.yaml first"  # it has code already
     (library / "CONTEXT.md").unlink()
     assert refused(go) == "Describe the project first: one sentence in CONTEXT.md is enough"
 
@@ -300,6 +309,56 @@ def test_a_project_without_tickets_and_code_gets_its_first_plan(
 ) -> None:
     add(projects_dir)
     assert refused(go) == "Generate the first plan from CONTEXT.md"
+
+
+def first_plan(projects_dir: Path, *, described: bool = False) -> bool:
+    settings = load_project("demo", projects_dir=projects_dir)
+    found = list_tickets("demo", projects_dir=projects_dir).tickets
+    return is_first_plan(settings, found, described)
+
+
+def test_the_first_plan_of_an_empty_project(
+    git_repo: Path, plan_project: Path, projects_dir: Path
+) -> None:
+    (plan_project / "tickets").mkdir(exist_ok=True)
+    assert first_plan(projects_dir)
+    write(plan_project, "T01", "draft")
+    assert first_plan(projects_dir)  # until it is approved it can be made again
+    for status in ("ready", "running", "done"):
+        write(plan_project, "T01", status)
+        assert not first_plan(projects_dir)
+    write(plan_project, "T01", "draft")
+    set_identity(git_repo)
+    commit_file(git_repo, "app.py", "print('hello')\n", "code")
+    assert not first_plan(projects_dir)  # it was there before SpoolHQ, described or not
+    assert not first_plan(projects_dir, described=True)
+
+
+def test_the_code_of_a_template_is_no_work_of_the_user(library: Path, projects_dir: Path) -> None:
+    settings = load_project("demo", projects_dir=projects_dir)
+    settings.template = TemplateInfo(name="fixture", source="fixture")
+    save_project(settings, projects_dir=projects_dir)
+    assert not first_plan(projects_dir)
+    for ticket in ("T01", "T02"):
+        (library / "tickets" / f"{ticket}-old.md").unlink()
+    assert first_plan(projects_dir)
+    assert not first_plan(projects_dir, described=True)
+
+
+@pytest.mark.integration
+def test_a_clone_of_a_shared_project_needs_no_first_plan(
+    git_repo: Path, projects_dir: Path, tmp_path: Path
+) -> None:
+    make_repo_project(git_repo, projects_dir, {"project.yaml": "commands: {test: just test}\n"})
+    confirm_now(projects_dir)
+    assert first_plan(projects_dir)  # SpoolHQ's own files are no code
+    commit_plan(git_repo, {"tickets/T01-greet-t01.md": ticket_text("T01"), "CONTEXT.md": PRODUCT})
+    assert not first_plan(projects_dir)
+    clone, elsewhere = tmp_path / "clone", tmp_path / "elsewhere"
+    run_git(tmp_path, "clone", "--quiet", str(git_repo), str(clone))
+    workspace = init_project("demo", clone, projects_dir=elsewhere).path
+    write_local(workspace, local_settings(clone))
+    assert not first_plan(elsewhere)
 
 
 @pytest.mark.integration

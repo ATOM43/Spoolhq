@@ -41,6 +41,7 @@ from spoolhq.api.security import bearer_scheme
 from spoolhq.services.creation import CreationError, CreationJobs
 from spoolhq.services.endpoints.resolve import needs_model
 from spoolhq.services.gates import Unsandboxed, try_command
+from spoolhq.services.planner import is_first_plan
 from spoolhq.services.projects import (
     NO_TEST_COMMAND,
     EditConflict,
@@ -316,6 +317,8 @@ def get_project(name: ProjectName, request: Request) -> ProjectDetail:
                 code="plan_not_approved", ticket_ids=[], message="the plan is not approved yet"
             )
         next_ticket, ready = None, 0
+    context = _context(name, request)
+    described = context is not None and context.described
     return ProjectDetail(
         **summary.model_dump(),
         repo=str(project.repo) if project else None,
@@ -330,7 +333,8 @@ def get_project(name: ProjectName, request: Request) -> ProjectDetail:
         agents_problem=_agents_problem(name, project, request),
         confirmation=_confirmation(name, request),
         tags_problem=tags_problem(project) if project else None,
-        context=_context(name, request),
+        first_plan=project is not None and is_first_plan(project, tickets, described),
+        context=context,
         needs_model=project is not None and needs_model(project.agents),
     )
 

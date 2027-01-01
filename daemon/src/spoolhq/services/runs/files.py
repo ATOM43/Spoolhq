@@ -14,8 +14,9 @@ from pathlib import Path
 from typing import Any
 
 from spoolhq.services.gates import redact, redact_data
-from spoolhq.services.runs.log import RUNS_DIR
 from spoolhq.services.runs.model import Attempt
+
+RUNS_DIR = "runs"
 
 
 class ArtifactName(StrEnum):
@@ -109,3 +110,15 @@ def attempt_files(workspace: Path, attempt: Attempt) -> dict[str, Path]:
     return {
         name.value: folder / name.value for name in ArtifactName if (folder / name.value).is_file()
     }
+
+
+def make_attempt_dir(folder: Path) -> None:
+    """Create a new attempt folder; an empty one left by a transaction that never
+    committed (the daemon died between mkdir and commit) is reused."""
+    try:
+        folder.mkdir(parents=True, exist_ok=False)
+    except FileExistsError:
+        if not folder.is_dir() or any(folder.iterdir()):
+            raise
+        os.rmdir(folder)
+        folder.mkdir(exist_ok=False)

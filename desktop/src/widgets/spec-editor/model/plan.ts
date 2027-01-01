@@ -16,10 +16,7 @@ export function planBlocker(
   if (spec.trim() === "" || starter) {
     return "Write at least an objective first";
   }
-  if (project.context?.described) {
-    return "This text says what the project does today. Use “Describe it” for something new";
-  }
-  if (project.idle?.code === "plan_not_approved") {
+  if (project.draft > 0) {
     return "A draft plan exists: review and approve it in the Tickets tab";
   }
   return saveBlocker(save);
@@ -34,4 +31,10 @@ export function saveBlocker(save: SaveState): string | null {
     return "Save the spec first: press Ctrl+S or wait a second";
   }
   return null;
+}
+
+/** Why the saved text can't be planned now, as a whole and as a feature's background. */
+export interface SpecBlockers {
+  everything: string | null;
+  feature: string | null;
 }

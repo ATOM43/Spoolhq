@@ -63,6 +63,7 @@ from spoolhq.services.runs import (
     RunStatus,
     append_transcript,
     latest_plan_run,
+    planned_feature,
 )
 from spoolhq.services.stack import (
     PlannedStack,
@@ -91,6 +92,8 @@ class PlanRun:
 
     run: Run
     attempt: int | None
+    feature: str | None
+    """The feature it planned; None for the whole product."""
 
 
 class PlanJobs:
@@ -160,7 +163,7 @@ class PlanJobs:
         with self._mutex:
             self._check_free(project)
             run_log = self._registry.open(workspace).run_log
-            run = run_log.start_plan_run(planner=True)
+            run = run_log.start_plan_run(planner=True, feature=feature)
             attempt = run_log.start_attempt(run.id, AttemptKind.PLAN, backend=runner.name)
             cancel = threading.Event()
             thread = threading.Thread(
@@ -389,7 +392,8 @@ class PlanJobs:
         if run is None:
             return None
         attempts = run_log.list_attempts(run.id)
-        return PlanRun(run, attempts[-1].number if attempts else None)
+        number = attempts[-1].number if attempts else None
+        return PlanRun(run, number, planned_feature(run_log, run.id))
 
     def ui_spec(self, project: str) -> UiSpecView:
         """The project's UI spec as it is now; NotFoundError without one."""

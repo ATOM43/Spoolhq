@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ProjectDetail } from "@/entities/project";
 import type { Plan } from "@/entities/plan";
+import type { WorkBlocker } from "@/features/new-work";
 import { api, DaemonError } from "@/shared/api";
 
 import { AUTOSAVE_MS } from "../model/autosave";
@@ -46,6 +47,7 @@ const PROJECT: ProjectDetail = {
   ready: 0,
   unblock_queued: 0,
   needs_model: false,
+  first_plan: true,
   next_ticket: null,
   idle: null,
   remaining_h: 0,
@@ -83,16 +85,28 @@ const PLAN_RUN: NonNullable<Plan["run"]> = {
   attempt: 1,
   status: "running",
   reason: null,
+  feature: null,
   started_at: "2026-11-01T12:00:00Z",
   ended_at: null,
 };
 let planRun: Plan["run"];
 
+const onNewWork = vi.fn();
+const onBlockers = vi.fn();
+const blockerFor = vi.fn<(id: string | null) => WorkBlocker | null>(() => null);
+
 function show(project: ProjectDetail = PROJECT) {
   const onViewPlan = vi.fn();
+  onNewWork.mockClear();
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <SpecEditor project={project} onViewPlan={onViewPlan} />
+      <SpecEditor
+        project={project}
+        onViewPlan={onViewPlan}
+        onNewWork={onNewWork}
+        blockerFor={blockerFor}
+        onBlockers={onBlockers}
+      />
     </QueryClientProvider>,
   );
   return onViewPlan;
@@ -244,23 +258,32 @@ describe("Spec tab", () => {
     );
   });
 
-  it.each(["unconfirmed", "confirmed"] as const)(
-    "Generate plan is off for an %s description of the code",
-    async (state) => {
-      const context = {
-        state,
-        offered: state !== "confirmed",
-        described: true,
-      };
-      show({ ...PROJECT, context });
-      await source();
-      const generate = screen.getByRole("button", { name: "Generate plan" });
-      expect(generate).toBeDisabled();
-      expect(generate).toHaveAccessibleDescription(
-        "This text says what the project does today. Use “Describe it” for something new",
-      );
-    },
-  );
+  it("offers New work instead for a project that had code, also while a ticket runs", async () => {
+    show({ ...PROJECT, first_plan: false, run_state: "running", total: 2 });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "New work" }),
+    );
+    expect(onNewWork).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Generate plan" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Re-plan" })).toBeNull();
+    expect(POST).not.toHaveBeenCalled();
+  });
+
+  it("says what its text stands in the way of", async () => {
+    show({ ...PROJECT, first_plan: false });
+    await type("# Objective\nMore.");
+    expect(onBlockers).toHaveBeenLastCalledWith({
+      everything: "Save the spec first: press Ctrl+S or wait a second",
+      feature: "Save the spec first: press Ctrl+S or wait a second",
+    });
+    fireEvent.keyDown(await source(), { key: "s", ctrlKey: true });
+    await waitFor(() => {
+      expect(onBlockers).toHaveBeenLastCalledWith({
+        everything: null,
+        feature: null,
+      });
+    });
+  });
 
   it("Generate plan is off while the project's agents can't start", async () => {
     agentsProblem = "No model is set for claude-code-cli";
@@ -303,27 +326,31 @@ describe("Spec tab", () => {
     expect(screen.queryByRole("button", { name: "Generate plan" })).toBeNull();
   });
 
-  it("becomes Re-plan once a plan exists, and is off while a draft waits", async () => {
-    show({
-      ...PROJECT,
-      total: 2,
-      idle: { code: "plan_not_approved", ticket_ids: ["T01"], message: "" },
+  it("Generate plan is off while a draft waits", async () => {
+    show({ ...PROJECT, total: 2, draft: 2 });
+    const generate = await screen.findByRole("button", {
+      name: "Generate plan",
     });
-    const replan = await screen.findByRole("button", { name: "Re-plan" });
-    expect(replan).toBeDisabled();
-    expect(replan).toHaveAccessibleDescription(/A draft plan exists/);
+    expect(generate).toBeDisabled();
+    expect(generate).toHaveAccessibleDescription(/A draft plan exists/);
   });
 
-  it("asks before re-planning an approved plan", async () => {
-    show({ ...PROJECT, total: 2, next_ticket: "T01" });
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Re-plan" }),
+  it("Retry plans the feature again whose planning failed", async () => {
+    planRun = {
+      ...PLAN_RUN,
+      status: "blocked",
+      reason: "no tickets",
+      feature: "F02",
+    };
+    show({ ...PROJECT, first_plan: false });
+    expect(
+      await screen.findByText("Planning F02 failed: no tickets"),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(POST).toHaveBeenCalledWith(
+      "/api/projects/{name}/features/{feature_id}/plan",
+      { params: { path: { name: "demo", feature_id: "F02" } } },
     );
-    expect(POST).not.toHaveBeenCalled();
-    await userEvent.click(
-      screen.getAllByRole("button", { name: "Re-plan" }).at(-1) as HTMLElement,
-    );
-    expect(POST).toHaveBeenCalledTimes(1);
   });
 
   it("renders the preview from the source, inertly", async () => {

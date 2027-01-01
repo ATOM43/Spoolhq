@@ -140,7 +140,7 @@ No sidebar in v0. Home is the starting point; a project opens full width with a 
 
 #### Spec tab
 **Layout:** a toolbar, then a two-pane editor: markdown source left, rendered preview right (toggle: split / source / preview).
-**Toolbar:** file path `CONTEXT.md` (mono) · save state as icon + label ("Saved", "Saving…", "Unsaved changes", "Conflict", "Error") · **Import .md** · primary **Generate plan** (becomes **Re-plan** once a plan exists; re-plan asks in D4 whether to keep edited tickets).
+**Toolbar:** file path `CONTEXT.md` (mono) · save state as icon + label ("Saved", "Saving…", "Unsaved changes", "Conflict", "Error") · **Import .md** · primary **Generate plan** in a new project, else **New work** (the dialog for a feature: title, what it should do, screenshots, **Plan feature**, **Save for later**).
 **Behaviour:** autosave after 1 s idle; Cmd/Ctrl+S saves now. If the file changed on disk (the daemon rejects the save as a conflict), a yellow bar: "CONTEXT.md changed on disk · **Reload** · **Keep mine**". **Keep mine** saves over the new version only after this click. Nothing is overwritten silently.
 **Preview:** spec text is untrusted. The preview renders markdown with raw HTML disabled and unsafe links removed.
 **States:**
@@ -150,13 +150,14 @@ No sidebar in v0. Home is the starting point; a project opens full width with a 
 
 #### Tickets tab
 One list that serves as plan review, board and approval queue.
-**Toolbar:** search · phase filter · "Show done" toggle · **Add ticket** (only before approval or for appending new work).
-**Draft banner** (only while the plan is a draft): "Draft plan · 24 tickets · 61 h · generated 3 min ago". If validation problems exist, they are listed in the banner as links ("Cycle T07 → T09 → T07", "T12 has no 'Done when'") that open the ticket. Primary **Approve plan** (D4), disabled with the problem count while problems exist. **Re-plan** secondary. **Read UI spec** when there is one: the same view in a dialog.
+**Toolbar:** search · phase filter · "Show done" toggle · **Add ticket** (one ticket by hand) · primary **New work**, unless the project is new.
+**Saved, not planned:** a row per feature brief without tickets: id · title · **Plan** · **Edit** · **Discard**.
+**Draft banner** (only while the plan is a draft): "Draft plan · 24 tickets · 61 h · generated 3 min ago". If validation problems exist, they are listed in the banner as links ("Cycle T07 → T09 → T07", "T12 has no 'Done when'") that open the ticket. Primary **Approve plan** (D4), disabled with the problem count while problems exist. **Re-plan** secondary. For a feature it starts with the feature ("F02 · Loan reminders · 3 draft tickets · 9 h") and has **Edit brief** and **Discard**. **Read UI spec** when there is one: the same view in a dialog.
 **List:** grouped by status in this order — **Needs approval · Blocked · Running · Ready · Done** (and **Draft** before approval). Groups with no tickets are hidden; Done is collapsed by default. Each row: ticket chip · title · phase tag · dependency chips (met solid, unmet outlined) · estimate · review-required icon · attempts · usage · status badge · for blocked and needs-approval rows, the one-line reason. The first runnable Ready row is marked **Next**.
 Row click → ticket drawer. No drag and drop: status only changes through the run loop or drawer actions, so the list can never show an impossible state.
 **States:**
 - No spec: "Write a spec first; the planner turns it into tickets." **Open Spec**.
-- Spec but no plan: "No plan yet." **Generate plan**.
+- Spec but no plan: "No plan yet." **Generate plan**. In an existing project: "No tickets yet." **New work**.
 - Planning: a panel above the list, which stays complete and usable. One line while there are tickets, "Planning · Drafting tickets · 4:12" with **Details** and **Cancel planning** (D4); open, and alone, while there are none. Open it shows the steps (icon + label, name, time), the last five actions of the agent and, once written, the UI spec: assumptions first, then the screens. No transcript. Approve plan and Re-plan are disabled: "Planner is running".
 - Planner failed: the panel with the reason, **Retry**, **Dismiss**.
 - Filters with no results: "No tickets match." **Clear filters**.
@@ -208,13 +209,13 @@ Opening a project lands on the tab in the last column. Design every row for the 
 | No spec | Disabled: "Write a spec first" | Starter outline | "Write a spec first" → Spec | "No runs yet" | Spec |
 | Spec, no plan | Disabled: "Generate a plan first" | Editor + Generate plan | "No plan yet" + Generate plan | "No runs yet" | Spec |
 | Planning | As without it; with no ticket that could run, disabled: "Planner is running" | Editor, "Planning… View" | Planning panel + list | As without it | As without it; Tickets when nothing runs |
-| Plan in draft | Disabled: "Approve the plan first" | Editor + Re-plan | Draft banner + list | "No runs yet" | Tickets |
-| Approved, idle | **Run next (T11)** / **Run all** | Editor + Re-plan | List | Last run + past runs | Tickets |
+| Plan in draft | Disabled: "Approve the plan first" | Editor + Generate plan (disabled) or New work | Draft banner + list | "No runs yet" | Tickets |
+| Approved, idle | **Run next (T11)** / **Run all** | Editor + New work | List | Last run + past runs | Tickets |
 | Running | Pause / Cancel | Editor | List, live row | Live run | Run |
 | Paused by user | Resume / Cancel | Editor | List | Paused run | Run |
 | Paused, usage limit | "Resumes 14:30" / Cancel | Editor | List | Paused run with reset time | Run |
 | Needs you | Run next if another ticket is runnable, else disabled with reason | Editor | Needs approval / Blocked groups on top | Past runs | Tickets |
-| All done | Disabled: "All tickets done" | Editor + Re-plan | All in Done (expanded) | Past runs | Tickets |
+| All done | Disabled: "All tickets done" | Editor + New work | All in Done (expanded) | Past runs | Tickets |
 
 ---
 

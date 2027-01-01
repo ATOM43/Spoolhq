@@ -21,6 +21,7 @@ import {
 } from "@/entities/plan";
 import type { ProjectDetail } from "@/entities/project";
 import { useRunEvents, type RunEvent } from "@/entities/run";
+import { BlockerLink, type WorkBlocker } from "@/features/new-work";
 import { OpenSettingsLink, useStartBlocker } from "@/features/settings";
 import { cn, useNow } from "@/shared/lib";
 import { Button, ConfirmDialog, ReasonButton, showToast } from "@/shared/ui";
@@ -80,11 +81,14 @@ export function PlanningPanel({
   project,
   plan,
   hasTickets,
+  blockerFor,
   onOpenUiSpec,
 }: {
   project: ProjectDetail;
   plan: Plan;
   hasTickets: boolean;
+  /** Why a feature can't be planned now, as far as the app knows. */
+  blockerFor: (id: string | null) => WorkBlocker | null;
   onOpenUiSpec: () => void;
 }) {
   const run = plan.run;
@@ -119,6 +123,8 @@ export function PlanningPanel({
       project={project.name}
       // With the time: a new project with a deleted one's name counts from 1 again.
       runKey={`${String(run.id)}/${run.started_at}`}
+      feature={run.feature}
+      blocker={run.feature === null ? null : blockerFor(run.feature)}
       reason={failure}
       onOpenUiSpec={onOpenUiSpec}
     />
@@ -400,11 +406,17 @@ function LatestActivity({
 function PlanFailed({
   project,
   runKey,
+  feature,
+  blocker,
   reason,
   onOpenUiSpec,
 }: {
   project: string;
   runKey: string;
+  /** What it planned, which Retry plans again; null for the whole product. */
+  feature: string | null;
+  /** Why the feature can't be planned now. */
+  blocker: WorkBlocker | null;
   reason: string;
   onOpenUiSpec: () => void;
 }) {
@@ -422,15 +434,21 @@ function PlanFailed({
     >
       <CircleX aria-hidden className="size-4 shrink-0 text-danger" />
       <p role="alert" className="min-w-0 flex-1 break-words">
-        Planning failed: {reason}
+        {feature === null ? "Planning" : `Planning ${feature}`} failed: {reason}
       </p>
       <UiSpecLink text={reason} onOpen={onOpenUiSpec} />
       <ReasonButton
         variant="outline"
         size="sm"
-        reason={generate.isPending ? "Starting the planner…" : agent}
+        reason={
+          generate.isPending
+            ? "Starting the planner…"
+            : feature === null
+              ? agent
+              : (blocker?.reason ?? null)
+        }
         onClick={() => {
-          generate.mutate(undefined, {
+          generate.mutate(feature, {
             onError: (error) => {
               showToast(
                 `Couldn't start the planner: ${error.message}`,
@@ -443,7 +461,11 @@ function PlanFailed({
         <RotateCw aria-hidden />
         Retry
       </ReasonButton>
-      <OpenSettingsLink reason={agent} project={project} />
+      {feature === null ? (
+        <OpenSettingsLink reason={agent} project={project} />
+      ) : (
+        <BlockerLink blocker={blocker} />
+      )}
       <Button
         variant="ghost"
         size="sm"

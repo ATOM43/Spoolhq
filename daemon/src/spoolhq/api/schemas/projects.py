@@ -164,6 +164,9 @@ class ProjectDetail(ProjectSummary):
     """Set while the repository's commands aren't confirmed: nothing of the project runs."""
     tags_problem: str | None = None
     """Tags of merged tickets that aren't on the remote yet; null when all are."""
+    first_plan: bool = False
+    """The next plan is the one of the whole product. False once a ticket is approved, and for
+    a project that had code before SpoolHQ: its work starts from a feature."""
     context: ContextBrief | None = None
     """What ``CONTEXT.md`` is worth; null while the project can't be read."""
     needs_model: bool = False

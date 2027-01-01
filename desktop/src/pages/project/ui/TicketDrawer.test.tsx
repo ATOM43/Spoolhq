@@ -137,6 +137,7 @@ const DETAIL: ProjectDetail = {
   ready: 0,
   unblock_queued: 0,
   needs_model: false,
+  first_plan: true,
   next_ticket: null,
   idle: null,
 };
@@ -249,6 +250,8 @@ describe("ticket drawer", () => {
           return ok({ active: false, run: null, phases: [], attempts: 0 });
         case "/api/projects/{name}/tickets":
           return ok({ tickets: [T01, T04, T05], invalid: [] });
+        case "/api/projects/{name}/features":
+          return ok({ features: [], invalid: [] });
         case "/api/projects/{name}/plan":
           return ok({
             state: "approved",

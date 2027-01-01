@@ -14,9 +14,10 @@ import threading
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
+from spoolhq.core.ids import FEATURE_ID_RE
 from spoolhq.core.tokens import weighted_tokens
 from spoolhq.services.agents import (
     AgentEvent,
@@ -108,16 +109,25 @@ def reference_files(settings: Project) -> References:
     return References(tuple(sorted(images)), tuple(sorted(skipped)))
 
 
+def is_others(image: str, feature: str) -> bool:
+    """Whether the name says that the image is another feature's (``F02-list.png``)."""
+    start, hyphen, _ = PurePosixPath(image).name.partition("-")
+    return bool(hyphen and FEATURE_ID_RE.fullmatch(start)) and start != feature
+
+
 def design_policy(
-    settings: Project, home: Path, known: Collection[str] = ()
+    settings: Project, home: Path, known: Collection[str] = (), feature: str | None = None
 ) -> tuple[AgentPolicy, References]:
     """The planner's read-only policy with the reference images, without those ``known`` from
-    the present spec, and the images it has; raises PlannerError for an image that may not reach
-    an agent, or too many."""
+    the present spec and, for a ``feature``, those of another one, and the images it has; raises
+    PlannerError for an image that may not reach an agent, or too many."""
     policy = AgentPolicy.read_only_for(settings.repo_path, home, role="planner")
     try:
         found = reference_files(settings)
-        found = replace(found, images=tuple(i for i in found.images if i not in known))
+        images = [i for i in found.images if i not in known]
+        if feature is not None:
+            images = [i for i in images if not is_others(i, feature)]
+        found = replace(found, images=tuple(images))
         return with_images(policy, settings.context.ui_references_dir, found.images), found
     except PolicyError as exc:
         raise PlannerError(str(exc)) from exc
@@ -291,14 +301,15 @@ def author_ui_spec(
     previous: UiSpec | None = None,
     image_notes: Sequence[Mapping[str, str]] = (),
     product: str | None = None,
+    feature: str | None = None,
 ) -> UiSpecResult:
-    """Run the design agent on ``task``, with ``product`` beside it when that is a feature's
-    brief. ``image_notes`` is what the user says about the images. ``previous`` is the last spec
-    (untrusted): the agent gets only its decisions, and code compares the answer with it.
+    """Run the design agent on ``task``, with ``product`` beside it when that is the brief of
+    ``feature``. ``image_notes`` is what the user says about the images. ``previous`` is the last
+    spec (untrusted): the agent gets only its decisions, and code compares the answer with it.
     ``on_retry`` is called before an invalid answer is asked again. Raises PlannerError before it
     starts (an image that can't be sent, repo settings the backend can't override) and whatever
     ``runner.run`` raises then; everything after that is in the result."""
-    policy, found = design_policy(settings, home)
+    policy, found = design_policy(settings, home, feature=feature)
     files = repo_files(settings)
     routes = found_routes(settings, files)
     listed = [found.route for found in routes[:MAX_ROUTES]]

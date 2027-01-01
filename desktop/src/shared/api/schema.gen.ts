@@ -3090,6 +3090,8 @@ export interface components {
             status: string;
             /** Reason */
             reason: string | null;
+            /** Feature */
+            feature: string | null;
             /** Started At */
             started_at: string;
             /** Ended At */
@@ -3360,6 +3362,11 @@ export interface components {
             confirmation?: components["schemas"]["Confirmation"] | null;
             /** Tags Problem */
             tags_problem?: string | null;
+            /**
+             * First Plan
+             * @default false
+             */
+            first_plan: boolean;
             context?: components["schemas"]["ContextBrief"] | null;
             /**
              * Needs Model

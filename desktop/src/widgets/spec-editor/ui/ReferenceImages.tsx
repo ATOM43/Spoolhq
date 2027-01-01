@@ -14,6 +14,7 @@ import { useId, useRef, useState } from "react";
 
 import {
   describeUiReference,
+  IMAGE_VIEWS,
   removeUiReference,
   type UiReference,
 } from "@/entities/plan";
@@ -30,11 +31,7 @@ import {
 
 import { useUploads, type Upload } from "../model/uploads";
 
-const VIEWS = {
-  "": "Not set",
-  current: "How it looks now",
-  target: "How it should look",
-} as const;
+const VIEWS = { "": "Not set", ...IMAGE_VIEWS } as const;
 const NOTE_MAX = 200;
 
 function formatSize(bytes: number): string {

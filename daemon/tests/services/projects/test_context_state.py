@@ -175,7 +175,7 @@ def test_no_plan_is_made_from_a_description(make: Make, place: str) -> None:
             check_plannable("demo", projects_dir=world.projects_dir)
         world.confirm()
     assert DESCRIBED == (
-        "This text says what the project does today. Use “Describe it” for something new"
+        "This text says what the project does today. Add a feature for something new"
     )
 
 

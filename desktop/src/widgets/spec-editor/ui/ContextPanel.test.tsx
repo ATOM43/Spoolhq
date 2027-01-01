@@ -75,6 +75,7 @@ const PROJECT = {
   total: 0,
   idle: null,
   has_spec: false,
+  first_plan: true,
   plan: { place: "machine", open_move: null, gone: false },
   context: { state: "missing", offered: true, described: false },
 } as unknown as ProjectDetail;
@@ -204,6 +205,7 @@ beforeEach(() => {
 });
 
 const tab: { show: (active: boolean) => void } = { show: vi.fn() };
+const NOTHING = () => undefined; // stable, as the page's
 function Tab() {
   const [part, setPart] = useState<SpecPart>("task");
   const [active, setActive] = useState(true);
@@ -217,6 +219,9 @@ function Tab() {
       part={part}
       onPart={setPart}
       onViewPlan={vi.fn()}
+      onNewWork={vi.fn()}
+      blockerFor={() => null}
+      onBlockers={NOTHING}
     />
   );
 }

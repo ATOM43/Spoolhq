@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Plan } from "@/entities/plan";
 import type { ProjectDetail } from "@/entities/project";
 import type { Ticket, TicketStatus } from "@/entities/ticket";
-import { api, DaemonError } from "@/shared/api";
+import type { WorkBlocker } from "@/features/new-work";
+import { api, DaemonError, type Schemas } from "@/shared/api";
 import { Toaster } from "@/shared/ui";
 
 import { TicketList } from "./TicketList";
@@ -71,6 +72,21 @@ const PLAN: Plan = {
   run: null,
 };
 
+const DETAIL: Schemas["FeatureDetailView"] = {
+  id: "F02",
+  title: "Loan reminders",
+  created: "2026-12-30",
+  text: "Remind readers.",
+  errors: [],
+  state: "draft",
+  approved: false,
+  tickets: ["T03", "T04"],
+  edited: [],
+  plan_blocked: null,
+  edit_blocked: null,
+  discard_blocked: null,
+};
+
 let tickets: Ticket[];
 let plan: Plan;
 
@@ -94,6 +110,7 @@ function project(extra: Partial<ProjectDetail> = {}): ProjectDetail {
     ready: 0,
     unblock_queued: 0,
     needs_model: false,
+    first_plan: true,
     next_ticket: null,
     idle: null,
     ...extra,
@@ -104,6 +121,11 @@ const onOpen = vi.fn<(id: string) => void>();
 const onOpenSpec = vi.fn<() => void>();
 const onOpenUiSpec = vi.fn<() => void>();
 const onAdd = vi.fn<() => void>();
+const onNewWork = vi.fn<() => void>();
+const onOpenBrief = vi.fn<(id: string) => void>();
+const blockerFor = vi.fn<(id: string | null) => WorkBlocker | null>();
+let features: Schemas["FeatureList"];
+let feature: () => unknown;
 let running: boolean;
 let followUps: () => unknown;
 
@@ -118,6 +140,9 @@ function show(detail: ProjectDetail = project()) {
         project={detail}
         onOpen={onOpen}
         onAdd={onAdd}
+        onNewWork={onNewWork}
+        onOpenBrief={onOpenBrief}
+        blockerFor={blockerFor}
         onOpenSpec={onOpenSpec}
         onOpenUiSpec={onOpenUiSpec}
       />
@@ -134,6 +159,50 @@ const rows = () =>
     row.getAttribute("data-ticket"),
   );
 
+/** A draft plan of F02, with T03 and T04. */
+function featureDraft() {
+  plan = {
+    ...PLAN,
+    state: "draft",
+    feature: "F02",
+    ticket_count: 2,
+    total_h: 4,
+  };
+  tickets = [
+    ticket("T03", "draft", { feature: "F02" }),
+    ticket("T04", "draft", { feature: "F02" }),
+  ];
+  features.features = [
+    brief("F02", { title: "Loan reminders", tickets: ["T03", "T04"] }),
+  ];
+}
+
+const brief = (
+  id: string,
+  extra: Partial<Schemas["FeatureView"]> = {},
+): Schemas["FeatureView"] => ({
+  id,
+  title: `Title of ${id}`,
+  created: "2026-12-30",
+  state: "draft",
+  approved: false,
+  tickets: [],
+  ...extra,
+});
+
+const refused = (message: string) =>
+  Promise.reject(
+    new DaemonError({
+      kind: "api",
+      status: 409,
+      code: "conflict",
+      message,
+      field: null,
+      etag: null,
+      current: null,
+    }),
+  );
+
 describe("Tickets tab", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -141,6 +210,9 @@ describe("Tickets tab", () => {
     plan = PLAN;
     running = false;
     followUps = () => ok({ items: [] });
+    features = { features: [], invalid: [] };
+    feature = () => ok(DETAIL);
+    blockerFor.mockReturnValue(null);
     GET.mockImplementation((path) => {
       switch (path) {
         case "/api/projects/{name}/tickets":
@@ -149,6 +221,10 @@ describe("Tickets tab", () => {
           return ok(plan);
         case "/api/projects/{name}":
           return ok(project());
+        case "/api/projects/{name}/features":
+          return ok(features);
+        case "/api/projects/{name}/features/{feature_id}":
+          return feature();
         case "/api/projects/{name}/follow-ups":
           return followUps();
         case "/api/projects/{name}/runs/current":
@@ -1229,6 +1305,9 @@ describe("Tickets tab", () => {
       if (path === "/api/projects/{name}/follow-ups") {
         return followUps();
       }
+      if (path === "/api/projects/{name}/features") {
+        return ok(features);
+      }
       return path === "/api/projects/{name}/plan"
         ? ok(plan)
         : ok({ tickets: [ticket("T01", "ready")], invalid: [] });
@@ -1298,5 +1377,242 @@ describe("Tickets tab", () => {
       expect(screen.queryByText(/follow-ups/i)).toBeNull();
     });
     expect(screen.getByText("Title T01")).toBeInTheDocument();
+  });
+
+  describe("features in the Tickets tab", () => {
+    const user = userEvent;
+    const button = (name: string) => screen.findByRole("button", { name });
+    /** Once what goes is read. */
+    const confirm = async () => {
+      await waitFor(() => {
+        expect(
+          screen.getByRole("button", { name: "Discard F02" }),
+        ).toBeEnabled();
+      });
+      await user.click(screen.getByRole("button", { name: "Discard F02" }));
+    };
+    const planned = (feature_id: string) => [
+      "/api/projects/{name}/features/{feature_id}/plan",
+      { params: { path: { name: "demo", feature_id } } },
+    ];
+
+    beforeEach(() => {
+      POST.mockImplementation(() => ok({ run_id: 1 }));
+    });
+
+    it("offers New work in the toolbar, also while a ticket runs", async () => {
+      tickets = [ticket("T01", "running")];
+      running = true;
+      show(project({ first_plan: false }));
+      await user.click(await button("New work"));
+      expect(onNewWork).toHaveBeenCalled();
+      expect(await button("Add ticket")).toBeDisabled();
+    });
+
+    it("offers New work in the empty state, and not before the first plan", async () => {
+      show(project({ first_plan: false }));
+      await user.click(await button("New work"));
+      expect(onNewWork).toHaveBeenCalled();
+      expect(
+        screen.queryByRole("button", { name: "Generate plan" }),
+      ).toBeNull();
+    });
+
+    it("offers no New work before the first plan", async () => {
+      show(project({ first_plan: true }));
+      await button("Generate plan");
+      expect(screen.queryByRole("button", { name: "New work" })).toBeNull();
+    });
+
+    it("lists the saved briefs with their actions", async () => {
+      features.features = [brief("F01"), brief("F02", { tickets: ["T01"] })];
+      tickets = [ticket("T01", "done")];
+      show(project({ first_plan: false }));
+      const saved = within(
+        await screen.findByRole("region", { name: "Saved, not planned" }),
+      );
+      expect(saved.getByText("Title of F01")).toBeInTheDocument();
+      expect(saved.queryByText("Title of F02")).toBeNull();
+      await user.click(saved.getByRole("button", { name: "Edit F01" }));
+      expect(onOpenBrief).toHaveBeenCalledWith("F01");
+      await user.click(saved.getByRole("button", { name: "Plan F01" }));
+      expect(POST).toHaveBeenCalledWith(...planned("F01"));
+    });
+
+    it("says why a saved brief can't be planned, with the way there", async () => {
+      const go = vi.fn();
+      blockerFor.mockReturnValue({ reason: "Wait", link: "Go there", go });
+      features.features = [brief("F01")];
+      show(project({ first_plan: false }));
+      const plan = await button("Plan F01");
+      expect(plan).toBeDisabled();
+      expect(plan).toHaveAccessibleDescription("Wait");
+      await user.click(await button("Go there"));
+      expect(go).toHaveBeenCalled();
+    });
+
+    it("offers no way to the tab it is in", async () => {
+      blockerFor.mockReturnValue({
+        reason: "Planner is running",
+        link: "Show the tickets",
+        inTickets: true,
+        go: vi.fn(),
+      });
+      features.features = [brief("F01")];
+      show(project({ first_plan: false }));
+      expect(await button("Plan F01")).toHaveAccessibleDescription(
+        "Planner is running",
+      );
+      expect(
+        screen.queryByRole("button", { name: "Show the tickets" }),
+      ).toBeNull();
+    });
+
+    it("shows briefs that can't be read, and discards where there is an id", async () => {
+      features.invalid = [
+        { id: "F03", file_name: null, errors: ["The brief of F03 is gone"] },
+        { id: null, file_name: "x.md", errors: ["the name has no id"] },
+      ];
+      show(project({ first_plan: false }));
+      expect(await screen.findByText("The brief of F03 is gone")).toBeVisible();
+      expect(screen.getByText("the name has no id")).toBeVisible();
+      expect(screen.getAllByRole("button", { name: /^Discard/ })).toHaveLength(
+        1,
+      );
+    });
+
+    it("says when the saved work can't be loaded", async () => {
+      const before = GET.getMockImplementation() as Handler;
+      GET.mockImplementation((path, init) =>
+        path === "/api/projects/{name}/features"
+          ? refused("locked")
+          : before(path, init),
+      );
+      show(project({ first_plan: false }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Couldn't load the saved work: locked",
+      );
+    });
+
+    it("names the feature in the banner, and plans it again after asking", async () => {
+      featureDraft();
+      show(project({ first_plan: false }));
+      const banner = within(
+        await screen.findByRole("region", { name: "Draft plan" }),
+      );
+      expect(banner.getByText(/Loan reminders/)).toHaveTextContent(
+        "F02 · Loan reminders · 2 draft tickets",
+      );
+      await user.click(
+        banner.getByRole("button", { name: "Open the brief of F02" }),
+      );
+      await user.click(banner.getByRole("button", { name: "Edit brief" }));
+      expect(onOpenBrief.mock.calls).toEqual([["F02"], ["F02"]]);
+
+      await user.click(banner.getByRole("button", { name: "Re-plan" }));
+      const dialog = screen.getByRole("dialog", { name: "Plan F02 again?" });
+      expect(dialog).toHaveTextContent(
+        "The draft tickets of F02 that you haven't edited are replaced",
+      );
+      await user.click(within(dialog).getByRole("button", { name: "Re-plan" }));
+      expect(POST).toHaveBeenCalledWith(...planned("F02"));
+    });
+
+    it("Retry plans the same feature again", async () => {
+      const run = {
+        id: 3,
+        attempt: 1,
+        status: "blocked",
+        reason: "no tickets",
+        feature: "F02",
+        started_at: "2026-12-31T10:00:00Z",
+        ended_at: "2026-12-31T10:01:00Z",
+      };
+      plan = { ...PLAN, run };
+      show(project({ first_plan: false }));
+      expect(
+        await screen.findByText("Planning F02 failed: no tickets"),
+      ).toBeVisible();
+      await user.click(await button("Retry"));
+      expect(POST).toHaveBeenCalledWith(...planned("F02"));
+    });
+
+    it.each([[[]], [["T04"]], [["T03", "T04"]]])(
+      "asks before it discards, with %j edited",
+      async (edited: string[]) => {
+        featureDraft();
+        feature = () => ok({ ...DETAIL, edited });
+        show(project({ first_plan: false }));
+        await user.click(await button("Discard"));
+        const dialog = within(
+          await screen.findByRole("dialog", { name: "Discard F02?" }),
+        );
+        const gone = within(
+          await dialog.findByRole("list", { name: "What goes" }),
+        );
+        const others = ["T03", "T04"].filter((id) => !edited.includes(id));
+        expect(
+          gone.getAllByRole("listitem").map((item) => item.textContent),
+        ).toEqual([
+          "F02Loan reminders",
+          ...others.map((id) => `${id}Title ${id}`),
+        ]);
+        const changed = dialog.queryByRole("list", { name: "Edited drafts" });
+        expect(changed?.children.length ?? 0).toBe(edited.length);
+        for (const id of edited) {
+          expect(changed).toHaveTextContent(`Title ${id}`);
+        }
+        expect(
+          dialog.getByText(/Screenshots stay in the repository/),
+        ).toBeVisible();
+        await confirm();
+        expect(POST).toHaveBeenCalledWith(
+          "/api/projects/{name}/features/{feature_id}/discard",
+          {
+            params: { path: { name: "demo", feature_id: "F02" } },
+            body: { edited },
+          },
+        );
+        await waitFor(() => {
+          expect(screen.queryByRole("dialog")).toBeNull();
+        });
+      },
+    );
+
+    it("shows the new list and asks again when the drafts changed meanwhile", async () => {
+      featureDraft();
+      let edited: string[] = [];
+      feature = () => ok({ ...DETAIL, edited });
+      POST.mockImplementationOnce(() => {
+        edited = ["T04"];
+        return refused("The drafts of F02 changed. Look at them again");
+      });
+      show(project({ first_plan: false }));
+      await user.click(await button("Discard"));
+      await confirm();
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "The drafts of F02 changed. Look at them again",
+      );
+      expect(
+        await screen.findByRole("list", { name: "Edited drafts" }),
+      ).toHaveTextContent("Title T04");
+      await confirm();
+      expect(POST).toHaveBeenLastCalledWith(
+        expect.stringContaining("/discard"),
+        expect.objectContaining({ body: { edited: ["T04"] } }),
+      );
+    });
+
+    it("says why a feature can't be discarded", async () => {
+      featureDraft();
+      feature = () => ok({ ...DETAIL, discard_blocked: "T09 depends on T03" });
+      show(project({ first_plan: false }));
+      await user.click(await button("Discard"));
+      await waitFor(() => {
+        expect(
+          screen.getByRole("button", { name: "Discard F02" }),
+        ).toHaveAccessibleDescription("T09 depends on T03");
+      });
+    });
   });
 });

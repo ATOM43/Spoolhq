@@ -15,7 +15,7 @@ from spoolhq.services.planner.ui_claims import (
     route_problems,
 )
 from spoolhq.services.planner.ui_present import UiWork, own_ids, own_part, read_work, with_edits
-from spoolhq.services.planner.ui_spec import References, plural, reference_files
+from spoolhq.services.planner.ui_spec import References, is_others, plural, reference_files
 from spoolhq.services.projects import Project
 from spoolhq.services.scheduler import PlanProblem
 from spoolhq.services.uispec import (
@@ -45,7 +45,8 @@ def _to_check(
     spec: UiSpec, found: References, changes: int, routes: int, work: UiWork | None
 ) -> list[str]:
     """The non-zero counts of what the user should look at."""
-    unused = [p for p in check_references(spec, found.images) if p.code == "unused-image"]
+    images = [i for i in found.images if work is None or not is_others(i, work.feature)]
+    unused = [p for p in check_references(spec, images) if p.code == "unused-image"]
     screens = own_part(spec, work).screens
     without = sum(not s.references for s in screens if s.status != "existing")
     feature = work is not None and work.screens is not None

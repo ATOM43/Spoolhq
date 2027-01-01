@@ -13,6 +13,7 @@ import {
 } from "@/entities/project";
 import { isPlanning, usePlan } from "@/entities/plan";
 import { isRunLive, useCurrentRun, useDropRunEvents } from "@/entities/run";
+import { NewWorkDialog } from "@/features/new-work";
 import { AgentsProblem, useProjectSettingsRequests } from "@/features/settings";
 import { DaemonError } from "@/shared/api";
 import {
@@ -29,6 +30,7 @@ import { SpecTab, type SpecPart } from "@/widgets/spec-editor";
 import { NewTicketDrawer, TicketDrawer } from "@/widgets/ticket-drawer";
 import { TicketList } from "@/widgets/ticket-list";
 
+import { BARS_ID, useNewWork } from "../model/new-work";
 import {
   fixFirst,
   formatUsage,
@@ -221,6 +223,12 @@ function Loaded({
     }, []),
   );
 
+  const work = useNewWork(project, (tab) => {
+    if (tab === "spec") {
+      setSpecPart("task");
+    }
+    goTo(tab);
+  });
   const plan = usePlan(project.name);
   const ready = !current.isPending && !spec.isPending && !plan.isPending;
   const state = panelState(project, current.data, isPlanning(plan.data));
@@ -253,11 +261,17 @@ function Loaded({
           />
         </div>
       </div>
-      <InterruptedMove project={project.name} to={project.plan.open_move} />
-      <ConfirmCommands
-        project={project.name}
-        confirmation={project.confirmation ?? null}
-      />
+      <div
+        id={BARS_ID}
+        tabIndex={-1}
+        className="outline-none focus:ring-2 focus:ring-accent/50 focus:ring-inset"
+      >
+        <InterruptedMove project={project.name} to={project.plan.open_move} />
+        <ConfirmCommands
+          project={project.name}
+          confirmation={project.confirmation ?? null}
+        />
+      </div>
       <SettingsBar
         project={project}
         reloading={reloading}
@@ -327,6 +341,9 @@ function Loaded({
               onViewPlan={() => {
                 setChosen("tickets");
               }}
+              onNewWork={work.onNewWork}
+              blockerFor={work.blockerFor}
+              onBlockers={work.onSpecBlockers}
             />
           </TabsContent>
           <TabsContent value="tickets" className="overflow-auto p-6">
@@ -336,6 +353,9 @@ function Loaded({
               onAdd={() => {
                 openTicket(NEW_TICKET);
               }}
+              onNewWork={work.onNewWork}
+              onOpenBrief={work.onOpenBrief}
+              blockerFor={work.blockerFor}
               onOpenSpec={() => {
                 setSpecPart("task");
                 setChosen("spec");
@@ -384,6 +404,7 @@ function Loaded({
               project={project.name}
               ticketId={ticket}
               onOpen={openTicket}
+              onOpenBrief={work.onOpenBrief}
               onClose={closeTicket}
               onShowRun={(attempt) => {
                 showReplay(attempt ?? null);
@@ -393,6 +414,18 @@ function Loaded({
           ) : null}
         </div>
       </Tabs>
+      <NewWorkDialog
+        project={project.name}
+        open={work.open}
+        blockerFor={work.blockerFor}
+        everything={work.everything}
+        onClose={work.onClose}
+        onNew={work.onNewWork}
+        onDone={() => {
+          work.onClose();
+          goTo("tickets");
+        }}
+      />
     </>
   );
 }

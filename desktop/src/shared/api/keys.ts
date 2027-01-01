@@ -22,6 +22,9 @@ export const queryKeys = {
     ["tickets", project, "ui-references"] as const,
   uiScreens: (project: string) => ["tickets", project, "ui-screens"] as const,
   followUps: (project: string) => ["tickets", project, "follow-ups"] as const,
+  features: (project: string) => ["tickets", project, "features"] as const,
+  // Not under it: each answer checks whether the planner could start.
+  feature: (project: string, id: string) => ["features", project, id] as const,
   ticket: (project: string, id: string) =>
     ["tickets", project, "detail", id] as const,
   runs: (project: string) => ["runs", project] as const,
@@ -46,6 +49,4 @@ export const queryKeys = {
   // Rust's update state, not the daemon's.
   update: ["update"] as const,
   job: (id: string) => ["jobs", id] as const,
-  draftJob: (project: string, id: string) =>
-    ["draft-jobs", project, id] as const,
 };

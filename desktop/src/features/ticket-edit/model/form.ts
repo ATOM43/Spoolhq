@@ -43,7 +43,7 @@ export function draftOf(ticket: TicketDetail): Draft {
   };
 }
 
-/** The Add ticket form before anything is typed; a planner draft fills it instead. */
+/** The Add ticket form before anything is typed. */
 export const EMPTY_DRAFT: Draft = {
   title: "",
   scope: "",
@@ -84,10 +84,6 @@ export const toggled = (ids: readonly string[], id: string, on: boolean) =>
   on ? [...ids, id] : ids.filter((other) => other !== id);
 
 export type Problems = Partial<Record<FieldName, string>>;
-
-/** The fields still wrong: the draft's own problems, then the form's checks. */
-export const problemCount = (draft: Draft, drafted: Problems) =>
-  Object.keys({ ...checkDraft(draft), ...drafted }).length;
 
 /** Why `glob` may not go in `allow_deletions`, or null: the daemon's `glob_problem`
  * (`services/tickets/model.py`), mirrored so each entry shows its problem as it is
@@ -197,8 +193,8 @@ export function useSaveDraft(project: string, ticket: TicketDetail | null) {
     }: {
       draft: Draft;
       etag: string;
-      /** The test files it may delete. */
-      allowDeletions?: string[] | undefined;
+      /** The test files an existing ticket may delete. */
+      allowDeletions: string[];
     }) => {
       if (ticket === null) {
         return createTicket(project, {
@@ -211,7 +207,6 @@ export function useSaveDraft(project: string, ticket: TicketDetail | null) {
           ui_shell: draft.uiShell,
           ...(draft.screens.length > 0 && { screens: draft.screens }),
           ...(draft.inputs.length > 0 && { inputs: draft.inputs }),
-          ...(allowDeletions?.length && { allow_deletions: allowDeletions }),
         });
       }
       const meta: TicketMeta = {
@@ -223,7 +218,7 @@ export function useSaveDraft(project: string, ticket: TicketDetail | null) {
         screens: draft.screens,
         ui_shell: draft.uiShell,
         inputs: draft.inputs.map((path) => path.trim().replace(/\/$/, "")),
-        ...(allowDeletions && { allow_deletions: allowDeletions }),
+        allow_deletions: allowDeletions,
       };
       const body = joinBody(
         splitBody(ticket.body),

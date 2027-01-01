@@ -96,6 +96,17 @@ def latest_plan_run(run_log: RunLog) -> Run | None:
     return to_run(row) if row is not None else None
 
 
+def planned_feature(run_log: RunLog, run_id: int) -> str | None:
+    """The feature that a plan run was started for; None for the whole product, and for a run
+    from before this was recorded."""
+    with run_log._reading() as conn:
+        row = conn.execute(
+            "SELECT json_extract(payload, '$.feature') FROM events WHERE run_id = ? AND kind = ?",
+            (run_id, EventKind.RUN_STARTED.value),
+        ).fetchone()
+    return row[0] if row is not None else None
+
+
 @dataclass(frozen=True)
 class EventPage:
     events: list[Event]

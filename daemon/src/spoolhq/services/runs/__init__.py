@@ -54,6 +54,7 @@ from spoolhq.services.runs.history import (
     latest_plan_run,
     page_events,
     page_runs,
+    planned_feature,
     ticket_events,
     ticket_ids,
 )
@@ -143,6 +144,7 @@ __all__ = [
     "run_commits",
     "run_outage",
     "latest_plan_run",
+    "planned_feature",
     "REJECTED_BY_USER",
     "UNBLOCKED_BY_USER",
     "Mark",

@@ -19,14 +19,12 @@ import {
   fixFirst,
   globProblemCount,
   inputProblem,
-  problemCount,
   sameDraft,
   saveError,
   toggled,
   useSaveDraft,
   type Draft,
   type FieldName,
-  type Problems,
   type SaveError,
 } from "../model/form";
 import { CheckId, CheckList } from "./CheckList";
@@ -39,9 +37,7 @@ import { ScreensField } from "./ScreensField";
  * estimate and review required, with Save and Cancel at the bottom. Saves with the
  * file's ETag; a 412 shows "Changed on disk · Reload · Keep mine", a 422 its field.
  * With `ticket` null it is the Add ticket form: Save creates the ticket, and `draft`
- * (a planner draft) fills it in first, still unsaved. With `value` the caller holds
- * the values (planner drafts, T44): `drafted` shows the draft's problems by field, and
- * `batch` leaves Save to the caller's Save all.
+ * fills it in first, still unsaved.
  */
 export function TicketEditForm({
   project,
@@ -49,14 +45,6 @@ export function TicketEditForm({
   etag = "",
   draft: filled,
   others,
-  refs = [],
-  value,
-  onChange,
-  drafted = {},
-  warned = {},
-  batch = false,
-  allowDeletions: givenDeletions,
-  onAllowDeletionsChange,
   onDone,
   onReload,
   onDirtyChange,
@@ -70,22 +58,6 @@ export function TicketEditForm({
   draft?: Draft | undefined;
   /** The project's other tickets, for the dependency picker. */
   others: readonly Ticket[];
-  /** Other unsaved drafts the picker offers by ref (`D1`). */
-  refs?: readonly { id: string; title: string }[];
-  /** Controlled values; `onChange` gets each edit with the field it changed. */
-  value?: Draft;
-  onChange?: (draft: Draft, field: keyof Draft) => void;
-  /** The planner's problems by field, shown before the form's own checks. */
-  drafted?: Problems;
-  /** What the planner's draft should have looked at, by field; it blocks nothing. */
-  warned?: Problems;
-  /** Part of a Save all: no Save or Cancel of its own. */
-  batch?: boolean;
-  /** A planner draft's declared deletions, saved with a new ticket. An existing ticket's
-   * are its own. */
-  allowDeletions?: string[] | undefined;
-  /** With it, the form edits `allowDeletions`; each bad glob blocks Save. */
-  onAllowDeletionsChange?: (globs: string[]) => void;
   /** Leave edit mode: saved (with the ticket's id), or cancelled. */
   onDone: (saved?: string) => void;
   /** Read the ticket from disk again (this form is then remounted). */
@@ -96,27 +68,17 @@ export function TicketEditForm({
   const [initial] = useState(() =>
     ticket ? draftOf(ticket) : (filled ?? EMPTY_DRAFT),
   );
-  const [own, setOwn] = useState(initial);
-  const draft = value ?? own;
+  const [draft, setDraft] = useState(initial);
   const name = ticket ? `Edit ${ticket.id}` : "New ticket";
   const [error, setError] = useState<SaveError | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const save = useSaveDraft(project, ticket);
   const [before] = useState(() => ticket?.meta.allow_deletions ?? []);
-  const [ownDeletions, setOwnDeletions] = useState(before);
-  const allowDeletions = ticket ? ownDeletions : givenDeletions;
-  const editDeletions = ticket
-    ? (globs: string[]) => {
-        setOwnDeletions(globs);
-        setError((old) =>
-          old?.kind === "field" && old.field === "allowDeletions" ? null : old,
-        );
-      }
-    : onAllowDeletionsChange;
+  const [allowDeletions, setAllowDeletions] = useState(before);
   // A pre-filled new ticket is unsaved text too: it can be saved, and leaving asks.
   const dirty =
     !sameDraft(draft, ticket ? initial : EMPTY_DRAFT) ||
-    JSON.stringify(ownDeletions) !== JSON.stringify(before);
+    JSON.stringify(allowDeletions) !== JSON.stringify(before);
   useEffect(() => {
     onDirtyChange(dirty);
   }, [dirty, onDirtyChange]);
@@ -124,16 +86,10 @@ export function TicketEditForm({
   // An untouched new form isn't shown its errors yet.
   const problems = ticket || dirty ? checkDraft(draft) : {};
   const fieldError = (name: FieldName) =>
-    drafted[name] ??
     problems[name] ??
     (error?.kind === "field" && error.field === name ? error.message : null);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
-    const next = { ...draft, [key]: value };
-    if (onChange) {
-      onChange(next, key);
-    } else {
-      setOwn(next);
-    }
+    setDraft({ ...draft, [key]: value });
     if (error?.kind === "field" && error.field === key) {
       setError(null);
     }
@@ -153,9 +109,7 @@ export function TicketEditForm({
       },
     );
   };
-  const left =
-    (Object.keys(drafted).length > 0 ? problemCount(draft, drafted) : 0) +
-    globProblemCount(allowDeletions ?? []);
+  const left = globProblemCount(allowDeletions);
   const reason = save.isPending
     ? "Waiting for the daemon to answer"
     : left > 0
@@ -170,12 +124,11 @@ export function TicketEditForm({
             ? "Reload or keep yours first"
             : null;
 
-  // Existing tickets, other drafts by ref, and any dependency neither knows (a
-  // planner's guess) so it can still be unticked.
-  const known = [
-    ...others.map((other) => ({ id: other.id, title: other.meta.title })),
-    ...refs,
-  ];
+  // Existing tickets, and any dependency that isn't one so it can still be unticked.
+  const known = others.map((other) => ({
+    id: other.id,
+    title: other.meta.title,
+  }));
   const choices = [
     ...known,
     ...draft.dependsOn
@@ -190,7 +143,7 @@ export function TicketEditForm({
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();
-          if (reason === null && !batch) {
+          if (reason === null) {
             submit(etag);
           }
         }}
@@ -255,17 +208,6 @@ export function TicketEditForm({
             set("doneWhen", value);
           }}
         />
-        {warned.doneWhen ? (
-          <p className="flex items-start gap-2 text-sm">
-            <TriangleAlert
-              aria-hidden
-              className="mt-0.5 size-4 shrink-0 text-warning"
-            />
-            <span className="min-w-0 break-words">
-              You can still save this: {warned.doneWhen}
-            </span>
-          </p>
-        ) : null}
         <PathRows
           legend="Files it reads"
           hint="Files and folders of the repository, such as data/runs.csv, that no ticket creates. The ticket starts only when they are committed."
@@ -343,33 +285,39 @@ export function TicketEditForm({
             Review required
           </label>
         </div>
-        {allowDeletions && editDeletions ? (
-          <DeletionGlobs globs={allowDeletions} onChange={editDeletions} />
+        {ticket ? (
+          <DeletionGlobs
+            globs={allowDeletions}
+            onChange={(globs) => {
+              setAllowDeletions(globs);
+              if (error?.kind === "field" && error.field === "allowDeletions") {
+                setError(null);
+              }
+            }}
+          />
         ) : null}
         <FieldError id={`${id}-deletions`}>
           {fieldError("allowDeletions")}
         </FieldError>
         <FieldError id={`${id}-form`}>{fieldError("form")}</FieldError>
-        {batch ? null : (
-          <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-surface py-3">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                if (dirty) {
-                  setConfirmCancel(true);
-                } else {
-                  onDone();
-                }
-              }}
-            >
-              Cancel
-            </Button>
-            <ReasonButton type="submit" reason={reason}>
-              Save
-            </ReasonButton>
-          </div>
-        )}
+        <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-surface py-3">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              if (dirty) {
+                setConfirmCancel(true);
+              } else {
+                onDone();
+              }
+            }}
+          >
+            Cancel
+          </Button>
+          <ReasonButton type="submit" reason={reason}>
+            Save
+          </ReasonButton>
+        </div>
       </form>
       <ConfirmDialog
         open={confirmCancel}

@@ -294,6 +294,8 @@ beforeEach(() => {
   });
 });
 
+const onOpenBrief = vi.fn<(id: string) => void>();
+
 function show(id: string, onShowRun = vi.fn()) {
   const view = render(
     <QueryClientProvider
@@ -305,6 +307,7 @@ function show(id: string, onShowRun = vi.fn()) {
         project="demo"
         ticketId={id}
         onOpen={vi.fn()}
+        onOpenBrief={onOpenBrief}
         onClose={vi.fn()}
         onShowRun={onShowRun}
       />
@@ -1009,6 +1012,28 @@ describe("editing", () => {
     expect(PUT).not.toHaveBeenCalled();
   });
 
+  it("opens the brief of the ticket's feature", async () => {
+    const before = GET.getMockImplementation() as Handler;
+    GET.mockImplementation((path, init) =>
+      path === "/api/projects/{name}/tickets"
+        ? ok({
+            tickets: [
+              {
+                ...ticket("T02", "ready"),
+                meta: { ...ticket("T02", "ready").meta, feature: "F02" },
+              },
+            ],
+            invalid: [],
+          })
+        : before(path, init),
+    );
+    const { drawer } = show("T02");
+    await userEvent.click(
+      await drawer.findByRole("button", { name: "Open the brief of F02" }),
+    );
+    expect(onOpenBrief).toHaveBeenCalledWith("F02");
+  });
+
   it("asks before ✕ closes with unsaved changes", async () => {
     const onClose = vi.fn();
     render(
@@ -1017,6 +1042,7 @@ describe("editing", () => {
           project="demo"
           ticketId="T02"
           onOpen={vi.fn()}
+          onOpenBrief={vi.fn()}
           onClose={onClose}
           onShowRun={vi.fn()}
         />

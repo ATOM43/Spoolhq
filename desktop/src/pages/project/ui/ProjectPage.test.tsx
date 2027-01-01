@@ -115,6 +115,7 @@ function project(extra: Partial<ProjectDetail> = {}): ProjectDetail {
     ready: 0,
     unblock_queued: 0,
     needs_model: false,
+    first_plan: true,
     next_ticket: null,
     idle: null,
     ...extra,

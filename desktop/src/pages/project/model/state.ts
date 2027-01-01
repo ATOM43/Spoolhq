@@ -95,7 +95,9 @@ function idleReason(project: ProjectDetail): string {
         ? CONFIRM_TEXT
         : !project.has_spec
           ? "Write a spec first"
-          : "Generate a plan first";
+          : project.first_plan
+            ? "Generate a plan first"
+            : "Add new work first";
     case "all_done":
       return "All tickets done";
     case "plan_not_approved":
@@ -224,9 +226,11 @@ export function guidance(project: ProjectDetail, state: PanelState): string {
     if (project.context?.state === "unconfirmed") {
       return CONFIRM_TEXT;
     }
-    return project.has_spec
-      ? "No plan yet · write the spec, then generate a plan"
-      : "No spec yet · write the spec first";
+    return !project.has_spec
+      ? "No spec yet · write the spec first"
+      : project.first_plan
+        ? "No plan yet · write the spec, then generate a plan"
+        : "No tickets yet · describe new work";
   }
   if (project.draft > 0) {
     return `Draft · ${String(project.total)} tickets · ${String(project.remaining_h)} h`;

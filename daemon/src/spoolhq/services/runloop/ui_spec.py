@@ -252,7 +252,8 @@ def ensure_ui_spec(
         fresh = UiWork(feature, present.commit, present.digest)
         if present.spec is not None:
             start = feature_start(settings, feature, present, present.spec, existing.kept)
-    _policy, found = design_policy(settings, home, present.images if start and present else ())
+    known = present.images if start and present else ()
+    _policy, found = design_policy(settings, home, known, feature)
     try:
         if template_description is None:
             template_description = stored_description(settings.name, projects_dir=projects_dir)
@@ -362,7 +363,13 @@ def ensure_ui_spec(
             # starts from nothing that only this machine has.
             previous = None if feature else parse_ui_spec(before.decode("utf-8", "replace")).spec
             result = author_ui_spec(
-                settings, runner, task, previous=previous, product=product, **common
+                settings,
+                runner,
+                task,
+                previous=previous,
+                product=product,
+                feature=feature,
+                **common,
             )
     except ContextError as exc:
         raise PlannerError(str(exc)) from exc

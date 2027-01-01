@@ -42,7 +42,7 @@ def check_plan(
         load_existing(project, projects_dir=projects_dir, feature=feature)
         if settings.context.ui_spec:
             present = present_ui(settings) if feature is not None else None
-            design_policy(settings, home, present.images if present else ())
+            design_policy(settings, home, present.images if present else (), feature)
     except PlannerError as exc:
         # As in api/errors.py: "no feature …" is how the services say that it is unknown.
         unknown = str(exc).startswith("no feature ")

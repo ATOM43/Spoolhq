@@ -2,6 +2,7 @@ import { LoaderCircle, Pencil, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { TicketEditForm } from "@/features/ticket-edit";
+import { FeatureChip } from "@/entities/feature";
 import { useProject } from "@/entities/project";
 import {
   TicketStatusBadge,
@@ -39,6 +40,8 @@ export function TicketDrawer(props: {
   project: string;
   ticketId: string;
   onOpen: (id: string) => void;
+  /** Open the brief of the ticket's feature. */
+  onOpenBrief: (id: string) => void;
   onClose: () => void;
   /** Switch to the Run tab, at an attempt's replay when given. */
   onShowRun: (attempt?: { runId: number; attempt: number }) => void;
@@ -51,12 +54,14 @@ function Drawer({
   project,
   ticketId,
   onOpen,
+  onOpenBrief,
   onClose,
   onShowRun,
 }: {
   project: string;
   ticketId: string;
   onOpen: (id: string) => void;
+  onOpenBrief: (id: string) => void;
   onClose: () => void;
   onShowRun: (attempt?: { runId: number; attempt: number }) => void;
 }) {
@@ -141,6 +146,9 @@ function Drawer({
                 status={status}
                 queued={ticket.unblock_queued}
               />
+              {ticket.meta.feature ? (
+                <FeatureChip id={ticket.meta.feature} onOpen={onOpenBrief} />
+              ) : null}
               <span className="text-ink-muted">
                 {detail.data?.ticket.run?.pr_number != null
                   ? `GitHub mode · PR #${String(detail.data.ticket.run.pr_number)}`

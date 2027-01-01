@@ -91,17 +91,16 @@ const named = (project: string, file_name: string) => ({
     )}`,
 });
 
-/** Commit an image; `content` is base64. 409 `already_exists` without `replace`. */
+/** Commit an image; its `content` is base64. 409 `already_exists` without `replace`. */
 export const addUiReference = (
   project: string,
   fileName: string,
-  content: string,
-  replace: boolean,
+  image: Schemas["AddUiReference"],
 ) =>
   body(
     api.PUT("/api/projects/{name}/ui-references", {
       ...named(project, fileName),
-      body: { content, replace },
+      body: image,
     }),
   );
 

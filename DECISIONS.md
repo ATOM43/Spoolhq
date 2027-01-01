@@ -996,3 +996,10 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 990 · An edited draft is not used when the approved spec changed after it · docs/decisions/projects-tickets.md
 991 · The answer "no screens" isn't kept · docs/decisions/projects-tickets.md
 992 · The two design prompts share macros, not a base template · docs/decisions/projects-tickets.md
+993 · Generate plan or New work is one answer of the daemon · docs/decisions/projects-tickets.md
+994 · An image named for another feature isn't sent, by its name alone · docs/decisions/projects-tickets.md
+995 · Before the brief is saved the app says what is in the way, afterwards the daemon · docs/decisions/desktop.md
+996 · Trying again never makes a second brief or image · docs/decisions/desktop.md
+997 · With draft tickets a brief can only be saved, not planned · docs/decisions/desktop.md
+998 · Generate plan in the Spec tab is off while a draft waits · docs/decisions/desktop.md
+999 · Dialogs handle Escape themselves, and open again when the browser closes them · docs/decisions/desktop.md
