@@ -259,7 +259,7 @@ describe("a new feature", () => {
       ["Feature", "Bug"],
     );
     expect(kinds.getByRole("radio", { name: "Feature" })).toBeChecked();
-    expect(screen.queryByText("One bug per report.")).toBeNull();
+    expect(screen.queryByText(/One bug per report\./)).toBeNull();
     expect(await title()).toHaveAttribute("autofocus"); // and not the choice above it
   });
 
@@ -406,7 +406,13 @@ describe("a bug", () => {
     await show();
     await report();
     set(part(STEPS), "## Search 0042");
-    expect(screen.getByText("One bug per report.")).toBeVisible();
+    const onePerReport = screen.getByText(/One bug per report\./);
+    expect(onePerReport).toBeVisible();
+    // Under the kind at the top, so before the title.
+    expect(
+      onePerReport.compareDocumentPosition(await title()) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     await choose(file("card.png"));
     expect(
       await screen.findByText(

@@ -18,8 +18,6 @@ interface Kind {
   /** The button of an approved one, which can't be changed. */
   again: string;
   parts: readonly Part[];
-  /** Under the parts. */
-  help?: string;
 }
 
 /** The kinds of new work, in the order of the choice. */
@@ -43,7 +41,7 @@ export const KINDS: Record<BriefKind, Kind> = {
   bug: {
     name: "Bug",
     about:
-      "Something that doesn't work as it should. It gets a ticket that fixes it.",
+      "Something that doesn't work as it should. It gets a ticket that fixes it. One bug per report.",
     plan: "Plan fix",
     again: "Report it again as a new bug",
     parts: [
@@ -66,6 +64,5 @@ export const KINDS: Record<BriefKind, Kind> = {
         missing: null,
       },
     ],
-    help: "One bug per report.",
   },
 };

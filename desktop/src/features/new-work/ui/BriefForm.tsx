@@ -75,7 +75,7 @@ export function BriefForm({
   const saved = work.saved ?? emptyBrief(firstKind);
   const [input, setInput] = useState(saved);
   const { kind } = input;
-  const { name, about, parts, help, plan } = KINDS[kind];
+  const { name, about, parts, plan } = KINDS[kind];
   const shotsBlocker = useShotsBlocker(project, kind);
   const now = useFeature(project, work.id).data?.feature;
 
@@ -189,7 +189,7 @@ export function BriefForm({
           key={key}
           id={`${id}-${key}`}
           label={label}
-          hint={hint ?? (index === parts.length - 1 ? help : undefined)}
+          hint={hint}
           // The limit is for the parts together, so it is said once, under the last one.
           error={index === parts.length - 1 ? errors.text : null}
         >
