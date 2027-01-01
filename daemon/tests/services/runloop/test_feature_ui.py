@@ -2,7 +2,7 @@
 
 import json
 import shutil
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -116,17 +116,27 @@ class Library:
         self,
         *answers: str,
         tickets: list[dict[str, Any]] | None = None,
-        feature: str = "F01",
+        feature: str | None = "F01",
         reads: tuple[str, ...] = (),
+        spec: str = TASK,
+        during: Callable[[PlanJobs, int], None] | None = None,
     ) -> tuple[FakeRunner, Run]:
-        """Plan the feature, with one run per design answer and then the planner's."""
+        """Plan the feature, with one run per design answer and then the planner's. ``during``
+        is called as each of them starts, with its number."""
         files = []
         last = [] if tickets == [] else [{"tickets": tickets or PLAN}]
         for answer in [*answers, *last]:
             self.count += 1
             path = self.tmp / f"a{self.count}.jsonl"
-            files.append(plan_transcript(path, answer, spec=TASK, reads=reads))
-        runner = FakeRunner(files)
+            files.append(plan_transcript(path, answer, spec=spec, reads=reads))
+
+        class Runner(FakeRunner):
+            def run(self, *args: Any, **kwargs: Any) -> Any:
+                if during is not None:
+                    during(jobs, len(self.calls) + 1)
+                return super().run(*args, **kwargs)
+
+        runner = Runner(files)
         jobs = PlanJobs(self.registry, projects_dir=self.projects, home=self.home, runner=runner)
         started = jobs.start("demo", feature=feature)
         jobs.wait("demo", 30)

@@ -218,6 +218,13 @@ def briefs_of(plan: Plan) -> BriefListing:
     return BriefListing(sorted(briefs, key=lambda b: _number(b.id)), invalid)
 
 
+def check_same_brief(plan: Plan, brief: Brief) -> None:
+    """TicketError when the brief was discarded since it was read. Its number may be another
+    feature's by now."""
+    if find_brief(plan, brief.id).file_name != brief.file_name:
+        raise TicketError(f"{brief.id} was discarded, and is another feature now")
+
+
 def check_briefs(plan: Plan, file_names: Collection[str]) -> None:
     """TicketError unless each of these briefs can be read and has its id alone."""
     bad = [f for f in briefs_of(plan).invalid if f.file_name in file_names]

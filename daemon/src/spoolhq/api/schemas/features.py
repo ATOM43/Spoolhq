@@ -18,7 +18,7 @@ class FeatureInput(BaseModel):
 
 class DiscardFeature(BaseModel):
     edited: list[str]
-    """The ids of the edited drafts that the user agreed to lose, as ``GET`` gave them."""
+    """The edited drafts that the user agreed to lose, as ``GET`` gave them: ids, and ``UI.md``."""
 
 
 class FeatureView(BaseModel):
@@ -83,7 +83,7 @@ class FeatureDetailView(BaseModel):
     approved: bool
     tickets: list[str]
     edited: list[str]
-    """The drafts that the user changed, which discarding removes too."""
+    """The drafts that the user changed, which discarding removes too: ids, and ``UI.md``."""
     plan_blocked: str | None
     """Why it can't be planned now; null when it can. Likewise the next two."""
     edit_blocked: str | None
@@ -113,4 +113,4 @@ class FeatureDiscarded(BaseModel):
     tickets: list[str]
     """The ids of the drafts that went with it."""
     edited: list[str]
-    """Those of them that the user had changed."""
+    """Those of them that the user had changed, and ``UI.md`` when its changes went too."""

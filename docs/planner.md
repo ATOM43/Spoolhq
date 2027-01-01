@@ -215,7 +215,9 @@ The result goes through the checks of the full run. These are errors too, and th
 
 **Without a screen** the step is done with `no screens: <reason>`. The tickets have no `screens`, `plan.json` has no `ui_spec`, and approving commits nothing for the UI.
 
-**The draft** is `UI.md` here too, with the whole spec. Planned again, the feature's own draft is used when nothing it is made from changed: the brief, `CONTEXT.md`, the present spec and what is in work count as well. One that you edited is used as it is, unless the spec on the default branch changed since: then planning stops and asks you to copy your changes and delete `UI.md`. Changes of yours in the draft of *another* plan that you haven't approved stop planning too, because this run would overwrite them. Discarding a feature leaves its `UI.md` where it is ([T167](plan/T167-discarding-a-feature-puts-the-ui-draft-back.md)).
+**The draft** is `UI.md` here too, with the whole spec. Planned again, the feature's own draft is used when nothing it is made from changed: the brief, `CONTEXT.md`, the present spec and what is in work count as well. One that you edited is used as it is, unless the spec on the default branch changed since: then planning stops and asks you to copy your changes and delete `UI.md`. Changes of yours in the draft of *another* plan that you haven't approved stop planning too, because this run would overwrite them.
+
+**What was there before** is kept in `<workspace>/.spoolhq/ui-before.json` (`services/planner/ui_before.py`): the feature's id and the texts of `UI.md` and `ui-spec.json`, each a text or null. The run writes it just before the record and the draft, so [discarding](#discarding-a-feature) the feature can put both back. Planning the feature again keeps the first one; one of another feature is replaced. It goes when a plan is approved and when a plan of the whole product is written. If it can't be removed then, it is ignored until the next feature replaces it. Nothing is written for a feature that was discarded while the run worked, and a link at one of the three files stops planning before the agent starts.
 
 **What you see** is `UI spec: 1 screen changed, 1 new, 14 unchanged`, with `written again`, `gone` and the shell when there are any. The counts of what to look at are about the feature's screens and assumptions only.
 
@@ -526,12 +528,12 @@ The project panel has one button for planning, in the Spec tab and in the Ticket
 
 ### Discarding a feature
 
-`spool feature discard my-app F01` asks `Discard F01 · Loan reminders and its 3 drafts? 1 was edited by you: T34.` and then removes the brief's draft and every draft ticket of the feature, edited ones too. `--yes` skips the question; without a terminal it is needed.
+`spool feature discard my-app F01` asks `Discard F01 · Loan reminders and its 3 drafts? 1 was edited by you: T34.` and then removes the brief's draft and every draft ticket of the feature, edited ones too, and puts [`UI.md`](#the-design-run-for-a-feature) back as it was. `--yes` skips the question; without a terminal it is needed.
 
 - **Only drafts on this machine go**: never an approved ticket or a file in the repository, and nothing is committed. `plan.json` goes when it is the plan of this feature, else it stays byte for byte. A ticket run may go on beside it.
 - **Everything goes or nothing does**, under the ticket lock. A backup that can't be removed at the very end stays as a hidden file, which nothing reads.
-- **Edited** is a draft whose hash isn't the one in `plan.json`, or that has none there. Whoever discards names the edited drafts that may be lost. When they aren't the present ones, nothing changes: `The drafts of F01 changed. Look at them again`.
-- **`UI.md`** and its record stay as the feature's design run left them ([T167](plan/T167-discarding-a-feature-puts-the-ui-draft-back.md)). The next feature doesn't start from them.
+- **Edited** is a draft whose hash isn't the one in `plan.json`, or that has none there. The feature's `UI.md` counts too, when it isn't as the design run wrote it: `2 were edited by you: T34 and UI.md.` Whoever discards names the edited drafts that may be lost. When they aren't the present ones, nothing changes: `The drafts of F01 changed. Look at them again`.
+- **`UI.md` and its record** get the texts from before the feature's design run back, byte for byte, or go when there were none. That works without tickets too. When the record says that the draft is another plan's, both stay. When nothing was kept (the feature was designed before T167, or the file is damaged), both go: the approved spec is in the repository. A draft that another feature's run kept goes with the feature it was made for, so it never comes back.
 - **A planner that still works on it** writes nothing: `cannot write the plan; nothing changed: no feature F01 …`. The number may be another feature's by then, and that is refused too.
 - **A brief that can't be read** can be discarded by its id, with its draft tickets. So can one whose file is gone (`The brief of F01 is gone`), as long as a draft ticket names it. Several files with one id go together, and the question names them. When the repository has another brief with the id, only the draft file and the draft tickets here go.
 
@@ -541,7 +543,7 @@ It is refused, with nothing changed:
 | --- | --- |
 | A ticket of it is approved, or its brief is in the repository | `F01 is approved and can't be discarded` |
 | A ticket file on this machine can't be read | `tickets/T09-x.md can't be read and may belong to F01. Fix or remove it first` |
-| A file or folder to remove is a link | `features is a link, which SpoolHQ doesn't follow. Remove it first` |
+| A file or folder to remove or put back is a link | `features is a link, which SpoolHQ doesn't follow. Remove it first` |
 | A ticket of something else needs a draft | `T40 depends on T34, which belongs to F01. Change T40 first` |
 | In the daemon: the planner runs | `Cancel planning first` |
 | In the daemon: the plan is being moved, or the project deleted | `Nothing can start in 'my-app': the plan is being moved` |

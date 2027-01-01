@@ -1034,3 +1034,10 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 1028 · The id of a brief that is gone isn't a button · docs/decisions/desktop.md
 1029 · The rows don't get the feature's id in the list by status · docs/decisions/desktop.md
 1030 · Ticket titles break anywhere, in a column of at least 192 pixels · docs/decisions/desktop.md
+1031 · What a feature's design run replaces is kept in one file with both texts · docs/decisions/projects-tickets.md
+1032 · An edited `UI.md` is discarded like an edited draft · docs/decisions/projects-tickets.md
+1033 · With nothing kept, both files go · docs/decisions/projects-tickets.md
+1034 · A draft kept for another feature goes with the feature it was made for · docs/decisions/projects-tickets.md
+1035 · A design run writes only for the brief it read, under the ticket lock · docs/decisions/projects-tickets.md
+1036 · The record alone says whose draft it is, also with `ui_spec: false` · docs/decisions/projects-tickets.md
+1037 · The question joins the edited drafts with "and" · docs/decisions/projects-tickets.md

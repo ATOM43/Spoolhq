@@ -1,10 +1,11 @@
-"""Discarding a feature: its draft brief and all its draft tickets, edited ones too.
+"""Discarding a feature: its draft brief and all its draft tickets, edited ones too. Its UI draft
+makes room for what was there before (``ui_before.py``).
 
-Only files on this machine go: never an approved ticket, never a file in the repository. The
-paths come from the listing of the plan's folders, and no link is followed.
+Only files on this machine change: never an approved ticket, never a file in the repository. The
+paths come from the listing of the plan's folders or are fixed names, and no link is followed.
 """
 
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,6 +17,8 @@ from spoolhq.services.planner.store import (
     recorded_hashes,
     source_hash,
 )
+from spoolhq.services.planner.ui_before import link_problem, put_back
+from spoolhq.services.planner.ui_claims import UI_SPEC_FILE
 from spoolhq.services.projects import Plan, plan_in
 from spoolhq.services.scheduler import ticket_files_lock
 from spoolhq.services.tickets import (
@@ -51,9 +54,12 @@ class Drafts:
     """The repository has a brief with its id."""
     tickets: tuple[str, ...]
     edited: tuple[str, ...]
-    """Those of ``tickets`` that aren't as the planner wrote them, or of which nobody knows."""
+    """Those of ``tickets`` that aren't as the planner wrote them, or of which nobody knows; then
+    ``UI.md``, when the user changed the feature's."""
     paths: tuple[Path, ...]
     """Every file that goes with it."""
+    writes: Mapping[Path, str]
+    """The UI draft and its record as they were before the feature."""
 
 
 @dataclass(frozen=True)
@@ -97,12 +103,15 @@ def feature_drafts(project: str, feature_id: str, *, projects_dir: Path) -> Draf
     paths = [run_data / brief_path(name) for name in briefs]
     paths += [ticket_path(project, t.file_name, projects_dir=projects_dir) for t in tickets]
     paths += [run_data / PLAN_FILE] if planned and planned[0] == feature_id else []
+    ui = put_back(run_data, feature_id)
+    edited = _ids([t for t in tickets if hashes.get(t.id) != source_hash(t)])
     return Drafts(
         briefs=tuple(briefs),
         committed=committed,
         tickets=_ids(tickets),
-        edited=_ids([t for t in tickets if hashes.get(t.id) != source_hash(t)]),
-        paths=tuple(paths),
+        edited=(*edited, UI_SPEC_FILE) if ui.edited else edited,
+        paths=(*paths, *ui.gone),
+        writes=ui.writes,
     )
 
 
@@ -129,7 +138,7 @@ def feature_detail(project: str, feature_id: str, *, projects_dir: Path) -> Feat
     )
 
 
-def _and(ids: Collection[str]) -> str:
+def and_list(ids: Collection[str]) -> str:
     *first, last = ids
     return f"{', '.join(first)} and {last}" if first else last
 
@@ -140,9 +149,9 @@ def _check_needed(feature_id: str, kept: list[Ticket], gone: set[str]) -> None:
     needs = {ticket_id: on for ticket_id, on in needs.items() if on}
     if not needs:
         return
-    each = "; ".join(f"{ticket_id} depends on {_and(on)}" for ticket_id, on in needs.items())
+    each = "; ".join(f"{ticket_id} depends on {and_list(on)}" for ticket_id, on in needs.items())
     belong = "belongs" if len({i for on in needs.values() for i in on}) == 1 else "belong"
-    raise TicketError(f"{each}, which {belong} to {feature_id}. Change {_and(needs)} first")
+    raise TicketError(f"{each}, which {belong} to {feature_id}. Change {and_list(needs)} first")
 
 
 def check_discardable(project: str, feature_id: str, *, projects_dir: Path) -> Drafts:
@@ -160,15 +169,13 @@ def check_discardable(project: str, feature_id: str, *, projects_dir: Path) -> D
         raise TicketError(APPROVED.format(feature_id))
     if here.invalid:
         files = [f"tickets/{file.file_name}" for file in here.invalid]
-        names = _and([name if name.isprintable() else repr(name) for name in files])
+        names = and_list([name if name.isprintable() else repr(name) for name in files])
         them = "it" if len(files) == 1 else "them"
         raise TicketError(
             f"{names} can't be read and may belong to {feature_id}. Fix or remove {them} first"
         )
-    for path in dict.fromkeys([*(path.parent for path in drafts.paths), *drafts.paths]):
-        if path.is_symlink() or path.is_junction():
-            name = path.relative_to(run_data).as_posix()
-            raise TicketError(f"{name} is a link, which SpoolHQ doesn't follow. Remove it first")
+    if problem := link_problem(run_data, [*drafts.paths, *drafts.writes]):
+        raise TicketError(problem)
     kept = [t for t in here.tickets if not _is_draft_of(t, feature_id)]
     kept += [ticket for ticket in listing.tickets if ticket.approved]
     # A number that an approved ticket has too stays taken.
@@ -186,7 +193,8 @@ def discard_feature(
     projects_dir: Path,
     check: Callable[[], object] = lambda: None,
 ) -> Drafts:
-    """Remove the feature's drafts, all or none, and say which went. ``edited`` are the edited
+    """Remove the feature's drafts and put the UI draft back as it was, all or nothing, and say
+    which went. ``edited`` are the edited
     ones that the user agreed to lose; TicketError when they aren't the present ones, and when
     the feature can't be discarded. ``check`` raises while other work forbids it; it is called
     under the lock."""
@@ -197,7 +205,7 @@ def discard_feature(
         if {*edited} != {*drafts.edited}:
             raise TicketError(CHANGED.format(feature_id))
         try:
-            replace_all({}, drafts.paths)
+            replace_all(drafts.writes, drafts.paths)
         except OSError as exc:
             raise TicketError(f"cannot discard {feature_id}; nothing changed: {exc}") from exc
     return drafts

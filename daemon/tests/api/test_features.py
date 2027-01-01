@@ -1,5 +1,6 @@
 """The routes of a project's features: the same results and refusals as ``spool feature``."""
 
+import json
 import re
 import threading
 from collections.abc import Callable, Iterator
@@ -116,6 +117,21 @@ def test_add_read_edit_and_discard(api: TestClient, library: Path) -> None:  # n
     gone = api.post(f"{F01}/discard", json={"edited": ["T34"]})
     assert (gone.status_code, gone.json()) == (200, {"tickets": ["T34"], "edited": ["T34"]})
     assert snapshot(library) == before
+
+
+def test_an_edited_ui_spec_is_named_and_agreed_to(api: TestClient, library: Path) -> None:  # noqa: F811
+    api.post(URL, json=NEW)
+    (library / ".spoolhq").mkdir(exist_ok=True)
+    (library / "UI.md").write_bytes(b"Mine.\n")
+    record = {"draft": "x", "feature": {"feature": "F01", "commit": None, "present": "x"}}
+    (library / ".spoolhq/ui-spec.json").write_text(json.dumps(record), encoding="utf-8")
+    assert api.get(F01).json()["edited"] == ["UI.md"]
+    refused = api.post(f"{F01}/discard", json={"edited": []})
+    assert message(refused) == "The drafts of F01 changed. Look at them again"
+    assert (library / "UI.md").read_bytes() == b"Mine.\n"
+    gone = api.post(f"{F01}/discard", json={"edited": ["UI.md"]})
+    assert gone.json() == {"tickets": [], "edited": ["UI.md"]}
+    assert not (library / "UI.md").exists()
 
 
 def test_an_edit_needs_the_present_etag(api: TestClient, library: Path) -> None:  # noqa: F811

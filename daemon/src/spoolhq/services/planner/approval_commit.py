@@ -14,6 +14,7 @@ from pathlib import Path
 from spoolhq.services.git import GitError, branch_sha
 from spoolhq.services.planner.model import PlannerError
 from spoolhq.services.planner.store import WaitingStack
+from spoolhq.services.planner.ui_before import drop_kept
 from spoolhq.services.planner.ui_commit import (
     UiCheck,
     commit_new_images,
@@ -144,4 +145,6 @@ def _clean_up(settings: Project, workspace: Path, *, ui: bool) -> list[str]:
         logger.warning(
             "approved, but not cleaned up", extra={"project": settings.name, "error": str(exc)}
         )
+    if ids:  # without them nothing was approved
+        drop_kept(workspace)
     return ids

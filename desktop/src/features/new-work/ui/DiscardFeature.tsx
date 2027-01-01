@@ -9,6 +9,9 @@ import {
 import { useTickets } from "@/entities/ticket";
 import { ConfirmDialog } from "@/shared/ui";
 
+/** How the daemon names an edited UI spec beside the tickets' ids. */
+const UI_DRAFT = "UI.md";
+
 /** Asks before a feature's brief and drafts go, naming each. When they changed meanwhile, the
  * daemon refuses and the new list is asked about. */
 export function DiscardFeature({
@@ -36,8 +39,10 @@ export function DiscardFeature({
     onClose();
   };
   const feature = query.data?.feature;
-  const titleOf = (ticket: string) =>
-    tickets.find((t) => t.id === ticket)?.meta.title ?? "";
+  const titleOf = (draft: string) =>
+    draft === UI_DRAFT
+      ? "The UI spec"
+      : (tickets.find((t) => t.id === draft)?.meta.title ?? "");
   const edited = feature?.edited ?? [];
   const others = (feature?.tickets ?? []).filter((t) => !edited.includes(t));
   return (

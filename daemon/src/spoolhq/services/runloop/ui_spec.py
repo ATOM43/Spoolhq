@@ -22,7 +22,14 @@ from typing import Any
 from spoolhq.services.agents import AgentRunner, Outcome
 from spoolhq.services.agents.runner import EventCallback, RawCallback
 from spoolhq.services.context import ContextError, template_text
-from spoolhq.services.planner import PlannerError, feature_task, load_existing, read_spec
+from spoolhq.services.planner import (
+    PlannerError,
+    check_no_links,
+    feature_task,
+    keep_aside,
+    load_existing,
+    read_spec,
+)
 from spoolhq.services.planner.planner import PROMPTS_DIR
 from spoolhq.services.planner.prompt import (
     UI_CHANGES_TEMPLATE,
@@ -67,13 +74,16 @@ from spoolhq.services.projects import (
     NO_TEST_COMMAND,
     Project,
     ProjectError,
+    plan_in,
     run_data_dir,
 )
 from spoolhq.services.projects import (
     template_description as stored_description,
 )
 from spoolhq.services.projects.yaml_io import write_atomic
+from spoolhq.services.scheduler import SchedulerError, ticket_files_lock
 from spoolhq.services.stack import PlannedStack
+from spoolhq.services.tickets import Brief, TicketError, check_same_brief
 from spoolhq.services.uispec import check_references, check_sources, parse_ui_spec
 
 
@@ -158,9 +168,12 @@ def _write(
     found: References,
     routes: Sequence[str],
     work: UiWork | None,
+    brief: Brief | None,
 ) -> None:
     """The record first, then the draft, each in one rename. A crash between them leaves
-    the old draft, which ``replaces`` still recognises as SpoolHQ's own."""
+    the old draft, which ``replaces`` still recognises as SpoolHQ's own. For a feature, with
+    its ``brief``, both are kept aside before that; nothing is written when it was discarded
+    meanwhile."""
     record = {
         "draft": _sha256(text.encode("utf-8")),
         "replaces": _sha256(before) if before else None,
@@ -178,10 +191,14 @@ def _write(
         record["feature"] = work.record()
     target = workspace / RECORD_FILE
     try:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        write_atomic(target, json.dumps(record, indent=2, ensure_ascii=False) + "\n")
-        write_atomic(workspace / UI_SPEC_FILE, text)
-    except OSError as exc:
+        with ticket_files_lock(workspace):
+            if brief is not None:
+                check_same_brief(plan_in(workspace), brief)
+                keep_aside(workspace, brief.id)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            write_atomic(target, json.dumps(record, indent=2, ensure_ascii=False) + "\n")
+            write_atomic(workspace / UI_SPEC_FILE, text)
+    except (OSError, ProjectError, SchedulerError, TicketError) as exc:
         raise PlannerError(f"cannot write {UI_SPEC_FILE}: {exc}") from exc
 
 
@@ -343,6 +360,8 @@ def ensure_ui_spec(
         step = use(before, recorded)
         if step.error is None:
             return dataclasses.replace(step, reused="unchanged, reused")
+    if feature:
+        check_no_links(workspace)
     report(f"design run started, reference images: {len(found.images)}")
     common: dict[str, Any] = {
         "home": home,
@@ -394,7 +413,9 @@ def ensure_ui_spec(
         work = result.work or fresh
         spec = parse_ui_spec(text, reachable=own_ids(work)).spec
         missing = route_problems(settings, own_part(spec, work), files) if spec else []
-        _write(workspace, result, text, now, inputs, found, [p.message for p in missing], work)
+        routes = [p.message for p in missing]
+        brief = planned.brief if planned else None
+        _write(workspace, result, text, now, inputs, found, routes, work, brief)
         step = use(text.encode("utf-8"), work, result, *result.notes)
     report(f"design run finished: {step.summary or step.error}")
     return step

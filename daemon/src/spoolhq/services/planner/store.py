@@ -27,6 +27,7 @@ from spoolhq.services.planner.checks import GATE, check_problems, marker
 from spoolhq.services.planner.criteria import NO_INTERFACE, unanchored
 from spoolhq.services.planner.model import PlannedTicket, PlannerError, PlanNotes
 from spoolhq.services.planner.setup import setup_problems
+from spoolhq.services.planner.ui_before import drop_kept
 from spoolhq.services.planner.ui_present import UiWork
 from spoolhq.services.projects import Project, plan_in, run_data_dir
 from spoolhq.services.projects.yaml_io import dump, to_node
@@ -51,7 +52,7 @@ from spoolhq.services.tickets import (
     Ticket,
     TicketError,
     TicketListing,
-    find_brief,
+    check_same_brief,
     list_tickets,
     project_run_data,
     replace_all,
@@ -349,9 +350,7 @@ def _write_plan(
     listing = list_tickets(project, projects_dir=projects_dir)
     existing = _split(project, listing, projects_dir, brief.id if brief else None)
     if brief is not None:
-        # It may have been discarded meanwhile, and its number may be another feature's by now.
-        if find_brief(plan_in(workspace), brief.id).file_name != brief.file_name:
-            raise TicketError(f"{brief.id} was discarded, and is another feature now")
+        check_same_brief(plan_in(workspace), brief)
     # An invalid file is the user's, and its number is as taken as a valid one's.
     broken = [m["prefix"] for t in listing.invalid if (m := FILE_NAME_RE.fullmatch(t.file_name))]
     new = [name.split("-", 1)[0] for name in drafts]
@@ -391,6 +390,8 @@ def _write_plan(
     writes = {place(name): text for name, text in files.items()}
     writes[workspace / PLAN_FILE] = json.dumps(record, indent=2) + "\n"
     replace_all(writes, [place(ticket.file_name) for ticket in gone])
+    if brief is None:
+        drop_kept(workspace)
     return Written(
         ids=tuple(sorted(ids, key=id_key)),
         deleted=tuple(ticket.id for ticket in gone if ticket.id not in ids),

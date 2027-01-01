@@ -418,3 +418,64 @@ describe("New work on the page", () => {
     expect(link !== null).toBe(offered);
   });
 });
+
+it("shows the UI spec as it was once the feature is discarded", async () => {
+  detail = project({ total: 1, draft: 1 });
+  tickets = [ticket("T03", "draft")];
+  plan = {
+    ...NO_PLAN,
+    state: "draft",
+    ticket_count: 1,
+    feature: "F01",
+  };
+  let text = "The fines of F01";
+  const before = GET.getMockImplementation() as Handler;
+  GET.mockImplementation((path, init) => {
+    switch (path) {
+      case "/api/projects/{name}/plan/ui-spec/text":
+        return Promise.resolve({
+          data: { content: text, read_only: null },
+          response: new Response(null, { headers: { ETag: `"${text}"` } }),
+        });
+      case "/api/projects/{name}/plan/ui-spec":
+        return ok({ problems: [] });
+      case "/api/projects/{name}/features/{feature_id}":
+        return ok({
+          id: "F01",
+          title: "Fines",
+          tickets: ["T03"],
+          edited: ["UI.md"],
+          errors: [],
+          discard_blocked: null,
+        });
+    }
+    return before(path, init);
+  });
+  POST.mockImplementation(() => {
+    text = "What was there";
+    return ok({ tickets: ["T03"], edited: ["UI.md"] });
+  });
+  show("spec");
+  await userEvent.click(await screen.findByRole("button", { name: "UI" }));
+  expect(await screen.findByDisplayValue("The fines of F01")).toBeVisible();
+
+  await userEvent.click(screen.getByRole("tab", { name: /^Tickets/ }));
+  const list = await tabPanel("Tickets");
+  await userEvent.click(await list.findByRole("button", { name: "Discard" }));
+  const dialog = within(
+    await screen.findByRole("dialog", { name: "Discard F01?" }),
+  );
+  expect(
+    await dialog.findByRole("list", { name: "Edited drafts" }),
+  ).toHaveTextContent("UI.mdThe UI spec");
+  await waitFor(() => {
+    expect(dialog.getByRole("button", { name: "Discard F01" })).toBeEnabled();
+  });
+  await userEvent.click(dialog.getByRole("button", { name: "Discard F01" }));
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  await userEvent.click(screen.getByRole("tab", { name: "Spec" }));
+  expect(await screen.findByDisplayValue("What was there")).toBeVisible();
+});

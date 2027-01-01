@@ -32,6 +32,7 @@ from spoolhq.services.planner.describe import (
 from spoolhq.services.planner.discarding import (
     Drafts,
     FeatureDetail,
+    and_list,
     check_discardable,
     discard_feature,
     feature_detail,
@@ -90,6 +91,7 @@ from spoolhq.services.planner.store import (
     waiting_stack,
     write_plan,
 )
+from spoolhq.services.planner.ui_before import check_no_links, keep_aside
 from spoolhq.services.planner.ui_claims import UI_SPEC_FILE
 from spoolhq.services.planner.ui_commit import UiCommit, check_ui
 from spoolhq.services.planner.ui_images import (
@@ -124,6 +126,7 @@ from spoolhq.services.planner.validate import CheckedPlan, check_plan, next_id, 
 __all__ = [
     "Drafts",
     "FeatureDetail",
+    "and_list",
     "check_discardable",
     "check_editable",
     "discard_feature",
@@ -138,6 +141,8 @@ __all__ = [
     "is_first_plan",
     "list_features",
     "UI_SPEC_FILE",
+    "check_no_links",
+    "keep_aside",
     "UiCommit",
     "ImageAbout",
     "UiImageError",

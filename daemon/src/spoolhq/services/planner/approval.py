@@ -14,6 +14,7 @@ from spoolhq.services.planner.criteria import ticket_unanchored
 from spoolhq.services.planner.features import brief_problems
 from spoolhq.services.planner.model import PlanInvalid, PlannerError
 from spoolhq.services.planner.store import plan_problems, waiting_stack
+from spoolhq.services.planner.ui_before import drop_kept
 from spoolhq.services.planner.ui_commit import COMMITTED, check_ui, commit_ui
 from spoolhq.services.projects import Project, ProjectError, load_project, run_data_dir
 from spoolhq.services.scheduler import (
@@ -119,6 +120,7 @@ def _approve(
             names = ", ".join(source_name(ticket.file_name) for ticket in drafts)
             text = f"cannot approve; nothing changed ({names}): {exc}"
         raise PlannerError(f"{text}. {COMMITTED}" if ui.spec else text) from exc
+    drop_kept(workspace)
     if waiting is not None:
         try:
             (workspace / STACK_FILE).unlink(missing_ok=True)

@@ -166,7 +166,7 @@ def test_discard_asks_first(library: Path, monkeypatch: pytest.MonkeyPatch) -> N
     one = f"{question} 1 was edited by you: T34. [y/N]: "
     assert spool("discard", "demo", "F01", text="n\n").output.startswith(one)
     edit_by_hand(library, "T36")
-    two = f"{question} 2 were edited by you: T34, T36. [y/N]: "
+    two = f"{question} 2 were edited by you: T34 and T36. [y/N]: "
     assert spool("discard", "demo", "F01", text="\n").output.startswith(two)
     assert snapshot(library).keys() == before.keys()
     result = spool("discard", "demo", "F01", text="y\n")
@@ -196,6 +196,36 @@ def test_discard_without_a_terminal_needs_yes(library: Path) -> None:  # noqa: F
     result = spool("discard", "demo", "F01", "--yes")
     assert (result.exit_code, result.output) == (0, "discarded F01, T34, T35, T36\n")
     assert spool("list", "demo").output == "no features\n"
+
+
+def test_discard_names_an_edited_ui_spec(
+    library: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(feature, "_at_a_terminal", lambda: True)
+    spool("add", "demo", "--title", "Fines", text="x")
+    drafts(library)
+    for path in [library / ".spoolhq/plan.json", *(library / "tickets").glob("T3*.md")]:
+        text = path.read_text(encoding="utf-8").replace("F01", "F02")
+        path.write_text(text, encoding="utf-8", newline="\n")
+    plan_file = library / ".spoolhq/plan.json"
+    record = json.loads(plan_file.read_text(encoding="utf-8"))
+    for ticket_id in record["tickets"]:
+        data = (library / f"tickets/{ticket_id}-old.md").read_bytes()
+        record["tickets"][ticket_id] = hashlib.sha256(data).hexdigest()
+    plan_file.write_text(json.dumps(record), encoding="utf-8")
+    edit_by_hand(library, "T34")
+    (library / "UI.md").write_bytes(b"Mine.\n")
+    ui = {"draft": "x", "feature": {"feature": "F02", "commit": None, "present": "x"}}
+    (library / ".spoolhq/ui-spec.json").write_text(json.dumps(ui), encoding="utf-8")
+    asked = (
+        "Discard F02 · Loan reminders and its 3 drafts? "
+        "2 were edited by you: T34 and UI.md. [y/N]: "
+    )
+    result = spool("discard", "demo", "F02", text="y\n")
+    assert result.output.startswith(asked)
+    assert result.output.endswith("discarded F02, T34, T35, T36, UI.md\n")
+    assert not (library / "UI.md").exists()
 
 
 def test_a_brief_that_is_gone(library: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811

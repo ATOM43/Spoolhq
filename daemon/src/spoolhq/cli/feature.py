@@ -17,6 +17,7 @@ from spoolhq.services.planner import (
     FeatureDetail,
     PlannerError,
     add_feature,
+    and_list,
     check_discardable,
     discard_feature,
     edit_feature,
@@ -173,7 +174,7 @@ def _question(found: FeatureDetail) -> str:
     question = f"Discard {found.id}{title}{what}?"
     if edited:
         were = "was" if len(edited) == 1 else "were"
-        question += f" {len(edited)} {were} edited by you: {', '.join(edited)}."
+        question += f" {len(edited)} {were} edited by you: {and_list(edited)}."
     return question
 
 
@@ -183,7 +184,8 @@ def discard_command(
     feature: IdArg,
     yes: Annotated[bool, typer.Option("--yes", help="Don't ask.")] = False,
 ) -> None:
-    """Remove a feature that isn't approved: its brief and all its drafts, edited ones too."""
+    """Remove a feature that isn't approved: its brief and all its drafts, edited ones too. The
+    UI draft is then as it was before the feature."""
     projects_dir = settings().projects_dir
     try:
         check_discardable(project, feature, projects_dir=projects_dir)
@@ -196,4 +198,5 @@ def discard_command(
         gone = discard_feature(project, feature, found.drafts.edited, projects_dir=projects_dir)
     except ERRORS as exc:
         _failed(exc)
-    typer.echo(f"discarded {', '.join([feature, *gone.tickets])}")
+    other = [name for name in gone.edited if name not in gone.tickets]  # an edited UI.md
+    typer.echo(f"discarded {', '.join([feature, *gone.tickets, *other])}")

@@ -1601,7 +1601,7 @@ describe("Tickets tab", () => {
       expect(POST).toHaveBeenCalledWith(...planned("F02"));
     });
 
-    it.each([[[]], [["T04"]], [["T03", "T04"]]])(
+    it.each([[[]], [["T04"]], [["T03", "T04"]], [["T04", "UI.md"]]])(
       "asks before it discards, with %j edited",
       async (edited: string[]) => {
         featureDraft();
@@ -1624,7 +1624,9 @@ describe("Tickets tab", () => {
         const changed = dialog.queryByRole("list", { name: "Edited drafts" });
         expect(changed?.children.length ?? 0).toBe(edited.length);
         for (const id of edited) {
-          expect(changed).toHaveTextContent(`Title ${id}`);
+          expect(changed).toHaveTextContent(
+            id === "UI.md" ? "UI.mdThe UI spec" : `${id}Title ${id}`,
+          );
         }
         expect(
           dialog.getByText(/Screenshots stay in the repository/),
