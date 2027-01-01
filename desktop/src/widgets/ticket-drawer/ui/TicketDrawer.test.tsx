@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -425,7 +425,7 @@ describe("primary action by status", () => {
     const onShowRun = vi.fn();
     const { drawer } = show("T02", onShowRun);
     const run = await drawer.findByRole("button", { name: "Run this ticket" });
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(run).toBeEnabled();
     });
     await userEvent.click(run);
@@ -449,7 +449,7 @@ describe("disabled actions say why", () => {
     state.active = why === "a run is going";
     state.ready = why !== "no agent";
     const { drawer } = show(id);
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(drawer.getByRole("button", { name })).toHaveAccessibleDescription(
         reason,
       );
@@ -560,7 +560,7 @@ describe("note to the agent", () => {
     state.active = true;
     state.mode = "ticket";
     const { drawer } = show("T04");
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(drawer.getByRole("button", { name: "Unblock" })).toBeDisabled();
     });
   });
@@ -593,7 +593,7 @@ describe("note to the agent", () => {
     await userEvent.clear(row);
     await userEvent.type(row, "backend/tests/test_items*.py");
     await userEvent.click(drawer.getByRole("button", { name: "Save" }));
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(PUT).toHaveBeenCalledTimes(1);
     });
     const init = PUT.mock.calls[0]?.[1] as { body: Ticket };
@@ -839,7 +839,7 @@ describe("editing", () => {
   const edit = async (id: string) => {
     const view = show(id);
     const button = await view.drawer.findByRole("button", { name: "Edit" });
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(view.drawer.getByRole("button", { name: "Edit" })).toBeEnabled();
     });
     await userEvent.click(button);
@@ -857,7 +857,7 @@ describe("editing", () => {
     ["T01", "Done tickets can't be edited"],
   ])("%s is locked: %s", async (id, note) => {
     const { drawer } = show(id);
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(
         drawer.getByRole("button", { name: "Edit" }),
       ).toHaveAccessibleDescription(note);
@@ -979,7 +979,7 @@ describe("editing", () => {
         name: "Reload",
       }),
     );
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(drawer.getByRole("textbox", { name: "Title" })).toHaveValue(
         "Changed outside",
       );
@@ -1049,7 +1049,7 @@ describe("editing", () => {
       </QueryClientProvider>,
     );
     const drawer = within(screen.getByRole("complementary"));
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(drawer.getByRole("button", { name: "Edit" })).toBeEnabled();
     });
     await userEvent.click(drawer.getByRole("button", { name: "Edit" }));

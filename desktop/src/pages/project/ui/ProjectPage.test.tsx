@@ -317,11 +317,7 @@ describe("project panel", () => {
 
     detail = project({ has_spec: false });
     job = creationJob("succeeded", "passed");
-    const spec = await screen.findByRole(
-      "tab",
-      { name: "Spec" },
-      { timeout: 3000 },
-    );
+    const spec = await screen.findByRole("tab", { name: "Spec" });
     expect(spec).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByText("Creating…")).toBeNull();
   });

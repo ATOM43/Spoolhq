@@ -10,6 +10,8 @@ export default mergeConfig(
       include: ["src/**/*.test.{ts,tsx}"],
       setupFiles: ["src/shared/lib/test-setup.ts"],
       restoreMocks: true,
+      // Above the wait in test-setup.ts, so that a missing element is named.
+      testTimeout: 15_000,
       // Reported by `vitest run --coverage` (`just test`); no threshold yet.
       coverage: {
         provider: "v8",

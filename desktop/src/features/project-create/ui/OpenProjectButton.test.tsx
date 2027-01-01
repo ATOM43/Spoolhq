@@ -399,12 +399,9 @@ describe("A new project", () => {
     await openDialog();
     await fill("demo");
     await userEvent.click(create());
-    await waitFor(
-      () => {
-        expect(jobPolls()).toBeGreaterThanOrEqual(2);
-      },
-      { timeout: 2000 },
-    );
+    await waitFor(() => {
+      expect(jobPolls()).toBeGreaterThanOrEqual(2);
+    });
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
     await userEvent.click(
       screen.getByRole("button", { name: "Stop and remove" }),

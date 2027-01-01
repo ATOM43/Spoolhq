@@ -404,12 +404,9 @@ describe("while it works", () => {
     });
     const project = reads(P);
     drafted();
-    await waitFor(
-      async () => {
-        expect(await source()).toHaveValue(TEXT);
-      },
-      { timeout: 3500 },
-    );
+    await waitFor(async () => {
+      expect(await source()).toHaveValue(TEXT);
+    });
     expect(reads(P)).toBeGreaterThan(project);
     expect(document.body).toHaveFocus(); // the other tab keeps the focus
     const after = reads(`${P}/context`);
@@ -785,12 +782,9 @@ describe("the whole way, with the keyboard alone", () => {
 
   it("offers, drafts, saves the correction by itself, and confirms", async () => {
     const user = await draftAndEdit();
-    await waitFor(
-      () => {
-        expect(button("Confirm")).toBeEnabled();
-      },
-      { timeout: 2500 },
-    );
+    await waitFor(() => {
+      expect(button("Confirm")).toBeEnabled();
+    });
     await back(user, "Confirm");
     await user.keyboard("{Enter}");
     await tabTo(user, "Commit and push");
@@ -804,12 +798,9 @@ describe("the whole way, with the keyboard alone", () => {
 
   it("solves a conflict on the way", async () => {
     const user = await draftAndEdit();
-    await waitFor(
-      () => {
-        expect(button("Confirm")).toBeEnabled();
-      },
-      { timeout: 2500 },
-    );
+    await waitFor(() => {
+      expect(button("Confirm")).toBeEnabled();
+    });
     content = "# Another window's";
     version += 1;
     await back(user, "Confirm");

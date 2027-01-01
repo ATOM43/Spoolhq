@@ -46,7 +46,8 @@ export function BriefView({
           <Markdown source={feature.text} htmlAsText />
         </div>
       ) : null}
-      {feature.edit_blocked !== null ? (
+      {/* Without a text the errors above are the reason. */}
+      {feature.edit_blocked !== null && feature.text !== null ? (
         <p className="flex items-center gap-2 text-sm text-ink-muted">
           <Lock aria-hidden className="size-4 shrink-0" />
           {feature.edit_blocked}

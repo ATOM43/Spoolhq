@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
@@ -421,7 +421,7 @@ describe("ticket drawer", () => {
     expect(document.querySelector("script")).toBeNull();
 
     const done = aside.getByRole("region", { name: "Done when" });
-    const items = await vi.waitFor(() => {
+    const items = await waitFor(() => {
       const found = [...done.querySelectorAll("li")].map((li) =>
         li.getAttribute("data-review"),
       );
@@ -611,7 +611,7 @@ describe("ticket drawer", () => {
           ui_shell: false,
         },
       });
-      await vi.waitFor(() => {
+      await waitFor(() => {
         expect(router.state.location.search).toBe("?tab=tickets&ticket=T06");
       });
       const aside = within(
@@ -679,7 +679,7 @@ describe("ticket drawer", () => {
       await userEvent.type(form.getByRole("textbox", { name: "Title" }), "X");
       await userEvent.click(form.getByRole("button", { name: "Save" }));
       const field = form.getByRole("textbox", { name: "Done when" });
-      await vi.waitFor(() => {
+      await waitFor(() => {
         expect(field).toHaveAccessibleDescription(
           /“Done when” needs at least one checklist item/,
         );

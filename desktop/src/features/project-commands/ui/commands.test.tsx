@@ -54,7 +54,12 @@ beforeEach(() => {
 });
 
 const SETTINGS = {
-  commands: { install: "just install", test: "just test", smoke: "just smoke" },
+  commands: {
+    install: "just install",
+    test: "just test",
+    smoke: "just smoke",
+    lock: "just lock",
+  },
 };
 
 function Section({ error = null }: { error?: string | null }) {
@@ -129,11 +134,7 @@ describe("the Commands section", () => {
     expect(button("Check install")).toHaveAccessibleDescription(
       "A check is running",
     );
-    expect(
-      await screen.findByText("Failed on the last commit", undefined, {
-        timeout: 3_000,
-      }),
-    ).toBeVisible();
+    expect(await screen.findByText("Failed on the last commit")).toBeVisible();
     expect(screen.getByText("Passed on the last commit")).toBeVisible();
     await userEvent.click(screen.getByText("Output of test"));
     expect(screen.getByText("<b>1 failed</b>")).toBeVisible();
@@ -145,15 +146,17 @@ describe("the Commands section", () => {
   it("says which ticket sets a command up, and lets it be changed", async () => {
     project.waiting_commands = { ticket: "T12", commands: ["test", "lock"] };
     show(<Section />);
-    // Under the field, and as the button's reason.
-    expect(await screen.findAllByText("T12 sets this up")).toHaveLength(2);
+    // Under the field, as the button's reason, and under `lock`, which is only read here.
+    expect(await screen.findAllByText("T12 sets this up")).toHaveLength(3);
+    expect(screen.getByText("just lock")).toHaveTextContent("T12 sets this up");
+    expect(screen.getByText("just smoke")).not.toHaveTextContent("T12");
     expect(button("Check test")).toHaveAccessibleDescription(
       "T12 sets this up",
     );
     expect(button("Check install")).toBeEnabled();
     await userEvent.clear(screen.getByLabelText("Test"));
     await userEvent.type(screen.getByLabelText("Test"), "make test");
-    expect(screen.queryAllByText("T12 sets this up")).toEqual([]);
+    expect(screen.getAllByText("T12 sets this up")).toHaveLength(1);
     expect(button("Check test")).toBeEnabled();
   });
 
@@ -217,11 +220,8 @@ describe("the bar for commands that fail", () => {
     await userEvent.click(button("Checking… Stop"));
     expect(POST).toHaveBeenCalledWith(`${URL}/cancel`, expect.anything());
     check = { state: "done", commands: {}, results: [], message: null };
-    await waitFor(
-      () => {
-        expect(screen.queryByRole("region")).toBeNull(); // the project was read again
-      },
-      { timeout: 3_000 },
-    );
+    await waitFor(() => {
+      expect(screen.queryByRole("region")).toBeNull(); // the project was read again
+    });
   });
 });

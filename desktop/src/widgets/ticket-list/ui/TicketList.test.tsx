@@ -262,7 +262,7 @@ describe("Tickets tab", () => {
     const row = async (id: string) =>
       within(
         await screen
-          .findByText(`Title ${id}`, {}, { timeout: 2000 })
+          .findByText(`Title ${id}`)
           .then((el) => el.closest("tr") as HTMLElement),
       );
     expect((await row("T01")).getByTitle(/Acceptance cases/).textContent).toBe(

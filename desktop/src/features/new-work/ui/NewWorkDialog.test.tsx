@@ -660,7 +660,7 @@ describe("a saved brief", () => {
       }),
     ];
     await show("F01");
-    expect((await screen.findAllByText("not UTF-8 text"))[0]).toBeVisible();
+    expect(await screen.findByText("not UTF-8 text")).toBeVisible();
   });
 
   it("says when it can't be loaded", async () => {

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TicketAttempt } from "@/entities/ticket";
@@ -90,7 +90,7 @@ describe("AttemptChecks", () => {
       await screen.findByText("Gates: waiting for the result"),
     ).toBeInTheDocument();
     expect(screen.queryByText("Gates: not run")).toBeNull();
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(listener).not.toBeNull();
     });
     gates = () => ok(FAILED);

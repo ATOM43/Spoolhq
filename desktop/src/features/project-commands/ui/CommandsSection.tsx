@@ -65,15 +65,15 @@ export function CommandsSection({
     check.error?.message ??
     (check.data?.state === "failed" ? check.data.message : null);
 
-  /** Another text in the field is the user's own command, which waits for no ticket. */
-  const waitsFor = (gate: Gate) =>
-    waiting?.commands.includes(gate) && form[gate].trim() === `just ${gate}`
+  /** Another text is the user's own command, which waits for no ticket. */
+  const waitsFor = (name: string, command: string) =>
+    waiting?.commands.includes(name) && command.trim() === `just ${name}`
       ? `${waiting.ticket} sets this up`
       : null;
   const reasonFor = (gate: Gate) =>
     form[gate].trim() === ""
       ? "Set the command first"
-      : (waitsFor(gate) ??
+      : (waitsFor(gate, form[gate]) ??
         blocker ??
         (active ? "Wait until the run is finished" : null) ??
         (running || start.isPending ? "A check is running" : null));
@@ -137,8 +137,10 @@ export function CommandsSection({
                 </ReasonButton>
               </div>
             </Field>
-            {waitsFor(gate) ? (
-              <p className="text-sm text-ink-muted">{waitsFor(gate)}</p>
+            {waitsFor(gate, form[gate]) ? (
+              <p className="text-sm text-ink-muted">
+                {waitsFor(gate, form[gate])}
+              </p>
             ) : null}
             <Result check={check.data} gate={gate} command={form[gate]} />
           </div>
@@ -168,7 +170,14 @@ export function CommandsSection({
             {other.map(([name, command]) => (
               <div key={name} className="contents">
                 <dt className="text-ink-muted">{name}</dt>
-                <dd className="min-w-0 font-mono wrap-anywhere">{command}</dd>
+                <dd className="min-w-0 font-mono wrap-anywhere">
+                  {command}
+                  {waitsFor(name, command) ? (
+                    <span className="block font-sans text-ink-muted">
+                      {waitsFor(name, command)}
+                    </span>
+                  ) : null}
+                </dd>
               </div>
             ))}
           </dl>
