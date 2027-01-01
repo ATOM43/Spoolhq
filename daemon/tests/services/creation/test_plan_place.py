@@ -13,6 +13,7 @@ from spoolhq.services.creation.request import HAS_COMMITS, HAS_PLAN, NO_PLAN, PL
 from spoolhq.services.moving import MoveRefused, move_plan
 from spoolhq.services.projects import load_project, open_plan, unconfirmed
 from spoolhq.services.projects.open_move import Place
+from spoolhq.services.projects.stayed import STAYED_FILE, why_stayed
 from spoolhq.services.runs import RunLog
 from tests.conftest import (
     GITHUB_URL,
@@ -239,9 +240,42 @@ def test_whatever_goes_wrong_in_the_last_step_undoes_nothing(
 
     reason = stays(with_plan_step(create, fail)(tmp_path / "new", "empty"), projects_dir)
     assert reason == ("not now" if isinstance(error, MoveRefused) else "Unexpected error")
+    assert why_stayed(projects_dir / "demo") == reason
     with RunLog(projects_dir / "demo", daemon_instance="test") as log:
         move_plan("demo", "repository", projects_dir=projects_dir, run_log=log)
     assert open_plan("demo", projects_dir=projects_dir).place is not None
+    assert not (projects_dir / "demo" / STAYED_FILE).exists()
+
+
+@pytest.mark.parametrize("place", ["repository", "machine"])
+def test_uncommitted_changes_are_kept_as_the_reason(
+    create: Creator, projects_dir: Path, git_repo: Path, place: Place
+) -> None:
+    (git_repo / "mine.txt").write_text("x\n", encoding="utf-8", newline="\n")
+    job = create(git_repo, "existing", plan=place)
+    wanted = place == "repository"
+    if wanted:
+        assert "uncommitted changes" in stays(job, projects_dir)
+    workspace = projects_dir / "demo"
+    assert why_stayed(workspace) == ("the repository had uncommitted changes." if wanted else None)
+    assert "stayed" not in (workspace / "project.yaml").read_text(encoding="utf-8")
+    assert run_git(git_repo, "status", "--porcelain").split() == ["??", "mine.txt"]
+
+
+def test_a_reason_that_cant_be_written_costs_only_the_line(
+    create: Creator, tmp_path: Path, projects_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from spoolhq.services.creation import job as creation_job
+
+    def refuse(project: str) -> None:
+        raise MoveRefused("not now")
+
+    def full(run_data: Path, reason: str) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(creation_job, "keep_stayed", full)
+    assert stays(with_plan_step(create, refuse)(tmp_path / "new", "empty"), projects_dir)
+    assert why_stayed(projects_dir / "demo") is None
 
 
 def test_a_cancel_during_the_last_step_changes_nothing(

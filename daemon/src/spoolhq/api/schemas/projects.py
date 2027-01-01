@@ -128,6 +128,9 @@ class PlanState(BaseModel):
     there again finished it. Null while a move is going on."""
     gone: bool
     """The plan should be in the repository, and the default branch has none."""
+    stayed: str | None = None
+    """Why the plan is only on this machine although the user had chosen the repository;
+    untrusted. Null once it was moved there or the user dismissed it."""
 
 
 class ContextBrief(BaseModel):

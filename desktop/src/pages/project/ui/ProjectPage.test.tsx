@@ -520,6 +520,23 @@ describe("project panel", () => {
     }
   });
 
+  it("says in every tab why the plan stayed on this machine", async () => {
+    detail = project({
+      plan: {
+        place: "machine",
+        open_move: null,
+        gone: false,
+        stayed: "the repository had uncommitted changes.",
+      },
+    });
+    const user = userEvent.setup();
+    showPanel("/p/demo?tab=tickets");
+    const text = /only on this machine: the repository had uncommitted/;
+    expect(await screen.findByText(text)).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
+    expect(screen.getByText(text)).toBeVisible();
+  });
+
   it("offers a copy of a plan that is gone, also in Settings", async () => {
     vi.mocked(api.POST).mockImplementation(() => {
       detail = project();

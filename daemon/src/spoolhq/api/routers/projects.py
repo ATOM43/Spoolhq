@@ -62,6 +62,7 @@ from spoolhq.services.projects import (
 )
 from spoolhq.services.projects.commands_check import failed_checks
 from spoolhq.services.projects.open_move import DamagedMove, Place, read_move
+from spoolhq.services.projects.stayed import forget_stayed, why_stayed
 from spoolhq.services.runloop import RunLoop, RunLoopError, go_on, tags_problem
 from spoolhq.services.runs import (
     RunLogError,
@@ -296,7 +297,8 @@ def _plan_state(name: str, request: Request) -> PlanState:
     except ProjectError:
         pass
     place: Place = "repository" if plan.in_repository else "machine"
-    return PlanState(place=place, open_move=opened, gone=gone)
+    stayed = None if plan.in_repository else why_stayed(folder)
+    return PlanState(place=place, open_move=opened, gone=gone, stayed=stayed)
 
 
 @router.get("/{name}")
@@ -366,6 +368,12 @@ def confirm_commands(name: ProjectName, body: Confirm, request: Request) -> None
     with service_errors():
         confirm(name, plan_in(workspace(request, name)), body.hash)
     go_on(request.app.state.runloop, name)
+
+
+@router.post("/{name}/plan/stayed/dismiss", status_code=status.HTTP_204_NO_CONTENT)
+def dismiss_stayed(name: ProjectName, request: Request) -> None:
+    """Never say again why the plan stayed on this machine."""
+    forget_stayed(workspace(request, name))
 
 
 def _settings_data(name: str, request: Request) -> dict[str, Any]:

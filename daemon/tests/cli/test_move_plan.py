@@ -13,6 +13,7 @@ from spoolhq.cli.client import ApiClient
 from spoolhq.core.config import ensure_home
 from spoolhq.core.daemon_lock import acquire_daemon_lock
 from spoolhq.services.projects import init_project, plan_in
+from spoolhq.services.projects.stayed import STAYED_FILE, keep_stayed
 from tests.conftest import run_git, set_identity
 
 runner = CliRunner()
@@ -27,10 +28,12 @@ def workspace(git_repo: Path, projects_dir: Path) -> Path:
 
 def test_it_asks_first(workspace: Path, git_repo: Path) -> None:
     tip = run_git(git_repo, "rev-parse", "main")
+    keep_stayed(workspace, "the repository had uncommitted changes.")
     result = runner.invoke(app, INTO, input="n\n")
     assert result.exit_code == 1 and "nothing was moved" in result.output
     assert "  .spoolhq/project.yaml\n" in result.output and "If it is public" in result.output
     assert run_git(git_repo, "rev-parse", "main") == tip and not plan_in(workspace).in_repository
+    assert (workspace / STAYED_FILE).exists()
 
     result = runner.invoke(app, INTO, input="y\n")
     assert result.exit_code == 0, result.output
@@ -39,7 +42,7 @@ def test_it_asks_first(workspace: Path, git_repo: Path) -> None:
 
     back = runner.invoke(app, [*INTO[:-1], "machine", "--yes"])
     assert back.exit_code == 0 and "Move the plan?" not in back.output
-    assert not plan_in(workspace).in_repository
+    assert not plan_in(workspace).in_repository and not (workspace / STAYED_FILE).exists()
 
 
 def test_what_it_cannot_do(workspace: Path, git_repo: Path) -> None:

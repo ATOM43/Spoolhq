@@ -39,6 +39,7 @@ from spoolhq.services.projects.confirmed import CHECK_FIRST, confirm_own_change
 from spoolhq.services.projects.cut import cut_settings
 from spoolhq.services.projects.errors import FILE_NAME, PLAN_DIR
 from spoolhq.services.projects.open_move import digest, end_move, read_move, write_move
+from spoolhq.services.projects.stayed import forget_stayed
 from spoolhq.services.projects.yaml_io import write_atomic
 from spoolhq.services.runs import RunLog
 from spoolhq.services.tickets import (
@@ -202,6 +203,7 @@ def _finish(job: Job) -> None:
     move = read_move(job.run_data)
     drop_copies(job.name, job.run_data, move.files if move is not None else {})
     (job.run_data / CHECK_FIRST).unlink(missing_ok=True)
+    forget_stayed(job.run_data)
     end_move(job.run_data)
     if project.git.remote is not None:
         try:  # a tag set above; the next merge or start tries again

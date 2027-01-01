@@ -77,3 +77,18 @@ export function useMovePlan(project: string) {
     },
   });
 }
+
+/** Never say again why the plan stayed on this machine. */
+export function useDismissStayed(project: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      body(
+        api.POST("/api/projects/{name}/plan/stayed/dismiss", {
+          params: { path: { name: project } },
+        }),
+      ),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.project(project) }),
+  });
+}

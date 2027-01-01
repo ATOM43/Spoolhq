@@ -14,6 +14,7 @@ import {
 import { isPlanning, usePlan } from "@/entities/plan";
 import { isRunLive, useCurrentRun, useDropRunEvents } from "@/entities/run";
 import { NewWorkDialog } from "@/features/new-work";
+import { StayedLine } from "@/features/plan-move";
 import { FailingCommands } from "@/features/project-commands";
 import { AgentsProblem, useProjectSettingsRequests } from "@/features/settings";
 import { DaemonError } from "@/shared/api";
@@ -140,6 +141,7 @@ const TAB_LIST =
   "h-auto w-full justify-start gap-6 rounded-none border-b bg-transparent px-6 py-0";
 const TAB =
   "h-10 flex-none rounded-none border-0 border-b-2 border-transparent px-0 data-[state=active]:border-accent data-[state=active]:bg-transparent data-[state=active]:shadow-none";
+const focusBars = () => document.getElementById(BARS_ID)?.focus();
 const TABS: readonly Tab[] = ["spec", "tickets", "run", "settings"];
 /** `?ticket=new`: the drawer on a ticket that isn't saved yet. */
 const NEW_TICKET = "new";
@@ -262,6 +264,11 @@ function Loaded({
           />
         </div>
       </div>
+      <StayedLine
+        project={project.name}
+        plan={project.plan}
+        onGone={focusBars}
+      />
       <div
         id={BARS_ID}
         tabIndex={-1}

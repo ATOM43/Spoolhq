@@ -11,6 +11,15 @@ Opening a repository with uncommitted changes leaves its plan on this machine, a
 
 Done when:
 
-- [ ] The line shows after opening with uncommitted changes and the repository chosen, also after a restart
-- [ ] Moving the plan and dismissing the line each end it for good
-- [ ] `just lint` and `just test` pass locally, and the work is pushed
+- [x] The line shows after opening with uncommitted changes and the repository chosen, also after a restart
+- [x] Moving the plan and dismissing the line each end it for good
+- [x] `just lint` and `just test` pass locally, and the work is pushed
+
+## Progress
+
+`services/projects/stayed.py` keeps the reason in `<workspace>/.spoolhq/plan-stayed.json`. The creation job writes it when its plan step is skipped, so the app and `spool init` both do. `PlanState.stayed` reads it, and it is null while the plan is in the repository. The last step of a move into the repository removes it, before the move counts as finished, so a move that was cut short does it too. `POST /api/projects/{name}/plan/stayed/dismiss` does the same.
+
+- **App:** `StayedLine` in `features/plan-move` stands between the header and the bars, in every tab, and opens the dialog that Settings uses. When it goes, the focus goes on to the bars, where the next Tab continues.
+- **Looked at** in a browser with a scratch daemon, at 1280 and 900 pixels, light and dark, and again after a restart of the daemon.
+
+Decisions 1024 and 1025.

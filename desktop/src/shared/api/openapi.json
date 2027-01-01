@@ -244,6 +244,47 @@
         }
       }
     },
+    "/api/projects/{name}/plan/stayed/dismiss": {
+      "post": {
+        "summary": "Dismiss Stayed",
+        "description": "Never say again why the plan stayed on this machine.",
+        "operationId": "dismiss_stayed_api_projects__name__plan_stayed_dismiss_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{name}/settings": {
       "get": {
         "summary": "Get Settings",
@@ -9950,6 +9991,17 @@
           "gone": {
             "type": "boolean",
             "title": "Gone"
+          },
+          "stayed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stayed"
           }
         },
         "type": "object",

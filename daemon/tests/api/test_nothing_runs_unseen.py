@@ -66,6 +66,7 @@ QUIET = {
     f"POST {P}/context/confirm",  # commits the text
     f"POST {P}/delete",
     f"POST {P}/plan/move",  # commits; the daemon's start only finishes it
+    f"POST {P}/plan/stayed/dismiss",
     "POST /api/jobs/{job_id}/cancel",
     "POST /api/jobs/{job_id}/dismiss",
     f"POST {P}/tickets/draft/{{job_id}}/cancel",

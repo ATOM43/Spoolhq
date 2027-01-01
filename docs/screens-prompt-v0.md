@@ -136,6 +136,7 @@ No sidebar in v0. Home is the starting point; a project opens full width with a 
   - Paused by the user: **Resume**, **Cancel**.
   - Paused by a usage limit: "Paused · usage limit · resumes 14:30", **Cancel**. The ticket is not blocked.
   - Nothing runnable: **Run next** disabled with a tooltip giving the reason — "Write a spec first", "Approve the plan first", "T09 is blocked — open it to unblock", "All tickets done".
+- Under the header, as information, when the plan couldn't get into the repository at the start: "The plan is only on this machine: the repository had uncommitted changes." with **Move it into the repository…** and a dismiss button.
 - Row 3: tabs **Spec · Tickets (26) · Run**. The Run tab shows a live dot while a run is active. All tabs are always clickable; content that isn't available yet shows a guiding empty state.
 
 #### Spec tab

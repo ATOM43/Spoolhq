@@ -28,6 +28,7 @@ from spoolhq.services.creation.checks import (
 from spoolhq.services.creation.request import HAS_COMMITS, Checked, CreateProject, Source
 from spoolhq.services.gates import GateStatus
 from spoolhq.services.git import (
+    DirtyRepoError,
     GitError,
     PushResult,
     RemoteError,
@@ -47,6 +48,7 @@ from spoolhq.services.projects import (
     open_repository,
     run_data_dir,
 )
+from spoolhq.services.projects.stayed import keep_stayed
 from spoolhq.services.runs import RunLog, RunLogError
 from spoolhq.services.templates import (
     TemplateError,
@@ -75,6 +77,8 @@ OPTIONAL_COMMANDS = ("format", "format_check", "smoke", "start", "lock")
 EMPTY_COMMIT_MESSAGE = "Initial commit (SpoolHQ)"
 BASELINE_MESSAGE = "Your tests fail before any change: {command}"
 CHECK_STOPPED = "The check was stopped"
+HAD_CHANGES = "the repository had uncommitted changes."
+"""Why the plan stayed, as the project says it later; the job's own message names the files."""
 
 logger = logging.getLogger(__name__)
 
@@ -423,16 +427,23 @@ class Runner:
     def _plan(self) -> bool:
         """The project is complete without this step, so whatever goes wrong undoes nothing."""
         self._keep(can_cancel=False)
+        later = None
         try:
             self.add_plan(self.job.project)
         except MoveRefused as exc:
             why = str(exc)
+            later = HAD_CHANGES if isinstance(exc.__cause__, DirtyRepoError) else None
         except Exception:
             logger.exception("adding the plan failed", extra={"project": self.job.project})
             why = "Unexpected error"
         else:
             return False
         self._set(self._step("plan"), message=why)
+        try:
+            keep_stayed(run_data_dir(self.job.project, self.projects_dir), later or why)
+        except OSError as exc:  # only the line in the project is missing
+            extra = {"project": self.job.project, "error": str(exc)}
+            logger.warning("cannot keep why the plan stayed", extra=extra)
         return True
 
     def _move_plan(self, project: str) -> None:

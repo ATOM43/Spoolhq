@@ -48,6 +48,7 @@ In the workspace, `.spoolhq/` holds run data, not a plan. A plan kept on the mac
 - **"Done" comes from the ticket's git tag or its progress note** in the default branch's history. A ticket file in the repository has no status, so there are no status commits.
 - **Agents can't change `.spoolhq/`.**
 - **One runner per project.** Several people running tickets at once needs claims, which come later.
+- **A plan that couldn't get into the repository** when the project was opened stays on this machine, and the project says so under its header until the plan is moved or the line is dismissed (T172).
 - **"Keep the plan only on this machine"** is possible when a project is opened, for a repository that isn't the user's own, or a public one whose tickets shouldn't be readable by everyone. It has the same files, directly in the workspace folder.
 - Existing projects keep working and move only when the user asks for it.
 

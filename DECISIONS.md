@@ -1027,3 +1027,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 1021 · Why a project can't be set up comes before the other reasons · docs/decisions/desktop.md
 1022 · A test that the setup ticket leaves out is reported although the change didn't cause it · docs/decisions/runloop.md
 1023 · The planner sees the lines that SpoolHQ adds to the setup ticket, word for word · docs/decisions/projects-tickets.md
+1024 · Why a plan stayed is a file of its own in the run data · docs/decisions/projects-tickets.md
+1025 · The reason for uncommitted changes is a fixed sentence · docs/decisions/projects-tickets.md

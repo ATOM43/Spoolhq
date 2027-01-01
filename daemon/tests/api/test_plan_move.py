@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from spoolhq.services.moving import move_plan
 from spoolhq.services.projects import plan_in
 from spoolhq.services.projects.open_move import MOVE_FILE, write_move
+from spoolhq.services.projects.stayed import STAYED_FILE, keep_stayed
 from spoolhq.services.runloop import RunLoopError, planning
 from spoolhq.services.runloop import moving as plan_moves
 from tests.api.test_deletion import app_client, auth, delete, state, stop_agent
@@ -60,6 +61,57 @@ def test_it_asks_moves_and_moves_back(
     assert app_client.post(MOVE, json={"to": "machine"}, headers=auth(token)).status_code == 204
     assert app_client.get(f"{URL}/tickets", headers=auth(token)).json() == before
     assert not state(app_client).runs.held("demo")
+
+
+WHY = "<b>no</b> /a/very/long/path"
+
+
+def stayed(client: TestClient, token: str) -> str | None:
+    plan = client.get(URL, headers=auth(token)).json()["plan"]
+    return None if plan["stayed"] is None else str(plan["stayed"])
+
+
+def test_why_the_plan_stayed_is_said_until_it_moved(
+    app_client: TestClient, token: str, run_project: Path, git_repo: Path
+) -> None:
+    set_identity(git_repo)
+    assert stayed(app_client, token) is None  # a project from before
+    keep_stayed(run_project, WHY)
+    assert stayed(app_client, token) == WHY
+    for to in ("repository", "machine"):  # and not again when it comes back
+        app_client.post(MOVE, json={"to": to}, headers=auth(token)).raise_for_status()
+        assert stayed(app_client, token) is None
+
+
+def test_nothing_is_said_while_the_plan_is_in_the_repository(
+    app_client: TestClient, token: str, run_project: Path, git_repo: Path
+) -> None:
+    set_identity(git_repo)
+    app_client.post(MOVE, json=INTO, headers=auth(token)).raise_for_status()
+    keep_stayed(run_project, WHY)
+    assert stayed(app_client, token) is None
+
+
+def test_dismissing_ends_it_for_good(app_client: TestClient, token: str, run_project: Path) -> None:
+    dismiss = f"{URL}/plan/stayed/dismiss"
+    keep_stayed(run_project, WHY)
+    assert app_client.post(dismiss).status_code == 401
+    assert stayed(app_client, token) == WHY
+    for _ in range(2):  # a second window may do it too
+        assert app_client.post(dismiss, headers=auth(token)).status_code == 204
+        assert stayed(app_client, token) is None
+    assert not (run_project / STAYED_FILE).exists()
+    other = "/api/projects/other/plan/stayed/dismiss"
+    assert app_client.post(other, headers=auth(token)).status_code == 404
+
+
+@pytest.mark.parametrize("damage", ["", "not json", "[]", '{"reason": 1}', "\udcff"])
+def test_a_damaged_reason_says_nothing(
+    app_client: TestClient, token: str, run_project: Path, damage: str
+) -> None:
+    keep_stayed(run_project, WHY)
+    (run_project / STAYED_FILE).write_bytes(damage.encode("utf-8", "surrogateescape"))
+    assert stayed(app_client, token) is None
 
 
 @pytest.mark.parametrize(
@@ -130,7 +182,7 @@ def detail(client: TestClient, token: str) -> Any:
 
 
 def where(place: str, open_move: str | None = None, gone: bool = False) -> dict[str, Any]:
-    return {"place": place, "open_move": open_move, "gone": gone}
+    return {"place": place, "open_move": open_move, "gone": gone, "stayed": None}
 
 
 def test_the_project_says_where_its_plan_is(

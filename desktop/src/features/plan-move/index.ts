@@ -2,3 +2,4 @@
 export { useMovePlan } from "./model/api";
 export { MovePlanDialog } from "./ui/MovePlanDialog";
 export { PlanPlaceSection } from "./ui/PlanPlaceSection";
+export { StayedLine } from "./ui/StayedLine";
