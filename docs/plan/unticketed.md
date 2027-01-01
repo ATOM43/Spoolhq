@@ -456,3 +456,7 @@ A follow-up to [T95](T95-the-automatic-block-resolver.md).
 
 - **Result.** "Other systems" run 52940574396 tested `09213b1` (T140, with T158). Windows, Rust, templates and packages are green. The daemon tests had 5 failures on macOS among 5,850, in `test_confirm_and_open.py` and `test_move_plan.py`. No product fault was found.
 - **Cause, tests only.** Since `4d03d52` the tests' `SPOOLHQ_PORT` was one that a socket held without listening. Linux and Windows refuse such a connection; macOS drops it, so every call of the CLI waited for its 5 s timeout and said "did not respond" instead of "not running". The port is now 1, which nothing uses and every system refuses. Only macOS can show that, in the next night.
+
+## The night of T141 on macOS and Windows (2027-01-01)
+
+- **Result.** "Other systems" run 53122059727 tested `e7851a7` (T141, with T160, T162 and T163): macOS and Windows are green, daemon tests, Rust, templates and packages. The port fix after T140 holds, which only macOS could show.
