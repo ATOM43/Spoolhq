@@ -523,10 +523,10 @@ A project that was there before SpoolHQ has code but no spec. `describe_project(
 
 - A path has to be a file or folder in that commit. Links, submodules, `.spoolhq/`, absolute paths and `..` never are. Any other path is dropped from its entry.
 - A feature needs a file or folder with code in it. `.md`, `.rst` and `.txt` files and everything under `docs/` are documentation. A feature with nothing else moves to `unconfirmed`.
-- Each text becomes one line of plain text with a limit (a feature's is 500 characters), without closing tags, links and block markers. Known secrets are redacted.
+- Each text becomes one line of plain text with a limit (a feature's is 500 characters in the text; the answer's own is kept up to 4,000), without closing tags, links and block markers. Known secrets are redacted.
 - When the shape can't be read or no feature is left, there is one retry with the reason, then "The description couldn't be read".
 
-**The text** is written by `description_text`: the summary, `## Features`, `## How it is built`, `## Data`, `## Other services` and `## Commands`, whose commands come from the project's settings. Empty parts are left out. It has at most 16,000 characters: first the features' texts get shorter, then the structure goes, then the last features, and a note says how many.
+**The text** is written by `description_text`: the summary, `## Features`, `## How it is built`, `## Data`, `## Other services` and `## Commands`, whose commands come from the project's settings. Empty parts are left out. It has at most 16,000 characters: first the features' texts get shorter, then the structure goes, then the last features, and a note says how many. The prompt asks for less than 9,000 characters for all features together, so that this is rare. `describe.json` keeps the full text of each feature that was shortened or left out, redacted like the text, until the text is confirmed; the app and `spool context show` list them.
 
 **The job** (`services/runloop/describing.py`, `DescribeJobs`) is recorded as a run of kind `describe`. It puts the text into the draft of `CONTEXT.md` on this machine, unless the user wrote there meanwhile. After a failure or cancel the text is as it was. `.spoolhq/describe.json` in the workspace marks it, with the commit and what couldn't be confirmed.
 
@@ -536,9 +536,11 @@ A draft is offered while there is no confirmed text, in a project without a temp
 
 **No plan is generated from a description**, confirmed or not: it would plan what is already there. [Drafting tickets](#drafting-tickets) works, before and after.
 
+**In the app** the Spec tab has all of it: the offer over an empty text, the steps with Cancel, and a bar for the unconfirmed text with what was shortened, left out or not found in the code. Confirm says first which branch the text is committed to and whether it is pushed. A job that the CLI started shows there too. The run history lists it as "CONTEXT.md from the code".
+
 ```sh
 spool context draft my-app      # shows the steps and waits; Ctrl+C cancels
-spool context show my-app       # the text, its state, and what the code doesn't show
+spool context show my-app       # the text, its state, what was shortened, and what the code doesn't show
 spool context confirm my-app    # says where it is committed, and asks
 ```
 

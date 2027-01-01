@@ -26,6 +26,16 @@ class Claim(BaseModel):
     why: str
 
 
+class FeatureText(BaseModel):
+    """A feature whose text the description has only in part, or not at all. Untrusted."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+    name: str
+    what: str
+    """In full, on one line."""
+
+
 class Mark(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
@@ -35,6 +45,8 @@ class Mark(BaseModel):
     text: str
     """``text_hash`` of what SpoolHQ wrote, to tell whether the user changed it."""
     unconfirmed: list[Claim]
+    shortened: list[FeatureText] = []
+    left_out: list[FeatureText] = []
 
 
 def text_hash(data: bytes) -> str:

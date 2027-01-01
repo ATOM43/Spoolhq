@@ -133,7 +133,7 @@ function Loaded({
   const outcome =
     shown && shown !== last
       ? { status: shown.status, label: attemptOutcome(shown.status) }
-      : { status: run.status, label: runOutcome(run.status) };
+      : { status: run.status, label: runOutcome(run.status, run.kind) };
   const finished = shown?.ended_at ?? run.ended_at;
   const start = shown?.started_at ?? run.started_at;
 

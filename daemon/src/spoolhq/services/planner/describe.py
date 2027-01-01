@@ -32,7 +32,7 @@ from spoolhq.services.planner.asking import Unreadable, ask, read_block
 from spoolhq.services.planner.model import PlannerError, one_line
 from spoolhq.services.planner.planner import PROMPTS_DIR
 from spoolhq.services.planner.prompt import render_describe_prompt
-from spoolhq.services.projects import Claim, Project, plan_files, run_data_dir
+from spoolhq.services.projects import Claim, FeatureText, Project, plan_files, run_data_dir
 
 NO_DESCRIPTION = "The description couldn't be read"
 ONLY_DOCS = "Only documentation shows it, no code"
@@ -40,6 +40,9 @@ NO_FILES = "None of the files it names is in the repository"
 TEXT_MAX = 16_000
 MAX_FEATURES, MAX_FILES, MAX_ENTRIES = 40, 5, 20
 NAME_MAX, WHAT_MAX, LINE_MAX, LONG_MAX = 80, 500, 250, 800
+FULL_MAX = 4_000
+"""Of a feature's text in the answer: ``WHAT_MAX`` of it go into ``CONTEXT.md``, and the user
+gets the rest beside it."""
 _SHORTER = (
     *((WHAT_MAX, files) for files in (MAX_FILES, 3, 2)),
     *((size, 2) for size in (400, 350, 300, 250)),
@@ -107,6 +110,15 @@ class Description:
 
 
 @dataclass(frozen=True)
+class DescriptionText:
+    """``CONTEXT.md``, and what of the features isn't in it, in full."""
+
+    text: str
+    shortened: tuple[FeatureText, ...] = ()
+    left_out: tuple[FeatureText, ...] = ()
+
+
+@dataclass(frozen=True)
 class DescribeResult:
     """What one ``describe_project`` call did; ``error`` is None with a ``description``."""
 
@@ -171,6 +183,7 @@ def plain(text: str, limit: int) -> str:
         line = _LINK.sub(r"\1", _TAG.sub("", line)).strip()
         if block := _BLOCK.match(line):
             line = line[block.end() :]
+    line = redact(line)  # what was taken out could have split a secret
     return line if len(line) <= limit else line[: limit - 1].rstrip() + "…"
 
 
@@ -192,7 +205,7 @@ def parse_description(final_text: str, paths: CommitPaths) -> Description:
         raise Unreadable("summary: must not be empty")
     features, claims = [], []
     for number, item in enumerate(raw.features, start=1):
-        name, what = plain(item.name, NAME_MAX), plain(item.what, WHAT_MAX)
+        name, what = plain(item.name, NAME_MAX), plain(item.what, FULL_MAX)
         if not name or not what:
             raise Unreadable(f"feature {number} needs a name and a text")
         found = dict.fromkeys(p for file in item.files if (p := _known(file, paths)))
@@ -256,19 +269,30 @@ def _render(
     return redact("\n\n".join(parts) + "\n")
 
 
-def description_text(project: str, found: Description, commands: Mapping[str, str]) -> str:
+def description_text(
+    project: str, found: Description, commands: Mapping[str, str]
+) -> DescriptionText:
     """``CONTEXT.md``, at most ``TEXT_MAX`` characters. When it doesn't fit, the features' texts
     get shorter, then the structure goes, then the last features."""
+    every = found.features
     for what_max, max_files in _SHORTER:
         text = _render(project, found, commands, what_max, max_files)
         if len(text) <= TEXT_MAX:
-            return text
-    found = replace(found, structure=())
-    while len(text := _render(project, found, commands, what_max, max_files)) > TEXT_MAX:
-        if len(found.features) == 1:  # only the user's own commands can be that long
-            return text[: TEXT_MAX - 1].rstrip() + "\n"
-        found = replace(found, features=found.features[:-1])
-    return text
+            break
+    else:
+        found = replace(found, structure=())
+        while len(text := _render(project, found, commands, what_max, max_files)) > TEXT_MAX:
+            if len(found.features) == 1:  # only the user's own commands can be that long
+                text = text[: TEXT_MAX - 1].rstrip() + "\n"
+                break
+            found = replace(found, features=found.features[:-1])
+    full = [FeatureText(name=feature.name, what=feature.what) for feature in every]
+    there = len(found.features)
+    return DescriptionText(
+        text=text,
+        shortened=tuple(f for f in full[:there] if len(f.what) > what_max),
+        left_out=tuple(full[there:]),
+    )
 
 
 def describe_project(

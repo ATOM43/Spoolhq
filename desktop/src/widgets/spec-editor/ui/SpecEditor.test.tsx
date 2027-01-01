@@ -69,6 +69,15 @@ function conflict(content: string, etag: string) {
   });
 }
 
+const NOTHING_TO_CONFIRM = {
+  state: "confirmed",
+  offered: false,
+  unconfirmed: [],
+  shortened: [],
+  left_out: [],
+  job: null,
+};
+
 const PLAN_RUN: NonNullable<Plan["run"]> = {
   id: 2,
   attempt: 1,
@@ -117,9 +126,11 @@ describe("Spec tab", () => {
                 },
                 "",
               )
-            : path === "/api/projects/{name}"
-              ? withEtag({ ...PROJECT, agents_problem: agentsProblem }, "")
-              : withEtag({ content: disk }, '"e1"'),
+            : path === "/api/projects/{name}/context"
+              ? withEtag(NOTHING_TO_CONFIRM, "")
+              : path === "/api/projects/{name}"
+                ? withEtag({ ...PROJECT, agents_problem: agentsProblem }, "")
+                : withEtag({ content: disk }, '"e1"'),
     );
     PUT.mockImplementation(() => withEtag({}, '"e2"'));
     POST.mockImplementation(() => withEtag({ run_id: 1 }, ""));

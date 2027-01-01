@@ -16,11 +16,14 @@ const PARTS = [
 /** V2 · Spec tab: the task (CONTEXT.md), or the UI's images and spec (UI.md). */
 export function SpecTab({
   project,
+  active = true,
   part,
   onPart,
   onViewPlan,
 }: {
   project: ProjectDetail;
+  /** The Spec tab is open; it stays mounted behind the others. */
+  active?: boolean;
   part: SpecPart;
   onPart: (part: SpecPart) => void;
   /** Planning… View: go to the Tickets tab. */
@@ -60,7 +63,11 @@ export function SpecTab({
           part !== "task" && "hidden",
         )}
       >
-        <SpecEditor project={project} onViewPlan={onViewPlan} />
+        <SpecEditor
+          project={project}
+          active={active && part === "task"}
+          onViewPlan={onViewPlan}
+        />
       </div>
       {opened ? (
         <div

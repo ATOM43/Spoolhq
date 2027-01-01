@@ -15,7 +15,7 @@ from spoolhq.services.projects.context_state import DESCRIBED
 from spoolhq.services.runloop import Agents
 from tests.conftest import AGENT_FIXTURES, commit_file
 from tests.repo_plan import confirm_now, make_repo_project
-from tests.services.runloop.test_describing import TOLD, said
+from tests.services.runloop.test_describing import ANSWER, FEATURE, TOLD, said
 
 BASE = "/api/projects/demo"
 
@@ -73,6 +73,8 @@ def test_draft_edit_and_confirm(api: TestClient) -> None:
         False,
     )
     assert view["unconfirmed"] == [{"claim": "It says goodbye", "source": None, "why": "No code"}]
+    assert (view["shortened"], view["left_out"]) == ([], [])
+    assert (view["planner_backend"], view["planner_model"]) == ("claude-code-cli", None)
     assert brief(api) == ({"state": "unconfirmed", "offered": True, "described": True}, False)
     spec = api.get(f"{BASE}/spec")
     assert TOLD in spec.json()["content"] and spec.headers["etag"] == view["etag"]
@@ -95,6 +97,17 @@ def test_draft_edit_and_confirm(api: TestClient) -> None:
     assert plan.status_code == 409 and plan.json()["error"]["message"] == DESCRIBED
     drafted = api.post(f"{BASE}/tickets/draft", json={"request": "add an export"})
     assert drafted.status_code == 202, drafted.text  # "Describe it" works
+
+
+def test_what_was_shortened(api: TestClient, planner: FakeRunner, tmp_path: Path) -> None:
+    what = f"First {'a' * 300}. Second {'b' * 300}."
+    answer = {**ANSWER, "features": [{**FEATURE, "what": what}]}
+    planner.transcripts = (said(tmp_path / "long.jsonl", answer),)
+    api.post(f"{BASE}/context/draft", json={})
+    view = finished(api)
+    assert view["shortened"] == [{"name": "Greet", "what": what}] and view["left_out"] == []
+    done = api.post(f"{BASE}/context/confirm", json={"etag": view["etag"]}).json()
+    assert (done["shortened"], done["left_out"]) == ([], [])
 
 
 def test_cancel_and_confirm_while_it_runs(api: TestClient, planner: FakeRunner) -> None:

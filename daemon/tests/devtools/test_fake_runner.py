@@ -21,6 +21,7 @@ from spoolhq.services.notes import parse_run_note
 from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runloop import DiffReport, GatesReport, ReviewReport
 from spoolhq.services.runloop.dependencies import is_pinned, manifest_specs
+from tests.conftest import commit_file
 
 ClientFactory = Callable[[str], TestClient]
 
@@ -239,6 +240,7 @@ def test_every_scenario_has_its_transcripts() -> None:
         "ui-spec",
         "stack",
         "new-stack",
+        "long-description",
     ]
     for implementer, reviewer in SCENARIOS.values():
         for name in (*implementer, *reviewer, *PLANNER):
@@ -335,3 +337,22 @@ def test_new_stack_plans_a_project_that_its_setup_transcript_fits(
     specs = manifest_specs("pyproject.toml", written["pyproject.toml"])
     assert set(specs) == {"pytest", "ruff"}
     assert all(is_pinned("pyproject.toml", spec) for spec in specs.values())
+
+
+@pytest.mark.parametrize("scenario", ["happy", "ui-spec", "long-description"])
+def test_it_describes_a_project(dev_client: ClientFactory, token: str, scenario: str) -> None:
+    client = dev_client(scenario)
+    base = "/api/projects/demo/context"
+    repo = load_project("demo", projects_dir=load_settings().projects_dir).repo_path
+    (repo / "src").mkdir()
+    commit_file(repo, "src/app.py", "x = 1\n", "code")
+    started = client.post(f"{base}/draft", json={}, headers=auth(token))
+    assert started.status_code == 202, started.text
+    for _ in range(600):
+        view = client.get(base, headers=auth(token)).json()
+        if view["job"]["state"] != "running":
+            break
+        time.sleep(0.02)
+    assert (view["job"]["state"], view["job"]["error"]) == ("succeeded", None)
+    assert view["state"] == "unconfirmed" and len(view["unconfirmed"]) >= 1
+    assert len(view["shortened"]) == (40 if scenario == "long-description" else 0)

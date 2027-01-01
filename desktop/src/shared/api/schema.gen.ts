@@ -1907,10 +1907,18 @@ export interface components {
             commit: string | null;
             /** Unconfirmed */
             unconfirmed: components["schemas"]["ClaimView"][];
+            /** Shortened */
+            shortened: components["schemas"]["FeatureTextView"][];
+            /** Left Out */
+            left_out: components["schemas"]["FeatureTextView"][];
             /** Commits To */
             commits_to: string | null;
             /** Pushes */
             pushes: boolean;
+            /** Planner Backend */
+            planner_backend: string;
+            /** Planner Model */
+            planner_model: string | null;
             /** Etag */
             etag: string;
             job: components["schemas"]["DescribeJobView"] | null;
@@ -2095,6 +2103,8 @@ export interface components {
             error: string | null;
             /** Kept */
             kept: boolean;
+            /** Skipped */
+            skipped: ("graphify" | "code_map" | "read")[];
             /** Notes */
             notes: string[];
         };
@@ -2417,6 +2427,16 @@ export interface components {
             command: string;
             /** Exit Code */
             exit_code: number | null;
+        };
+        /**
+         * FeatureTextView
+         * @description A feature that ``CONTEXT.md`` has only in part, or not at all (untrusted).
+         */
+        FeatureTextView: {
+            /** Name */
+            name: string;
+            /** What */
+            what: string;
         };
         /** FolderView */
         FolderView: {
@@ -5794,8 +5814,8 @@ export interface operations {
             query?: {
                 cursor?: string | null;
                 limit?: number;
-                /** @description Only ticket or only plan runs. */
-                kind?: components["schemas"]["RunKind"] | null;
+                /** @description Only these kinds of runs. */
+                kind?: components["schemas"]["RunKind"][] | null;
             };
             header?: never;
             path: {

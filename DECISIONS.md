@@ -969,3 +969,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 963 · Code writes the text of a description, and the model only fills fields · docs/decisions/projects-tickets.md
 964 · A new draft replaces the user's text only with `replace` · docs/decisions/projects-tickets.md
 965 · The app part of T141 is T164 · docs/decisions/projects-tickets.md
+966 · What a shortened description lost is kept in the mark, whole, until it is confirmed · docs/decisions/projects-tickets.md
+967 · The bar doesn't say that no agent sees the user's own text · docs/decisions/projects-tickets.md

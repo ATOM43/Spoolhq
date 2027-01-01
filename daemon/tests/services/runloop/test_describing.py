@@ -123,6 +123,7 @@ def test_a_job_writes_the_draft_and_nothing_in_the_repository(world: World) -> N
     done = jobs.wait("demo", 30)
     assert (done.state, done.error, done.step) == ("succeeded", None, "read")
     assert len(done.notes) == 1  # why there is no code map
+    assert "code_map" in done.skipped and "read" not in done.skipped
     assert world.state() == before and world.text() != was
     text = world.text().decode("utf-8")
     assert TOLD in text and "- test: `" in text  # the command comes from the settings
@@ -205,8 +206,34 @@ def test_the_steps_with_a_code_map(
     assert isinstance(runner, FakeRunner)
     assert jobs.start("demo").step == "graphify"
     assert jobs.wait("demo", 30).notes == []
-    assert steps == ["code_map", "read"]
+    assert steps == ["code_map", "read"] and jobs.wait("demo", 30).skipped == []
     assert "<code_map>\n" in runner.calls[0][0]
+
+
+def test_a_draft_without_a_code_map_skips_its_steps(world: World) -> None:
+    settings = load_project("demo", projects_dir=world.projects_dir)
+    settings.context.code_map_chars = 0
+    save_project(settings, projects_dir=world.projects_dir)
+    jobs = world.jobs()
+    assert jobs.start("demo").step == "read"
+    assert jobs.wait("demo", 30).skipped == ["graphify", "code_map"]
+
+
+def test_what_was_shortened_is_kept_beside_the_draft(world: World) -> None:
+    what = f"First {'a' * 100}. Second {'b' * 300}."
+    features = [{**FEATURE, "name": f"F{n}", "what": what} for n in range(40)]
+    answer = said(world.tmp_path / "long.jsonl", {**ANSWER, "features": features})
+    settings = load_project("demo", projects_dir=world.projects_dir)
+    settings.commands.test = "t" * 12_000
+    save_project(settings, projects_dir=world.projects_dir)
+    jobs = world.jobs(FakeRunner(answer))
+    jobs.start("demo")
+    done = jobs.wait("demo", 30)
+    status = context_status("demo", projects_dir=world.projects_dir)
+    assert [f.name for f in (*status.shortened, *status.left_out)] == [f"F{n}" for n in range(40)]
+    assert {f.what for f in (*status.shortened, *status.left_out)} == {what}
+    count = len(status.left_out)
+    assert count and f"The text is full, so {count} features are left out" in done.notes
 
 
 def test_uncommitted_changes_only_give_a_note(world: World) -> None:

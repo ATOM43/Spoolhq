@@ -4,7 +4,7 @@ import { api, body, queryKeys, type Schemas } from "@/shared/api";
 
 export type RunRow = Schemas["RunRow"];
 
-/** The project's ticket runs, newest first, 50 a page. Under the runs key, so a run
+/** The project's ticket runs and descriptions, newest first, 50 a page. Under the runs key, so a run
  * event refetches the pages already loaded: a run that just ended shows up on top. */
 export function useRunHistory(project: string) {
   return useInfiniteQuery({
@@ -15,7 +15,7 @@ export function useRunHistory(project: string) {
           params: {
             path: { name: project },
             query: {
-              kind: "ticket",
+              kind: ["ticket", "describe"],
               limit: 50,
               ...(pageParam === null ? {} : { cursor: pageParam }),
             },

@@ -111,6 +111,8 @@ export function useAutosave({
   return {
     text,
     state,
+    /** Of the text as it was last saved or loaded. */
+    etag: saved.etag,
     error,
     conflict,
     setText: (value: string) => {
@@ -121,6 +123,15 @@ export function useAutosave({
       if (dirty && !saving && conflict === null) {
         void save(saved.etag);
       }
+    },
+    /** Another call than a save was refused with a 412: the same conflict. False, and
+     * nothing happens, for any other error. */
+    conflictFrom: (failure: unknown): boolean => {
+      const disk = conflictOf(failure);
+      if (disk) {
+        setConflict(disk);
+      }
+      return disk !== null;
     },
     /** Take the disk version and drop the local edits. */
     reload: () => {

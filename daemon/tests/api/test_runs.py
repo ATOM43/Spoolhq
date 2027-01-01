@@ -267,6 +267,8 @@ def test_history_rows_carry_every_table_column(
     assert rows[1]["reason"] == "gates failed 2 times"
     everything = client.get(url, headers=auth(token)).json()["items"]
     assert [row["kind"] for row in everything] == ["plan", "ticket", "ticket", "ticket"]
+    some = client.get(url, params={"kind": ["ticket", "describe"]}, headers=auth(token)).json()
+    assert [row["kind"] for row in some["items"]] == ["ticket", "ticket", "ticket"]
     bad = client.get(url, params={"kind": "nope"}, headers=auth(token))
     assert bad.status_code == 422
 

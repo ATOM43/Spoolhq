@@ -1,10 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { FileUp, LoaderCircle, RotateCw } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   saveSpec,
   SPEC_FILE,
+  useContextView,
   useSpec,
   type ProjectDetail,
   type SpecFile,
@@ -17,12 +18,13 @@ import {
 } from "@/entities/plan";
 import { useStartBlocker } from "@/features/settings";
 import { queryKeys } from "@/shared/api";
-import { Button, ConfirmDialog } from "@/shared/ui";
+import { Button, ConfirmDialog, ReasonButton } from "@/shared/ui";
 
 import { useAutosave } from "../model/autosave";
-import { planBlocker } from "../model/plan";
+import { planBlocker, WRITING } from "../model/plan";
+import { ContextPanel } from "./ContextPanel";
 import { PlanButton, PlanFailure } from "./PlanBar";
-import { TextEditor } from "./TextEditor";
+import { TextEditor, type TextEditorHandle } from "./TextEditor";
 
 export const STARTER_OUTLINE = `# Objective
 What should exist when this project is done?
@@ -38,6 +40,8 @@ Who it is for, and what already exists.
 
 interface EditorProps {
   project: ProjectDetail;
+  /** The editor is what the user sees: another tab or part isn't open instead. */
+  active?: boolean;
   /** Planning… View: go to the Tickets tab. */
   onViewPlan: () => void;
 }
@@ -71,6 +75,7 @@ export function SpecEditor(props: EditorProps) {
 
 function Editor({
   project,
+  active = true,
   onViewPlan,
   loaded,
 }: EditorProps & { loaded: SpecFile }) {
@@ -97,7 +102,19 @@ function Editor({
   const generate = useGeneratePlan(project.name);
   const plan = usePlan(project.name).data;
   const agent = useStartBlocker(project.name);
-  const blocker = planBlocker(project, draft.text, draft.state) ?? agent;
+  const context = useContextView(name);
+  const { refetch } = context;
+  const wasActive = useRef(active);
+  useEffect(() => {
+    if (active && !wasActive.current) {
+      void refetch(); // the tab was opened again
+    }
+    wasActive.current = active;
+  }, [active, refetch]);
+  const editor = useRef<TextEditorHandle>(null);
+  const writing = context.data?.job?.state === "running" ? WRITING : null;
+  const blocker =
+    writing ?? planBlocker(project, draft.text, draft.state) ?? agent;
   const failure =
     generate.error?.message ?? (generate.isPending ? null : planFailure(plan));
   const start = () => {
@@ -124,10 +141,34 @@ function Editor({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {context.data ? (
+        <ContextPanel
+          project={name}
+          view={context.data}
+          draft={draft}
+          active={active}
+          onWrite={() => editor.current?.write()}
+          onConflict={() => editor.current?.focusConflict()}
+        />
+      ) : context.isError && project.context ? (
+        // Without it the project itself can't be read, which its page says.
+        <div
+          role="alert"
+          className="flex items-center gap-2 border-b px-6 py-2 text-sm text-danger"
+        >
+          Couldn't read the state of {SPEC_FILE}: {context.error.message}
+          <Button variant="outline" size="sm" onClick={() => void refetch()}>
+            <RotateCw aria-hidden />
+            Retry
+          </Button>
+        </div>
+      ) : null}
       <TextEditor
+        ref={editor}
         file={SPEC_FILE}
         draft={draft}
-        placeholder={STARTER_OUTLINE}
+        readOnly={writing}
+        placeholder={writing === null ? STARTER_OUTLINE : undefined}
         actions={
           <>
             <input
@@ -145,16 +186,17 @@ function Editor({
                 event.target.value = ""; // the same file can be picked again
               }}
             />
-            <Button
+            <ReasonButton
               variant="ghost"
               size="sm"
+              reason={writing}
               onClick={() => {
                 fileInput.current?.click();
               }}
             >
               <FileUp aria-hidden />
               Import .md
-            </Button>
+            </ReasonButton>
             <PlanButton
               project={project}
               planning={isPlanning(plan)}
@@ -176,7 +218,7 @@ function Editor({
               />
             ) : null}
 
-            {draft.text === "" ? (
+            {draft.text === "" && writing === null ? (
               <p className="text-sm text-ink-muted">
                 Paste an existing task description or start from this outline.
               </p>

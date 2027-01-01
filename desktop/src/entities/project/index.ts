@@ -19,6 +19,15 @@ export {
   type Confirmation,
 } from "./model/confirmation";
 export {
+  CONTEXT_POLL_MS,
+  useCancelDescription,
+  useConfirmContext,
+  useContextView,
+  useStartDescription,
+  type ContextView,
+  type DescribeJob,
+} from "./model/context";
+export {
   loadSpec,
   saveSpec,
   SPEC_FILE,

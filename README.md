@@ -68,7 +68,7 @@ uv run --directory daemon spool tickets edit my-app T03     # an edited draft su
 uv run --directory daemon spool plan approve my-app         # every draft → ready, in one step
 ```
 
-A repository that has code already can start from a description of it. SpoolHQ drafts `CONTEXT.md` from the code, and no agent gets it until you confirm it ([how](docs/planner.md#describing-an-existing-project)):
+A repository that has code already can start from a description of it. SpoolHQ drafts `CONTEXT.md` from the code, and no agent gets it until you confirm it, in the app's Spec tab or here ([how](docs/planner.md#describing-an-existing-project)):
 
 ```sh
 uv run --directory daemon spool context draft my-app         # reads only; prints the text

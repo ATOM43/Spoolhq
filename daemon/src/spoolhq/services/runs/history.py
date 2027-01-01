@@ -57,19 +57,18 @@ def decode_cursor(cursor: str) -> tuple[str, int]:
         raise ValueError(f"invalid cursor {cursor[:40]!r}") from None
 
 
-def page_runs(
-    run_log: RunLog, cursor: str | None, limit: int, kind: RunKind | None = None
-) -> RunPage:
+def page_runs(run_log: RunLog, cursor: str | None, limit: int, *kinds: RunKind) -> RunPage:
     """Up to ``limit`` runs older than ``cursor`` (the newest ones without it), only
-    those of ``kind`` when given."""
+    those of ``kinds`` when given."""
     started_at, run_id = decode_cursor(cursor) if cursor else ("￿", 0)
-    wanted = kind.value if kind else None
+    wanted = [kind.value for kind in kinds or RunKind]
+    places = ",".join("?" * len(wanted))
     with run_log._reading() as conn:
         rows = conn.execute(
-            f"SELECT {RUN_COLUMNS} FROM runs "  # noqa: S608 - constant columns
-            "WHERE (started_at < ? OR (started_at = ? AND id < ?)) AND (? IS NULL OR kind = ?) "
+            f"SELECT {RUN_COLUMNS} FROM runs "  # noqa: S608 - constant columns and "?" marks
+            f"WHERE (started_at < ? OR (started_at = ? AND id < ?)) AND kind IN ({places}) "
             "ORDER BY started_at DESC, id DESC LIMIT ?",
-            (started_at, started_at, run_id, wanted, wanted, limit + 1),
+            (started_at, started_at, run_id, *wanted, limit + 1),
         ).fetchall()
         runs = [to_run(row) for row in rows[:limit]]
         marks = ",".join("?" * len(runs))

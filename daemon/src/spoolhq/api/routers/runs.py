@@ -150,13 +150,13 @@ def list_runs(
     request: Request,
     cursor: Annotated[str | None, Query(max_length=200)] = None,
     limit: Annotated[int, Query(ge=1)] = 50,
-    kind: Annotated[RunKind | None, Query(description="Only ticket or only plan runs.")] = None,
+    kind: Annotated[list[RunKind] | None, Query(description="Only these kinds of runs.")] = None,
 ) -> RunList:
     """Runs, newest first, a page at a time; pass ``next_cursor`` back as ``cursor``."""
     if limit > 200:
         raise ApiError(400, "limit_too_large", "limit is at most 200", field="limit")
     try:
-        return RunList.of(page_runs(run_log(request, name), cursor, limit, kind))
+        return RunList.of(page_runs(run_log(request, name), cursor, limit, *(kind or ())))
     except ValueError as exc:
         raise ApiError(400, "invalid_cursor", str(exc), field="cursor") from exc
 

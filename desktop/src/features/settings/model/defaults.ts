@@ -49,6 +49,15 @@ export function useStartBlocker(project: string): string | null {
   return useProjectBlocker(project) ?? agent;
 }
 
+/** Why the planner can't start here, whatever the other roles need; null when it can. */
+export function usePlannerBlocker(project: string): string | null {
+  const nothing = useAgentBlocker();
+  const problem = useProject(project).data?.agents_problem;
+  // The daemon names the first role that can't start, and the planner is checked first.
+  const planner = problem?.startsWith("the planner") ? sentence(problem) : null;
+  return useProjectBlocker(project) ?? nothing ?? planner;
+}
+
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 type Data = Record<string, unknown>;

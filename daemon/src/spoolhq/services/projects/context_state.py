@@ -15,6 +15,7 @@ from spoolhq.services.notes import is_notes_path, notes_home
 from spoolhq.services.projects.change import change_plan
 from spoolhq.services.projects.description import (
     Claim,
+    FeatureText,
     Mark,
     drop_mark,
     read_mark,
@@ -52,9 +53,16 @@ class ContextStatus:
     """The commit that was described."""
     unconfirmed: tuple[Claim, ...]
     """What only the documentation says; empty once the text is confirmed."""
+    shortened: tuple[FeatureText, ...]
+    """The features that lost a part of their text to fit, in full; empty once confirmed."""
+    left_out: tuple[FeatureText, ...]
+    """Those that didn't fit at all, likewise."""
     commits_to: str | None
     """The branch that Confirm commits it to; None when it commits nothing."""
     pushes: bool
+    planner_backend: str
+    planner_model: str | None
+    """What a draft would use; None is the backend's own default."""
 
 
 @dataclass(frozen=True)
@@ -62,6 +70,8 @@ class Drafted:
     text: str
     commit: str
     unconfirmed: tuple[Claim, ...]
+    shortened: tuple[FeatureText, ...] = ()
+    left_out: tuple[FeatureText, ...] = ()
 
 
 @lru_cache(maxsize=64)
@@ -116,15 +126,20 @@ def context_status(name: str, *, projects_dir: Path) -> ContextStatus:
     mark, state = read_mark(plan.run_data), _state(plan, settings)
     waits = state == "unconfirmed"
     ours = mark is not None and plan.spec_unconfirmed
+    waiting = mark if waits and ours else None
     return ContextStatus(
         state=state,
         offered=state != "confirmed" and _exists(settings),
         described=state != "missing" and plan.spec_described,
         edited=waits and not (ours and mark and mark.text == text_hash(text_now(plan))),
         commit=mark.commit or None if mark is not None and state != "missing" else None,
-        unconfirmed=tuple(mark.unconfirmed) if mark is not None and waits and ours else (),
+        unconfirmed=tuple(waiting.unconfirmed) if waiting else (),
+        shortened=tuple(waiting.shortened) if waiting else (),
+        left_out=tuple(waiting.left_out) if waiting else (),
         commits_to=settings.default_branch if waits and plan.in_repository else None,
         pushes=waits and plan.in_repository and settings.git.remote is not None,
+        planner_backend=settings.agents.backend_for("planner"),
+        planner_model=settings.agents.model_for("planner")[0],
     )
 
 
@@ -161,7 +176,8 @@ def confirm_context(name: str, *, projects_dir: Path) -> None:
         change_plan(name, plan, files, MESSAGE, remote=settings.git.remote)
     mark = read_mark(plan.run_data)
     if mark is not None and not mark.confirmed and ours:
-        write_mark(plan.run_data, mark.model_copy(update={"confirmed": True, "unconfirmed": []}))
+        done = {"confirmed": True, "unconfirmed": [], "shortened": [], "left_out": []}
+        write_mark(plan.run_data, mark.model_copy(update=done))
     plan_in(plan.run_data).drop_spec_draft()
 
 
@@ -180,6 +196,8 @@ def keep_description(name: str, drafted: Drafted, before: bytes, *, projects_dir
             commit=drafted.commit,
             text=text_hash(drafted.text.encode("utf-8")),
             unconfirmed=list(drafted.unconfirmed),
+            shortened=list(drafted.shortened),
+            left_out=list(drafted.left_out),
         )
         write_mark(plan.run_data, mark)  # first: the text never lies there without it
         try:

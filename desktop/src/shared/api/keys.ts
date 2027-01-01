@@ -8,6 +8,8 @@ export const queryKeys = {
   // Under the project's key: whether the plan can move depends on the project's state.
   planMove: (project: string, to: string) =>
     ["projects", project, "plan-move", to] as const,
+  // Under it: a save, a confirmation and the job's run events change it.
+  context: (project: string) => ["projects", project, "context"] as const,
   // Not under it: the open dialog's question stays as it was asked.
   planMoveQuestion: (project: string, to: string) =>
     ["plan-move", project, to] as const,

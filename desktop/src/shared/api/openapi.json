@@ -2558,16 +2558,19 @@
             "schema": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/RunKind"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RunKind"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Only ticket or only plan runs.",
+              "description": "Only these kinds of runs.",
               "title": "Kind"
             },
-            "description": "Only ticket or only plan runs."
+            "description": "Only these kinds of runs."
           }
         ],
         "responses": {
@@ -6086,6 +6089,20 @@
             "type": "array",
             "title": "Unconfirmed"
           },
+          "shortened": {
+            "items": {
+              "$ref": "#/components/schemas/FeatureTextView"
+            },
+            "type": "array",
+            "title": "Shortened"
+          },
+          "left_out": {
+            "items": {
+              "$ref": "#/components/schemas/FeatureTextView"
+            },
+            "type": "array",
+            "title": "Left Out"
+          },
           "commits_to": {
             "anyOf": [
               {
@@ -6100,6 +6117,21 @@
           "pushes": {
             "type": "boolean",
             "title": "Pushes"
+          },
+          "planner_backend": {
+            "type": "string",
+            "title": "Planner Backend"
+          },
+          "planner_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planner Model"
           },
           "etag": {
             "type": "string",
@@ -6124,8 +6156,12 @@
           "edited",
           "commit",
           "unconfirmed",
+          "shortened",
+          "left_out",
           "commits_to",
           "pushes",
+          "planner_backend",
+          "planner_model",
           "etag",
           "job"
         ],
@@ -6652,6 +6688,18 @@
             "type": "boolean",
             "title": "Kept"
           },
+          "skipped": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "graphify",
+                "code_map",
+                "read"
+              ]
+            },
+            "type": "array",
+            "title": "Skipped"
+          },
           "notes": {
             "items": {
               "type": "string"
@@ -6668,6 +6716,7 @@
           "started_at",
           "error",
           "kept",
+          "skipped",
           "notes"
         ],
         "title": "DescribeJobView"
@@ -7540,6 +7589,25 @@
           "exit_code"
         ],
         "title": "FailedCommandView"
+      },
+      "FeatureTextView": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "what": {
+            "type": "string",
+            "title": "What"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "what"
+        ],
+        "title": "FeatureTextView",
+        "description": "A feature that ``CONTEXT.md`` has only in part, or not at all (untrusted)."
       },
       "FolderView": {
         "properties": {

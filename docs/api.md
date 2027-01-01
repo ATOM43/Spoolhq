@@ -56,7 +56,7 @@ The OpenAPI schema is at `/openapi.json` and `/docs` while the daemon runs. The 
 | `DELETE /api/projects/{name}/run/unblock/{ticket_id}` | take a ticket out of the queue (204); 404 when it isn't in it |
 | `POST /api/projects/{name}/run/pause`, `/run/resume`, `/run/cancel` | the current run (or `?run_id=`); `/run/resume?run_id=` continues exactly that paused or interrupted run, 404 when it doesn't wait |
 | `GET /api/projects/{name}/runs/current` | the active run, else the one that ended last, with its `mode` (`next`, `ticket`, `all`, `queue`; null for a run from before T130), phase lines, tokens and `cost_micro_usd` (null unless an API-key backend reported a cost), and `latest_seq` |
-| `GET /api/projects/{name}/runs?cursor=&limit=&kind=` | the run history, [paged](#paged-run-history), each run with its attempts summed up |
+| `GET /api/projects/{name}/runs?cursor=&limit=&kind=` | the run history, [paged](#paged-run-history), each run with its attempts summed up; repeat `kind` for several |
 | `GET /api/projects/{name}/runs/{run_id}` | one run with its `attempts` (number, kind, status — the verdict —, backend, tokens, times, `never_started`: it failed before its agent could start) and `resolutions`: what the [block resolver](run-loop.md#the-block-resolver) did to its ticket, in any run; work it sent back has one change, `work sent back`, with the note (also on `GET …/tickets/{ticket_id}`) |
 | `GET /api/projects/{name}/follow-ups` | the [follow-ups](review.md#follow-ups) of merged tickets, newest merge first: `{"items": [...]}`, each with `ticket_id`, `kind`, `file`, `location`, `against` (`file`, `location`), `problem`, `when` (null when the reviewer didn't say) and `fix` |
 | `GET /api/projects/{name}/run/kept` | the [kept work](git.md#kept-work) of cancelled and discarded tickets that git still has, newest first: `{"items": [...]}`, each with `ticket_id`, `run_id`, `ref`, `commit`, `commits` (those the default branch lacks), `how` (`cancelled` or `discarded`) and `kept_at` |
@@ -373,7 +373,7 @@ A project needs no spec to run such a ticket: `next_ticket` names it, and `run/n
 | `screens`, `ui_shell` | the UI spec's screens it builds or changes, also unknown ones; empty and false without a UI spec |
 | `problems` | `{code, message, field, blocking}` each; the draft can be saved as is when none is `blocking` |
 
-Problem codes: `schema` (a field missing or of the wrong type, or an unknown key: the field is left empty), `unknown_dependency`, `cycle` (through other drafts or existing tickets), `missing_done_when`, `estimate_too_high` (over 8 h; under 0.5 h is `schema`), `unknown_screen` (one the UI spec doesn't have) and `broad_glob` (an `allow_deletions` glob that isn't [anchored](ticket-format.md#allow_deletions)), and `unrunnable_command` (an item [names a command nobody runs](planner.md#warnings-about-size-deletions-and-commands); the only one that isn't blocking). A problem never fails the job. Nothing is written to `tickets/`; the job's usage is recorded as a run of kind `draft`, which `GET …/runs?kind=ticket` (the past-runs table) leaves out.
+Problem codes: `schema` (a field missing or of the wrong type, or an unknown key: the field is left empty), `unknown_dependency`, `cycle` (through other drafts or existing tickets), `missing_done_when`, `estimate_too_high` (over 8 h; under 0.5 h is `schema`), `unknown_screen` (one the UI spec doesn't have) and `broad_glob` (an `allow_deletions` glob that isn't [anchored](ticket-format.md#allow_deletions)), and `unrunnable_command` (an item [names a command nobody runs](planner.md#warnings-about-size-deletions-and-commands); the only one that isn't blocking). A problem never fails the job. Nothing is written to `tickets/`; the job's usage is recorded as a run of kind `draft`, which `GET …/runs?kind=ticket&kind=describe` (the past-runs table) leaves out.
 
 ### Drafting CONTEXT.md from the code
 
@@ -387,9 +387,11 @@ Problem codes: `schema` (a field missing or of the wrong type, or an unknown key
 | `edited` | a new draft would replace what the user wrote; without `replace` it is refused |
 | `commit` | the commit that was described, or null |
 | `unconfirmed` | what the code doesn't show: `{claim, source, why}` each, untrusted; empty once confirmed |
+| `shortened`, `left_out` | the features whose text was cut to fit, and those that didn't fit at all: `{name, what}` each, with the full text, untrusted; empty once confirmed |
+| `planner_backend`, `planner_model` | what a draft would run with; the model is null for the backend's default |
 | `commits_to`, `pushes` | the branch that confirming commits to, or null, and whether it is pushed |
 | `etag` | of the text, as `GET …/spec` gives it |
-| `job` | the last job since the daemon started, or null: `run_id`, `state` (`running`, `succeeded`, `failed`, `cancelled`), `step` (`graphify`, `code_map`, `read`), `started_at`, `error`, `notes`, and `kept`: the user wrote something meanwhile, so their text stayed |
+| `job` | the last job since the daemon started, or null: `run_id`, `state` (`running`, `succeeded`, `failed`, `cancelled`), `step` (`graphify`, `code_map`, `read`), `skipped` (the steps without a result, when there is no code map), `started_at`, `error`, `notes`, and `kept`: the user wrote something meanwhile, so their text stayed |
 
 `GET /api/projects/{name}` has `state`, `offered` and `described` in `context`. `has_spec` is false while a draft from the code waits. The job refuses to start while a run, planning or drafting is going, while the plan is being moved, and when the planner's agent isn't ready.
 
@@ -439,7 +441,7 @@ The files the run loop writes (`gates.json`, `review.json`, `diff.patch`) stay a
 
 `GET …/runs` returns runs newest first, `{"items": [...], "next_cursor": "..." | null}`. `limit` is 50 by default, at most 200 (400 `limit_too_large` above). Pass `next_cursor` back as `cursor` for the next page; it is `null` on the last page. The cursor is opaque (base64 of the last run's `started_at` and id); the next page holds the runs strictly older than it, so a run started while you page sorts before the cursor and never shows up twice.
 
-`kind=ticket`, `kind=plan`, `kind=draft` or `kind=describe` keeps only those runs (anything else is 422); the desktop's past-runs table asks for `ticket`. Each item is the run as `GET …/runs/{run_id}` has it, without the attempt list but with these sums:
+`kind=ticket`, `kind=plan`, `kind=draft` or `kind=describe` keeps only those runs (anything else is 422), and repeating it keeps several kinds; the desktop's past-runs table asks for `ticket` and `describe`. Each item is the run as `GET …/runs/{run_id}` has it, without the attempt list but with these sums:
 
 | Field | Meaning |
 | --- | --- |

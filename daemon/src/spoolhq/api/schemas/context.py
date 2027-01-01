@@ -24,6 +24,8 @@ class DescribeJobView(BaseModel):
     """After a failure: why. The text is as it was."""
     kept: bool
     """The user changed ``CONTEXT.md`` meanwhile: their text stayed, the draft is gone."""
+    skipped: list[Literal["graphify", "code_map", "read"]]
+    """The steps without a result, since there is no code map; ``notes`` says why."""
     notes: list[str]
     """What to know about the draft, such as why there was no code map (untrusted)."""
 
@@ -41,6 +43,14 @@ class ClaimView(BaseModel):
     why: str
 
 
+class FeatureTextView(BaseModel):
+    """A feature that ``CONTEXT.md`` has only in part, or not at all (untrusted)."""
+
+    name: str
+    what: str
+    """In full."""
+
+
 class ContextView(BaseModel):
     state: ContextState
     """``missing``: blank or the starter text. ``unconfirmed``: it waits for the user."""
@@ -54,10 +64,17 @@ class ContextView(BaseModel):
     """The commit that was described."""
     unconfirmed: list[ClaimView]
     """What couldn't be confirmed in the code; empty once the text is confirmed."""
+    shortened: list[FeatureTextView]
+    """The features whose text was shortened to fit; empty once the text is confirmed."""
+    left_out: list[FeatureTextView]
+    """The features that didn't fit at all; empty once the text is confirmed."""
     commits_to: str | None
     """The branch that confirming commits ``CONTEXT.md`` to; null when it commits nothing."""
     pushes: bool
     """That commit is pushed too."""
+    planner_backend: str
+    planner_model: str | None
+    """What a draft uses; null is the backend's own default model."""
     etag: str
     """Of the text, as ``GET …/spec`` gives it; send it back to confirm."""
     job: DescribeJobView | None
@@ -65,11 +82,12 @@ class ContextView(BaseModel):
 
     @classmethod
     def of(cls, status: ContextStatus, etag: str, job: DescribeJob | None) -> "ContextView":
-        claims = [claim.model_dump() for claim in status.unconfirmed]
+        lists = {
+            key: [entry.model_dump() for entry in getattr(status, key)]
+            for key in ("unconfirmed", "shortened", "left_out")
+        }
         view = DescribeJobView.of(job) if job is not None else None
-        return cls.model_validate(
-            {**vars(status), "unconfirmed": claims, "etag": etag, "job": view}
-        )
+        return cls.model_validate({**vars(status), **lists, "etag": etag, "job": view})
 
 
 class ConfirmContext(BaseModel):

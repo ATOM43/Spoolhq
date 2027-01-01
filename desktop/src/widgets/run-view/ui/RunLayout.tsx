@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import {
   FailureBadge,
   Resolutions,
+  runName,
   useArtifact,
   type LoadProgress,
   type RunDetail,
@@ -86,6 +87,7 @@ export function RunLayout({
   const diff = useArtifact("diff", project, run.id, attempt, live.stamps.diff);
   const max = useMaxAttempts(project);
   const shownAttempt = run.attempts.find((a) => a.number === attempt);
+  const name = runName(run.kind);
   const title = useTickets(project).data?.tickets.find(
     (t) => t.id === run.ticket_id,
   )?.meta.title;
@@ -94,16 +96,22 @@ export function RunLayout({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-surface-sunken px-6 py-3">
         <div className="flex items-center gap-2">
-          <TicketChip id={run.ticket_id} onOpen={onOpenTicket} />
-          <button
-            type="button"
-            onClick={() => {
-              onOpenTicket(run.ticket_id);
-            }}
-            className="font-medium hover:underline focus-visible:underline focus-visible:outline-none"
-          >
-            {title ?? run.ticket_id}
-          </button>
+          {name !== null ? (
+            <span className="font-medium">{name}</span>
+          ) : (
+            <>
+              <TicketChip id={run.ticket_id} onOpen={onOpenTicket} />
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenTicket(run.ticket_id);
+                }}
+                className="font-medium hover:underline focus-visible:underline focus-visible:outline-none"
+              >
+                {title ?? run.ticket_id}
+              </button>
+            </>
+          )}
         </div>
         {attempt !== null ? (
           <span className="text-sm text-ink-muted">

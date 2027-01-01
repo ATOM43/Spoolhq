@@ -2,6 +2,9 @@ import type { ProjectDetail } from "@/entities/project";
 
 import type { SaveState } from "./autosave";
 
+/** Why nothing can be edited, imported or planned while `CONTEXT.md` is drafted. */
+export const WRITING = "SpoolHQ is writing this text";
+
 /** Why Generate plan can't start now, or null. */
 export function planBlocker(
   project: ProjectDetail,
@@ -17,6 +20,11 @@ export function planBlocker(
   if (project.idle?.code === "plan_not_approved") {
     return "A draft plan exists: review and approve it in the Tickets tab";
   }
+  return saveBlocker(save);
+}
+
+/** Why something that uses the saved text can't start now, or null. */
+export function saveBlocker(save: SaveState): string | null {
   if (save === "conflict") {
     return "Choose Reload or Keep mine first: CONTEXT.md changed on disk";
   }

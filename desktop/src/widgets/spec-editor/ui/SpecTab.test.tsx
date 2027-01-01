@@ -137,6 +137,15 @@ beforeEach(() => {
         });
       case "/api/settings":
         return ok({ secrets: {} });
+      case "/api/projects/{name}/context":
+        return ok({
+          state: "confirmed",
+          offered: false,
+          unconfirmed: [],
+          shortened: [],
+          left_out: [],
+          job: null,
+        });
       case "/api/projects/{name}":
         return ok(PROJECT);
       default:
@@ -395,8 +404,11 @@ describe("the UI spec", () => {
     const reason = "The UI spec is approved. To change it, generate a new plan";
     text = () => ok({ content: "# UI spec", read_only: reason }, '"u1"');
     show();
-    expect(await screen.findByText(reason)).toBeInTheDocument();
+    expect(
+      await screen.findByText(reason, { selector: ":not([hidden])" }),
+    ).toBeVisible();
     expect(await source()).toHaveAttribute("readonly");
+    expect(await source()).toHaveAccessibleDescription(reason);
     expect(screen.getByText("Read-only")).toBeInTheDocument();
   });
 

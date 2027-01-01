@@ -17,7 +17,7 @@ from spoolhq.services.agents import FakeRunner
 from spoolhq.services.projects.context_state import DESCRIBED
 from tests.api.test_context import api, planner  # noqa: F401 - fixtures
 from tests.conftest import patch_module, run_git
-from tests.services.runloop.test_describing import TOLD
+from tests.services.runloop.test_describing import ANSWER, FEATURE, TOLD, said
 
 COMMIT = "SpoolHQ commits CONTEXT.md to main."
 
@@ -47,6 +47,7 @@ def test_draft_show_and_confirm(git_repo: Path) -> None:
     assert "no text yet" in shown.output and "spool context draft demo" in shown.output
     drafted = spool("draft", "demo")
     assert drafted.exit_code == 0, drafted.output
+    assert "Shortened" not in drafted.output and "Left out" not in drafted.output
     assert TOLD in drafted.stdout and "It says goodbye: No code" in drafted.stdout
     assert "getting Graphify…" in drafted.stderr
     assert "spool context confirm demo" in drafted.stderr
@@ -66,6 +67,30 @@ def test_draft_show_and_confirm(git_repo: Path) -> None:
 
     plan = CliRunner().invoke(app, ["plan", "generate", "demo"])
     assert plan.exit_code == 1 and DESCRIBED in plan.output
+
+
+def test_the_lines_of_what_was_shortened(planner: FakeRunner, tmp_path: Path) -> None:  # noqa: F811
+    what = f"First {'a' * 300}. Second {'b' * 300}."
+    planner.transcripts = (
+        said(tmp_path / "long.jsonl", {**ANSWER, "features": [{**FEATURE, "what": what}]}),
+    )
+    beside = (
+        f"Shortened to fit, in full:\n  Greet: {what}\n"
+        "Couldn't be confirmed in the code:\n  It says goodbye: No code\n"
+    )
+    assert spool("draft", "demo").stdout.endswith(beside)
+    shown = spool("show", "demo").stdout
+    assert beside in shown and "Left out" not in shown
+    spool("confirm", "demo", "--yes")
+    assert "Shortened" not in spool("show", "demo").stdout
+
+
+def test_the_lines_of_what_was_left_out() -> None:
+    feature = {"name": "Lend", "what": "A book."}
+    assert context_cli._beside({"shortened": [], "left_out": [feature], "unconfirmed": []}) == [
+        "Left out, in full:",
+        "  Lend: A book.",
+    ]
 
 
 def test_a_text_of_ones_own_is_only_replaced_when_asked(

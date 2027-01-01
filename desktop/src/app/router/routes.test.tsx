@@ -93,8 +93,16 @@ const BODIES: Record<string, string> = {
     last_merged: null,
     latest_seq: 0,
   }),
-  "/api/projects/demo/runs?kind=ticket&limit=50":
+  "/api/projects/demo/runs?kind=ticket&kind=describe&limit=50":
     '{"items":[],"next_cursor":null}',
+  "/api/projects/demo/context": JSON.stringify({
+    state: "missing",
+    offered: false,
+    unconfirmed: [],
+    shortened: [],
+    left_out: [],
+    job: null,
+  }),
   "/api/projects/demo/spec": '{"content":""}',
   "/api/projects/demo/tickets": '{"tickets":[],"invalid":[]}',
   "/api/projects/demo/plan": JSON.stringify({

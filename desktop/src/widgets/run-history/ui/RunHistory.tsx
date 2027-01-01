@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import {
   Outcome,
+  runName,
   runOutcome,
   useRunHistory,
   type RunRow,
@@ -15,7 +16,8 @@ const HEAD = "px-3 py-2 text-left text-xs font-medium text-ink-muted";
 const CELL = "px-3 py-2.5 align-middle";
 
 /**
- * **Past runs**: the project's ticket runs, newest first, 50 a page. A row opens the
+ * **Past runs**: the project's ticket runs and the descriptions of its code, newest first,
+ * 50 a page. A row opens the
  * run's last attempt in replay, its chip the ticket drawer. Only the list is read here;
  * a run's events load when its replay opens.
  */
@@ -111,7 +113,9 @@ export function RunHistory({
                 key={run.id}
                 run={run}
                 title={
-                  tickets?.find((t) => t.id === run.ticket_id)?.meta.title ?? ""
+                  runName(run.kind) ??
+                  tickets?.find((t) => t.id === run.ticket_id)?.meta.title ??
+                  ""
                 }
                 onOpenRun={onOpenRun}
                 onOpenTicket={onOpenTicket}
@@ -175,12 +179,16 @@ function Row({
           : ` · attempt ${String(run.last_attempt)}`}
       </td>
       <td className={CELL}>
-        <TicketChip id={run.ticket_id} onOpen={onOpenTicket} />
+        {runName(run.kind) === null ? (
+          <TicketChip id={run.ticket_id} onOpen={onOpenTicket} />
+        ) : (
+          "—"
+        )}
       </td>
       <td className={CELL}>{title}</td>
       <td className={`${CELL} font-mono text-ink-muted`}>{run.attempts}</td>
       <td className={CELL}>
-        <Outcome status={run.status} label={runOutcome(run.status)} />
+        <Outcome status={run.status} label={runOutcome(run.status, run.kind)} />
       </td>
       <td className={`${CELL} font-mono text-ink-muted`}>
         {run.ended_at
@@ -199,7 +207,7 @@ function Row({
         <Button
           variant="ghost"
           size="sm"
-          aria-label={`Replay ${run.ticket_id}, run ${String(run.id)}`}
+          aria-label={`Replay ${runName(run.kind) ?? run.ticket_id}, run ${String(run.id)}`}
         >
           <Play aria-hidden />
           Replay

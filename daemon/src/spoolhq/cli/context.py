@@ -45,10 +45,15 @@ def _errors() -> Iterator[None]:
         fail(f"error: {exc}")
 
 
-def _claims(view: dict[str, Any]) -> list[str]:
-    if not view["unconfirmed"]:
-        return []
-    lines = ["Couldn't be confirmed in the code:"]
+def _beside(view: dict[str, Any]) -> list[str]:
+    """What isn't in the text: of the features, and what the code doesn't show."""
+    lines = []
+    for key, title in (("shortened", "Shortened to fit"), ("left_out", "Left out")):
+        if view[key]:
+            lines.append(f"{title}, in full:")
+            lines += [f"  {feature['name']}: {feature['what']}" for feature in view[key]]
+    if view["unconfirmed"]:
+        lines.append("Couldn't be confirmed in the code:")
     for claim in view["unconfirmed"]:
         source = f" ({claim['source']})" if claim["source"] else ""
         lines.append(f"  {claim['claim']}{source}: {claim['why']}")
@@ -101,7 +106,7 @@ def draft_command(
         if view["job"]["kept"]:
             return
         typer.echo(client.get(f"/api/projects/{project}/spec")["content"], nl=False)
-    for line in _claims(view):
+    for line in _beside(view):
         typer.echo(line)
     typer.echo(f"Read it, correct it, then: spool context confirm {project}", err=True)
 
@@ -131,7 +136,8 @@ def confirm_command(
 
 @context_app.command("show")
 def show_command(project: ProjectArg) -> None:
-    """Show CONTEXT.md, whether it is confirmed, and what the code doesn't show."""
+    """Show CONTEXT.md, whether it is confirmed, what didn't fit, and what the code
+    doesn't show."""
     with _errors(), _client() as client:
         view = client.get(f"/api/projects/{project}/context")
         text = client.get(f"/api/projects/{project}/spec")["content"]
@@ -140,7 +146,7 @@ def show_command(project: ProjectArg) -> None:
         typer.echo(f"drafted from the code of {view['commit'][:7]}")
     if view["offered"]:
         typer.echo(f"SpoolHQ can draft it from the code: spool context draft {project}")
-    for line in _claims(view):
+    for line in _beside(view):
         typer.echo(line)
     if view["state"] != "missing":
         typer.echo("")

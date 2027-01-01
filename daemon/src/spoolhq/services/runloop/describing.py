@@ -61,6 +61,7 @@ logger = logging.getLogger(__name__)
 CANCEL_WAIT_S = 15.0
 SHUTDOWN_WAIT_S = 20.0
 Step = Literal["graphify", "code_map", "read"]
+MAP_STEPS: tuple[Step, ...] = ("graphify", "code_map")
 DIRTY = "The repository has uncommitted changes, which may be in the text"
 KEPT = "You changed CONTEXT.md meanwhile, so your text stays and the draft is dropped"
 
@@ -77,6 +78,8 @@ class DescribeJob:
     """The user wrote something meanwhile, so nothing was written."""
     notes: list[str] = field(default_factory=list)
     """What the user should know about the draft, like a map that couldn't be made."""
+    skipped: list[Step] = field(default_factory=list)
+    """The steps without a result: there is no code map."""
 
 
 @dataclass(frozen=True)
@@ -139,8 +142,9 @@ class DescribeJobs:
             run_log = self._registry.open(workspace).run_log
             run = run_log.start_plan_run(RunKind.DESCRIBE)
             attempt = run_log.start_attempt(run.id, AttemptKind.DESCRIBE, backend=runner.name)
-            step: Step = "graphify" if settings.context.code_map_chars else "read"
-            job = DescribeJob(project, run.id, run.started_at, step)
+            job = DescribeJob(project, run.id, run.started_at, "graphify")
+            if not settings.context.code_map_chars:
+                job.step, job.skipped = "read", list(MAP_STEPS)
             cancel = threading.Event()
             work = _Work(job, settings, runner, run_log, attempt, head, before, cancel)
             thread = threading.Thread(
@@ -175,6 +179,7 @@ class DescribeJobs:
         if found is None and lines and not work.cancel.is_set():
             with self._lock:
                 work.job.notes.append(lines[-1])
+                work.job.skipped = list(MAP_STEPS[MAP_STEPS.index(work.job.step) :])
         return found
 
     def _work(self, work: _Work) -> None:
@@ -222,10 +227,12 @@ class DescribeJobs:
 
     def _keep(self, work: _Work, found: Description) -> None:
         commands = work.settings.commands.model_dump(exclude_none=True)
-        text = description_text(work.job.project, found, commands)
-        if left := len(found.features) - text.count("\n### "):
+        written = description_text(work.job.project, found, commands)
+        if left := len(written.left_out):
             self._note(work, f"The text is full, so {left} features are left out")
-        drafted = Drafted(text, work.commit, found.unconfirmed)
+        drafted = Drafted(
+            written.text, work.commit, found.unconfirmed, written.shortened, written.left_out
+        )
         if not keep_description(
             work.job.project, drafted, work.before, projects_dir=self.projects_dir
         ):

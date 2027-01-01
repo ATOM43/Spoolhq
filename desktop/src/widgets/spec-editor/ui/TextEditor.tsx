@@ -7,7 +7,15 @@ import {
   PencilLine,
   TriangleAlert,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import {
+  useId,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
+import { flushSync } from "react-dom";
 
 import { Button, Markdown } from "@/shared/ui";
 
@@ -38,6 +46,13 @@ const SAVE_LOOK: Record<SaveState, { icon: ReactNode; label: string }> = {
   error: { icon: <CircleX className="text-danger" />, label: "Error" },
 };
 
+export interface TextEditorHandle {
+  /** Put the cursor into the source, which is shown for it. */
+  write: () => void;
+  /** To the conflict's choice, if there is one. */
+  focusConflict: () => void;
+}
+
 /** A Markdown file with its save state, conflict bar, source and preview. */
 export function TextEditor({
   file,
@@ -47,20 +62,36 @@ export function TextEditor({
   htmlAsText = false,
   actions,
   notices,
+  ref,
 }: {
   file: string;
   draft: Draft;
   /** Why the text can't be edited. */
   readOnly?: string | null;
-  placeholder?: string;
+  placeholder?: string | undefined;
   /** Shows raw HTML in the preview as text instead of dropping it. */
   htmlAsText?: boolean;
   /** At the end of the toolbar. */
   actions?: ReactNode;
   /** Under the toolbar, after the conflict and the save error. */
   notices?: ReactNode;
+  ref?: Ref<TextEditorHandle>;
 }) {
   const [view, setView] = useState<View>("split");
+  const source = useRef<HTMLTextAreaElement>(null);
+  const conflict = useRef<HTMLDivElement>(null);
+  const whyReadOnly = useId();
+  useImperativeHandle(ref, () => ({
+    write: () => {
+      flushSync(() => {
+        setView((now) => (now === "preview" ? "split" : now));
+      });
+      source.current?.focus();
+    },
+    focusConflict: () => {
+      conflict.current?.focus();
+    },
+  }));
   const look = SAVE_LOOK[draft.state];
   return (
     <>
@@ -79,6 +110,11 @@ export function TextEditor({
             </>
           )}
         </span>
+        {readOnly !== null ? (
+          <span id={whyReadOnly} hidden>
+            {readOnly}
+          </span>
+        ) : null}
         <span className="text-sm text-ink-muted">{wordCount(draft.text)}</span>
         <div
           role="group"
@@ -104,8 +140,10 @@ export function TextEditor({
       <div className="flex flex-col gap-2 px-6 py-2 empty:hidden">
         {draft.conflict ? (
           <div
+            ref={conflict}
             role="alert"
-            className="flex items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm"
+            tabIndex={-1}
+            className="flex items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50"
           >
             <TriangleAlert
               aria-hidden
@@ -140,6 +178,8 @@ export function TextEditor({
       >
         {view !== "preview" ? (
           <textarea
+            ref={source}
+            aria-describedby={readOnly !== null ? whyReadOnly : undefined}
             aria-label={`${file} source`}
             value={draft.text}
             placeholder={placeholder}

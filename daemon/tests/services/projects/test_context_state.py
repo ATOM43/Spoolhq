@@ -11,6 +11,7 @@ from spoolhq.services.projects import (
     Claim,
     ContextStatus,
     Drafted,
+    FeatureText,
     ProjectError,
     check_describable,
     check_plannable,
@@ -26,6 +27,7 @@ from spoolhq.services.projects import (
     save_spec,
     spec_text,
 )
+from spoolhq.services.projects.agent_settings import RoleSettings
 from spoolhq.services.projects.context_state import DESCRIBED, text_now
 from spoolhq.services.projects.description import DESCRIBE_FILE
 from spoolhq.services.projects.model import TemplateInfo
@@ -42,6 +44,8 @@ from tests.repo_plan import commit_plan, local_settings, make_repo_project, snap
 
 TEXT = "# demo\n\nA library app.\n"
 CLAIM = Claim(claim="Fines by card", source="README.md", why="No code")
+SHORT = FeatureText(name="Lend", what="A member borrows. In full.")
+LEFT = FeatureText(name="Fines", what="A late book costs 1 euro.")
 
 
 class World:
@@ -49,9 +53,13 @@ class World:
         self.repo, self.workspace, self.bare = repo, workspace, bare
         self.projects_dir = workspace.parent
 
-    def draft(self, text: str = TEXT) -> bool:
+    def draft(
+        self,
+        text: str = TEXT,
+        *lists: tuple[FeatureText, ...],
+    ) -> bool:
         before = text_now(open_plan("demo", projects_dir=self.projects_dir))
-        drafted = Drafted(text, run_git(self.repo, "rev-parse", "HEAD").strip(), (CLAIM,))
+        drafted = Drafted(text, run_git(self.repo, "rev-parse", "HEAD").strip(), (CLAIM,), *lists)
         return keep_description("demo", drafted, before, projects_dir=self.projects_dir)
 
     def status(self) -> ContextStatus:
@@ -226,6 +234,55 @@ def test_emptying_the_text_removes_the_mark(make: Make, place: str) -> None:
     world.save("# My own\n")
     assert not world.status().described and world.text() == "# My own\n"
     check_plannable("demo", projects_dir=world.projects_dir)
+
+
+@PLACES
+def test_what_was_shortened_waits_with_the_draft(make: Make, place: str) -> None:
+    world = make(place)
+
+    def lists() -> tuple[object, object]:
+        status = world.status()  # read from the disk each time, as after a restart
+        return status.shortened, status.left_out
+
+    assert lists() == ((), ())
+    world.draft(TEXT, (SHORT,), (LEFT,))
+    assert lists() == ((SHORT,), (LEFT,))
+    world.save("# demo\n\nMine.\n")
+    assert lists() == ((SHORT,), (LEFT,))
+    world.draft(TEXT, (LEFT,))
+    assert lists() == ((LEFT,), ())
+    world.draft(TEXT)
+    assert lists() == ((), ())
+
+    world.draft(TEXT, (SHORT,), (LEFT,))
+    world.save("")
+    assert lists() == ((), ())
+    world.draft(TEXT, (SHORT,), (LEFT,))
+    world.confirm()
+    assert lists() == ((), ())
+    mark = json.loads((world.workspace / DESCRIBE_FILE).read_text(encoding="utf-8"))
+    assert (mark["shortened"], mark["left_out"]) == ([], [])
+
+
+def test_a_mark_from_before_it_had_the_lists(make: Make) -> None:
+    world = make("machine")
+    world.draft()
+    path = world.workspace / DESCRIBE_FILE
+    mark = json.loads(path.read_text(encoding="utf-8"))
+    del mark["shortened"], mark["left_out"]
+    path.write_text(json.dumps(mark), encoding="utf-8")
+    assert world.status().unconfirmed == (CLAIM,) and world.status().shortened == ()
+
+
+def test_what_a_draft_would_use(make: Make) -> None:
+    world = make("machine")
+    status = world.status()
+    assert (status.planner_backend, status.planner_model) == ("claude-code-cli", None)
+    settings = load_project("demo", projects_dir=world.projects_dir)
+    settings.agents.planner = RoleSettings(backend="codex-cli", model="some-model")
+    save_project(settings, projects_dir=world.projects_dir)
+    status = world.status()
+    assert (status.planner_backend, status.planner_model) == ("codex-cli", "some-model")
 
 
 def test_ones_own_text(make: Make) -> None:

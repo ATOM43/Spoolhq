@@ -3,6 +3,7 @@ and the agent run with its one retry."""
 
 import json
 import threading
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ from spoolhq.services.planner import (
     parse_description,
 )
 from spoolhq.services.planner.describe import (
+    FULL_MAX,
     MAX_FEATURES,
     NO_DESCRIPTION,
     NO_FILES,
@@ -26,11 +28,12 @@ from spoolhq.services.planner.describe import (
     TEXT_MAX,
     WHAT_MAX,
     CommitPaths,
+    DescriptionText,
     commit_paths,
     plain,
 )
 from spoolhq.services.planner.prompt import render_describe_prompt
-from spoolhq.services.projects import Claim, load_project
+from spoolhq.services.projects import Claim, FeatureText, load_project
 from tests.conftest import plan_transcript, run_git, set_identity
 from tests.repo_plan import LINK, SUBMODULE, commit_special
 
@@ -171,7 +174,16 @@ def test_a_text_is_one_plain_line(raw: str, clean: str) -> None:
 def test_long_texts_and_secrets_are_cut_out() -> None:
     found = parse(features=[feature(name=f"Key {SECRET}", what="long " * 50_000)])
     assert SECRET not in found.features[0].name
-    assert len(found.features[0].what) <= WHAT_MAX and found.features[0].what.endswith("…")
+    assert len(found.features[0].what) <= FULL_MAX and found.features[0].what.endswith("…")
+
+
+def test_a_secret_that_a_tag_splits_is_cut_out_too() -> None:
+    split = f"{SECRET[:10]}<!-- x -->{SECRET[10:]}"
+    assert SECRET in split.replace("<!-- x -->", "")
+    what = f"{'w' * 600} {SECRET[:10]}<!---->{SECRET[10:]} {SECRET[:12]}</b>{SECRET[12:]}"
+    written = description_text("demo", parse(features=[feature(what=what)]), {})
+    assert SECRET not in written.text and SECRET not in written.shortened[0].what
+    assert "[redacted" in written.shortened[0].what
 
 
 FULL = """\
@@ -224,11 +236,12 @@ def test_the_exact_text_of_a_full_answer() -> None:
         outside=["Mail server"],
         unconfirmed=[{"claim": "Fines by card", "source": "README.md", "why": "No code"}],
     )
-    assert description_text("demo", found, {"install": "uv sync", "test": "just test"}) == FULL
+    written = description_text("demo", found, {"install": "uv sync", "test": "just test"})
+    assert written == DescriptionText(FULL)
 
 
 def test_the_exact_text_of_the_smallest_answer() -> None:
-    assert description_text("demo", parse(), {}) == (
+    assert description_text("demo", parse(), {}).text == (
         "# demo\n\nA library app.\n\n## Features\n\n### Borrow a book\n\n"
         "A member borrows up to 5 books.\n\nFiles: `src/loans.py`\n"
     )
@@ -238,7 +251,7 @@ def test_the_exact_text_of_the_smallest_answer() -> None:
 def test_the_text_has_a_limit(size: int) -> None:
     many = [feature(name=f"F{n} {'n' * 60}", what="w" * size) for n in range(MAX_FEATURES)]
     structure = [{"path": "src", "what": "s" * 250}] * 20
-    text = description_text("demo", parse(features=many, structure=structure), {"test": "t"})
+    text = description_text("demo", parse(features=many, structure=structure), {"test": "t"}).text
     assert len(text) <= TEXT_MAX
     assert text.count("\n### ") == MAX_FEATURES and text.endswith("- test: `t`\n")
 
@@ -246,18 +259,72 @@ def test_the_text_has_a_limit(size: int) -> None:
 def test_a_text_is_shortened_at_a_sentence_and_only_as_far_as_needed() -> None:
     what = f"First {'a' * 100}. Second {'b' * 100}. Third {'c' * 200}."
     many = [feature(name=f"F{n}", what=what) for n in range(MAX_FEATURES)]
-    text = description_text("demo", parse(features=many), {})
+    text = description_text("demo", parse(features=many), {}).text
     assert f"\n\nFirst {'a' * 100}. Second {'b' * 100}.\n\nFiles" in text and "Third" not in text
     words = [feature(name=f"F{n}", what="word " * 99) for n in range(MAX_FEATURES)]
-    assert " word…\n" in description_text("demo", parse(features=words), {})
+    assert " word…\n" in description_text("demo", parse(features=words), {}).text
 
 
 def test_when_nothing_else_helps_the_last_features_go() -> None:
     many = [feature(name=f"F{n}", what="w" * 500) for n in range(MAX_FEATURES)]
-    text = description_text("demo", parse(features=many), {"test": "t" * 12_000})
+    text = description_text("demo", parse(features=many), {"test": "t" * 12_000}).text
     assert len(text) <= TEXT_MAX
     assert 1 <= text.count("\n### ") < MAX_FEATURES and "### F0\n" in text
-    assert len(description_text("demo", parse(), {"test": "t" * 20_000})) <= TEXT_MAX
+    assert len(description_text("demo", parse(), {"test": "t" * 20_000}).text) <= TEXT_MAX
+
+
+def numbered(count: int, what: str) -> list[dict[str, Any]]:
+    return [feature(name=f"F{n}", what=f"{n}: {what}") for n in range(count)]
+
+
+def entries(numbers: Iterable[int], what: str) -> tuple[FeatureText, ...]:
+    return tuple(FeatureText(name=f"F{n}", what=f"{n}: {what}") for n in numbers)
+
+
+LONG = f"First {'a' * 100}. Second {'b' * 100}. Third {'c' * 200}."
+
+
+def test_a_text_that_fits_lost_nothing() -> None:
+    written = description_text("demo", parse(features=numbered(5, LONG)), {})
+    assert (written.shortened, written.left_out) == ((), ())
+    assert written.text.count(LONG) == 5
+
+
+def test_fewer_files_alone_are_not_a_loss() -> None:
+    files = ["src/loans.py", "tests/test_loans.py", "README.md", "src", "docs/guide.html"]
+    many = [feature(name=f"F{n}", what="w" * 320 + ".", files=files) for n in range(40)]
+    written = description_text("demo", parse(features=many), {})
+    assert "docs/guide.html" not in written.text  # the file names are what went
+    assert (written.shortened, written.left_out) == ((), ())
+
+
+def test_some_are_shortened() -> None:
+    """Only those that lost a part, each with the whole text."""
+    features = [*numbered(30, LONG), *(feature(name=f"S{n}", what="Short.") for n in range(10))]
+    written = description_text("demo", parse(features=features), {"test": "t" * 3000})
+    assert "Third" not in written.text and "Short." in written.text
+    assert written.shortened == entries(range(30), LONG) and written.left_out == ()
+
+
+def test_all_are_shortened() -> None:
+    written = description_text("demo", parse(features=numbered(40, LONG)), {})
+    assert written.shortened == entries(range(40), LONG) and written.left_out == ()
+
+
+def test_a_text_over_the_limit_of_one_feature_is_kept_in_full() -> None:
+    what = f"First {'a' * 300}. Second {'b' * 300}. Third {'c' * 900}."
+    written = description_text("demo", parse(features=numbered(1, what)), {})
+    assert f"\n\n0: First {'a' * 300}.\n\nFiles" in written.text
+    assert written.shortened == entries([0], what) and written.left_out == ()
+
+
+def test_features_are_left_out() -> None:
+    written = description_text("demo", parse(features=numbered(40, LONG)), {"test": "t" * 12_000})
+    there = written.text.count("\n### ")
+    assert 1 <= there < 40
+    assert written.shortened == entries(range(there), LONG)
+    assert written.left_out == entries(range(there, 40), LONG)
+    assert len(written.text) <= TEXT_MAX
 
 
 # The commit ---------------------------------------------------------------------------
@@ -301,6 +368,13 @@ def test_the_prompts_example_is_invented_and_would_be_accepted() -> None:
     known = frozenset({*named, "src/loans"})
     found = parse_description(block(example), CommitPaths(named, known, known - {"README.md"}))
     assert (len(found.features), len(found.unconfirmed)) == (1, 1)
+
+
+def test_the_prompt_names_the_whole_length() -> None:
+    text = render_describe_prompt(["src"], [])
+    assert "all features together stay under 9,000 characters" in text
+    assert "with 30 features that is about 250 characters each" in text
+    assert "SpoolHQ cuts what is longer" in text
 
 
 def test_orders_in_the_repository_stay_in_their_block() -> None:

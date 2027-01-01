@@ -26,7 +26,7 @@ export {
 export { goesOn, isInterrupted, isRunLive, runsOneTicket } from "./model/live";
 export { toolTarget } from "./model/target";
 export { useRunHistory, type RunRow } from "./model/history";
-export { runOutcome } from "./model/outcome";
+export { runName, runOutcome } from "./model/outcome";
 export { Outcome } from "./ui/Outcome";
 export { FailureBadge } from "./ui/Failure";
 export { ProblemRow } from "./ui/ProblemRow";

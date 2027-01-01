@@ -321,6 +321,7 @@ function Loaded({
           >
             <SpecTab
               project={project}
+              active={chosen === "spec"}
               part={specPart}
               onPart={setSpecPart}
               onViewPlan={() => {

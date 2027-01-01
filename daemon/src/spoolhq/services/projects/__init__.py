@@ -26,7 +26,7 @@ from spoolhq.services.projects.context_state import (
     keep_description,
     text_now,
 )
-from spoolhq.services.projects.description import Claim
+from spoolhq.services.projects.description import Claim, FeatureText
 from spoolhq.services.projects.errors import (
     NOT_CONFIRMED,
     PLAN_DIR,
@@ -89,6 +89,7 @@ __all__ = [
     "ContextState",
     "ContextStatus",
     "Drafted",
+    "FeatureText",
     "SpecNotConfirmed",
     "check_describable",
     "check_plannable",

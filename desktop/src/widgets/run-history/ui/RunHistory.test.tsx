@@ -88,14 +88,38 @@ beforeEach(() => {
       );
     }
     const query = (
-      init as { params: { query: { cursor?: string; kind: string } } }
+      init as { params: { query: { cursor?: string; kind: string[] } } }
     ).params.query;
-    expect(query).toMatchObject({ kind: "ticket", limit: 50 });
+    expect(query).toMatchObject({ kind: ["ticket", "describe"], limit: 50 });
     return ok(pages[query.cursor ?? ""]);
   });
 });
 
 describe("Past runs", () => {
+  it("names a description of the code, which has no ticket", async () => {
+    pages[""] = {
+      items: [
+        row(1, "done", { kind: "describe", ticket_id: "describe" }),
+        row(2, "blocked", { kind: "describe", ticket_id: "describe" }),
+      ],
+      next_cursor: null,
+    };
+    show();
+    const rows = within(await screen.findByRole("table"))
+      .getAllByRole("row")
+      .slice(1);
+    expect(rows[0]).toHaveTextContent("CONTEXT.md from the code");
+    expect(rows[0]).toHaveTextContent("Done");
+    expect(rows[1]).toHaveTextContent("Failed");
+    expect(screen.queryByRole("button", { name: /^Open/ })).toBeNull();
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Replay CONTEXT.md from the code, run 1",
+      }),
+    );
+    expect(calls.run).toHaveBeenCalledWith(1, 1);
+  });
+
   it("renders each outcome as icon + label, with the row's columns", async () => {
     pages[""] = {
       items: [
