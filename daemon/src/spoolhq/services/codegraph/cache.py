@@ -16,6 +16,8 @@ import shutil
 import sys
 import time
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -66,6 +68,18 @@ def refresh(
 ) -> CodeMap:
     """Build or update the code map of ``source`` with the project's cache and the Graphify
     in the SpoolHQ ``home``, fetched if needed. Raises NoCodeMap with the reason, or Stopped."""
+    with locked(workspace, home, say, stopped) as (program, folder):
+        built = _refresh(program, source, folder, home, stopped)
+    remove_older(program)
+    return built
+
+
+@contextmanager
+def locked(
+    workspace: Path, home: Path, say: Say, stopped: IsStopped
+) -> Iterator[tuple[Program, Path]]:
+    """The program and the cache's folder, which nothing else uses in the block. NoCodeMap also
+    for an OSError in it."""
     program = ready_program(home, say, stopped)
     folder = cache_dir(workspace)
     try:
@@ -78,11 +92,9 @@ def refresh(
     with lock:
         say(MAPPING)
         try:
-            built = _refresh(program, source, folder, home, stopped)
+            yield program, folder
         except OSError as exc:
             raise NoCodeMap(f"the code graph cache can't be written: {exc.strerror}") from exc
-    remove_older(program)
-    return built
 
 
 def _refresh(

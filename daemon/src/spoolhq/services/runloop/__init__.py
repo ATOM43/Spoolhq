@@ -26,6 +26,7 @@ from spoolhq.services.runloop.artifacts import (
     gates_report,
     review_report,
 )
+from spoolhq.services.runloop.auditing import AuditJob, AuditJobs
 from spoolhq.services.runloop.confirming import go_on
 from spoolhq.services.runloop.deleting import ProjectDeletions
 from spoolhq.services.runloop.delivered import publish_at_start, tags_problem
@@ -142,6 +143,8 @@ __all__ = [
     "run_withdrawn",
     "AgentNotReadyError",
     "DescribeJob",
+    "AuditJob",
+    "AuditJobs",
     "DescribeJobs",
     "DraftJob",
     "DraftJobs",

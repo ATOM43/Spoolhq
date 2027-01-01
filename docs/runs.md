@@ -6,7 +6,7 @@ The code is `services/runs/`: the database in `db.py`, `RunLog` in `log.py`, the
 
 ## Runs and attempts
 
-A **run** is one execution of the loop for one ticket, from being picked until it ends. Its `kind` is `ticket`; a run of kind `plan` is the [planner](planner.md) generating a project's plan (`start_plan_run()`): its ticket id is `plan`, its one attempt has kind `plan` and its folder is `runs/plan/<NNN>/`. A run of kind `draft` is the planner [drafting tickets](planner.md#drafting-tickets) from a request (`start_plan_run(RunKind.DRAFT)`), the same way with ticket id `draft` and `runs/draft/<NNN>/`. The run loop's resume skips both.
+A **run** is one execution of the loop for one ticket, from being picked until it ends. Its `kind` is `ticket`; a run of kind `plan` is the [planner](planner.md) generating a project's plan (`start_plan_run()`): its ticket id is `plan`, its one attempt has kind `plan` and its folder is `runs/plan/<NNN>/`. A run of kind `draft` is the planner [drafting tickets](planner.md#drafting-tickets) from a request (`start_plan_run(RunKind.DRAFT)`), the same way with ticket id `draft` and `runs/draft/<NNN>/`. The run loop's resume skips both. A run of kind `audit` is an [audit](audit.md): ticket id `audit`, `runs/audit/<NNN>/`, one step per part and no tokens.
 
 | Status | Meaning |
 | --- | --- |
@@ -55,7 +55,7 @@ CREATE TABLE runs (
     ended_at TEXT,
     progress_note TEXT,              -- version 2: the run note's progress entry
     reset_at TEXT,                   -- version 2: when a paused run's usage limit resets
-    kind TEXT NOT NULL DEFAULT 'ticket',  -- version 5: 'ticket' or 'plan'
+    kind TEXT NOT NULL DEFAULT 'ticket',  -- version 5: 'ticket', 'plan', ...
     pr_number INTEGER,               -- version 6: the pull request it was delivered as
     pr_url TEXT,                     -- version 6
     pr_branch TEXT,                  -- version 6: spoolhq/<id>-<slug> on GitHub

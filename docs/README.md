@@ -15,6 +15,7 @@ User and developer documentation will live here: architecture, the daemon API, t
 - [git.md](git.md): worktrees, branches and git recovery
 - [agents.md](agents.md): the agent runner, the Claude Code backend and its policy
 - [codegraph.md](codegraph.md): the code map in the prompt, the Graphify that SpoolHQ downloads for it, and its per-project cache
+- [audit.md](audit.md): the audit: what code measures in a project, its findings and the comparison with the one before
 - [gates.md](gates.md): the install, lint and test gates
 - [review.md](review.md): the reviewer agent and its verdict
 - [run-loop.md](run-loop.md): the run loop: retries, pause, resume, cancel and the integration seam

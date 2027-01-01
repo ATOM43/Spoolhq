@@ -37,6 +37,8 @@ class RunKind(StrEnum):
     """The planner drafting tickets from a request, writing none; ``ticket_id`` ``draft``."""
     DESCRIBE = "describe"
     """The planner describing an existing project from its code (T141)."""
+    AUDIT = "audit"
+    """Measuring what is wrong with the code (T151); no agent."""
 
 
 PLAN_RUN_ID = "plan"
@@ -45,11 +47,13 @@ DRAFT_RUN_ID = "draft"
 """The same for draft runs (``runs/draft/``)."""
 DESCRIBE_RUN_ID = "describe"
 """The same for description runs (``runs/describe/``)."""
+AUDIT_RUN_ID = "audit"
+"""The same for audits (``runs/audit/``)."""
 UNBLOCKED_BY_USER = "unblocked by the user"
 """The ``message`` of the ``log`` event a person's unblock leaves, with its ``user_note``."""
 REJECTED_BY_USER = "rejected by the user"
 """The same for a person's rejection of a waiting ticket."""
-AGENT_RUN_IDS = frozenset({PLAN_RUN_ID, DRAFT_RUN_ID, DESCRIBE_RUN_ID})
+AGENT_RUN_IDS = frozenset({PLAN_RUN_ID, DRAFT_RUN_ID, DESCRIBE_RUN_ID, AUDIT_RUN_ID})
 """The ``ticket_id`` of the runs that aren't a ticket's."""
 
 
@@ -64,6 +68,7 @@ class AttemptKind(StrEnum):
     PLAN = "plan"
     DRAFT = "draft"
     DESCRIBE = "describe"
+    AUDIT = "audit"
 
 
 class AttemptStatus(StrEnum):

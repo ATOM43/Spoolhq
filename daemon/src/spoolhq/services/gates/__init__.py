@@ -51,6 +51,7 @@ from spoolhq.services.gates.coverage import (
     stored_total,
 )
 from spoolhq.services.gates.detail import failure_detail, same_test
+from spoolhq.services.gates.lint_output import problem_files
 from spoolhq.services.gates.model import (
     ACCEPTANCE,
     BUG_PROOF,
@@ -88,6 +89,7 @@ from spoolhq.services.gates.runner import (
     run_gates,
     try_command,
 )
+from spoolhq.services.gates.rust_source import rust_tests
 from spoolhq.services.gates.sandbox import (
     Bubblewrap,
     Sandbox,
@@ -98,6 +100,8 @@ from spoolhq.services.gates.sandbox import (
 from spoolhq.services.gates.secrets import (
     HIGH_ENTROPY,
     SECRET_SCAN,
+    Secret,
+    find_secrets,
     high_entropy_values,
     marker,
     redact,
@@ -127,6 +131,10 @@ __all__ = [
     "build_excerpt",
     "clean",
     "named_tests",
+    "problem_files",
+    "rust_tests",
+    "Secret",
+    "find_secrets",
     "ACCEPTANCE",
     "DEFAULT_ACCEPTANCE_DIR",
     "STEP_REF",

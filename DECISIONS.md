@@ -1061,3 +1061,14 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 1055 · Jest's tests are read for the bug proof alone · docs/decisions/runloop.md
 1056 · The reviewer gets the run note when no test was changed · docs/decisions/runloop.md
 1057 · A found high-entropy value is also redacted in an attempt's subfolders · docs/decisions/runloop.md
+1058 · Import cycles come from a raw graph of their own · docs/decisions/codegraph.md
+1059 · An import of a module in a package isn't one of its `__init__.py` · docs/decisions/codegraph.md
+1060 · Imports for types only are no cycle · docs/decisions/codegraph.md
+1061 · The audit uses the command check's worktree · docs/decisions/runloop.md
+1062 · The audit holds the project for as long as it goes on · docs/decisions/runloop.md
+1063 · Lint or tests that take too long are a failed part, an install is a finding · docs/decisions/runloop.md
+1064 · The audit keeps no output of a command · docs/decisions/runloop.md
+1065 · One finding per file and pattern for secrets, per file for lint · docs/decisions/runloop.md
+1066 · What a part without a full result didn't find isn't gone · docs/decisions/runloop.md
+1067 · A found secret is also taken out of paths and test names · docs/decisions/runloop.md
+1068 · Secrets in git's history are T174 · docs/decisions/runloop.md

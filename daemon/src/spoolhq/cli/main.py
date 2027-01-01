@@ -17,6 +17,7 @@ from pydantic import ValidationError
 import spoolhq
 from spoolhq.api import create_app
 from spoolhq.cli.agents import agents_command
+from spoolhq.cli.audit import audit_app
 from spoolhq.cli.client import ApiClient, ApiError, DaemonNotRunning
 from spoolhq.cli.common import fail as _fail
 from spoolhq.cli.common import settings as _settings
@@ -76,6 +77,7 @@ app.add_typer(plan_app)
 app.add_typer(feature_app)
 app.add_typer(bug_app)
 app.add_typer(context_app)
+app.add_typer(audit_app)
 app.add_typer(prompt_app)
 app.add_typer(gates_app)
 app.add_typer(runs_app)

@@ -15,6 +15,7 @@ import re
 import time
 from collections import Counter
 from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -63,18 +64,18 @@ def entropy(text: str) -> float:
     return -sum(count / size * math.log2(count / size) for count in counts.values())
 
 
-def _hit(text: str, lockfile: bool) -> str | None:
-    """The name of the first pattern ``text`` matches, or ``None``."""
+def _hit(text: str, lockfile: bool) -> tuple[str, str] | None:
+    """The name of the first pattern ``text`` matches and the value, or ``None``."""
     for name, pattern in PATTERNS:
-        if pattern.search(text):
-            return name
+        if found := pattern.search(text):
+            return name, found[0]
     for match in _ASSIGNMENT.finditer(text):
         if any(word in match.group(1).lower() for word in SECRET_NAMES):
-            return "secret assignment"
+            return "secret assignment", match.group(3)
     if not lockfile:
         for match in _QUOTED.finditer(text):
             if entropy(match.group(2)) > ENTROPY_BITS:
-                return HIGH_ENTROPY
+                return HIGH_ENTROPY, match.group(2)
     return None
 
 
@@ -123,8 +124,33 @@ def _scanned(
         for line, text in change.added:
             if ALLOW_COMMENT in text:
                 continue
-            if (name := _hit(text, lockfile)) is not None:
-                yield change.path, line, text, name
+            if (hit := _hit(text, lockfile)) is not None:
+                yield change.path, line, text, hit[0]
+
+
+@dataclass(frozen=True)
+class Secret:
+    path: str
+    line: int
+    name: str
+    """The pattern's."""
+    value: str = field(repr=False)
+    """Only to compare in memory: never stored, shown or logged."""
+    allowed: bool
+
+
+def find_secrets(changes: Iterable[FileChange], allow: Sequence[str]) -> Iterator[Secret]:
+    """What the secret scan finds in the added lines, the allowed ones too, for the audit."""
+    for change in changes:
+        exempt = is_exempt(change.path, allow)
+        lockfile = is_exempt(change.path, LOCKFILE_PATTERNS)
+        for at, (line, text) in enumerate(change.added):
+            if (hit := _hit(text, lockfile)) is None:
+                continue
+            name, value = hit
+            if name == PATTERNS[0][0]:  # the header is the same for every key
+                value = "\n".join(added.strip() for _, added in change.added[at : at + 4])
+            yield Secret(change.path, line, name, value, exempt or ALLOW_COMMENT in text)
 
 
 def high_entropy_values(changes: Iterable[FileChange], allow: Sequence[str]) -> set[str]:

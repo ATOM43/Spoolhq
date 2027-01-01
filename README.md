@@ -92,6 +92,13 @@ uv run --directory daemon spool bug add my-app --title "Lost card" --happened "C
 uv run --directory daemon spool bug plan my-app B01
 ```
 
+What is wrong with the code, as far as code can measure it: sizes, secrets, import cycles, the project's own commands. No agent is asked and nothing is changed ([how](docs/audit.md)):
+
+```sh
+uv run --directory daemon spool audit run my-app
+uv run --directory daemon spool audit show my-app --all
+```
+
 Tickets are markdown files in the workspace's `tickets/` folder; you can also write them by hand ([format](docs/ticket-format.md), [plan rules](docs/scheduler.md)):
 
 ```sh

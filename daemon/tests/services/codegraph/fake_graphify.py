@@ -4,8 +4,9 @@
 
 ``<dir>/behaviour.json`` (optional) sets ``fail`` (a list of ``full``, ``update`` or
 ``cluster``: those commands exit 1),
-``sleep`` (seconds before each ``extract``) and ``report`` (the file ``cluster-only``
-copies to ``GRAPH_REPORT.md``). Each call is appended to ``<dir>/calls.jsonl`` as
+``sleep`` (seconds before each ``extract``), ``graph`` (what ``extract --no-cluster``
+writes) and ``report`` (the file ``cluster-only`` copies to ``GRAPH_REPORT.md``).
+Each call is appended to ``<dir>/calls.jsonl`` as
 ``{"command": "full" | "update" | "cluster", "argv": [...], "cwd": ...}``;
 ``extract`` with ``--force`` is a full build, without it an update. ``extract`` writes
 ``graphify-out/manifest.json`` (the file count) and ``graph.json`` under ``--out``.
@@ -45,7 +46,8 @@ def main(argv: list[str]) -> int:
     out.mkdir(parents=True, exist_ok=True)
     files = sorted(p.name for p in source.rglob("*.py"))
     (out / "manifest.json").write_text(json.dumps({"files": files}), encoding="utf-8")
-    (out / "graph.json").write_text(json.dumps({"nodes": files}), encoding="utf-8")
+    graph = behaviour.get("graph") if "--no-cluster" in args else None
+    (out / "graph.json").write_text(json.dumps(graph or {"nodes": files}), encoding="utf-8")
     return 0
 
 

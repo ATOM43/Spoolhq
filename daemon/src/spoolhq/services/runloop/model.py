@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from spoolhq.core.daemon_lock import DaemonLock
 from spoolhq.services.agents import AgentRunner
+from spoolhq.services.audit import PARTS
 from spoolhq.services.gates import DuePage, GateResult, GateRun, Sandbox
 from spoolhq.services.git import CommitFiles, GitError, Worktree, WorktreeManager
 from spoolhq.services.notes import NotesHome, notes_home
@@ -311,7 +312,7 @@ def record_step(
     """Append a ``step`` event; the worktree step comes before attempt 1. ``extra``
     adds fields (the gates step's ``gate`` and ``done``) or replaces them (in a plan run
     ``attempt`` counts the times a step's agent was asked)."""
-    assert name in (*STEPS, *PLAN_STEPS, *DESCRIBE_STEPS) and state in STEP_STATES  # noqa: S101 - a programming error
+    assert name in (*STEPS, *PLAN_STEPS, *DESCRIBE_STEPS, *PARTS) and state in STEP_STATES  # noqa: S101 - a programming error
     payload = {"step": name, "state": state, "attempt": attempt.number if attempt else 1}
     run_log.append_event(
         run_id,

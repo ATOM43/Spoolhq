@@ -34,6 +34,7 @@ The OpenAPI schema is at `/openapi.json` and `/docs` while the daemon runs. The 
 | `POST /api/projects/{name}/context/draft` | `{"replace"}` (default false): start drafting it from the code: 202 with the job, or 409 with the reason |
 | `POST /api/projects/{name}/context/draft/cancel` | stop the agent; answers with the job when it ended (at most 15 s) |
 | `POST /api/projects/{name}/context/confirm` | `{"etag"}` of the text the user read: confirm it. 412 when it is another text by now, 409 when it is empty, being drafted, or can't be committed |
+| `GET`, `POST /api/projects/{name}/audit`, `POST …/audit/cancel` | the last [audit](audit.md#api) and its job, start one (202, or 409 with the reason), or stop it |
 | `GET /api/projects/{name}/tickets?status=&phase=` | `{"tickets": [...], "invalid": [...]}`; each ticket is `id`, `file_name`, `meta` (the frontmatter), `body`, `done_when` (its items, each `text`, `checked` and `check`) and `activity` (null before its first run: `attempts`, `tokens` of attempts without a cost, `cost_micro_usd` summed over those with one, the latest run's `run_id` and `reason`, and [`marks`](#ticket-marks)) and `unblock_queued` (blocked, and waiting in the [unblock queue](run-loop.md#the-unblock-queue)) |
 | `GET /api/projects/{name}/tickets/{id}` | one ticket (`activity` null) with its ETag and [what the drawer shows](#ticket-detail): `run`, `attempts`, `git`, `history`, `judged` |
 | `POST /api/projects/{name}/tickets` | [add a ticket](#adding-a-ticket) by hand: 201 with the ticket and its `ETag`; the daemon assigns the id |
@@ -484,7 +485,7 @@ The files the run loop writes (`gates.json`, `review.json`, `diff.patch`) stay a
 
 `GET …/runs` returns runs newest first, `{"items": [...], "next_cursor": "..." | null}`. `limit` is 50 by default, at most 200 (400 `limit_too_large` above). Pass `next_cursor` back as `cursor` for the next page; it is `null` on the last page. The cursor is opaque (base64 of the last run's `started_at` and id); the next page holds the runs strictly older than it, so a run started while you page sorts before the cursor and never shows up twice.
 
-`kind=ticket`, `kind=plan`, `kind=draft` or `kind=describe` keeps only those runs (anything else is 422), and repeating it keeps several kinds; the desktop's past-runs table asks for `ticket` and `describe`. Each item is the run as `GET …/runs/{run_id}` has it, without the attempt list but with these sums:
+`kind=ticket`, `kind=plan`, `kind=draft`, `kind=describe` or `kind=audit` keeps only those runs (anything else is 422), and repeating it keeps several kinds; the desktop's past-runs table asks for `ticket` and `describe`. Each item is the run as `GET …/runs/{run_id}` has it, without the attempt list but with these sums:
 
 | Field | Meaning |
 | --- | --- |

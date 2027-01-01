@@ -59,6 +59,14 @@ Without a working `bwrap` there is no map. The project's `gates.sandbox.enabled`
 - **Reviewer**: in the same worktree, after the gates pass, again only if the code changed since the last map; the attempt after a rejection reuses it. `spool review` builds it for the folder it reviews.
 - **Planner**: on the project's checkout, read-only, before the plan run starts.
 
+## Imports for the audit
+
+The [audit](audit.md#import-cycles) asks which file imports which. The map's own `graph.json` can't say: it is undirected, so of two files that import each other only one direction is left. `import_edges` (`services/codegraph/imports.py`) therefore runs `extract --code-only --no-cluster --force` into a temporary folder, under the same lock and sandbox, and reads the raw edges. The cache stays as it is.
+
+Only file-to-file edges with the relation `imports` or `imports_from` count, without those marked as types only. An edge to a symbol follows a re-export to where it is defined, which is another file than the one that is loaded, so it isn't used as such. `from package import module` also gives an edge to the package's `__init__.py`. It is dropped unless the same line imports a symbol, since it would put whole packages into one cycle.
+
+Checked on this repository's daemon: of 2,241 imports between its files, 2,238 are in the raw graph.
+
 ## The cache
 
 Graphify keeps a content-hash cache (`graphify-out/cache/ast/v<version>-…/`, plus `manifest.json`). A later `extract` against the same output folder re-processes only the files whose content changed, even from a different checkout path. SpoolHQ keeps that cache once per project, outside the repository:

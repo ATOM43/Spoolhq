@@ -47,6 +47,8 @@ class ProjectDeletions:
         self._descriptions, self._checks = descriptions, checks
         self._creation, self._github, self._tracker = creation, github, tracker
         self._close_streams = close_streams
+        self.forgets: list[Callable[[str], None]] = []
+        """Told of a project that is deleted; another one may get its name."""
 
     def settle(self, project: str) -> None:
         """Wait for what works in a held project without the locks that ``busy`` checks, and
@@ -89,6 +91,8 @@ class ProjectDeletions:
                 self._registry.drop(project)
                 self._descriptions.forget(project)
                 self._checks.forget(project)
+                for forget in self.forgets:
+                    forget(project)
                 self._close_streams(project)
 
             return delete_project(project, self.folders, delete_repo=delete_repo, close=close)

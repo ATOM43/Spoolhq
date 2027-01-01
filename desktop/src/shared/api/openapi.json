@@ -905,6 +905,148 @@
         }
       }
     },
+    "/api/projects/{name}/audit": {
+      "get": {
+        "summary": "Get Audit",
+        "description": "The job, and the last report with what changed since the one before.",
+        "operationId": "get_audit_api_projects__name__audit_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Start Audit",
+        "description": "Start measuring the last commit of the default branch in a temporary copy; 409 with the\nreason while something else works on the project.",
+        "operationId": "start_audit_api_projects__name__audit_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditJobView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{name}/audit/cancel": {
+      "post": {
+        "summary": "Cancel Audit",
+        "description": "Stop the job; answers once its copy is removed (at most 15 s).",
+        "operationId": "cancel_audit_api_projects__name__audit_cancel_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+              "description": "Project name.",
+              "title": "Name"
+            },
+            "description": "Project name."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditJobView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{name}/deletion": {
       "get": {
         "summary": "Get Deletion",
@@ -6200,6 +6342,102 @@
         ],
         "title": "AttemptView"
       },
+      "AuditJobView": {
+        "properties": {
+          "run_id": {
+            "type": "integer",
+            "title": "Run Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ],
+            "title": "State"
+          },
+          "step": {
+            "type": "string",
+            "enum": [
+              "files",
+              "secrets",
+              "cycles",
+              "install",
+              "lint",
+              "tests",
+              "coverage"
+            ],
+            "title": "Step"
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "state",
+          "step",
+          "started_at",
+          "error"
+        ],
+        "title": "AuditJobView"
+      },
+      "AuditView": {
+        "properties": {
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditJobView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Report"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "comparison": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Comparison"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "job",
+          "report",
+          "comparison"
+        ],
+        "title": "AuditView"
+      },
       "BackendView": {
         "properties": {
           "name": {
@@ -6489,6 +6727,77 @@
         ],
         "title": "CommandsCheckView"
       },
+      "Comparison": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "new": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "New"
+          },
+          "left": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Left"
+          },
+          "not_looked_at_before": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Not Looked At Before"
+          },
+          "gone": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array",
+            "title": "Gone"
+          },
+          "gone_left_out": {
+            "type": "integer",
+            "title": "Gone Left Out"
+          },
+          "not_looked_at": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array",
+            "title": "Not Looked At"
+          },
+          "numbers": {
+            "items": {
+              "$ref": "#/components/schemas/NumberChange"
+            },
+            "type": "array",
+            "title": "Numbers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "commit",
+          "new",
+          "left",
+          "not_looked_at_before",
+          "gone",
+          "gone_left_out",
+          "not_looked_at",
+          "numbers"
+        ],
+        "title": "Comparison"
+      },
       "Confirm": {
         "properties": {
           "hash": {
@@ -6758,6 +7067,22 @@
         ],
         "title": "ContextWindowInput",
         "description": "``PUT …/{name}/context-window``: ``context_window`` null clears it."
+      },
+      "Count": {
+        "properties": {
+          "files": {
+            "type": "integer",
+            "title": "Files",
+            "default": 0
+          },
+          "lines": {
+            "type": "integer",
+            "title": "Lines",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "Count"
       },
       "CoverageReport": {
         "properties": {
@@ -8579,6 +8904,95 @@
         ],
         "title": "FeatureView"
       },
+      "Finding": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "secret",
+              "install",
+              "test",
+              "no_tests",
+              "cycle",
+              "long_file",
+              "lint"
+            ],
+            "title": "Kind"
+          },
+          "weight": {
+            "type": "integer",
+            "title": "Weight"
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "source": {
+            "type": "string",
+            "const": "measured",
+            "title": "Source",
+            "default": "measured"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files",
+            "default": []
+          },
+          "cycle": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Cycle",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "weight",
+          "number",
+          "file",
+          "line",
+          "text"
+        ],
+        "title": "Finding",
+        "description": "One thing that is wrong. Its texts are from the repository, so they are untrusted."
+      },
       "FolderView": {
         "properties": {
           "kind": {
@@ -9845,6 +10259,144 @@
         ],
         "title": "Note"
       },
+      "NumberChange": {
+        "properties": {
+          "part": {
+            "type": "string",
+            "enum": [
+              "files",
+              "secrets",
+              "cycles",
+              "install",
+              "lint",
+              "tests",
+              "coverage"
+            ],
+            "title": "Part"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "now": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Now"
+          }
+        },
+        "type": "object",
+        "required": [
+          "part",
+          "name",
+          "before",
+          "now"
+        ],
+        "title": "NumberChange"
+      },
+      "Part": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "files",
+              "secrets",
+              "cycles",
+              "install",
+              "lint",
+              "tests",
+              "coverage"
+            ],
+            "title": "Name"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "measured",
+              "not_measured",
+              "failed"
+            ],
+            "title": "State"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "complete": {
+            "type": "boolean",
+            "title": "Complete",
+            "default": true
+          },
+          "seconds": {
+            "type": "number",
+            "title": "Seconds",
+            "default": 0.0
+          },
+          "numbers": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Numbers"
+          },
+          "endings": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Count"
+            },
+            "type": "object",
+            "title": "Endings"
+          },
+          "folders": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Count"
+            },
+            "type": "object",
+            "title": "Folders"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "state"
+        ],
+        "title": "Part"
+      },
       "PhaseLine": {
         "properties": {
           "id": {
@@ -11072,6 +11624,71 @@
         ],
         "title": "RepoInspectionView"
       },
+      "Report": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "type": "string",
+            "title": "Ended At"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/Part"
+            },
+            "type": "array",
+            "title": "Parts"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "left_out": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "propertyNames": {
+              "enum": [
+                "secret",
+                "install",
+                "test",
+                "no_tests",
+                "cycle",
+                "long_file",
+                "lint"
+              ]
+            },
+            "type": "object",
+            "title": "Left Out"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "commit",
+          "started_at",
+          "ended_at",
+          "parts",
+          "findings"
+        ],
+        "title": "Report"
+      },
       "ResolutionView": {
         "properties": {
           "run_id": {
@@ -11458,7 +12075,8 @@
           "ticket",
           "plan",
           "draft",
-          "describe"
+          "describe",
+          "audit"
         ],
         "title": "RunKind"
       },

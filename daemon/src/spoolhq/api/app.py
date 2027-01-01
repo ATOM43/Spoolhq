@@ -15,6 +15,7 @@ from spoolhq.api import errors
 from spoolhq.api.agents_problem import AgentsProblems
 from spoolhq.api.routers import agents as agents_router
 from spoolhq.api.routers import (
+    audit,
     commands,
     context,
     deletion,
@@ -49,6 +50,7 @@ from spoolhq.services.deletion import Folders, delete_leftovers
 from spoolhq.services.moving import finish_open_moves
 from spoolhq.services.runloop import (
     Agents,
+    AuditJobs,
     DescribeJobs,
     DraftJobs,
     GitHubPoller,
@@ -195,9 +197,17 @@ def create_app(
                 close_streams=app.state.streams.close_project,
             )
             app.state.moves = PlanMoves(registry, settings.projects_dir, app.state.deletions)
+            app.state.audits = AuditJobs(
+                registry,
+                app.state.deletions,
+                projects_dir=settings.projects_dir,
+                worktrees_dir=settings.worktrees_dir,
+                home=home_dir(),
+            )
             try:
                 yield
             finally:
+                app.state.audits.close()
                 app.state.creation.close()
                 app.state.command_checks.close()
                 app.state.streams.close_all()
@@ -230,6 +240,7 @@ def create_app(
         projects,
         commands,
         context,
+        audit,
         deletion,
         moving,
         repos,

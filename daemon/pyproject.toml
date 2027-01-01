@@ -133,6 +133,7 @@ type = "forbidden"
 source_modules = ["spoolhq.services.codegraph"]
 forbidden_modules = [
     "spoolhq.services.agents",
+    "spoolhq.services.audit",
     "spoolhq.services.context",
     "spoolhq.services.gates",
     "spoolhq.services.git",
@@ -214,6 +215,7 @@ type = "forbidden"
 source_modules = ["spoolhq.services.gates"]
 forbidden_modules = [
     "spoolhq.services.agents",
+    "spoolhq.services.audit",
     "spoolhq.services.context",
     "spoolhq.services.git",
     "spoolhq.services.projects",

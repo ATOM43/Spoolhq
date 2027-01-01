@@ -1,0 +1,274 @@
+{
+ "nodes": [
+  {
+   "id": "pkg_init",
+   "label": "__init__.py",
+   "file_type": "code",
+   "source_file": "pkg/__init__.py",
+   "source_location": "L1"
+  },
+  {
+   "id": "pkg_a",
+   "label": "a.py",
+   "file_type": "code",
+   "source_file": "pkg/a.py",
+   "source_location": "L1"
+  },
+  {
+   "id": "pkg_a_g",
+   "label": "g()",
+   "file_type": "code",
+   "source_file": "pkg/a.py",
+   "source_location": "L2"
+  },
+  {
+   "id": "pkg_b",
+   "label": "b.py",
+   "file_type": "code",
+   "source_file": "pkg/b.py",
+   "source_location": "L1"
+  },
+  {
+   "id": "pkg_b_f",
+   "label": "f()",
+   "file_type": "code",
+   "source_file": "pkg/b.py",
+   "source_location": "L3"
+  },
+  {
+   "id": "pkg_c",
+   "label": "c.py",
+   "file_type": "code",
+   "source_file": "pkg/c.py",
+   "source_location": "L1"
+  },
+  {
+   "id": "pkg_c_f",
+   "label": "f()",
+   "file_type": "code",
+   "source_file": "pkg/c.py",
+   "source_location": "L4"
+  },
+  {
+   "id": "pkg_c_c",
+   "label": "C",
+   "file_type": "code",
+   "source_file": "pkg/c.py",
+   "source_location": "L6"
+  },
+  {
+   "id": "pkg_d",
+   "label": "d.py",
+   "file_type": "code",
+   "source_file": "pkg/d.py",
+   "source_location": "L1"
+  },
+  {
+   "id": "pkg_d_d",
+   "label": "D",
+   "file_type": "code",
+   "source_file": "pkg/d.py",
+   "source_location": "L2"
+  },
+  {
+   "id": "pkg_e",
+   "label": "e.py",
+   "file_type": "code",
+   "source_file": "pkg/e.py",
+   "source_location": "L1"
+  },
+  {
+   "id": "pkg_self",
+   "label": "self_.py",
+   "file_type": "code",
+   "source_file": "pkg/self_.py",
+   "source_location": "L1"
+  },
+  {
+   "id": "os",
+   "label": "os",
+   "file_type": "concept",
+   "source_file": ""
+  },
+  {
+   "id": "typing",
+   "label": "typing",
+   "file_type": "concept",
+   "source_file": ""
+  }
+ ],
+ "edges": [
+  {
+   "source": "pkg_a",
+   "target": "pkg_b",
+   "relation": "imports_from",
+   "context": "import",
+   "source_file": "pkg/a.py",
+   "source_location": "L1"
+  },
+  {
+   "source": "pkg_a",
+   "target": "pkg_a_g",
+   "relation": "contains",
+   "source_file": "pkg/a.py",
+   "source_location": "L2"
+  },
+  {
+   "source": "pkg_b",
+   "target": "pkg_init",
+   "relation": "imports_from",
+   "context": "import",
+   "source_file": "pkg/b.py",
+   "source_location": "L1"
+  },
+  {
+   "source": "pkg_b",
+   "target": "os",
+   "relation": "imports",
+   "context": "import",
+   "source_file": "pkg/b.py",
+   "source_location": "L2"
+  },
+  {
+   "source": "pkg_b",
+   "target": "pkg_b_f",
+   "relation": "contains",
+   "source_file": "pkg/b.py",
+   "source_location": "L3"
+  },
+  {
+   "source": "pkg_c",
+   "target": "typing",
+   "relation": "imports_from",
+   "context": "import",
+   "source_file": "pkg/c.py",
+   "source_location": "L1"
+  },
+  {
+   "source": "pkg_c",
+   "target": "pkg_d",
+   "relation": "imports_from",
+   "context": "import",
+   "source_file": "pkg/c.py",
+   "source_location": "L3",
+   "type_only": true
+  },
+  {
+   "source": "pkg_c",
+   "target": "pkg_c_f",
+   "relation": "contains",
+   "source_file": "pkg/c.py",
+   "source_location": "L4"
+  },
+  {
+   "source": "pkg_c",
+   "target": "pkg_c_c",
+   "relation": "contains",
+   "source_file": "pkg/c.py",
+   "source_location": "L6"
+  },
+  {
+   "source": "pkg_d",
+   "target": "pkg_c",
+   "relation": "imports_from",
+   "context": "import",
+   "source_file": "pkg/d.py",
+   "source_location": "L1"
+  },
+  {
+   "source": "pkg_d",
+   "target": "pkg_d_d",
+   "relation": "contains",
+   "source_file": "pkg/d.py",
+   "source_location": "L2"
+  },
+  {
+   "source": "pkg_e",
+   "target": "pkg_c",
+   "relation": "imports",
+   "context": "import",
+   "source_file": "pkg/e.py",
+   "source_location": "L1"
+  },
+  {
+   "source": "pkg_e",
+   "target": "pkg_e",
+   "relation": "imports",
+   "context": "import",
+   "source_file": "pkg/e.py",
+   "source_location": "L2"
+  },
+  {
+   "source": "pkg_self",
+   "target": "pkg_init",
+   "relation": "imports_from",
+   "context": "import",
+   "source_file": "pkg/self_.py",
+   "source_location": "L1"
+  },
+  {
+   "source": "pkg_self",
+   "target": "pkg_self",
+   "relation": "imports",
+   "context": "import",
+   "source_file": "pkg/self_.py",
+   "source_location": "L2"
+  },
+  {
+   "source": "pkg_a",
+   "target": "pkg_b_f",
+   "relation": "imports",
+   "context": "import",
+   "source_file": "pkg/a.py",
+   "source_location": "L1"
+  },
+  {
+   "source": "pkg_c",
+   "target": "pkg_d_d",
+   "relation": "imports",
+   "context": "import",
+   "source_file": "pkg/c.py",
+   "source_location": "L3"
+  },
+  {
+   "source": "pkg_d",
+   "target": "pkg_c_c",
+   "relation": "imports",
+   "context": "import",
+   "source_file": "pkg/d.py",
+   "source_location": "L1"
+  },
+  {
+   "source": "pkg_init",
+   "target": "pkg_b",
+   "relation": "imports_from",
+   "context": "submodule_import",
+   "source_file": "pkg/__init__.py",
+   "source_location": "L1"
+  },
+  {
+   "source": "pkg_b",
+   "target": "pkg_a",
+   "relation": "imports_from",
+   "context": "submodule_import",
+   "source_file": "pkg/b.py",
+   "source_location": "L1"
+  },
+  {
+   "source": "pkg_self",
+   "target": "pkg_self",
+   "relation": "imports_from",
+   "context": "submodule_import",
+   "source_file": "pkg/self_.py",
+   "source_location": "L1"
+  },
+  {
+   "source": "pkg_a_g",
+   "target": "pkg_b_f",
+   "relation": "calls",
+   "context": "call",
+   "source_file": "pkg/a.py",
+   "source_location": "L3"
+  }
+ ]
+}

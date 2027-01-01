@@ -6,7 +6,7 @@ import string
 
 import pytest
 
-from spoolhq.services.gates import FileChange, GateStatus, scan_secrets
+from spoolhq.services.gates import FileChange, GateStatus, find_secrets, scan_secrets
 from spoolhq.services.gates.secrets import entropy
 
 # Built from parts so this file carries no literal secret of its own.
@@ -86,3 +86,21 @@ def test_the_allow_comment_and_allowed_paths_pass() -> None:
 def test_a_long_line_scans_in_linear_time() -> None:
     long = "a" * 200_000 + "=" + "'" * 50_000
     assert scan(lines("min.js", long))[0] is GateStatus.PASSED
+
+
+def test_find_secrets_gives_the_value_and_says_what_is_allowed() -> None:
+    value = FAKE["GitHub token"]
+    change = lines("a.py", f'x = "{value}"', f'y = "{value}"  # spoolhq:allow-secret')
+    found = list(find_secrets([change], ()))
+    assert [(s.line, s.name, s.value, s.allowed) for s in found] == [
+        (1, "GitHub token", value, False),
+        (2, "GitHub token", value, True),
+    ]
+    assert value not in repr(found)
+    assert [s.allowed for s in find_secrets([change], ("*.py",))] == [True, True]
+
+
+def test_two_private_keys_have_two_values() -> None:
+    header = "-----BEGIN " + "RSA PRIVATE KEY-----"
+    one, two = (next(find_secrets([lines("k", header, body)], ())) for body in ("MIIabc", "MIIxyz"))
+    assert one.name == two.name == "private key" and one.value != two.value

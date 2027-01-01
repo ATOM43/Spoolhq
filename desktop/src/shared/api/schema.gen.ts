@@ -286,6 +286,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{name}/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Audit
+         * @description The job, and the last report with what changed since the one before.
+         */
+        get: operations["get_audit_api_projects__name__audit_get"];
+        put?: never;
+        /**
+         * Start Audit
+         * @description Start measuring the last commit of the default branch in a temporary copy; 409 with the
+         *     reason while something else works on the project.
+         */
+        post: operations["start_audit_api_projects__name__audit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/audit/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Audit
+         * @description Stop the job; answers once its copy is removed (at most 15 s).
+         */
+        post: operations["cancel_audit_api_projects__name__audit_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{name}/deletion": {
         parameters: {
             query?: never;
@@ -1890,6 +1935,31 @@ export interface components {
              */
             never_started: boolean;
         };
+        /** AuditJobView */
+        AuditJobView: {
+            /** Run Id */
+            run_id: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "succeeded" | "failed" | "cancelled";
+            /**
+             * Step
+             * @enum {string}
+             */
+            step: "files" | "secrets" | "cycles" | "install" | "lint" | "tests" | "coverage";
+            /** Started At */
+            started_at: string;
+            /** Error */
+            error: string | null;
+        };
+        /** AuditView */
+        AuditView: {
+            job: components["schemas"]["AuditJobView"] | null;
+            report: components["schemas"]["Report"] | null;
+            comparison: components["schemas"]["Comparison"] | null;
+        };
         /** BackendView */
         BackendView: {
             /** Name */
@@ -1978,6 +2048,27 @@ export interface components {
             results?: components["schemas"]["CheckedCommand"][];
             /** Message */
             message: string | null;
+        };
+        /** Comparison */
+        Comparison: {
+            /** Number */
+            number: number;
+            /** Commit */
+            commit: string;
+            /** New */
+            new: string[];
+            /** Left */
+            left: string[];
+            /** Not Looked At Before */
+            not_looked_at_before: string[];
+            /** Gone */
+            gone: components["schemas"]["Finding"][];
+            /** Gone Left Out */
+            gone_left_out: number;
+            /** Not Looked At */
+            not_looked_at: components["schemas"]["Finding"][];
+            /** Numbers */
+            numbers: components["schemas"]["NumberChange"][];
         };
         /** Confirm */
         Confirm: {
@@ -2070,6 +2161,19 @@ export interface components {
             model: string;
             /** Context Window */
             context_window?: number | null;
+        };
+        /** Count */
+        Count: {
+            /**
+             * Files
+             * @default 0
+             */
+            files: number;
+            /**
+             * Lines
+             * @default 0
+             */
+            lines: number;
         };
         /**
          * CoverageReport
@@ -2709,6 +2813,45 @@ export interface components {
             /** Tickets */
             tickets: string[];
         };
+        /**
+         * Finding
+         * @description One thing that is wrong. Its texts are from the repository, so they are untrusted.
+         */
+        Finding: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "secret" | "install" | "test" | "no_tests" | "cycle" | "long_file" | "lint";
+            /** Weight */
+            weight: number;
+            /** Number */
+            number: number;
+            /** File */
+            file: string | null;
+            /** Line */
+            line: number | null;
+            /** Text */
+            text: string;
+            /**
+             * Source
+             * @default measured
+             * @constant
+             */
+            source: "measured";
+            /**
+             * Files
+             * @default []
+             */
+            files: string[];
+            /**
+             * Cycle
+             * @default []
+             */
+            cycle: string[];
+        };
         /** FolderView */
         FolderView: {
             /**
@@ -3169,6 +3312,57 @@ export interface components {
              */
             reset_retries: boolean;
         };
+        /** NumberChange */
+        NumberChange: {
+            /**
+             * Part
+             * @enum {string}
+             */
+            part: "files" | "secrets" | "cycles" | "install" | "lint" | "tests" | "coverage";
+            /** Name */
+            name: string;
+            /** Before */
+            before: number | null;
+            /** Now */
+            now: number | null;
+        };
+        /** Part */
+        Part: {
+            /**
+             * Name
+             * @enum {string}
+             */
+            name: "files" | "secrets" | "cycles" | "install" | "lint" | "tests" | "coverage";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "measured" | "not_measured" | "failed";
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Complete
+             * @default true
+             */
+            complete: boolean;
+            /**
+             * Seconds
+             * @default 0
+             */
+            seconds: number;
+            /** Numbers */
+            numbers?: {
+                [key: string]: number;
+            };
+            /** Endings */
+            endings?: {
+                [key: string]: components["schemas"]["Count"];
+            };
+            /** Folders */
+            folders?: {
+                [key: string]: components["schemas"]["Count"];
+            };
+        };
         /** PhaseLine */
         PhaseLine: {
             /** Id */
@@ -3577,6 +3771,25 @@ export interface components {
             /** Branch Notice */
             branch_notice: string | null;
         };
+        /** Report */
+        Report: {
+            /** Number */
+            number: number;
+            /** Commit */
+            commit: string;
+            /** Started At */
+            started_at: string;
+            /** Ended At */
+            ended_at: string;
+            /** Parts */
+            parts: components["schemas"]["Part"][];
+            /** Findings */
+            findings: components["schemas"]["Finding"][];
+            /** Left Out */
+            left_out?: {
+                [key: string]: string[];
+            };
+        };
         /**
          * ResolutionView
          * @description One time the block resolver acted on the ticket (T95).
@@ -3693,7 +3906,7 @@ export interface components {
          * RunKind
          * @enum {string}
          */
-        RunKind: "ticket" | "plan" | "draft" | "describe";
+        RunKind: "ticket" | "plan" | "draft" | "describe" | "audit";
         /** RunList */
         RunList: {
             /** Items */
@@ -5181,6 +5394,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContextView"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_audit_api_projects__name__audit_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditView"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    start_audit_api_projects__name__audit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditJobView"];
+                };
+            };
+            /** @description An error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancel_audit_api_projects__name__audit_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditJobView"];
                 };
             };
             /** @description An error. */
