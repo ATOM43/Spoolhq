@@ -30,4 +30,4 @@ A bug's ticket has one more gate, "Bug proof". SpoolHQ puts the test files that 
 
 ## T173 · The audit: what an agent reads
 
-After measuring, the planner's agent reads the 40 worst files, which code picks, and reports faults with a quote that code looks up in the commit. It also proposes the structure to aim for. You leave findings out and confirm the structure, and later audits keep both. In a messy test project it found all ten planted faults, with and without the code map. SpoolHQ's own repository wasn't measured yet. Decisions 1069–1080; see [T173](docs/plan/T173-the-audit-what-an-agent-reads.md).
+After measuring, the planner's agent reads the 40 worst files, which code picks, and reports faults with a quote that code looks up in the commit. It also proposes the structure to aim for. You leave findings out and confirm the structure, and later audits keep both. In a messy test project it found all ten planted faults, with and without the code map. In SpoolHQ's own repository it found 13. Decisions 1069–1080; see [T173](docs/plan/T173-the-audit-what-an-agent-reads.md).

@@ -34,13 +34,16 @@ Done when:
 | messy project | yes | 36 s | 35,306 | 12, 0 | 10 of 10 | 0 of 2 |
 | messy project | no | 39 s | 33,877 | 12, 0 | 10 of 10 | 0 of 2 |
 | the same after four repairs | yes | 37 s | 35,576 | 3 new, 0 | 6 of 6 left | 0 of 2 |
-| SpoolHQ's repository | yes | cut off | not known | none | | |
-| SpoolHQ's repository | no | cut off | not known | none | | |
+| SpoolHQ's repository | yes | 142 s | 359,975 | 8, 0 | | |
+| SpoolHQ's repository | no | 127 s | 431,699 | 7, 0 | | |
 
 - **The code map made no difference** in so small a project, where the agent printed all files with two searches.
 - **The two other findings** of each run were real faults that nobody planted, such as a negative number of items in an order.
 - **After the repairs** the findings of the four were gone and all others kept their ids.
-- **SpoolHQ's own repository has no result.** The script that started both runs stopped them after 590 s, most of which went into the project's install, lint and tests. The ticket allows five runs, so they weren't repeated. Whether the map helps in a large repository is open.
+- **SpoolHQ's own repository** was read on 2027-01-02, at `3f1433b`. Two runs before that were cut off by the time limit of the script that started them, so there were seven real runs, two more than planned, which the user agreed to. Both audits took over 10 minutes, mostly for the project's install, lint and tests.
+- **All 15 findings there held** when they were checked by reading the code; none was reproduced. Two were in both runs, so they are 13 faults: 11 in error handling, 2 duplicates, no security. Both runs keep the structure.
+- **With the map** the agent opened 39 files instead of 48 and used 17% fewer weighted tokens, but took 15 s longer. One run each, and mostly different findings, so that proves little.
+- **Claude Code counted 70 turns** in the run without the map, though it was started with a limit of 60. Why wasn't looked into.
 
 Not done:
 
