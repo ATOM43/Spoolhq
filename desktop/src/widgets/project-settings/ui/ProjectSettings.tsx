@@ -49,6 +49,7 @@ import { Button, EmptyState, ReasonButton } from "@/shared/ui";
 
 import {
   conflictOf,
+  dropEfforts,
   fieldsOf,
   formFrom,
   problemOf,
@@ -218,7 +219,7 @@ function AgentsSection({
   );
 
   const edit = (next: AgentsForm) => {
-    setForm(next);
+    setForm(dropEfforts(next, backends));
     setProblem(null); // a new edit tries again
   };
   const editUnattended = (next: UnattendedForm) => {
@@ -275,6 +276,7 @@ function AgentsSection({
       `agents.${role}`,
       `agents.${role}.backend`,
       `agents.${role}.model`,
+      `agents.${role}.effort`,
     ]),
     ...[...backends.map((b) => b.name), ...Object.keys(form.backends)].flatMap(
       (name) => [

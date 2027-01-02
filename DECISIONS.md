@@ -1099,3 +1099,4 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 1093 · The file-size gate leaves out what the implementer may never change · docs/decisions/runloop.md
 1094 · A ticket's size is its changed lines, up to `context.max_ticket_lines`, and hours limit nothing · docs/decisions/projects-tickets.md
 1095 · Windows and macOS run a shorter set of the every-call tests, and the daemon job's limit is 70 minutes · docs/decisions/core.md
+1096 · A role has its own effort level, checked against its backend and never against its model · docs/decisions/agents.md

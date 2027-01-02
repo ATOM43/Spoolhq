@@ -49,11 +49,17 @@ class ModelCheck:
     """What the backend reported using; None if it ran nothing or doesn't say."""
 
 
-def check_model(backend: str, model: str | None, base_url: str | None, home: Path) -> ModelCheck:
-    """One minimal request through ``backend`` with ``model`` (and ``base_url``)."""
+def check_model(
+    backend: str,
+    model: str | None,
+    base_url: str | None,
+    home: Path,
+    effort: str | None = None,
+) -> ModelCheck:
+    """One minimal request through ``backend`` with ``model`` (and ``base_url``, ``effort``)."""
     if model is None:  # before anything starts a CLI
         return ModelCheck("no_model", no_model(backend))
-    runner = make_runner(backend, base_url=base_url, model=model)
+    runner = make_runner(backend, base_url=base_url, model=model, effort=effort)
     info = runner.detect()
     if not info.usable:
         outcome: CheckOutcome = (
@@ -78,24 +84,33 @@ def check_model(backend: str, model: str | None, base_url: str | None, home: Pat
             )
         except (BackendUnavailableError, PolicyError, GitError) as exc:
             return ModelCheck("unavailable", str(exc))
-    return classify(result, backend, model)
+    return classify(result, backend, model, effort)
 
 
-def classify(result: RunResult, backend: str, model: str) -> ModelCheck:
+def classify(result: RunResult, backend: str, model: str, effort: str | None = None) -> ModelCheck:
+    at = f" at effort {effort}" if effort else ""
     used = (result.model or None) if backend in REPORTS_MODEL else None
     if result.outcome in (Outcome.COMPLETED, Outcome.MAX_TURNS):  # the model answered
         if used is None:
-            return ModelCheck("works", f"{model} works; {backend} doesn't say which model it used")
+            return ModelCheck(
+                "works", f"{model} works{at}; {backend} doesn't say which model it used"
+            )
         if used != model:
             return ModelCheck("works", f"It works, but {backend} used {used}, not {model}", used)
-        return ModelCheck("works", f"{model} works", used)
+        return ModelCheck("works", f"{model} works{at}", used)
     code = next((c for c in sorted(REFUSAL_CODES) if f"({c})" in (result.error or "")), None)
     if code is not None:
         return ModelCheck(
             "refused",
-            f"{backend} refused the model {used or model} ({code}): this account can't use it",
+            f"{backend} refused the model {used or model}{at} ({code}): this account can't use it",
             used,
         )
     if result.outcome is Outcome.USAGE_LIMITED:
-        return ModelCheck("usage_limited", "The account hit its usage limit; try again later", used)
-    return ModelCheck("no_answer", f"{backend} or its endpoint did not answer with {model}", used)
+        return ModelCheck(
+            "usage_limited",
+            f"The account hit its usage limit{f' with {model}{at}' if at else ''}; try again later",
+            used,
+        )
+    return ModelCheck(
+        "no_answer", f"{backend} or its endpoint did not answer with {model}{at}", used
+    )

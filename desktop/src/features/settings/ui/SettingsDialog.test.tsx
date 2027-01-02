@@ -49,6 +49,7 @@ function backend(name: string, extra: Partial<Backend> = {}): Backend {
     policy_enforceable: true,
     reason: null,
     policy_parts: {},
+    effort_levels: [],
     usable: true,
     ...extra,
   };

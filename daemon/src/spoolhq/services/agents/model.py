@@ -135,6 +135,8 @@ class Started:
     model: str
     tools: tuple[str, ...]
     backend_version: str
+    effort: str | None = None
+    """The effort level asked for (T176); None is the model's own default."""
     kind: str = field(default="started", init=False)
 
 

@@ -1,4 +1,5 @@
-"""The implementer's live transcript: its normalised ``AgentEvent``s as run-log events.
+"""The live transcript of the implementer and the planner: their normalised ``AgentEvent``s
+as run-log events.
 
 Each event becomes one ``agent.*`` event of the attempt, so the Run tab can show it live
 and load it again later. Text is untrusted, redacted (``docs/runs.md#redaction``) and
@@ -15,12 +16,14 @@ from spoolhq.services.agents import (
     Message,
     PermissionDenied,
     RateLimit,
+    Started,
     StreamWarning,
     ToolCall,
     ToolResult,
     Usage,
 )
 from spoolhq.services.gates import redact
+from spoolhq.services.projects import Role
 from spoolhq.services.runloop.offline import missing_package
 from spoolhq.services.runs import Attempt, EventKind, RunLog
 
@@ -47,9 +50,8 @@ def _result(event: ToolResult) -> dict[str, Any]:
     }
 
 
-def event_payload(event: AgentEvent) -> tuple[EventKind, dict[str, Any]] | None:
-    """The run-log kind and payload of ``event``, its text redacted (before any cut);
-    None for those not shown (``Started``)."""
+def event_payload(event: AgentEvent) -> tuple[EventKind, dict[str, Any]]:
+    """The run-log kind and payload of ``event``, its text redacted (before any cut)."""
     texts = {
         field.name: redact(value)
         for field in dataclasses.fields(event)
@@ -58,6 +60,8 @@ def event_payload(event: AgentEvent) -> tuple[EventKind, dict[str, Any]] | None:
     }
     event = dataclasses.replace(event, **texts)  # type: ignore[arg-type]
     match event:
+        case Started():
+            return EventKind.AGENT_STARTED, {"model": event.model, "effort": event.effort}
         case Message():
             return EventKind.AGENT_MESSAGE, {"text": event.text[:TEXT_LIMIT]}
         case ToolCall():
@@ -86,21 +90,26 @@ def event_payload(event: AgentEvent) -> tuple[EventKind, dict[str, Any]] | None:
             return EventKind.AGENT_RATE_LIMIT, {"status": event.status, "reset_at": reset_at}
         case StreamWarning():
             return EventKind.AGENT_WARNING, {"text": event.text[:TEXT_LIMIT], "line": event.line}
-    return None
 
 
 class Recorder:
-    """``on_event`` for an agent run: appends each event to the attempt."""
+    """``on_event`` for a run of ``role``'s agent: appends each event to the attempt, or with
+    ``only_start`` just which model and effort it started with."""
 
-    def __init__(self, run_log: RunLog, attempt: Attempt) -> None:
+    def __init__(
+        self, run_log: RunLog, attempt: Attempt, role: Role, *, only_start: bool = False
+    ) -> None:
         self._log = run_log
         self._attempt = attempt
+        self._role = role
+        self._only_start = only_start
 
     def __call__(self, event: AgentEvent) -> None:
-        found = event_payload(event)
-        if found is None:
+        if self._only_start and not isinstance(event, Started):
             return
-        kind, payload = found
+        kind, payload = event_payload(event)
+        if kind is EventKind.AGENT_STARTED:
+            payload = {"role": self._role, **payload}
         try:
             self._log.append_event(self._attempt.run_id, kind, payload, self._attempt.id)
         except ValueError:  # never stop a run over its transcript

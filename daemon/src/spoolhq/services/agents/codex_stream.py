@@ -84,6 +84,7 @@ class CodexStreamParser:
         read_only: bool,
         model: str = "",
         backend_version: str = "",
+        effort: str | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._root = worktree.resolve()
@@ -92,6 +93,7 @@ class CodexStreamParser:
         self._read_only = read_only
         self.model = model
         self.backend_version = backend_version
+        self._effort = effort
         self._started = False
         self._tool_ids: set[str] = set()
         self._usage: list[tuple[int, int, int, int]] = []
@@ -138,7 +140,7 @@ class CodexStreamParser:
             if self._started:
                 return []
             self._started = True
-            return [Started(model=self.model, tools=(), backend_version=self.backend_version)]
+            return [Started(self.model, (), self.backend_version, self._effort)]
         if kind == "turn.started":
             return []
         if kind == "turn.completed":

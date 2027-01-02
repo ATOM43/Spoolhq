@@ -75,6 +75,8 @@ class ContextView(BaseModel):
     planner_backend: str
     planner_model: str | None
     """What a draft uses; null is the backend's own default model."""
+    planner_effort: str | None
+    """Likewise; null is the model's default."""
     etag: str
     """Of the text, as ``GET …/spec`` gives it; send it back to confirm."""
     job: DescribeJobView | None

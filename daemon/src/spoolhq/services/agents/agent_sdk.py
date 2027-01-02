@@ -233,9 +233,11 @@ class AgentSdkRunner:
         *,
         base_url: str | None = None,
         model: str | None = None,
+        effort: str | None = None,
     ) -> None:
         self.base_url = base_url
         self.model = model
+        self.effort = effort
         self._cli_cmd = tuple(cli_cmd) if cli_cmd is not None else None
         self._platform = platform
         self._which = which
@@ -375,7 +377,7 @@ class AgentSdkRunner:
         policy = with_config_dir(policy, env)
         check_worktree(policy, self._home)
         argv = [
-            *build_argv(cli, policy, budget, billing=info.billing, model=model),
+            *build_argv(cli, policy, budget, billing=info.billing, model=model, effort=self.effort),
             *SDK_FLAGS,
         ]
         parser = ClaudeStreamParser(
@@ -385,6 +387,7 @@ class AgentSdkRunner:
             exact_tools=policy.read_only,
             backend=self.name,
             backend_version=info.version or "",
+            effort=self.effort,
         )
         stubs = existing_stubs(policy)
         transport = CliTransport(argv, policy.worktree, env)

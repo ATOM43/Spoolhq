@@ -227,6 +227,7 @@ def build_argv(
     policy: AgentPolicy,
     *,
     model: str | None = None,
+    effort: str | None = None,
     base_url: str | None = None,
     endpoint: CustomEndpoint | None = None,
     network_proxy: bool = False,
@@ -259,6 +260,8 @@ def build_argv(
         # a system config (even for the main repo) loses to this for the worktree (T42).
         f'projects={{{toml_string(str(policy.worktree))}={{trust_level="untrusted"}}}}',
     ]
+    if effort is not None:
+        overrides.append(f"model_reasoning_effort={toml_string(effort)}")
     if endpoint is not None:
         overrides += endpoint_overrides(endpoint)
     elif base_url is not None:

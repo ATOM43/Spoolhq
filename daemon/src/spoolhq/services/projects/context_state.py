@@ -62,6 +62,7 @@ class ContextStatus:
     pushes: bool
     planner_backend: str
     planner_model: str | None
+    planner_effort: str | None
     """What a draft would use; None is the backend's own default."""
 
 
@@ -143,6 +144,7 @@ def context_status(name: str, *, projects_dir: Path) -> ContextStatus:
         pushes=waits and plan.in_repository and settings.git.remote is not None,
         planner_backend=settings.agents.backend_for("planner"),
         planner_model=settings.agents.model_for("planner")[0],
+        planner_effort=settings.agents.effort_for("planner"),
     )
 
 

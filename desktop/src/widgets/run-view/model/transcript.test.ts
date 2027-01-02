@@ -38,6 +38,20 @@ describe("toRows", () => {
     });
   });
 
+  it("shows each agent's model with its effort, also from an event without one", () => {
+    const model = "claude-opus-5-6";
+    const rows = toRows([
+      ev("agent.started", { role: "implementer", model, effort: "high" }),
+      ev("agent.started", { role: "reviewer", model, effort: null }),
+      ev("agent.started", { model }),
+    ]);
+    expect(rows.map((row) => row.kind === "note" && row.text)).toEqual([
+      "Implementer started: claude-opus-5-6 · high",
+      "Reviewer started: claude-opus-5-6",
+      "Agent started: claude-opus-5-6",
+    ]);
+  });
+
   it("joins a result to its call with the duration, and keeps the order", () => {
     const rows = toRows([
       ev("agent.tool_call", {

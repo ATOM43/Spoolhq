@@ -24,6 +24,7 @@ from tests.services.runloop.test_acceptance_run import (  # test_command: autous
     generated,
     test_command,  # noqa: F401
 )
+from tests.services.runloop.test_effort import use_efforts
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("git_identity")]
 
@@ -64,6 +65,26 @@ def test_approving_a_plan_commits_its_tickets_cases_in_the_background(
     assert (usage.input_tokens, usage.output_tokens, usage.cache_read_tokens) == (1300, 75, 1000)
     assert usage.weighted_tokens == 300 + 75 + 100  # cache reads count a tenth (T175)
     assert load_ticket("demo", "T01", projects_dir=projects_dir).meta.status == "ready"
+
+
+def test_the_cases_get_the_planners_effort(
+    monkeypatch: pytest.MonkeyPatch,
+    transcripts: Transcripts,
+    registry: RunRegistry,
+    project: Path,
+    projects_dir: Path,
+    home: Path,
+) -> None:
+    generated(project)
+    drafts(project)
+    planner = FakeRunner([author(transcripts, GOOD)])
+    use_efforts(monkeypatch, projects_dir, planner)
+    plans = PlanJobs(registry, projects_dir=projects_dir, home=home)
+    plans.approve("demo")
+    plans.wait("demo", 30)
+    [run] = registry.get("demo").run_log.list_runs()
+    assert run.reason == "acceptance cases written for 1 of 1 tickets"
+    assert len(planner.calls) == 1
 
 
 def test_spool_plan_approve_writes_the_same_cases_in_the_foreground(

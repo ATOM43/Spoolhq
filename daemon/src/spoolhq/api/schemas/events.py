@@ -130,6 +130,13 @@ class StepData(_Data):
     """With ``gate``: the gates finished so far, without their output."""
 
 
+class AgentStartedData(_Data):
+    role: str
+    model: str
+    effort: str | None = None
+    """The level asked for; null for the model's default."""
+
+
 class AgentMessageData(_Data):
     text: str
 
@@ -195,6 +202,7 @@ EVENT_DATA_MODELS: tuple[type[BaseModel], ...] = (
     IntegrateData,
     PolicyDecisionData,
     StepData,
+    AgentStartedData,
     AgentMessageData,
     AgentToolCallData,
     AgentToolResultData,

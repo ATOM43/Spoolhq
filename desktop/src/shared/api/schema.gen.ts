@@ -1811,6 +1811,8 @@ export interface components {
             model?: string | null;
             /** Backend */
             backend: string;
+            /** Effort */
+            effort?: string | null;
         };
         /**
          * AgentTestResult
@@ -2014,6 +2016,8 @@ export interface components {
             usable: boolean;
             /** Login Source */
             login_source?: ("saved" | "oauth_token" | "api_key") | null;
+            /** Effort Levels */
+            effort_levels: string[];
             /** Login Problem */
             login_problem?: string | null;
         };
@@ -2185,6 +2189,8 @@ export interface components {
             planner_backend: string;
             /** Planner Model */
             planner_model: string | null;
+            /** Planner Effort */
+            planner_effort: string | null;
             /** Etag */
             etag: string;
             job: components["schemas"]["DescribeJobView"] | null;
@@ -4798,6 +4804,20 @@ export interface components {
              * @default null
              */
             done: components["schemas"]["GateDoneData"][] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AgentStartedData */
+        AgentStartedData: {
+            /** Role */
+            role: string;
+            /** Model */
+            model: string;
+            /**
+             * Effort
+             * @default null
+             */
+            effort: string | null;
         } & {
             [key: string]: unknown;
         };

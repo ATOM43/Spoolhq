@@ -2,6 +2,7 @@
 
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -141,3 +142,32 @@ def test_the_default_of_new_projects_has_the_same_suggestions_and_test(
     assert unknown.status_code == 422
     tried = client.post("/api/agents/test", json={"backend": "codex-cli"}, headers=headers)
     assert tried.json()["outcome"] == "no_model"
+
+
+def test_a_model_test_takes_an_effort_and_refuses_one_the_backend_lacks(
+    client: TestClient, token: str, fake_backend: FakeBackend
+) -> None:
+    headers = {"Authorization": f"Bearer {token}"}
+    fake_backend("codex-cli", FakeRunner(AGENT_FIXTURES / "error.jsonl"))
+
+    def test(**body: str) -> Any:
+        body = {"backend": "codex-cli", "model": "m", **body}
+        return client.post("/api/agents/test", json=body, headers=headers)
+
+    assert test(effort="low").json()["message"] == (
+        "codex-cli or its endpoint did not answer with m at effort low"
+    )
+    refused = test(effort="max")
+    assert (refused.status_code, refused.json()["error"]["field"]) == (422, "effort")
+    assert refused.json()["error"]["message"] == (
+        "codex-cli has no level 'max'; use low, medium, high or xhigh"
+    )
+    assert test(effort="low", base_url="http://localhost:11434").status_code == 422
+
+
+def test_each_backend_lists_its_effort_levels(client: TestClient, token: str) -> None:
+    found = client.get("/api/agents", headers={"Authorization": f"Bearer {token}"}).json()
+    levels = {backend["name"]: backend["effort_levels"] for backend in found["backends"]}
+    assert levels["codex-cli"] == ["low", "medium", "high", "xhigh"]
+    assert levels["claude-code-cli"] == levels["claude-agent-sdk"]
+    assert levels["claude-code-cli"][-1] == "max"

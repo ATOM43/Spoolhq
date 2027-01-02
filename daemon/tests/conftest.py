@@ -468,7 +468,7 @@ def fake_backend(monkeypatch: pytest.MonkeyPatch) -> FakeBackend:
     backend registered this way is restored afterwards."""
 
     def register(name: str, runner: AgentRunner) -> AgentRunner:
-        monkeypatch.setitem(backends.BACKENDS, name, lambda base_url, model: runner)
+        monkeypatch.setitem(backends.BACKENDS, name, lambda base_url, model, effort: runner)
         return runner
 
     return register

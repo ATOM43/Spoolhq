@@ -1,10 +1,11 @@
 /**
  * The Agents section's form and how it maps to `project.yaml`'s `agents`. A role is a
- * backend name, or `{backend, model, endpoint}` when it has its own model or names an
- * endpoint from this machine's Settings (T84: only the name); each backend's model
+ * backend name, or `{backend, model, effort, endpoint}` when it has its own model or effort
+ * or names an endpoint from this machine's Settings (T84: only the name); each backend's model
  * and base URL (`agents.backends.<name>`) are that backend's defaults. Only what the
  * user changed is touched; the daemon writes just those keys.
  */
+import type { Backend } from "@/entities/agent";
 import { DaemonError } from "@/shared/api";
 
 export const ROLES = ["planner", "implementer", "reviewer"] as const;
@@ -27,6 +28,9 @@ export interface BackendFields {
 export interface RoleFields {
   backend: string; // "" = Use default
   model: string; // "" = the backend's model
+  effort: string; // "" = the model's default
+  /** UI only: the level taken out because the role's new backend doesn't have it. */
+  dropped: string;
   endpoint: string; // "" = none: the backend's own login
   /** UI only: "a custom endpoint" is chosen, even before an endpoint is. */
   custom: boolean;
@@ -82,29 +86,56 @@ function roleFrom(value: unknown): RoleFields {
   return {
     backend: backend === USE_DEFAULT ? "" : backend,
     model: text(entry.model),
+    effort: text(entry.effort),
+    dropped: "",
     endpoint,
     custom: endpoint !== "",
   };
 }
 
-/** A role as `project.yaml` holds it: a mapping only when it has a model or endpoint. */
-function roleValue(fields: RoleFields, before: unknown): unknown {
+export const levelsOf = (backends: Backend[], name: string): string[] =>
+  backends.find((backend) => backend.name === name)?.effort_levels ?? [];
+
+/** `form` without the efforts that their role's backend doesn't have. */
+export function dropEfforts(form: AgentsForm, backends: Backend[]): AgentsForm {
+  const roles = { ...form.roles };
+  for (const role of ROLES) {
+    const fields = roles[role];
+    const levels = levelsOf(backends, fields.backend || form.default);
+    if (fields.effort && !levels.includes(fields.effort)) {
+      roles[role] = { ...fields, effort: "", dropped: fields.effort };
+    }
+  }
+  return { ...form, roles };
+}
+
+/** Whether the role runs through a custom endpoint, which takes no effort level. */
+export const hasEndpoint = (form: AgentsForm, fields: RoleFields): boolean =>
+  fields.custom ||
+  fieldsOf(form, fields.backend || form.default).base_url.trim() !== "";
+
+/** A role as `project.yaml` holds it: a mapping only when it has more than a backend. */
+function roleValue(form: AgentsForm, role: Role, before: unknown): unknown {
+  const fields = form.roles[role];
   const same = roleFrom(before);
   const model = fields.model.trim();
+  const effort = hasEndpoint(form, fields) ? "" : fields.effort;
   const endpoint = fields.custom ? fields.endpoint : "";
   if (
     same.backend === fields.backend &&
     same.model === model &&
+    same.effort === effort &&
     same.endpoint === endpoint
   ) {
     return before; // unchanged: keep the file's spelling
   }
-  if (!model && !endpoint) {
+  if (!model && !effort && !endpoint) {
     return fields.backend || undefined;
   }
   return {
     ...(fields.backend ? { backend: fields.backend } : {}),
     ...(model ? { model } : {}),
+    ...(effort ? { effort } : {}),
     ...(endpoint ? { endpoint } : {}),
   };
 }
@@ -129,7 +160,7 @@ export function withAgents(base: Data, form: AgentsForm): Data {
     agents.default = form.default;
   }
   for (const role of ROLES) {
-    agents = put(agents, role, roleValue(form.roles[role], before[role]));
+    agents = put(agents, role, roleValue(form, role, before[role]));
   }
   let backends: Data = { ...record(before.backends) };
   for (const [name, fields] of Object.entries(form.backends)) {

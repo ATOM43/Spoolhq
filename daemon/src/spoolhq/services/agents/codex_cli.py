@@ -136,6 +136,7 @@ class CodexCliRunner:
         *,
         base_url: str | None = None,
         model: str | None = None,
+        effort: str | None = None,
         endpoint: CustomEndpoint | None = None,
         allow_temp_worktree: bool = False,
         egress_probe: Sequence[str] | None = None,
@@ -144,6 +145,7 @@ class CodexCliRunner:
         self.endpoint = endpoint
         self._allow_temp_worktree = allow_temp_worktree
         self.model = model
+        self.effort = effort
         self._codex_cmd = tuple(codex_cmd) if codex_cmd is not None else None
         self._platform = platform
         self._which = which
@@ -305,6 +307,7 @@ class CodexCliRunner:
             read_only=policy.read_only,
             model=model or "",
             backend_version=info.version or "",
+            effort=self.effort,
         )
         if model is None:  # --ignore-user-config: never fall back to the CLI's default
             return parser.finish(Outcome.ERROR, no_model(BACKEND_NAME))
@@ -312,6 +315,7 @@ class CodexCliRunner:
             cmd,
             policy,
             model=model,
+            effort=self.effort,
             base_url=self.base_url,
             endpoint=self.endpoint,
             network_proxy=uses_network_proxy(policy, self._platform),

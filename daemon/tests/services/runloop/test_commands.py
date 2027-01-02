@@ -53,7 +53,7 @@ def test_codex_failures_from_the_dogfood_runs_are_failures_not_denials(
 ) -> None:
     # The recorded incident (T98): every output began with the profile's secret-tool line.
     log, attempt = attempt_of(registry)
-    record = Recorder(log, attempt)
+    record = Recorder(log, attempt, "implementer")
     parser = CodexStreamParser(tmp_path, read_only=False)
     lines = [
         codex_command("c1", "just lint", f"{PROFILE_LINE}\nerror: recipe `lint` failed\n", 1),
@@ -81,7 +81,7 @@ def started(item_id: str, command: str) -> dict[str, Any]:
 def record_codex(log: RunLog, attempt: Attempt, path: Path, *lines: dict[str, Any]) -> None:
     now = iter(float(n) for n in range(0, 1000, 25))  # SpoolHQ's clock: 25 s a tick
     parser = CodexStreamParser(path, read_only=False, clock=lambda: next(now))
-    record = Recorder(log, attempt)
+    record = Recorder(log, attempt, "implementer")
     for line in lines:
         for event in parser.feed(line):
             record(event)
@@ -152,7 +152,7 @@ def test_claude_codes_structured_refusal_is_a_denial_and_not_also_a_failure(
     registry: RunRegistry, tmp_path: Path
 ) -> None:
     log, attempt = attempt_of(registry)
-    record = Recorder(log, attempt)
+    record = Recorder(log, attempt, "implementer")
     parser = ClaudeStreamParser(tmp_path, billing="subscription")
     curl = {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "curl x"}}
     lint = {"type": "tool_use", "id": "t2", "name": "Bash", "input": {"command": "just lint"}}
@@ -183,7 +183,7 @@ def test_a_long_output_keeps_its_end_and_marks_the_cut(
     registry: RunRegistry, tmp_path: Path
 ) -> None:
     log, attempt = attempt_of(registry)
-    record = Recorder(log, attempt)
+    record = Recorder(log, attempt, "implementer")
     parser = CodexStreamParser(tmp_path, read_only=False)
     output = "x" * 5_000 + "\nFAILED the last line"
     for event in parser.feed(codex_command("c1", "just test", output, 1)):

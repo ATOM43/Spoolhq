@@ -21,6 +21,7 @@ commands:
 agents:
   default: claude-code-cli        # or codex-cli, claude-agent-sdk
   reviewer: codex-cli             # optional per-role override
+  implementer: { backend: codex-cli, effort: high }  # its effort; without it, the model's default
   planner:                        # or a mapping, for the role's own model
     backend: default              # a backend name, or default (agents.default)
     model: claude-opus-x          # used instead of the backend's model
@@ -107,8 +108,9 @@ run:
 | `commands.test` | no | | Non-empty test command; same rules. Without it the project can't run tickets, but it can be planned: an empty repository's plan [chooses the stack](planner.md#choosing-the-stack), and existing code gets [a ticket that sets the commands up](planner.md#existing-code-without-a-test-command), where SpoolHQ can do that. The planner ends every ticket's "Done when" with `` `<test command>` passes ``. |
 | `commands.format`, `commands.format_check`, `commands.smoke`, `commands.start` | no | | Non-empty commands; same rules. `format_check` (or else, in the run loop only, `format`) is the [format gate](gates.md#format)'s command and `format` the formatting repair's; `smoke` is the [smoke gate](gates.md#smoke)'s; `start` (long-running) is checked by the template contract check. |
 | `agents.default` | no | `claude-code-cli` | A known backend: `claude-code-cli`, `codex-cli` or `claude-agent-sdk` ([agents](agents.md#roles-and-backends)). |
-| `agents.planner`, `agents.implementer`, `agents.reviewer` | no | `agents.default` | Per-role override: a backend name (same values as `agents.default`), or a mapping `{backend, model}` with `backend` a name or `default` (the default when left out) and `model` the role's own model. `agents.planner` is the backend of the [planner](planner.md). `spool agents --project <name>` shows what each role uses. |
-| `agents.<role>.model` | no | | The role's model, used instead of its backend's: two roles on one backend can use different models. A model name is 1 to 100 characters from `A–Z a–z 0–9 . _ : / @ -` and doesn't start with `-`. A role written from the app is a mapping only when it has a model. |
+| `agents.planner`, `agents.implementer`, `agents.reviewer` | no | `agents.default` | Per-role override: a backend name (same values as `agents.default`), or a mapping `{backend, model, effort}` with `backend` a name or `default` (the default when left out), `model` the role's own model and `effort` its effort level. `agents.planner` is the backend of the [planner](planner.md). `spool agents --project <name>` shows what each role uses. |
+| `agents.<role>.model` | no | | The role's model, used instead of its backend's: two roles on one backend can use different models. A model name is 1 to 100 characters from `A–Z a–z 0–9 . _ : / @ -` and doesn't start with `-`. A role written from the app is a mapping only when it has a model, an effort or an endpoint. |
+| `agents.<role>.effort` | no | the model's default | How much the role's model thinks: `low`, `medium`, `high`, `xhigh` or `max` on `claude-code-cli` and `claude-agent-sdk`; `low`, `medium`, `high` or `xhigh` on `codex-cli`. Not with a named endpoint or a `base_url` ([agents](agents.md#roles-and-backends)). |
 | `agents.backends.<backend>.base_url` | no | | Custom endpoint for that backend, e.g. a local [Ollama](agents.md#local-models-with-ollama). http or https; plain http only for `localhost`, `127.0.0.1` and `::1`; no username or password. A remote one needs its own token ([agents](agents.md#a-custom-endpoint-never-gets-your-login)). |
 | `agents.backends.<backend>.model` | no | | That backend's model for roles without their own; without it, the backend's own default. `claude-code-cli` has none: a role on it with neither model refuses to start ([agents](agents.md#roles-and-backends)). Same rules as `agents.<role>.model`. |
 | `agents.budget_per_ticket.usd` | no | | Positive number: spending cap per ticket for API backends. |
@@ -200,6 +202,8 @@ Every problem is reported at once, one line each, as `project.yaml: <dotted.path
 | Plain http to another host | `project.yaml: agents.backends.claude-code-cli.base_url: 'http://example.com': plain http is allowed only for localhost; use https` |
 | Credentials in the URL | `project.yaml: agents.backends.claude-code-cli.base_url: must not contain a username or password` |
 | Bad model name | `project.yaml: agents.planner.model: must be 1 to 100 characters from A-Z a-z 0-9 . _ : / @ - and not start with -` |
+| Level the backend lacks | `project.yaml: agents.reviewer.effort: codex-cli has no level 'max'; use low, medium, high or xhigh` |
+| Effort with a custom endpoint | `project.yaml: agents.reviewer.effort: a custom endpoint takes no effort level; remove it` |
 | Budget not positive | `project.yaml: agents.budget_per_ticket.usd: must be greater than 0` |
 | Retries out of range | `project.yaml: limits.gate_retries: must be at most 10` (or `must be at least 0`) |
 | Empty command | `project.yaml: commands.lint: must not be empty` |

@@ -240,12 +240,21 @@ def test_project_shows_each_roles_backend_model_its_source_and_endpoint(
     assert result.exit_code == 0, result.output
     assert result.output.splitlines() == [
         "planner      claude-code-cli  model: claude-opus-x (from role)  "
-        "endpoint: http://localhost:11434  ready",
+        "effort: model's default  endpoint: http://localhost:11434  ready",
         "implementer  claude-code-cli  model: qwen3-coder (from backend)  "
-        "endpoint: http://localhost:11434  ready",
-        "reviewer     fake-reviewer  model: default  endpoint: default  "
+        "effort: model's default  endpoint: http://localhost:11434  ready",
+        "reviewer     fake-reviewer  model: default  effort: model's default  endpoint: default  "
         f"not ready: the reviewer can't run: {INSTALL_HINT}",
     ]
+
+
+def test_project_shows_a_roles_effort(workspace: Path, projects_dir: Path) -> None:
+    settings = load_project("demo", projects_dir=projects_dir)
+    agents = settings.agents.model_copy(update={"planner": RoleSettings(model="m", effort="high")})
+    save_project(settings.model_copy(update={"agents": agents}), projects_dir=projects_dir)
+    lines = runner.invoke(app, ["agents", "--project", "demo"]).stdout.splitlines()
+    assert "  model: m (from role)  effort: high  endpoint: default  " in lines[0]
+    assert "  effort: model's default  " in lines[1]
 
 
 def test_project_warns_about_a_codex_reviewer(workspace: Path, projects_dir: Path) -> None:
@@ -308,7 +317,9 @@ def test_project_shows_a_named_endpoint_and_why_it_refuses(
     result = runner.invoke(app, ["agents", "--project", "demo"])
     assert result.exit_code == 0, result.output
     lines = result.stdout.splitlines()
-    assert lines[1].endswith("model: qwythos-coder (from role)  endpoint: local-llm  ready")
+    assert lines[1].endswith(
+        "model: qwythos-coder (from role)  effort: model's default  endpoint: local-llm  ready"
+    )
     assert lines[2].endswith(
         "endpoint: gone  not ready: the reviewer's endpoint 'gone' is not defined on this "
         "machine; define it in Settings → Agents on this machine"

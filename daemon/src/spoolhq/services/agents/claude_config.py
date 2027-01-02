@@ -144,6 +144,7 @@ def build_argv(
     *,
     billing: Billing,
     model: str | None = None,
+    effort: str | None = None,
 ) -> list[str]:
     """The full ``claude`` command line. The prompt is never part of it."""
     argv = [
@@ -176,6 +177,8 @@ def build_argv(
         argv += ["--max-budget-usd", str(budget.max_usd)]
     if model is not None:
         argv += ["--model", model]
+    if effort is not None:
+        argv += ["--effort", effort]
     argv += ["--settings", json.dumps(sandbox_settings(policy), separators=(",", ":"))]
     return argv
 

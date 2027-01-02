@@ -172,7 +172,7 @@ def test_a_ticket_runs_end_to_end_on_codex(
     reviewer = codex(codex_review(tmp_path / "review.jsonl"), "review.json")
     # Agents.for_project builds the implementer, the reviewer, then the planner.
     roles = itertools.cycle([implementer, reviewer, implementer])
-    monkeypatch.setitem(backends.BACKENDS, "codex-cli", lambda base_url, model: next(roles))
+    monkeypatch.setitem(backends.BACKENDS, "codex-cli", lambda base_url, model, effort: next(roles))
     set_roles(projects_dir, default="codex-cli")
 
     loop = RunLoop(
@@ -242,7 +242,9 @@ def test_a_ticket_runs_end_to_end_on_the_agent_sdk(
     reviewer = sdk(transcripts.review("approve", file="hello.txt"), "review.json")
     # Agents.for_project builds the implementer, the reviewer, then the planner.
     roles = itertools.cycle([implementer, reviewer, implementer])
-    monkeypatch.setitem(backends.BACKENDS, "claude-agent-sdk", lambda base_url, model: next(roles))
+    monkeypatch.setitem(
+        backends.BACKENDS, "claude-agent-sdk", lambda base_url, model, effort: next(roles)
+    )
     set_roles(projects_dir, default="claude-agent-sdk")
 
     loop = RunLoop(

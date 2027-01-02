@@ -2,7 +2,7 @@
 
 Read-only and local: it asks each backend to detect itself and never starts an agent.
 Exits 0 even when nothing is installed; the output says what to do instead. With
-``--project``, it shows the backend, model and endpoint each of that project's roles uses
+``--project``, it shows the backend, model, effort and endpoint each of that project's roles uses
 and whether the role is ready to run.
 """
 
@@ -87,8 +87,8 @@ def describe_worktrees(worktrees_dir: Path) -> str:
 
 def describe_roles(agents: Agents, home: Path, worktrees_dir: Path | None = None) -> list[str]:
     """One line per role: its backend, the model it uses and where that comes from (the
-    role, its backend, or the backend's own default), the endpoint, and ``ready`` or why a
-    run would refuse it (T79)."""
+    role, its backend, or the backend's own default), its effort level, the endpoint,
+    and ``ready`` or why a run would refuse it (T79)."""
     lines = []
     detected: dict[tuple[str, str | None], BackendInfo] = {}
     for role in ROLES:
@@ -96,12 +96,15 @@ def describe_roles(agents: Agents, home: Path, worktrees_dir: Path | None = None
         backend = agents.backends.get(name)
         chosen, source = agents.model_for(role)
         model = f"{chosen} (from {source})" if chosen else "default"
+        effort = agents.effort_for(role) or "model's default"
         endpoint = backend.base_url if backend and backend.base_url else "default"
         endpoint = role_endpoint(agents, role) or endpoint
         where = None if role == "planner" else worktrees_dir
         problem = role_problem(agents, role, home, where, detected=detected)
         state = "ready" if problem is None else f"not ready: {problem}"
-        lines.append(f"{role:<12} {name}  model: {model}  endpoint: {endpoint}  {state}")
+        lines.append(
+            f"{role:<12} {name}  model: {model}  effort: {effort}  endpoint: {endpoint}  {state}"
+        )
     return lines
 
 

@@ -113,7 +113,10 @@ def test_the_implementer_transcript_is_recorded_on_its_attempt(
 
 def test_payloads_of_denials_limits_warnings_and_long_results() -> None:
     reset = datetime(2026, 11, 7, 14, 30, tzinfo=UTC)
-    assert event_payload(Started("m", (), "1")) is None
+    assert event_payload(Started("m", (), "1", "high")) == (
+        EventKind.AGENT_STARTED,
+        {"model": "m", "effort": "high"},
+    )
     assert event_payload(PermissionDenied("Bash", '{"command": "rm -rf /"}', "no")) == (
         EventKind.AGENT_DENIED,
         {"tool": "Bash", "input_summary": '{"command": "rm -rf /"}', "reason": "no"},
@@ -141,6 +144,6 @@ def test_a_recorder_never_stops_the_run(caplog: pytest.LogCaptureFixture) -> Non
             raise ValueError("too large")
 
     attempt = type("A", (), {"run_id": 1, "id": 2})()
-    Recorder(Refusing(), attempt)(StreamWarning("x", "y"))  # type: ignore[arg-type]
-    Recorder(Refusing(), attempt)(Started("m", (), "1"))  # type: ignore[arg-type]
+    Recorder(Refusing(), attempt, "implementer")(StreamWarning("x", "y"))  # type: ignore[arg-type]
+    Recorder(Refusing(), attempt, "implementer")(Started("m", (), "1"))  # type: ignore[arg-type]
     assert "cannot record an agent event" in caplog.text

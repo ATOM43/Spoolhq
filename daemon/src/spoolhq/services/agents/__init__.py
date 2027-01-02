@@ -16,6 +16,7 @@ from spoolhq.services.agents.backends import (
     READ_ONLY_SHELL,
     available_runners,
     backend_names,
+    effort_problem,
     make_runner,
 )
 from spoolhq.services.agents.claude_cli import MIN_VERSION, ClaudeCliRunner
@@ -88,6 +89,7 @@ __all__ = [
     "changed_settings",
     "repo_settings_refusal",
     "backend_names",
+    "effort_problem",
     "make_runner",
     "with_images",
 ]

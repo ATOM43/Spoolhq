@@ -94,6 +94,9 @@ class EventKind(StrEnum):
     """SpoolHQ ran the project's formatter on the attempt (T71): ``command``, ``files``."""
     ATTEMPT_LOCK = "attempt.lock"
     """SpoolHQ's handling of the attempt's dependencies (T97): the ``Attempt.lock`` record."""
+    AGENT_STARTED = "agent.started"
+    """An agent of the attempt started (T176): ``role``, ``model``, and the ``effort`` asked
+    for, None for the model's default."""
     AGENT_MESSAGE = "agent.message"
     AGENT_TOOL_CALL = "agent.tool_call"
     AGENT_FILE_EDIT = "agent.file_edit"

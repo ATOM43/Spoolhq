@@ -27,7 +27,7 @@ All are frozen dataclasses with a `kind`:
 
 | Event | Fields | When |
 | --- | --- | --- |
-| `Started` | `model`, `tools`, `backend_version` | Claude Code's `init` passed the checks below. |
+| `Started` | `model`, `tools`, `backend_version`, `effort` | Claude Code's `init` passed the checks below. `effort` is the level asked for, or `None` for the model's default. |
 | `Message` | `text` | The agent wrote text. |
 | `ToolCall` | `id`, `name`, `input_summary` | The agent called a tool; the input as JSON, cut to 2,000 characters. |
 | `FileEdit` | `path` | An `Edit`, `Write`, `MultiEdit` or `NotebookEdit` inside the worktree succeeded; relative, `/`-separated. |
@@ -57,12 +57,25 @@ A role can also be a mapping with its own model, so two roles on one backend can
 
 ```yaml
 agents:
-  planner: { backend: default, model: claude-opus-x }
+  planner: { backend: default, model: claude-opus-x, effort: high }
   implementer: { model: claude-haiku-x }   # backend left out: agents.default
   reviewer: codex-cli
 ```
 
 A run uses the role's `model`, else its backend's `model` (`agents.backends.<backend>.model`). There is no third fallback for any backend: each runs its CLI without the user's settings (`--setting-sources=` for `claude-code-cli` and `claude-agent-sdk`, `--ignore-user-config` for `codex-cli`), so the CLI would pick its built-in default, which can change on an upgrade (a run would not say which model produced it) and may need usage credits. With neither model set the run is [refused](#is-a-role-ready), and the adapter itself ends an attempt as `error` before the CLI starts, naming `agents.backends.<backend>.model` (T81). `base_url` stays per backend: it names the server, not the role. A model name is 1 to 100 characters from `A–Z a–z 0–9 . _ : / @ -` and can't start with `-`, so it never reads as a command-line flag; it reaches each CLI as its own argument (`--model <name>`), never through a shell. `spool agents --project <name>` prints each role's model and where it came from: `model: claude-opus-x (from role)`, `(from backend)`, or `default`.
+
+**Effort** (T176). `agents.<role>.effort` is optional; without it SpoolHQ passes nothing and the model's default applies. The levels are in `EFFORT_LEVELS` (`backends.py`):
+
+| Backend | Levels | Passed as |
+| --- | --- | --- |
+| `claude-code-cli`, `claude-agent-sdk` | `low`, `medium`, `high`, `xhigh`, `max` | `--effort <level>` |
+| `codex-cli` | `low`, `medium`, `high`, `xhigh` | `-c model_reasoning_effort="<level>"` |
+
+- The level is checked when `project.yaml` loads, against the backend the role really uses, also one from `agents.default`. A role with a named endpoint, or whose backend has a `base_url`, takes none.
+- Whether the **model** has the level isn't checked. Claude Code uses the next lower one it has. Codex 0.179.0 sends the word it is given, and the server decides.
+- Claude Code lets `CLAUDE_CODE_EFFORT_LEVEL` win over the flag. It isn't on the [environment allowlist](#the-environment-allowlist), so a daemon's own value never reaches a run.
+- Every agent that uses a role's runner has that role's effort: the design run, the acceptance cases, the block resolver and the audit have the planner's.
+- A run stores the level asked for with the model (`agent.started`), for the implementer, the reviewer and the planner's design and plan runs. The Run tab shows it in the transcript: "Implementer started: claude-opus-5-6 · high". `spool agents --project <name>` prints `effort: high` or `effort: model's default`.
 
 The daemon builds each role's runner per project for every run (`Agents.for_project`), and the planner's when a plan starts; `spool plan generate` and `spool review` use the project's `agents.planner` and `agents.reviewer`.
 
@@ -92,7 +105,7 @@ The message names the role: `the reviewer can't run: Claude Code's login expired
 
 ### In the app: the project's Settings tab
 
-The project panel's **Settings** tab (Spec · Tickets · Run · Settings; Home's card menu **Project settings** opens it with `?tab=settings`) edits these keys in the project's `project.yaml` in the workspace, never in the repo. Its Agents section has the default backend, then planner, implementer and reviewer: a backend dropdown ("Use default" first, then the detected backends) and the role's own model ("Leave empty to use the backend's model"). Under **Advanced**, each backend's defaults: its model and base URL (`agents.backends.<backend>`). A role is saved as a mapping only when it has a model, else as the plain backend name. A backend that isn't installed or logged in is listed but marked, with its reason as a tooltip. **Save** goes through `PUT /api/projects/{name}/settings` with `If-Match`: a 412 shows "project.yaml changed on disk · Reload · Keep mine", a 422 shows the daemon's message next to its field (plain http to a non-local host, for example), and leaving the tab with unsaved changes asks first. The next run uses the saved backends. Other project settings are still edited in `project.yaml`. App Settings stays app-wide: it lists the backends on this machine and says they are set per project.
+The project panel's **Settings** tab (Spec · Tickets · Run · Settings; Home's card menu **Project settings** opens it with `?tab=settings`) edits these keys in the project's `project.yaml` in the workspace, never in the repo. Its Agents section has the default backend, then planner, implementer and reviewer: a backend dropdown ("Use default" first, then the detected backends) the role's own model ("Leave empty to use the backend's model") and its **Effort**: "Model's default", then the levels of its backend. When a role's backend changes to one without the chosen level, the select goes back to the default and says so; with a custom endpoint it is disabled and says why. **Test** asks for the chosen level too, and names it when it fails. Under **Advanced**, each backend's defaults: its model and base URL (`agents.backends.<backend>`). A role is saved as a mapping only when it has a model, an effort or an endpoint, else as the plain backend name. A backend that isn't installed or logged in is listed but marked, with its reason as a tooltip. **Save** goes through `PUT /api/projects/{name}/settings` with `If-Match`: a 412 shows "project.yaml changed on disk · Reload · Keep mine", a 422 shows the daemon's message next to its field (plain http to a non-local host, for example), and leaving the tab with unsaved changes asks first. The next run uses the saved backends. Other project settings are still edited in `project.yaml`. App Settings stays app-wide: it lists the backends on this machine and says they are set per project.
 
 ### A custom endpoint never gets your login
 
@@ -257,7 +270,7 @@ claude -p --output-format stream-json --verbose --restricted --setting-sources=
   --disallowedTools WebFetch WebSearch mcp__*
   --strict-mcp-config --no-session-persistence
   --max-turns <n> [--max-budget-usd <x>, API billing only] [--model <m>]
-  --settings <json>
+  [--effort <level>] --settings <json>
 ```
 
 `--settings`:
@@ -482,6 +495,7 @@ codex exec --json --ephemeral --ignore-user-config --ignore-rules --cd <worktree
   -c shell_environment_policy.ignore_default_excludes=false
   -c history.persistence="none"  -c check_for_update_on_startup=false
   -c projects={"<worktree>"={trust_level="untrusted"}}
+  [-c model_reasoning_effort="<level>"]
   [-c model_provider="spoolhq"
    -c model_providers.spoolhq={name="SpoolHQ endpoint",base_url="<url>",env_key="SPOOLHQ_ENDPOINT_TOKEN_CODEX_CLI"}]
   -

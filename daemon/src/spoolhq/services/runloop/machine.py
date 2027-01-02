@@ -163,7 +163,7 @@ def implement(ctx: RunContext, attempt: Attempt) -> tuple[RunResult, str]:
                 max_tokens=left,
                 timeout_s=IMPLEMENTER_TIMEOUT_S,
             ),
-            on_event=Recorder(ctx.run_log, attempt),
+            on_event=Recorder(ctx.run_log, attempt, "implementer"),
             on_raw=on_raw,
             cancel=ctx.flags.cancel,
         )
@@ -211,6 +211,7 @@ def run_review(ctx: RunContext, attempt: Attempt, gate_run: GateRun) -> ReviewRe
         ctx.agents.reviewer,
         home=ctx.home,
         override_dir=ctx.workspace / PROMPTS_DIR,
+        on_event=Recorder(ctx.run_log, attempt, "reviewer", only_start=True),
         on_raw=lambda message: _transcript(attempt, message),
         cancel=ctx.flags.cancel,
     )

@@ -207,7 +207,7 @@ class PlanJobs:
     ) -> None:
         result: PlanResult | None = None
         step = UiSpecStep()
-        steps, recorder = PlanSteps(run_log, attempt), Recorder(run_log, attempt)
+        steps, recorder = PlanSteps(run_log, attempt), Recorder(run_log, attempt, "planner")
 
         def report(line: str) -> None:
             record_phase(run_log, attempt.run_id, "ui_spec", line, attempt)

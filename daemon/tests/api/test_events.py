@@ -248,7 +248,7 @@ def test_a_client_receives_agent_events_redacted(
     log = run_log(client, workspace)
     run = log.start_run("T01")
     attempt = log.start_attempt(run.id, AttemptKind.INITIAL)
-    record = Recorder(log, attempt)
+    record = Recorder(log, attempt, "implementer")
     with connect(client, token, since=log.last_event_id()) as ws:
         record(Message(f"Set API to {key}"))
         record(ToolResult("t1", f"API={key}\n", is_error=False))

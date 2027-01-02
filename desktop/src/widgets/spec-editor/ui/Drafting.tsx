@@ -85,6 +85,7 @@ export function Offer({
         <span className="block font-mono text-xs break-all">
           {backendLabel(view.planner_backend).title} ·{" "}
           {view.planner_model ?? "its default model"}
+          {view.planner_effort ? ` · ${view.planner_effort}` : ""}
         </span>
       </p>
     </div>

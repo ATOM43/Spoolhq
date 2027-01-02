@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from spoolhq.services.agents import BackendInfo
+from spoolhq.services.agents.backends import EFFORT_LEVELS
 from spoolhq.services.agents.model import LoginSource
 from spoolhq.services.agents.suggestions import Source
 from spoolhq.services.codegraph import Status
@@ -26,6 +27,8 @@ class BackendView(BaseModel):
     usable: bool
     login_source: LoginSource | None = None
     """Where Claude Code's login comes from; None for the other backends."""
+    effort_levels: list[str]
+    """The levels a role on it may ask for (``agents.<role>.effort``)."""
     login_problem: str | None = None
     """The login expired or couldn't be checked; None for a plain "not logged in"."""
 
@@ -42,6 +45,7 @@ class BackendView(BaseModel):
             reason=info.reason,
             policy_parts={role: dict(parts) for role, parts in info.policy_parts.items()},
             usable=info.usable,
+            effort_levels=list(EFFORT_LEVELS.get(info.name, ())),
             login_source=info.login_source,
             login_problem=info.login_problem,
         )
@@ -85,6 +89,8 @@ class AgentTest(BackendSettings):
     as the form holds them (saved or not), checked like ``project.yaml``'s."""
 
     backend: BackendName
+    effort: str | None = None
+    """One of the backend's ``effort_levels``; null for the model's default."""
 
 
 class AgentTestResult(BaseModel):

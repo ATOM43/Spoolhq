@@ -1,7 +1,7 @@
-"""``project.yaml``'s ``agents`` section: each role's backend, model and endpoint name."""
+"""``project.yaml``'s ``agents`` section: each role's backend, model, effort and endpoint name."""
 
 import re
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self, get_args
 from urllib.parse import urlsplit
 
 from pydantic import (
@@ -11,8 +11,11 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
+    ValidationError,
     model_serializer,
+    model_validator,
 )
+from pydantic_core import InitErrorDetails
 
 from spoolhq.core.config import home_dir
 from spoolhq.services.agents import (
@@ -20,10 +23,12 @@ from spoolhq.services.agents import (
     READ_ONLY_SHELL,
     AgentRunner,
     backend_names,
+    effort_problem,
     make_runner,
 )
 
 Role = Literal["planner", "implementer", "reviewer"]
+ROLES: tuple[Role, ...] = get_args(Role)
 READ_ONLY_ROLES: tuple[Role, ...] = ("planner", "reviewer")
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
@@ -89,17 +94,20 @@ class BackendSettings(_Strict):
 
 
 class RoleSettings(_Strict):
-    """A role's backend, its own model and an endpoint's name (T84: never its URL or key),
-    both optional. Written back as the plain backend name when it has neither."""
+    """A role's backend, its own model, its effort level and an endpoint's name (T84: never its
+    URL or key), all optional. Written back as the plain backend name when it has none."""
 
     backend: Annotated[str, AfterValidator(lambda v: _role_backend(v))] = USE_DEFAULT
     model: ModelName | None = None
+    effort: str | None = None
+    """Checked by ``Agents``, which knows the backend the role really uses (T176)."""
     endpoint: Annotated[str, StringConstraints(pattern=f"^{ENDPOINT_NAME.pattern}$")] | None = None
 
     @model_serializer
     def _dump(self) -> str | dict[str, str]:
         data = {"backend": self.backend} if "backend" in self.model_fields_set else {}
-        data |= {k: v for k in ("model", "endpoint") if (v := getattr(self, k)) is not None}
+        keys = ("model", "effort", "endpoint")
+        data |= {k: v for k in keys if (v := getattr(self, k)) is not None}
         return self.backend if set(data) == {"backend"} else data
 
 
@@ -123,6 +131,28 @@ class Agents(_Strict):
     backends: dict[BackendName, BackendSettings] = Field(default_factory=dict)
     budget_per_ticket: Budget | None = None
 
+    @model_validator(mode="after")
+    def _check_efforts(self) -> Self:
+        errors: list[InitErrorDetails] = []
+        for role in ROLES:
+            if (effort := self.effort_for(role)) is None:
+                continue
+            name = self.backend_for(role)
+            backend = self.backends.get(name, BackendSettings())
+            custom = getattr(self, role).endpoint is not None or backend.base_url is not None
+            if problem := effort_problem(name, effort, custom_endpoint=custom):
+                errors.append(
+                    InitErrorDetails(
+                        type="value_error",
+                        loc=(role, "effort"),
+                        input=effort,
+                        ctx={"error": ValueError(problem)},
+                    )
+                )
+        if errors:
+            raise ValidationError.from_exception_data("Agents", errors)
+        return self
+
     def backend_for(self, role: Role) -> str:
         """The role's backend: its override, or ``default``."""
         settings: RoleSettings | None = getattr(self, role)
@@ -141,6 +171,11 @@ class Agents(_Strict):
             return backend.model, "backend"
         return None, "default"
 
+    def effort_for(self, role: Role) -> str | None:
+        """The role's effort level, or None for its model's default."""
+        settings: RoleSettings | None = getattr(self, role)
+        return None if settings is None else settings.effort
+
     def runner_for(self, role: Role) -> AgentRunner:
         """The role's runner via its endpoint (resolved here) or its backend's ``base_url``."""
         name = self.backend_for(role)
@@ -149,7 +184,12 @@ class Agents(_Strict):
 
             return endpoint_runner(home_dir(), name, endpoint, self.model_for(role)[0])
         backend = self.backends.get(name, BackendSettings())
-        return make_runner(name, base_url=backend.base_url, model=self.model_for(role)[0])
+        return make_runner(
+            name,
+            base_url=backend.base_url,
+            model=self.model_for(role)[0],
+            effort=self.effort_for(role),
+        )
 
     def shell_warnings(self) -> list[str]:
         """A warning for each read-only role on a backend whose agent has a shell."""

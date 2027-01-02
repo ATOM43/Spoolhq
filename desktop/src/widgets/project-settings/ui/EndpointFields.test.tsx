@@ -69,6 +69,8 @@ function show(initial: Partial<RoleFields> = {}) {
   const fields: RoleFields = {
     backend: "codex-cli",
     model: "",
+    effort: "",
+    dropped: "",
     endpoint: "",
     custom: true,
     ...initial,

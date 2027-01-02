@@ -67,6 +67,7 @@ const VIEW: ContextView = {
   pushes: false,
   planner_backend: "claude-code-cli",
   planner_model: "some-model",
+  planner_effort: "high",
   etag: "",
   job: null,
 };
@@ -265,7 +266,7 @@ describe("the offer", () => {
     const { user } = show();
     expect(await screen.findByText(OFFER)).toBeVisible();
     expect(screen.getByText(/Uses the planner's model/)).toHaveTextContent(
-      "Uses the planner's modelClaude Code · some-model",
+      "Uses the planner's modelClaude Code · some-model · high",
     );
     await user.click(button("Describe it from the code"));
     expect(posts("/draft")).toEqual([{ replace: false }]);

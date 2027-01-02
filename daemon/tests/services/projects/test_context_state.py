@@ -279,10 +279,11 @@ def test_what_a_draft_would_use(make: Make) -> None:
     status = world.status()
     assert (status.planner_backend, status.planner_model) == ("claude-code-cli", None)
     settings = load_project("demo", projects_dir=world.projects_dir)
-    settings.agents.planner = RoleSettings(backend="codex-cli", model="some-model")
+    settings.agents.planner = RoleSettings(backend="codex-cli", model="some-model", effort="high")
     save_project(settings, projects_dir=world.projects_dir)
     status = world.status()
     assert (status.planner_backend, status.planner_model) == ("codex-cli", "some-model")
+    assert status.planner_effort == "high"
 
 
 def test_ones_own_text(make: Make) -> None:

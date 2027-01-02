@@ -5976,6 +5976,17 @@
           "backend": {
             "type": "string",
             "title": "Backend"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
           }
         },
         "additionalProperties": false,
@@ -6640,6 +6651,13 @@
             ],
             "title": "Login Source"
           },
+          "effort_levels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Effort Levels"
+          },
           "login_problem": {
             "anyOf": [
               {
@@ -6663,7 +6681,8 @@
           "policy_enforceable",
           "reason",
           "policy_parts",
-          "usable"
+          "usable",
+          "effort_levels"
         ],
         "title": "BackendView"
       },
@@ -7152,6 +7171,17 @@
             ],
             "title": "Planner Model"
           },
+          "planner_effort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planner Effort"
+          },
           "etag": {
             "type": "string",
             "title": "Etag"
@@ -7181,6 +7211,7 @@
           "pushes",
           "planner_backend",
           "planner_model",
+          "planner_effort",
           "etag",
           "job"
         ],
@@ -14833,6 +14864,37 @@
           "attempt"
         ],
         "title": "StepData",
+        "type": "object"
+      },
+      "AgentStartedData": {
+        "additionalProperties": true,
+        "properties": {
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Effort"
+          }
+        },
+        "required": [
+          "role",
+          "model"
+        ],
+        "title": "AgentStartedData",
         "type": "object"
       },
       "AgentMessageData": {

@@ -147,7 +147,8 @@ class ClaudeCliRunner:
 
     ``base_url`` (a custom endpoint, as ``ANTHROPIC_BASE_URL`` in the child's
     environment) and ``model`` (``--model``, unless ``run`` is given one) come from
-    ``agents.backends`` in ``project.yaml``; neither touches the user's own config. A run
+    ``agents.backends`` in ``project.yaml``, ``effort`` (``--effort``) from the role; none
+    touches the user's own config. A run
     with no model at all ends as an error before Claude Code starts (T81).
     ``claude_cmd``, ``platform``, ``which`` and ``home`` (the user's home folder) are
     injectable for tests only. ``platform`` decides the sandbox rules ``detect``
@@ -165,9 +166,11 @@ class ClaudeCliRunner:
         *,
         base_url: str | None = None,
         model: str | None = None,
+        effort: str | None = None,
     ) -> None:
         self.base_url = base_url
         self.model = model
+        self.effort = effort
         self._claude_cmd = tuple(claude_cmd) if claude_cmd is not None else None
         self._platform = platform
         self._which = which
@@ -320,13 +323,16 @@ class ClaudeCliRunner:
         if model is None:  # never fall back to the CLI's default (T81)
             parser = ClaudeStreamParser(policy.worktree, billing=info.billing)
             return parser.finish(Outcome.ERROR, no_model(BACKEND_NAME))
-        argv = build_argv(cmd, policy, budget, billing=info.billing, model=model)
+        argv = build_argv(
+            cmd, policy, budget, billing=info.billing, model=model, effort=self.effort
+        )
         parser = ClaudeStreamParser(
             policy.worktree,
             billing=info.billing,
             requested_tools=requested_tools(policy),
             exact_tools=policy.read_only,
             backend_version=info.version or "",
+            effort=self.effort,
         )
         stubs = existing_stubs(policy)
         session = Session(argv, policy.worktree, env, prompt)

@@ -180,6 +180,7 @@ class ClaudeStreamParser:
         exact_tools: bool = False,
         backend: str = BACKEND_NAME,
         backend_version: str = "",
+        effort: str | None = None,
     ) -> None:
         self._root = worktree.resolve()
         self._billing = billing
@@ -187,6 +188,7 @@ class ClaudeStreamParser:
         self._exact_tools = exact_tools
         self._backend = backend
         self.backend_version = backend_version
+        self._effort = effort
         self.model = ""
         self._initialised = False
         self._usage: dict[str, tuple[int, int, int, int]] = {}
@@ -288,7 +290,7 @@ class ClaudeStreamParser:
         version = message.get("claude_code_version")
         if isinstance(version, str) and version:
             self.backend_version = version
-        return Started(model=self.model, tools=tools, backend_version=self.backend_version)
+        return Started(self.model, tools, self.backend_version, self._effort)
 
     def _rate_limit(self, message: Mapping[str, Any]) -> list[AgentEvent]:
         info = message.get("rate_limit_info")

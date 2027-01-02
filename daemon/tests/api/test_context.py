@@ -75,6 +75,7 @@ def test_draft_edit_and_confirm(api: TestClient) -> None:
     assert view["unconfirmed"] == [{"claim": "It says goodbye", "source": None, "why": "No code"}]
     assert (view["shortened"], view["left_out"]) == ([], [])
     assert (view["planner_backend"], view["planner_model"]) == ("claude-code-cli", None)
+    assert view["planner_effort"] is None
     assert brief(api) == ({"state": "unconfirmed", "offered": True, "described": True}, False)
     spec = api.get(f"{BASE}/spec")
     assert TOLD in spec.json()["content"] and spec.headers["etag"] == view["etag"]

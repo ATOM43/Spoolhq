@@ -38,6 +38,12 @@ export type Row =
       gatesPassed: boolean;
     };
 
+const ROLES: Record<string, string> = {
+  planner: "Planner",
+  implementer: "Implementer",
+  reviewer: "Reviewer",
+};
+
 const str = (value: unknown): string =>
   typeof value === "string" ? value : "";
 const num = (value: unknown): number | null =>
@@ -174,6 +180,13 @@ export function toRows(events: readonly RunEvent[]): Row[] {
         });
         break;
       }
+      case "agent.started":
+        rows.push({
+          kind: "note",
+          seq: event.seq,
+          text: `${ROLES[str(data.role)] ?? "Agent"} started: ${[str(data.model), str(data.effort)].filter(Boolean).join(" · ")}`,
+        });
+        break;
       case "attempt.started":
         rows.push({
           kind: "note",

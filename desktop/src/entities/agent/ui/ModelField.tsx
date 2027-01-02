@@ -64,6 +64,7 @@ export function ModelField({
   value,
   fallback,
   baseUrl,
+  effort = "",
   error,
   onChange,
 }: {
@@ -74,6 +75,8 @@ export function ModelField({
   /** The backend's default model, used when `value` is empty. */
   fallback: string;
   baseUrl: string;
+  /** The level the test asks for; empty for the model's default. */
+  effort?: string;
   error: string | null;
   onChange: (value: string) => void;
 }) {
@@ -82,7 +85,12 @@ export function ModelField({
   const list = useModelSuggestions(project, backend, baseUrl);
   const test = useMutation({
     mutationFn: (model: string) =>
-      testModel(project, { backend, model, base_url: baseUrl || null }),
+      testModel(project, {
+        backend,
+        model,
+        base_url: baseUrl || null,
+        ...(effort ? { effort } : {}),
+      }),
   });
   const model = value.trim() || fallback.trim();
   const missing =

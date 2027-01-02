@@ -34,7 +34,7 @@ describe("agents form", () => {
         reviewer: { backend: "default", model: "m" },
       },
     });
-    const none = { endpoint: "", custom: false };
+    const none = { effort: "", dropped: "", endpoint: "", custom: false };
     expect(form.roles).toEqual({
       planner: { backend: "codex-cli", model: "", ...none },
       implementer: { backend: "", model: "", ...none },
@@ -61,6 +61,8 @@ describe("agents form", () => {
     expect(form.roles.implementer).toEqual({
       backend: "codex-cli",
       model: "m",
+      effort: "",
+      dropped: "",
       endpoint: "gone",
       custom: true,
     });

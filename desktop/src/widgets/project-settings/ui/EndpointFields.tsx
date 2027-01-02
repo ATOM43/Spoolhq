@@ -21,9 +21,7 @@ import { Button, describedBy, Field, Input, ReasonButton } from "@/shared/ui";
 
 import { ENDPOINT_BACKEND, type RoleFields } from "../model/agents-form";
 import { backendText, chatText, missingText } from "../model/endpoint-text";
-
-const SELECT =
-  "h-9 rounded-md border bg-surface px-2 text-sm aria-invalid:border-danger disabled:bg-surface-sunken disabled:text-ink-muted disabled:cursor-not-allowed";
+import { SELECT } from "./select";
 
 function Problem({ id, text }: { id?: string; text: string }) {
   return (

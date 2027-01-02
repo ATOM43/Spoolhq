@@ -11,12 +11,15 @@ import { describedBy, Field, Input } from "@/shared/ui";
 
 import {
   fieldsOf,
+  hasEndpoint,
+  levelsOf,
   ROLE_TITLES,
   type AgentsForm,
   type BackendFields,
   type Role,
   type RoleFields as RoleValues,
 } from "../model/agents-form";
+import { EffortField } from "./EffortField";
 import { EndpointFields } from "./EndpointFields";
 
 type ErrorFor = (field: string) => string | null;
@@ -54,7 +57,7 @@ function TextField({
   );
 }
 
-/** One role: its backend ("Use default" first) and its own model. */
+/** One role: its backend ("Use default" first), its own model and its effort. */
 export function RoleFields({
   project,
   role,
@@ -74,6 +77,7 @@ export function RoleFields({
   const fields = form.roles[role];
   const backend = fields.backend || form.default;
   const defaults = fieldsOf(form, backend);
+  const endpoint = hasEndpoint(form, fields);
   return (
     <fieldset className="flex flex-col gap-3 rounded-md border p-4">
       <legend className="px-1 text-sm font-semibold">{title}</legend>
@@ -95,11 +99,13 @@ export function RoleFields({
       />
       {fields.custom ? null : (
         <ModelField
+          key={fields.effort} // a result is of the effort it was tested with
           project={project}
           label={`${title} model`}
           backend={backend}
           value={fields.model}
           fallback={defaults.model}
+          effort={endpoint ? "" : fields.effort}
           baseUrl={defaults.base_url.trim()}
           error={errorFor(`agents.${role}.model`)}
           onChange={(model) => {
@@ -107,6 +113,17 @@ export function RoleFields({
           }}
         />
       )}
+      <EffortField
+        label={`${title} effort`}
+        backend={backend}
+        levels={levelsOf(backends, backend)}
+        fields={fields}
+        endpoint={endpoint}
+        error={errorFor(`agents.${role}.effort`)}
+        onChange={(effort) => {
+          onChange({ ...fields, effort, dropped: "" });
+        }}
+      />
     </fieldset>
   );
 }

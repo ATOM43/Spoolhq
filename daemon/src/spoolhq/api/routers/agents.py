@@ -19,7 +19,7 @@ from spoolhq.api.schemas.agents import (
 )
 from spoolhq.api.security import bearer_scheme
 from spoolhq.core.config import home_dir
-from spoolhq.services.agents import available_runners, backend_names
+from spoolhq.services.agents import available_runners, backend_names, effort_problem
 from spoolhq.services.agents.suggestions import suggestions
 from spoolhq.services.codegraph import status
 from spoolhq.services.modelcheck import check_model
@@ -46,7 +46,11 @@ def _suggest(backend: str, base_url: str | None) -> ModelSuggestions:
 
 
 def _try(body: AgentTest) -> AgentTestResult:
-    result = check_model(body.backend, body.model, body.base_url, home_dir())
+    if body.effort is not None:
+        custom = body.base_url is not None
+        if problem := effort_problem(body.backend, body.effort, custom_endpoint=custom):
+            raise ApiError(422, "validation_error", problem, field="effort")
+    result = check_model(body.backend, body.model, body.base_url, home_dir(), body.effort)
     return AgentTestResult(
         outcome=result.outcome,
         message=result.message,

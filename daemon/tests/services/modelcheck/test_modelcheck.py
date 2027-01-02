@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from spoolhq.services import modelcheck as model_check
-from spoolhq.services.agents import BackendInfo, FakeRunner
+from spoolhq.services.agents import BackendInfo, FakeRunner, backends
 from spoolhq.services.agents.codex_stream import CodexStreamParser
 from spoolhq.services.agents.model import no_model
 from spoolhq.services.modelcheck import check_model, classify
@@ -106,3 +106,19 @@ def test_other_failures_are_fixed_messages(
     result = check_model("claude-code-cli", "claude-opus-5-5", None, home)
     assert result.outcome == outcome
     assert secret not in repr(result)
+
+
+@pytest.mark.parametrize("fixture", ["error.jsonl", "usage_limit.jsonl", "credits_required.jsonl"])
+def test_a_failure_names_the_model_and_the_effort(
+    fixture: str, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[str | None] = []
+
+    def make(base_url: str | None, model: str | None, effort: str | None) -> FakeRunner:
+        asked.append(effort)
+        return FakeRunner(AGENT_FIXTURES / fixture)
+
+    monkeypatch.setitem(backends.BACKENDS, "claude-code-cli", make)
+    result = check_model("claude-code-cli", "claude-fable-5-2", None, home, "xhigh")
+    assert asked == ["xhigh"]
+    assert "claude-fable-5-2 at effort xhigh" in result.message
