@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux for every push and on macOS and Windows every night, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), a finished feature in `CONTEXT.md` (T144), pictures of an existing app (T147), the kind Clean up of New work (T152–T155, T174), pictures of the pages for the reviewer (T148), small improvements (T149), the dogfood run (T53), release docs (T26).
 
-## T145 · Report bug
-
-A bug is the second kind of New work: what happened, what should have happened and how to get there, kept as `bugs/B01-<slug>.md`. It is planned without `CONTEXT.md` and without a design run. The ticket names the cause, its first item states the expected behaviour, and another asks for a test that fails today. `spool bug` does the same as `spool feature`. A real run found both places of a mistake. Decisions 1038–1047; see [T145](docs/plan/T145-report-bug.md).
-
 ## T146 · A bug ticket proves the bug
 
 A bug's ticket has one more gate, "Bug proof". SpoolHQ puts the test files that the ticket changed on the code without the fix and runs them there. When they pass, the ticket goes back. When one fails, the reviewer judges whether it fails because of the bug. What can't be decided never stops a ticket by itself. Other tickets work as before. A real bug was fixed and merged this way. Decisions 1048–1057; see [T146](docs/plan/T146-a-bug-ticket-proves-the-bug.md).
@@ -31,3 +27,7 @@ After measuring, the planner's agent reads the 40 worst files, which code picks,
 ## T175 · A run never gets stuck
 
 Whatever fails in SpoolHQ, a run now ends with a state, a reason and a free project, and the next run starts without a restart. An unattended run goes on past a ticket that can't start. Conflict markers are looked for before every attempt, whatever its kind. A note may have 20,000 characters everywhere. A test lets every call of the worker fail in turn. Decisions 1081–1090; see [T175](docs/plan/T175-a-run-never-gets-stuck.md).
+
+## Other systems · What a command leaves behind
+
+A child that a gate command leaves running is now stopped on Windows too, also after a normal exit, so it no longer locks a folder or counts as a timeout. A project whose creation couldn't start can be created again without a restart. Three tests no longer depend on the temporary folder, the symlink setting or git's background work. Decision 1091; see [unticketed work](docs/plan/unticketed.md).

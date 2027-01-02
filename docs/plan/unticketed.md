@@ -468,3 +468,13 @@ A follow-up to [T95](T95-the-automatic-block-resolver.md).
 - **An open file.** `test_a_link_is_not_followed[.spoolhq]` renamed the folder that holds the run log, which Windows refuses while the log is open. The test closes it first. The cause is inferred from the message, not seen on Windows.
 - **Skips.** `test_a_link_is_no_manifest` now skips only where no link can be made. `test_text_of_the_repository_is_data` needs a file name that Windows doesn't allow, and is in the list.
 - Only Windows can confirm these, in the next night.
+
+## The night of T173 on macOS and Windows, and a leftover of T175 (2027-01-02)
+
+- **Result.** "Other systems" run 53253361906 tested `3f1433b`. The daemon tests had two failures on Windows and two on macOS. One is a fault in SpoolHQ, three are in the tests.
+- **A leftover child, Windows, SpoolHQ's fault.** A test that leaves a process kept the bug proof's folder locked, since `taskkill /T` misses a child whose parent already exited. Gate commands now run in a Job Object there, which is stopped after a normal exit too (decision 1091). The removal of a temporary worktree is tried again for at most 5 seconds on Windows.
+- **Codex's line about worktrees, macOS.** Since `375d2db` the tests' temporary folder isn't above `tmp_path`, so the test passed only under `/tmp`. It now sets `TMPDIR`. Reproduced on Linux with `--basetemp` under `~/.cache`.
+- **Links, Windows.** With `core.symlinks=false` git keeps the mode of a link for the file that replaces it. The test takes the links out of the index first. Reproduced on Linux with that setting.
+- **`maintenance.lock`, macOS.** The lock of git's background maintenance vanished while the test copied the repository. The copy leaves it out.
+- **Creating a project, left over from T175.** A creation job whose thread couldn't start stayed "running", so its name was taken until a restart. The job is now removed and the error raised again.
+- Only Windows can confirm the Job Object and the released folder, and only macOS the lock.

@@ -339,6 +339,8 @@ def test_links_are_never_followed(
     bug.start({"desk.py": OLD["desk.py"]})
     (bug.tree / "tests/test_desk.py").unlink()
     (bug.tree / "tests/unit").unlink()
+    # Without core.symlinks (Windows), git would keep the mode of a link for the new file.
+    run_git(bug.tree, "rm", "--cached", "--quiet", "tests/test_desk.py", "tests/unit")
     (bug.tree / "tests/data.json").symlink_to(outside / "test_desk.py")
     bug.write(bug.tree, {**SHOWS, "tests/unit/test_desk.py": "unit\n"})
     proof = bug.proved()
@@ -481,7 +483,8 @@ def test_what_is_left_is_no_problem_for_the_next_one(bug: Bug) -> None:
     bug.start(OLD)
     bug.write(bug.tree, SHOWS)
     left = bug.root / "demo" / PROOF_WORKTREE
-    shutil.copytree(bug.repo, left)
+    # The lock of git's background maintenance can vanish while it is copied.
+    shutil.copytree(bug.repo, left, ignore=shutil.ignore_patterns("maintenance.lock"))
     assert bug.proved().reason == FAILS
     assert bug.gone()
 

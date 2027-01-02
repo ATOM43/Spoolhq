@@ -93,6 +93,7 @@ def test_codex_shows_what_it_enforces_per_role(
         system_config=tmp_path / "none.toml",
     )
     use(monkeypatch, codex)
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
     result = runner.invoke(app, ["agents"])
     assert result.exit_code == 0, result.output
     lines = result.output.splitlines()
@@ -112,7 +113,7 @@ def test_codex_shows_what_it_enforces_per_role(
         "denied reads no, commands only inside the sandbox no",
         "  warning    as reviewer or planner it can run read-only shell commands",
     ]
-    # The test home is under pytest's temp folder.
+    # The test home is under TMPDIR.
     assert lines[9].startswith(
         "  worktrees  no: backend 'codex-cli' can't run in a worktree under "
     )
