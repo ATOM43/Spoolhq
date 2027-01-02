@@ -16,6 +16,7 @@ from spoolhq.services.context import render_template, template_text
 from spoolhq.services.runloop import asked_before
 from spoolhq.services.runs import RunRegistry, RunStatus, attempt_files
 from tests.conftest import commit_file
+from tests.services.planner.test_acceptance import CLEAN_START
 from tests.services.runloop.conftest import PASSING, LoopFactory, Transcripts, failing
 from tests.services.runloop.test_product import FIX, problem, run
 from tests.services.runloop.test_resolver import DECLINE, NOTE_EDIT, answer, found, limits
@@ -294,4 +295,5 @@ def test_the_resolver_prompt_is_unchanged_without_earlier_problems(tmp_path: Pat
         "cases": None,
     }
     now, _ = render_template("resolver.md.j2", {**values, "rejections": []})
+    assert CLEAN_START in now and "Cases never rely on their order." in now
     assert now == render_template("resolver.md.j2", values, override_dir=tmp_path)[0]

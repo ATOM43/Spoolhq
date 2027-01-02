@@ -22,16 +22,17 @@ from spoolhq.services.gates import (
     check_tests,
     check_ui_shell,
     high_entropy_values,
+    is_under,
     read_total,
     scan_secrets,
 )
-from spoolhq.services.git import run_git
+from spoolhq.services.git import CommitFiles, run_git
 from spoolhq.services.projects.commands_check import record_checks
 from spoolhq.services.runloop import bug_proof
 from spoolhq.services.runloop.acceptance_gate import acceptance_gate
 from spoolhq.services.runloop.failing import gate_results
 from spoolhq.services.runloop.gitlink import sweep, swept_status
-from spoolhq.services.runloop.guards import ticket_changes
+from spoolhq.services.runloop.guards import merge_base, off_limits, ticket_changes
 from spoolhq.services.runloop.model import RunContext, record_phase, record_step
 from spoolhq.services.runloop.pages import due_ui
 from spoolhq.services.runloop.withdrawals import LISTED, run_withdrawn
@@ -117,9 +118,12 @@ def builtin_gates(
     sweep(ctx)  # its cases run the app
     settings = ctx.project.gates
     changes = ticket_changes(ctx)
+    # The implementer couldn't shorten these, so a failure would repeat until the ticket blocks.
+    start = CommitFiles(ctx.worktree.path, merge_base(ctx))
+    fixed = off_limits(start, ctx.project, ctx.notes_home)
     sizes = check_file_sizes(
         ctx.worktree.path,
-        [(change.path, change.before) for change in changes if not change.deleted],
+        [(c.path, c.before) for c in changes if not c.deleted and not is_under(c.path, fixed)],
         settings.max_file_lines,
         settings.max_file_lines_exempt,
     )

@@ -4,17 +4,13 @@ The five newest entries, newest at the bottom, each at most 80 words. A ticket's
 
 ## What exists
 
-Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88, T90, T91, T92, T93, T94, T95, T96, T97, T98, T99, T100, T101, T102, T103, T104, T105, T106, T107, T108, T109, T110, T111, T112, T113, T114, T115, T116, T117, T118, T120, T121, T122, T123, T124, T125, T126, T127, T128, T129, T130, T131, T132, T133, T134, T135, T136, T137, T138, T139, T140, T141, T142, T143, T145, T146, T150, T151, T156, T157, T158, T159, T160, T162, T163, T164, T165, T166, T167, T169, T170, T171, T172, T173, T175 and the T43, T48 and T97 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
+Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88, T90, T91, T92, T93, T94, T95, T96, T97, T98, T99, T100, T101, T102, T103, T104, T105, T106, T107, T108, T109, T110, T111, T112, T113, T114, T115, T116, T117, T118, T120, T121, T122, T123, T124, T125, T126, T127, T128, T129, T130, T131, T132, T133, T134, T135, T136, T137, T138, T139, T140, T141, T142, T143, T145, T146, T150, T151, T156, T157, T158, T159, T160, T162, T163, T164, T165, T166, T167, T169, T170, T171, T172, T173, T175, T177 and the T43, T48 and T97 follow-ups. Code layout: [docs/architecture.md](docs/architecture.md).
 
 - **Daemon** (`daemon/`, package `spoolhq`): projects and their `project.yaml`, Markdown tickets, scheduler, SQLite run log and events, a git worktree per run, agent backends (`claude-code-cli`, `codex-cli`, `claude-agent-sdk`, `FakeRunner`), context pack, notes written at merge, quality gates (install, lint, test, smoke, app shell, acceptance, file size, test guard, coverage, secret scan, bug proof), reviewer, run loop with merge policy, planner and ticket drafting, Copier templates, GitHub delivery, ClickUp tracker sync, keychain secrets, a code map from SpoolHQ's own Graphify.
 - **API and CLI**: REST with one error format, ETags and WebSocket events with replay; `spool serve`, `init`, `project`, `tickets`, `plan`, `feature`, `bug`, `context`, `audit`, `run`, `runs`, `coverage`, `review`, `gates`, `prompt`, `templates`, `agents`, `worktrees`, `github`, `secrets`, `tracker`.
 - **Desktop** (`desktop/`, Tauri 2 + React): Home with Needs you, the Open project dialog, Settings, and the project panel (Spec, Tickets with plan review and the ticket drawer, Run with live run, gates, review, diff and past runs, Settings), New work (a feature from a brief or a bug from a report, with screenshots), Add ticket by hand, the tracker sync line.
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux for every push and on macOS and Windows every night, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), a finished feature in `CONTEXT.md` (T144), pictures of an existing app (T147), the kind Clean up of New work (T152–T155, T174), pictures of the pages for the reviewer (T148), small improvements (T149), the dogfood run (T53), release docs (T26).
-
-## T146 · A bug ticket proves the bug
-
-A bug's ticket has one more gate, "Bug proof". SpoolHQ puts the test files that the ticket changed on the code without the fix and runs them there. When they pass, the ticket goes back. When one fails, the reviewer judges whether it fails because of the bug. What can't be decided never stops a ticket by itself. Other tickets work as before. A real bug was fixed and merged this way. Decisions 1048–1057; see [T146](docs/plan/T146-a-bug-ticket-proves-the-bug.md).
 
 ## T151 · The audit: what code measures
 
@@ -31,3 +27,7 @@ Whatever fails in SpoolHQ, a run now ends with a state, a reason and a free proj
 ## Other systems · What a command leaves behind
 
 A child that a gate command leaves running is now stopped on Windows too, also after a normal exit, so it no longer locks a folder or counts as a timeout. A project whose creation couldn't start can be created again without a restart. Three tests no longer depend on the temporary folder, the symlink setting or git's background work. Decision 1091; see [unticketed work](docs/plan/unticketed.md).
+
+## T177 · Acceptance cases don't depend on each other
+
+Every acceptance case now starts with a freshly started app and an empty data directory. Cases that only read share one app. The agents that write and repair cases are told so. Older case files whose cases rely on each other now fail and need a repair. The file-size gate leaves out every file that the implementer may never change. Decisions 1092 and 1093; see [T177](docs/plan/T177-acceptance-cases-dont-depend-on-each-other.md).

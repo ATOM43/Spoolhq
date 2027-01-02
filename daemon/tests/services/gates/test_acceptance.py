@@ -13,13 +13,9 @@ from pathlib import Path
 import pytest
 
 from spoolhq.services.gates import GateResult, GateStatus, acceptance, gate_env
-from spoolhq.services.gates.acceptance import (
-    command_refusal,
-    fill,
-    run_acceptance,
-    subset_mismatch,
-)
+from spoolhq.services.gates.acceptance import command_refusal, run_acceptance
 from spoolhq.services.gates.cases import Case, parse_cases
+from spoolhq.services.gates.matching import fill, subset_mismatch
 from spoolhq.services.gates.runner import free_port
 from tests.conftest import FIXTURES_DIR, UNSANDBOXED
 from tests.services.gates.test_process import alive

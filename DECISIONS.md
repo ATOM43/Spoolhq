@@ -1095,3 +1095,5 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 1089 · An unattended run goes on after a ticket that can't start, not after an internal error · docs/decisions/runloop.md
 1090 · A review is answered when an attempt began after it · docs/decisions/runloop.md
 1091 · A gate's command is stopped with `ProcessTree` on every system, after a normal exit too · docs/decisions/runloop.md
+1092 · Every acceptance case starts clean; only cases that read share a started app · docs/decisions/runloop.md
+1093 · The file-size gate leaves out what the implementer may never change · docs/decisions/runloop.md

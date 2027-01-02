@@ -10,9 +10,10 @@ from spoolhq.services.gates import (
     DEFAULT_TEST_PATHS,
     count_lines,
     is_exempt,
+    is_under,
     rust_tests,
 )
-from spoolhq.services.projects import Project
+from spoolhq.services.projects import PLAN_DIR, Project
 
 VENDORED = {"node_modules", "bower_components", "vendor", "third_party", ".venv", "venv"}
 """The folders, anywhere, whose files somebody else wrote."""
@@ -41,6 +42,7 @@ def _table(counts: dict[str, Count]) -> dict[str, Count]:
 def measure_files(look: Look) -> Measured:
     gates = look.settings.gates
     limit, total, found = gates.max_file_lines, Count(), []
+    ours = (gates.acceptance_dir, PLAN_DIR)  # SpoolHQ writes these, nobody splits them
     endings: dict[str, Count] = defaultdict(Count)
     folders: dict[str, Count] = defaultdict(Count)
     has_tests = False
@@ -56,7 +58,8 @@ def measure_files(look: Look) -> Measured:
             has_tests = True
         elif ending == ".rs" and not has_tests:  # Rust's tests are in the files they test
             has_tests = bool(rust_tests(content.decode("utf-8", "replace")))
-        if limit and lines > limit and not is_exempt(file.path, gates.max_file_lines_exempt):
+        exempt = is_exempt(file.path, gates.max_file_lines_exempt) or is_under(file.path, ours)
+        if limit and lines > limit and not exempt:
             text = f"{lines} lines, over the limit of {limit}"
             found.append(finding("long_file", file.path, "lines", text, number=lines))
     look.has_tests = has_tests

@@ -231,6 +231,17 @@ A case that only fails is never withdrawn. A withdrawn case proves nothing: an i
 
 **Running them.** Command cases run in the worktree without a shell. For `http` cases the runner binds a free ephemeral port, starts `gates.acceptance.start` (else `commands.start`) with that port as its last argument, waits up to 60 s for a connection, runs the cases against `http://127.0.0.1:<port>`, then stops everything it started and checks nothing listens on the port any more (a held port fails the gate). It never reads a configured URL and never uses port 8000. The app and everything it started are stopped like any other command ([timeouts](#timeouts)).
 
+**Every case starts clean** (T177, decision 1092). No case sees what another one did, whatever their order:
+
+- An HTTP case gets a newly started app, on its own port, with a new, empty [data directory](#a-fresh-data-directory-per-run). Cases that only send `GET`, `HEAD` or `OPTIONS` share one app. Any other request uses it up, whatever it was answered, so the next case gets a new one.
+- Each command case gets a new, empty data directory.
+- An app is stopped, its port checked and its directory removed before the next one starts.
+- When the app can't start, or keeps its port, the gate fails and the app isn't started again. The cases left say `not run: …` with the reason.
+- `gates.acceptance.timeout_s` is one limit for all cases and all starts. When it runs out, the message also says what the starts took: `gate 'acceptance' timed out after its 300 s limit; the app was started 40 times, which took 290.2 s`. Then make the start quicker, or raise the limit.
+- The output of every start is in `acceptance-start.log`, each after a line `--- app started for case: <name>`.
+
+The prompts of the writer of the cases and of the [block resolver](run-loop.md#the-block-resolver) say so. **Case files from before T177 aren't rewritten.** A file whose cases rely on each other now fails: the resolver repairs it, or you do, by giving each case its own `before` steps.
+
 | Outcome | When |
 | --- | --- |
 | `passed` | Every case passed. |
@@ -255,6 +266,7 @@ After install, lint and test, the run loop adds a built-in fourth gate, `file_si
 - Lines are counted like SpoolHQ's own `scripts/check_line_limit.py`: `len(text.splitlines())` of the file read as UTF-8.
 - A file at most at the limit passes. A longer one fails, unless it was already longer before the ticket and didn't grow: shrinking or keeping its length is fine.
 - Skipped: files with a NUL byte (binary), symlinks, deleted files and anything matching `gates.max_file_lines_exempt` (default `**/*.lock`, `**/*-lock.*`, `**/*.min.*`).
+- Skipped too, whatever that setting says: every file that the implementer may never change (T177, decision 1093), since it couldn't shorten one. These are SpoolHQ's notes files, `gates.acceptance_dir`, `.spoolhq/` and SpoolHQ's [UI spec](ui-spec.md#the-committed-files): the list the reviewer and the resolver [are given](review.md), as of the commit that the branch starts from. The secret scan and the test guard still look at them.
 
 Its command reads `max 500 lines per file`, and a failure lists every file, one per line:
 
@@ -401,11 +413,11 @@ A command with an unclosed quote gives `project.yaml: commands.test: can't be sp
 
 ### A fresh data directory per run
 
-An app that keeps its data in the worktree carries it from one gate run to the next: T11's worktree held 60 demands after ten runs, so a case that creates three and counts them could pass only the first time (decision 665). So every gate that starts the application (acceptance, smoke, and the [template contract check](templates.md#the-contract-check)'s `start`) gets **its own new, empty directory** in the system temp folder (`spoolhq-data-*`), outside the worktree, passed to the app as `SPOOLHQ_DATA_DIR` in its environment and removed when the gate ends, also on a failure, a timeout or a cancel (`services/gates/datadir.py`). Two gates in one attempt never share one. The worktree's own data, such as `fastapi-react`'s `backend/app.db`, is never read, reset or deleted by SpoolHQ; an app that honours the variable simply never opens it during a gate. Keeping state under it is part of the [template contract](templates.md#spoolhq_data_dir).
+An app that keeps its data in the worktree carries it from one gate run to the next: T11's worktree held 60 demands after ten runs, so a case that creates three and counts them could pass only the first time (decision 665). So every gate that starts the application (acceptance, smoke, and the [template contract check](templates.md#the-contract-check)'s `start`) gets **its own new, empty directory** in the system temp folder (`spoolhq-data-*`), outside the worktree, passed to the app as `SPOOLHQ_DATA_DIR` in its environment and removed when the gate ends, also on a failure, a timeout or a cancel (`services/gates/datadir.py`). Two gates in one attempt never share one, and the acceptance gate makes a new one for [each start of the app and each command case](#acceptance). The worktree's own data, such as `fastapi-react`'s `backend/app.db`, is never read, reset or deleted by SpoolHQ; an app that honours the variable simply never opens it during a gate. Keeping state under it is part of the [template contract](templates.md#spoolhq_data_dir).
 
-The acceptance log starts with `data directory: SPOOLHQ_DATA_DIR=<path> (new and empty at the start)`, and a failed or not-checked gate's excerpt includes that line, so a wrong count can be told apart from leftover data.
+The acceptance log starts with `data directory: each start of the app and each command case had its own SPOOLHQ_DATA_DIR, new and empty at the start`, and a failed or not-checked gate's excerpt includes that line, so a wrong count is never leftover data.
 
-**An app that ignores it is never a pass** (decision 666). If any `before` step's `POST`, `PUT`, `PATCH` or `DELETE` got a 2xx and the directory is still empty once the app is stopped, the app keeps its state somewhere else and the cases can't be repeated: the gate is `not_checked`, whatever the cases said, its excerpt starting `not checked: the project does not keep its state under SPOOLHQ_DATA_DIR, so case results are not repeatable: …` and saying what to change. The check is structural only: SpoolHQ reads no response text and no project file to guess where the data went, and names no case as affected. `GET`, `HEAD` and `OPTIONS` steps, and the last request of a case, don't count. `spool run`'s gates line reads `? acceptance not checked: …` instead of `✓ passed`, and the Gates panel opens the row with its reason.
+**An app that ignores it is never a pass** (decision 666). If any `before` step's `POST`, `PUT`, `PATCH` or `DELETE` got a 2xx and that case's own directory is still empty once its app is stopped, the app keeps its state somewhere else and the cases can't be repeated: the gate is `not_checked`, whatever the cases said, its excerpt starting `not checked: the project does not keep its state under SPOOLHQ_DATA_DIR, so case results are not repeatable: …` and saying what to change. The check is structural only: SpoolHQ reads no response text and no project file to guess where the data went, and names no case as affected. `GET`, `HEAD` and `OPTIONS` steps, and the last request of a case, don't count. `spool run`'s gates line reads `? acceptance not checked: …` instead of `✓ passed`, and the Gates panel opens the row with its reason.
 
 ## Environment
 

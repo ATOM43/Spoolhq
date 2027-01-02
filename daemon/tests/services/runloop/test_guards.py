@@ -7,11 +7,12 @@ from typing import cast
 
 import pytest
 
-from spoolhq.services.gates import FileChange
+from spoolhq.services.gates import FileChange, GateRun, GateStatus
 from spoolhq.services.git import CommitFiles
 from spoolhq.services.notes import OWN, ROOT, NotesHome
 from spoolhq.services.projects import Project
 from spoolhq.services.projects.model import GatesSettings
+from spoolhq.services.runloop import quality
 from spoolhq.services.runloop.guards import (
     attempt_message,
     changed_files,
@@ -20,9 +21,12 @@ from spoolhq.services.runloop.guards import (
     ticket_changes,
 )
 from spoolhq.services.runloop.model import RunContext
+from spoolhq.services.runloop.resolver import RESOLVER_AUTHOR
+from spoolhq.services.tickets import Ticket
 from spoolhq.services.uispec import SCREENS_DIR, SPEC_FILE
 from spoolhq.services.uispec.files import FIRST_LINE
 from tests.conftest import commit_file, run_git
+from tests.services.runloop.conftest import gate_result
 
 # CI runners have no git config, so the commits need an identity from the environment.
 pytestmark = pytest.mark.usefixtures("git_identity")
@@ -149,3 +153,42 @@ def test_what_is_off_limits_is_what_the_guards_refuse(git_repo: Path, home: Note
     files = CommitFiles(git_repo, base)
     ui = (SPEC_FILE, f"{SCREENS_DIR}/")
     assert off_limits(files, project, home) == (*notes, *ui, "tests/cases/", ".spoolhq/")
+
+
+@pytest.mark.parametrize("author", ["T01 <t01@localhost>", RESOLVER_AUTHOR])
+def test_the_file_size_gate_leaves_out_what_the_implementer_may_not_change(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch, author: str
+) -> None:
+    """A real run was blocked for good: the resolver grew the case file from 570 to 580."""
+    monkeypatch.setattr(
+        quality, "acceptance_gate", lambda *_: gate_result("acceptance", GateStatus.PASSED)
+    )
+    monkeypatch.setattr(quality, "sweep", lambda *_: None)
+
+    def write(*names: str, lines: int) -> None:
+        for name in names:
+            (git_repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (git_repo / name).write_bytes(b"x\n" * lines)
+        run_git(git_repo, "add", "-A")
+        args = ("commit", "--quiet", "--no-verify", f"--author={author}", "-m", "files")
+        run_git(git_repo, *args)
+
+    cases = "tests/acceptance/T01.yaml"
+    write(cases, "src/big.py", lines=570)
+    base = branch(git_repo)
+    write(cases, "PROGRESS.md", "docs/progress/T01.md", ".spoolhq/tickets/T01.md", lines=580)
+    context = ctx(git_repo, base)
+    context.project.gates = GatesSettings(max_file_lines_exempt=[])
+    context.ticket = cast(
+        Ticket, SimpleNamespace(done_when=[], meta=SimpleNamespace(allow_deletions=[]))
+    )
+
+    def sizes() -> tuple[GateStatus, str]:
+        results, _, _ = quality.builtin_gates(context, GateRun(()))
+        size = next(result for result in results if result.name == "file_size")
+        return size.status, size.excerpt
+
+    assert sizes() == (GateStatus.PASSED, "")
+    write("src/big.py", lines=580)
+    grew = "src/big.py grew from 570 to 580 lines; it was already over the limit"
+    assert sizes() == (GateStatus.FAILED, grew)

@@ -208,6 +208,14 @@ cases:
     before: [{method: POST, path: /api/items, body: {name: rev1}}]
     status: 200
     json: [{name: rev1}]
+- name: so is another one
+  item: 1
+  http:
+    method: GET
+    path: /api/items
+    before: [{method: POST, path: /api/items, body: {name: rev2}}]
+    status: 200
+    json: [{name: rev2}]
 """
 
 

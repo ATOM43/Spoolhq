@@ -17,7 +17,7 @@ from spoolhq.services.gates import (
     run_gates,
 )
 from spoolhq.services.gates.cases import parse_cases
-from spoolhq.services.gates.datadir import DATA_DIR_VAR
+from spoolhq.services.gates.datadir import DATA_DIR_VAR, OWN_DATA_DIRS
 from tests.conftest import UNSANDBOXED, fake_tool_cmd, run_git
 from tests.services.gates.test_acceptance import ITEMS_WRONG, T11, app, cases, run
 
@@ -72,17 +72,17 @@ def test_a_gate_run_passes_a_new_directory_outside_the_worktree_and_removes_it(
     assert data.name.startswith("spoolhq-data-") and outside(data, wt)
     assert not data.exists()
     log = (wt / "logs" / "acceptance.log").read_text(encoding="utf-8")
-    assert log.startswith(f"data directory: {DATA_DIR_VAR}={data} (new and empty at the start)")
+    assert log.startswith(f"{OWN_DATA_DIRS}\n")
 
 
-def test_the_directory_is_removed_when_the_gate_fails_and_its_output_names_it(
+def test_the_directory_is_removed_when_the_gate_fails_and_its_output_says_it_was_empty(
     tmp_path: Path,
 ) -> None:
     pid_file = tmp_path / "pids"
     result = run(worktree(tmp_path), cases(ITEMS_WRONG), start=app("serve", pid_file))
     data = data_dir_of(pid_file)
     assert result.status is GateStatus.FAILED
-    assert f"data directory: {DATA_DIR_VAR}={data} (new and empty at the start)" in result.excerpt
+    assert OWN_DATA_DIRS in result.excerpt
     assert not data.exists()
 
 
@@ -98,7 +98,7 @@ def test_the_directory_is_removed_when_the_run_is_cancelled(
         assert seen[0].is_dir()
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(acceptance, "_run_http", cancelled)
+    monkeypatch.setattr(acceptance, "_serve_and_request", cancelled)
     with pytest.raises(KeyboardInterrupt):
         run(worktree(tmp_path), cases(ITEMS_WRONG), start="unused")
     assert seen and not seen[0].exists()

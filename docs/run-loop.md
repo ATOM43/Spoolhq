@@ -418,7 +418,7 @@ With `run.unattended` **and** `run.resolve_blocks` on, a ticket that blocks is f
 **What it can't do**, checked in code after it answers:
 
 - An item edit may not have fewer assertions than before, nor repeat one.
-- A changed case keeps its name and item, and may run only what [any case may](gates.md#acceptance).
+- A changed case keeps its name and item, and may run only what [any case may](gates.md#acceptance). The prompt says that [every case starts clean](gates.md#acceptance), so it never makes one rely on another.
 - **By path:** the files git says changed must be exactly the ticket's case file. Its path comes from the settings, never from the answer.
 - **By section:** the ticket as judged before and after may differ only in the words of the edited items (no other section, box or check marker), and the case file only in those items' entries.
 

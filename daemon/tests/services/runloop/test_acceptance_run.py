@@ -16,6 +16,7 @@ from spoolhq.services.runloop import LocalIntegrator, RunLoopError, acceptance
 from spoolhq.services.runs import RunRegistry, RunStatus
 from spoolhq.services.tickets import load_ticket, parse_ticket
 from tests.conftest import fake_tool_cmd, run_git
+from tests.services.gates.test_acceptance import app
 from tests.services.runloop.conftest import (
     PASSING,
     REVIEW_TOOLS,
@@ -30,6 +31,7 @@ from tests.services.runloop.conftest import (
 )
 from tests.services.runloop.test_notes_files import loop_prompts, outcome, run
 from tests.services.runloop.test_quality import gates_json
+from tests.services.runloop.test_unattended import configure
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("git_identity")]
 
@@ -480,3 +482,37 @@ def test_an_emoji_in_an_answer_is_committed_and_read_back(
     parsed = parse_case_file(run_git(repo, "show", f"main:{CASES}"), "T01")
     assert [c.name for c in parsed.cases] == ["a café says 🎉"]
     assert parsed.items[0].assertions == ["prints 🎉 and é"]
+
+
+def test_cases_that_each_assume_an_empty_app_pass_at_the_first_attempt(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    clock: ManualClock,
+    registry: RunRegistry,
+    repo: Path,
+    projects_dir: Path,
+    tmp_path: Path,
+) -> None:
+    """T177: they ran against one app, so each counted the loans of those before it, and the
+    resolver then made them depend on each other."""
+    configure(projects_dir, resolve_blocks=True)
+    settings = load_project("demo", projects_dir=projects_dir)
+    settings.commands.start = app("serve", tmp_path / "pids")
+    save_project(settings, projects_dir=projects_dir)
+    loans = []
+    for item, book in enumerate(("Dune", "Emma"), 1):
+        step = {"method": "POST", "path": "/api/things", "body": {"book": book}}
+        http = {"method": "GET", "path": "/api/things", "status": 200, "json": [{"book": book}]}
+        loans.append({**case(f"lends {book}", item), "http": {"before": [step], **http}})
+        del loans[-1]["command"]
+    committed_cases(repo, cases_yaml(*loans))
+    loop, _ = make_loop(
+        [transcripts.implement()],
+        [transcripts.review("approve")],
+        integrator=LocalIntegrator(clock=clock),
+    )
+    run(loop)
+    status, _, attempts = outcome(registry)
+    assert (status, attempts) == (RunStatus.DONE, [("initial", "approved")])
+    assert acceptance_row(registry)["status"] == "passed"
+    assert len(loop_prompts(loop)) == 1  # the implementer's; the resolver would be a second

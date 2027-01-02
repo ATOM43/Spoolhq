@@ -1,9 +1,10 @@
-"""A fresh, empty data directory for each gate run that starts the application (T96).
+"""A fresh, empty data directory for each gate that starts the application (T96), and in the
+acceptance gate for each start and each command case (T177).
 
 The directory is made in the system's temp folder, outside the worktree, so it is never
 committed and never dirties the tree; its path goes to the app in ``SPOOLHQ_DATA_DIR``
-(the template contract, ``docs/templates.md``) and it is removed when the gate ends,
-however it ends. The worktree's own data is never read, reset or deleted.
+(the template contract, ``docs/templates.md``) and it is removed afterwards,
+however that ends. The worktree's own data is never read, reset or deleted.
 """
 
 import tempfile
@@ -12,6 +13,11 @@ from contextlib import contextmanager
 from pathlib import Path
 
 DATA_DIR_VAR = "SPOOLHQ_DATA_DIR"
+OWN_DATA_DIRS = (
+    f"data directory: each start of the app and each command case had its own {DATA_DIR_VAR}, "
+    "new and empty at the start"
+)
+"""The line the acceptance gate's output has instead of ``data_dir_line``."""
 
 
 @contextmanager

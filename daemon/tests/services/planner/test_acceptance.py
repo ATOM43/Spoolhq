@@ -46,6 +46,12 @@ COMMAND = (
 COMMANDS = ["uv run sim", "just test"]
 
 
+CLEAN_START = (
+    "Every case starts with the app freshly started and its data directory empty. Only what "
+    "the app itself sets up at its start is there. Nothing that another case did is visible"
+)
+
+
 def ticket() -> Ticket:
     return parse_ticket(TICKET, "T03-compare.md")
 
@@ -143,6 +149,15 @@ def test_the_prompt_explains_assertions_and_names_the_worst_outcome() -> None:
     assert "Don't also list such an item under `declined`" in prompt
     assert "a case claims it without checking it. The last is by far the worst" in prompt
     assert "a test run printing `passed`, proves only that the command succeeded" in prompt
+
+
+def test_the_prompt_says_that_every_case_starts_clean() -> None:
+    prompt = render_acceptance_prompt(
+        ticket(), None, (), commands=COMMANDS, has_start=True, max_chars=10_000, evidence_chars=0
+    )
+    assert CLEAN_START in prompt
+    assert "a case creates everything it needs in its own `before` steps" in prompt
+    assert "Never rely on the order of the cases" in prompt
 
 
 def test_gate_asserts_may_name_only_the_projects_gates_and_stand_for_no_case() -> None:

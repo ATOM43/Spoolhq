@@ -9,8 +9,8 @@ from typing import Any
 import pytest
 
 from spoolhq.services.gates import CaseError, GateStatus
-from spoolhq.services.gates.acceptance import fill, select_value
 from spoolhq.services.gates.cases import Select, parse_cases
+from spoolhq.services.gates.matching import fill, select_value
 from tests.services.gates.test_acceptance import COMMAND, PYTHON, app, cases, run
 
 ROWS = [{"id": 1, "name": "Bracket"}, {"id": 2, "name": "Lens"}, {"id": "3", "name": "Lens"}]

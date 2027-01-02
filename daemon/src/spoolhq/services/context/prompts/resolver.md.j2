@@ -47,6 +47,7 @@ If you are unsure which it is, decline. A person will look.
 - An edited item lists its assertions again, each one thing the item claims, at least as many as before. Do not split or pad to reach the number.
 - An item that checks something for some rows or cases still says what happens for the others when the ticket or common sense fixes it.
 - A changed case keeps its name and its item number.
+- **Every case starts clean.** Every case starts with the app freshly started and its data directory empty. Only what the app itself sets up at its start is there. Nothing that another case did is visible, whatever the order of the cases. A case creates everything it needs in its own `before` steps, and an expected list names only what those steps created and what the app sets up at its start. Cases never rely on their order. Repair a case that counts on what another one left behind by giving it its own `before` steps, never by expecting the other's data. In a library's lending app, a case that expects one loan creates that loan itself.
 - You may change only "Done when" items, this ticket's acceptance cases, and the note. Source files, settings, gates, thresholds, commands, budgets, the Scope and Interface sections, review results, lockfiles and manifests are refused by code.
 {% if off_limits | default(none) %}
 - The implementer can never change {% for path in off_limits %}{{ path | code }}{{ ", " if not loop.last }}{% endfor %}: SpoolHQ refuses such a change. A note must never ask for one, also when a review did.

@@ -117,6 +117,7 @@ from spoolhq.services.gates.size import (
     check_file_sizes,
     count_lines,
     is_exempt,
+    is_under,
 )
 from spoolhq.services.gates.testguard import (
     DEFAULT_TEST_PATHS,
@@ -189,6 +190,7 @@ __all__ = [
     "check_file_sizes",
     "count_lines",
     "is_exempt",
+    "is_under",
     "DEFAULT_TIMEOUTS",
     "GATE_NAMES",
     "GATE_OK",

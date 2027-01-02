@@ -10,7 +10,7 @@ each changed path with its old content from git, so this package stays git-free.
 import time
 from collections.abc import Iterable, Sequence
 from fnmatch import fnmatchcase
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from spoolhq.services.gates.model import GateName, GateResult, GateStatus
 
@@ -33,6 +33,11 @@ def is_exempt(path: str, patterns: Iterable[str]) -> bool:
         fnmatchcase(path, pattern) or (pattern.startswith("**/") and fnmatchcase(path, pattern[3:]))
         for pattern in patterns
     )
+
+
+def is_under(path: str, roots: Iterable[str]) -> bool:
+    """``path`` is one of ``roots`` or in a folder that is, read as plain paths, not globs."""
+    return any(PurePosixPath(path).is_relative_to(root) for root in roots)
 
 
 def check_file_sizes(

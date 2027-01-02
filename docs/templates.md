@@ -71,7 +71,7 @@ The app's side of the contract (decision 665). When a gate starts the app (`star
 - start cleanly when it points at an empty directory (create the database, run its migrations);
 - let it win over its own settings, such as a database URL in `.env`.
 
-Unset, the app keeps its usual locations, so local development is unchanged. This is what makes [acceptance cases](gates.md#a-fresh-data-directory-per-run) repeatable: every run starts from nothing, so a case that creates three rows and counts them sees three every time. An app that writes elsewhere is detected after a successful write leaves the directory empty, and its acceptance gate is `not_checked`, never passed. There is no `reset` command in the contract: SpoolHQ never deletes a project's data, it only points new state elsewhere.
+Unset, the app keeps its usual locations, so local development is unchanged. This is what makes [acceptance cases](gates.md#a-fresh-data-directory-per-run) repeatable: every case starts from nothing, so a case that creates three rows and counts them sees three every time. **The app may be started many times in one gate run**, once for nearly every case that writes, and all starts count towards the gate's one time limit. So a start should be quick, a few seconds at most. An app that writes elsewhere is detected after a successful write leaves the directory empty, and its acceptance gate is `not_checked`, never passed. There is no `reset` command in the contract: SpoolHQ never deletes a project's data, it only points new state elsewhere.
 
 Unknown keys are errors. Every problem is reported at once, one line each, in `project.yaml`'s style:
 

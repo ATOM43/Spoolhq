@@ -57,6 +57,13 @@ def test_the_limit_and_its_exceptions_are_the_gates(world: World) -> None:
     assert found(world.audit(), "long_file") == []
 
 
+def test_files_only_spoolhq_writes_are_never_too_long(world: World) -> None:
+    world.settings(lambda project: setattr(project.gates, "acceptance_dir", "cases/"))
+    long = "x\n" * 501
+    world.commit({"cases/T01.yaml": long, ".spoolhq/spec.md": long, "cases.py": long})
+    assert [item.file for item in found(world.audit(), "long_file")] == ["cases.py"]
+
+
 def test_many_endings_are_cut(world: World) -> None:
     world.commit({f"a.e{n}": "x\n" for n in range(40)})
     endings = world.audit().part("files").endings

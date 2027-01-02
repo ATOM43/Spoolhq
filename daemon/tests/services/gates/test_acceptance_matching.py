@@ -4,8 +4,8 @@ from typing import Any
 
 import pytest
 
-from spoolhq.services.gates.acceptance import OUTPUT_CHARS, subset_mismatch
 from spoolhq.services.gates.cases import parse_case_file
+from spoolhq.services.gates.matching import OUTPUT_CHARS, subset_mismatch
 from tests.conftest import FIXTURES_DIR
 
 DOGFOOD = FIXTURES_DIR / "dogfood_cases"

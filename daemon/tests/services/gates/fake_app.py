@@ -3,9 +3,11 @@
 ``serve``: the process starts a child that serves HTTP on ``port`` and waits for it, so
 the server is a grandchild of whoever started this. ``detach``: the child serves and
 this process exits 0 once it listens (a child left behind after a normal exit).
-``silent``: runs but never listens. ``ignore``: as ``serve``, but its state goes to the
+``silent``: runs but never listens. ``once``: as ``serve``, but every start after the first
+exits with code 3. ``ignore``: as ``serve``, but its state goes to the
 working folder even when ``SPOOLHQ_DATA_DIR`` is set. Every process appends its pid to the
-pid file, and the server writes the ``SPOOLHQ_DATA_DIR`` it got to ``<pid file>.datadir``.
+pid file, and the server writes the ``SPOOLHQ_DATA_DIR`` it got to ``<pid file>.datadir``, and adds
+it as a line to ``<pid file>.datadirs``.
 State (things and demands) is kept in ``state.json`` under ``SPOOLHQ_DATA_DIR``, or in the
 working folder without it, like an app's database: it outlives the process.
 Routes: ``GET /api/items``, ``POST /api/echo`` (201, the body back), ``POST /api/things``
@@ -13,7 +15,8 @@ Routes: ``GET /api/items``, ``POST /api/echo`` (201, the body back), ``POST /api
 a full demand row: an ``id``, the body, ``status: Open`` and more), ``GET /api/demands?status=X``
 (those rows), ``GET /api/things`` (the list), ``POST /api/components`` (201, stored with a new
 integer ``id``), ``GET /api/components`` (the list), ``PATCH /api/components/<id>`` (the row,
-updated), ``GET /slow`` (sleeps 60 s); anything else is a JSON 404 naming the path it got.
+updated), ``POST /api/refused`` (stores a thing, yet answers 422),
+``GET /slow`` (sleeps 60 s); anything else is a JSON 404 naming the path it got.
 Standard library only.
 """
 
@@ -93,6 +96,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/things":
             body = {**body, "id": f"t{len(THINGS) + 1}"}
             THINGS[body["id"]] = body
+        elif self.path == "/api/refused":
+            THINGS["refused"] = {"id": "refused"}
+            save()
+            return self._send(422, {"detail": "refused"})
         elif self.path == "/api/demands":
             body = {"id": len(DEMANDS) + 1, "component_id": None, **body, "status": "Open"}
             DEMANDS.append({**body, "history": [], "latest": None})
@@ -125,6 +132,8 @@ def main() -> int:
         global STATE
         data_dir = os.environ.get("SPOOLHQ_DATA_DIR", "")
         Path(f"{pid_file}.datadir").write_text(data_dir, encoding="utf-8")
+        with Path(f"{pid_file}.datadirs").open("a", encoding="utf-8") as file:
+            file.write(f"{data_dir}\n")
         if data_dir and mode != "child-ignore":
             STATE = Path(data_dir) / "state.json"
         load()
@@ -132,6 +141,8 @@ def main() -> int:
         Path(f"{pid_file}.ready").write_text("1", encoding="utf-8")
         server.serve_forever()
         return 0
+    if mode == "once" and Path(f"{pid_file}.datadir").exists():
+        return 3
     if mode == "silent":
         time.sleep(600)
         return 0
