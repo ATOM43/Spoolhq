@@ -159,7 +159,7 @@ At daemon startup, after the run log marks the stopped daemon's runs `interrupte
 
 | Found | Recovery |
 | --- | --- |
-| `main` is at (or past) the squash commit | The advance happened. Finish: tag, ticket and run `done`, worktree and branch removed, event `integrate`, journal `done`. |
+| `main` is at (or past) the squash commit | The advance happened. Finish: tag, ticket and run `done`, event `integrate`, journal `done`, worktree and branch removed. |
 | `main` hasn't reached it, and the main checkout is clean (or `main` isn't checked out) | The worktree goes back to its branch (`git merge --abort` if needed). Ticket and run go to `awaiting_approval`: `integration interrupted; run spool run integrate <project> <ticket>`. |
 | `main` hasn't reached it, and the main checkout is dirty (a fast-forward cut off mid-checkout looks like this) | The checkout is not touched. Ticket and run go to `awaiting_approval`: `integration interrupted while updating <repo>; check git status there before retrying`. |
 | A rebase or merge is in progress in the main checkout | Nothing is done. The row is reported and stays open for the next startup. |

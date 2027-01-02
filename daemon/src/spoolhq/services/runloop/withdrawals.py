@@ -14,7 +14,7 @@ from spoolhq.services.runs import EventKind, RunLog
 
 ALL = 100_000
 LISTED = 50
-"""The most withdrawals one event lists, each cut by ``brief``: an event holds 64 KiB."""
+"""The most withdrawals one event lists, each cut by ``brief``: an event holds 128 KiB."""
 
 
 def one_line(text: str, limit: int) -> str:

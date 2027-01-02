@@ -23,6 +23,7 @@ from spoolhq.services.projects import Project, run_data_dir, settings_to_run
 from spoolhq.services.runloop.lock import refuse_deleted
 from spoolhq.services.runloop.loop import RunLoop
 from spoolhq.services.runloop.model import NotFoundError, RunActiveError, RunLoopError, user_errors
+from spoolhq.services.runloop.plan_record import not_recorded, started
 from spoolhq.services.runloop.planning import PlanJobs
 from spoolhq.services.runloop.prompting import folder_code_map, plan_notes
 from spoolhq.services.runs import (
@@ -120,18 +121,19 @@ class DraftJobs:
             self._prune()
             run_log = self._registry.open(workspace).run_log
             run = run_log.start_plan_run(RunKind.DRAFT)
-            attempt = run_log.start_attempt(run.id, AttemptKind.DRAFT, backend=runner.name)
-            job = DraftJob(id=uuid.uuid4().hex, project=project, run_id=run.id)
-            cancel = threading.Event()
-            thread = threading.Thread(
-                target=self._work,
-                args=(job, request, settings, runner, run_log, attempt, cancel),
-                name=f"draft-{job.id}",
-                daemon=True,
-            )
-            self._jobs[job.id] = (job, cancel, thread)
-            thread.start()
-            return copy.deepcopy(job)
+            with started(run_log, run.id):
+                attempt = run_log.start_attempt(run.id, AttemptKind.DRAFT, backend=runner.name)
+                job = DraftJob(id=uuid.uuid4().hex, project=project, run_id=run.id)
+                cancel = threading.Event()
+                thread = threading.Thread(
+                    target=self._work,
+                    args=(job, request, settings, runner, run_log, attempt, cancel),
+                    name=f"draft-{job.id}",
+                    daemon=True,
+                )
+                thread.start()
+                self._jobs[job.id] = (job, cancel, thread)
+                return copy.deepcopy(job)
 
     def _work(
         self,
@@ -178,8 +180,9 @@ class DraftJobs:
             job.ended_at = self._clock()
         try:
             self._record(run_log, attempt, result, job)
-        except Exception:
+        except Exception as exc:
             logger.exception("cannot record the draft run", extra={"project": job.project})
+            not_recorded(run_log, attempt.run_id, exc)
 
     @staticmethod
     def _record(

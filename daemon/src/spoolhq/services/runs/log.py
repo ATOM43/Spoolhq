@@ -413,7 +413,7 @@ class RunLog:
         attempt_id: int | None = None,
     ) -> Event:
         """Append an event. ``payload`` must be a JSON-serialisable dict of at most
-        64 KiB once encoded; large content belongs in the attempt's files."""
+        128 KiB once encoded; large content belongs in the attempt's files."""
         event_kind(kind)
         encode_payload(payload)
         with self.transaction() as tx:

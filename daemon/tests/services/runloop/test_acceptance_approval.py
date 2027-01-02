@@ -45,7 +45,7 @@ def test_approving_a_plan_commits_its_tickets_cases_in_the_background(
 ) -> None:
     generated(project)
     drafts(project)
-    runner = FakeRunner([author(transcripts, GOOD)])
+    runner = FakeRunner([author(transcripts, GOOD, cache_reads=1000)])
     plans = PlanJobs(registry, projects_dir=projects_dir, home=home, runner=runner)
     assert plans.approve("demo") == ("T01", "T02", "T03")
     plans.wait("demo", 30)
@@ -60,6 +60,9 @@ def test_approving_a_plan_commits_its_tickets_cases_in_the_background(
         RunStatus.DONE,
         "acceptance cases written for 1 of 1 tickets",
     )
+    usage = run_log.run_usage(run.id)
+    assert (usage.input_tokens, usage.output_tokens, usage.cache_read_tokens) == (1300, 75, 1000)
+    assert usage.weighted_tokens == 300 + 75 + 100  # cache reads count a tenth (T175)
     assert load_ticket("demo", "T01", projects_dir=projects_dir).meta.status == "ready"
 
 

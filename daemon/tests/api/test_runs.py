@@ -400,6 +400,8 @@ def test_kept_lists_what_git_still_has(
 ) -> None:
     log = _log(client, workspace)
     path = "/api/projects/demo/run/kept"
+    unknown = client.get("/api/projects/nope/run/kept", headers=auth(token))
+    assert (unknown.status_code, unknown.json()["error"]["code"]) == (404, "not_found")
     assert client.get(path, headers=auth(token)).json() == {"items": []}
     run = log.start_run("T01")
     commit = run_git(git_repo, "rev-parse", "HEAD").strip()
@@ -685,6 +687,13 @@ def test_unblock_several_through_the_api(
         path = f"/api/projects/demo/run/ticket/{ticket_id}"
         assert run_client.post(path, headers=auth(token)).status_code == 201
         follow(run_client, token)
+    for path in (url, "/api/projects/demo/tickets/T07/unblock"):
+        long = run_client.post(path, json={**body, "note": "🦊" * 20_001}, headers=auth(token))
+        assert long.status_code == 409
+        assert long.json()["error"]["message"] == (
+            "The note is too long: 20,000 characters at most"
+        )
+    body["note"] = "🦊" * 20_000
     started = run_client.post(url, json=body, headers=auth(token))
     assert (started.status_code, started.json()["ticket_id"]) == (201, "T07")
     ended = follow(run_client, token)  # T07 blocks again, so T08 keeps its place

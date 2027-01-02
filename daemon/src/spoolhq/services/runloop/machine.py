@@ -24,16 +24,15 @@ from spoolhq.services.gates import GateRun, SandboxError
 from spoolhq.services.git import (
     WorktreeLinkError,
     conclude_merge,
-    conflict_files,
     merge_head,
     run_git,
-    unresolved_files,
 )
 from spoolhq.services.notes import RunNote, RunNoteError, parse_run_note
 from spoolhq.services.review import ReviewResult, review
 from spoolhq.services.runloop import gitlink, outage
 from spoolhq.services.runloop.cargo_lock import put_back
 from spoolhq.services.runloop.commands import agent_commands
+from spoolhq.services.runloop.conflicts import check_resolved, note_open
 from spoolhq.services.runloop.failures import (
     Failure,
     FailureClass,
@@ -272,32 +271,20 @@ def repair_format(ctx: RunContext, attempt: Attempt, label: str, gate_run: GateR
     return gate_run
 
 
-def check_resolved(ctx: RunContext, attempt: Attempt, conflicted: tuple[str, ...]) -> Ending | None:
-    """After a conflict retry: nothing unmerged and no marker left, else blocked, the
-    attempt failed as ``merge_conflict`` on the files left."""
-    left = unresolved_files(ctx.worktree.path, conflicted)
-    if not left:
-        return None
-    failure = Failure(FailureClass.MERGE_CONFLICT, tuple(left))
-    stopped = reject(ctx, attempt, AttemptStatus.CONFLICT, failure)
-    return stopped or Ending(EndKind.BLOCKED, f"merge conflict with main in: {', '.join(left)}")
-
-
 def implement_step(ctx: RunContext, attempt: Attempt, label: str) -> Step | None:
     """Implement and commit, then the checks on what the agent wrote: settings, protected
     files, lockfiles, its run note, and its dependencies locked (T97). None to go on."""
     start = head(ctx)
     ctx.phase("implement", f"{label} · implement ({attempt.kind})", attempt)
     ctx.step("implement", "running", attempt)
-    resolving = attempt.kind is AttemptKind.CONFLICT_RETRY
-    conflicted = conflict_files(ctx.worktree.path) if resolving else ()
+    conflicted = note_open(ctx)
     if ending := refused_settings(ctx, attempt):
         return ending
     try:
         result, final_text = implement(ctx, attempt)
     except BackendUnavailableError as exc:
         return agent_lost(ctx, attempt, "implementer", exc)
-    if resolving and result.outcome in (Outcome.COMPLETED, *EARLY_STOPS):
+    if conflicted and result.outcome in (Outcome.COMPLETED, *EARLY_STOPS):
         # Committing would conclude the merge, so the markers are checked first.
         if ending := check_resolved(ctx, attempt, conflicted):
             ctx.step("implement", "failed", attempt)

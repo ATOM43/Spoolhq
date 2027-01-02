@@ -254,9 +254,9 @@ def test_a_paused_run_is_active_again_once_another_resumed_run_ends(
     start_daemon: Start, transcripts: Transcripts, projects_dir: Path, clock: ManualClock
 ) -> None:
     before = start_daemon([transcripts.implement(outcome="usage_limit")])
-    interrupted = left_running(before, projects_dir, "T02")
     paused = before.start("demo", "next", "T01").id
     before.wait("demo")
+    interrupted = left_running(before, projects_dir, "T02")
     loop = finishing(start_daemon, transcripts)
 
     loop.resume("demo", interrupted)

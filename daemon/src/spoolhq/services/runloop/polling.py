@@ -92,6 +92,13 @@ def review_text(review: Review, comments: list[tuple[str, int | None, str]]) -> 
     return "\n\n".join(parts)[:FEEDBACK_MAX]
 
 
+def _taken_up(run_log: RunLog, run: Run, review: Review) -> int | None:
+    """The event that noted ``review`` on the run, for the attempt that answers it."""
+    events = run_log.events_since(0, run_id=run.id, limit=100_000)
+    found = [e.id for e in events if e.payload.get("review_id") == review.id]
+    return found[-1] if found else None
+
+
 class GitHubPoller:
     """Checks the open pull requests of every project (see module doc)."""
 
@@ -220,14 +227,14 @@ class GitHubPoller:
             return None
         latest = max(reviews, key=lambda review: _when(review.submitted_at or ""))
         events = run_log.events_since(0, run_id=run.id, limit=100_000)
-        answered = {e.payload.get("review_id") for e in events if e.kind is EventKind.LOG}
         attempts = run_log.list_attempts(run.id)
         ended = attempts[-1].ended_at if attempts else None
-        if latest.id in answered or (
-            ended is not None and _when(latest.submitted_at or "") <= _when(ended)
-        ):
+        if ended is not None and _when(latest.submitted_at or "") <= _when(ended):
             return None
-        return latest
+        # Taken up, but no attempt began after it: still to be answered.
+        taken_up = _taken_up(run_log, run, latest)
+        begun = max((e.id for e in events if e.attempt_id is not None), default=0)
+        return None if taken_up is not None and begun > taken_up else latest
 
     def _revise(
         self, settings: Project, run_log: RunLog, run: Run, review: Review, feedback: str
@@ -244,16 +251,18 @@ class GitHubPoller:
             loop._check_free(project)
             manager = loop._manager(settings)
             with user_errors():
-                if manager.resume(tid) is None:
-                    ticket = load_ticket(project, tid, projects_dir=loop.projects_dir)
-                    worktree = manager.create(tid, ticket.meta.title, run.id)
-                    run_git(["reset", "--quiet", "--hard", head], worktree.path).check()
+                ticket = load_ticket(project, tid, projects_dir=loop.projects_dir)
+                if any(info.ticket_id == tid for info in manager.list_worktrees()):
+                    manager.teardown(tid)  # couldn't be removed before, maybe only in part
+                worktree = manager.create(tid, ticket.meta.title, run.id)
+                run_git(["reset", "--quiet", "--hard", head], worktree.path).check()
             payload = {
                 "message": f"changes requested on PR #{run.pr_number}",
                 "review_id": review.id,
                 "pr_review": feedback,
             }
-            run_log.append_event(run.id, EventKind.LOG, payload)
+            if not _taken_up(run_log, run, review):  # else an earlier start of it failed
+                run_log.append_event(run.id, EventKind.LOG, payload)
             loop._continue(settings, workspace, run_log, run, None, AttemptKind.PR_CHANGES)
 
     def _merged(self, settings: Project, run_log: RunLog, run: Run, pr: PullRequest) -> str:

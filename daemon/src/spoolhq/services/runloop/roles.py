@@ -12,7 +12,8 @@ from typing import TYPE_CHECKING
 from spoolhq.services.endpoints.resolve import first_problem
 from spoolhq.services.projects import Project, run_data_dir
 from spoolhq.services.runloop import outage, restore, sandbox
-from spoolhq.services.runloop.model import Agents, RunContext, RunLoopError, record_phase
+from spoolhq.services.runloop.model import Agents, RunLoopError, RunPlace, record_phase
+from spoolhq.services.runloop.standing import error_text
 from spoolhq.services.runs import RunStatus
 
 if TYPE_CHECKING:
@@ -51,9 +52,7 @@ def check(loop: "RunLoop", settings: Project) -> None:
         raise RunLoopError(reason)
 
 
-def stops_before(
-    loop: "RunLoop", ctx: RunContext, session: "Session | None", ticket_id: str
-) -> bool:
+def stops_before(loop: "RunLoop", ctx: RunPlace, session: "Session | None", ticket_id: str) -> bool:
     """Whether ``run all`` stops before ``ticket_id``, which stays ``ready``. The last run,
     ``ctx``'s, gets a phase line, and the unattended summary the reason. OutageError when a
     role can't run while its provider is away."""
@@ -68,7 +67,7 @@ def stops_before(
 
 
 def stop_before(
-    ctx: RunContext, session: "Session | None", ticket_id: str, reason: str, hint: str = ""
+    ctx: RunPlace, session: "Session | None", ticket_id: str, reason: str, hint: str = ""
 ) -> None:
     """Say on the last run and in the unattended summary why ``ticket_id`` isn't started."""
     ctx.phase("stopped", f"{ticket_id} · not started · {reason}{hint}")
@@ -90,8 +89,12 @@ def auto_resume(loop: "RunLoop", project: str) -> None:
             if (away := _away(loop._project(project)[0], str(exc))) is None:
                 raise
             restore.pause_again(loop, project, due.run_id, away)
-    except RunLoopError as exc:
-        logger.warning("cannot resume the run", extra={"project": project, "error": str(exc)})
+    except Exception as exc:
+        if isinstance(exc, RunLoopError):
+            extra = {"project": project, "error": str(exc)}
+            logger.warning("cannot resume the run", extra=extra)
+        else:
+            logger.exception("cannot resume the run", extra={"project": project})
         with loop._mutex:
             active = loop._active.get(project)
             if active is None or active is not due or active.thread is not None:
@@ -100,6 +103,9 @@ def auto_resume(loop: "RunLoop", project: str) -> None:
             run_log = loop._registry.open(run_data_dir(project, loop.projects_dir)).run_log
             if run_log.get_run(active.run_id).status is not RunStatus.PAUSED:
                 return
-            text = f"{active.ticket_id} · paused · the scheduled resume was refused: {exc}"
+            why = (
+                str(exc) if isinstance(exc, RunLoopError) else f"internal error: {error_text(exc)}"
+            )
+            text = f"{active.ticket_id} · paused · the scheduled resume was refused: {why}"
             record_phase(run_log, active.run_id, "paused", text)
-            run_log.set_run_status(active.run_id, RunStatus.PAUSED, str(exc))
+            run_log.set_run_status(active.run_id, RunStatus.PAUSED, why)

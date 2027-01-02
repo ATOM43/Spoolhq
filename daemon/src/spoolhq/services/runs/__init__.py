@@ -75,8 +75,10 @@ from spoolhq.services.runs.kept import (
     How,
     KeptWork,
     dropped_refs,
+    has_unkept,
     record_dropped,
     record_kept,
+    record_left,
     recorded_kept,
 )
 from spoolhq.services.runs.log import RunLog
@@ -130,7 +132,9 @@ __all__ = [
     "KeptWork",
     "dropped_refs",
     "record_dropped",
+    "has_unkept",
     "record_kept",
+    "record_left",
     "recorded_kept",
     "RUN_MODE",
     "UNBLOCK_QUEUE",

@@ -45,6 +45,7 @@ from spoolhq.services.runloop.model import (
     record_step,
     user_errors,
 )
+from spoolhq.services.runloop.plan_record import not_recorded, started
 from spoolhq.services.runloop.planning import PlanJobs
 from spoolhq.services.runloop.prompting import folder_code_map, plan_notes
 from spoolhq.services.runs import (
@@ -144,18 +145,19 @@ class DescribeJobs:
                 before = text_now(open_plan(project, projects_dir=self.projects_dir))
             run_log = self._registry.open(workspace).run_log
             run = run_log.start_plan_run(RunKind.DESCRIBE)
-            attempt = run_log.start_attempt(run.id, AttemptKind.DESCRIBE, backend=runner.name)
-            job = DescribeJob(project, run.id, run.started_at, "graphify")
-            if not settings.context.code_map_chars:
-                job.step, job.skipped = "read", list(MAP_STEPS)
-            cancel = threading.Event()
-            work = _Work(job, settings, runner, run_log, attempt, head, before, cancel)
-            thread = threading.Thread(
-                target=self._work, args=(work,), name=f"describe-{project}", daemon=True
-            )
-            self._jobs[project] = (job, cancel, thread)
-            thread.start()
-            return copy.deepcopy(job)
+            with started(run_log, run.id):
+                attempt = run_log.start_attempt(run.id, AttemptKind.DESCRIBE, backend=runner.name)
+                job = DescribeJob(project, run.id, run.started_at, "graphify")
+                if not settings.context.code_map_chars:
+                    job.step, job.skipped = "read", list(MAP_STEPS)
+                cancel = threading.Event()
+                work = _Work(job, settings, runner, run_log, attempt, head, before, cancel)
+                thread = threading.Thread(
+                    target=self._work, args=(work,), name=f"describe-{project}", daemon=True
+                )
+                thread.start()
+                self._jobs[project] = (job, cancel, thread)
+                return copy.deepcopy(job)
 
     def _note(self, work: _Work, line: str) -> None:
         with self._lock:
@@ -239,8 +241,9 @@ class DescribeJobs:
             if not cancelled:
                 self._record_step(work, job.step, "failed" if error else "passed")
             self._record(work, result, cancelled, error)
-        except Exception:
+        except Exception as exc:
             logger.exception("cannot record the description", extra={"project": job.project})
+            not_recorded(work.run_log, job.run_id, exc)
         with self._lock:
             job.state = "cancelled" if cancelled else "failed" if error else "succeeded"
             job.error = None if cancelled else error

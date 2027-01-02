@@ -46,6 +46,7 @@ from spoolhq.services.runloop.approval import read_artifact
 from spoolhq.services.runloop.guards import edited_plan
 from spoolhq.services.runloop.integration import Checkpoint, LocalIntegrator, waiting_message
 from spoolhq.services.runloop.integrator import IntegrationResult, IntegrationStatus
+from spoolhq.services.runloop.kept import remove
 from spoolhq.services.runloop.model import RunContext
 from spoolhq.services.runloop.outage import OutageError
 from spoolhq.services.runloop.policy import DeliveryMode
@@ -245,7 +246,9 @@ class Delivery(LocalIntegrator):
         self._state(ctx, journal, IntegrationState.PR_OPEN)
         payload = {"message": "pull request opened", "number": pr.number, "url": pr.url}
         ctx.run_log.append_event(ctx.run.id, EventKind.LOG, payload)
-        ctx.worktrees.teardown(ctx.worktree)  # the branch on GitHub holds the work
+        remove(
+            ctx.run_log, ctx.worktrees, ctx.run.id, ctx.worktree
+        )  # the branch on GitHub holds the work
         return _held(f"{tid} · PR #{pr.number} opened: {pr.url}")
 
     def _own_branch(self, ctx: RunContext, remote: str, branch: str) -> bool:
@@ -273,5 +276,5 @@ class Delivery(LocalIntegrator):
                 f"branch {branch} on {remote} has commits this run doesn't; "
                 "SpoolHQ never force-pushes, so update the pull request by hand"
             )
-        ctx.worktrees.teardown(ctx.worktree)
+        remove(ctx.run_log, ctx.worktrees, ctx.run.id, ctx.worktree)
         return _held(f"{tid} · PR #{run.pr_number} updated: {run.pr_url}")

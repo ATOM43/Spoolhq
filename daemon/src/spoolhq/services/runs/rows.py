@@ -10,7 +10,8 @@ from spoolhq.services.runs import db
 from spoolhq.services.runs.db import Clock
 from spoolhq.services.runs.model import Event, EventKind, Run, RunKind, RunStatus
 
-MAX_PAYLOAD_BYTES = 64 * 1024
+MAX_PAYLOAD_BYTES = 128 * 1024
+"""A user's note of 20,000 characters fits, whatever they are (T175)."""
 
 RUN_COLUMNS = (
     "id, ticket_id, status, reason, daemon_instance, started_at, ended_at, progress_note, "

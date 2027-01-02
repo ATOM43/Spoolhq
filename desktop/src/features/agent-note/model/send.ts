@@ -6,7 +6,19 @@ import { unblockSeveral } from "./several";
 
 export type NoteKind = "unblock" | "changes";
 
-export const NOTE_MAX = 4000;
+const NOTE_MAX = 20_000;
+export const NOTE_HINT = `Up to ${NOTE_MAX.toLocaleString("en-US")} characters.`;
+
+/** Why the note can't be sent, as the daemon says it; it counts characters, not UTF-16 units. */
+export function noteProblem(note: string): string | null {
+  const length = Array.from(note.trim()).length;
+  if (length === 0) {
+    return "Write a note for the agent first";
+  }
+  return length > NOTE_MAX
+    ? `The note is too long: ${NOTE_MAX.toLocaleString("en-US")} characters at most`
+    : null;
+}
 
 /** Unblock (`…/unblock`) or request changes (`…/reject`): a new attempt with the note. */
 export function useSendNote(project: string, ticketId: string) {

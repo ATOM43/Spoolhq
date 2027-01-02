@@ -147,7 +147,7 @@ Every lifecycle change appends its event in the same transaction:
 | `agent.message`, `agent.tool_call`, `agent.file_edit`, `agent.usage`, `gate.result`, `review.verdict`, `log` | `append_event` (the run loop) | free-form |
 
 - Ids increase across the whole workspace, so `events_since(after_id, run_id=None, limit=1000)` is a cursor.
-- A payload must be a JSON-serialisable `dict` (no sets, no `NaN`). Its compact UTF-8 encoding is capped at **64 KiB** (65 536 bytes); a larger one raises `ValueError` naming its size. Large content (transcripts, diffs, gate output) belongs in the attempt's files.
+- A payload must be a JSON-serialisable `dict` (no sets, no `NaN`). Its compact UTF-8 encoding is capped at **128 KiB** (131 072 bytes), so a note of 20,000 characters fits whatever they are; a larger one raises `ValueError` naming its size. Large content (transcripts, diffs, gate output) belongs in the attempt's files.
 
 ## Redaction
 

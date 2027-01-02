@@ -24,12 +24,13 @@ from spoolhq.services.context import (
     read_repo_docs,
 )
 from spoolhq.services.gates import CaseError, case_path, excerpt_summary, fit_excerpts, redact
-from spoolhq.services.git import conflict_files, hides_plan, run_git
+from spoolhq.services.git import hides_plan, run_git
 from spoolhq.services.projects import Project, plan_in, spec_text
 from spoolhq.services.runloop.acceptance import worktree_cases
 from spoolhq.services.runloop.artifacts import item_result
 from spoolhq.services.runloop.bug_proof import for_bug
 from spoolhq.services.runloop.commands import agent_commands
+from spoolhq.services.runloop.conflicts import to_resolve
 from spoolhq.services.runloop.failing import changed_tests, failing_names, shown
 from spoolhq.services.runloop.model import RunContext, record_phase
 from spoolhq.services.runloop.pages import page_markers
@@ -203,9 +204,7 @@ def previous_attempt(
     if ArtifactName.REVIEW.value in files:
         reviewed = json.loads(files[ArtifactName.REVIEW.value].read_text(encoding="utf-8"))
     note = None
-    conflicts: tuple[str, ...] = ()
-    if kind is AttemptKind.CONFLICT_RETRY:
-        conflicts = conflict_files(ctx.worktree.path)
+    if conflicts := to_resolve(ctx):
         note = (
             f"SpoolHQ merged the latest {ctx.project.default_branch} into your branch and these "
             "files conflict. Resolve every conflict marker in them and keep the intent of both "

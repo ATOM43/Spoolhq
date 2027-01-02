@@ -172,17 +172,42 @@ def _notes_home_at(worktree: Path, base_sha: str) -> NotesHome:
     return notes_home(CommitFiles(worktree, base_sha))
 
 
+NOTE_MAX = 20_000
+"""Characters of a user's note, which an event (``MAX_PAYLOAD_BYTES``) holds whatever they are."""
+
+
+def usable_note(note: str) -> str:
+    """The user's note for the next attempt, without the space around it; RunLoopError when it
+    is blank or too long."""
+    note = note.strip()
+    if not note:
+        raise RunLoopError("say what should change with --note")
+    if len(note) > NOTE_MAX:
+        raise RunLoopError(f"The note is too long: {NOTE_MAX:,} characters at most")
+    return note
+
+
 @dataclass
-class RunContext:
-    """Everything one run works with. ``run`` and ``ticket`` are refreshed as they change."""
+class RunPlace:
+    """What there is of a run before its worktree."""
 
     project: Project
     workspace: Path
     projects_dir: Path
-    home: Path
-    ticket: Ticket
     run: Run
     run_log: RunLog
+
+    def phase(self, name: str, text: str, attempt: Attempt | None = None) -> None:
+        """Record a phase change (``run.phase``); ``text`` is the line the CLI prints."""
+        record_phase(self.run_log, self.run.id, name, text, attempt)
+
+
+@dataclass
+class RunContext(RunPlace):
+    """Everything one run works with. ``run`` and ``ticket`` are refreshed as they change."""
+
+    home: Path
+    ticket: Ticket
     worktrees: WorktreeManager
     worktree: Worktree
     agents: Agents
@@ -214,15 +239,23 @@ class RunContext:
         the ticket's branch says."""
         return _notes_home_at(self.worktree.path, self.worktree.base_sha)
 
-    def phase(self, name: str, text: str, attempt: Attempt | None = None) -> None:
-        """Record a phase change (``run.phase``); ``text`` is the line the CLI prints."""
-        record_phase(self.run_log, self.run.id, name, text, attempt)
-
     def step(self, name: str, state: str, attempt: Attempt | None = None) -> None:
         """Record a ``step`` event; without ``attempt``, the run's latest one."""
         if attempt is None:
             attempt = self.run_log.list_attempts(self.run.id)[-1]
         record_step(self.run_log, self.run.id, name, state, attempt)
+
+
+@dataclass(frozen=True)
+class Beginning:
+    """A run whose context is still to be made, in the worker: a ticket that starts from the
+    beginning. ``make`` raises RunLoopError when the ticket is held or blocked instead."""
+
+    place: RunPlace
+    make: Callable[[], RunContext]
+
+
+Begin = RunContext | Beginning
 
 
 @dataclass
@@ -242,6 +275,8 @@ class Active:
     by an outage (T158)."""
     ending: bool = False
     """The worker found nothing more to run, so it takes no further ticket."""
+    not_again: set[str] = field(default_factory=set)
+    """The tickets that couldn't start; an unattended run goes on without them."""
 
     def goes_on(self) -> bool:
         """Whether it takes another ticket after this one."""

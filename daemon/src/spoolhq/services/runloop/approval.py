@@ -25,6 +25,7 @@ from spoolhq.services.runloop.model import (
     RunContext,
     RunLoopError,
     record_phase,
+    usable_note,
     user_errors,
 )
 from spoolhq.services.runloop.policy import (
@@ -61,8 +62,6 @@ from spoolhq.services.tickets import load_ticket
 
 if TYPE_CHECKING:
     from spoolhq.services.runloop.loop import RunLoop
-
-NOTE_REQUIRED = "say what should change with --note"
 
 
 def release_held(run_log: RunLog, run: Run, settings: Project, *, projects_dir: Path) -> Run:
@@ -195,14 +194,13 @@ def approve(loop: "RunLoop", project: str, ticket_id: str) -> Run:
 def reject(loop: "RunLoop", project: str, ticket_id: str, note: str) -> Run:
     """Send a waiting ticket back to the implementer: a ``pr_changes`` attempt with
     ``note`` as the user's note, then gates, reviewer and policy again."""
-    if not note.strip():
-        raise RunLoopError(NOTE_REQUIRED)
+    note = usable_note(note)
     settings, workspace, run_log = loop._project(project, to_run=True)
     roles.check(loop, settings)
     with loop._mutex:
         loop._check_free(project)
         latest = _waiting(loop, run_log, project, ticket_id)
-        payload = {"message": REJECTED_BY_USER, "user_note": note.strip()}
+        payload = {"message": REJECTED_BY_USER, "user_note": note}
         run_log.append_event(latest.id, EventKind.LOG, payload)
         return loop._continue(settings, workspace, run_log, latest, None, AttemptKind.PR_CHANGES)
 
@@ -214,8 +212,7 @@ def unblock(
     attempt with ``note`` as the user's note, then gates, reviewer and policy again.
     ``reset_retries`` gives the run its full gate and review retries again. A run that never
     started, for files its ticket reads, starts from the beginning (``inputs.unblock``)."""
-    if not note.strip():
-        raise RunLoopError(NOTE_REQUIRED)
+    note = usable_note(note)
     settings, workspace, run_log = loop._project(project, to_run=True)
     roles.check(loop, settings)
     behind = delivered.before_start(settings)  # waits for the network: not under the lock
@@ -229,8 +226,8 @@ def unblock(
         with user_errors():
             fresh = inputs.never_started(loop, settings, run_log, runs[0])
         if fresh:
-            return inputs.unblock(loop, settings, workspace, run_log, runs[0], note.strip(), behind)
-        said = {"user_note": note.strip(), UNBLOCK_QUEUE: None}  # not again from the queue
+            return inputs.unblock(loop, settings, workspace, run_log, runs[0], note, behind)
+        said = {"user_note": note, UNBLOCK_QUEUE: None}  # not again from the queue
         record_unblock(run_log, runs[0].id, UNBLOCKED_BY_USER, said, reset=reset_retries)
         return loop._continue(settings, workspace, run_log, runs[0], None, AttemptKind.PR_CHANGES)
 

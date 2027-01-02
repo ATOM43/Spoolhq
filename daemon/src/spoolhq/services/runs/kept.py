@@ -9,6 +9,9 @@ from spoolhq.services.runs.log import RunLog
 from spoolhq.services.runs.model import Event, EventKind
 from spoolhq.services.runs.rows import EVENT_COLUMNS, to_event
 
+UNKEPT = "unkept"
+"""Event key: the run's worktree was left because its finished attempts couldn't be kept."""
+
 WORK_KEPT = "finished attempts kept"
 """The message of the event; ``ref``, ``commit``, ``commits`` and ``how`` are in its payload."""
 WORK_DROPPED = "kept attempts removed"
@@ -32,6 +35,18 @@ def record_kept(
 ) -> None:
     payload = {"message": WORK_KEPT, "ref": ref, "commit": commit, "commits": commits, "how": how}
     run_log.append_event(run_id, EventKind.LOG, payload)
+
+
+def record_left(run_log: RunLog, run_id: int, text: str, *, unkept: bool) -> None:
+    """The line that says what of the run's worktree is left, and where."""
+    payload = {"phase": "cleanup", "text": text, **({UNKEPT: True} if unkept else {})}
+    run_log.append_event(run_id, EventKind.RUN_PHASE, payload)
+
+
+def has_unkept(run_log: RunLog, run_id: int) -> bool:
+    """Whether the run's worktree holds finished attempts that are nowhere else."""
+    events = run_log.events_since(0, run_id=run_id, limit=100_000)
+    return any(event.payload.get(UNKEPT) for event in events)
 
 
 def record_dropped(run_log: RunLog, run_id: int, ref: str) -> None:

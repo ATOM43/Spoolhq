@@ -11,7 +11,7 @@ import {
   Textarea,
 } from "@/shared/ui";
 
-import { NOTE_MAX } from "../model/send";
+import { NOTE_HINT, noteProblem } from "../model/send";
 import {
   groupByReason,
   ticketErrors,
@@ -70,11 +70,8 @@ export function UnblockSeveralDialog({
       ? "Choose a ticket first"
       : chosen.length > MOST
         ? `Choose at most ${String(MOST)} tickets`
-        : note.trim() === ""
-          ? "Write a note for the agent first"
-          : send.isPending
-            ? "Waiting for the daemon to answer"
-            : null;
+        : (noteProblem(note) ??
+          (send.isPending ? "Waiting for the daemon to answer" : null));
   const count = `${String(chosen.length)} ${chosen.length === 1 ? "ticket" : "tickets"}`;
 
   return (
@@ -167,12 +164,11 @@ export function UnblockSeveralDialog({
         <Field
           id={`${id}-note`}
           label="Note to the agent"
-          hint={`Every chosen ticket gets it. Up to ${String(NOTE_MAX)} characters.`}
+          hint={`Every chosen ticket gets it. ${NOTE_HINT}`}
         >
           <Textarea
             id={`${id}-note`}
             required
-            maxLength={NOTE_MAX}
             rows={3}
             value={note}
             aria-describedby={describedBy(`${id}-note`)}

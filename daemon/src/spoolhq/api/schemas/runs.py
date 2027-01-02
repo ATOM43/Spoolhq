@@ -17,12 +17,11 @@ from spoolhq.services.runloop import (
 )
 from spoolhq.services.runs import Attempt, How, Run, RunPage, RunStats
 
-NOTE_MAX = 100_000
-
 
 class Reject(BaseModel):
-    note: str = Field(min_length=1, max_length=NOTE_MAX)
-    """What should change: the new attempt's prompt has it (blank is refused with 409)."""
+    note: str = Field(min_length=1)
+    """What should change: the new attempt's prompt has it. Blank, or over 20,000 characters, is
+    refused with 409."""
 
 
 class UnblockSeveral(Reject):

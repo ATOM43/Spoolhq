@@ -12,6 +12,7 @@ import httpx
 import pytest
 
 from spoolhq.services.agents import AgentRunner, FakeRunner
+from spoolhq.services.git import WorktreeManager
 from spoolhq.services.github import MISSING_TOKEN, GitHubClient
 from spoolhq.services.projects import load_project, save_project
 from spoolhq.services.runloop import Delivery, GitHubPoller, RunLoop, RunLoopError, ticket_runs
@@ -671,3 +672,51 @@ def test_a_guard_keeps_the_tag_and_branch_of_a_merged_pull_request_local(
     assert status(projects_dir) == "done"
     assert git(repo, "tag", "--list") == "ticket/T01"
     assert git(bare, "for-each-ref") == refs
+
+
+def test_a_review_whose_attempt_could_not_start_is_answered_at_the_next_poll(
+    make_loop: LoopFactory,
+    transcripts: Transcripts,
+    fake: FakeGitHub,
+    token: str,
+    clock: ManualClock,
+    registry: RunRegistry,
+    bare: Path,
+    worktrees: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Also with what is left of a worktree that couldn't be removed (T175)."""
+    second = transcripts.implement({"hello.py": "greeting = 1\n"})
+    implementer = FakeRunner([transcripts.implement(), second])
+    reviews = [transcripts.review("approve"), transcripts.review("approve")]
+    left = worktrees / "demo" / "T01"
+    with monkeypatch.context() as patch:
+
+        def in_use(*_args: object, **_kwargs: object) -> None:
+            (left / "README.md").unlink()  # some of it is gone already
+            raise PermissionError("in use")
+
+        patch.setattr(WorktreeManager, "teardown", in_use)
+        loop = start(make_loop, implementer, reviews, fake, clock)
+    run_log = log_of(registry)
+    [run] = run_log.list_runs()
+    assert run.status is RunStatus.AWAITING_APPROVAL and left.exists()
+    poller = GitHubPoller(loop, registry, github=fake.client, clock=clock)
+    fake.request_changes(1, "Please rename x.", [])
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise RunLoopError("not now")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(loop, "_spawn", refuse)
+        for _ in range(2):
+            assert poller.sync("demo") == ["T01: not now"]
+            assert run_log.get_run(run.id).status is RunStatus.AWAITING_APPROVAL
+            assert not loop.active("demo")
+
+    assert poller.sync("demo") == ["T01: changes requested on PR #1; a new attempt started"]
+    loop.wait("demo")
+    assert implementer.calls[-1][0].count("Please rename x.") == 1
+    files = git(bare, "ls-tree", "--name-only", BRANCH).split()
+    assert "README.md" in files and git(bare, "show", f"{BRANCH}:hello.py") == "greeting = 1"
+    assert poller.sync("demo") == ["T01: PR #1 open"]

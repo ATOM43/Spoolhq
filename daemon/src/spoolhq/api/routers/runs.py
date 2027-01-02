@@ -187,7 +187,8 @@ def list_follow_ups(name: ProjectName, request: Request) -> FollowUpList:
 @router.get("/run/kept")
 def list_kept(name: ProjectName, request: Request) -> KeptList:
     """The finished attempts of cancelled and discarded tickets that can be got back."""
-    return KeptList(items=[KeptView(**asdict(work)) for work in _loop(request).kept(name)])
+    with service_errors():
+        return KeptList(items=[KeptView(**asdict(work)) for work in _loop(request).kept(name)])
 
 
 EVENTS_LIMIT = 2000

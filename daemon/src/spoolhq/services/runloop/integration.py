@@ -64,7 +64,7 @@ from spoolhq.services.runloop.delivered import merged_meanwhile, publish_tags, s
 from spoolhq.services.runloop.gitlink import check_worktree, sweep
 from spoolhq.services.runloop.guards import refused_change
 from spoolhq.services.runloop.integrator import IntegrationResult, IntegrationStatus
-from spoolhq.services.runloop.kept import forget
+from spoolhq.services.runloop.kept import forget, remove
 from spoolhq.services.runloop.model import Merged, RunContext
 from spoolhq.services.runloop.policy import DeliveryMode, describe
 from spoolhq.services.runloop.quality import record_merge, run_gates
@@ -146,23 +146,22 @@ def finish(
     journal: Integration,
     branch: str | None,
 ) -> None:
-    """After main advanced: tag, ticket and run ``done``, worktree and branch removed,
-    event ``integrate``, journal ``done``. Every step is safe to repeat."""
+    """After main advanced: tag, ticket and run ``done``, event ``integrate``, journal ``done``,
+    then worktree and branch removed: what can't be removed never makes a merged ticket look
+    unfinished. Every step is safe to repeat."""
     sha, tag = journal.commit_sha, tag_name(journal.ticket_id)
     if sha is None:
         raise ValueError(f"integration {journal.id} has no commit")
     create_tag(manager.repo, tag, sha)
     set_status(project.name, journal.ticket_id, "done", projects_dir=projects_dir)
-    # Detached during the squash, so git can't name the branch; it is passed in.
-    path = manager.path_for(journal.ticket_id)
-    if branch is not None:
-        manager.teardown(Worktree(journal.ticket_id, branch, path, journal.main_sha, ""))
-    else:
-        manager.teardown(journal.ticket_id)
     _set_run(run_log, journal.run_id, RunStatus.DONE)
     payload, window = {"commit": sha, "tag": tag}, project.gates.coverage_window
     record_merge(run_log, journal.run_id, journal.ticket_id, payload, window)
     set_integration_state(run_log, journal.id, IntegrationState.DONE)
+    # Detached during the squash, so git can't name the branch; it is passed in.
+    tid, path = journal.ticket_id, manager.path_for(journal.ticket_id)
+    tree = Worktree(tid, branch, path, journal.main_sha, "") if branch is not None else tid
+    remove(run_log, manager, journal.run_id, tree)
     forget(run_log, manager.repo, journal.ticket_id)
 
 
@@ -207,6 +206,8 @@ class LocalIntegrator:
         except RepoNotReadyError as exc:
             return _result(IntegrationStatus.HELD, waiting_message(project, tid, exc))
         if tag_exists(repo, tag_name(tid)):
+            if landed := self._landed(ctx):  # merged before something failed
+                return landed
             message = f"tag {tag_name(tid)} already exists; delete it or rename the ticket"
             return _result(IntegrationStatus.FAILED, message)
         if early := self._prepare(ctx):
@@ -236,17 +237,25 @@ class LocalIntegrator:
                     self._abandon(ctx, journal, restore=True)
                 except GitError:
                     logger.exception("cannot restore the worktree", extra={"ticket_id": tid})
+            elif ctx.worktree.path.is_dir():  # merged maybe: a resume needs the branch to finish it
+                try:
+                    restore_branch(ctx.worktree.path, ctx.worktree.branch)
+                except GitError:
+                    logger.exception("cannot restore the worktree", extra={"ticket_id": tid})
             raise
 
     def _landed(self, ctx: RunContext) -> IntegrationResult | None:
-        """Finish the run's last integration when its commit is in the remote's branch after
-        all: git reported an error for a push that arrived, and only its answer was lost."""
+        """Finish the run's last integration when its commit is in main, or in the remote's
+        branch, after all: something failed after the merge, or git reported an error for a
+        push that arrived, and only its answer was lost."""
         project = ctx.project
-        if project.git.remote is None or not (tried := run_commits(ctx.run_log, ctx.run.id)):
+        if not (tried := run_commits(ctx.run_log, ctx.run.id)):
             return None
         journal, sha = tried[0], str(tried[0].commit_sha)
+        branch = project.default_branch
+        landed_in = branch if project.git.remote is None else remote_ref(branch)
         try:
-            if not is_ancestor(project.repo_path, sha, remote_ref(project.default_branch)):
+            if not is_ancestor(project.repo_path, sha, landed_in):
                 return None
         except GitError:  # git has cleaned the commit up, so it isn't there either
             return None

@@ -468,6 +468,7 @@ def test_a_stop_during_the_delivery_is_finished(
 
     def checkpoint(reached: str) -> None:
         if reached == state:
+            loop._active["a"].flags.stop.set()  # a dead process puts nothing right either
             raise Crash
 
     loop = team.loop("T01", delivery=Delivery(clock=team.clock, checkpoint=checkpoint))

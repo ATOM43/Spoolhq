@@ -22,7 +22,7 @@ from spoolhq.services.git import (
 )
 from spoolhq.services.projects import ProjectError, list_workspaces, load_project
 from spoolhq.services.runloop import recover_integrations
-from spoolhq.services.runs import RunLog, RunLogError, RunRegistry, RunStatus
+from spoolhq.services.runs import RunLog, RunLogError, RunRegistry, RunStatus, has_unkept
 
 logger = logging.getLogger("spoolhq.daemon")
 
@@ -34,7 +34,7 @@ KEEP_STATUSES = frozenset(
 
 def keep_for(run_log: RunLog) -> Callable[[str], bool]:
     """``keep(ticket_id)``: True when the ticket's latest run is blocked, awaiting approval,
-    paused or interrupted.
+    paused or interrupted, or cancelled with finished attempts that couldn't be kept in git.
 
     If the run log can't be read, the worktree is kept: removing work that a person
     may still need is worse than leaving a folder behind.
@@ -51,7 +51,11 @@ def keep_for(run_log: RunLog) -> Callable[[str], bool]:
                 extra={"ticket_id": ticket_id, "error": str(exc)},
             )
             return True
-        return bool(runs) and runs[0].status in KEEP_STATUSES
+        if not runs:
+            return False
+        latest = runs[0]
+        unkept = latest.status is RunStatus.CANCELLED and has_unkept(run_log, latest.id)
+        return latest.status in KEEP_STATUSES or unkept
 
     return keep
 

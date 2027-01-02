@@ -16,7 +16,12 @@ import {
 
 import { nextAttemptLine } from "../model/counter";
 import { NoteOption } from "./NoteOption";
-import { NOTE_MAX, useSendNote, type NoteKind } from "../model/send";
+import {
+  NOTE_HINT,
+  noteProblem,
+  useSendNote,
+  type NoteKind,
+} from "../model/send";
 
 /**
  * D3 · Note to agent (480 px), shared by Unblock and Request changes: a required note
@@ -62,11 +67,8 @@ export function NoteDialog({
     onClose();
   };
   const reason =
-    note.trim() === ""
-      ? "Write a note for the agent first"
-      : send.isPending
-        ? "Waiting for the daemon to answer"
-        : null;
+    noteProblem(note) ??
+    (send.isPending ? "Waiting for the daemon to answer" : null);
 
   return (
     <Dialog
@@ -112,12 +114,11 @@ export function NoteDialog({
         <Field
           id={id}
           label="Note to the agent"
-          hint={`Added to the next attempt's prompt. Up to ${String(NOTE_MAX)} characters.`}
+          hint={`Added to the next attempt's prompt. ${NOTE_HINT}`}
         >
           <Textarea
             id={id}
             required
-            maxLength={NOTE_MAX}
             rows={4}
             value={note}
             aria-describedby={describedBy(id)}

@@ -1,12 +1,45 @@
 """What a plan run leaves in the run log: its steps, its usage and how it ended."""
 
+import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from spoolhq.services.planner import PlanResult, UiSpecResult
 from spoolhq.services.runloop.model import record_step
+from spoolhq.services.runloop.standing import error_text
 from spoolhq.services.runloop.ui_spec import UiSpecStep
 from spoolhq.services.runs import Attempt, AttemptStatus, RunLog, RunStatus
 from spoolhq.services.stack import StackResult
+
+logger = logging.getLogger(__name__)
+
+
+@contextmanager
+def started(run_log: RunLog, run_id: int) -> Iterator[None]:
+    """Around what follows ``start_plan_run`` until the job's thread runs: when it fails, the run
+    is closed, so that it doesn't look as if it still went on."""
+    try:
+        yield
+    except BaseException as exc:
+        close_failed(run_log, run_id, f"internal error: {error_text(exc)}")
+        raise
+
+
+def close_failed(run_log: RunLog, run_id: int, reason: str) -> None:
+    """Block a run without a ticket that is still ``running`` though its job is over."""
+    try:
+        for attempt in run_log.list_attempts(run_id):
+            if attempt.status is AttemptStatus.RUNNING:
+                run_log.finish_attempt(attempt.id, AttemptStatus.ERROR)
+        if run_log.get_run(run_id).status is RunStatus.RUNNING:
+            run_log.set_run_status(run_id, RunStatus.BLOCKED, reason)
+    except Exception:  # the next start marks it interrupted
+        logger.exception("cannot close the run", extra={"run_id": run_id})
+
+
+def not_recorded(run_log: RunLog, run_id: int, exc: Exception) -> None:
+    close_failed(run_log, run_id, f"the end couldn't be recorded: {error_text(exc)}")
 
 
 class PlanSteps:

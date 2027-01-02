@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from spoolhq.services.projects import Project
-from spoolhq.services.runloop import confirming, delivered, inputs, outage, pausing
+from spoolhq.services.runloop import confirming, delivered, inputs, outage, pausing, standing
 from spoolhq.services.runloop.model import (
     Active,
     EndKind,
@@ -112,13 +112,13 @@ def take_next(loop: "RunLoop", project: str) -> None:
     try:
         runs = waiting(loop, project, loop._registry.get(project).run_log)
         run = next((run for run in runs if run.status is RunStatus.PAUSED), None)
+        mode = (stored_mode(loop._registry.get(project).run_log, run) if run else None) or "ticket"
     except Exception:  # one broken project never stops the startup or a worker's end
         logger.exception("cannot restore the paused run", extra={"project": project})
         return
     if run is None:
         return
     # No session: resuming loads the stored one (``Session.load``).
-    mode = stored_mode(loop._registry.get(project).run_log, run) or "ticket"
     loop._active[project] = Active(run.ticket_id, run.id, Flags(), mode=mode)
     if run.reset_at is not None:
         loop.timer.schedule(project, datetime.fromisoformat(run.reset_at))
@@ -129,6 +129,10 @@ def restore_paused(loop: "RunLoop") -> None:
     paused run is active again, as it was in the daemon before."""
     for project in loop._registry.projects:
         with loop._mutex:
+            try:  # a stop between the two left the ticket behind its run
+                standing.fit_tickets(loop, project, loop._registry.get(project).run_log)
+            except Exception:  # one broken project never stops the startup
+                logger.exception("cannot check the tickets", extra={"project": project})
             take_next(loop, project)
             confirming.go_on(loop, project)  # confirmed while SpoolHQ was stopped
             if (active := loop._active.get(project)) is not None:

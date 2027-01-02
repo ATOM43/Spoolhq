@@ -186,11 +186,14 @@ class CommandChecks:
                 raise CheckRefused("The commands are being checked already")
             self._checks[project] = (check, cancel, thread)
         # Only now: a deletion that began meanwhile either sees this check or is seen here.
-        if why := self._blocked(project):
+        try:
+            if why := self._blocked(project):
+                raise CheckRefused(f"The commands can't be checked now: {why}")
+            thread.start()
+        except BaseException:
             with self._lock:
                 del self._checks[project]
-            raise CheckRefused(f"The commands can't be checked now: {why}")
-        thread.start()
+            raise
         return self._copy(check)
 
     def _copy(self, check: Check) -> Check:

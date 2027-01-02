@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -479,6 +485,17 @@ describe("note to the agent", () => {
     expect(start).toHaveAccessibleDescription(
       "Write a note for the agent first",
     );
+    // Characters, as the daemon counts them: each of these is two UTF-16 units.
+    const field = dialog.getByLabelText(/Note to the agent/);
+    fireEvent.change(field, { target: { value: "🦊".repeat(20_001) } });
+    expect(start).toHaveAccessibleDescription(
+      "The note is too long: 20,000 characters at most",
+    );
+    fireEvent.change(field, { target: { value: "🦊".repeat(20_000) } });
+    expect(
+      dialog.getByRole("button", { name: "Start new attempt" }),
+    ).toBeEnabled();
+    fireEvent.change(field, { target: { value: "" } });
     expect(
       dialog.getByRole("checkbox", { name: "Reset retry count" }),
     ).toBeChecked();
@@ -494,10 +511,6 @@ describe("note to the agent", () => {
     await userEvent.click(
       dialog.getByRole("checkbox", { name: "Reset retry count" }),
     );
-    expect(
-      dialog.getByRole("textbox", { name: "Note to the agent" }),
-    ).toHaveAttribute("maxlength", "4000");
-
     await userEvent.type(dialog.getByRole("textbox"), "Use the slug helper");
     await userEvent.click(
       dialog.getByRole("button", { name: "Start new attempt" }),

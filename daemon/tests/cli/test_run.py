@@ -263,7 +263,11 @@ def test_unblock_one_or_several(daemon: TestClient, monkeypatch: pytest.MonkeyPa
     assert several.exit_code == 1
     assert "error: nothing was unblocked: T99 not found in 'demo'" in several.output
 
-    done = runner.invoke(app, [*unblock, "T07", "--note", "fixed"])
+    long = runner.invoke(app, [*unblock, "T07", "--note", "🦊" * 20_001])
+    assert long.exit_code == 1
+    assert "error: The note is too long: 20,000 characters at most" in long.output
+
+    done = runner.invoke(app, [*unblock, "T07", "--note", "🦊" * 20_000])
     assert done.exit_code == 0, done.output
     assert done.output.splitlines()[-1] == "T07 · done"
     assert loop.current("demo").mode == "ticket"  # one id: as the endpoint always did

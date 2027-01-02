@@ -50,7 +50,13 @@ from spoolhq.services.runloop.model import (
     user_errors,
 )
 from spoolhq.services.runloop.plan_checks import check_plan
-from spoolhq.services.runloop.plan_record import PlanSteps, add_usage, record_end
+from spoolhq.services.runloop.plan_record import (
+    PlanSteps,
+    add_usage,
+    not_recorded,
+    record_end,
+    started,
+)
 from spoolhq.services.runloop.prompting import folder_code_map, plan_notes
 from spoolhq.services.runloop.transcript import Recorder
 from spoolhq.services.runloop.ui_spec import UiSpecStep, ensure_ui_spec
@@ -166,25 +172,26 @@ class PlanJobs:
             self._check_free(project)
             run_log = self._registry.open(workspace).run_log
             run = run_log.start_plan_run(planner=True, feature=feature)
-            attempt = run_log.start_attempt(run.id, AttemptKind.PLAN, backend=runner.name)
-            cancel = threading.Event()
-            thread = threading.Thread(
-                target=self._work,
-                args=(
-                    project,
-                    settings,
-                    runner,
-                    run_log,
-                    attempt,
-                    template_description,
-                    cancel,
-                    feature,
-                ),
-                name=f"plan-{project}",
-                daemon=True,
-            )
-            self._jobs[project] = _Job(run.id, thread, cancel)
-            thread.start()
+            with started(run_log, run.id):
+                attempt = run_log.start_attempt(run.id, AttemptKind.PLAN, backend=runner.name)
+                cancel = threading.Event()
+                thread = threading.Thread(
+                    target=self._work,
+                    args=(
+                        project,
+                        settings,
+                        runner,
+                        run_log,
+                        attempt,
+                        template_description,
+                        cancel,
+                        feature,
+                    ),
+                    name=f"plan-{project}",
+                    daemon=True,
+                )
+                thread.start()
+                self._jobs[project] = _Job(run.id, thread, cancel)
         return run
 
     def _work(
@@ -296,8 +303,9 @@ class PlanJobs:
             steps.end("skipped" if cancelled else "failed")  # only a step that still runs
             stopped = "SpoolHQ stopped" if self._closing else None
             record_end(run_log, attempt, result, error, step, cancelled, stopped, feature)
-        except Exception:
+        except Exception as exc:
             logger.exception("cannot record the plan run", extra={"project": project})
+            not_recorded(run_log, attempt.run_id, exc)
 
     def approve(self, project: str) -> tuple[str, ...]:
         """Move every draft of ``project`` to ``ready``; PlanInvalid lists the plan's
@@ -328,17 +336,18 @@ class PlanJobs:
             refuse_deleted(self._registry, project, self.projects_dir)
             run_log = self._registry.open(workspace).run_log
             run = run_log.start_plan_run()
-            attempt = run_log.start_attempt(run.id, AttemptKind.PLAN, backend=runner.name)
-            cancel = threading.Event()
-            thread = threading.Thread(
-                target=self._cases_work,
-                args=(settings, workspace, tickets, runner, run_log, attempt, cancel),
-                name=f"plan-cases-{project}",
-                daemon=True,
-            )
-            jobs = [job for job in self._cases.get(project, []) if job.thread.is_alive()]
-            self._cases[project] = [*jobs, _Job(run.id, thread, cancel)]
-            thread.start()
+            with started(run_log, run.id):
+                attempt = run_log.start_attempt(run.id, AttemptKind.PLAN, backend=runner.name)
+                cancel = threading.Event()
+                thread = threading.Thread(
+                    target=self._cases_work,
+                    args=(settings, workspace, tickets, runner, run_log, attempt, cancel),
+                    name=f"plan-cases-{project}",
+                    daemon=True,
+                )
+                jobs = [job for job in self._cases.get(project, []) if job.thread.is_alive()]
+                thread.start()
+                self._cases[project] = [*jobs, _Job(run.id, thread, cancel)]
 
     def _cases_work(
         self,
@@ -358,7 +367,11 @@ class PlanJobs:
                 settings, workspace, tickets, runner, self.home, cancel=cancel, report=report
             )
             run_log.record_usage(
-                attempt.id, done.input_tokens, done.output_tokens, done.cost_micro_usd
+                attempt.id,
+                done.input_tokens,
+                done.output_tokens,
+                done.cost_micro_usd,
+                done.cache_read_tokens,
             )
             reason = done.summary(len(tickets))
             ok = not done.failed and not cancel.is_set()
@@ -373,8 +386,9 @@ class PlanJobs:
         try:
             run_log.finish_attempt(attempt.id, statuses[0])
             run_log.set_run_status(attempt.run_id, statuses[1], reason)
-        except Exception:
+        except Exception as exc:
             logger.exception("cannot record the acceptance run", extra={"project": settings.name})
+            not_recorded(run_log, attempt.run_id, exc)
 
     def cancel(self, project: str) -> Run:
         """Ask ``project``'s planner to stop, and return its run. Its thread ends the run as

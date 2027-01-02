@@ -14,14 +14,13 @@ from typing import TYPE_CHECKING
 
 from spoolhq.services.git import ensure_clean, ensure_no_operation_in_progress
 from spoolhq.services.projects import Project
-from spoolhq.services.runloop import delivered, queue
-from spoolhq.services.runloop.lock import take_run_lock
+from spoolhq.services.runloop import delivered, queue, standing, starting
 from spoolhq.services.runloop.model import (
     Active,
+    Beginning,
     Flags,
     InputsNotReadyError,
     Mode,
-    RunContext,
     record_phase,
     user_errors,
 )
@@ -48,7 +47,7 @@ def block(
     loop: "RunLoop", settings: Project, run_log: RunLog, ticket: Ticket, mode: Mode, why: str
 ) -> None:
     """End ``ticket`` as blocked before it started."""
-    run = loop._open(settings, run_log, ticket, mode)
+    run = starting.open_run(loop, settings, run_log, ticket, mode)
     record_phase(run_log, run.id, "blocked", f"{ticket.id} · blocked · {why}")
     run_log.set_run_status(run.id, Status.BLOCKED, why)
     loop._ticket_status(settings.name, ticket.id, "blocked")
@@ -99,7 +98,7 @@ def begin_again(
     run: Run,
     mode: Mode,
     behind: str | None,
-) -> partial[RunContext]:
+) -> Beginning:
     """The blocked or paused ``run``, which never started, running again: the call that starts
     its ticket from the beginning. InputsNotReadyError, with nothing changed, while files it
     reads aren't ready, when someone else delivered it, or when the repository couldn't be
@@ -123,7 +122,7 @@ def begin_again(
         run = run_log.reopen_run(run.id)
     text = f"{ticket.id} · {'resumed' if paused else 'unblocked'} (run {run.id})"
     record_phase(run_log, run.id, "resumed", text, mode=mode)
-    return partial(loop._begin, settings, workspace, run_log, ticket, run, mode)
+    return starting.beginning(loop, settings, workspace, run_log, ticket, run)
 
 
 def unblock(
@@ -154,9 +153,7 @@ def resume(
     session = Session.load(settings, run_log, run)
     mode = queue.stored_mode(run_log, run) or "ticket"
     where = (settings, workspace, run_log)
-    started = _start_over(loop, *where, run, mode, session, lambda: None, behind)
-    loop.timer.cancel(settings.name)
-    return started
+    return _start_over(loop, *where, run, mode, session, lambda: None, behind)
 
 
 def _start_over(
@@ -171,17 +168,15 @@ def _start_over(
     behind: str | None,
 ) -> Run:
     project = settings.name
-    lock = take_run_lock(workspace, project)
-    try:
+    with (
+        standing.taken(loop, workspace, project, run_log) as lock,
+        standing.as_before(loop, project, run_log, run),
+    ):
         with user_errors():
             ensure_no_operation_in_progress(settings.repo_path)
             ensure_clean(settings.repo_path)
             begin = begin_again(loop, settings, workspace, run_log, run, mode, behind)
-    except BaseException:
-        lock.release()
-        raise
-    begun()
-    active = Active(run.ticket_id, run.id, Flags(), lock=lock, session=session, mode=mode)
-    loop._active[project] = active
-    loop._spawn(active, begin, AttemptKind.INITIAL)
-    return run_log.get_run(run.id)
+        begun()
+        active = Active(run.ticket_id, run.id, Flags(), lock=lock, session=session, mode=mode)
+        loop._spawn(active, begin, AttemptKind.INITIAL)
+    return begin.place.run

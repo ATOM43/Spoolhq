@@ -2,7 +2,7 @@
 
 Each event becomes one ``agent.*`` event of the attempt, so the Run tab can show it live
 and load it again later. Text is untrusted, redacted (``docs/runs.md#redaction``) and
-cut to fit the run log's 64 KiB payloads; the full stream stays in ``transcript.jsonl``.
+cut to fit the run log's 128 KiB payloads; the full stream stays in ``transcript.jsonl``.
 """
 
 import dataclasses

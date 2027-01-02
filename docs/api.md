@@ -44,7 +44,7 @@ The OpenAPI schema is at `/openapi.json` and `/docs` while the daemon runs. The 
 | `POST /api/projects/{name}/tickets/draft/{job_id}/cancel` | stop the agent; answers when the job ended (at most 15 s) |
 | `POST /api/projects/{name}/tickets/batch` | `{"tickets": [...]}`: [save edited drafts](#saving-drafts-together) together: 201 `{"tickets": [...]}`, all files or none |
 | `PUT /api/projects/{name}/tickets/{id}` | `{"meta", "body"}` with `If-Match`; see [Editing a ticket](#editing-a-ticket) |
-| `POST /api/projects/{name}/tickets/{id}/unblock` | `{"note", "reset_retries"}`: continue a blocked ticket's run with a new attempt whose prompt has the note (`note` 1 character or more, else 422; `reset_retries` default true gives the run its full gate and review retries again; 409 `not_blocked`) |
+| `POST /api/projects/{name}/tickets/{id}/unblock` | `{"note", "reset_retries"}`: continue a blocked ticket's run with a new attempt whose prompt has the note (`note` 1 character or more, else 422, and at most 20,000, else 409; `reset_retries` default true gives the run its full gate and review retries again; 409 `not_blocked`) |
 | `POST /api/projects/{name}/tickets/{id}/approve` (`/integrate`), `/reject`, `/discard` | see [run-loop.md](run-loop.md#api-and-cli) |
 | `GET /api/projects/{name}/plan` | the [plan summary](#plan-summary): `state`, `generated_at`, `ticket_count`, `total_h`, `problems`, `stack`, `ui_commit`, `run` |
 | `GET /api/projects/{name}/plan/ui-spec` | the [plan's UI spec](#the-plans-ui-spec) in parts; 404 without one |
@@ -59,7 +59,7 @@ The OpenAPI schema is at `/openapi.json` and `/docs` while the daemon runs. The 
 | `POST /api/projects/{name}/features/{id}/plan` | draft tickets for it alone: 202 like `plan/generate` |
 | `POST /api/projects/{name}/features/{id}/discard` | `{"edited"}`: remove its draft brief and all its draft tickets, and put the UI draft back |
 | `POST /api/projects/{name}/run/next`, `/run/all`, `/run/ticket/{id}` | start a run (201); 409 `conflict` naming the role when [a role can't run](run-loop.md#every-role-is-checked), as for `run/resume`, unblock and reject |
-| `POST /api/projects/{name}/run/unblock` | `{"tickets", "note", "reset_retries", "then"}`: unblock 1 to 50 tickets one after another (201, the current run), `then` `run_all` or `stop`; also accepted while Run all is going ([the queue](run-loop.md#the-unblock-queue)). 409 `not_blocked` with `problems` (`{code, message, ticket_ids}` each) changes nothing |
+| `POST /api/projects/{name}/run/unblock` | `{"tickets", "note", "reset_retries", "then"}`: unblock 1 to 50 tickets one after another (201, the current run), the note as for one ticket, `then` `run_all` or `stop`; also accepted while Run all is going ([the queue](run-loop.md#the-unblock-queue)). 409 `not_blocked` with `problems` (`{code, message, ticket_ids}` each) changes nothing |
 | `DELETE /api/projects/{name}/run/unblock/{ticket_id}` | take a ticket out of the queue (204); 404 when it isn't in it |
 | `POST /api/projects/{name}/run/pause`, `/run/resume`, `/run/cancel` | the current run (or `?run_id=`); `/run/resume?run_id=` continues exactly that paused or interrupted run, 404 when it doesn't wait |
 | `GET /api/projects/{name}/runs/current` | the active run, else the one that ended last, with its `mode` (`next`, `ticket`, `all`, `queue`; null for a run from before T130), phase lines, tokens and `cost_micro_usd` (null unless an API-key backend reported a cost), and `latest_seq` |

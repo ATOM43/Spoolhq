@@ -66,14 +66,14 @@ def generated(workspace: Path, extra: str = "") -> None:
     path.write_text(text.replace("estimate_h: 1\n", f"estimate_h: 1\nneeds_examples: ''\n{extra}"))
 
 
-def author(transcripts: Transcripts, body: str) -> Path:
+def author(transcripts: Transcripts, body: str, cache_reads: int = 0) -> Path:
     """The authoring pass's answer: a ``<cases>`` block, and no file written."""
     text = f"Written.\n<cases>\n{body}</cases>"
     return transcripts._write(
         [
             _init(REVIEW_TOOLS),
-            _assistant([{"type": "text", "text": text}], 300, "a1"),
-            _result(text, 300),
+            _assistant([{"type": "text", "text": text}], 300, "a1", cache_reads),
+            _result(text, 300, cache_reads=cache_reads),
         ]
     )
 

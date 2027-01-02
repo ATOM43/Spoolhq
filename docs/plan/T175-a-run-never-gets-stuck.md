@@ -27,10 +27,22 @@ Scope:
 
 Done when:
 
-- [ ] Each of the six faults has a test that failed before and passes now
-- [ ] No error in a worker leaves a run `running` or a project locked
-- [ ] A new run can be started after every one of them, without a restart
-- [ ] An unattended run goes on past a ticket that can't start
-- [ ] No conflict marker gets past the check, whatever the attempt's kind
-- [ ] The three smaller faults are fixed, or shown to be none
-- [ ] `just lint` and `just test` pass locally, and the work is pushed
+- [x] Each of the six faults has a test that failed before and passes now
+- [x] No error in a worker leaves a run `running` or a project locked
+- [x] A new run can be started after every one of them, without a restart
+- [x] An unattended run goes on past a ticket that can't start
+- [x] No conflict marker gets past the check, whatever the attempt's kind
+- [x] The three smaller faults are fixed, or shown to be none
+- [x] `just lint` and `just test` pass locally, and the work is pushed
+
+## Progress
+
+Each of the six faults had a test that failed on the old code first. In the test for the sixth, the old code merged the conflict markers into the test project's `main`.
+
+- **The end of a worker** is `runloop/finishing.py`. It looks at the run log, the ticket files and the lock, and puts right what doesn't fit, each step on its own. `standing.py` has what both the end and a failed start need, `starting.py` is the start of a ticket, moved out of `loop.py` (496 lines before, under 400 now), and `conflicts.py` has the check for markers.
+- **The test of every call** (`test_every_call.py`) compiles `work`, `_end`, `_following` and `_start_over` again with each call going through a trap. It lets each fail once with four kinds of error, attended and unattended, and also cancels and stops at each. A test makes sure that the scenarios reach every call, so a new one is covered or the test fails.
+- **Found on the way and fixed:** an error right after a merge paused the run, and the resume then said that the worktree was gone, though the work was merged. A resume now finishes it. What was left of a pull request's old worktree could be used for the next attempt with files missing. A description whose thread couldn't start made the project look busy until the restart, and a command check did the same.
+- **The three smaller faults** were real. `run/kept` answered a bare 500 for an unknown project, and so did a note over 64 KiB. A review whose attempt couldn't start was never answered. Cache reads of acceptance cases counted in full instead of a tenth.
+- **The size of an event** went from 64 to 128 KiB, since 20,000 characters can need 120,000 bytes.
+
+No model ran. Decisions 1081–1090.

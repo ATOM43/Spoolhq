@@ -5,13 +5,13 @@ end-of-run summary. The waived merge-policy rules are ``policy.waive``. See
 
 import json
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 from spoolhq.services.projects import Project
 from spoolhq.services.runloop.failures import overload_paused
-from spoolhq.services.runloop.model import Ending, EndKind, RunContext
+from spoolhq.services.runloop.model import Ending, EndKind, RunContext, RunPlace
 from spoolhq.services.runloop.product import follow_ups
 from spoolhq.services.runloop.resolutions import run_resolutions
 from spoolhq.services.runloop.unverified import unverified_items
@@ -36,6 +36,8 @@ HOLD_WARNING = (
     "run.integration is hold: every ticket waits for a person, so this unattended run "
     "merges nothing"
 )
+SHORT_REASONS = (200, 60)
+"""What the summary's reasons are cut to, in turn, when it doesn't fit into an event."""
 RESUMABLE = (RunStatus.PAUSED, RunStatus.INTERRUPTED)
 
 
@@ -81,7 +83,7 @@ class Session:
         }
         save_session(run_log, run_id, data)
 
-    def begin(self, ctx: RunContext) -> None:
+    def begin(self, ctx: RunPlace) -> None:
         """The worker starts, or a person resumed: the ceilings are read again, so raising
         one lets a paused run go on; the totals carry on."""
         run = ctx.project.run
@@ -127,7 +129,7 @@ class Session:
             return None
         return f"run.{self.hit} reached ({used} in total); raise it and resume to continue"
 
-    def finish(self, ctx: RunContext, ending: Ending) -> None:
+    def finish(self, ctx: RunPlace, ending: Ending) -> None:
         """The worker stops: store the totals; record the summary unless the daemon is
         shutting down (the run is then resumed as unattended after the restart)."""
         if self.since is not None:
@@ -146,7 +148,7 @@ def carries_on(ending: Ending, session: Session | None) -> bool:
 def _merged_unasked(project: str, run: Run | None, attempts: Sequence[Attempt]) -> str:
     """What the resolver changed on a ticket ``run.unattended_allow`` let merge anyway, and
     which items nobody verified, with where to read more; empty for any other. Named, not
-    quoted: an event holds 64 KiB."""
+    quoted: an event holds 128 KiB."""
     if run is None:
         return ""
     show, said = f"spool runs show {project} {run.id}", []
@@ -159,7 +161,7 @@ def _merged_unasked(project: str, run: Run | None, attempts: Sequence[Attempt]) 
     return "; ".join(said)
 
 
-def summary(ctx: RunContext, session: Session) -> dict[str, Any]:
+def summary(ctx: RunPlace, session: Session) -> dict[str, Any]:
     """Every ticket in the plan once with the status it is in, never translated, the
     reason (for a merged one, what the block resolver changed on it if nobody was asked),
     and the attempts and weighted tokens of its latest run; then the ceilings,
@@ -227,26 +229,8 @@ def summary(ctx: RunContext, session: Session) -> dict[str, Any]:
     return {**data, "withdrawn": withdrawn} if withdrawn else data
 
 
-def _summary_payload(data: dict[str, Any], lines: list[str], listed: int) -> dict[str, Any]:
-    """The summary's event with at most ``listed`` of its withdrawn cases."""
-    if withdrawn := data.get("withdrawn"):
-        shown, more = withdrawn[:listed], len(withdrawn) - listed
-        lines = [*lines, "Decided while you were away:"]
-        lines += [
-            f'  {w["ticket_id"]} · withdrew case "{w["case"]}" (item {w["item"]}): {w["reason"]}'
-            for w in shown
-        ]
-        data = {**data, "withdrawn": shown}
-        if more > 0:
-            lines.append(f"  and {more} more; see spool runs show")
-            data["withdrawn_more"] = more
-    return {"phase": "summary", "text": "\n".join(lines), "summary": data}
-
-
-def record_summary(ctx: RunContext, session: Session) -> None:
-    """The summary as the run's last phase event, which ``spool run all`` prints. It lists
-    fewer withdrawn cases than ``LISTED`` when the event would be too large."""
-    data = summary(ctx, session)
+def _payload(ctx: RunPlace, data: dict[str, Any]) -> dict[str, Any]:
+    """The summary's event, its text made from ``data``."""
     lines = ["unattended run summary:"]
     for row in data["tickets"]:
         why = f" · {row['reason']}" if row["reason"] else ""
@@ -254,6 +238,10 @@ def record_summary(ctx: RunContext, session: Session) -> None:
         if row["overload_pauses"]:
             usage += f" · paused {row['overload_pauses']}× for a provider overload"
         lines.append(f"  {row['ticket_id']} {row['status']} · {usage}{why}")
+    if more := data.get("tickets_more"):
+        lines.append(f"  and {more} more; see spool tickets list {ctx.project.name}")
+    if count := data.get("done_more"):
+        lines.append(f"  {count} done")
     c = data["ceilings"]
     lines.append(
         f"  ceilings: budget_tokens {c['budget_tokens'] or 'unset'} ({c['spent_tokens']:,} spent),"
@@ -264,8 +252,53 @@ def record_summary(ctx: RunContext, session: Session) -> None:
         lines.append(f"  {HOLD_WARNING}")
     if count := data["follow_ups"]:
         lines.append(f"  follow-ups: {count} (see spool run follow-ups {ctx.project.name})")
-    for listed in range(LISTED, -1, -1):
-        payload = _summary_payload(data, lines, listed)
+    if "withdrawn" in data:
+        lines.append("Decided while you were away:")
+        lines += [
+            f'  {w["ticket_id"]} · withdrew case "{w["case"]}" (item {w["item"]}): {w["reason"]}'
+            for w in data["withdrawn"]
+        ]
+        if more := data.get("withdrawn_more"):
+            lines.append(f"  and {more} more; see spool runs show")
+    return {"phase": "summary", "text": "\n".join(lines), "summary": data}
+
+
+def _shorter(data: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    """``data`` in ever shorter forms: the reasons cut, fewer withdrawn cases, the done tickets
+    counted, then ever fewer of the others, from the end."""
+    withdrawn = data.pop("withdrawn", [])
+
+    def cases(listed: int) -> dict[str, Any]:
+        more = len(withdrawn) - listed
+        shown = {"withdrawn": withdrawn[:listed]} if withdrawn else {}
+        return {**data, **shown, **({"withdrawn_more": more} if more > 0 else {})}
+
+    yield cases(LISTED)
+    for most in SHORT_REASONS:
+        rows = [{**row, "reason": _cut(row["reason"], most)} for row in data["tickets"]]
+        data["tickets"] = rows
+        yield cases(LISTED)
+    for listed in range(LISTED - 1, -1, -1):
+        yield cases(listed)
+    left = [row for row in data["tickets"] if row["status"] != "done"]
+    if done := len(data["tickets"]) - len(left):
+        data["done_more"] = done
+    for listed in range(len(left), -1, -1):
+        data["tickets"] = left[:listed]
+        if listed < len(left):
+            data["tickets_more"] = len(left) - listed
+        yield cases(0)
+
+
+def _cut(text: str, most: int) -> str:
+    return text if len(text) <= most else text[: most - 1] + "…"
+
+
+def record_summary(ctx: RunPlace, session: Session) -> None:
+    """The summary as the run's last phase event, which ``spool run all`` prints: the longest
+    of its forms (``_shorter``) that an event holds."""
+    for data in _shorter(summary(ctx, session)):
+        payload = _payload(ctx, data)
         if len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) <= MAX_PAYLOAD_BYTES:
             break
     ctx.run_log.append_event(ctx.run.id, EventKind.RUN_PHASE, payload)

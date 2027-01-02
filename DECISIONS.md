@@ -1084,3 +1084,13 @@ Adding a decision: append it to the bottom of its area file, numbered after the 
 1078 · A damaged choice refuses the audit · docs/decisions/runloop.md
 1079 · An unattended run keeps what the user left out before · docs/decisions/runloop.md
 1080 · What an agent takes an uncertain secret for is T174 · docs/decisions/runloop.md
+1081 · One check at the end of every worker · docs/decisions/runloop.md
+1082 · A run that nothing works on is blocked, not paused · docs/decisions/runloop.md
+1083 · The run is recorded before its ticket · docs/decisions/runloop.md
+1084 · A cancelled run whose attempts can't be kept keeps its worktree · docs/decisions/runloop.md
+1085 · An event may have 128 KiB · docs/decisions/runloop.md
+1086 · The daemon's service checks a note's length, not the API's schema · docs/decisions/runloop.md
+1087 · The files with conflicts are noted on the run · docs/decisions/runloop.md
+1088 · An error after the merge is finished by a resume · docs/decisions/runloop.md
+1089 · An unattended run goes on after a ticket that can't start, not after an internal error · docs/decisions/runloop.md
+1090 · A review is answered when an attempt began after it · docs/decisions/runloop.md

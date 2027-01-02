@@ -164,7 +164,7 @@ While the daemon runs, it checks the open pull requests of every project every 6
 | Closed without merging | Ticket and run `blocked`: `PR #12 was closed without merging`. |
 | Still open, nothing new | Nothing. |
 
-A review is answered once: the attempt records the review's id. A new attempt waits while another run is active in the project, the main checkout isn't clean or the repository's commands [aren't confirmed](project-yaml.md#confirming-the-commands), and is tried again at the next poll.
+A review is answered once: the run records its id, and it counts as answered when an attempt began after that. So a review whose attempt couldn't start is taken up again at the next poll. A new attempt waits while another run is active in the project, the main checkout isn't clean or the repository's commands [aren't confirmed](project-yaml.md#confirming-the-commands), and is tried again at the next poll.
 
 **API errors and rate limits never block a ticket.** A failed call is logged and the next poll tries again. A rate limit (`429`, or `403` with `X-RateLimit-Remaining: 0`) stops all calls until the time GitHub gave (`Retry-After`, else `X-RateLimit-Reset`, else 60 seconds). Untrusted text from the API (review bodies, comments) never reaches a shell, a template or git; branch names come from SpoolHQ's run log, not from the API.
 

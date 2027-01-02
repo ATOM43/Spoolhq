@@ -398,7 +398,8 @@ def prepare_cases(
     kept = _kept_file(workspace, run, ticket)
     ensured = ensure_cases(settings, workspace, ticket, runner, home, kept=kept)
     if (authored := ensured.authored) is not None:
-        usage = {"input_tokens": authored.input_tokens, "output_tokens": authored.output_tokens}
+        kinds = ("input_tokens", "output_tokens", "cache_read_tokens")
+        usage = {kind: getattr(authored, kind) for kind in kinds}
         run_log.append_event(
             run.id,
             EventKind.LOG,
@@ -428,6 +429,7 @@ class PlanCases:
     failed: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    cache_read_tokens: int = 0
     cost_micro_usd: int | None = None
 
     def summary(self, total: int) -> str:
@@ -485,6 +487,7 @@ def author_plan(
         )
         if (authored := ensured.authored) is not None:
             done.input_tokens += authored.input_tokens
+            done.cache_read_tokens += authored.cache_read_tokens
             done.output_tokens += authored.output_tokens
             if authored.cost_micro_usd is not None:
                 done.cost_micro_usd = (done.cost_micro_usd or 0) + authored.cost_micro_usd

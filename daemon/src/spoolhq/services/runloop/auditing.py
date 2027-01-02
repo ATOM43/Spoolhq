@@ -58,6 +58,7 @@ from spoolhq.services.runloop.model import (
     record_step,
     user_errors,
 )
+from spoolhq.services.runloop.plan_record import close_failed, started
 from spoolhq.services.runloop.prompting import folder_code_map, plan_notes
 from spoolhq.services.runs import (
     Attempt,
@@ -170,21 +171,22 @@ class AuditJobs:
         except RunLogError as exc:
             raise RunLoopError(str(exc)) from exc
         run = run_log.start_plan_run(RunKind.AUDIT)
-        attempt = run_log.start_attempt(run.id, AttemptKind.AUDIT)
-        job, cancel = AuditJob(project, run.id, run.started_at), threading.Event()
-        commit = found.stdout.strip()
-        reading = None
-        if not measure_only:
-            reading = self._reading(settings, run_data, run_log, attempt, cancel)
-            reading.wish = without_secrets(wish) or None
-        work = _Work(job, settings, refused, commit, choice, reading, run_log, attempt, cancel)
-        thread = threading.Thread(
-            target=self._work, args=(work,), name=f"audit-{project}", daemon=True
-        )
-        with self._lock:
-            self._jobs[project] = (job, cancel, thread)
-        thread.start()
-        return copy.deepcopy(job)
+        with started(run_log, run.id):
+            attempt = run_log.start_attempt(run.id, AttemptKind.AUDIT)
+            job, cancel = AuditJob(project, run.id, run.started_at), threading.Event()
+            commit = found.stdout.strip()
+            reading = None
+            if not measure_only:
+                reading = self._reading(settings, run_data, run_log, attempt, cancel)
+                reading.wish = without_secrets(wish) or None
+            work = _Work(job, settings, refused, commit, choice, reading, run_log, attempt, cancel)
+            thread = threading.Thread(
+                target=self._work, args=(work,), name=f"audit-{project}", daemon=True
+            )
+            with self._lock:
+                thread.start()
+                self._jobs[project] = (job, cancel, thread)
+            return copy.deepcopy(job)
 
     def _reading(
         self,
@@ -228,8 +230,10 @@ class AuditJobs:
             error = f"Unexpected error ({type(exc).__name__})"
         try:
             self._record(work, state, report, error)
-        except Exception:
+        except Exception as exc:
             logger.exception("cannot record the audit", extra={"project": job.project})
+            why = f"the end couldn't be recorded ({type(exc).__name__})"
+            close_failed(work.run_log, job.run_id, why)
         # First, so that whoever sees that the audit ended can start something.
         self._registry.release(job.project)
         with self._lock:

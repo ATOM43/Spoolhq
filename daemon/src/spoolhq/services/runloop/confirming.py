@@ -14,8 +14,8 @@ from spoolhq.services.projects import (
     ProjectError,
     settings_to_run,
 )
-from spoolhq.services.runloop import pausing, queue
-from spoolhq.services.runloop.model import Active, RunContext, record_phase
+from spoolhq.services.runloop import pausing, queue, starting
+from spoolhq.services.runloop.model import Active, RunPlace, record_phase
 from spoolhq.services.runloop.outage import OutageError
 from spoolhq.services.runloop.resume import RESUME_DELAY
 from spoolhq.services.runs import RunStatus, load_session
@@ -40,7 +40,7 @@ def next_settings(loop: "RunLoop", settings: Project) -> Project | None:
 def pause_before(
     loop: "RunLoop",
     active: Active,
-    ctx: RunContext,
+    ctx: RunPlace,
     session: "Session | None",
     ticket: Ticket,
     away: OutageError | None = None,
@@ -53,7 +53,7 @@ def pause_before(
         run = log.reopen_run(queue.leave_with_note(log, ticket.id).id)
         loop._ticket_status(project.name, ticket.id, "running")
     else:
-        run = loop._open(project, log, ticket, active.mode)
+        run = starting.open_run(loop, project, log, ticket, active.mode)
     active.ticket_id, active.run_id = ticket.id, run.id
     if away is not None:
         pausing.hold(loop, project.name, active, away)

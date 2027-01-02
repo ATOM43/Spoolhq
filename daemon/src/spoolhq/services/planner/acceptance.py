@@ -70,6 +70,7 @@ class Authored:
     error: str | None = None
     input_tokens: int = 0
     output_tokens: int = 0
+    cache_read_tokens: int = 0
     cost_micro_usd: int | None = None
     errored: bool = False
     """``error`` is one of the agent's own (``RunResult.errored``)."""
@@ -281,6 +282,7 @@ def author_cases(
         costs = [r.cost_micro_usd for r in results if r.cost_micro_usd is not None]
         return Authored(
             input_tokens=sum(r.input_tokens for r in results),
+            cache_read_tokens=sum(r.cache_read_tokens for r in results),
             output_tokens=sum(r.output_tokens for r in results),
             cost_micro_usd=sum(costs) if costs else None,
             **fields,

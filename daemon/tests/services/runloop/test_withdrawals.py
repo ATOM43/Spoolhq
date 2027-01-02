@@ -321,10 +321,8 @@ def test_the_unattended_summary_lists_fifty_withdrawals_and_counts_the_rest(
     assert lines[-1] == f"  and {60 - shown} more; see spool runs show"
     assert summary["withdrawn_more"] == 60 - shown and len(lines) == shown + 1
     assert lines[0].startswith('  T01 · withdrew case "rows 0')
-    if wide:
-        assert 20 < shown < 50  # what fits in one event
-    else:
-        assert shown == 50
+    assert shown == 50  # which fits in one event, however long they are
+    if not wide:
         assert lines[0] == f'  T01 · withdrew case "rows 0" (item 1): {UNFIXED}'
         first = {"ticket_id": "T01", "case": "rows 0", "item": 1, "reason": UNFIXED}
         assert summary["withdrawn"][0] == first

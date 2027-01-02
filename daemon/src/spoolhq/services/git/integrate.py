@@ -120,10 +120,21 @@ def merge_head(worktree: Path) -> bool:
     return run_git(["rev-parse", "-q", "--verify", "MERGE_HEAD"], worktree).returncode == 0
 
 
-def conflict_files(worktree: Path) -> tuple[str, ...]:
+def _unmerged(worktree: Path) -> tuple[str, ...]:
     """Files git still lists as unmerged."""
     out = _git(worktree, "diff", "--name-only", "--diff-filter=U", "-z")
     return tuple(sorted({path for path in out.split("\0") if path}))
+
+
+def conflict_files(worktree: Path) -> tuple[str, ...]:
+    """The files that the merge in progress had conflicts in: unmerged, or staged since, as
+    ``unresolved_files`` does, whatever they hold. None without a merge, and none of the plan."""
+    found = set(_unmerged(worktree))
+    if merge_head(worktree):
+        out = _git(worktree, "ls-files", "--resolve-undo", "--full-name", "-z")
+        staged = {entry.split("\t", 1)[1] for entry in out.split("\0") if "\t" in entry}
+        found |= {path for path in staged if not path.startswith(f"{PLAN_DIR}/")}
+    return tuple(sorted(found))
 
 
 def merge_in(worktree: Path, branch: str) -> MergeIn:
@@ -133,12 +144,12 @@ def merge_in(worktree: Path, branch: str) -> MergeIn:
     hide_coming_plan(worktree, f"refs/heads/{branch}")
     result = run_git(["merge", "--no-ff", "--no-commit", f"refs/heads/{branch}"], worktree)
     if result.returncode != 0:
-        files = conflict_files(worktree)
+        files = _unmerged(worktree)
         if not files:
             raise command_error(result)
         if any(path.startswith(f"{PLAN_DIR}/") for path in files):
             take_merged_plan(worktree)
-            files = conflict_files(worktree)
+            files = _unmerged(worktree)
         return MergeIn(changed=True, conflicts=files)
     return MergeIn(changed=merge_head(worktree))
 

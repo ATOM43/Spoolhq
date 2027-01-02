@@ -10448,7 +10448,6 @@
         "properties": {
           "note": {
             "type": "string",
-            "maxLength": 100000,
             "minLength": 1,
             "title": "Note"
           },
@@ -11759,7 +11758,6 @@
         "properties": {
           "note": {
             "type": "string",
-            "maxLength": 100000,
             "minLength": 1,
             "title": "Note"
           }
@@ -14268,7 +14266,6 @@
         "properties": {
           "note": {
             "type": "string",
-            "maxLength": 100000,
             "minLength": 1,
             "title": "Note"
           },

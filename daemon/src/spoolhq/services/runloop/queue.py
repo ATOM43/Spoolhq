@@ -12,13 +12,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
 
 from spoolhq.services.projects import Project
-from spoolhq.services.runloop import inputs
+from spoolhq.services.runloop import inputs, standing, starting
 from spoolhq.services.runloop.model import (
+    Begin,
     CannotUnblockError,
     Mode,
     NotFoundError,
-    RunLoopError,
     record_phase,
+    usable_note,
     user_errors,
 )
 from spoolhq.services.runloop.retries import record_unblock
@@ -37,13 +38,12 @@ from spoolhq.services.runs import (
     queued_unblocks,
     run_mode,
 )
-from spoolhq.services.scheduler import next_ready
 from spoolhq.services.scheduler.graph import sort_tickets
+from spoolhq.services.scheduler.schedule import all_ready
 from spoolhq.services.tickets import Ticket
 
 if TYPE_CHECKING:
     from spoolhq.services.runloop.loop import RunLoop
-    from spoolhq.services.runloop.worker import Begin
 
 Then = Literal["run_all", "stop"]
 """What follows the queue: every ready ticket, as in ``run all``, or nothing."""
@@ -59,13 +59,17 @@ def stored_mode(run_log: RunLog, run: Run) -> Mode | None:
 
 def next_ticket(loop: "RunLoop", project: str, run_log: RunLog, mode: Mode) -> Ticket | None:
     """The first queued ticket in plan order (still ``blocked``), else for ``all`` the next
-    ready one."""
+    ready one that the active run hasn't tried to start already."""
     tickets = loop._listing(project).tickets
     if waiting := queued_unblocks(run_log):
         for ticket in sort_tickets(tickets):
             if ticket.id in waiting and ticket.meta.status == "blocked":
                 return ticket
-    return None if mode == "queue" else next_ready(tickets)
+    if mode == "queue":
+        return None
+    active = loop._active.get(project)
+    tried = active.not_again if active is not None else set()
+    return next((ticket for ticket in all_ready(tickets) if ticket.id not in tried), None)
 
 
 def take(
@@ -76,17 +80,19 @@ def take(
     ticket_id: str,
     mode: Mode,
     behind: str | None,
-) -> tuple[Run, "Begin", AttemptKind]:
+) -> tuple[Run, Begin, AttemptKind]:
     """Unblock a queued ticket: it leaves the queue and gets its note in one event, so a
     ticket that blocks again is never taken twice; then its kept run goes on, or starts from
     the beginning when it never did."""
     run = leave_with_note(run_log, ticket_id)
-    if inputs.never_started(loop, settings, run_log, run):
-        begin = inputs.begin_again(loop, settings, workspace, run_log, run, mode, behind)
-        return run, begin, AttemptKind.INITIAL
-    ctx = loop._reopen(settings, workspace, run_log, run)
-    record_phase(run_log, run.id, "resumed", f"{ticket_id} · unblocked (run {run.id})", mode=mode)
-    return run, ctx, AttemptKind.PR_CHANGES
+    where = (loop, settings, workspace, run_log, run)
+    with standing.as_before(loop, settings.name, run_log, run):
+        if inputs.never_started(loop, settings, run_log, run):
+            return run, inputs.begin_again(*where, mode, behind), AttemptKind.INITIAL
+        ctx = starting.reopen(*where)
+        text = f"{ticket_id} · unblocked (run {run.id})"
+        record_phase(run_log, run.id, "resumed", text, mode=mode)
+        return run, ctx, AttemptKind.PR_CHANGES
 
 
 def leave_with_note(run_log: RunLog, ticket_id: str) -> Run:
@@ -138,18 +144,14 @@ def unblock_several(
     """Queue blocked ``tickets`` with one note, all or none, and start on the first, or
     leave them to the active ``run all``; the project's active run. A single ticket's run
     refuses it. ``then: run_all`` makes a run of the queue alone go on like ``run all``."""
-    if not note.strip():
-        raise RunLoopError("say what should change with --note")
+    note = usable_note(note)
     settings, _, run_log = loop._project(project)
-    unblock = QueuedUnblock(note.strip(), reset_retries)
+    unblock = QueuedUnblock(note, reset_retries)
 
     def enqueue() -> None:
         with user_errors():
             runs = _blocked_runs(loop, settings, run_log, tickets)
-        try:
-            queue_unblocks(run_log, runs, unblock)
-        except ValueError:
-            raise RunLoopError("the note is too long; shorten it") from None
+        queue_unblocks(run_log, runs, unblock)
 
     with loop._mutex:
         active = loop._active.get(project)

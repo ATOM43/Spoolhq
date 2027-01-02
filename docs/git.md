@@ -183,11 +183,11 @@ refs/spoolhq/kept/<ticket>/<run id>
 - **The last five per ticket stay**; older ones are removed. A merged ticket keeps none. Deleting the project removes them, and its confirmation says how many there are.
 - The run log records each ref with its commit. SpoolHQ removes a ref only if the log names it and it still points to that commit, because several projects may use one repository. If another project already has the same name, the new one ends in `-2`. When a project is deleted and no other one uses the repository, everything under `refs/spoolhq/kept/` goes.
 
-A ref that can't be made stops the cancel or discard before anything is deleted. One that can't be removed is only logged.
+A ref that can't be made stops a discard, or the cancel of a paused run, before anything is deleted. The cancel of a working run is recorded all the same; its worktree stays then, also over a restart, and the ticket's next run keeps the attempts before it removes it. One that can't be removed is only logged.
 
 ## Crash recovery
 
-A daemon that stops mid-run leaves its worktree behind. At startup, after the run log's recovery ([runs.md](runs.md#recovery)) and the integration journal's ([integration.md](integration.md#crash-recovery)), the daemon runs `recover_worktrees` for every workspace whose `project.yaml` loads. Its `keep(ticket_id)` callable is true when the ticket's latest run is `blocked` or `awaiting_approval` (those worktrees wait for a person), `paused` or `interrupted` (the run loop resumes from its commits). Recovery in the run log has just marked every run a stopped daemon left `running` as `interrupted`, so a crash, reboot or restart keeps that run's worktree and branch.
+A daemon that stops mid-run leaves its worktree behind. At startup, after the run log's recovery ([runs.md](runs.md#recovery)) and the integration journal's ([integration.md](integration.md#crash-recovery)), the daemon runs `recover_worktrees` for every workspace whose `project.yaml` loads. Its `keep(ticket_id)` callable is true when the ticket's latest run is `blocked` or `awaiting_approval` (those worktrees wait for a person), `paused` or `interrupted` (the run loop resumes from its commits), or `cancelled` with finished attempts that couldn't be kept. Recovery in the run log has just marked every run a stopped daemon left `running` as `interrupted`, so a crash, reboot or restart keeps that run's worktree and branch.
 
 1. `git worktree prune` drops registered worktrees whose folder is gone: **pruned**. Their branch stays; the next `create` for the ticket recreates it if it is marked.
 2. Each registered worktree under `<root>/<project>/` whose ticket isn't kept is torn down: **removed**. Its branch is deleted only if it carries the marker.
