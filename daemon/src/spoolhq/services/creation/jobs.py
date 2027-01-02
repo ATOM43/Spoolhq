@@ -77,7 +77,11 @@ class CreationJobs:
             )
             thread = threading.Thread(target=runner.run, name=f"create-{job.id}", daemon=True)
             self._jobs[job.id] = (job, cancel, thread)
-            thread.start()
+            try:
+                thread.start()
+            except BaseException:
+                del self._jobs[job.id]  # or the name would count as being created for ever
+                raise
             return copy.deepcopy(job)
 
     def get(self, job_id: str) -> Job:

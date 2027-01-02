@@ -3,6 +3,7 @@
 import hashlib
 import shlex
 import sys
+import threading
 import time
 from collections.abc import Callable
 from itertools import product
@@ -22,11 +23,19 @@ from spoolhq.services.creation import (
     roll_back,
 )
 from spoolhq.services.creation import job as job_module
+from spoolhq.services.creation import jobs as jobs_module
 from spoolhq.services.gates import DEFAULT_TIMEOUTS, GateStatus, run_gates
 from spoolhq.services.projects import load_project
 from spoolhq.services.projects.yaml_io import parse
 from spoolhq.services.templates import sources
-from tests.conftest import UNSANDBOXED, fake_tool_cmd, fixture_contract, make_template, run_git
+from tests.conftest import (
+    UNSANDBOXED,
+    fake_tool_cmd,
+    fixture_contract,
+    make_template,
+    patch_module,
+    run_git,
+)
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("git_identity")]
 
@@ -396,6 +405,24 @@ def test_jobs_are_kept_for_an_hour(tmp_path: Path, projects_dir: Path, home: Pat
     now[0] = ended + 3_601
     with pytest.raises(UnknownJobError):
         jobs.get(job.id)
+
+
+def test_a_job_that_cannot_start_frees_its_name(
+    tmp_path: Path, projects_dir: Path, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    jobs = jobs_for(projects_dir, home)
+    request = CreateProject(name="demo", source="empty", repo_path=str(tmp_path / "n"))
+
+    class NoThread(threading.Thread):
+        def start(self) -> None:
+            raise RuntimeError("can't start new thread")
+
+    with monkeypatch.context() as patch:
+        patch_module(patch, jobs_module, "threading", Thread=NoThread)
+        with pytest.raises(RuntimeError, match="can't start new thread"):
+            jobs.start(request)
+    assert jobs.running("demo") is None
+    assert jobs.wait(jobs.start(request).id, 60).state == "succeeded"
 
 
 def test_rollback_never_follows_a_symlink(tmp_path: Path) -> None:
