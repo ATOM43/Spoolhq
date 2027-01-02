@@ -54,7 +54,7 @@ export function CoverageRow({ check }: { check: CoverageReport }) {
         {label}
       </span>
       {measured === null ? (
-        <span className="text-ink-muted">{check.text}</span>
+        <span className="min-w-0 text-ink-muted">{check.text}</span>
       ) : (
         <>
           <span>

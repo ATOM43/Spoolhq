@@ -31,12 +31,13 @@ export function StepIndicator({
   kind: string;
   states: Record<string, StepState>;
 }) {
+  const steps = stepsOf(kind);
   return (
     <ol
       aria-label="Steps"
       className="flex flex-wrap items-center gap-1 text-sm"
     >
-      {stepsOf(kind).map(([step, label], index) => {
+      {steps.map(([step, label], index) => {
         const state = states[step] ?? "pending";
         const { icon: Icon, className } = LOOK[state];
         return (
@@ -49,12 +50,13 @@ export function StepIndicator({
               state === "running" && "font-medium motion-safe:animate-pulse",
             )}
           >
-            {index > 0 ? (
-              <span aria-hidden className="mx-1 h-px w-4 bg-border" />
-            ) : null}
             <Icon aria-hidden className="size-4" />
             {label}
             <span className="sr-only">: {state}</span>
+            {/* After its step, so a wrapped line never starts with one. */}
+            {index < steps.length - 1 ? (
+              <span aria-hidden className="mx-1 h-px w-4 bg-border" />
+            ) : null}
           </li>
         );
       })}

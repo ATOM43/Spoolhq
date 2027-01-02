@@ -14,7 +14,7 @@ export function Failed({
 }) {
   return (
     <div role="alert" className="flex flex-col items-start gap-2 p-6 text-sm">
-      <p className="text-danger">
+      <p className="max-w-full text-danger">
         Couldn't load {what}: {message}
       </p>
       <Button variant="outline" size="sm" onClick={onRetry}>

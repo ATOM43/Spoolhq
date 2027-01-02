@@ -51,7 +51,7 @@ export function Details(props: DetailsProps) {
   return (
     <section
       aria-label="Details"
-      className="flex min-h-0 basis-2/5 flex-col p-4"
+      className="flex min-h-0 min-w-0 basis-2/5 flex-col p-4"
     >
       <Tabs
         value={tab}

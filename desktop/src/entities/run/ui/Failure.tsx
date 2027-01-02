@@ -108,7 +108,7 @@ export function FailureBadge({
   const kind = failure ? KINDS[failure.kind] : null;
   const locked = lock ? LOCKS[lock.status] : null;
   return (
-    <span className="flex flex-wrap items-center gap-2 text-sm">
+    <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
       {kind && failure ? (
         <span
           className="flex items-center gap-1 font-medium text-danger"
@@ -127,7 +127,9 @@ export function FailureBadge({
       {failed.length ? (
         <span className="flex min-w-0 items-center gap-1 text-ink-muted">
           <CircleX aria-hidden className="size-4 shrink-0" />
-          <span className="font-medium">{count(failed.length, "failed")}</span>
+          <span className="shrink-0 font-medium">
+            {count(failed.length, "failed")}
+          </span>
           <code className="truncate font-mono text-xs">
             ·{" "}
             {failed
@@ -146,7 +148,7 @@ export function FailureBadge({
           title="Ended by a signal before finishing; the time is SpoolHQ's clock"
         >
           <TimerOff aria-hidden className="size-4 shrink-0" />
-          <span className="font-medium">
+          <span className="shrink-0 font-medium">
             {count(interrupted.length, "interrupted")}
           </span>
           <code className="truncate font-mono text-xs">
@@ -167,7 +169,9 @@ export function FailureBadge({
       {denied.length ? (
         <span className="flex min-w-0 items-center gap-1 text-danger">
           <ShieldX aria-hidden className="size-4 shrink-0" />
-          <span className="font-medium">{count(denied.length, "denied")}</span>
+          <span className="shrink-0 font-medium">
+            {count(denied.length, "denied")}
+          </span>
           <code className="truncate font-mono text-xs">
             · {denied.join(", ")}
           </code>
@@ -176,10 +180,10 @@ export function FailureBadge({
       {warnings.map((text) => (
         <span
           key={text}
-          className="flex items-center gap-1 font-medium text-warning"
+          className="flex min-w-0 items-center gap-1 font-medium text-warning"
         >
           <TriangleAlert aria-hidden className="size-4 shrink-0" />
-          {text}
+          <span className="min-w-0">{text}</span>
         </span>
       ))}
       {repair ? (
@@ -189,10 +193,10 @@ export function FailureBadge({
         </span>
       ) : null}
       {locked && lock ? (
-        <span className="flex items-center gap-1 text-ink-muted">
-          <locked.icon aria-hidden className="size-4" />
-          <span className="font-medium">{locked.label}</span>
-          <span>· {lock.summary}</span>
+        <span className="flex min-w-0 items-center gap-1 text-ink-muted">
+          <locked.icon aria-hidden className="size-4 shrink-0" />
+          <span className="shrink-0 font-medium">{locked.label}</span>
+          <span className="min-w-0">· {lock.summary}</span>
         </span>
       ) : null}
     </span>

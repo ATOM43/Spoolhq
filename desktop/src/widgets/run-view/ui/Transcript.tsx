@@ -158,7 +158,7 @@ function RowView({
       return (
         <div className="flex items-center gap-2 rounded-md border border-danger/50 bg-danger/10 px-3 py-2 text-sm text-danger">
           <ShieldX aria-hidden className="size-4 shrink-0" />
-          <span className="font-medium">Denied by policy</span>
+          <span className="shrink-0 font-medium">Denied by policy</span>
           <code className="truncate font-mono text-xs">
             {row.tool} {row.command}
           </code>
@@ -180,7 +180,7 @@ function RowView({
       return (
         <p className="flex items-center gap-2 text-xs text-ink-muted">
           <Info aria-hidden className="size-3.5 shrink-0" />
-          {row.text}
+          <span className="min-w-0">{row.text}</span>
         </p>
       );
   }
@@ -220,12 +220,14 @@ function ToolRow({
           <ChevronRight aria-hidden className="size-4 shrink-0" />
         )}
         <Icon aria-hidden className="size-4 shrink-0 text-ink-muted" />
-        <span className="font-mono text-xs font-semibold">{row.name}</span>
+        <span className="truncate font-mono text-xs font-semibold">
+          {row.name}
+        </span>
         <code className="min-w-0 flex-1 truncate font-mono text-xs text-ink-muted">
           {row.target}
         </code>
         {row.seconds === null ? (
-          <span className="flex items-center gap-1 text-xs text-accent">
+          <span className="flex shrink-0 items-center gap-1 text-xs text-accent">
             <LoaderCircle
               aria-hidden
               className="size-3.5 motion-safe:animate-spin"
@@ -233,7 +235,7 @@ function ToolRow({
             Running
           </span>
         ) : (
-          <span className="flex items-center gap-1 font-mono text-xs text-ink-muted">
+          <span className="flex shrink-0 items-center gap-1 font-mono text-xs text-ink-muted">
             {row.result?.isError ? (
               <span className="flex items-center gap-1 text-danger">
                 <CircleX aria-hidden className="size-3.5" />
@@ -277,7 +279,9 @@ function RepairRow({ row }: { row: Extract<Row, { kind: "repair" }> }) {
     <div className="flex flex-col gap-1 rounded-md border border-accent/50 bg-accent/10 px-3 py-2 text-sm">
       <p className="flex items-center gap-2">
         <WandSparkles aria-hidden className="size-4 shrink-0 text-accent" />
-        <span className="font-medium">Repair by SpoolHQ, not an attempt</span>
+        <span className="shrink-0 font-medium">
+          Repair by SpoolHQ, not an attempt
+        </span>
         <code className="min-w-0 truncate font-mono text-xs">
           {row.command}
         </code>

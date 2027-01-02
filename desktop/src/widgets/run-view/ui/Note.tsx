@@ -14,7 +14,7 @@ export function Note({
       {busy ? (
         <LoaderCircle aria-hidden className="size-4 motion-safe:animate-spin" />
       ) : null}
-      <span>{children}</span>
+      <span className="min-w-0">{children}</span>
     </p>
   );
 }

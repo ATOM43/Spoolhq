@@ -257,6 +257,13 @@ describe("Replay", () => {
     ]);
   });
 
+  it("has the ticket's whole title in a tooltip, for when it is cut", async () => {
+    show(2);
+    expect(await screen.findByTitle("Demands page")).toHaveTextContent(
+      "Demands page",
+    );
+  });
+
   it("lists what the block resolver changed on the ticket", async () => {
     show(2);
     await userEvent.click(

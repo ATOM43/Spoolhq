@@ -60,7 +60,7 @@ describe("FailureBadge", () => {
         }}
       />,
     );
-    expect(screen.getByText(text)).toHaveClass("text-warning");
+    expect(screen.getByText(text).parentElement).toHaveClass("text-warning");
   });
 
   it("lists interrupted commands apart from failures, with their duration (T75)", () => {

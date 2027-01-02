@@ -101,7 +101,9 @@ export function GatesPanel({
             className="size-4 motion-safe:animate-spin"
           />
           Running{" "}
-          <code className="font-mono text-xs">{live.gates.command ?? "…"}</code>
+          <code className="truncate font-mono text-xs">
+            {live.gates.command ?? "…"}
+          </code>
           …
         </li>
       </ul>

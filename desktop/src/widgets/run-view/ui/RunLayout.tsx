@@ -93,57 +93,66 @@ export function RunLayout({
   )?.meta.title;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    // `break-words` is inherited: untrusted text wraps anywhere, but never widens a panel.
+    <div className="flex min-h-0 flex-1 flex-col break-words">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-surface-sunken px-6 py-3">
-        <div className="flex items-center gap-2">
-          {name !== null ? (
-            <span className="font-medium">{name}</span>
-          ) : (
-            <>
-              <TicketChip id={run.ticket_id} onOpen={onOpenTicket} />
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenTicket(run.ticket_id);
-                }}
-                className="font-medium hover:underline focus-visible:underline focus-visible:outline-none"
-              >
-                {title ?? run.ticket_id}
-              </button>
-            </>
-          )}
+        {/* Two groups that wrap as a whole: a long title is cut, the steps stay together. */}
+        <div className="flex min-w-0 items-center gap-4">
+          <div className="flex min-w-0 items-center gap-2">
+            {name !== null ? (
+              <span className="font-medium">{name}</span>
+            ) : (
+              <>
+                <TicketChip id={run.ticket_id} onOpen={onOpenTicket} />
+                <button
+                  type="button"
+                  title={title}
+                  onClick={() => {
+                    onOpenTicket(run.ticket_id);
+                  }}
+                  className="min-w-0 truncate font-medium hover:underline focus-visible:underline focus-visible:outline-none"
+                >
+                  {title ?? run.ticket_id}
+                </button>
+              </>
+            )}
+          </div>
+          {attempt !== null ? (
+            <span className="shrink-0 text-sm text-ink-muted">
+              Attempt {attempt}
+              {max !== null && attempt <= max ? ` of ${String(max)}` : ""}
+            </span>
+          ) : null}
+          {backendLabel(backend) ? (
+            <span className="shrink-0 text-sm text-ink-muted">
+              {backendLabel(backend)}
+            </span>
+          ) : null}
         </div>
-        {attempt !== null ? (
-          <span className="text-sm text-ink-muted">
-            Attempt {attempt}
-            {max !== null && attempt <= max ? ` of ${String(max)}` : ""}
-          </span>
-        ) : null}
         {shownAttempt ? <FailureBadge attempt={shownAttempt} /> : null}
-        {backendLabel(backend) ? (
-          <span className="text-sm text-ink-muted">
-            {backendLabel(backend)}
+        <div className="flex min-w-0 grow items-center gap-4">
+          <div className="flex min-w-0 grow flex-wrap items-center gap-2">
+            {result ?? <StepIndicator kind={run.kind} states={steps} />}
+          </div>
+          <span className="flex shrink-0 items-center gap-1 font-mono text-sm text-ink-muted">
+            <Clock aria-hidden className="size-4" />
+            <span className="sr-only">Elapsed </span>
+            {formatElapsed(elapsedMs)}
           </span>
-        ) : null}
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          {result ?? <StepIndicator kind={run.kind} states={steps} />}
+          {usage ? (
+            <span className="shrink-0 font-mono text-sm text-ink-muted">
+              {usage}
+            </span>
+          ) : null}
         </div>
-        <span className="flex items-center gap-1 font-mono text-sm text-ink-muted">
-          <Clock aria-hidden className="size-4" />
-          <span className="sr-only">Elapsed </span>
-          {formatElapsed(elapsedMs)}
-        </span>
-        {usage ? (
-          <span className="font-mono text-sm text-ink-muted">{usage}</span>
-        ) : null}
-        <div className="basis-full empty:hidden">
+        <div className="min-w-0 basis-full empty:hidden">
           <Resolutions resolutions={run.resolutions} />
         </div>
       </div>
       <div className="flex min-h-0 flex-1">
         <section
           aria-label="Transcript"
-          className="flex min-h-0 basis-3/5 flex-col border-r"
+          className="flex min-h-0 min-w-0 basis-3/5 flex-col border-r"
         >
           <ResolverLine
             run={run}

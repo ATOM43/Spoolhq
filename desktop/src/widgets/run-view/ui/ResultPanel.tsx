@@ -64,7 +64,7 @@ export function ResultPanel({
         // Not a dead end: unblocking with a note starts a fresh round of attempts.
         return (
           <Result icon={<Repeat />} tone="text-warning">
-            <span className="min-w-0 break-words">
+            <span className="min-w-0">
               Stopped, no progress: {run.reason ?? ""}
             </span>
             <span className="text-ink-muted">
@@ -78,7 +78,9 @@ export function ResultPanel({
       }
       return (
         <Result icon={<CircleX />} tone="text-danger">
-          <span>Blocked: {run.reason ?? "no reason recorded"}</span>
+          <span className="min-w-0">
+            Blocked: {run.reason ?? "no reason recorded"}
+          </span>
           <Button size="sm" onClick={open}>
             Unblock
           </Button>
@@ -87,7 +89,9 @@ export function ResultPanel({
     case "awaiting_approval":
       return (
         <Result icon={<Eye />} tone="text-warning">
-          <span>Needs approval: {run.reason ?? "a person decides"}</span>
+          <span className="min-w-0">
+            Needs approval: {run.reason ?? "a person decides"}
+          </span>
           <Button size="sm" onClick={open}>
             Review
           </Button>
@@ -96,7 +100,7 @@ export function ResultPanel({
     case "paused":
       return (
         <Result icon={<CirclePause />} tone="text-warning">
-          <span>
+          <span className="min-w-0">
             Paused{run.reason ? `: ${sentence(run.reason)}` : ""}
             {run.reset_at ? ` · resumes ${time(run.reset_at)}` : ""}
           </span>
@@ -117,7 +121,7 @@ export function ResultPanel({
     default:
       return (
         <Result icon={<CircleAlert />} tone="text-warning">
-          <span>
+          <span className="min-w-0">
             Interrupted{run.reason ? `: ${sentence(run.reason)}` : ""}
           </span>
           {runNext}
@@ -138,7 +142,7 @@ function Result({
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center gap-2 text-sm font-medium"
+      className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium"
     >
       <span className={`flex items-center [&_svg]:size-4 ${tone}`} aria-hidden>
         {icon}

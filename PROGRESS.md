@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux for every push and on macOS and Windows every night, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), a finished feature in `CONTEXT.md` (T144), pictures of an existing app (T147), the kind Clean up of New work (T152–T155, T174), pictures of the pages for the reviewer (T148), small improvements (T149), the dogfood run (T53), release docs (T26).
 
-## T151 · The audit: what code measures
-
-`spool audit run` looks at the last commit without a model: file sizes, secrets, import cycles, install, lint, tests and coverage. Each part says why when it can't be measured, and stops nothing. Findings keep their id, so the next audit says what is new, gone and left. Nothing in the repository changes, and no secret's value is kept. Secrets in git's history became T174. Decisions 1058–1068; see [T151](docs/plan/T151-the-audit-of-a-repository.md).
-
 ## T173 · The audit: what an agent reads
 
 After measuring, the planner's agent reads the 40 worst files, which code picks, and reports faults with a quote that code looks up in the commit. It also proposes the structure to aim for. You leave findings out and confirm the structure, and later audits keep both. In a messy test project it found all ten planted faults, with and without the code map. In SpoolHQ's own repository it found 13. Decisions 1069–1080; see [T173](docs/plan/T173-the-audit-what-an-agent-reads.md).
@@ -31,3 +27,7 @@ A child that a gate command leaves running is now stopped on Windows too, also a
 ## T177 · Acceptance cases don't depend on each other
 
 Every acceptance case now starts with a freshly started app and an empty data directory. Cases that only read share one app. The agents that write and repair cases are told so. Older case files whose cases rely on each other now fail and need a repair. The file-size gate leaves out every file that the implementer may never change. Decisions 1092 and 1093; see [T177](docs/plan/T177-acceptance-cases-dont-depend-on-each-other.md).
+
+## Run tab · Long text no longer stretches it
+
+The transcript keeps its 60% and the details panel its 40%, whatever text arrives: a long command is cut with "…" and keeps its duration, and long paths wrap. In the header a long title is cut, with a tooltip, and the steps stay on one line, below the title when there is no room. Measured in a browser at three window sizes, on a live run and a past one; see [unticketed work](docs/plan/unticketed.md).
