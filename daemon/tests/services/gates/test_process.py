@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from spoolhq.services.gates.command import gate_env
-from spoolhq.services.gates.process import ProcessResult, run_process
+from spoolhq.services.gates.process import ProcessResult, run_process, seconds_alive
 from tests.conftest import fake_tool_cmd
 
 pytestmark = pytest.mark.integration
@@ -52,6 +52,14 @@ def alive(pid: int) -> bool:
     return True
 
 
+def has_stopped(pid: int) -> bool:
+    """A killed process may linger briefly."""
+    deadline = time.monotonic() + 5
+    while alive(pid) and time.monotonic() < deadline:
+        time.sleep(0.1)
+    return not alive(pid)
+
+
 def test_output_cap_cuts_the_log_and_drains_the_process(tmp_path: Path) -> None:
     result = run(tmp_path, "flood", cap_bytes=10_000)
 
@@ -73,11 +81,33 @@ def test_timeout_stops_the_whole_process_tree(tmp_path: Path) -> None:
     assert time.monotonic() - start < 10
     assert result.timed_out is True
     assert result.exit_code is None
-    child = int(pid_file.read_text(encoding="utf-8"))
-    deadline = time.monotonic() + 5
-    while alive(child) and time.monotonic() < deadline:
-        time.sleep(0.1)
-    assert not alive(child)
+    assert has_stopped(int(pid_file.read_text(encoding="utf-8")))
+
+
+@pytest.mark.parametrize("code", [0, 3])
+def test_a_leftover_child_that_holds_the_output_is_no_timeout(tmp_path: Path, code: int) -> None:
+    pids = tmp_path / "pids"
+    start = time.monotonic()
+
+    result = run(tmp_path, "orphan", str(pids), str(code), timeout_s=50)
+
+    assert time.monotonic() - start < 25
+    assert (result.exit_code, result.timed_out) == (code, False)
+    assert has_stopped(int(pids.read_text(encoding="utf-8").split()[1]))
+
+
+def test_an_early_exit_of_a_command_that_should_stay_leaves_no_child(tmp_path: Path) -> None:
+    pids = tmp_path / "pids"
+
+    seconds = seconds_alive(
+        shlex.split(fake_tool_cmd("orphan", str(pids))),
+        cwd=tmp_path,
+        env=gate_env(os.environ, platform=sys.platform),
+        hold_s=50,
+    )
+
+    assert seconds is not None and seconds < 25
+    assert has_stopped(int(pids.read_text(encoding="utf-8").split()[1]))
 
 
 def test_invalid_utf8_and_crlf_are_cleaned_in_the_log(tmp_path: Path) -> None:

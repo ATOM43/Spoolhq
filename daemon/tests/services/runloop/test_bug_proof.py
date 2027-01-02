@@ -404,17 +404,18 @@ def test_a_test_that_writes_and_leaves_a_process(bug: Bug, tmp_path: Path) -> No
         f"import time\nwhile 1:\n open({started.as_posix()!r}, 'a').write('x')\n time.sleep(0.05)"
     )
     test = (
-        "import subprocess, sys\n\n\ndef test_limit():\n    open('made', 'w').close()\n"
-        f"    subprocess.Popen([sys.executable, '-c', {loop!r}])\n    assert False\n"
+        "import os, subprocess, sys, time\n\n\ndef test_limit():\n    open('made', 'w').close()\n"
+        f"    subprocess.Popen([sys.executable, '-c', {loop!r}])\n"
+        f"    while not os.path.exists({started.as_posix()!r}):\n        time.sleep(0.02)\n"
+        "    assert False\n"
     )
     bug.write(bug.tree, {**FIX, "tests/test_desk.py": test})
     before = bug.state()
     assert bug.proved().status is GateStatus.PASSED
     assert bug.state() == before and bug.gone()
-    if sys.platform != "win32":  # only a POSIX group outlives the command that started it
-        size = started.stat().st_size if started.exists() else 0
-        time.sleep(0.3)
-        assert (started.stat().st_size if started.exists() else 0) == size
+    size = started.stat().st_size
+    time.sleep(0.3)
+    assert started.stat().st_size == size
 
 
 # --- stopping, and a daemon that dies -------------------------------------------------------

@@ -3,6 +3,8 @@ checking the stack commands (``creation/checks.py``) and for a bug's tests on th
 its fix (``runloop/bug_proof.py``)."""
 
 import logging
+import sys
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -16,6 +18,8 @@ CHECKS_WORKTREE, PROOF_WORKTREE = "T00", "T000"
 """The folders under ``<worktrees>/<project>``: shaped like ticket ids that are never assigned
 (numbers start at T01), so the T08 startup cleanup removes one a crashed daemon left behind."""
 TEMPORARY_WORKTREES = (CHECKS_WORKTREE, PROOF_WORKTREE)
+RELEASE_WAIT_S, RETRY_S = 5.0, 0.1
+"""Windows may release the folder of a process only a moment after the process was stopped."""
 
 
 def _remove_worktree(repo: Path, path: Path) -> None:
@@ -36,9 +40,16 @@ def detached_worktree(repo: Path, path: Path, commit: str) -> Iterator[Path]:
         run_git(added, repo).check()
         yield path
     finally:
-        try:
-            _remove_worktree(repo, path)
-            if path.parent.is_dir() and not any(path.parent.iterdir()):
-                path.parent.rmdir()
-        except (GitError, OSError):
-            logger.warning("couldn't remove a temporary worktree", extra={"path": str(path)})
+        give_up = time.monotonic() + RELEASE_WAIT_S
+        while True:
+            try:
+                _remove_worktree(repo, path)
+                if path.parent.is_dir() and not any(path.parent.iterdir()):
+                    path.parent.rmdir()
+                break
+            except (GitError, OSError):
+                if sys.platform != "win32" or time.monotonic() >= give_up:
+                    extra = {"path": str(path)}
+                    logger.warning("couldn't remove a temporary worktree", extra=extra)
+                    break
+                time.sleep(RETRY_S)

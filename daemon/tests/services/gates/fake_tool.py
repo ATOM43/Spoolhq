@@ -82,7 +82,7 @@ def main() -> int:
         # A child that outlives this process, in its process group; it holds the pipe.
         child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])  # noqa: S603
         Path(sys.argv[2]).write_text(f"{os.getpid()} {child.pid}", encoding="utf-8")
-        return 0
+        return int(sys.argv[3]) if len(sys.argv) > 3 else 0
     if mode == "bind":
         # Like `just start <port>`: serve on the last argument, 8000 when none is given.
         port = int(sys.argv[-1]) if len(sys.argv) > 2 else 8000

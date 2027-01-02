@@ -54,7 +54,7 @@ It runs right after `test` and before the built-in gates, in the worktree, witho
 
 The command gets its own new, empty [data directory](#a-fresh-data-directory-per-run) in `SPOOLHQ_DATA_DIR`; its log ends with a line naming it, and a failed run's excerpt starts with that line.
 
-The command runs in its own process group (POSIX), stopped as a whole on a timeout or cancel, and anything it leaves in its group is killed when it exits, so no server it started outlives the gate ([timeouts](#timeouts)).
+The command runs in its own process group (on Windows a Job Object), stopped as a whole on a timeout or cancel, and anything it leaves there is stopped when it exits, so no server it started outlives the gate ([timeouts](#timeouts)).
 
 Settings in [`project.yaml`](project-yaml.md):
 
@@ -229,7 +229,7 @@ A case that only fails is never withdrawn. A withdrawn case proves nothing: an i
 
 **Immutable to the implementer.** Any change the branch makes under `gates.acceptance_dir` since its merge base with the default branch (a deleted or emptied file, a changed status, a dropped field, a shorter `stdout`, an added file) fails the policy step with "The agent changed its acceptance cases: <file>" and goes back as a retry, like the notes files. The implementer's prompt says where its cases are and that it must make them pass without editing them.
 
-**Running them.** Command cases run in the worktree without a shell. For `http` cases the runner binds a free ephemeral port, starts `gates.acceptance.start` (else `commands.start`) with that port as its last argument, waits up to 60 s for a connection, runs the cases against `http://127.0.0.1:<port>`, then stops everything it started and checks nothing listens on the port any more (a held port fails the gate). It never reads a configured URL and never uses port 8000. Teardown is the runner's own (`services/gates/tree.py`): the app leads a new session on POSIX, and on Windows it starts suspended, joins a Job Object and resumes, so `TerminateJobObject` also stops a child left behind by a parent that already exited, which `taskkill /T` misses.
+**Running them.** Command cases run in the worktree without a shell. For `http` cases the runner binds a free ephemeral port, starts `gates.acceptance.start` (else `commands.start`) with that port as its last argument, waits up to 60 s for a connection, runs the cases against `http://127.0.0.1:<port>`, then stops everything it started and checks nothing listens on the port any more (a held port fails the gate). It never reads a configured URL and never uses port 8000. The app and everything it started are stopped like any other command ([timeouts](#timeouts)).
 
 | Outcome | When |
 | --- | --- |
@@ -360,7 +360,7 @@ The last gate, `bug_proof` ("Bug proof"), runs a bug ticket's tests on the code 
 **What it does:**
 
 1. It takes the files that the branch adds, changes or renames and that match `gates.test_paths`, since the merge base with main, so main merged into the branch never counts. Files of the plan, acceptance cases and lockfiles don't count either.
-2. It makes a temporary detached worktree of the merge base, `<worktrees>/<project>/T000`. That is never a ticket's id, so the clean-up at the next start removes one that a crash left behind.
+2. It makes a temporary detached worktree of the merge base, `<worktrees>/<project>/T000`. That is never a ticket's id, so the clean-up at the next start removes one that a crash left behind. Windows may release a folder a moment after its processes were stopped, so there the removal is tried again for at most 5 seconds.
 3. Git writes the files there as they are in the branch's last commit. A link on the way is replaced, not followed, and a path that leaves the worktree is refused. A changed file that is itself a link is left out, and the reason says so. The old path of a renamed test goes, as in the branch.
 4. `install` and then `test` run there, each [as in any gate](#what-runs): the same sandbox, environment, timeouts, cap, redaction and cancelling. Their logs are `<attempt>/bug_proof/install.log` and `test.log`.
 5. The worktree is removed, whatever happened. Your checkout, the ticket's worktree and the branch aren't touched.
@@ -460,12 +460,12 @@ What can't work in it:
 
 ## Timeouts
 
-`gates.timeouts` in `project.yaml` sets each gate's limit in seconds (each 10–7,200; defaults install 600, lint 300, test 900); the smoke gate's is `gates.smoke.timeout_s` (1–7,200, default 300). When it passes, the whole process tree is stopped:
+`gates.timeouts` in `project.yaml` sets each gate's limit in seconds (each 10–7,200; defaults install 600, lint 300, test 900); the smoke gate's is `gates.smoke.timeout_s` (1–7,200, default 300). When it passes, the whole process tree is stopped (`services/gates/tree.py`):
 
 - **POSIX:** the command starts in its own session (process group); SIGTERM goes to the group, then SIGKILL after 5 s.
-- **Windows:** `taskkill /T /F /PID <pid>`, as an argument list.
+- **Windows:** the command starts suspended, joins a Job Object and resumes, so everything it starts is in the job, and `TerminateJobObject` stops it all at once. Only if the job can't be set up, `taskkill /T /F /PID <pid>` is the fallback, which misses a child whose parent already exited.
 
-On POSIX, anything a command leaves running in its group after it exits is killed too. If something outside the group still holds the output pipe when the time is up, the gate counts as timed out.
+Anything a command leaves running after it exits is stopped the same way, on every system, and the gate keeps the command's exit code. If something outside the group or job still holds the output pipe when the time is up, the gate counts as timed out.
 
 ## Output
 
