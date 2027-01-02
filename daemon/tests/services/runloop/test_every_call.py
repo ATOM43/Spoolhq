@@ -8,6 +8,7 @@ says how its ticket ended.
 import ast
 import inspect
 import sqlite3
+import sys
 import textwrap
 import threading
 from collections.abc import Callable
@@ -248,6 +249,8 @@ ERRORS: dict[str, Callable[[], Exception]] = {
     "sqlite": lambda: sqlite3.OperationalError("database is locked"),
     "plain": lambda: Exception("boom"),
 }
+WHOLE = sys.platform == "linux"
+"""The other systems run one error and one request: the code is the same, git is slow there."""
 
 
 @pytest.fixture(params=[False, True], ids=["attended", "unattended"])
@@ -277,7 +280,7 @@ def where_reached(rig: Rig) -> dict[str, str]:
 
 # The call that logs the worker's own failure fails as well.
 @pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
-@pytest.mark.parametrize("error", ERRORS)
+@pytest.mark.parametrize("error", ERRORS if WHOLE else ["os"])
 def test_nothing_is_stuck_whichever_call_fails(rig: Rig, error: str) -> None:
     def fail() -> None:
         raise ERRORS[error]()
@@ -302,7 +305,7 @@ def test_the_scenarios_reach_every_call(rig: Rig) -> None:
     assert sorted(set(rig.calls) - set(where_reached(rig))) == []
 
 
-@pytest.mark.parametrize("asked", ["cancel", "stop"])
+@pytest.mark.parametrize("asked", ["cancel", "stop"] if WHOLE else ["cancel"])
 def test_a_cancel_or_a_stop_at_any_moment_breaks_nothing(rig: Rig, asked: str) -> None:
     def ask() -> None:
         if (active := rig.loop._active.get("demo")) is not None:

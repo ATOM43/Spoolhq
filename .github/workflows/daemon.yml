@@ -52,7 +52,7 @@ jobs:
           github.event_name == 'workflow_dispatch' && '["macos-latest", "windows-latest"]' ||
           '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45 # Windows took 30 on a slow runner, macOS 15, Linux 6 (2026-12-26)
+    timeout-minutes: 70 # Windows took 44, macOS 35, Linux 9 (2027-01-02)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

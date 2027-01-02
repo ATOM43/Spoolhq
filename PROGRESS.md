@@ -12,10 +12,6 @@ Built: T01–T25, T27–T52, T54–T65, T67–T73, T75, T76, T78–T85, T87, T88
 - **Packaging and tooling**: the `spool` sidecar, tray, installers on `v*` tags with a signed update feed and in-app updates ([docs/packaging.md](docs/packaging.md)); `justfile`, CI per area on Linux for every push and on macOS and Windows every night, ruff, mypy strict, import-linter, ESLint boundaries, 500-line limit, 85% coverage, `check_decisions.py`, `check_plan.py`; `just bench-score` ([docs/benchmarks/README.md](docs/benchmarks/README.md)).
 - **Not built yet**: the tracker section and other project settings in the app (v0.2), a finished feature in `CONTEXT.md` (T144), pictures of an existing app (T147), the kind Clean up of New work (T152–T155, T174), pictures of the pages for the reviewer (T148), small improvements (T149), the dogfood run (T53), release docs (T26).
 
-## T175 · A run never gets stuck
-
-Whatever fails in SpoolHQ, a run now ends with a state, a reason and a free project, and the next run starts without a restart. An unattended run goes on past a ticket that can't start. Conflict markers are looked for before every attempt, whatever its kind. A note may have 20,000 characters everywhere. A test lets every call of the worker fail in turn. Decisions 1081–1090; see [T175](docs/plan/T175-a-run-never-gets-stuck.md).
-
 ## Other systems · What a command leaves behind
 
 A child that a gate command leaves running is now stopped on Windows too, also after a normal exit, so it no longer locks a folder or counts as a timeout. A project whose creation couldn't start can be created again without a restart. Three tests no longer depend on the temporary folder, the symlink setting or git's background work. Decision 1091; see [unticketed work](docs/plan/unticketed.md).
@@ -31,3 +27,7 @@ The transcript keeps its 60% and the details panel its 40%, whatever text arrive
 ## T178 · Bigger tickets, as a setting
 
 A planned ticket may have 2,500 changed lines instead of 800, and `context.max_ticket_lines` sets the limit per project. Hours no longer limit anything: an estimate is a note for people. Small tickets are judged by lines only. The implementer and the reviewer have more turns and time, and a long diff shows the code before the tests. Decision 1094; see [T178](docs/plan/T178-bigger-tickets-as-a-setting.md).
+
+## Other systems · Job threads on Windows, and a shorter set there
+
+Four tests failed on Windows because their stand-in refused every thread, also those that read git's output there. It now refuses only the job's own. Windows and macOS run the two longest tests with one error and one request, Linux with all, and the daemon job may take 70 minutes. Only Windows can confirm it. Decision 1095; see [unticketed work](docs/plan/unticketed.md).

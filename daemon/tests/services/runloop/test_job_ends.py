@@ -1,8 +1,10 @@
 """A job that can't start, or whose end can't be recorded, leaves no run ``running`` (T175)."""
 
+import subprocess
 import threading
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -19,11 +21,35 @@ __all__ = ["world"]
 pytestmark = pytest.mark.integration
 
 
+JOB_THREADS = ("plan-", "draft-", "describe-", "audit-", "check-")
+
+
 def no_thread(patch: pytest.MonkeyPatch) -> None:
-    def refuse(_self: threading.Thread) -> None:
-        raise RuntimeError("can't start new thread")
+    """Refuse the job's own thread. On Windows ``subprocess`` needs threads to read output."""
+    start = threading.Thread.start
+
+    def refuse(thread: threading.Thread) -> None:
+        if thread.name.startswith(JOB_THREADS):
+            raise RuntimeError("can't start new thread")
+        start(thread)
 
     patch.setattr(threading.Thread, "start", refuse)
+
+
+@pytest.fixture(params=["here", "windows"])
+def reading(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A program's output is read as on this system, and with a thread's help as on Windows."""
+    if request.param == "here":
+        return
+    real: Callable[..., Any] = vars(subprocess.Popen)["_communicate"]
+
+    def communicate(*args: Any, **kwargs: Any) -> Any:
+        thread = threading.Thread(target=lambda: None)
+        thread.start()
+        thread.join()
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(subprocess.Popen, "_communicate", communicate)
 
 
 def closed(log: RunLog, reason: str) -> None:
@@ -50,6 +76,7 @@ def starts(world: World) -> dict[str, tuple[Callable[[], object], Callable[[], o
     }
 
 
+@pytest.mark.usefixtures("reading")
 @pytest.mark.parametrize("job", ["plan", "draft", "describe"])
 def test_a_job_without_a_thread_can_be_started_again(
     world: World, monkeypatch: pytest.MonkeyPatch, job: str
@@ -84,6 +111,7 @@ def test_an_end_that_cannot_be_recorded_closes_the_run(
     closed(world.registry.get("demo").run_log, "the end couldn't be recorded: disk full")
 
 
+@pytest.mark.usefixtures("reading")
 def test_an_audit_does_the_same(
     run_project: Path,
     git_repo: Path,

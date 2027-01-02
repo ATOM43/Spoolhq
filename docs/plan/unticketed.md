@@ -486,3 +486,10 @@ A follow-up to [T95](T95-the-automatic-block-resolver.md).
 - **The same fault nearby, fixed:** the lists of failed, interrupted and denied commands, warnings and the lock line in the header, the result panel's reason, notes, denied commands, long tool names, the running gate's command, load errors.
 - **Measured** in headless Chromium with a scratch daemon and the fake runner, its transcripts replaced by long ones: a live run and a past attempt at 1100 × 700, 1440 × 900 and 1920 × 1200, light and dark, rows opened and closed, all three tabs. Resolver changes, failed commands, running gates and a blocked run were put into the daemon's answers on the way to the page. All 180 measurements failed before; none do now. No test in the repository covers the widths, since jsdom has no layout.
 - **Left alone.** A Bash row shows raw JSON when its input is over 2,000 characters: the daemon's `summarize` cuts the JSON there (`SUMMARY_LIMIT` in `claude_stream.py`), so `toolTarget` can't parse it and shows the first 200 characters as they are.
+
+## Job threads on Windows, and a shorter set there (2027-01-02)
+
+- **Result.** "Other systems" runs 53260051570 and 53277438726 were red on Windows only. Both causes are in the tests; no product fault was found.
+- **No run log, 4 on Windows.** `no_thread` in `test_job_ends.py` refused every thread. On Windows `subprocess.communicate` reads a program's output with threads, so git failed before the job started its own. It now refuses only threads with a job's name. The four tests also run with a `_communicate` that starts a thread first; with the old `no_thread` those four fail on Linux too.
+- **The time limit.** The Windows job took 44 minutes, and the nightly one was stopped at 45. Windows and macOS now run 4 cases of the two long tests in `test_every_call.py` instead of 12, and the limit is 70 minutes (decision 1095).
+- Only Windows can confirm the real reading threads and the shorter time.

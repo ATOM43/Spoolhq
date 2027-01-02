@@ -70,6 +70,7 @@ Unit tests never use the network, a real model or the real home folder. Tests th
 - **Test ids:** pytest puts the id in an environment variable, at most 32,767 characters on Windows. Give a parameter with long data its own `ids`. `tests/test_layout.py` checks it.
 - **A worktree's `.git` file:** git for Windows hides it, and Windows refuses to open a hidden file for writing (`PermissionError`). Replace it with `write_git_file` from `tests/conftest.py`.
 - **Processes:** starting one is slow on Windows; most of the suite's time there is git.
+- **The shorter set:** Windows and macOS run `tests/services/runloop/test_every_call.py` with one error (`os`) and one request (`cancel`), Linux with all of them. The parameters choose this, so nothing is skipped.
 
 ### Expected skips
 
