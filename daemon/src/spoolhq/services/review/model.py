@@ -127,6 +127,8 @@ class ReviewInputs:
     ``None``: the prompt doesn't ask for any, and one reported all the same is dropped."""
     off_limits: tuple[str, ...] = ()
     """The files and folders the implementer can never change: no fix may ask for that."""
+    test_paths: tuple[str, ...] = ()
+    """The globs of the project's test files, which a diff that is too long shows last."""
     asked_before: tuple[ProductNote, ...] = ()
     """The product problems that sent earlier attempts back, newest first: what those reviews
     said, never the implementer's account. Their files are never a scope finding."""

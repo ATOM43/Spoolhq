@@ -41,7 +41,7 @@ from spoolhq.services.review.verdict import (
 REVIEWER_TEMPLATE = "reviewer.md.j2"
 BUG_TESTS_MAX = 20
 """The most failing tests of a bug proof that are named."""
-DEFAULT_BUDGET = Budget(max_turns=30, max_usd=None, max_tokens=None, timeout_s=900)
+DEFAULT_BUDGET = Budget(max_turns=60, max_usd=None, max_tokens=None, timeout_s=1_800)
 
 
 def _ignore(_event: AgentEvent) -> None:
@@ -167,7 +167,7 @@ def review(
     if not inputs.done_when:
         raise ValueError(f"ticket {inputs.ticket_id} has no 'Done when' items to review")
     policy = AgentPolicy.read_only_for(inputs.worktree, home)
-    diff, trimmed = trim_diff(inputs.diff)
+    diff, trimmed = trim_diff(inputs.diff, inputs.test_paths)
     results: list[RunResult] = []
     errors: list[list[str]] = []
 

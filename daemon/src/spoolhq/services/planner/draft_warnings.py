@@ -22,9 +22,6 @@ from spoolhq.services.projects import Commands
 from spoolhq.services.scheduler import PlanProblem
 from spoolhq.services.tickets import Ticket
 
-SMALL_TICKET_LINES = 200
-SMALL_TICKET_H = 4
-"""For a plan whose tickets don't all have ``expected_lines``."""
 FEW_TICKETS = 3
 
 
@@ -38,25 +35,20 @@ def _plan(workspace: Path) -> dict[str, Any]:
 
 
 def _small_tickets(
-    drafts: Sequence[Ticket], workspace: Path, setup: str | None
+    drafts: Sequence[Ticket], workspace: Path, setup: str | None, max_ticket_lines: int
 ) -> list[PlanProblem]:
-    """One ``small_tickets`` for a plan of many small tickets; ``setup`` doesn't count."""
+    """One ``small_tickets`` for a plan of many tickets under a quarter of ``max_ticket_lines`` on
+    average; ``setup`` doesn't count. None when a draft has no ``expected_lines``."""
     counted = [ticket for ticket in drafts if ticket.id != setup]
     if len(counted) <= FEW_TICKETS:
         return []
     found = _plan(workspace).get(EXPECTED_LINES)
     sizes = found if isinstance(found, dict) else {}
     lines = [n for ticket in counted if isinstance(n := sizes.get(ticket.id), int)]
-    if len(lines) == len(counted):
-        average = sum(lines) / len(lines)
-        small, size = average < SMALL_TICKET_LINES, f"{average:.0f} changed lines"
-    else:
-        average = sum(ticket.meta.estimate_h for ticket in counted) / len(counted)
-        small, size = average < SMALL_TICKET_H, f"{round(average, 1):g} h"
-    if not small:
+    if len(lines) < len(counted) or sum(lines) / len(lines) >= max_ticket_lines / 4:
         return []
     message = (
-        f"{len(counted)} tickets, {size} on average."
+        f"{len(counted)} tickets, {sum(lines) / len(lines):.0f} changed lines on average."
         " Fewer, larger tickets cost less: each one pays for its own session, checks and review"
     )
     return [PlanProblem("small_tickets", (), message)]
@@ -145,12 +137,16 @@ def _not_understood(drafts: Sequence[Ticket], workspace: Path) -> list[PlanProbl
 
 
 def draft_warnings(
-    tickets: Sequence[Ticket], workspace: Path, setup: str | None, commands: Commands
+    tickets: Sequence[Ticket],
+    workspace: Path,
+    setup: str | None,
+    commands: Commands,
+    max_ticket_lines: int,
 ) -> list[PlanProblem]:
     """``setup`` is the ticket that sets a new stack up."""
     drafts = [ticket for ticket in tickets if ticket.meta.status == "draft"]
     return [
-        *_small_tickets(drafts, workspace, setup),
+        *_small_tickets(drafts, workspace, setup, max_ticket_lines),
         *_unmatched_deletions(drafts, workspace),
         *unrunnable_warnings(drafts, commands),
         *_task_warnings(drafts, workspace),

@@ -1,12 +1,15 @@
 """Fitting a diff into the reviewer's prompt: pure.
 
 Over the cap, every file's header and the list of changed files are kept, and whole
-files follow in diff order while they fit; the reviewer reads the rest with ``Read``.
+files follow while they fit, tests after the others; the reviewer reads the rest with ``Read``.
 """
 
 import re
+from collections.abc import Sequence
 
-DIFF_MAX_CHARS = 150_000
+from spoolhq.core.globs import glob_matches
+
+DIFF_MAX_CHARS = 400_000
 
 _FILE_START_RE = re.compile(r"^diff --git ", re.MULTILINE)
 _HUNK_RE = re.compile(r"^@@", re.MULTILINE)
@@ -33,13 +36,17 @@ def _path(chunk: str) -> str:
     return match[1] if match else chunk.split("\n", 1)[0]
 
 
-def trim_diff(diff: str, limit: int = DIFF_MAX_CHARS) -> tuple[str, bool]:
-    """``diff`` if it fits in ``limit`` characters, else its trimmed form; and whether it was."""
+def trim_diff(
+    diff: str, test_paths: Sequence[str] = (), limit: int = DIFF_MAX_CHARS
+) -> tuple[str, bool]:
+    """``diff`` if it fits in ``limit`` characters, else its trimmed form, with the files that match
+    ``test_paths`` last; and whether it was trimmed."""
     if len(diff) <= limit:
         return diff, False
     preamble, files = _split_files(diff)
     paths = [_path(chunk) for chunk in files]
     listing = f"Changed files ({len(files)}):\n" + "".join(f"- {p}\n" for p in paths) + "\n"
+    files.sort(key=lambda chunk: any(glob_matches(g, _path(chunk)) for g in test_paths))
     headers = [_header(chunk) for chunk in files]
 
     def note(shown: int) -> str:

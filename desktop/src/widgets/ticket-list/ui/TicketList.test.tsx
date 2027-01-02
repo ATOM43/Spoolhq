@@ -703,7 +703,7 @@ describe("Tickets tab", () => {
   it("shows small tickets and unmatched deletions without blocking Approve (T125)", async () => {
     tickets = [ticket("T01", "draft"), ticket("T02", "draft")];
     const small =
-      "14 tickets, 2.7 h on average. Fewer, larger tickets cost less: each one pays for its own session, checks and review";
+      "14 tickets, 120 changed lines on average. Fewer, larger tickets cost less: each one pays for its own session, checks and review";
     plan = {
       ...PLAN,
       state: "draft",
@@ -810,7 +810,7 @@ describe("Tickets tab", () => {
         },
         {
           code: "large_ticket",
-          message: "T02 expects 900 changed lines, more than 800",
+          message: "T02 expects 3,000 changed lines, more than 2,500",
           ticket_ids: ["T02"],
         },
       ],

@@ -129,7 +129,11 @@ def plan_overview(project: str, *, projects_dir: Path, planning: bool = False) -
             *(ui_spec_warning(settings, workspace) if drafts and with_ui else ()),
             *ui.warnings,
             *draft_warnings(
-                listing.tickets, workspace, waiting.setup if waiting else None, settings.commands
+                listing.tickets,
+                workspace,
+                waiting.setup if waiting else None,
+                settings.commands,
+                settings.context.max_ticket_lines,
             ),
         ),
         stack=waiting.stack if waiting else None,

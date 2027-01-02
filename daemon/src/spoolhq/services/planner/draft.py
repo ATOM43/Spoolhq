@@ -28,7 +28,6 @@ from spoolhq.services.agents.runner import RawCallback
 from spoolhq.services.planner.asking import Unreadable, ask, read_block
 from spoolhq.services.planner.commands import declared_commands, unrunnable_items
 from spoolhq.services.planner.model import (
-    MAX_ESTIMATE_H,
     MIN_ESTIMATE_H,
     PlannerError,
     clean_title,
@@ -57,6 +56,7 @@ from spoolhq.services.tickets import (
 
 REQUEST_MAX = 2_000
 MAX_DRAFTS = 3
+MAX_DRAFT_H = 8
 UNREADABLE = "The planner's answer couldn't be read"
 
 _STRINGS = TypeAdapter(list[str])
@@ -183,8 +183,8 @@ def check_drafts(
         if not values["title"] and not any(p.field == "title" for p in problems):
             problems.append(TicketProblem("schema", "title: must not be empty", "title"))
         estimate = values["estimate_h"]
-        if estimate > MAX_ESTIMATE_H:
-            message = f"{estimate:g} h is over {MAX_ESTIMATE_H} h: split the work"
+        if estimate > MAX_DRAFT_H:
+            message = f"{estimate:g} h is over {MAX_DRAFT_H} h: split the work"
             problems.append(TicketProblem("estimate_too_high", message, "estimate_h"))
         elif estimate < MIN_ESTIMATE_H and not any(p.field == "estimate_h" for p in problems):
             message = f"estimate_h: must be at least {MIN_ESTIMATE_H}"

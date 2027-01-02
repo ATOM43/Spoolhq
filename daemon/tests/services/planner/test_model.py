@@ -50,13 +50,14 @@ def test_text_fields_are_cleaned_to_one_line() -> None:
 @pytest.mark.parametrize(
     ("changes", "location", "message"),
     [
-        ({"estimate_h": 8.5}, "estimate_h", "less than or equal to 8"),
-        ({"estimate_h": 0.4}, "estimate_h", "greater than or equal to 0.5"),
         ({"scope": []}, "scope", "at least 1 item"),
         ({"done_when": []}, "done_when", "at least 1 item"),
         ({"title": "\x07 \n"}, "title", "must not be empty"),
         ({"id": "T1"}, "id", "must be T followed by 2 or 3 digits"),
         ({"estimate_h": "2"}, "estimate_h", "valid number"),
+        ({"estimate_h": "many"}, "estimate_h", "valid number"),
+        ({"estimate_h": None}, "estimate_h", "valid number"),
+        ({"estimate_h": float("nan")}, "estimate_h", "finite number"),
         ({"extra": 1}, "extra", "Extra inputs are not permitted"),
     ],
 )
@@ -68,8 +69,10 @@ def test_invalid_tickets_are_refused(changes: dict[str, Any], location: str, mes
     assert message in error["msg"]
 
 
-def test_the_smallest_and_the_largest_estimate_are_accepted() -> None:
-    assert [parse(estimate_h=hours).estimate_h for hours in (0.5, 8)] == [0.5, 8]
+def test_an_estimate_outside_the_range_becomes_the_nearest_one() -> None:
+    given = (-1, 0, 0.1, 0.5, 24, 40, 40.5, 60)
+    stored = [0.5, 0.5, 0.5, 0.5, 24, 40, 40, 40]
+    assert [parse(estimate_h=hours).estimate_h for hours in given] == stored
 
 
 def test_a_blank_done_when_item_is_refused() -> None:

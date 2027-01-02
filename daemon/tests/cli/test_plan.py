@@ -376,14 +376,13 @@ def test_show_lists_the_drafts_and_the_problems(
     assert lines[0].split() == ["ID", "ESTIMATE", "DEPENDS", "ON", "TITLE"]
     assert lines[7].split()[:5] == ["T07", "3h", "T04,", "T05,", "T06"]
     assert "18 drafts, 39.5h" in lines
-    assert lines[-3:-1] == ["problems:", "  none"]
-    assert lines[-1].startswith("note: 18 tickets, 2.2 h on average. Fewer, larger tickets")
+    assert lines[-2:] == ["problems:", "  none"]
 
     write(plan_project / "tickets", "T19", "T99", status="draft")
     shown = runner.invoke(app, ["plan", "show", "demo"]).stdout
     assert "  T19 depends on T99, which does not exist" in shown
     # T19 is written in the old format: its items are read as diff, said once.
-    [note, _size] = [line for line in shown.splitlines() if line.startswith("note: ")]
+    [note] = [line for line in shown.splitlines() if line.startswith("note: ")]
     assert note.startswith("note: T19: some 'Done when' items say nothing about how")
 
 
@@ -557,8 +556,7 @@ def test_a_plan_with_a_ui_shows_its_screens(
     lines = runner.invoke(app, ["plan", "show", "demo"]).stdout.splitlines()
     assert lines[0].split() == ["ID", "ESTIMATE", "DEPENDS", "ON", "SCREENS", "TITLE"]
     assert "app shell, home  Repository and tooling" in lines[1]
-    assert lines[-3:-1] == ["problems:", "  none"]
-    assert lines[-1].startswith("note: 18 tickets, 2.2 h on average. Fewer, larger tickets")
+    assert lines[-2:] == ["problems:", "  none"]
 
     ui, spec = ui_project / "UI.md", (ui_project / "UI.md").read_text("utf-8")
     ui.write_text(ui.read_text("utf-8").replace("Screen: home", "Screen: parts"), "utf-8")

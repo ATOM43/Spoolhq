@@ -58,6 +58,7 @@ from spoolhq.services.projects.folders import (
 )
 from spoolhq.services.projects.model import (
     DEFAULT_PROTECTED_PATHS,
+    DEFAULT_TICKET_LINES,
     LOCKFILES,
     MANIFESTS,
     NO_TEST_COMMAND,
@@ -111,6 +112,7 @@ __all__ = [
     "Budget",
     "Commands",
     "ContextSettings",
+    "DEFAULT_TICKET_LINES",
     "NotesSettings",
     "GitSettings",
     "InitResult",

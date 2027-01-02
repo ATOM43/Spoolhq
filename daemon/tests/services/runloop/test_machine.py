@@ -320,6 +320,7 @@ def test_the_usd_budget_left_reaches_the_implementer(
     run_once(make_loop(Spy(FakeRunner([transcripts.implement()]), lambda policy: None))[0])
 
     assert [budget.max_usd for budget in budgets] == [Decimal("0.5000")]
+    assert [(budget.max_turns, budget.timeout_s) for budget in budgets] == [(250, 5400)]
 
 
 def test_budget_counts_cache_reads_at_a_tenth(

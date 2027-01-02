@@ -925,14 +925,20 @@ describe("editing", () => {
     expect(await drawer.findByText("3.5 h")).toBeVisible();
   });
 
-  it("refuses an estimate off the half-hour steps", async () => {
+  it("takes an estimate of 0.5 to 40 hours", async () => {
     const { form } = await edit("T02");
     const estimate = form.getByRole("spinbutton", { name: "Estimate (h)" });
-    await userEvent.clear(estimate);
-    await userEvent.type(estimate, "9");
-    expect(
-      form.getByText("Between 0.5 and 8 h, in steps of 0.5"),
-    ).toBeVisible();
+    const message = "Between 0.5 and 40 h, in steps of 0.5";
+    for (const hours of ["24", "40"]) {
+      await userEvent.clear(estimate);
+      await userEvent.type(estimate, hours);
+      expect(form.queryByText(message)).not.toBeInTheDocument();
+    }
+    for (const hours of ["0", "40.5"]) {
+      await userEvent.clear(estimate);
+      await userEvent.type(estimate, hours);
+      expect(form.getByText(message)).toBeVisible();
+    }
     expect(
       form.getByRole("button", { name: "Save" }),
     ).toHaveAccessibleDescription("Fix the fields marked in red first");

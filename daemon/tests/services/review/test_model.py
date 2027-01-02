@@ -33,6 +33,7 @@ def test_inputs_have_no_field_for_the_implementers_own_account() -> None:
         "bug_proof",
         "off_limits",
         "asked_before",
+        "test_paths",
     }
     # The one exception (T146): why a bug has no test may stand only in the run note.
     proof = {field.name for field in dataclasses.fields(BugProofView)}

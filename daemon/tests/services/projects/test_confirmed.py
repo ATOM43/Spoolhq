@@ -128,7 +128,7 @@ def test_a_comment_the_order_a_default_and_other_settings_dont_ask(
     workspace: Path, git_repo: Path, projects_dir: Path
 ) -> None:
     reordered = dict(reversed(SHARED.items()))
-    reordered |= {"context": {"progress_entries": 3}, "notes": {"decision_areas": ["api"]}}
+    reordered |= {"context": {"max_ticket_lines": 800}, "notes": {"decision_areas": ["api"]}}
     reordered["gates"] = {**SHARED["gates"], "coverage_report": None}
     text = "# Ours.\n" + json.dumps(reordered)
     commit_plan(git_repo, {"project.yaml": text, "CONTEXT.md": "# More\n"})

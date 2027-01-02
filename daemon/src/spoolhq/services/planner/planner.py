@@ -185,7 +185,9 @@ def generate_plan(
     used += len(ui_spec_block(ui_spec, ui_work)["text"] or "") if ui_spec else 0
     evidence_chars = max(0, min(context.evidence_chars, context.max_chars - used))
     shown = sample_data(settings, spec).files if evidence_chars else {}
-    task = Task(spec, split_task(spec), shown, first=EXPECTED if bug else "")
+    task = Task(
+        spec, split_task(spec), shown, context.max_ticket_lines, first=EXPECTED if bug else ""
+    )
     limit = settings.agents.budget_per_ticket
     results: list[RunResult] = []
     errors: list[str] = []
@@ -311,6 +313,7 @@ def generate_plan(
                 screens=screens.screens if screens else (),
                 has_images=bool(policy.images),
                 image_notes=image_notes,
+                max_ticket_lines=context.max_ticket_lines,
             )
             result = runner.run(
                 prompt,

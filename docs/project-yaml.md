@@ -57,6 +57,7 @@ context:
   sample_data_dir: Inputs                     # optional: the repo folder of sample data
   ui_spec: true                               # optional: false = no design run before the planner
   ui_references_dir: docs/ui/references       # optional: the repo folder of UI screenshots
+  max_ticket_lines: 2500                      # optional: the most changed lines of a planned ticket
 notes:
   decision_areas: [general, api, data, ui, infra, testing]   # optional
 gates:
@@ -131,6 +132,7 @@ run:
 | `context.sample_data_dir` | no | none | A repo-relative folder without `..`: the project's sample data, which the planner inventories. Set from a template's `sample_data`. Without it, the data folders that the spec names are used ([planner](planner.md#the-sample-data)). |
 | `context.ui_spec` | no | `true` | `false` skips the [design run](planner.md#the-design-run) that writes the UI spec before the planner, for a project that never has a UI. Tickets then get [no UI spec](ui-spec.md#what-a-ticket-gets) either. |
 | `context.ui_references_dir` | no | `docs/ui/references` | A repo-relative folder without `..`: the screenshots (PNG or JPEG, at most 20, subfolders included) the design run sees. A missing folder means no images. |
+| `context.max_ticket_lines` | no | `2500` | Whole number from 200 to 5,000: the most changed lines a planned ticket should have, without tests, lockfiles and generated files. The planner is told it and [asked once](planner.md#warnings-about-size-deletions-and-commands) about a ticket above it. It is no limit for the finished change: `merge_policy.max_diff_lines` says when a person is asked. |
 | `notes.decision_areas` | no | `[general, api, data, ui, infra, testing]` | 1 to 30 unique names, each 1–40 lowercase letters, digits or hyphens, starting with a letter or digit. The implementer picks one per decision; each area is a file `docs/decisions/<area>.md`, or `docs/spoolhq/decisions/<area>.md` in a repo with its own notes ([notes files](integration.md#notes-files)). |
 | `gates.smoke.enabled` | no | `true` | `false` records the smoke gate as `skipped` without running it. |
 | `gates.smoke.timeout_s` | no | `300` | Whole number of seconds from 1 to 7,200; past it the smoke gate fails. |

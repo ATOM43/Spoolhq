@@ -66,8 +66,8 @@ export function checkDraft(draft: Draft): Problems {
   if (draft.title.trim() === "") {
     errors.title = "Give the ticket a title";
   }
-  if (!(hours >= 0.5 && hours <= 8 && Number.isInteger(hours * 2))) {
-    errors.estimate = "Between 0.5 and 8 h, in steps of 0.5";
+  if (!(hours >= 0.5 && hours <= 40 && Number.isInteger(hours * 2))) {
+    errors.estimate = "Between 0.5 and 40 h, in steps of 0.5";
   }
   if (draft.inputs.length > INPUTS_MAX) {
     errors.inputs = `At most ${String(INPUTS_MAX)} paths: name a folder instead`;

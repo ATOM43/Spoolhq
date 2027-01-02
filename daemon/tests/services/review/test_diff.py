@@ -16,11 +16,31 @@ def test_small_diff_is_unchanged() -> None:
     assert trim_diff(diff) == (diff, False)
 
 
+def test_a_diff_of_399_000_characters_is_unchanged() -> None:
+    diff = file_diff("tests/test_a.py", 1)
+    diff += "+" + "x" * (399_000 - len(diff) - 2) + "\n"
+    assert len(diff) == 399_000
+    assert trim_diff(diff, ["**/tests/**"]) == (diff, False)
+
+
+def test_a_long_diff_shows_the_tests_last() -> None:
+    tests = ["a/tests/test_one.py", "a/tests/test_two.py"]
+    code = ["b/one.py", "b/two.py"]
+    chunks = {name: file_diff(name, 100) for name in (*tests, *code)}
+    limit = sum(len(chunks[name]) for name in (*code, tests[0])) + 600
+    text, trimmed = trim_diff("".join(chunks.values()), ["**/tests/**"], limit)
+    assert trimmed and len(text) <= limit
+    assert [name for name in chunks if chunks[name] in text] == [tests[0], *code]
+    order = [text.index(f"diff --git a/{name} ") for name in (*code, *tests)]
+    assert order == sorted(order)  # each group in the order of the diff
+    assert "Changed files (4):\n" + "".join(f"- {name}\n" for name in chunks) in text
+
+
 def test_large_diff_keeps_every_header_and_whole_files() -> None:
     names = [f"src/module_{i:02}.py" for i in range(12)]
-    files = [file_diff(name, 1500) for name in names]
+    files = [file_diff(name, 1700) for name in names]
     diff = "".join(files)
-    assert len(diff) > 380_000  # about 400,000 characters over 12 files
+    assert len(diff) > DIFF_MAX_CHARS
 
     text, trimmed = trim_diff(diff)
 

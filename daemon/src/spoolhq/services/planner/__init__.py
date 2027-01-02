@@ -61,7 +61,6 @@ from spoolhq.services.planner.features import (
     list_features,
 )
 from spoolhq.services.planner.model import (
-    MAX_ESTIMATE_H,
     MIN_ESTIMATE_H,
     TITLE_MAX,
     InvalidPlan,
@@ -197,7 +196,6 @@ __all__ = [
     "draft_warnings",
     "parse_drafts",
     "render_draft_prompt",
-    "MAX_ESTIMATE_H",
     "MIN_ESTIMATE_H",
     "PLANNER_MAX_TURNS",
     "PLANNER_TEMPLATE",

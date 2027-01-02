@@ -81,6 +81,7 @@ def test_valid_project_loads(projects_dir: Path, git_repo: Path) -> None:
     assert project.git.remote is None
     assert project.context.max_chars == 120_000
     assert (project.context.progress_entries, project.context.decisions_lines) == (3, 20)
+    assert project.context.max_ticket_lines == 2500
     assert project.gates.timeouts.model_dump() == {"install": 600, "lint": 300, "test": 900}
     assert project.run.integration == "local"
 
@@ -275,6 +276,13 @@ def test_missing_required_field_is_named(projects_dir: Path, git_repo: Path, fie
         ("context.max_chars", 2_000_001, "must be at most 2000000"),
         ("context.progress_entries", 0, "must be at least 1"),
         ("context.decisions_lines", 10_001, "must be at most 10000"),
+        ("context.max_ticket_lines", 199, "must be at least 200"),
+        ("context.max_ticket_lines", 5001, "must be at most 5000"),
+        (
+            "context.max_ticket_lines",
+            12.5,
+            "input should be a valid integer, got a number with a fractional part",
+        ),
         ("gates.timeouts.test", 5, "must be at least 10"),
         ("gates.timeouts.install", 7_201, "must be at most 7200"),
         ("commands.test", "just test && rm -rf /", SHELL_SYNTAX),

@@ -199,7 +199,7 @@ Invalid means no block, unparseable JSON, a schema error or a wrong set of indic
 
 ## Run outcomes
 
-Only a `completed` run gives a verdict. `usage_limited` (with `reset_at`), `timed_out`, `cancelled`, `error` (including a policy violation), `max_turns` and `budget_exhausted` come back as `run_outcome` with `verdict=None`, for T13 to decide. The default budget is `max_turns=30`, `timeout_s=900`, no token or USD limit; a caller can pass its own `Budget`.
+Only a `completed` run gives a verdict. `usage_limited` (with `reset_at`), `timed_out`, `cancelled`, `error` (including a policy violation), `max_turns` and `budget_exhausted` come back as `run_outcome` with `verdict=None`, for T13 to decide. The default budget is `max_turns=60`, `timeout_s=1800`, no token or USD limit; a caller can pass its own `Budget`.
 
 `ReviewResult` has `run_outcome`, `verdict`, `rule`, `items` (`index`, `item`, `result`, `reason`, `source`, `evidence`, `downgraded`, `said`: the reviewer's own result when code downgraded it), `scope_findings`, `product_problems`, `ignored`, `summary` (SpoolHQ's own text when there is no usable review), `attempts`, `invalid_errors`, `diff_trimmed`, `input_tokens`, `output_tokens`, `cost_micro_usd` and `reset_at`. The items that are not `met` and the scope findings go into the retry prompt's `review_notes`, the product problems sent back into its `product_problems`.
 
@@ -209,7 +209,7 @@ The diff is agent-written and the ticket user-written. Each sits in its own tag 
 
 ## Diff size
 
-The diff is capped at 150,000 characters. Over that, the prompt keeps the list of changed files and every file's header (the lines before its first hunk), includes whole files in diff order while they fit, and ends with:
+The diff is capped at 400,000 characters. Over that, the prompt keeps the list of changed files and every file's header (the lines before its first hunk) and includes whole files while they fit: first those that aren't tests, then those that match `gates.test_paths`, each group in the order of the diff. It ends with:
 
 ```text
 [diff trimmed: 4 of 12 files shown in full; read the others with the Read tool]

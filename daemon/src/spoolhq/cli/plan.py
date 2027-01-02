@@ -213,7 +213,11 @@ def _problem_lines(project: str, listing: TicketListing) -> list[str]:
         *unvalidated_warning(listing.tickets),
         *ui.warnings,
         *draft_warnings(
-            listing.tickets, workspace, waiting.setup if waiting else None, loaded.commands
+            listing.tickets,
+            workspace,
+            waiting.setup if waiting else None,
+            loaded.commands,
+            loaded.context.max_ticket_lines,
         ),
     )
     notes = [f"note: {warning.message}" for warning in warnings]

@@ -172,6 +172,7 @@ def review_command(
         feature=brief_text(open_plan(project, projects_dir=projects_dir), ticket.meta.feature),
         ui=ui,
         markers=page_markers(project_settings, ticket),
+        test_paths=tuple(project_settings.gates.test_paths),
         off_limits=off_limits(CommitFiles(folder, start_sha), project_settings, home),
         product=product_view(
             project_settings,

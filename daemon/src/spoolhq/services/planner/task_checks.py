@@ -17,9 +17,6 @@ from spoolhq.services.planner.task_parts import Part, check_coverage
 from spoolhq.services.planner.understood import check_understood
 from spoolhq.services.tickets import Ticket
 
-LARGE_TICKET = 800
-"""The most changed lines, without tests, that aren't asked about."""
-
 HINTS = {
     "uncovered_part": (
         "give each part one coverage entry, with the numbers of the items that prove it, or no"
@@ -49,6 +46,8 @@ class Task:
     parts: tuple[Part, ...]
     files: Mapping[str, DataFile]
     """The sample data the planner was shown."""
+    max_ticket_lines: int
+    """The most changed lines, without tests, that aren't asked about."""
     first: str = ""
     """The heading whose parts the first item of a ticket has to cover."""
 
@@ -80,11 +79,10 @@ def check_task(
         if data := lacks_data_value(ticket, own, task.files, task.spec):
             message = f"{ticket.id} reads {data}, but no item has a number from there"
             notes.append(PlanNote("no_data_value", ticket.id, f"{message} that the task lacks"))
-        if (ticket.expected_lines or 0) > LARGE_TICKET:
+        if (ticket.expected_lines or 0) > task.max_ticket_lines:
             message = f"{ticket.id} expects {ticket.expected_lines:,} changed lines"
-            notes.append(
-                PlanNote("large_ticket", ticket.id, f"{message}, more than {LARGE_TICKET}")
-            )
+            message += f", more than {task.max_ticket_lines:,}"
+            notes.append(PlanNote("large_ticket", ticket.id, message))
     uncovered, not_built = check_coverage(
         output.coverage, task.parts, items, test_item, first=task.first
     )

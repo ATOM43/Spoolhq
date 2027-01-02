@@ -28,6 +28,7 @@ from spoolhq.services.planner.store import Existing
 from spoolhq.services.planner.task_parts import SHOWN, Part, shorten
 from spoolhq.services.planner.ui_present import UiWork
 from spoolhq.services.planner.validate import next_id
+from spoolhq.services.projects import DEFAULT_TICKET_LINES
 from spoolhq.services.scheduler import UiScreens
 from spoolhq.services.tickets import Ticket
 from spoolhq.services.uispec import Screen, UiSpec, parse_ui_spec, screen_file, shared_text
@@ -198,6 +199,7 @@ def render_planner_prompt(
     screens: Sequence[Screen] = (),
     has_images: bool = False,
     image_notes: Sequence[Mapping[str, str]] = (),
+    max_ticket_lines: int = DEFAULT_TICKET_LINES,
 ) -> str:
     """The planner's prompt; ``override_dir`` is the workspace's ``prompts/`` folder.
     ``gates`` are the project's declared gates (``checks.declared_gates``),
@@ -217,7 +219,7 @@ def render_planner_prompt(
     ``product`` (untrusted): ``CONTEXT.md`` as background, when ``spec`` is a brief.
     ``bug``: the brief is a report. ``screens`` (untrusted) are the approved ones, which its
     tickets may name; ``has_images``: its run gets the report's screenshots, of which the user
-    says what is in ``image_notes``."""
+    says what is in ``image_notes``. ``max_ticket_lines``: ``context.max_ticket_lines``."""
     variables: dict[str, Any] = {
         "spec": escape_closing_tag(spec, "spec"),
         "product": escape_closing_tag(product, "product") if product else None,
@@ -227,6 +229,7 @@ def render_planner_prompt(
         ),
         "has_images": has_images,
         "image_notes": _json_lines(image_notes, "image_notes"),
+        "max_ticket_lines": max_ticket_lines,
         "template": (
             escape_closing_tag(template_description, "template") if template_description else None
         ),

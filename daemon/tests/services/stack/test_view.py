@@ -242,7 +242,7 @@ def test_what_is_left_after_the_retry_is_a_warning(
     plan: Plan, stack: PlannedStack, projects_dir: Path, tmp_path: Path, second: str
 ) -> None:
     wrong = answer(tmp_path / "wrong.jsonl", WRONG)
-    invalid = answer(tmp_path / "invalid.jsonl", estimate_h=9)
+    invalid = answer(tmp_path / "invalid.jsonl", estimate_h="many")
     empty = tmp_path / "empty.jsonl"
     empty.write_text("", encoding="utf-8")
     result = plan(FakeRunner([wrong, {"same": wrong, "invalid": invalid, "fails": empty}[second]]))

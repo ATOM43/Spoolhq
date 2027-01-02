@@ -314,7 +314,9 @@ def resolver_prompt(
             }
             for found in _only_problems_open(ctx, attempt)
         ],
-        "diff": esc(trim_diff(reviewed_change(ctx, notes=False)[0])[0], "diff"),
+        "diff": esc(
+            trim_diff(reviewed_change(ctx, notes=False)[0], ctx.project.gates.test_paths)[0], "diff"
+        ),
     }
     prompts = ctx.workspace / "prompts"
     return render_template(RESOLVER_TEMPLATE, variables, override_dir=prompts)[0]

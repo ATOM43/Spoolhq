@@ -197,8 +197,12 @@ class GitSettings(_Strict):
     remote: Annotated[str, AfterValidator(check_github_url)] | None = None
 
 
+DEFAULT_TICKET_LINES = 2_500
+
+
 class ContextSettings(_Strict):
-    """The implementer prompt's size budget, history depth and code map (docs/context.md)."""
+    """The implementer prompt's size budget, history depth and code map (docs/context.md), and the
+    size of a planned ticket."""
 
     max_chars: int = Field(default=120_000, ge=20_000, le=2_000_000)
     progress_entries: int = Field(default=3, ge=1, le=1_000)
@@ -219,6 +223,9 @@ class ContextSettings(_Strict):
     project that never has a UI (see docs/planner.md)."""
     ui_references_dir: PathPattern = "docs/ui/references"
     """The repo folder with the screenshots the design run sees; it may be missing."""
+    max_ticket_lines: int = Field(default=DEFAULT_TICKET_LINES, ge=200, le=5_000)
+    """The most changed lines a planned ticket should have, without tests, lockfiles and
+    generated files (see docs/planner.md)."""
 
 
 DecisionArea = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")]

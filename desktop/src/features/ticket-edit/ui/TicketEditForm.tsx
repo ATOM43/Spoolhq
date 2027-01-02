@@ -263,7 +263,7 @@ export function TicketEditForm({
               id={`${id}-estimate`}
               type="number"
               min={0.5}
-              max={8}
+              max={40}
               step={0.5}
               className="w-28"
               value={draft.estimate}

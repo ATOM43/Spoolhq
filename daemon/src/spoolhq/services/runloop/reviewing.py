@@ -129,5 +129,6 @@ def review_inputs(ctx: RunContext, gate_run: GateRun) -> ReviewInputs:
             code_map=code_map(ctx),
         ),
         off_limits=off_limits(CommitFiles(ctx.worktree.path, base), ctx.project, ctx.notes_home),
+        test_paths=tuple(ctx.project.gates.test_paths),
         asked_before=asked_before(ctx.run_log, ctx.ticket_id),
     )

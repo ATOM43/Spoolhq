@@ -57,7 +57,7 @@ Unknown keys are errors, so a typo never silently falls back to a default. Value
 | `phase` | yes | | Whole number, 0 or more. |
 | `depends_on` | no | `[]` | List of ticket ids. No duplicates, and a ticket cannot depend on itself. |
 | `status` | yes | | One of `draft`, `ready`, `running`, `awaiting_approval`, `blocked`, `done`. The planner writes `draft`. |
-| `estimate_h` | yes | | Hours: a number above 0 and at most 40. The planner gives 0.5 to 8. |
+| `estimate_h` | yes | | Hours: a number above 0 and at most 40. A note for people: it limits nothing. The planner's number is kept between 0.5 and 40. |
 | `review_required` | no | `false` | `true` or `false`. |
 | `tracker_ref` | no | `null` | The ticket's id in an external tracker, or `null`. |
 | `allow_deletions` | no | `[]` | Test files the ticket may delete, as path globs (see [below](#allow_deletions)). Written only when not empty. |

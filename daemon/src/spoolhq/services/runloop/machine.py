@@ -92,7 +92,8 @@ from spoolhq.services.runs import (
     write_artifact,
 )
 
-IMPLEMENTER_MAX_TURNS = 100
+IMPLEMENTER_MAX_TURNS = 250
+IMPLEMENTER_TIMEOUT_S = 5_400
 __all__ = ["drive", "next_kind", "retries_used"]
 PROMPTS_DIR = "prompts"
 # Where the next attempt continues after the last finished one (see next_kind).
@@ -156,7 +157,12 @@ def implement(ctx: RunContext, attempt: Attempt) -> tuple[RunResult, str]:
         result = ctx.agents.implementer.run(
             prompt,
             policy.with_tools(Path(tmp), ctx.sandbox.tool_homes),
-            Budget(max_turns=IMPLEMENTER_MAX_TURNS, max_usd=usd_left, max_tokens=left),
+            Budget(
+                max_turns=IMPLEMENTER_MAX_TURNS,
+                max_usd=usd_left,
+                max_tokens=left,
+                timeout_s=IMPLEMENTER_TIMEOUT_S,
+            ),
             on_event=Recorder(ctx.run_log, attempt),
             on_raw=on_raw,
             cancel=ctx.flags.cancel,

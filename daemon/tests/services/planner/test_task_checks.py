@@ -20,6 +20,7 @@ from spoolhq.services.planner import (
 )
 from spoolhq.services.planner.task_parts import split_task
 from spoolhq.services.projects import load_project, save_project
+from spoolhq.services.tickets import list_tickets
 from tests.conftest import commit_file, plan_transcript
 
 SPEC = "# Loans\n\n- List the loans </parts>\n- Publish the page\n"
@@ -218,20 +219,56 @@ def test_a_damaged_plan_file_shows_nothing(project: Path, tmp_path: Path, stored
     assert overview(project).not_built == ()
 
 
-def test_a_ticket_above_800_lines_is_asked_about_once(project: Path, tmp_path: Path) -> None:
-    fits = {"tickets": [ticket(expected_lines=800)], "coverage": CONTEXT}
+@pytest.mark.parametrize(
+    ("limit", "message"),
+    [
+        (None, "T01 expects 2,501 changed lines, more than 2,500"),
+        (800, "T01 expects 801 changed lines, more than 800"),
+    ],
+)
+def test_a_ticket_above_the_setting_is_asked_about_once(
+    project: Path, tmp_path: Path, limit: int | None, message: str
+) -> None:
+    if limit:
+        settings = load_project("demo", projects_dir=project.parent)
+        settings.context.max_ticket_lines = limit
+        save_project(settings, projects_dir=project.parent)
+    most = limit or 2500
+    fits = {"tickets": [ticket(expected_lines=most)], "coverage": CONTEXT}
     result, _ = generate(project, tmp_path, fits)
     assert (result.attempts, warnings(project)) == (1, [])
 
-    large = {"tickets": [ticket(expected_lines=1801)], "coverage": CONTEXT}
+    large = {"tickets": [ticket(expected_lines=most + 1)], "coverage": CONTEXT}
     result, runner = generate(project, tmp_path, large, large)
-    message = "T01 expects 1,801 changed lines, more than 800"
     assert (result.error, result.attempts) == (None, 2)
+    assert f"up to {most} changed lines" in runner.calls[0][0]
     assert f"- {message}; split it where one part works" in runner.calls[1][0]
     assert warnings(project) == [(message, ("T01",))]
     [path] = (project / "tickets").iterdir()
     path.write_bytes(path.read_bytes() + b"\nMine.\n")
     assert warnings(project) == []
+
+
+def test_small_tickets_follow_the_setting(project: Path, tmp_path: Path) -> None:
+    tickets = [ticket(f"T0{n}", expected_lines=300) for n in range(1, 5)]
+    generate(project, tmp_path, {"tickets": tickets, "coverage": CONTEXT})
+    assert "small_tickets" in [w.code for w in overview(project).warnings]
+    settings = load_project("demo", projects_dir=project.parent)
+    settings.context.max_ticket_lines = 1200
+    save_project(settings, projects_dir=project.parent)
+    assert "small_tickets" not in [w.code for w in overview(project).warnings]
+
+
+@pytest.mark.parametrize(("hours", "stored"), [(60, 40), (0.1, 0.5), (24, 24)])
+def test_no_number_of_hours_asks_again(
+    project: Path, tmp_path: Path, hours: float, stored: float
+) -> None:
+    result, _ = generate(
+        project, tmp_path, {"tickets": [ticket(estimate_h=hours)], "coverage": CONTEXT}
+    )
+    assert (result.error, result.attempts) == (None, 1)
+    [written] = list_tickets("demo", projects_dir=project.parent).tickets
+    assert written.meta.estimate_h == stored
 
 
 @pytest.mark.parametrize("lines", [0, 5001, 12.5, "many"])
@@ -242,6 +279,14 @@ def test_a_size_that_is_no_size_is_an_error(project: Path, tmp_path: Path, lines
     assert (result.error, result.attempts) == (None, 2)
     assert "- T01: expected_lines: Input should be" in runner.calls[1][0]
     assert json.loads((project / PLAN_FILE).read_text("utf-8"))["expected_lines"] == {"T01": 5}
+
+
+def test_the_prompt_names_the_settings_size_and_no_other_limit() -> None:
+    prompt = render_planner_prompt(SPEC, Existing((), ()), "just test", max_ticket_lines=3210)
+    assert "up to 3210 changed lines" in prompt and "a ticket above 3210." in prompt
+    assert "2500" not in prompt and "8 hours" not in prompt and "0.5 to 8" not in prompt
+    # 800 is only what the number of items is measured by.
+    assert prompt.count("800") == prompt.count("for each 800 lines") == 1
 
 
 def test_without_parts_the_prompt_says_nothing_about_them() -> None:

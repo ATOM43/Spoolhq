@@ -191,10 +191,14 @@ def test_the_prompt_asks_for_no_verdict(inputs: ReviewInputs, home: Path) -> Non
 
 def test_large_diff_is_trimmed(inputs: ReviewInputs, home: Path) -> None:
     diff = "".join(
-        f"diff --git a/f{i}.py b/f{i}.py\n@@ -0,0 +1 @@\n" + "+x\n" * 20_000 for i in range(5)
+        f"diff --git a/f{i}.py b/f{i}.py\n@@ -0,0 +1 @@\n" + "+x\n" * 40_000 for i in range(5)
     )
-    result = run(dataclasses.replace(inputs, diff=diff), FakeRunner([CHANGES]), home)
-    assert result.diff_trimmed
+    fake = FakeRunner([CHANGES])
+    inputs = dataclasses.replace(inputs, diff=diff, test_paths=("f0.py", "f1.py", "f2.py"))
+    assert run(inputs, fake, home).diff_trimmed
+    shown = fake.calls[0][0].split("<diff>")[-1]
+    assert shown.index("diff --git a/f3.py") < shown.index("diff --git a/f4.py")
+    assert shown.index("diff --git a/f4.py") < shown.index("diff --git a/f0.py")
 
 
 def test_usage_limited_is_passed_through(inputs: ReviewInputs, home: Path) -> None:
@@ -274,7 +278,7 @@ def test_budget_defaults_and_overrides(inputs: ReviewInputs, home: Path) -> None
     run(inputs, Recorder(Outcome.TIMED_OUT), home)
     custom = Budget(max_turns=5, max_usd=None, max_tokens=100)
     run(inputs, Recorder(Outcome.TIMED_OUT), home, budget=custom)
-    assert seen[0] == Budget(max_turns=30, max_usd=None, max_tokens=None, timeout_s=900)
+    assert seen[0] == Budget(max_turns=60, max_usd=None, max_tokens=None, timeout_s=1800)
     assert seen[1] is custom
 
 

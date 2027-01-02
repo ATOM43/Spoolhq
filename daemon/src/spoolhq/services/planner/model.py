@@ -15,10 +15,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from spoolhq.core.ids import TICKET_ID_RE, TICKET_ID_RULE
 from spoolhq.services.agents import Outcome
 from spoolhq.services.scheduler import PlanProblem, ProblemCode
-from spoolhq.services.tickets import clean_paths, glob_problem, path_problems
+from spoolhq.services.tickets import MAX_ESTIMATE_H, clean_paths, glob_problem, path_problems
 
 MIN_ESTIMATE_H = 0.5
-MAX_ESTIMATE_H = 8
 MAX_LINES = 5000
 TITLE_MAX = 80
 
@@ -104,7 +103,8 @@ class PlannedTicket(BaseModel):
     phase: int = Field(ge=0)
     purpose: str
     depends_on: tuple[str, ...] = ()
-    estimate_h: float = Field(ge=MIN_ESTIMATE_H, le=MAX_ESTIMATE_H, allow_inf_nan=False)
+    estimate_h: float = Field(allow_inf_nan=False)
+    """A note for people: a number outside what a ticket's file may have becomes the nearest one."""
     expected_lines: int | None = Field(default=None, ge=1, le=MAX_LINES)
     """Changed lines without tests, lockfiles and generated files; None when an own prompt
     doesn't ask for it."""
@@ -135,6 +135,11 @@ class PlannedTicket(BaseModel):
         if not TICKET_ID_RE.fullmatch(value):
             raise ValueError(TICKET_ID_RULE)
         return value
+
+    @field_validator("estimate_h")
+    @classmethod
+    def _estimate(cls, value: float) -> float:
+        return min(max(value, MIN_ESTIMATE_H), MAX_ESTIMATE_H)
 
     @field_validator("title")
     @classmethod
